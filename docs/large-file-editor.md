@@ -478,6 +478,14 @@ Unloaded text still uses byte-proportional navigation; no global visual-line ind
 
 ## Device checks (user-operated)
 
+Generate disposable files with `python3 tools/large-editor-fixtures.py DIRECTORY --size-mib 64`
+and encoding/recovery samples with
+`python3 tools/large-editor-encoding-fixtures.py DIRECTORY/encodings`. Both refuse existing
+fixture names. The encoding manifest includes zero-based malformed byte offsets, baseline
+SHA-256 hashes and expected strict UTF-8-copy hashes before edits. See its README for
+per-file expected behavior; choose explicit encodings to avoid ambiguous automatic detection.
+
+
 Generate disposable fixtures with `python3 tools/large-editor-fixtures.py /tmp/twig-editor-fixtures`.
 Copy them to the phone and keep the generated originals on the computer for comparison.
 Build and verify APK version/signature before installing according to `AGENTS.local.md`.
