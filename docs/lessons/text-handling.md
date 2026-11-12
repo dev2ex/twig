@@ -128,3 +128,12 @@
   file through the rename exchange and treats lost acknowledgements as uncertain; it never
   retries by overwriting a possibly committed target. Real FTP/SFTP adapter tests and a
   stateful HTTP WebDAV test cover replacement, undo and failed commit restoration.
+
+- **Line-index completion can change viewport geometry (2026-11-12, experimental large-file
+  editor)**: a late accurate line number adds gutter digits, narrows the wrapping layout and
+  changes its pixel range. Preserving the old numeric scroll offset can then move a thumb away
+  from EOF. Gutter growth retains the byte/pixel anchor, with an explicit EOF branch restoring
+  the new layout's maximum offset. Native API 28/34 tests cover the late update. Network
+  original counts come only from downloaded immutable pages; unknown prefixes remain unknown.
+  Coalesce page notifications and keep one line lookup in flight per viewport generation,
+  otherwise a whole-file cache fill during Save can enqueue thousands of obsolete lookups.

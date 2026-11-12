@@ -1359,4 +1359,7 @@
     <string name="large_editor_not_found">未找到匹配</string>
     <string name="large_editor_search_wrapped">已从范围另一端继续查找</string>
     <string name="large_editor_replace_one_label">替换</string>
+    <string name="large_editor_index_lines">建立完整行号索引</string>
+    <string name="large_editor_index_cancel">停止行号扫描</string>
+    <string name="large_editor_index_remote">此操作会读取整个网络文件（%1$s），以建立准确行号。是否继续？</string>
 </resources>

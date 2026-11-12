@@ -70,6 +70,9 @@ class LargeEditorActivity : TwigActivity() {
     private var rolling = false
     private var navigationVersion = 0L
     private var highlightJob: Job? = null
+    private var lineJob: Job? = null
+    private var lineGeneration = -1L
+    private var lineRefresh = false
     private var replacementActive: AtomicBoolean? = null
     private var regexProcess: RegexProcess? = null
     private var replacementDialog: AlertDialog? = null
@@ -132,6 +135,29 @@ class LargeEditorActivity : TwigActivity() {
             true
         }
         toolbar.menu.add(R.string.large_editor_replace).setOnMenuItemClickListener { save(true); true }
+        val indexLines = toolbar.menu.add(R.string.large_editor_index_lines).setOnMenuItemClickListener {
+            if (session.initialized) {
+                if (session.lineScanRunning.value) session.stopLineScan()
+                else if (session.remote) AlertDialog.Builder(this).setTitle(R.string.large_editor_index_lines)
+                    .setMessage(getString(R.string.large_editor_index_remote, Format.size(fileSize)))
+                    .setPositiveButton(android.R.string.ok) { _, _ -> session.startLineScan() }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+                else session.startLineScan()
+            }
+            true
+        }
+        lifecycleScope.launch {
+            session.lineScanRunning.collect { running ->
+                indexLines.setTitle(if (running) R.string.large_editor_index_cancel else R.string.large_editor_index_lines)
+            }
+        }
+        lifecycleScope.launch {
+            session.lineIndexChanges.collect {
+                // Cache fills during a whole-file save must not enqueue one lookup per page.
+                delay(80)
+                if (session.initialized && editor.firstLineNumber == null) updateLineNumbers()
+            }
+        }
         toolbar.menu.add(R.string.large_editor_help).setOnMenuItemClickListener {
             AlertDialog.Builder(this).setTitle(R.string.large_editor_title).setMessage(R.string.large_editor_help_text)
                 .setPositiveButton(android.R.string.ok, null).show()
@@ -157,7 +183,7 @@ class LargeEditorActivity : TwigActivity() {
             }
         }
         editor.onProblem = { error(it) }
-        editor.onTextReady = { highlight() }
+        editor.onTextReady = { highlight(); updateLineNumbers() }
         editor.onRevealCaret = { caret -> load((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(0), caret) }
         editor.onWindowRequest = { at, generation ->
             if (!busy && !rolling && seekJob?.isActive != true) {
@@ -369,6 +395,26 @@ class LargeEditorActivity : TwigActivity() {
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { android.util.Log.w("LargeEditor", "Window highlighting failed", e) }
+        }
+    }
+
+    private fun updateLineNumbers() {
+        if (lineJob?.isActive == true && lineGeneration == editor.generation) { lineRefresh = true; return }
+        lineJob?.cancel()
+        if (!session.initialized) return
+        val generation = editor.generation; val start = editor.windowStart
+        lineGeneration = generation; lineRefresh = false
+        lineJob = lifecycleScope.launch {
+            try {
+                do {
+                    lineRefresh = false
+                    val location = session.work { lineLocation(start) }.await()
+                    editor.applyLineNumbers(generation, location.number, location.startsLine)
+                    if (editor.generation != generation || (!location.pending && !lineRefresh)) break
+                    delay(16)
+                } while (isActive)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { android.util.Log.w("LargeEditor", "Line lookup failed", e) }
         }
     }
 

@@ -13,6 +13,8 @@ class CachedByteReader(private val source: ByteReader, directory: File,
     private val present = TreeMap<Long, Long>()
     private var sourceClosed = false
     private val pageSize = 64 * 1024
+    /** Immutable pages already fetched for normal IO; observers must not initiate another read. */
+    var onPageRead: ((Long, ByteArray) -> Unit)? = null
 
     @Synchronized override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         require(position in 0..size && offset >= 0 && length >= 0 && length <= buffer.size - offset)
@@ -36,6 +38,7 @@ class CachedByteReader(private val source: ByteReader, directory: File,
         val bytes = ByteArray((end - start).toInt())
         source.readFully(start, bytes)
         disk.seek(start); disk.write(bytes)
+        onPageRead?.invoke(start, bytes)
         val previous = present.floorEntry(start)
         val begin = if (previous?.value == start) previous.key.also { present.remove(it) } else start
         val next = present[end]

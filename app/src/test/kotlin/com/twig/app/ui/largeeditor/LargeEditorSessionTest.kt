@@ -34,6 +34,72 @@ class LargeEditorSessionTest {
     @After fun cleanup() { store.clear(); directory.deleteRecursively() }
     private fun <T> work(block: LargeEditorSession.() -> T): T = runBlocking { session.work(block).await() }
 
+    private fun awaitIndexing() {
+        repeat(1000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!session.lineScanRunning.value) return
+            Thread.sleep(3)
+        }
+        fail("Background line indexing did not complete")
+    }
+
+    @Test fun `local line scanning survives edits save undo and redo without rebuilding original counts`() {
+        file.writeText("row\r\n".repeat(40000))
+        work { open(file.path, Charsets.UTF_8) }
+        awaitIndexing()
+        assertEquals(40001L, work { lineLocation(document.size).number })
+        work { edit(0, 0, "中\n"); saveOptimized() }
+        assertEquals(40002L, work { lineLocation(document.size).number })
+        work { document.undo() }
+        assertEquals(40001L, work { lineLocation(document.size).number })
+        work { document.redo(); saveReplacement() }
+        assertEquals(40002L, work { lineLocation(document.size).number })
+        assertEquals("中\n" + "row\r\n".repeat(40000), file.readText())
+    }
+
+    @Test fun `remote pages index opportunistically and full scan requires an explicit request`() {
+        val local = com.twig.fs.local.LocalFileSystem()
+        val downloaded = java.util.concurrent.atomic.AtomicLong()
+        val remote = object : com.twig.core.FileSystem by local {
+            override val scheme = "editor-lines-remote"
+            override fun openRandom(file: com.twig.core.XFile): com.twig.core.RandomSource {
+                val disk = RandomAccessFile(file.path, "r")
+                return object : com.twig.core.RandomSource {
+                    override fun length() = disk.length()
+                    override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                        disk.seek(position)
+                        return disk.read(buffer, offset, length).also { if (it > 0) downloaded.addAndGet(it.toLong()) }
+                    }
+                    override fun close() = disk.close()
+                }
+            }
+        }
+        com.twig.core.FsRegistry.register(remote)
+        file.writeText("row\n".repeat(200000))
+        try {
+            work { open(com.twig.core.XFile(remote.scheme, file.path, false), Charsets.UTF_8) }
+            assertFalse(session.lineScanRunning.value)
+            assertNull(work { lineLocation(document.size).number })
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(65536L, downloaded.get())
+            work { window(document.size - 8192) }
+            assertNull(work { lineLocation(document.size).number })
+            assertTrue(downloaded.get() < file.length())
+            session.startLineScan()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            session.stopLineScan()
+            session.startLineScan() // A cancelled predecessor must not clear the new job's state.
+            awaitIndexing()
+            assertEquals(200001L, work { lineLocation(document.size).number })
+            assertEquals(file.length(), downloaded.get())
+            work { edit(0, 0, "\n") }
+            assertEquals(200002L, work { lineLocation(document.size).number })
+            work { document.undo() }
+            assertEquals(200001L, work { lineLocation(document.size).number })
+            assertEquals(file.length(), downloaded.get())
+        } finally { com.twig.core.FsRegistry.unregister(remote.scheme) }
+    }
+
     @Test fun `batch preview cancellation and commit preserve disk and undo across save`() {
         file.writeText("a=1\r\na=2\r\n")
         work { open(file.path, null) }

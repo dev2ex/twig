@@ -14,6 +14,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -92,6 +97,37 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         private set
     private var editFailure: Throwable? = null
     private var highlighter: WindowHighlighter? = null
+    private lateinit var lineIndex: LineIndex
+    private val lineChanges = MutableStateFlow(0L)
+    val lineIndexChanges = lineChanges.asStateFlow()
+    private val scanningLines = MutableStateFlow(false)
+    val lineScanRunning = scanningLines.asStateFlow()
+    private var lineScanJob: Job? = null
+    private var lineScanVersion = 0L
+    fun lineLocation(at: Long): LineIndex.Location = lineIndex.locate(document.snapshot(), at, bom)
+
+    /** Local indexing is automatic; remote indexing requires an explicit UI request. */
+    fun startLineScan() {
+        if (!initialized || lineScanJob?.isActive == true) return
+        val version = ++lineScanVersion
+        scanningLines.value = true
+        lineScanJob = viewModelScope.launch {
+            try {
+                while (isActive) {
+                    val complete = work {
+                        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+                        lineIndex.scanStep(if (remote) LineIndex.BLOCK_BYTES else 256 * 1024)
+                    }.await()
+                    lineChanges.update { it + 1 }
+                    if (complete) break
+                    delay(16)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { android.util.Log.w("LargeEditor", "Line indexing stopped", e) }
+            finally { if (version == lineScanVersion) scanningLines.value = false }
+        }
+    }
+    fun stopLineScan() { lineScanJob?.cancel() }
     fun highlight(start: Long, text: String, name: String): List<com.twig.app.ui.CodeHighlighter.Token>? {
         val engine = highlighter ?: WindowHighlighter(charset, bom).also { highlighter = it }
         return engine.step(document.snapshot(), document.revision, start, text, name)
@@ -138,7 +174,14 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         val history = EditSpool(scratch).also { resources.add(it) }
         original = PreservedReader(target, history)
         document = ByteDocument(original, add)
+        lineIndex = LineIndex(charset, original)
+        lineIndex.observe(original, 0, sample)
+        (target as? RemoteEditFile)?.onOriginalPage = { at, bytes ->
+            lineIndex.observe(original, at, bytes)
+            lineChanges.update { it + 1 }
+        }
         cursor = bom.toLong(); initialized = true
+        if (!remote) startLineScan()
     }
 
     fun window(at: Long): TextWindow {

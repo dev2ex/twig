@@ -34,6 +34,9 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File) : E
     var uncertain = false
         private set
     override val size get() = cache.size
+    var onOriginalPage: ((Long, ByteArray) -> Unit)?
+        get() = cache.onPageRead
+        set(value) { cache.onPageRead = value }
     override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int) = cache.read(position, buffer, offset, length)
     override fun stamp(): String {
         check(!uncertain) { "Remote save outcome is uncertain; reopen the file before saving again" }

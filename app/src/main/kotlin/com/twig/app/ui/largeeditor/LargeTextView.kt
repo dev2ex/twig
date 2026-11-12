@@ -27,6 +27,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         typeface = Typeface.MONOSPACE; textSize = Prefs.viewerTextSize(context) * resources.displayMetrics.scaledDensity
         color = 0xFFEEEEEE.toInt()
     }
+    private val numberPaint = TextPaint(paint).apply { alpha = 145; textAlign = Paint.Align.RIGHT }
+    private val textLeft: Int get() = paddingLeft + gutterWidth
+    private var gutterWidth = 0
+    private var logicalStarts = intArrayOf(0)
+    private var numbersDirty = true
+    internal var firstLineNumber: Long? = null
+        private set
+    private var firstStartsLine = false
     private val decoration = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private var text = SpannableStringBuilder()
@@ -82,7 +90,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         override fun afterTextChanged(s: Editable?) {
-            layoutDirty = true; reveal = true; invalidate()
+            layoutDirty = true; numbersDirty = true; reveal = true; invalidate()
             if (!installing) { removeCallbacks(flushTask); post(flushTask) }
         }
     }
@@ -93,6 +101,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         paint.color = theme.fg
         setBackgroundColor(theme.bg)
         setPadding(dp(12), dp(12), dp(28), dp(12))
+        numberPaint.color = paint.color; numberPaint.alpha = 145
+        gutterWidth = numberPaint.measureText("9999").toInt() + dp(12)
     }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
@@ -113,6 +123,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             } else null
         })
         page = window; charset = encoding
+        firstLineNumber = if (window.start == bom.toLong()) 1L else null
+        firstStartsLine = window.start == bom.toLong(); numbersDirty = true
         detachedCaret = cursor.takeIf { it !in window.start..window.end }
         Selection.setSelection(text, window.indexAt(cursor))
         installing = false; offsetX = 0f; offsetY = 0f; layoutDirty = true; reveal = true
@@ -143,7 +155,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val index = window.indexAt(target)
         offsetY = if (target >= documentSize) maxOffsetY() else l.getLineTop(l.getLineForOffset(index)).toFloat().coerceAtMost(maxOffsetY())
         if (!wrap) offsetX = if (target >= documentSize)
-            (horizontalExtent - width + paddingLeft + paddingRight).coerceAtLeast(0f)
+            (horizontalExtent - width + textLeft + paddingRight).coerceAtLeast(0f)
             else l.getPrimaryHorizontal(index).coerceAtLeast(0f)
         reveal = false; invalidate(); onViewportChanged?.invoke()
     }
@@ -211,7 +223,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         offsetY = wanted.coerceIn(0f, maximum)
         overscrollY = (wanted - offsetY).coerceIn(-height.toFloat(), height.toFloat())
         if (!wrap) offsetX = (offsetX + dx).coerceIn(0f,
-            (horizontalExtent - width + paddingLeft + paddingRight).coerceAtLeast(0f))
+            (horizontalExtent - width + textLeft + paddingRight).coerceAtLeast(0f))
         reveal = false; invalidate(); onViewportChanged?.invoke()
         if (!wrap && kotlin.math.abs(dx) > kotlin.math.abs(dy)) requestWindow(dx, horizontal = true)
         else requestWindow(dy)
@@ -283,8 +295,48 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         } catch (e: Exception) { onProblem?.invoke(e); return false }
     }
 
+    fun applyLineNumbers(expectedGeneration: Long, number: Long?, startsLine: Boolean) {
+        if (generation != expectedGeneration) return
+        firstLineNumber = number; firstStartsLine = startsLine
+        // Grow only when needed, so indexing completion does not continually reflow the viewport.
+        updateLogicalStarts()
+        val digits = ((number ?: 1L) + logicalStarts.size - 1).toString().length.coerceAtLeast(4)
+        val desired = numberPaint.measureText("9".repeat(digits)).toInt() + dp(12)
+        if (desired > gutterWidth) {
+            val atEnd = windowEnd >= documentSize && offsetY >= maxOffsetY() - 1f
+            val anchor = viewportAnchor()
+            gutterWidth = desired; layoutDirty = true
+            page?.let { p ->
+                val l = ensureLayout()
+                offsetY = if (atEnd) maxOffsetY() else
+                    (l.getLineTop(l.getLineForOffset(p.indexAt(anchor.first))) + anchor.second).coerceIn(0f, maxOffsetY())
+            }
+        }
+        invalidate()
+    }
+
+    /** Logical starts are bounded by the current Editable, never the whole document. */
+    private fun updateLogicalStarts() {
+        if (!numbersDirty) return
+        val starts = IntArray(1 + text.count { it == '\n' })
+        var next = 1
+        for (i in text.indices) if (text[i] == '\n') starts[next++] = i + 1
+        logicalStarts = starts; numbersDirty = false
+    }
+    internal fun visibleLineLabels(): List<Pair<Int, String>> {
+        val l = ensureLayout(); updateLogicalStarts()
+        val first = l.getLineForVertical(offsetY.toInt())
+        val last = l.getLineForVertical((offsetY + height - paddingTop - paddingBottom).toInt().coerceAtLeast(0))
+        return (first..last).mapNotNull { row ->
+            val start = l.getLineStart(row)
+            val logical = logicalStarts.binarySearch(start)
+            if (logical < 0 || (logical == 0 && !firstStartsLine && firstLineNumber != null)) null
+            else row to (firstLineNumber?.let { (it + logical).toString() } ?: "…")
+        }
+    }
+
     private fun ensureLayout(): StaticLayout {
-        val width = if (wrap) (width - paddingLeft - paddingRight).coerceAtLeast(1) else 1_000_000
+        val width = if (wrap) (width - textLeft - paddingRight).coerceAtLeast(1) else 1_000_000
         if (layoutDirty || layout == null || layout!!.width != width) {
             layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
                 .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
@@ -301,8 +353,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         super.onDraw(canvas)
         val l = ensureLayout()
         canvas.save()
-        canvas.clipRect(paddingLeft, paddingTop, width - paddingRight, height - paddingBottom)
-        canvas.translate(paddingLeft - offsetX, paddingTop - offsetY)
+        canvas.clipRect(textLeft, paddingTop, width - paddingRight, height - paddingBottom)
+        canvas.translate(textLeft - offsetX, paddingTop - offsetY)
         val start = Selection.getSelectionStart(text).coerceAtLeast(0)
         val end = Selection.getSelectionEnd(text).coerceAtLeast(0)
         if (reveal) {
@@ -313,15 +365,15 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (bottom > offsetY + available) offsetY = (bottom - available).coerceAtLeast(0f)
             if (!wrap) {
                 val x = l.getPrimaryHorizontal(end)
-                val horizontal = (width - paddingLeft - paddingRight - dp(3)).coerceAtLeast(1)
+                val horizontal = (width - textLeft - paddingRight - dp(3)).coerceAtLeast(1)
                 if (x < offsetX) offsetX = x
                 if (x > offsetX + horizontal) offsetX = x - horizontal
             }
             reveal = false
             canvas.restore()
             canvas.save()
-            canvas.clipRect(paddingLeft, paddingTop, width - paddingRight, height - paddingBottom)
-            canvas.translate(paddingLeft - offsetX, paddingTop - offsetY)
+            canvas.clipRect(textLeft, paddingTop, width - paddingRight, height - paddingBottom)
+            canvas.translate(textLeft - offsetX, paddingTop - offsetY)
         }
         if (start != end) {
             path.reset(); l.getSelectionPath(minOf(start, end), maxOf(start, end), path)
@@ -335,13 +387,23 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             canvas.drawLine(x, l.getLineTop(line).toFloat(), x, l.getLineBottom(line).toFloat(), decoration)
         }
         canvas.restore()
+        canvas.save()
+        canvas.clipRect(paddingLeft, paddingTop, textLeft - dp(4), height - paddingBottom)
+        for ((row, label) in visibleLineLabels()) {
+            canvas.drawText(label, (textLeft - dp(10)).toFloat(), paddingTop + l.getLineBaseline(row) - offsetY, numberPaint)
+        }
+        canvas.restore()
+        decoration.color = paint.color; decoration.alpha = 35; decoration.strokeWidth = dp(1).toFloat().coerceAtLeast(1f)
+        canvas.drawLine((textLeft - dp(5)).toFloat(), paddingTop.toFloat(), (textLeft - dp(5)).toFloat(),
+            (height - paddingBottom).toFloat(), decoration)
+        decoration.alpha = 255
         onViewportChanged?.invoke()
     }
 
     private fun hit(x: Float, y: Float): Int {
         val l = ensureLayout()
         val line = l.getLineForVertical((y - paddingTop + offsetY).toInt().coerceAtLeast(0))
-        val index = l.getOffsetForHorizontal(line, x - paddingLeft + offsetX)
+        val index = l.getOffsetForHorizontal(line, x - textLeft + offsetX)
         return page?.let { boundary(it, index) } ?: 0
     }
     private fun boundary(p: TextWindow, index: Int): Int {

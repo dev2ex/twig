@@ -407,7 +407,11 @@ its listing size must still describe the followed stream for copy/resume checks.
   reads backwards and regex search retains complete line context. Single replacement requires the
   matched revision. The editor overlays Hex View's `FastScrollBar` on the physical right, conflates
   pending seeks and preserves an off-screen caret. Unloaded text uses byte proportions; a fully
-  loaded document uses its pixel scroll range. Dense edits materialize their changed interval once, preserving outer
+  loaded document uses its pixel scroll range. `LineIndex` counts LF/CRLF by immutable 64 KiB
+  source blocks and caches rope-subtree sums. Local files index in cooperative background turns;
+  remote files only observe downloaded pages unless a complete scan is explicitly confirmed.
+  Unknown line prefixes render `…`; wrapped/leading partial continuations do not repeat numbers.
+  Gutter-width growth preserves the visible anchor and exact EOF. Dense edits materialize their changed interval once, preserving outer
   source ranges. Sealed batch spools close idle descriptors; reclaim files only after undo/redo,
   saved and exported snapshots no longer reference them. See the
   [batch replacement report](docs/benchmarks/large-editor-2026-11-12/phase-4.md).

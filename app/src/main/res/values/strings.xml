@@ -1408,4 +1408,7 @@
     <string name="large_editor_not_found">No match found</string>
     <string name="large_editor_search_wrapped">Search wrapped around the range</string>
     <string name="large_editor_replace_one_label">Replace</string>
+    <string name="large_editor_index_lines">Build complete line index</string>
+    <string name="large_editor_index_cancel">Stop line indexing</string>
+    <string name="large_editor_index_remote">This reads the entire remote file (%1$s) to build accurate line numbers. Continue?</string>
 </resources>

@@ -29,6 +29,13 @@ lines so the regular viewer never has to lay out its initial megabyte first.
   `FastScrollBar` reuses the Hex View control, including its transient thumb and touch target.
   Fully loaded documents scroll by exact viewport pixels; unloaded text navigates by byte
   proportion, not globally indexed visual line heights. Dragging retains the editing caret.
+- A fixed left gutter draws logical line numbers for visible rows only. Wrapped continuations
+  and an indexed window's leading partial line have no repeated number. Unknown prefixes show
+  `…`. LF and CRLF count as line endings; a standalone CR remains ordinary text, matching the View.
+  Native local files build a sparse index in cooperative background turns. Remote files index
+  already downloaded cache pages; they never fetch an unknown prefix just for the gutter.
+  **Build complete line index** explicitly offers a remote whole-file read with confirmation;
+  **Stop line indexing** cancels the scan and retains its completed blocks.
 - Find/replace offers next/previous matches, automatic wraparound and single replacement followed
   by next. Literal and line-regex search cover the document; cross-line search freezes the current
   window or selection as its bounded scope. The complete byte match is retained for single replace,
@@ -46,8 +53,8 @@ lines so the regular viewer never has to lay out its initial megabyte first.
   regardless of size. Cancel allows manual backup.
 
 This is an editing/save prototype, not yet a replacement for the complete text viewer.
-Global line numbers, cross-window selections and SAF mutation adapters remain
-unimplemented. Remote saving uses selective writes on SFTP, SMB2/3 and NFSv3/v4.0 connections;
+Cross-window selections and SAF mutation adapters remain unimplemented.
+Remote saving uses selective writes on SFTP, SMB2/3 and NFSv3/v4.0 connections;
 other backends retain the full-replacement path. Neither
 desktop-class text behavior nor device frame-time performance is claimed by JVM tests.
 
@@ -63,6 +70,22 @@ scratch file. A maximum of 128 undo roots is kept by default. Current memory is 
 to pieces/history roots, active windows and bounded transfer buffers, not file bytes.
 Scratch storage still grows with the editing session; obsolete additions are not compacted
 yet. History metadata and pending input also need future budgets for very long sessions.
+
+`LineIndex` keeps one LF count per known 64 KiB immutable source block in a sparse sum tree.
+Known-count and line-count aggregates distinguish an unscanned prefix from a known zero.
+It caches complete piece-subtree counts against immutable rope-node identities, so edits,
+Undo/Redo and saves reuse unchanged subtrees without rewriting later line numbers. Split
+source ranges use bounded boundary reads from known blocks; added/spooled sources can be
+indexed on demand, with a 256 KiB read budget per turn. Weak source/node keys and a 128-entry
+boundary-count cache avoid permanently retaining obsolete document trees.
+
+The index stores no per-line offsets and does not change document revisions or dirty state.
+Memory grows with indexed source blocks and visited piece nodes, rather than the number of
+lines. A completely scanned contiguous source needs roughly two sparse-tree nodes per block
+plus its fixed-depth leading path; scattered remote pages need more paths, bounded by the
+47-level source-block address space. This is an algorithmic description, not a measured heap
+size. The View's logical-start array is bounded by its current Editable. LF-only counting
+also makes a CRLF pair spanning source blocks or pieces count once without boundary repair.
 
 `TextWindow` maps valid UTF-16 boundaries to encoded byte offsets. Surrogate interiors
 cannot be used as edits. Seeking into a multi-byte character advances to a valid boundary;
@@ -448,6 +471,14 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     stay where the thumb was released. Continue typing without tapping another position;
     input must return to the original editing caret. Repeat using Chinese composition and
     hiding/showing the keyboard; no completion callback should pull the viewport back.
+18. Check line numbers on a local LF/CRLF file, wrapping on/off and a long line spanning
+    windows. Add/remove newlines, Undo/Redo, Save and rotate; subsequent logical lines must
+    update and wrapped continuations stay blank. Seek to a distant unindexed location and
+    wait for local indexing: `…` must become accurate numbers without pulling away from EOF.
+19. On a remote text file, seek to an uncached tail: the gutter must keep `…` while the prefix
+    is unknown. Cancel the **Build complete line index** confirmation and verify no scan starts;
+    confirm it, stop and resume. Once indexing reaches that position, check its numbers against
+    a local copy. Network latency/cancellation and real keyboard behavior remain phone checks.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.
