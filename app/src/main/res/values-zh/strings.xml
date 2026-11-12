@@ -1302,4 +1302,31 @@
     <string name="settings_current_user_internal_storage_only_desc">隐藏应用分身及其他 Android 用户的内部存储快捷入口。</string>
     <string name="viewer_encoding_auto">自动（按设置中的优先级）</string>
     <string name="viewer_encoding_invalid">无法使用 %1$s 解码此文件。</string>
+
+    <!-- Bounded native large-file editor. -->
+    <string name="large_editor_title">大文件编辑器（实验性）</string>
+    <string name="large_editor_loading">正在打开…</string>
+    <string name="large_editor_previous">上一窗口</string>
+    <string name="large_editor_next">下一窗口</string>
+    <string name="large_editor_undo">撤销</string>
+    <string name="large_editor_redo">重做</string>
+    <string name="large_editor_start">文件开头</string>
+    <string name="large_editor_end">文件末尾</string>
+    <string name="large_editor_replace">通过临时文件保存</string>
+    <string name="large_editor_in_place">原地保存</string>
+    <string name="large_editor_status">窗口 %1$d–%2$d / %3$d 字节 · %4$s</string>
+    <string name="large_editor_save_choice">原地保存需写入 %1$s，并可能为撤销保留最多 %2$s 的旧数据。中断可能导致原文件只完成部分修改。临时文件替换会先完整写出 %3$s 的新文件。可取消后自行备份。</string>
+    <string name="large_editor_discard">放弃未保存的修改？已经发生的部分原地写入无法在此撤销。</string>
+    <string name="large_editor_error">大文件编辑器</string>
+    <string name="large_editor_local_only">此实验性编辑器目前需要可直接读取的本地文件。</string>
+    <string name="large_editor_existing_edits">请先保存或放弃当前修改，再打开大文件编辑器。</string>
+    <string name="large_editor_closed">编辑会话已关闭。</string>
+    <string name="large_editor_encoding">此实验性编辑器支持严格解码的 UTF-8 和 UTF-16 LE/BE。其他编码请使用原查看器。</string>
+    <string name="large_editor_edit_failed">有修改未能存储。请保持此窗口打开，并在关闭前复制窗口内的文本。</string>
+    <string name="large_editor_changed">文件已被其他程序修改，已停止保存。</string>
+    <string name="large_editor_recover">原地保存中断后，请使用临时文件替换来保存。</string>
+    <string name="large_editor_replace_failed">无法替换原文件，原文件保持完整。</string>
+    <string name="large_editor_help">关于此编辑器</string>
+    <string name="large_editor_help_text">修改针对完整文件。显示和选择使用有界窗口，“全选”仅选择当前窗口。滑块按字节位置跳转。小范围保存会直接修改原文件；需要完整替换时，请选择“通过临时文件保存”。保存后可撤销，但进程结束后历史不会保留。语法高亮和跨窗口连续滚动尚未提供。</string>
+    <string name="large_editor_window_full">当前窗口已达到编辑容量限制，请保存后重新加载较小的窗口。此次输入或粘贴未被截断，也未写入。</string>
 </resources>

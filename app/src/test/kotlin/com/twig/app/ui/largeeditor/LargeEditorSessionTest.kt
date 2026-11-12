@@ -1,0 +1,88 @@
+package com.twig.app.ui.largeeditor
+
+import android.app.Application
+import androidx.lifecycle.ViewModelStore
+import androidx.test.core.app.ApplicationProvider
+import com.twig.core.edit.SaveKind
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [24, 34])
+class LargeEditorSessionTest {
+    private lateinit var directory: File
+    private lateinit var file: File
+    private lateinit var session: LargeEditorSession
+    private val store = ViewModelStore()
+    @Before fun setup() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        directory = File(app.cacheDir, UUID.randomUUID().toString()).apply { mkdirs() }
+        file = File(directory, "source.txt")
+        session = LargeEditorSession(app)
+        store.put("session", session)
+    }
+    @After fun cleanup() { store.clear(); directory.deleteRecursively() }
+    private fun <T> work(block: LargeEditorSession.() -> T): T = runBlocking { session.work(block).await() }
+
+    @Test fun `queued commits execute in submission order and survive save and undo`() {
+        file.writeText("head\n")
+        work { open(file.path, null) }
+        val tasks = (0 until 200).map { n -> session.work { edit(5L + n, 5L + n, "${n % 10}") } }
+        runBlocking { tasks.forEach { it.await() } }
+        assertEquals(SaveKind.APPEND, work { plan().kind })
+        work { saveInPlace() }
+        assertEquals("head\n" + (0 until 200).joinToString("") { "${it % 10}" }, file.readText())
+        work { document.undo(); saveInPlace() }
+        assertEquals(204, file.length())
+    }
+
+    @Test fun `temporary replacement and later in place saving retain original source data`() {
+        val original = "中文😀\r\n".repeat(5000)
+        file.writeText(original)
+        work { open(file.path, null); edit(0, 0, "header\n"); saveReplacement() }
+        assertEquals("header\n$original", file.readText())
+        work { edit(0, 6, "HEADER"); saveInPlace() }
+        assertEquals("HEADER\n$original", file.readText())
+        work { document.undo(); document.undo(); saveReplacement() }
+        assertEquals(original, file.readText())
+    }
+
+    @Test fun `UTF16 BOM survives text edits and end truncation`() {
+        val cs = Charsets.UTF_16LE
+        val initial = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "甲😀乙".toByteArray(cs)
+        file.writeBytes(initial)
+        work { open(file.path, cs); edit(4, 8, "中文"); saveInPlace() }
+        assertArrayEquals(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "甲中文乙".toByteArray(cs), file.readBytes())
+        work { edit(8, 10, ""); saveInPlace() }
+        assertArrayEquals(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "甲中文".toByteArray(cs), file.readBytes())
+    }
+
+    @Test fun `external change is detected before overwriting`() {
+        file.writeText("original")
+        work { open(file.path, null); edit(0, 1, "O") }
+        file.writeText("externally changed")
+        assertThrows(Exception::class.java) { work { saveInPlace() } }
+        assertEquals("externally changed", file.readText())
+    }
+
+    @Test fun `one gigabyte sparse UTF8 file opens and appends without materializing it`() {
+        val size = 1024L * 1024 * 1024
+        RandomAccessFile(file, "rw").use { it.setLength(size); it.seek(0); it.write("text\n".toByteArray()) }
+        work { open(file.path, Charsets.UTF_8) }
+        val window = work { window(size - 128) }
+        assertEquals(size - 128, window.start); assertEquals(size, window.end)
+        assertEquals(128, window.text.length)
+        work { edit(size, size, "tail"); saveInPlace() }
+        assertEquals(size + 4, file.length())
+        RandomAccessFile(file, "r").use { it.seek(size); assertEquals(116, it.read()) }
+    }
+}

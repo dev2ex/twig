@@ -167,6 +167,11 @@
             android:label="@string/app_name" />
 
         <activity
+            android:name=".ui.largeeditor.LargeEditorActivity"
+            android:exported="false"
+            android:label="@string/app_name" />
+
+        <activity
             android:name=".ui.PdfViewerActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"

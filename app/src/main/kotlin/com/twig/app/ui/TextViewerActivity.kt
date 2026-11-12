@@ -204,6 +204,14 @@ class TextViewerActivity : TwigActivity() {
         b.toolbar.menu.add(0, R.id.viewer_encoding, 0, R.string.settings_text_charsets).apply {
             setOnMenuItemClickListener { pickEncoding(); true }
         }
+        b.toolbar.menu.add(R.string.large_editor_title).apply {
+            isVisible = scheme == "file"
+            setOnMenuItemClickListener {
+                if (dirty) toast(getString(R.string.large_editor_existing_edits))
+                else com.twig.app.ui.largeeditor.LargeEditorActivity.start(this@TextViewerActivity, currentFile, fileCharset?.name())
+                true
+            }
+        }
         externalResourcesMenuItem = b.toolbar.menu.add(R.string.viewer_load_external_resources).apply {
             isVisible = false
             setOnMenuItemClickListener {
