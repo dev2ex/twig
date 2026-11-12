@@ -109,6 +109,18 @@
   reloads, and rotation stores the visible byte anchor separately from that caret.
   Tests cover stale completion, queued Chinese composition and the Activity round trip.
 
+- **IME bookkeeping must not undo viewport navigation (2026-11-12, experimental large-file
+  editor)**: after editing, dragging the thumb jumped back or appeared ineffective, even
+  after saving. `finishComposingText` used the same offscreen-caret reload path as typing,
+  and unchanged `setSelection` echoes requested caret visibility. Window replacement's
+  `restartInput` could also deliver an old connection's completion against the new text.
+  Completion now only clears composition; unchanged selection echoes preserve the viewport,
+  and completion/selection callbacks from a replaced Editable are ignored. Actual queued
+  input still reloads the retained caret; completion waits behind any already queued
+  composition. Native-Skia API 28/34 tests cover unsaved and saved edits, real thumb events,
+  complete-document scrolling and detached carets. API 24/28/34 tests cover queued Chinese
+  composition and closing a stale connection without ending a newer composition.
+
 - **Remote editor temporary files must remain discoverable (2026-11-12)**: an embedded FTP
   server omitted dot-prefixed siblings from default listings. The upload succeeded, but
   `stat` could not verify it. Unique editor `.twigpart`/`.twigbackup` names now have a visible

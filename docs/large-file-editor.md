@@ -443,6 +443,11 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     Undo. Repeat with Unicode, zero-length regex, captures, CRLF and a match longer than a viewport.
     Change the replacement after finding, then replace; the new capture expansion must be used.
     Close/change search during a long operation and rotate with the panel open.
+17. With the keyboard still open, edit near BOF, drag to EOF and release. Repeat after Save,
+    with wrapping both on and off and with a smaller fully loaded file. The viewport must
+    stay where the thumb was released. Continue typing without tapping another position;
+    input must return to the original editing caret. Repeat using Chinese composition and
+    hiding/showing the keyboard; no completion callback should pull the viewport back.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.

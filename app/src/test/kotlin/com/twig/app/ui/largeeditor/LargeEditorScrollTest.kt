@@ -23,6 +23,51 @@ import java.util.UUID
 @Config(sdk = [28, 34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LargeEditorScrollTest {
+    private fun draw(view: View) {
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        try { view.draw(Canvas(bitmap)) } finally { bitmap.recycle() }
+    }
+
+    @Test fun `IME completion and selection echoes do not undo scrollbar navigation after editing`() {
+        val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
+        try {
+            val view = LargeTextView(controller.get()); controller.get().setContentView(view)
+            view.editable = true
+            view.layout(0, 0, 360, 240)
+            val original = "line\n".repeat(200)
+            view.documentSize = original.length.toLong()
+            view.show(com.twig.core.edit.TextWindow.fromText(0, original, Charsets.UTF_8), Charsets.UTF_8)
+            val connection = view.onCreateInputConnection(EditorInfo())!!
+            connection.commitText("!", 1); view.finishComposition()
+            view.documentSize++
+            draw(view)
+            for (wrap in listOf(true, false)) {
+                view.wrap = wrap
+                assertTrue(view.scrollWithinDocument(1f))
+                connection.finishComposingText()
+                connection.setSelection(1, 1) // IME echoes the unchanged editing caret.
+                draw(view)
+                assertEquals("Passive IME callbacks must retain the scrolled viewport", 1f, view.scrollFraction, 0f)
+            }
+            var reveals = 0
+            view.onRevealCaret = { reveals++ }
+            view.documentSize = 100000
+            val tail = com.twig.core.edit.TextWindow.fromText(99000, original, Charsets.UTF_8)
+            view.navigate(tail, Charsets.UTF_8, 100000, 1)
+            // restartInput closes the previous connection after installing the new window.
+            connection.finishComposingText(); connection.setSelection(1, 1)
+            val current = view.onCreateInputConnection(EditorInfo())!!
+            current.finishComposingText(); current.setSelection(0, 0)
+            draw(view)
+            assertEquals("Ending input must not reload the offscreen caret", 0, reveals)
+            assertEquals(1L, view.caretByte)
+            assertEquals(1f, view.scrollFraction, 0f)
+            // A real new edit still returns to the retained global caret.
+            current.commitText("中", 1)
+            assertEquals(1, reveals)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     private fun await(condition: () -> Boolean) {
         repeat(1000) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -61,6 +106,10 @@ class LargeEditorScrollTest {
             assertEquals(360, bar.right)
             assertTrue(bar.isEnabled); assertEquals(view.parent, bar.parent)
             assertEquals(0L, view.caretByte)
+            val input = view.onCreateInputConnection(EditorInfo())!!
+            input.setSelection(0, 1); input.commitText("R", 1)
+            assertTrue(view.finishComposition())
+            draw(view)
             var windows = 0
             val previous = view.onTextReady
             view.onTextReady = { windows++; previous?.invoke() }
@@ -68,9 +117,23 @@ class LargeEditorScrollTest {
             bar.onDrag!!.invoke(0.35f, false); bar.onDrag!!.invoke(1f, true)
             await { view.windowEnd == file.length() && view.scrollFraction == 1f }
             assertTrue("Superseded drag positions must not all read windows", windows <= 2)
-            assertEquals(0L, view.caretByte)
+            input.finishComposingText(); input.setSelection(1, 1)
+            view.onCreateInputConnection(EditorInfo())!!.finishComposingText()
+            draw(view)
+            assertEquals(1f, view.scrollFraction, 0f)
+            assertEquals(1L, view.caretByte)
             bar.onDrag!!.invoke(0f, true)
             await { view.windowStart == 0L && view.scrollFraction == 0f }
+            fun descendants(group: android.view.ViewGroup): List<View> = (0 until group.childCount).flatMap {
+                val child = group.getChildAt(it)
+                listOf(child) + if (child is android.view.ViewGroup) descendants(child) else emptyList()
+            }
+            val toolbar = descendants(activity.window.decorView as android.view.ViewGroup)
+                .filterIsInstance<androidx.appcompat.widget.Toolbar>().single()
+            val save = (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it) }
+                .single { it.title == activity.getString(com.twig.app.R.string.viewer_save) }
+            (toolbar.menu as androidx.appcompat.view.menu.MenuBuilder).performItemAction(save, 0)
+            await { file.readText().first() == 'R' && view.isEnabled }
             // Exercise real thumb hit testing and drag release as well as the conflated host callback.
             bar.poke()
             fun touch(action: Int, y: Float) {
@@ -81,14 +144,21 @@ class LargeEditorScrollTest {
             touch(MotionEvent.ACTION_MOVE, 639f)
             touch(MotionEvent.ACTION_UP, 639f)
             await { view.windowEnd == file.length() && view.scrollFraction == 1f }
+            view.onCreateInputConnection(EditorInfo())!!.let {
+                it.finishComposingText(); it.setSelection(0, 0)
+            }
+            draw(view)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1f, view.scrollFraction, 0f)
+            assertEquals(1L, view.caretByte)
             view.onCreateInputConnection(EditorInfo())!!.commitText("!", 1)
-            await { view.windowStart == 0L && view.windowText.startsWith("!") }
-            assertEquals('r', file.readText().first())
+            await { view.windowStart == 0L && view.windowText.startsWith("R!") }
+            assertEquals('R', file.readText().first())
             // Flush and seek before the UI has received the queued document-size update.
             view.onCreateInputConnection(EditorInfo())!!.commitText("x".repeat(20000), 1)
             bar.onDrag!!.invoke(1f, true)
             await { view.windowEnd == file.length() + 20001 && view.scrollFraction == 1f }
-            assertEquals('r', file.readText().first())
+            assertEquals('R', file.readText().first())
         } finally { controller.pause().stop().destroy(); file.delete() }
     }
     @Test fun `single loaded document scrolls by pixels and tiny document disables scrollbar`() {

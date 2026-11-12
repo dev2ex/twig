@@ -429,11 +429,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     override fun onCheckIsTextEditor() = editable
-    private fun notifyIme() {
+    private fun notifyIme(revealCaret: Boolean = true) {
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).updateSelection(this,
             Selection.getSelectionStart(text), Selection.getSelectionEnd(text),
             BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text))
-        reveal = true; invalidate()
+        if (revealCaret && detachedCaret == null) reveal = true
+        invalidate()
     }
     override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
         if (!editable) return null
@@ -441,6 +442,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         info.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_ACTION_NONE
         info.initialSelStart = Selection.getSelectionStart(text)
         info.initialSelEnd = Selection.getSelectionEnd(text)
+        val inputText = text
         return object : BaseInputConnection(this, true) {
             override fun getEditable(): Editable = text
             override fun commitText(value: CharSequence?, newCursorPosition: Int): Boolean =
@@ -448,8 +450,27 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                     newCursorPosition).also { notifyIme(); post(flushTask) })
             override fun setComposingText(value: CharSequence?, newCursorPosition: Int): Boolean =
                 this@LargeTextView.editable && (isEnabled || deferredInput.isNotEmpty()) && (deferToCaret { setComposingText(value, newCursorPosition) } || super.setComposingText(value, newCursorPosition).also { notifyIme() })
-            override fun finishComposingText(): Boolean = deferToCaret { finishComposingText() } || super.finishComposingText().also { notifyIme(); post(flushTask) }
-            override fun setSelection(start: Int, end: Int): Boolean = super.setSelection(start, end).also { notifyIme() }
+            // restartInput closes the old connection after show() installs another Editable.
+            // Completion is bookkeeping, not new input at the retained offscreen caret.
+            override fun finishComposingText(): Boolean {
+                if (inputText !== text) return true
+                if (deferredInput.isNotEmpty()) {
+                    deferredInput.add {
+                        BaseInputConnection.removeComposingSpans(text)
+                        notifyIme(revealCaret = false); post(flushTask); true
+                    }
+                    return true
+                }
+                return super.finishComposingText().also { notifyIme(revealCaret = false); post(flushTask) }
+            }
+            override fun setSelection(start: Int, end: Int): Boolean {
+                if (inputText !== text) return false
+                // Keyboards echo selection during input synchronization. An unchanged selection
+                // must not scroll back to the caret after explicit viewport navigation.
+                if (start == Selection.getSelectionStart(text) && end == Selection.getSelectionEnd(text)) return true
+                if (detachedCaret != null) return false
+                return super.setSelection(start, end).also { notifyIme() }
+            }
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
                 if (!this@LargeTextView.editable || (!isEnabled && deferredInput.isEmpty()) || beforeLength < 0 || afterLength < 0) return false
                 if (deferToCaret { deleteSurroundingText(beforeLength, afterLength) }) return true

@@ -46,6 +46,36 @@ class LargeTextViewTest {
         assertEquals(116, view.windowEnd)
     }
 
+    @Test fun `composition completion waits for input already queued at an offscreen caret`() = withView { view ->
+        view.show(TextWindow.fromText(100, "tail", Charsets.UTF_8), Charsets.UTF_8, 0)
+        var requests = 0
+        view.onRevealCaret = { requests++ }
+        val connection = view.onCreateInputConnection(EditorInfo())!!
+        connection.setComposingText("中", 1)
+        connection.finishComposingText()
+        assertEquals(1, requests)
+        view.show(TextWindow.fromText(0, "head", Charsets.UTF_8), Charsets.UTF_8, 0)
+        assertFalse(view.composing)
+        assertTrue(view.flush())
+        assertEquals("中head", view.windowText)
+    }
+
+    @Test fun `closing a replaced IME connection cannot finish the new composition`() = withView { view ->
+        val window = TextWindow.fromText(0, "hello", Charsets.UTF_8)
+        view.show(window, Charsets.UTF_8)
+        val old = view.onCreateInputConnection(EditorInfo())!!
+        view.show(window, Charsets.UTF_8)
+        val current = view.onCreateInputConnection(EditorInfo())!!
+        current.setComposingText("zhong", 1)
+        old.closeConnection()
+        assertTrue(view.composing)
+        assertFalse(old.setSelection(0, 0))
+        assertEquals(5L, view.caretByte)
+        current.finishComposingText()
+        assertFalse(view.composing)
+        assertTrue(view.flush())
+    }
+
     @Test fun `deleteSurroundingText never splits an emoji surrogate pair`() = withView { view ->
         view.show(TextWindow.fromText(0, "a😀b", Charsets.UTF_8), Charsets.UTF_8, 5)
         val changes = ArrayList<Triple<Long, Long, String>>()
