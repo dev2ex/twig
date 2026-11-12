@@ -1,6 +1,6 @@
 # Native large-file editor experiment
 
-Branch: `feat/large-file-editor`. Open a native local file in the text viewer, then choose
+Branch: `feat/large-file-editor`. Open a local or remote file in the text viewer, then choose
 **Large-file editor (experimental)**. The regular viewer remains the default. No version
 number has been spent on this experiment.
 
@@ -17,9 +17,16 @@ lines so the regular viewer never has to lay out its initial megabyte first.
 - Windows normally decode at most 16 KiB of source bytes. A window may grow to 64 Ki UTF-16
   units during editing. Oversized input/paste is rejected as a whole, without deleting the
   selection. Move to another window to reload a bounded portion of the document.
-- Window navigation, byte-proportional seeking, local vertical/horizontal scrolling,
-  wrapping, caret, drag selection after long press, clipboard operations and native IME
-  composition. Select All selects the current window, not the entire file.
+- Rolling vertical scrolling loads overlapping windows automatically, preserving a visible
+  byte/pixel anchor. Unwrapped long lines can roll horizontally. Fling, byte-proportional
+  seeking, wrapping, caret, local drag selection, clipboard and native IME are supported.
+  Select All selects the current window. An active selection or composition defers rolling.
+  A caret outside the displayed window retains its byte position; subsequent input reloads
+  its window and replays queued IME updates instead of inserting at the viewport anchor.
+- Background lexical highlighting for recognized filenames, with resumable comment/string,
+  XML tag and Markdown fence state. Only foreground-color spans are applied; old IME spans
+  and row geometry are preserved. Distant unknown lexical state displays plain text while
+  bounded worker turns advance checkpoints. Existing oversized-line guards still apply.
 - Undo/redo, including across saves, survives Activity recreation through a ViewModel.
   It does not survive process death. Hardware arrow keys and deletion are supported;
   keyboard shortcut completeness and accessibility remain work to do.
@@ -29,8 +36,9 @@ lines so the regular viewer never has to lay out its initial megabyte first.
   regardless of size. Cancel allows manual backup.
 
 This is an editing/save prototype, not yet a replacement for the complete text viewer.
-Continuous scrolling across windows, syntax highlighting, global line numbers/search,
-cross-window selections and remote/SAF mutation adapters are not implemented. Neither
+Global line numbers/search, cross-window selections and SAF mutation adapters remain
+unimplemented. Remote saving currently uses full replacement, without positional patch,
+append or truncate optimizations. Neither
 desktop-class text behavior nor device frame-time performance is claimed by JVM tests.
 
 ## Document model
@@ -113,6 +121,59 @@ Conflict detection uses file identity, size and timestamps. It is best effort, n
 against an uncooperative concurrent writer or a full-file integrity check. Do not test with
 the only copy of valuable data or with a log being actively written by another process.
 
+## Rolling layout and highlighting
+
+The View normally owns one 16 KiB decoded window, not a whole-file Android layout. Near
+its edge it requests an overlapping replacement on the serialized IO worker. Completion
+checks the text generation, active selection/composition and the **current** visible anchor,
+so stale reads cannot overwrite subsequent input. Vertical overscroll is carried into the
+new layout; the original global caret remains independent of the viewport. Horizontal
+extent is cached per layout rather than measured on every gesture. No network or decoding
+runs in drawing or gesture callbacks.
+
+Rolling is bounded overlap and anchoring, not an exact global visual-line index. Word
+wrapping can reflow a long logical line when an earlier window starts inside that line;
+byte anchoring keeps the same content nearby but does not promise identical pixel positions
+for every font, bidi paragraph or arbitrary wrap boundary. Real-device fling/IME behavior
+still needs user-operated validation. Selections remain local to a window.
+
+`WindowHighlighter` retains at most 512 sparse lexical checkpoints, with no retained source
+strings. A worker turn scans at most approximately 256 KiB plus one bounded decode window,
+then yields to queued edits/navigation. Local edits invalidate checkpoints near and after
+the edit; undo/redo invalidates all checkpoints. Sequential viewing reuses the previous
+states. The first distant seek may need to scan the intervening bytes in the background;
+its latency is not claimed to be O(1). Highlighting is lexical, not a language parser;
+Markdown support currently focuses on headings and fenced code.
+
+## Remote files
+
+`RemoteEditFile` uses the registered `FileSystem`, real `stat` metadata and `openRandom`.
+Original 64 KiB pages are retained in a sparse private disk cache; sequential pages merge
+interval metadata. Memory scales with visited disjoint intervals, not file byte count.
+Backend positional-read efficiency still determines seek latency. All cached original bytes
+remain immutable to snapshots; before replacement or export, remaining original pages are
+downloaded and the network reader is closed, preserving undo independently of the path.
+
+Saving uploads the **complete** result to a unique visible `.twigpart` sibling, closes the
+stream, verifies its size and rechecks target metadata. It renames the old target to a
+unique `.twigbackup` sibling, then renames the completed upload to the original name. There
+is no delete-first or direct-overwrite fallback. The exchange is **not atomic**: the original
+name can briefly be absent, and protocols that emulate rename with copy/delete cost more.
+The backup is deleted only after an acknowledged commit. Cleanup failure is a successful
+save with a retained-backup warning. This flow requires directory create/rename permissions.
+
+Upload failure leaves the old target and reports the temporary path. Failed/lost rename
+acknowledgement reports recovery names, attempts restoration only when the destination is
+absent, and blocks further saves until reopening. It never overwrites a possibly committed
+destination to roll back. A foreground **Save as** streams the editable snapshot to another
+destination for rescue; it does not mark the original saved. Caches/undo do not survive
+process death, and retained remote temporary files/backups may need manual cleanup.
+Metadata conflict checks remain best effort, with no cross-protocol ETag/CAS guarantee.
+
+Embedded FTP and SFTP servers plus an HTTP WebDAV test exercise real adapters. SMB/S3
+server interoperability, ACL/ownership behavior and slow/mobile-network performance have
+not been measured by these tests; no protocol-wide atomic-save claim is made.
+
 ## Automated verification
 
 ```sh
@@ -141,7 +202,9 @@ GPU behavior.
 
 Measured save and viewport comparisons, raw samples and reproduction commands are in the
 [host comparison report](benchmarks/large-editor-2026-11-12/README.md). It includes an equal-window
-EditText control and the head-insertion case where selective saving is slower.
+EditText control and the head-insertion case where selective saving is slower. The
+[phase 2 validation](benchmarks/large-editor-2026-11-12/phase-2.md) records rolling, highlighting
+and remote-save coverage separately; the original timing samples predate those features.
 
 - `:core-fs:test`: 73 tests, zero failures/errors; 17 tests belong to the new document/window engine.
 - Selected app suites above: 66 tests, zero failures/errors. The new editor contributes
@@ -166,6 +229,15 @@ EditText control and the head-insertion case where selective saving is slower.
 - Full release assembly and vital lint passed; the resulting 1.18.1 (322) full APK passed
   `tools/verify-apk.py`, including signing, alignment, ABI and distribution checks (10.99 MiB).
   No phone interaction or timing was automated.
+
+### Rolling/highlighting/remote follow-up, 2026-11-12
+
+- 87 core, 82 selected app and 29 FTP/SFTP/WebDAV adapter functional executions passed,
+  zero failures/errors. Two opt-in benchmark tests were skipped; timing samples were
+  not regenerated. See the phase 2 report above for the case matrix and reproduction.
+- Final full/libre assemblies, vital lint and APK verification passed. Concurrent lint
+  exceeded the default JVM heap once; a one-off 4 GiB heap and serialized workers passed
+  without changing repository defaults. Version remains 1.18.1 (322).
 
 ## Device checks (user-operated)
 
@@ -192,6 +264,13 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
    the selected original text retained. Copy/Select All must apply to the current window.
 8. Change a test file externally while the editor is open. Saving must report a conflict.
    Cancel the large-save prompt and confirm that no write occurred.
+
+9. Scroll continuously through many windows in both directions, then continue typing at a
+   caret that has scrolled out of view. Repeat with Chinese composition, wrapping disabled,
+   huge lines and a fling while rotating. Check for missing/duplicated input or content jumps.
+10. On disposable FTP/SFTP/WebDAV files, save and Undo/save, compare bytes externally, then
+    disconnect during upload. The original should remain until the rename phase. Try Save as
+    after a reported failure and inspect the named `.twigpart`/`.twigbackup` recovery files.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.

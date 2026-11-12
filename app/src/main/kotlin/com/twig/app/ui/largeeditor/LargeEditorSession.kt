@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.twig.app.R
 import com.twig.app.TextCodec
 import com.twig.core.edit.*
+import com.twig.core.FsRegistry
+import com.twig.core.XFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
@@ -50,8 +52,8 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     }
     private val scratch = File(application.cacheDir, "large-editor").apply { mkdirs() }
     private val resources = ArrayList<java.io.Closeable>()
-    internal lateinit var target: LocalEditTarget
-    private lateinit var firstTarget: LocalEditTarget
+    internal lateinit var target: EditTarget
+    private lateinit var firstTarget: EditTarget
     private lateinit var original: PreservedReader
     lateinit var document: ByteDocument
         private set
@@ -68,8 +70,20 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     var cursor = 0L
     var initialized = false
         private set
-    val writable: Boolean get() = initialized && target.writable
+    val writable: Boolean get() = initialized && when (val t = target) {
+        is LocalEditTarget -> t.writable
+        is RemoteEditFile -> t.writable
+        else -> false
+    }
+    val remote: Boolean get() = initialized && target is RemoteEditFile
+    var saveWarning: String? = null
+        private set
     private var editFailure: Throwable? = null
+    private var highlighter: WindowHighlighter? = null
+    fun highlight(start: Long, text: String, name: String): List<com.twig.app.ui.CodeHighlighter.Token>? {
+        val engine = highlighter ?: WindowHighlighter(charset, bom).also { highlighter = it }
+        return engine.step(document.snapshot(), document.revision, start, text, name)
+    }
     private fun message(id: Int) = getApplication<Application>().getString(id)
 
     fun <T> work(block: LargeEditorSession.() -> T): CompletableDeferred<T> {
@@ -82,10 +96,19 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     }
 
     fun open(path: String, preferred: Charset?) {
+        open(XFile("file", path, false), preferred)
+    }
+
+    fun open(entry: XFile, preferred: Charset?) {
         if (initialized) return
-        val file = File(path).canonicalFile
-        require(file.isFile && file.canRead()) { message(R.string.large_editor_local_only) }
-        target = LocalEditTarget(file, file.canWrite(), getApplication()).also { resources.add(it) }
+        if (entry.scheme == "file") {
+            val file = File(entry.path).canonicalFile
+            require(file.isFile && file.canRead()) { message(R.string.large_editor_local_only) }
+            target = LocalEditTarget(file, file.canWrite(), getApplication()).also { resources.add(it) }
+        } else {
+            require(entry.scheme != "saf") { message(R.string.large_editor_local_only) }
+            target = RemoteEditFile(FsRegistry.of(entry), entry, scratch).also { resources.add(it) }
+        }
         firstTarget = target
         expectedStamp = target.stamp()
         val sample = ByteArray(minOf(target.size, 64 * 1024L).toInt()).also { target.readFully(0, it) }
@@ -119,6 +142,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
             val bytes = TextCodec.encode(text, charset) ?: error(message(R.string.large_editor_encoding))
             document.replace(start, end - start, bytes)
+            highlighter?.invalidate(start, document.revision)
             cursor = start + bytes.size
         } catch (e: Exception) { editFailure = e; throw e }
     }
@@ -128,7 +152,13 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         return SavePlan.between(document.savedSnapshot(), document.snapshot())
     }
 
-    fun prefersReplacement(plan: SavePlan): Boolean = plan.prefersReplacement(original.bytesToPreserve(plan))
+    fun exportSnapshot(): ByteSnapshot {
+        editFailure?.let { throw it }
+        (target as? RemoteEditFile)?.retainOriginal(expectedStamp)
+        return document.snapshot()
+    }
+
+    fun prefersReplacement(plan: SavePlan): Boolean = remote || plan.prefersReplacement(original.bytesToPreserve(plan))
 
     fun saveOptimized(): SavePlan {
         check(!failedInPlace) { message(R.string.large_editor_recover) }
@@ -152,9 +182,19 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     fun saveReplacement() {
         check(writable)
         editFailure?.let { throw it }
+        saveWarning = null
+        val remoteTarget = target as? RemoteEditFile
+        if (remoteTarget != null) {
+            val snapshot = document.snapshot()
+            saveWarning = remoteTarget.replace(snapshot, expectedStamp)
+            expectedStamp = remoteTarget.stamp()
+            original.detach()
+            document.markSaved(snapshot); failedInPlace = false
+            return
+        }
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
         val snapshot = document.snapshot()
-        val file = target.file
+        val file = (target as LocalEditTarget).file
         val attributes = Os.stat(file.path)
         // Keep all old descriptors open: undo can still reference the old inode after replacement.
         val temp = File.createTempFile(".${file.name.take(40)}-", ".twigpart", file.parentFile)

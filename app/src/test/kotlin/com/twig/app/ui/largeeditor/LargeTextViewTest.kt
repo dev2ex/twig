@@ -15,6 +15,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 28, 34])
@@ -62,6 +63,94 @@ class LargeTextViewTest {
         view.onKeyDown(KeyEvent.KEYCODE_DEL, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
         assertTrue(view.flush())
         assertEquals(Triple(4L, 8L, ""), change)
+    }
+
+    @Config(sdk = [28, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun `rolling scroll traverses Unicode windows both ways and preserves offscreen caret input`() = withView { view ->
+        val original = "line 中文😀 characters 0123456789\n".repeat(4000)
+        val bytes = original.toByteArray()
+        val source = object : com.twig.core.edit.ByteReader {
+            override val size = bytes.size.toLong()
+            override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                val n = minOf(length, bytes.size - position.toInt())
+                bytes.copyInto(buffer, offset, position.toInt(), position.toInt() + n); return n
+            }
+        }
+        fun page(at: Long) = TextWindow.load(source, at, Charsets.UTF_8, 0, com.twig.app.TextCodec::strict)
+        view.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 360, 640)
+        view.documentSize = source.size
+        view.show(page(0), Charsets.UTF_8)
+        var rolls = 0
+        view.onWindowRequest = { at, generation ->
+            val before = view.viewportByte
+            assertTrue(view.roll(page(at), Charsets.UTF_8, generation))
+            assertTrue("Anchor $before -> ${view.viewportByte}", kotlin.math.abs(view.viewportByte - before) < 1500)
+            assertEquals(page(view.windowStart).text, view.windowText)
+            assertTrue(view.windowEnd - view.windowStart <= TextWindow.WINDOW_BYTES)
+            rolls++
+        }
+        repeat(500) { view.scrollViewport(0f, 300f) }
+        assertEquals(source.size, view.windowEnd)
+        assertTrue(rolls > 10)
+        assertEquals(0L, view.caretByte)
+        var change: Triple<Long, Long, String>? = null
+        view.onDelta = { a, b, text -> change = Triple(a, b, text) }
+        view.onRevealCaret = { caret -> view.show(page(caret), Charsets.UTF_8, caret) }
+        val connection = view.onCreateInputConnection(EditorInfo())!!
+        // Mimic an asynchronous caret-window load while the IME sends more composition updates.
+        var requestedCaret = -1L
+        view.onRevealCaret = { requestedCaret = it; view.isEnabled = false }
+        connection.setComposingText("zhong", 1)
+        connection.commitText("中", 1)
+        assertEquals(0L, requestedCaret)
+        view.isEnabled = true
+        view.show(page(requestedCaret), Charsets.UTF_8, requestedCaret)
+        view.flush()
+        assertEquals(Triple(0L, 0L, "中"), change)
+        // Restore source text and check the reverse direction independently.
+        view.show(page(source.size - 16000), Charsets.UTF_8, source.size)
+        repeat(500) { view.scrollViewport(0f, -300f) }
+        assertEquals(0L, view.windowStart)
+    }
+
+    @Test fun `stale rolling and highlighting never replace edits or composing spans`() = withView { view ->
+        val initial = TextWindow.fromText(0, "val a = 1\n".repeat(2000), Charsets.UTF_8)
+        view.show(initial, Charsets.UTF_8)
+        val generation = view.generation
+        val connection = view.onCreateInputConnection(EditorInfo())!!
+        connection.commitText("x", 1)
+        assertFalse(view.roll(initial, Charsets.UTF_8, generation))
+        assertTrue(view.windowText.startsWith("xval"))
+        connection.setComposingText("zhong", 1)
+        view.applyHighlight(view.generation, listOf(com.twig.app.ui.CodeHighlighter.Token(0, 3, 0)))
+        assertTrue(view.composing)
+        assertTrue(view.windowText.contains("zhong"))
+    }
+
+    @Config(sdk = [28, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun `unwrapped huge line rolls horizontally without losing its byte anchor`() = withView { view ->
+        val original = "abcdefghij".repeat(8000)
+        fun page(at: Long): TextWindow {
+            val start = at.toInt(); return TextWindow.fromText(at, original.substring(start, minOf(original.length, start + 16384)), Charsets.UTF_8)
+        }
+        view.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 360, 640); view.wrap = false; view.documentSize = original.length.toLong()
+        view.show(page(0), Charsets.UTF_8)
+        var rolls = 0
+        view.onWindowRequest = { at, generation ->
+            val before = view.viewportByte
+            assertTrue(view.roll(page(at), Charsets.UTF_8, generation))
+            assertTrue("Horizontal anchor $before -> ${view.viewportByte}", kotlin.math.abs(view.viewportByte - before) <= 2)
+            rolls++
+        }
+        repeat(300) { view.scrollViewport(3000f, 0f) }
+        assertTrue(rolls > 1)
+        assertTrue(view.windowStart > 16384)
+        repeat(300) { view.scrollViewport(-3000f, 0f) }
+        assertEquals(0L, view.windowStart)
     }
 
     @Test fun `read only view has no input connection`() = withView { view ->

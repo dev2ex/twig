@@ -932,7 +932,8 @@ add its symptom here.
 - **[Text handling and editing](docs/lessons/text-handling.md)** — one decoding entry
   point (`TextCodec`), where order is priority; write back in the encoding the file was
   read with and never silently substitute `?`; cap highlighting by longest line as well
-  as file size to avoid minified-code measurement ANRs.
+  as file size to avoid minified-code measurement ANRs. Rolling windows validate their
+  generation after flushing input; remote editor recovery siblings must remain discoverable.
   *Explains*: mojibake in subtitles but not in the viewer, another program showing garbage
   after you edited one line, an invisible caret, a caret sitting on the last character.
 - **[Other backends and odds and ends](docs/lessons/other-backends.md)** — launcher

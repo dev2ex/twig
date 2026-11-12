@@ -205,7 +205,7 @@ class TextViewerActivity : TwigActivity() {
             setOnMenuItemClickListener { pickEncoding(); true }
         }
         b.toolbar.menu.add(R.string.large_editor_title).apply {
-            isVisible = scheme == "file"
+            isVisible = scheme != "saf"
             setOnMenuItemClickListener {
                 if (dirty) toast(getString(R.string.large_editor_existing_edits))
                 else com.twig.app.ui.largeeditor.LargeEditorActivity.start(this@TextViewerActivity, currentFile, fileCharset?.name())

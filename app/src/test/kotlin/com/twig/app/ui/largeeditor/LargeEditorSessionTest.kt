@@ -83,6 +83,23 @@ class LargeEditorSessionTest {
         assertArrayEquals(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "甲中文".toByteArray(cs), file.readBytes())
     }
 
+    @Test fun `remote session routes a tiny patch to replacement and preserves saved undo`() {
+        val local = com.twig.fs.local.LocalFileSystem()
+        val remote = object : com.twig.core.FileSystem by local { override val scheme = "editor-remote-test" }
+        com.twig.core.FsRegistry.register(remote)
+        val initial = "中文😀\n".repeat(10000)
+        file.writeText(initial)
+        try {
+            work { open(com.twig.core.XFile(remote.scheme, file.path, false), Charsets.UTF_8) }
+            assertTrue(session.remote)
+            work { edit(0, 3, "文"); saveOptimized() }
+            assertEquals("文" + initial.drop(1), file.readText())
+            assertFalse(work { document.dirty })
+            work { document.undo(); saveOptimized() }
+            assertEquals(initial, file.readText())
+        } finally { com.twig.core.FsRegistry.unregister(remote.scheme) }
+    }
+
     @Test fun `external change is detected before overwriting`() {
         file.writeText("original")
         work { open(file.path, null); edit(0, 1, "O") }

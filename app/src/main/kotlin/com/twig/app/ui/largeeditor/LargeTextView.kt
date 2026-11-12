@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import android.text.*
+import android.text.style.ForegroundColorSpan
+import android.widget.OverScroller
 import android.util.AttributeSet
 import android.view.*
 import android.view.inputmethod.*
@@ -32,6 +34,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var charset = Charsets.UTF_8
     private var layout: StaticLayout? = null
     private var layoutDirty = true
+    private var horizontalExtent = 0f
     private var installing = false
     private var offsetY = 0f
     private var offsetX = 0f
@@ -39,6 +42,21 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var selecting = false
     private var reveal = false
     private var mode: ActionMode? = null
+    private class SyntaxColor(color: Int) : ForegroundColorSpan(color)
+    private val scroller = OverScroller(context)
+    private var flingX = 0; private var flingY = 0
+    private var overscrollY = 0f
+    private var detachedCaret: Long? = null
+    private val deferredInput = ArrayList<() -> Boolean>()
+    var onRevealCaret: ((Long) -> Unit)? = null
+    var onWindowRequest: ((Long, Long) -> Unit)? = null
+    var onTextReady: (() -> Unit)? = null
+    var documentSize = 0L
+    var bom = 0
+    var generation = 0L
+        private set
+    internal val windowText: String get() = text.toString()
+    internal val viewportByte: Long get() = viewportAnchor().first
     var onDelta: ((Long, Long, String) -> Unit)? = null
     var onProblem: ((Throwable) -> Unit)? = null
     var lineEnding = "\n"
@@ -48,7 +66,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         set(value) { field = value; offsetX = 0f; layoutDirty = true; invalidate() }
     val windowStart: Long get() = page?.start ?: 0
     val windowEnd: Long get() = page?.end ?: 0
-    val caretByte: Long get() = page?.let { p -> p.byteAt(boundary(p, Selection.getSelectionEnd(text).coerceAtLeast(0))) } ?: 0
+    val caretByte: Long get() = detachedCaret ?: page?.let { p -> p.byteAt(boundary(p, Selection.getSelectionEnd(text).coerceAtLeast(0))) } ?: 0
     val composing: Boolean get() = BaseInputConnection.getComposingSpanStart(text) >= 0
 
     private val watcher = object : TextWatcher {
@@ -69,9 +87,11 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
-    fun show(window: TextWindow, encoding: Charset, cursor: Long = window.start) {
+    fun show(window: TextWindow, encoding: Charset, cursor: Long = window.start, rolling: Boolean = false) {
         removeCallbacks(flushTask)
         mode?.finish()
+        generation++; detachedCaret = null
+        if (!rolling) scroller.forceFinished(true)
         installing = true
         text.removeSpan(watcher)
         text = SpannableStringBuilder(window.text)
@@ -84,10 +104,108 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             } else null
         })
         page = window; charset = encoding
+        detachedCaret = cursor.takeIf { it !in window.start..window.end }
         Selection.setSelection(text, window.indexAt(cursor))
         installing = false; offsetX = 0f; offsetY = 0f; layoutDirty = true; reveal = true
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(this)
         invalidate()
+        onTextReady?.invoke()
+        val actions = deferredInput.toList(); deferredInput.clear()
+        actions.forEach { it() }
+    }
+
+    internal fun applyHighlight(expectedGeneration: Long, tokens: List<CodeHighlighter.Token>) {
+        if (expectedGeneration != generation || composing) return
+        for (span in text.getSpans(0, text.length, SyntaxColor::class.java)) text.removeSpan(span)
+        val theme = CodeHighlighter.THEMES[Prefs.codeTheme(context).coerceIn(CodeHighlighter.THEMES.indices)]
+        for (token in tokens) {
+            val color = theme.colors.getOrNull(token.kind) ?: theme.colors[if (token.kind == 7) 0 else 1]
+            if (token.start >= 0 && token.end <= text.length && token.start < token.end)
+                text.setSpan(SyntaxColor(color), token.start, token.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        // Color-only spans never change row geometry or IME composition.
+        invalidate()
+    }
+
+    private fun viewportAnchor(): Triple<Long, Float, Float> {
+        val p = page ?: return Triple(0L, 0f, 0f)
+        val l = ensureLayout()
+        val line = l.getLineForVertical(offsetY.toInt())
+        val index = boundary(p, if (wrap) l.getLineStart(line) else l.getOffsetForHorizontal(line, offsetX))
+        return Triple(p.byteAt(index), l.getLineTop(line) - offsetY, l.getPrimaryHorizontal(index) - offsetX)
+    }
+
+    /** Install overlapping bytes at the current pixel anchor, never at a stale request-time anchor. */
+    internal fun roll(window: TextWindow, encoding: Charset, expectedGeneration: Long): Boolean {
+        if (composing || selecting || !flush() || generation != expectedGeneration) return false
+        if (Selection.getSelectionStart(text) != Selection.getSelectionEnd(text)) return false
+        val anchor = viewportAnchor()
+        if (anchor.first < window.start || anchor.first >= window.end) return false
+        val caret = caretByte
+        val oldX = offsetX
+        val oldStart = windowStart
+        val extraY = overscrollY
+        show(window, encoding, if (caret in window.start..window.end) caret else anchor.first, rolling = true)
+        if (caret !in window.start..window.end) detachedCaret = caret
+        val l = ensureLayout(); val index = window.indexAt(anchor.first)
+        offsetY = (l.getLineTop(l.getLineForOffset(index)) - anchor.second + extraY).coerceIn(0f,
+            (l.height - height + paddingTop + paddingBottom).coerceAtLeast(0).toFloat())
+        offsetX = if (wrap) 0f else if (window.start == oldStart) oldX else (l.getPrimaryHorizontal(index) - anchor.third).coerceAtLeast(0f)
+        reveal = false; overscrollY = 0f; invalidate()
+        return true
+    }
+
+    internal fun scrollViewport(dx: Float, dy: Float) {
+        val l = ensureLayout()
+        val maximum = (l.height - height + paddingTop + paddingBottom).coerceAtLeast(0).toFloat()
+        val wanted = offsetY + dy
+        offsetY = wanted.coerceIn(0f, maximum)
+        overscrollY = (wanted - offsetY).coerceIn(-height.toFloat(), height.toFloat())
+        if (!wrap) offsetX = (offsetX + dx).coerceIn(0f,
+            (horizontalExtent - width + paddingLeft + paddingRight).coerceAtLeast(0f))
+        reveal = false; invalidate()
+        if (!wrap && kotlin.math.abs(dx) > kotlin.math.abs(dy)) requestWindow(dx, horizontal = true)
+        else requestWindow(dy)
+    }
+
+    private fun requestWindow(direction: Float, horizontal: Boolean = false) {
+        val p = page ?: return
+        if (composing || selecting || Selection.getSelectionStart(text) != Selection.getSelectionEnd(text) || !flush()) return
+        val l = ensureLayout()
+        val first = l.getLineForVertical(offsetY.toInt())
+        val last = l.getLineForVertical((offsetY + height).toInt())
+        if (horizontal) {
+            val index = boundary(p, l.getOffsetForHorizontal(first, offsetX))
+            if (direction > 0 && p.end < documentSize && index > text.length * 3 / 4) {
+                val start = p.byteAt(boundary(p, (index - text.length / 2).coerceAtLeast(0)))
+                if (start > p.start) onWindowRequest?.invoke(start, generation)
+            } else if (direction < 0 && p.start > bom && index < text.length / 4) {
+                onWindowRequest?.invoke((p.start - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(bom.toLong()), generation)
+            }
+            return
+        }
+        if (direction > 0 && p.end < documentSize && l.getLineEnd(last) > text.length * 3 / 4) {
+            val index = boundary(p, l.getLineStart((first - 8).coerceAtLeast(0)))
+            val start = p.byteAt(index)
+            if (start > p.start) onWindowRequest?.invoke(start, generation)
+        } else if (direction < 0 && p.start > bom && l.getLineStart(first) < text.length / 4) {
+            onWindowRequest?.invoke((p.start - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(bom.toLong()), generation)
+        }
+    }
+
+    private fun deferToCaret(action: () -> Boolean): Boolean {
+        val caret = detachedCaret ?: return false
+        deferredInput.add(action)
+        if (deferredInput.size == 1) onRevealCaret?.invoke(caret)
+        return true
+    }
+
+    override fun computeScroll() {
+        if (scroller.computeScrollOffset()) {
+            scrollViewport((scroller.currX - flingX).toFloat(), (scroller.currY - flingY).toFloat())
+            flingX = scroller.currX; flingY = scroller.currY
+            postInvalidateOnAnimation()
+        }
     }
 
     fun finishComposition(): Boolean {
@@ -110,7 +228,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             while (oldEnd > start && newEnd > start && before.text[oldEnd - 1] == after[newEnd - 1]) { oldEnd--; newEnd-- }
             while (!before.isBoundary(oldEnd) || !updated.isBoundary(newEnd)) { oldEnd++; newEnd++ }
             onDelta?.invoke(before.byteAt(start), before.byteAt(oldEnd), after.substring(start, newEnd))
-            page = updated
+            page = updated; generation++
+            onTextReady?.invoke()
             return true
         } catch (e: Exception) { onProblem?.invoke(e); return false }
     }
@@ -121,6 +240,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
                 .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
+            horizontalExtent = if (wrap) 0f else (0 until layout!!.lineCount).maxOfOrNull { layout!!.getLineWidth(it) } ?: 0f
             layoutDirty = false
             offsetY = offsetY.coerceIn(0f, (layout!!.height - height + paddingTop + paddingBottom).coerceAtLeast(0).toFloat())
         }
@@ -159,7 +279,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)
         }
         l.draw(canvas)
-        if (editable && hasFocus()) {
+        if (editable && hasFocus() && detachedCaret == null) {
             val line = l.getLineForOffset(end)
             val x = l.getPrimaryHorizontal(end)
             decoration.color = paint.color; decoration.strokeWidth = dp(2).toFloat().coerceAtLeast(1f)
@@ -181,9 +301,10 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: android.view.MotionEvent) = true
+        override fun onDown(e: android.view.MotionEvent): Boolean { scroller.forceFinished(true); return true }
         override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
             mode?.finish(); requestFocus(); finishComposition()
+            detachedCaret = null
             Selection.setSelection(text, hit(e.x, e.y)); invalidate()
             if (editable) (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                 .showSoftInput(this@LargeTextView, InputMethodManager.SHOW_IMPLICIT)
@@ -192,13 +313,18 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         override fun onScroll(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, dx: Float, dy: Float): Boolean {
             if (selecting) Selection.setSelection(text, anchor, hit(e2.x, e2.y))
             else {
-                offsetY = (offsetY + dy).coerceIn(0f, (ensureLayout().height - height + paddingTop + paddingBottom).coerceAtLeast(0).toFloat())
-                if (!wrap) offsetX = (offsetX + dx).coerceIn(0f, (0 until ensureLayout().lineCount)
-                    .maxOfOrNull { ensureLayout().getLineWidth(it) }?.minus(width - paddingLeft - paddingRight)?.coerceAtLeast(0f) ?: 0f)
+                scrollViewport(dx, dy)
             }
             invalidate(); return true
         }
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+            if (selecting) return false
+            flingX = 0; flingY = 0
+            scroller.fling(0, 0, -velocityX.toInt(), -velocityY.toInt(), -10000000, 10000000, -10000000, 10000000)
+            postInvalidateOnAnimation(); return true
+        }
         override fun onLongPress(e: android.view.MotionEvent) {
+            detachedCaret = null
             finishComposition(); anchor = hit(e.x, e.y); selecting = true
             val end = if (anchor < text.length) Character.offsetByCodePoints(text, anchor, 1) else anchor
             Selection.setSelection(text, anchor, end); showActions(); invalidate()
@@ -232,6 +358,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     internal fun action(id: Int): Boolean {
+        if (id == android.R.id.selectAll || id == android.R.id.paste || id == android.R.id.cut) detachedCaret = null
         if ((id == android.R.id.cut || id == android.R.id.paste) && (!editable || !isEnabled)) return false
         val start = minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(0)
         val end = maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(start)
@@ -267,14 +394,15 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         return object : BaseInputConnection(this, true) {
             override fun getEditable(): Editable = text
             override fun commitText(value: CharSequence?, newCursorPosition: Int): Boolean =
-                this@LargeTextView.editable && isEnabled && super.commitText(if (value?.toString() == "\n") lineEnding else value,
-                    newCursorPosition).also { notifyIme(); post(flushTask) }
+                this@LargeTextView.editable && (isEnabled || deferredInput.isNotEmpty()) && (deferToCaret { commitText(value, newCursorPosition) } || super.commitText(if (value?.toString() == "\n") lineEnding else value,
+                    newCursorPosition).also { notifyIme(); post(flushTask) })
             override fun setComposingText(value: CharSequence?, newCursorPosition: Int): Boolean =
-                this@LargeTextView.editable && isEnabled && super.setComposingText(value, newCursorPosition).also { notifyIme() }
-            override fun finishComposingText(): Boolean = super.finishComposingText().also { notifyIme(); post(flushTask) }
+                this@LargeTextView.editable && (isEnabled || deferredInput.isNotEmpty()) && (deferToCaret { setComposingText(value, newCursorPosition) } || super.setComposingText(value, newCursorPosition).also { notifyIme() })
+            override fun finishComposingText(): Boolean = deferToCaret { finishComposingText() } || super.finishComposingText().also { notifyIme(); post(flushTask) }
             override fun setSelection(start: Int, end: Int): Boolean = super.setSelection(start, end).also { notifyIme() }
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                if (!this@LargeTextView.editable || !isEnabled || beforeLength < 0 || afterLength < 0) return false
+                if (!this@LargeTextView.editable || (!isEnabled && deferredInput.isEmpty()) || beforeLength < 0 || afterLength < 0) return false
+                if (deferToCaret { deleteSurroundingText(beforeLength, afterLength) }) return true
                 val left = minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(0)
                 val right = maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(left)
                 var from = (left.toLong() - beforeLength).coerceAtLeast(0).toInt()
@@ -286,16 +414,18 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 return super.deleteSurroundingText(left - from, to - right).also { notifyIme(); post(flushTask) }
             }
             override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean =
-                this@LargeTextView.editable && isEnabled && super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
-                    .also { notifyIme(); post(flushTask) }
-            override fun performContextMenuAction(id: Int) = action(id)
+                this@LargeTextView.editable && (isEnabled || deferredInput.isNotEmpty()) && (deferToCaret { deleteSurroundingTextInCodePoints(beforeLength, afterLength) } ||
+                super.deleteSurroundingTextInCodePoints(beforeLength, afterLength).also { notifyIme(); post(flushTask) })
+            override fun performContextMenuAction(id: Int) =
+                if (id == android.R.id.paste || id == android.R.id.cut) deferToCaret { action(id) } || action(id) else action(id)
             override fun sendKeyEvent(event: KeyEvent): Boolean = if (event.action == KeyEvent.ACTION_DOWN)
                 onKeyDown(event.keyCode, event) else true
         }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (!editable || !isEnabled) return super.onKeyDown(keyCode, event)
+        if (!editable || (!isEnabled && deferredInput.isEmpty())) return super.onKeyDown(keyCode, event)
+        if (deferToCaret { onKeyDown(keyCode, event) }) return true
         var at = Selection.getSelectionEnd(text).coerceAtLeast(0)
         if (event.isCtrlPressed) return when (keyCode) {
             KeyEvent.KEYCODE_A -> action(android.R.id.selectAll)

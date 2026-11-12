@@ -816,7 +816,7 @@ class PaneFragment : Fragment() {
         actions.item(getString(R.string.open_hex), R.drawable.ic_file) {
             HexViewerActivity.start(requireContext(), file)
         }
-        if (!file.isDir && file.scheme == "file") {
+        if (!file.isDir && file.scheme != "saf") {
             actions.item(getString(R.string.large_editor_title), R.drawable.ic_file_doc) {
                 com.twig.app.ui.largeeditor.LargeEditorActivity.start(requireContext(), file)
             }

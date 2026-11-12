@@ -4,6 +4,7 @@ import com.twig.core.CopyEngine
 import com.twig.core.FsRegistry
 import com.twig.core.UnixPermissions
 import com.twig.core.XFile
+import com.twig.core.edit.readFully
 import com.twig.fs.local.LocalFileSystem
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory
 import org.apache.sshd.common.session.Session
@@ -97,6 +98,28 @@ class SftpFileSystemTest {
         fs.disconnect()
         server.stop()
         home.deleteRecursively()
+    }
+
+    @Test fun largeEditorStreamsReplacementAndRetainsOriginalAcrossUndo() {
+        val original = "record 中文😀\r\n".repeat(20000).toByteArray()
+        val diskFile = File(home, "editor.txt").apply { writeBytes(original) }
+        val scratch = File.createTempFile("editor-scratch", "").apply { delete(); mkdirs() }
+        try {
+            com.twig.core.edit.RemoteEditFile(fs, XFile(fs.scheme, "/editor.txt", false), scratch).use { remote ->
+                com.twig.core.edit.EditSpool(scratch).use { additions ->
+                    val doc = com.twig.core.edit.ByteDocument(remote, additions)
+                    val small = ByteArray(20); remote.readFully(120000, small)
+                    org.junit.Assert.assertArrayEquals(original.copyOfRange(120000, 120020), small)
+                    doc.replace(0, 0, "header\n".toByteArray())
+                    org.junit.Assert.assertNull(remote.replace(doc.snapshot(), remote.stamp()))
+                    org.junit.Assert.assertArrayEquals("header\n".toByteArray() + original, diskFile.readBytes())
+                    org.junit.Assert.assertTrue(doc.undo())
+                    org.junit.Assert.assertNull(remote.replace(doc.snapshot(), remote.stamp()))
+                    org.junit.Assert.assertArrayEquals(original, diskFile.readBytes())
+                    org.junit.Assert.assertTrue(home.list()!!.none { it.endsWith("twigbackup") || it.endsWith("twigpart") })
+                }
+            }
+        } finally { scratch.deleteRecursively() }
     }
 
     @Test

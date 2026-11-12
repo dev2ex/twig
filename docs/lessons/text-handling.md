@@ -99,3 +99,20 @@
   default forwards byte by byte); and the `:app` side only reports paths under `/storage` (the media
   library does not index private directories or cacheDir anyway) and batches them at 800 ms
   intervals — copying a directory produces one callback per file.
+
+- **Rolling completion must validate after flushing input (2026-11-12, experimental large-file
+  editor)**: a completed background window read can arrive while unflushed text is already
+  visible. Checking its generation and then flushing increments the generation too late,
+  allowing the old window to replace new input. `LargeTextView.roll` flushes first, then
+  checks generation. Active composition/selection defers replacement. The global caret is
+  retained separately when it leaves the bounded viewport; input queues while its window
+  reloads, and rotation stores the visible byte anchor separately from that caret.
+  Tests cover stale completion, queued Chinese composition and the Activity round trip.
+
+- **Remote editor temporary files must remain discoverable (2026-11-12)**: an embedded FTP
+  server omitted dot-prefixed siblings from default listings. The upload succeeded, but
+  `stat` could not verify it. Unique editor `.twigpart`/`.twigbackup` names now have a visible
+  `twig-` prefix. Remote saving verifies the upload before renaming anything, keeps the old
+  file through the rename exchange and treats lost acknowledgements as uncertain; it never
+  retries by overwriting a possibly committed target. Real FTP/SFTP adapter tests and a
+  stateful HTTP WebDAV test cover replacement, undo and failed commit restoration.
