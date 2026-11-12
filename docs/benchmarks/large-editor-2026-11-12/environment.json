@@ -1,0 +1,13 @@
+{
+  "recorded_utc": "2026-11-12T06:53:38.662047+00:00",
+  "source_commit": "efcf176b0bb309d6f33830c508a31c33be7e8fb6",
+  "cpu": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics",
+  "architecture": "x86_64",
+  "kernel": "6.18.54-1-lts",
+  "java": "openjdk version \"17.0.20.1\" 2026-08-18",
+  "filesystem": "ext4",
+  "save_storage": "checkout filesystem on local NVMe; not /tmp (tmpfs)",
+  "cache": "warm; freshly generated inputs synced before timed saves; no page-cache eviction",
+  "samples": "one discarded warmup and three measured samples per case and method",
+  "view": "Robolectric 4.14.1, API 34, mdpi, native Skia, 360x640 software Canvas"
+}

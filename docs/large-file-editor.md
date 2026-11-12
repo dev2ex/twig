@@ -121,6 +121,10 @@ GPU behavior.
 
 ### Recorded verification, 2026-11-12
 
+Measured save and viewport comparisons, raw samples and reproduction commands are in the
+[host comparison report](benchmarks/large-editor-2026-11-12/README.md). It includes an equal-window
+EditText control and the head-insertion case where selective saving is slower.
+
 - `:core-fs:test`: 73 tests, zero failures/errors; 17 tests belong to the new document/window engine.
 - Selected app suites above: 66 tests, zero failures/errors. The new editor contributes
   35 executions: view behavior on API 24/28/34, sessions and Activity recreation on API 24/34.
