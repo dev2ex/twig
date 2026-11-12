@@ -14,6 +14,11 @@ import com.twig.app.TextEncodingStore
 import com.twig.app.ui.SaveAsDialog
 import com.twig.app.TwigActivity
 import com.twig.core.XFile
+import com.twig.core.edit.ReplaceMode
+import com.twig.core.edit.ReplaceRequest
+import com.twig.core.edit.JavaRegexRunner
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import com.twig.core.edit.SaveKind
 import com.twig.core.edit.SavePlan
 import com.twig.core.edit.TextWindow
@@ -50,6 +55,9 @@ class LargeEditorActivity : TwigActivity() {
     private var navigated = 0L
     private var rolling = false
     private var highlightJob: Job? = null
+    private var replacementActive: AtomicBoolean? = null
+    private var regexProcess: RegexProcess? = null
+    private var replacementDialog: AlertDialog? = null
     private val saveAs by lazy { SaveAsDialog(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,6 +93,7 @@ class LargeEditorActivity : TwigActivity() {
         setContentView(root)
         // Register the picker before STARTED, including after Activity recreation.
         saveAs
+        toolbar.menu.add(R.string.large_editor_replace_all).setOnMenuItemClickListener { replaceAllDialog(); true }
         toolbar.menu.add(R.string.large_editor_undo).setOnMenuItemClickListener { history(false); true }
         toolbar.menu.add(R.string.large_editor_redo).setOnMenuItemClickListener { history(true); true }
         toolbar.menu.add(R.string.large_editor_start).setOnMenuItemClickListener { load(0); true }
@@ -257,6 +266,103 @@ class LargeEditorActivity : TwigActivity() {
             }
         }
     }
+    private fun replaceAllDialog() {
+        if (busy || !session.writable || !editor.finishComposition()) return
+        val selected = editor.selectedBytes
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16 * resources.displayMetrics.density).toInt(); setPadding(pad, 0, pad, 0)
+        }
+        val find = EditText(this).apply { filters = arrayOf(android.text.InputFilter.LengthFilter(com.twig.core.edit.BatchReplace.MAX_QUERY_UNITS)); hint = getString(R.string.large_editor_find); maxLines = 4 }
+        val replacement = EditText(this).apply { filters = arrayOf(android.text.InputFilter.LengthFilter(com.twig.core.edit.BatchReplace.MAX_QUERY_UNITS)); hint = getString(R.string.large_editor_replacement); maxLines = 4 }
+        val modes = Spinner(this).apply {
+            adapter = ArrayAdapter(this@LargeEditorActivity, android.R.layout.simple_spinner_dropdown_item,
+                arrayOf(getString(R.string.large_editor_literal), getString(R.string.large_editor_regex_lines),
+                    getString(R.string.large_editor_regex_range)))
+        }
+        val selection = CheckBox(this).apply {
+            setText(R.string.large_editor_selection_only); isEnabled = selected != null; isChecked = selected != null
+        }
+        fields.addView(find); fields.addView(replacement); fields.addView(modes); fields.addView(selection)
+        fields.addView(TextView(this).apply { setText(R.string.large_editor_replace_help) })
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.large_editor_replace_all).setView(ScrollView(this).apply { addView(fields) })
+            .setPositiveButton(R.string.large_editor_preview, null).setNegativeButton(android.R.string.cancel, null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val mode = ReplaceMode.entries[modes.selectedItemPosition]
+                if (mode == ReplaceMode.LITERAL && find.text.isEmpty()) {
+                    find.error = getString(R.string.large_editor_find); return@setOnClickListener
+                }
+                val range = if (selection.isChecked) selected else null
+                val request = ReplaceRequest(find.text.toString(), replacement.text.toString(), mode,
+                    range?.first ?: session.bom.toLong(), range?.second ?: Long.MAX_VALUE)
+                dialog.dismiss(); prepareReplacement(request)
+            }
+        }
+        dialog.show()
+    }
+    private fun prepareReplacement(request: ReplaceRequest) {
+        if (busy) return
+        val active = AtomicBoolean(true)
+        val bytes = AtomicLong(request.start); val matches = AtomicLong()
+        replacementActive = active
+        busy = true; editor.isEnabled = false; seek.isEnabled = false
+        for (i in 0 until controls.childCount) controls.getChildAt(i).isEnabled = false
+        highlightJob?.cancel()
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.large_editor_replace_all)
+            .setMessage(getString(R.string.large_editor_replace_progress, 0L, 0L))
+            .setNegativeButton(android.R.string.cancel) { _, _ -> active.set(false); regexProcess?.cancel() }
+            .setOnCancelListener { active.set(false); regexProcess?.cancel() }.create()
+        replacementDialog = dialog; dialog.show()
+        lifecycleScope.launch {
+            val ticker = launch {
+                while (isActive) {
+                    dialog.setMessage(getString(R.string.large_editor_replace_progress, bytes.get(), matches.get()))
+                    delay(150)
+                }
+            }
+            try {
+                val runner = if (request.mode == ReplaceMode.LITERAL) JavaRegexRunner else {
+                    RegexProcess(applicationContext, active).also { regexProcess = it }.apply { connect() }
+                }
+                val prepared = session.work {
+                    prepareReplacement(request, runner, active::get) { at, count -> bytes.set(at); matches.set(count) }
+                }.await()
+                if (!active.get()) {
+                    session.work { discardReplacement() }.await()
+                } else {
+                    val result = prepared.result
+                    val message = getString(R.string.large_editor_replace_summary, result.count) +
+                        result.previews.joinToString(separator = "", prefix = "\n") {
+                            "\n@${it.start}: ${it.before.replace("\r", "\\r").replace("\n", "\\n")} → ${it.after.replace("\r", "\\r").replace("\n", "\\n")}"
+                        }
+                    val preview = AlertDialog.Builder(this@LargeEditorActivity)
+                        .setTitle(R.string.large_editor_preview).setMessage(message)
+                        .setNegativeButton(android.R.string.cancel, null)
+                    if (result.count > 0) preview.setPositiveButton(R.string.large_editor_replace_all) { _, _ ->
+                        run({
+                            applyReplacement(prepared)
+                            Triple(window(windowOffset.coerceAtMost(document.size)), document.size, document.dirty)
+                        }) { (window, size, dirty) -> fileSize = size; uiDirty = dirty; show(window) }
+                    }
+                    preview.create().apply {
+                        setOnDismissListener { session.work { discardReplacement() } }
+                        replacementDialog = this; show()
+                    }
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                session.work { discardReplacement() }
+                if (active.get()) error(e)
+            } finally {
+                ticker.cancel(); dialog.dismiss(); regexProcess?.close(); regexProcess = null
+                active.set(false); replacementActive = null
+                busy = false; editor.isEnabled = true; seek.isEnabled = true
+                for (i in 0 until controls.childCount) controls.getChildAt(i).isEnabled = true
+            }
+        }
+    }
+
     private fun error(t: Throwable) {
         AlertDialog.Builder(this).setTitle(R.string.large_editor_error)
             .setMessage(t.message ?: t.javaClass.simpleName).setPositiveButton(android.R.string.ok, null).show()
@@ -271,7 +377,11 @@ class LargeEditorActivity : TwigActivity() {
                 .setNegativeButton(android.R.string.cancel, null).show()
         } else finish()
     }
-    override fun onDestroy() { saveAs.destroy(); super.onDestroy() }
+    override fun onDestroy() {
+        replacementActive?.set(false); regexProcess?.cancel(); regexProcess?.close()
+        replacementDialog?.dismiss(); session.work { discardReplacement() }
+        saveAs.destroy(); super.onDestroy()
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         editor.finishComposition()

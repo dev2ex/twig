@@ -1381,4 +1381,17 @@
     <string name="large_editor_remote_save">Remote saving downloads uncached original data for undo, then uploads the complete %1$s result to a temporary sibling. The old file is kept during the rename exchange; this is not atomic. Interrupted renames may require manual recovery. Cancel to make a backup first.</string>
     <string name="large_editor_server_acknowledged">Saved: the server acknowledged the writes. This protocol connection does not confirm a flush to stable storage.</string>
     <string name="large_editor_remote_selective_save">Selective save sends %1$s and caches affected original pages for undo. An interrupted write can partially change the remote file. Temporary replacement uploads the complete %2$s result and keeps an old backup through the rename exchange. Cancel to make a backup first.</string>
+
+    <!-- Transactional large-file replacement. -->
+    <string name="large_editor_replace_all">Replace all</string>
+    <string name="large_editor_find">Find text or expression</string>
+    <string name="large_editor_replacement">Replacement (may be empty)</string>
+    <string name="large_editor_literal">Literal text · streaming</string>
+    <string name="large_editor_regex_lines">Regex · each logical line</string>
+    <string name="large_editor_regex_range">Regex · across lines (up to 256 KiB)</string>
+    <string name="large_editor_selection_only">Selected text only</string>
+    <string name="large_editor_preview">Preview replacements</string>
+    <string name="large_editor_replace_help">Case-sensitive. Literal mode searches the entire range. Line regex excludes CR/LF; ^ and $ refer to each line. Cross-line regex uses the entire range; inline flags such as (?s) and (?m) are supported. Regex replacements accept $1 and ${name}; backslash escapes the next character. Each regex line/range is limited to 256 KiB, with a 2-second matching deadline. Nothing changes until you confirm the preview. Named replacements require Android 8 or newer; use numbered references on Android 7.</string>
+    <string name="large_editor_replace_progress">Scanned to byte %1$d · %2$d matches</string>
+    <string name="large_editor_replace_summary">%1$d replacements. Showing up to 20 previews at original byte offsets. Confirm to apply as one undoable edit; the file is saved separately.</string>
 </resources>

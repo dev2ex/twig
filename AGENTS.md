@@ -398,6 +398,15 @@ its listing size must still describe the followed stream for copy/resume checks.
   The hex table itself is `HexPane` (one RecyclerView + one `HexSource` + the row rendering),
   shared by the viewer and `HexCompareActivity`; highlights come from a single `hits` hook, so
   search hits and byte differences take the same rendering path.
+- Experimental large-file editing: `LargeEditorActivity` uses `LargeTextView` and persistent
+  `ByteDocument` snapshots. `BatchReplace` streams literal matching across pieces; regex uses
+  complete logical lines or an explicit range capped at 256 KiB. Android regex runs in the
+  non-exported `:large_regex` service process, with a killable matching deadline, never on the
+  UI/session thread. Replacement previews publish only against their captured document revision
+  and form one undo step. Dense edits materialize their changed interval once, preserving outer
+  source ranges. Sealed batch spools close idle descriptors; reclaim files only after undo/redo,
+  saved and exported snapshots no longer reference them. See the
+  [batch replacement report](docs/benchmarks/large-editor-2026-11-12/phase-4.md).
 - File compare: ★ **a listing that fails is unknown, never empty** — `scanCompare` marks such a
   directory `PairState.ERROR` (no children, sync skips it), and `statSides` / `lookupChild`
   report failure separately from "not found". Reading a failed listing as empty turned the

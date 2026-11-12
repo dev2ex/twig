@@ -66,6 +66,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         set(value) { field = value; offsetX = 0f; layoutDirty = true; invalidate() }
     val windowStart: Long get() = page?.start ?: 0
     val windowEnd: Long get() = page?.end ?: 0
+    val selectedBytes: Pair<Long, Long>? get() {
+        val p = page ?: return null
+        if (detachedCaret != null) return null
+        val a = Selection.getSelectionStart(text)
+        val b = Selection.getSelectionEnd(text)
+        if (a < 0 || b < 0 || a == b) return null
+        return p.byteAt(boundary(p, minOf(a, b))) to p.byteAt(boundary(p, maxOf(a, b)))
+    }
     val caretByte: Long get() = detachedCaret ?: page?.let { p -> p.byteAt(boundary(p, Selection.getSelectionEnd(text).coerceAtLeast(0))) } ?: 0
     val composing: Boolean get() = BaseInputConnection.getComposingSpanStart(text) >= 0
 

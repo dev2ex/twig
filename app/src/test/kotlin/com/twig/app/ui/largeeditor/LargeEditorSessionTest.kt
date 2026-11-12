@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.twig.core.edit.SaveKind
+import com.twig.core.edit.readFully
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -32,6 +33,66 @@ class LargeEditorSessionTest {
     }
     @After fun cleanup() { store.clear(); directory.deleteRecursively() }
     private fun <T> work(block: LargeEditorSession.() -> T): T = runBlocking { session.work(block).await() }
+
+    @Test fun `batch preview cancellation and commit preserve disk and undo across save`() {
+        file.writeText("a=1\r\na=2\r\n")
+        work { open(file.path, null) }
+        val request = com.twig.core.edit.ReplaceRequest("a=(\\d)", "b=${'$'}1${'$'}1", com.twig.core.edit.ReplaceMode.REGEX_LINES)
+        val first = work { prepareReplacement(request, com.twig.core.edit.JavaRegexRunner, { true }) }
+        assertEquals(2L, first.result.count)
+        assertFalse(work { document.dirty })
+        assertEquals("a=1\r\na=2\r\n", file.readText())
+        work { discardReplacement() }
+        assertFalse(work { document.canUndo })
+        val second = work { prepareReplacement(request, com.twig.core.edit.JavaRegexRunner, { true }) }
+        work { applyReplacement(second) }
+        assertTrue(work { document.dirty })
+        work { saveOptimized() }
+        assertEquals("b=11\r\nb=22\r\n", file.readText())
+        assertTrue(work { document.undo() }); assertFalse(work { document.canUndo })
+        work { saveReplacement() }
+        assertEquals("a=1\r\na=2\r\n", file.readText())
+    }
+
+    @Test fun `cancelled and stale batches cannot overwrite queued edits`() {
+        file.writeText("aaaa")
+        work { open(file.path, null) }
+        val request = com.twig.core.edit.ReplaceRequest("a", "z")
+        try {
+            work { prepareReplacement(request, com.twig.core.edit.JavaRegexRunner, { false }) }
+            fail("Cancellation must fail")
+        } catch (_: java.io.InterruptedIOException) { }
+        assertFalse(work { document.dirty })
+        val prepared = work { prepareReplacement(request, com.twig.core.edit.JavaRegexRunner, { true }) }
+        work { edit(4, 4, "!") }
+        try { work { applyReplacement(prepared) }; fail("Stale batch must fail") }
+        catch (_: IllegalStateException) { }
+        work { discardReplacement(); saveOptimized() }
+        assertEquals("aaaa!", file.readText())
+        assertTrue(work { document.undo() }); assertFalse(work { document.canUndo })
+    }
+
+    @Test fun `expired batch scratch is reclaimed while exported snapshots stay readable`() {
+        file.writeText("a")
+        work { open(file.path, null) }
+        val initial = work { prepareReplacement(com.twig.core.edit.ReplaceRequest("a", "b"), com.twig.core.edit.JavaRegexRunner, { true }) }
+        work { applyReplacement(initial) }
+        val exported = work { exportSnapshot() }
+        val expired = work { prepareReplacement(com.twig.core.edit.ReplaceRequest("b", "a"), com.twig.core.edit.JavaRegexRunner, { true }) }
+        work { applyReplacement(expired) }
+        repeat(140) { n ->
+            val from = if (n % 2 == 0) "a" else "b"
+            val to = if (n % 2 == 0) "b" else "a"
+            work {
+                val next = prepareReplacement(com.twig.core.edit.ReplaceRequest(from, to), com.twig.core.edit.JavaRegexRunner, { true })
+                applyReplacement(next)
+            }
+        }
+        assertEquals("b", ByteArray(1).also { exported.readFully(0, it) }.toString(Charsets.UTF_8))
+        assertThrows(java.io.IOException::class.java) { expired.result.snapshot.readFully(0, ByteArray(1)) }
+        work { saveOptimized() }
+        assertEquals("a", file.readText())
+    }
 
     @Test fun `queued commits execute in submission order and survive save and undo`() {
         file.writeText("head\n")

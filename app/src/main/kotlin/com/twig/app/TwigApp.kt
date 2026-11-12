@@ -13,6 +13,8 @@ import com.twig.fs.local.LocalFileSystem
 class TwigApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The disposable regex process needs no filesystem registry, privileged access or UI state.
+        if (com.twig.app.ui.largeeditor.RegexWorkerService.workerProcess()) return
         registerActivityLifecycleCallbacks(ServerCertificateTrust)
         registerActivityLifecycleCallbacks(com.twig.app.ui.OperationFeedback)
         AppTheme.install(this)

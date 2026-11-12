@@ -26,26 +26,42 @@ fun ByteReader.readFully(position: Long, buffer: ByteArray, offset: Int = 0, len
 }
 
 /** Append-only scratch data; edits and undo payloads never accumulate as heap-sized strings. */
-class EditSpool(directory: File) : ByteReader, Closeable {
+class EditSpool(private val directory: File) : ByteReader, Closeable {
     private val file = File.createTempFile("twig-edit-", ".tmp", directory)
-    private val data = RandomAccessFile(file, "rw")
+    private var data: RandomAccessFile? = RandomAccessFile(file, "rw")
+    private val children = ArrayList<EditSpool>()
+    internal fun child(): EditSpool = EditSpool(directory).also { children.add(it) }
+    fun owns(source: ByteReader): Boolean = source === this || children.any { it.owns(source) }
     override var size: Long = 0
         private set
     @Synchronized fun append(bytes: ByteArray): Long {
         val at = size
         val end = Math.addExact(size, bytes.size.toLong())
-        data.seek(at)
-        data.write(bytes)
+        val handle = checkNotNull(data) { "Spool is sealed" }
+        handle.seek(at)
+        handle.write(bytes)
         size = end
         return at
     }
     @Synchronized override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         require(position in 0..size && offset >= 0 && length >= 0 && offset <= buffer.size - length)
         if (position == size) return -1
-        data.seek(position)
-        return data.read(buffer, offset, minOf(length.toLong(), size - position).toInt())
+        fun readFrom(handle: RandomAccessFile): Int {
+            handle.seek(position)
+            return handle.read(buffer, offset, minOf(length.toLong(), size - position).toInt())
+        }
+        return data?.let(::readFrom) ?: RandomAccessFile(file, "r").use(::readFrom)
     }
-    override fun close() { try { data.close() } finally { file.delete() } }
+    /** Immutable batch sources do not keep one or two descriptors open per historical operation. */
+    @Synchronized fun seal() {
+        children.forEach { it.seal() }
+        data?.close(); data = null
+    }
+    override fun close() {
+        try { children.forEach { it.close() } } finally {
+            try { data?.close(); data = null } finally { file.delete() }
+        }
+    }
 }
 
 internal data class Piece(val source: ByteReader, val offset: Long, val length: Long)
@@ -111,6 +127,7 @@ internal class PieceNode private constructor(
 
 class ByteSnapshot internal constructor(internal val root: PieceNode?) : ByteReader {
     override val size: Long get() = root?.size ?: 0
+    fun sources(): Set<ByteReader> = pieces().map { it.source }.toSet()
     internal fun pieces(): Sequence<Piece> = sequence {
         val stack = ArrayDeque<PieceNode>()
         root?.let(stack::push)
@@ -167,6 +184,10 @@ class ByteDocument(source: ByteReader, private val additions: EditSpool, private
     val canRedo: Boolean get() = redo.isNotEmpty()
     fun snapshot() = ByteSnapshot(root)
     fun savedSnapshot() = ByteSnapshot(saved)
+    fun retainedSources(): Set<ByteReader> = buildSet {
+        addAll(snapshot().sources()); addAll(savedSnapshot().sources())
+        undo.forEach { addAll(it.sources()) }; redo.forEach { addAll(it.sources()) }
+    }
     fun replace(start: Long, delete: Long, bytes: ByteArray) {
         require(start in 0..size && delete >= 0 && delete <= size - start)
         Math.addExact(size - delete, bytes.size.toLong())
@@ -179,6 +200,16 @@ class ByteDocument(source: ByteReader, private val additions: EditSpool, private
         root = PieceNode.join(PieceNode.join(before, added), after)
         revision++
     }
+    /** Publish a prepared batch only against the exact revision it was built from. */
+    fun commitBatch(expectedRevision: Long, snapshot: ByteSnapshot): Boolean {
+        check(revision == expectedRevision) { "Document changed during replacement" }
+        if (snapshot.root === root) return false
+        if (historyLimit > 0) { undo.addLast(snapshot()); if (undo.size > historyLimit) undo.removeFirst() }
+        redo.clear(); root = snapshot.root; revision++
+        return true
+    }
+    fun batchBuilder(snapshot: ByteSnapshot = snapshot(), spool: EditSpool = additions) = BatchBuilder(snapshot, spool)
+
     fun undo(): Boolean {
         if (undo.isEmpty()) return false
         redo.addLast(snapshot()); root = undo.removeLast().root; revision++; return true

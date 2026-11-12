@@ -52,6 +52,53 @@ class LargeEditorActivityTest {
         val view = group.getChildAt(n)
         when (view) { is Button -> listOf(view); is ViewGroup -> buttons(view); else -> emptyList() }
     }
+    private fun views(group: ViewGroup): List<View> = (0 until group.childCount).flatMap { n ->
+        val view = group.getChildAt(n)
+        listOf(view) + if (view is ViewGroup) views(view) else emptyList()
+    }
+    private fun menu(label: Int) {
+        val toolbar = views(activity.window.decorView as ViewGroup).filterIsInstance<androidx.appcompat.widget.Toolbar>().single()
+        val item = (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it) }.single { it.title == activity.getString(label) }
+        (toolbar.menu as androidx.appcompat.view.menu.MenuBuilder).performItemAction(item, 0)
+    }
+    private fun replacementPreview(): AlertDialog {
+        menu(R.string.large_editor_replace_all)
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val fields = views(dialog.window!!.decorView as ViewGroup).filterIsInstance<android.widget.EditText>()
+        fields[0].setText("l"); fields[1].setText("中文😀")
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        await {
+            val latest = ShadowDialog.getLatestDialog()
+            latest !== dialog && latest?.isShowing == true &&
+                (latest as? AlertDialog)?.getButton(DialogInterface.BUTTON_POSITIVE)?.text == activity.getString(R.string.large_editor_replace_all)
+        }
+        return ShadowDialog.getLatestDialog() as AlertDialog
+    }
+    @Test fun `replace preview is non destructive and confirmation is one undoable edit`() {
+        val preview = replacementPreview()
+        assertEquals("hello\n", activity.editor.windowText); assertEquals("hello\n", file.readText())
+        preview.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        await { activity.editor.windowText == "he中文😀中文😀o\n" }
+        assertEquals("hello\n", file.readText())
+        menu(R.string.large_editor_undo)
+        await { activity.editor.windowText == "hello\n" }
+        menu(R.string.large_editor_redo)
+        await { activity.editor.windowText == "he中文😀中文😀o\n" }
+    }
+    @Test fun `dismissing replacement preview preserves document and selected scope`() {
+        val input = activity.editor.onCreateInputConnection(EditorInfo())!!
+        input.setSelection(2, 3)
+        val preview = replacementPreview()
+        preview.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("hello\n", activity.editor.windowText)
+        assertEquals("hello\n", file.readText())
+        val second = replacementPreview()
+        second.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        await { activity.editor.windowText == "he中文😀lo\n" }
+    }
+
     @Test fun `expensive selective save offers replacement only and cancel preserves original`() {
         val connection = activity.editor.onCreateInputConnection(EditorInfo())!!
         connection.setSelection(0, 0); connection.commitText("x", 1)

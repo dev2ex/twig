@@ -200,6 +200,42 @@ selective saves. S3 interoperability, ACL/ownership behavior and slow/mobile-net
 performance remain unmeasured; no protocol-wide atomic-save claim is made. FTP positional
 overwrite, WebDAV partial-update extensions and SMB1 selective writes are not enabled.
 
+## Batch replacement
+
+**Replace all** offers literal text, line regex and cross-line regex, with an optional current
+selection scope. Literal matching is case-sensitive streaming KMP over encoded bytes, including
+piece/chunk boundaries. UTF-16 matches must be aligned; range endpoints must be complete Unicode
+characters. Regex supports inline flags, numbered/named capture replacement and escaped replacement
+characters. Named replacement references require Android 8+; Android 7 must use numbered
+references because `Matcher.group(String)` is API 26. `\n` in a replacement means an escaped literal `n`; paste an actual newline to insert one.
+Line mode excludes CR/LF, treats CRLF as one delimiter and includes the final empty logical line.
+Cross-line mode treats the selected range (or whole file) as its complete regex input; it cannot
+look outside that range. Each encoded line/range is capped at 256 KiB and queries at 16 Ki UTF-16
+units. Oversized input fails the operation rather than silently splitting its regex semantics.
+
+Preparation freezes the document revision, builds a new snapshot and shows up to 20 bounded
+previews at original byte offsets. Confirmation publishes one undo step; cancellation, matching
+failure or stale revision leaves the document unchanged. Saving is a separate operation through
+the existing selective/replacement planner. No match produces no undo entry. Empty matches advance
+according to the regex engine; positions inside surrogate pairs are skipped, and consuming a partial
+surrogate pair is rejected. BOM and untouched line endings retain their original bytes.
+
+The Android backtracking engine runs in a non-exported `:large_regex` process. Up to 512 logical
+lines / 256 KiB are batched through bounded temporary-file IPC; no per-match Binder calls or giant
+Binder payloads. A main-thread timer kills a worker taking more than two seconds per batch; Cancel
+also terminates it. Expanded replacements are capped at 1 Mi UTF-16 units and each batch response
+at 32 MiB. Startup has a five-second deadline. Only one editor owns the regex worker at a time.
+The worker skips normal application initialization. Process failure never publishes partial output.
+
+Sparse output shares original slices and reuses one encoded literal replacement. At 4096 pieces and sufficient edit density,
+or a hard 65,536-piece limit (checked every 1024 matches), output switches once to buffered sequential disk
+storage. Untouched outer prefix/suffix ranges remain references, including edits near a multi-GiB
+file tail. This trades scratch IO for bounded new tree metadata; dense replacement can be slower
+than whole-string replacement. Applied scratch sources are sealed to release file descriptors;
+files remain until current/saved/undo/redo/exported snapshots no longer need them. Exported sources
+are pinned for the session. Preview cancellation immediately reclaims its private scratch files.
+See [phase 4](benchmarks/large-editor-2026-11-12/phase-4.md) for measurements and remaining device checks.
+
 ## Automated verification
 
 ```sh
@@ -278,6 +314,14 @@ coverage and measured transfer-byte comparisons.
   and APK verification at unchanged version 1.18.1 (322). See phase 3 for byte counters,
   raw check counts, artifact hashes and live-test reproduction. No phone UI was automated.
 
+### Batch replacement follow-up, 2026-11-12
+
+The [phase 4 report](benchmarks/large-editor-2026-11-12/phase-4.md) records transactional literal
+and bounded regex replacement, 226 functional executions and 36 host comparison samples. It
+includes dense cases that are slower than whole-string replacement and sparse cases that avoid
+materialization. Regex process termination and native engine behavior still need device checks;
+Robolectric exercises the host JVM regex and simulated Binder/process-death paths.
+
 ## Device checks (user-operated)
 
 Generate disposable fixtures with `python3 tools/large-editor-fixtures.py /tmp/twig-editor-fixtures`.
@@ -314,6 +358,16 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     truncate a suffix and insert near EOF. Save and Undo/save each case, comparing complete
     bytes externally. A failed selective write must retain edits and require replacement;
     no mutation is automatically replayed after reconnect.
+
+12. Replace literal text across window boundaries; cancel the preview, then confirm it and
+    Undo/Redo once. The on-disk file must change only after Save. Repeat with selection-only scope.
+13. In regex line mode replace `(?<key>[a-z])=(\d+)` with `${key}:$2` in a CRLF fixture.
+    Confirm that CRLF and BOM survive, and compare complete bytes after Save/Undo/Save.
+    Test cross-line `(?s)a.*b` on a small selected range, and reject a range or line over 256 KiB.
+14. On a disposable input try a pathological regex such as `(a+)+$` against a long run of
+    `a` followed by `!`. Either the engine finishes or its worker times out; the editor must
+    remain responsive and retain the document. Cancel mid-scan and rotate during a preview;
+    reopen Replace all and confirm a subsequent operation still works.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.

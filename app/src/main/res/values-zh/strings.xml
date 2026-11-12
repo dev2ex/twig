@@ -1332,4 +1332,17 @@
     <string name="large_editor_remote_save">远程保存会先下载尚未缓存的原始数据以保留撤销，再把完整的 %1$s 结果上传到同目录临时文件。换名期间保留旧文件，但此过程不是原子操作；换名中断时可能需要手动恢复。可取消并先备份。</string>
     <string name="large_editor_server_acknowledged">已保存：服务器已确认写入，但此协议连接未确认数据已刷入稳定存储。</string>
     <string name="large_editor_remote_selective_save">局部保存发送 %1$s，并缓存受影响的原始页以保留撤销。写入中断可能使远程文件只修改了一部分。临时替换会上传完整的 %2$s 结果，并在换名期间保留旧文件备份。可取消并先备份。</string>
+
+    <!-- Transactional large-file replacement. -->
+    <string name="large_editor_replace_all">全部替换</string>
+    <string name="large_editor_find">查找文本或表达式</string>
+    <string name="large_editor_replacement">替换为（可以为空）</string>
+    <string name="large_editor_literal">普通文本 · 流式扫描</string>
+    <string name="large_editor_regex_lines">正则 · 逐逻辑行</string>
+    <string name="large_editor_regex_range">正则 · 跨行（最多 256 KiB）</string>
+    <string name="large_editor_selection_only">仅选中文本</string>
+    <string name="large_editor_preview">预览替换</string>
+    <string name="large_editor_replace_help">区分大小写。普通文本搜索整个范围。逐行正则不包含换行符，^ 和 $ 表示每行边界。跨行正则对整个范围匹配，支持 (?s)、(?m) 等内联标志。正则替换支持 $1 和 ${name}，反斜杠转义下一个字符。每个正则行或范围最多 256 KiB，匹配限时 2 秒。确认预览前不修改文档。 命名组替换需要 Android 8 及以上；Android 7 请使用编号引用。</string>
+    <string name="large_editor_replace_progress">已扫描到字节 %1$d · 匹配 %2$d 处</string>
+    <string name="large_editor_replace_summary">共替换 %1$d 处，最多预览 20 处，位置为原文档字节偏移。确认后作为一次可撤销的修改应用；保存文件需另外操作。</string>
 </resources>

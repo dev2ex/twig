@@ -1,0 +1,280 @@
+{
+  "source_parent": "ed677af0",
+  "source": "Working tree recorded by the enclosing commit",
+  "versionName": "1.18.1",
+  "versionCode": 322,
+  "tests": {
+    "core": {
+      "totals": {
+        "tests": 120,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2,
+        "executed": 118
+      },
+      "suites": [
+        {
+          "name": "com.twig.core.CopyEngineCreateFileTest",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.023
+        },
+        {
+          "name": "com.twig.core.CopyEngineTest",
+          "tests": 45,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.072
+        },
+        {
+          "name": "com.twig.core.MutabilityTest",
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.002
+        },
+        {
+          "name": "com.twig.core.StatTest",
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.001
+        },
+        {
+          "name": "com.twig.core.UnixPermissionsTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.001
+        },
+        {
+          "name": "com.twig.core.edit.BatchReplaceBenchmarkTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 1,
+          "time_seconds": 0.0
+        },
+        {
+          "name": "com.twig.core.edit.BatchReplaceTest",
+          "tests": 21,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.384
+        },
+        {
+          "name": "com.twig.core.edit.ByteDocumentTest",
+          "tests": 13,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 1.48
+        },
+        {
+          "name": "com.twig.core.edit.CachedByteReaderTest",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.022
+        },
+        {
+          "name": "com.twig.core.edit.LargeEditorBenchmarkTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 1,
+          "time_seconds": 0.0
+        },
+        {
+          "name": "com.twig.core.edit.RemoteEditFileTest",
+          "tests": 8,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.014
+        },
+        {
+          "name": "com.twig.core.edit.RemoteSelectiveSaveTest",
+          "tests": 10,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.097
+        },
+        {
+          "name": "com.twig.core.edit.SaveCostTest",
+          "tests": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.001
+        },
+        {
+          "name": "com.twig.core.edit.TextWindowTest",
+          "tests": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 3.749
+        }
+      ]
+    },
+    "app": {
+      "totals": {
+        "tests": 109,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1,
+        "executed": 108
+      },
+      "suites": [
+        {
+          "name": "com.twig.app.ui.CodeHighlighterLangTest",
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.022
+        },
+        {
+          "name": "com.twig.app.ui.CodeHighlighterLimitsTest",
+          "tests": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.012
+        },
+        {
+          "name": "com.twig.app.ui.TextCharsetPickerTest",
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 4.463
+        },
+        {
+          "name": "com.twig.app.ui.TextFileCharsetTest",
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.125
+        },
+        {
+          "name": "com.twig.app.ui.TextViewerSaveAsTest",
+          "tests": 9,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 1.614
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeEditorActivityTest",
+          "tests": 10,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 2.959
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeEditorFlowTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 2.829
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeEditorSessionTest",
+          "tests": 22,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.61
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeEditorViewBenchmarkTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 1,
+          "time_seconds": 0.026
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeTextViewTest",
+          "tests": 28,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 26.766
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.RegexProcessTest",
+          "tests": 8,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.131
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.RegexWorkerServiceTest",
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.719
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.WindowHighlighterTest",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 1.576
+        }
+      ]
+    }
+  },
+  "artifacts": [
+    {
+      "flavor": "full",
+      "path": "build/large-editor-batch/apks/app-full-release.apk",
+      "size_bytes": 11569505,
+      "sha256": "491a3f654c27271f1528b50623dfac61ea6eb1b0692fe12152a2fdc103d89df9"
+    },
+    {
+      "flavor": "libre",
+      "path": "build/large-editor-batch/apks/app-libre-release.apk",
+      "size_bytes": 11503969,
+      "sha256": "3d1d5f8fa56972556f85ed00a0641cd0418a9d99478a15ea49bfd6f4791240bc"
+    }
+  ],
+  "builds": [
+    ":app:assembleFullRelease",
+    ":app:assembleLibreRelease"
+  ],
+  "apk_verifier": "tools/verify-apk.py: version, signing, native alignment, ABI and distribution checks passed",
+  "device_tested": false,
+  "native_regex_and_os_process_death_tested": false,
+  "binder_death_test_method": "Robolectric blocked Binder double and process-kill recorder",
+  "benchmark": {
+    "raw_file": "batch-samples.csv",
+    "recorded_samples": 36,
+    "discarded_warmup_rows": 12,
+    "measured_samples_per_case_and_method": 3,
+    "allocation_metric": "Cumulative current-thread JVM allocated bytes, not peak live heap",
+    "environment": "Same host and checkout filesystem as environment.json; timings do not describe Android",
+    "methods": [
+      "bounded byte-snapshot preparation",
+      "whole-file decode and String.replace"
+    ]
+  }
+}

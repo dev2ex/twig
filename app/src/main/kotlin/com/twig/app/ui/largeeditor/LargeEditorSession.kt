@@ -52,6 +52,17 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     }
     private val scratch = File(application.cacheDir, "large-editor").apply { mkdirs() }
     private val resources = ArrayList<java.io.Closeable>()
+    private val batchSpools = ArrayList<EditSpool>()
+    private val exportSources = HashSet<ByteReader>()
+    private fun collectBatchSpools() {
+        if (batchSpools.isEmpty()) return
+        val retained = document.retainedSources() + exportSources
+        val iterator = batchSpools.iterator()
+        while (iterator.hasNext()) {
+            val spool = iterator.next()
+            if (retained.none(spool::owns)) { runCatching { spool.close() }; resources.remove(spool); iterator.remove() }
+        }
+    }
     internal lateinit var target: EditTarget
     private lateinit var firstTarget: EditTarget
     private lateinit var original: PreservedReader
@@ -148,6 +159,41 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         } catch (e: Exception) { editFailure = e; throw e }
     }
 
+    data class PreparedReplacement(val revision: Long, val result: ReplaceResult, internal val spool: EditSpool)
+    private var preparedReplacement: PreparedReplacement? = null
+
+    fun discardReplacement() {
+        preparedReplacement?.spool?.close(); preparedReplacement = null
+    }
+    fun prepareReplacement(request: ReplaceRequest, runner: RegexRunner, active: () -> Boolean,
+        progress: (Long, Long) -> Unit = { _, _ -> }): PreparedReplacement {
+        check(writable && editFailure == null)
+        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        discardReplacement(); collectBatchSpools()
+        val spool = EditSpool(scratch)
+        try {
+            val snapshot = document.snapshot()
+            val revision = document.revision
+            val result = BatchReplace.prepare(snapshot, document.batchBuilder(snapshot, spool), charset, bom,
+                request, runner, active, progress)
+            check(active()) { "Replacement cancelled" }
+            check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+            return PreparedReplacement(revision, result, spool).also { preparedReplacement = it }
+        } catch (e: Throwable) { spool.close(); throw e }
+    }
+    fun applyReplacement(prepared: PreparedReplacement) {
+        check(preparedReplacement === prepared) { "Replacement preview expired" }
+        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        prepared.spool.seal()
+        if (document.commitBatch(prepared.revision, prepared.result.snapshot)) {
+            resources.add(prepared.spool); batchSpools.add(prepared.spool)
+            highlighter = null
+        } else prepared.spool.close()
+        preparedReplacement = null
+        collectBatchSpools()
+        cursor = cursor.coerceIn(bom.toLong(), document.size)
+    }
+
     fun plan(): SavePlan {
         editFailure?.let { throw it }
         return SavePlan.between(document.savedSnapshot(), document.snapshot())
@@ -156,7 +202,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     fun exportSnapshot(): ByteSnapshot {
         editFailure?.let { throw it }
         (target as? RemoteEditFile)?.retainOriginal(expectedStamp)
-        return document.snapshot()
+        return document.snapshot().also { exportSources.addAll(it.sources()) }
     }
 
     fun prefersReplacement(plan: SavePlan): Boolean = (target as? RemoteEditFile)?.prefersReplacement(plan)
@@ -228,7 +274,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         queue.close()
         // Work has been cancelled by ViewModel; acquire its IO lock before closing live readers.
         kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async {
-            mutex.withLock { resources.asReversed().forEach { runCatching { it.close() } }; resources.clear() }
+            mutex.withLock { discardReplacement(); resources.asReversed().forEach { runCatching { it.close() } }; resources.clear() }
         }
     }
 }
