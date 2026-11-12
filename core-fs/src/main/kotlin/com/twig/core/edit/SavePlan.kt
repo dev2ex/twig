@@ -18,6 +18,16 @@ data class SavePlan(val kind: SaveKind, val oldSize: Long, val newSize: Long, va
     val destructiveBytes: Long get() = ranges.sumOf { minOf(it.length, (oldSize - it.start).coerceAtLeast(0)) } +
         (oldSize - newSize).coerceAtLeast(0)
 
+    /** Current saver writes new bytes to staging and target, plus any old bytes needed for undo.
+     * Full replacement writes the result once. This is an IO-volume heuristic, not a time estimate.
+     * Compare without multiplying Long values, which can overflow for virtual/very large sources.
+     */
+    fun prefersReplacement(historyBytes: Long = destructiveBytes): Boolean {
+        require(historyBytes >= 0)
+        if (kind == SaveKind.UNCHANGED) return false
+        return historyBytes > newSize || writeBytes > (newSize - historyBytes) / 2
+    }
+
     companion object {
         /** Compare source identities at equal destination offsets, without reading any file bytes.
          * Re-aligned unchanged islands are retained even after insertion/deletion elsewhere.
@@ -87,6 +97,29 @@ class PreservedReader(private val target: ByteReader, private val history: EditS
 
     /** The backing handle refers to an old inode that this editor will never mutate again. */
     @Synchronized fun detach() { detached = true }
+
+    /** Count only old bytes not already retained, without reading the target or materializing ranges. */
+    @Synchronized fun bytesToPreserve(plan: SavePlan): Long {
+        if (detached) return 0
+        fun missing(start: Long, length: Long): Long {
+            val end = minOf(size, start + length)
+            var at = minOf(start, end)
+            var count = 0L
+            while (at < end) {
+                val previous = saved.floorEntry(at)
+                if (previous != null && previous.value.end > at) {
+                    at = minOf(end, previous.value.end)
+                } else {
+                    val next = minOf(end, saved.ceilingKey(at) ?: end)
+                    count += next - at; at = next
+                }
+            }
+            return count
+        }
+        var total = plan.ranges.sumOf { missing(it.start, it.length) }
+        if (plan.newSize < plan.oldSize) total += missing(plan.newSize, plan.oldSize - plan.newSize)
+        return total
+    }
 
     @Synchronized fun preserve(start: Long, length: Long, active: () -> Boolean = { true }) {
         require(start >= 0 && length >= 0)

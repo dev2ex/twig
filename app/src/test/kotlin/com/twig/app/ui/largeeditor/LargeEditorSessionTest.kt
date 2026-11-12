@@ -39,9 +39,9 @@ class LargeEditorSessionTest {
         val tasks = (0 until 200).map { n -> session.work { edit(5L + n, 5L + n, "${n % 10}") } }
         runBlocking { tasks.forEach { it.await() } }
         assertEquals(SaveKind.APPEND, work { plan().kind })
-        work { saveInPlace() }
+        work { saveOptimized() }
         assertEquals("head\n" + (0 until 200).joinToString("") { "${it % 10}" }, file.readText())
-        work { document.undo(); saveInPlace() }
+        work { document.undo(); saveOptimized() }
         assertEquals(204, file.length())
     }
 
@@ -50,19 +50,36 @@ class LargeEditorSessionTest {
         file.writeText(original)
         work { open(file.path, null); edit(0, 0, "header\n"); saveReplacement() }
         assertEquals("header\n$original", file.readText())
-        work { edit(0, 6, "HEADER"); saveInPlace() }
+        work { edit(0, 6, "HEADER"); saveOptimized() }
         assertEquals("HEADER\n$original", file.readText())
         work { document.undo(); document.undo(); saveReplacement() }
         assertEquals(original, file.readText())
+    }
+
+    @Test fun `optimized save replaces broad shifts but keeps tail shifts in place and undo valid`() {
+        val initial = "a".repeat(900)
+        for (at in listOf(450L, 600L, 601L, 899L)) {
+            session = LargeEditorSession(ApplicationProvider.getApplicationContext())
+            store.put("session-$at", session)
+            file = File(directory, "source-$at.txt")
+            file.writeText(initial)
+            work { open(file.path, null) }
+            val previous = work { target }
+            work { edit(at, at, "b"); saveOptimized() }
+            assertEquals(at <= 600, work { target !== previous })
+            assertEquals(initial.take(at.toInt()) + "b" + initial.drop(at.toInt()), file.readText())
+            work { document.undo(); saveOptimized() }
+            assertEquals(initial, file.readText())
+        }
     }
 
     @Test fun `UTF16 BOM survives text edits and end truncation`() {
         val cs = Charsets.UTF_16LE
         val initial = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "甲😀乙".toByteArray(cs)
         file.writeBytes(initial)
-        work { open(file.path, cs); edit(4, 8, "中文"); saveInPlace() }
+        work { open(file.path, cs); edit(4, 8, "中文"); saveOptimized() }
         assertArrayEquals(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "甲中文乙".toByteArray(cs), file.readBytes())
-        work { edit(8, 10, ""); saveInPlace() }
+        work { edit(8, 10, ""); saveOptimized() }
         assertArrayEquals(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "甲中文".toByteArray(cs), file.readBytes())
     }
 
@@ -70,7 +87,7 @@ class LargeEditorSessionTest {
         file.writeText("original")
         work { open(file.path, null); edit(0, 1, "O") }
         file.writeText("externally changed")
-        assertThrows(Exception::class.java) { work { saveInPlace() } }
+        assertThrows(Exception::class.java) { work { saveOptimized() } }
         assertEquals("externally changed", file.readText())
     }
 
@@ -81,7 +98,7 @@ class LargeEditorSessionTest {
         val window = work { window(size - 128) }
         assertEquals(size - 128, window.start); assertEquals(size, window.end)
         assertEquals(128, window.text.length)
-        work { edit(size, size, "tail"); saveInPlace() }
+        work { edit(size, size, "tail"); saveOptimized() }
         assertEquals(size + 4, file.length())
         RandomAccessFile(file, "r").use { it.seek(size); assertEquals(116, it.read()) }
     }

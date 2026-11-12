@@ -170,10 +170,11 @@ class LargeEditorActivity : TwigActivity() {
     private fun save(replace: Boolean) {
         if (busy || !session.writable) return
         if (!editor.finishComposition()) return
-        run({ plan() }) { plan ->
+        run({ plan().let { it to prefersReplacement(it) } }) { (plan, replacementCheaper) ->
             if (plan.kind == SaveKind.UNCHANGED && !session.failedInPlace) { uiDirty = false; updateStatus(); return@run }
             val large = plan.writeBytes > 16L * 1024 * 1024 || plan.destructiveBytes > 16L * 1024 * 1024
-            if (replace || large || session.failedInPlace) chooseSave(plan, replace || session.failedInPlace)
+            if (replace || large || replacementCheaper || session.failedInPlace)
+                chooseSave(plan, replace || replacementCheaper || session.failedInPlace)
             else performSave(false)
         }
     }
@@ -188,7 +189,7 @@ class LargeEditorActivity : TwigActivity() {
     }
     private fun performSave(replacement: Boolean) {
         run({
-            if (replacement) saveReplacement() else saveInPlace()
+            if (replacement) saveReplacement() else saveOptimized()
             document.size
         }) { size ->
             fileSize = size; uiDirty = false; updateStatus()

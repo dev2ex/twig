@@ -1,5 +1,9 @@
 package com.twig.app.ui.largeeditor
 
+import androidx.appcompat.app.AlertDialog
+import android.content.DialogInterface
+import android.view.View
+import org.robolectric.shadows.ShadowDialog
 import android.content.Intent
 import android.os.Looper
 import android.view.ViewGroup
@@ -44,6 +48,28 @@ class LargeEditorActivityTest {
         }
         assertTrue("Asynchronous editor work did not finish", condition())
     }
+    private fun buttons(group: ViewGroup): List<Button> = (0 until group.childCount).flatMap { n ->
+        val view = group.getChildAt(n)
+        when (view) { is Button -> listOf(view); is ViewGroup -> buttons(view); else -> emptyList() }
+    }
+    @Test fun `expensive selective save offers replacement only and cancel preserves original`() {
+        val connection = activity.editor.onCreateInputConnection(EditorInfo())!!
+        connection.setSelection(0, 0); connection.commitText("x", 1)
+        fun save() = buttons(activity.window.decorView as ViewGroup)
+            .single { it.text == activity.getString(R.string.viewer_save) }.performClick()
+        save()
+        await { ShadowDialog.getLatestDialog()?.isShowing == true }
+        val first = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(first.getButton(DialogInterface.BUTTON_NEUTRAL)?.visibility != View.VISIBLE)
+        first.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        assertEquals("hello\n", file.readText())
+        save()
+        await { ShadowDialog.getLatestDialog()?.isShowing == true }
+        val second = ShadowDialog.getLatestDialog() as AlertDialog
+        second.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        await { file.readText() == "xhello\n" }
+    }
+
     @Test fun `Activity recreation keeps queued edits without saving the original`() {
         val connection = activity.editor.onCreateInputConnection(EditorInfo())!!
         connection.setSelection(6, 6); connection.commitText("中文😀", 1)
@@ -57,10 +83,6 @@ class LargeEditorActivityTest {
     @Test fun `saving immediately after input includes the pending commit`() {
         val connection = activity.editor.onCreateInputConnection(EditorInfo())!!
         connection.setSelection(6, 6); connection.commitText("tail", 1)
-        fun buttons(group: ViewGroup): List<Button> = (0 until group.childCount).flatMap { n ->
-            val view = group.getChildAt(n)
-            when (view) { is Button -> listOf(view); is ViewGroup -> buttons(view); else -> emptyList() }
-        }
         buttons(activity.window.decorView as ViewGroup).single { it.text == activity.getString(R.string.viewer_save) }.performClick()
         await { file.readText() == "hello\ntail" }
         assertEquals("hello\ntail", file.readText())

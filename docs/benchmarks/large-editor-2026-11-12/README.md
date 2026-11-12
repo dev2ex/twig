@@ -111,7 +111,7 @@ Toolbar, line-number gutter, WebView setup, full Activity startup, IO dispatcher
 - 108 measured first-window samples; decoded-size bounds and old-path search-copy lengths asserted.
 - Functional regression rerun: 73 core and 66 selected app tests passed, zero failures/errors. The two opt-in benchmark tests were skipped in that ordinary run and passed separately with measurements enabled. Random-edit, undo, failure-injection and IME tests remain the correctness evidence.
 - Still needed: real-device first visible frame, input p50/p95, scrolling jank, peak Java/native heap and RSS, slow/removable storage and long editing sessions. Phone UI remains user-operated.
-- The head-insert result supports selecting full replacement for broad changes. The current prototype offers a choice but does not yet automatically minimize staging/preservation IO.
+- These measurements predate automatic save routing and compare forced saver paths. The session now selects replacement when `2 * changed output bytes + newly preserved old bytes > result size`; see `docs/large-file-editor.md` for the cost model and its limits.
 
 ## Reproduce
 

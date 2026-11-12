@@ -24,8 +24,9 @@ lines so the regular viewer never has to lay out its initial megabyte first.
   It does not survive process death. Hardware arrow keys and deletion are supported;
   keyboard shortcut completeness and accessibility remain work to do.
 - Small saves overwrite changed byte ranges, append, truncate, or rewrite changed tails.
-  Larger operations offer in-place saving or complete temporary-file replacement. A
-  dedicated menu command offers replacement regardless of size. Cancel allows manual backup.
+  The planner chooses temporary replacement when selective saving would move more bytes.
+  Larger operations otherwise offer both options. A dedicated menu command offers replacement
+  regardless of size. Cancel allows manual backup.
 
 This is an editing/save prototype, not yet a replacement for the complete text viewer.
 Continuous scrolling across windows, syntax highlighting, global line numbers/search,
@@ -74,6 +75,23 @@ Before mutation, `InPlaceSave` stages every planned output range. It also retain
 bytes that would be overwritten/truncated in a disk-backed `PreservedReader`. This avoids
 read-after-overwrite corruption and keeps old snapshots/undo valid. Adjacent preservation
 records are merged, so a sequential large save does not create a record per transfer block.
+
+The session compares estimated write volume: `2 * S + H` for selective saving versus `N`
+for full replacement. `S` is the planned changed output, `H` is original data not yet retained
+that would be destroyed, and `N` is the complete result size. Selective saving writes `S`
+to staging and again to the target, plus `H` to history; approximate read volumes have the
+same comparison. Already retained ranges and an original inode detached by replacement
+reduce `H`; estimating this requires no source reads. Ties keep selective saving. Arithmetic
+avoids overflow. If selective saving costs more, the UI offers replacement or Cancel only;
+the session also enforces this routing when saving directly.
+
+For a small insertion with a displaced tail of length `T` on a fresh session, `S` and `H`
+are approximately `T`, so the IO boundary is `3 * T > N`: insertion before roughly two
+thirds of the file favors replacement. Counting temporary space alone gives `2 * T > N`,
+which explains a midpoint boundary. Equal-length sparse patches do not obey a position
+boundary. This heuristic does not predict latency: sync cost, random IO, cache/storage type,
+old inode retention and available space also matter. Existing benchmark samples compare
+forced saver paths and predate this automatic policy; they remain algorithm comparisons.
 
 **Truncation itself is cheap, but preserving a large deleted tail for undo still costs IO
 and disk space.** The save choice includes this cost. Keeping undo while making arbitrary
@@ -135,6 +153,19 @@ EditText control and the head-insertion case where selective saving is slower.
   Boundary coalescing now leaves exactly two current pieces: the original and additions.
 - Disposable fixture generation ran successfully. No phone UI was automated; the checks
   below remain pending user observations. No device timing or peak-heap measurements are claimed.
+
+### Save-cost policy follow-up, 2026-11-12
+
+- 77 core and 70 selected app functional tests passed, zero failures/errors. Each suite
+  also skipped its one opt-in benchmark. The earlier raw comparison samples were retained.
+- New coverage checks the IO tie boundary, one-byte insertions around two thirds, sparse
+  head patches, append/truncate, Long overflow, retained/clipped/detached history estimates
+  without source IO, automatic target replacement versus in-place saving, and undo afterward.
+- API 24/34 Activity checks verify that an expensive selective save offers replacement only,
+  Cancel leaves the original untouched, and accepting replacement writes the pending edit.
+- Full release assembly and vital lint passed; the resulting 1.18.1 (322) full APK passed
+  `tools/verify-apk.py`, including signing, alignment, ABI and distribution checks (10.99 MiB).
+  No phone interaction or timing was automated.
 
 ## Device checks (user-operated)
 

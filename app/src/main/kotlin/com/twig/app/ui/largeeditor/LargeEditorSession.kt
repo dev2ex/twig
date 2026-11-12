@@ -128,9 +128,15 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         return SavePlan.between(document.savedSnapshot(), document.snapshot())
     }
 
-    fun saveInPlace(): SavePlan {
+    fun prefersReplacement(plan: SavePlan): Boolean = plan.prefersReplacement(original.bytesToPreserve(plan))
+
+    fun saveOptimized(): SavePlan {
         check(!failedInPlace) { message(R.string.large_editor_recover) }
         val snapshot = document.snapshot(); val plan = plan()
+        if (prefersReplacement(plan)) {
+            saveReplacement()
+            return plan
+        }
         try {
             expectedStamp = InPlaceSave.save(target, original, snapshot, plan, expectedStamp, scratch)
         } catch (e: InPlaceSave.PartialSave) {

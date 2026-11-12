@@ -152,8 +152,9 @@ def render(directory):
         "Random-edit, undo, failure-injection and IME tests remain the correctness evidence.",
         "- Still needed: real-device first visible frame, input p50/p95, scrolling jank, peak Java/native heap "
         "and RSS, slow/removable storage and long editing sessions. Phone UI remains user-operated.",
-        "- The head-insert result supports selecting full replacement for broad changes. The current "
-        "prototype offers a choice but does not yet automatically minimize staging/preservation IO.", "",
+        "- These measurements predate automatic save routing and compare forced saver paths. The session "
+        "now selects replacement when `2 * changed output bytes + newly preserved old bytes > result size`; "
+        "see `docs/large-file-editor.md` for the cost model and its limits.", "",
         "## Reproduce", "", "Run from the isolated checkout:", "", "```sh",
         "export TWIG_EDITOR_BENCHMARK_DIR=\"$PWD/docs/benchmarks/large-editor-2026-11-12\"",
         "python3 tools/large-editor-report.py --capture-environment \"$TWIG_EDITOR_BENCHMARK_DIR\"",
