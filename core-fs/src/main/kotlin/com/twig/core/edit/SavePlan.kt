@@ -6,6 +6,14 @@ data class WriteRange(val start: Long, val length: Long)
 enum class SaveKind { UNCHANGED, OVERWRITE, APPEND, TRUNCATE, REWRITE }
 
 data class SavePlan(val kind: SaveKind, val oldSize: Long, val newSize: Long, val ranges: List<WriteRange>) {
+    init {
+        require(oldSize >= 0 && newSize >= 0)
+        var previousEnd = 0L
+        for (range in ranges) {
+            require(range.start >= previousEnd && range.start <= newSize && range.length > 0 && range.length <= newSize - range.start)
+            previousEnd = range.start + range.length
+        }
+    }
     val writeBytes: Long get() = ranges.sumOf { it.length }
     val destructiveBytes: Long get() = ranges.sumOf { minOf(it.length, (oldSize - it.start).coerceAtLeast(0)) } +
         (oldSize - newSize).coerceAtLeast(0)
@@ -75,9 +83,14 @@ class PreservedReader(private val target: ByteReader, private val history: EditS
     override val size = target.size
     private data class Saved(val end: Long, val spoolOffset: Long)
     private val saved = java.util.TreeMap<Long, Saved>()
+    private var detached = false
+
+    /** The backing handle refers to an old inode that this editor will never mutate again. */
+    @Synchronized fun detach() { detached = true }
 
     @Synchronized fun preserve(start: Long, length: Long, active: () -> Boolean = { true }) {
         require(start >= 0 && length >= 0)
+        if (detached) return
         val end = minOf(size, Math.addExact(start, length))
         var at = minOf(start, end)
         val buffer = ByteArray(64 * 1024)
@@ -89,7 +102,11 @@ class PreservedReader(private val target: ByteReader, private val history: EditS
             val count = (until - at).toInt()
             target.readFully(at, buffer, 0, count)
             val location = history.append(if (count == buffer.size) buffer else buffer.copyOf(count))
-            saved[at] = Saved(until, location)
+            val previous = saved.lowerEntry(at)
+            if (previous != null && previous.value.end == at &&
+                previous.value.spoolOffset + at - previous.key == location)
+                saved[previous.key] = previous.value.copy(end = until)
+            else saved[at] = Saved(until, location)
             at = until
         }
     }

@@ -33,12 +33,15 @@ class EditSpool(directory: File) : ByteReader, Closeable {
         private set
     @Synchronized fun append(bytes: ByteArray): Long {
         val at = size
+        val end = Math.addExact(size, bytes.size.toLong())
         data.seek(at)
         data.write(bytes)
-        size = Math.addExact(size, bytes.size.toLong())
+        size = end
         return at
     }
     @Synchronized override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+        require(position in 0..size && offset >= 0 && length >= 0 && offset <= buffer.size - length)
+        if (position == size) return -1
         data.seek(position)
         return data.read(buffer, offset, minOf(length.toLong(), size - position).toInt())
     }
@@ -59,11 +62,21 @@ internal class PieceNode private constructor(
         fun join(a: PieceNode?, b: PieceNode?): PieceNode? {
             if (a == null) return b
             if (b == null) return a
-            val ap = a.piece; val bp = b.piece
-            if (ap != null && bp != null && ap.source === bp.source && ap.offset + ap.length == bp.offset)
-                return leaf(ap.copy(length = Math.addExact(ap.length, bp.length)))
-            if (a.height > b.height + 1) return balance(a.left!!, join(a.right, b)!!)
-            if (b.height > a.height + 1) return balance(join(a, b.left)!!, b.right!!)
+            var end = a; while (end!!.piece == null) end = end.right
+            var start = b; while (start!!.piece == null) start = start.left
+            val ap = end.piece!!; val bp = start.piece!!
+            if (ap.source === bp.source && ap.offset + ap.length == bp.offset) {
+                val (before, _) = split(a, a.size - ap.length)
+                val (_, after) = split(b, bp.length)
+                return joinUnmerged(joinUnmerged(before, leaf(ap.copy(length = Math.addExact(ap.length, bp.length)))), after)
+            }
+            return joinUnmerged(a, b)
+        }
+        private fun joinUnmerged(a: PieceNode?, b: PieceNode?): PieceNode? {
+            if (a == null) return b
+            if (b == null) return a
+            if (a.height > b.height + 1) return balance(a.left!!, joinUnmerged(a.right, b)!!)
+            if (b.height > a.height + 1) return balance(joinUnmerged(a, b.left)!!, b.right!!)
             return branch(a, b)
         }
         private fun balance(a: PieceNode, b: PieceNode): PieceNode {

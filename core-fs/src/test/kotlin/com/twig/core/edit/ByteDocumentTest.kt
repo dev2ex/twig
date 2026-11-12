@@ -76,6 +76,15 @@ class ByteDocumentTest {
         }
     }
 
+    @Test fun `ten thousand adjacent keystrokes coalesce instead of creating ten thousand pieces`() {
+        EditSpool(temp.root).use { spool ->
+            val doc = ByteDocument(reader(byteArrayOf(42)), spool)
+            repeat(10000) { doc.replace(doc.size, 0, byteArrayOf(65)) }
+            assertEquals(2, doc.snapshot().pieces().count())
+            assertEquals(10001, doc.size)
+        }
+    }
+
     @Test fun `save plan distinguishes five strategies and skips unchanged middle`() {
         fun plan(edit: (ByteDocument) -> Unit): SavePlan = EditSpool(temp.root).use { spool ->
             val doc = ByteDocument(reader(ByteArray(1000)), spool)
@@ -120,21 +129,29 @@ class ByteDocumentTest {
         var failAt = Long.MAX_VALUE
         var maxWrite = Int.MAX_VALUE
         var failSync = false
+        var failTruncate = false
+        var failRead = false
+        var zeroWrite = false
         override val size: Long get() = data.size.toLong()
         override fun stamp() = "$generation:${data.size}"
         override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+            if (failRead) throw IOException("Injected read failure")
             if (position >= data.size) return -1
             val count = minOf(length, data.size - position.toInt())
             data.copyInto(buffer, offset, position.toInt(), position.toInt() + count); return count
         }
         override fun write(position: Long, bytes: ByteArray, offset: Int, length: Int): Int {
+            if (zeroWrite) return 0
             if (position >= failAt) throw IOException("Injected write failure")
             val count = minOf(length, maxWrite, (failAt - position).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             if (position + count > data.size) data = data.copyOf((position + count).toInt())
             bytes.copyInto(data, position.toInt(), offset, offset + count)
             writes.add(WriteRange(position, count.toLong())); generation++; return count
         }
-        override fun truncate(length: Long) { data = data.copyOf(length.toInt()); generation++ }
+        override fun truncate(length: Long) {
+            if (failTruncate) throw IOException("Injected truncate failure")
+            data = data.copyOf(length.toInt()); generation++
+        }
         override fun sync() { if (failSync) throw IOException("Injected sync failure") }
         override fun close() {}
     }
@@ -234,5 +251,35 @@ class ByteDocumentTest {
                 for ((previous, expected) in snapshots) assertArrayEquals(expected, previous.bytes())
             }
         } }
+    }
+
+    @Test fun `preparation read failure leaves target untouched`() {
+        val target = Target(ByteArray(100) { it.toByte() })
+        val bytes = target.data.copyOf()
+        EditSpool(temp.root).use { add -> EditSpool(temp.root).use { history ->
+            val retained = PreservedReader(target, history); val doc = ByteDocument(retained, add)
+            doc.replace(10, 0, byteArrayOf(1))
+            val snapshot = doc.snapshot(); target.failRead = true
+            assertThrows(IOException::class.java) {
+                InPlaceSave.save(target, retained, snapshot, SavePlan.between(doc.savedSnapshot(), snapshot), target.stamp(), temp.root)
+            }
+            assertTrue(target.writes.isEmpty()); assertArrayEquals(bytes, target.data)
+        } }
+    }
+
+    @Test fun `zero progress and truncate failures preserve the complete desired version`() {
+        for (truncateFailure in listOf(true, false)) {
+            val target = Target(ByteArray(100) { it.toByte() })
+            EditSpool(temp.root).use { add -> EditSpool(temp.root).use { history ->
+                val retained = PreservedReader(target, history); val doc = ByteDocument(retained, add)
+                doc.replace(10, 1, byteArrayOf(1, 2, 3))
+                val snapshot = doc.snapshot(); val wanted = snapshot.bytes()
+                target.failTruncate = truncateFailure; target.zeroWrite = !truncateFailure
+                assertThrows(InPlaceSave.PartialSave::class.java) {
+                    InPlaceSave.save(target, retained, snapshot, SavePlan.between(doc.savedSnapshot(), snapshot), target.stamp(), temp.root)
+                }
+                assertArrayEquals(wanted, snapshot.bytes())
+            } }
+        }
     }
 }

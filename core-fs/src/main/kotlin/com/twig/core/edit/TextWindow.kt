@@ -27,6 +27,26 @@ class TextWindow private constructor(val start: Long, val text: String, private 
         const val WINDOW_BYTES = 16 * 1024
         fun supports(charset: Charset) = charset == Charsets.UTF_8 || charset == Charsets.UTF_16LE || charset == Charsets.UTF_16BE
 
+        fun fromText(start: Long, text: String, charset: Charset): TextWindow {
+            require(supports(charset))
+            val offsets = IntArray(text.length + 1)
+            var index = 0; var at = 0
+            while (index < text.length) {
+                val cp = Character.codePointAt(text, index)
+                require(cp !in 0xD800..0xDFFF) { "Incomplete surrogate pair" }
+                val units = Character.charCount(cp)
+                if (units == 2) offsets[index + 1] = at
+                at += if (charset != Charsets.UTF_8) units * 2 else when {
+                    cp < 0x80 -> 1
+                    cp < 0x800 -> 2
+                    cp < 0x10000 -> 3
+                    else -> 4
+                }
+                index += units; offsets[index] = at
+            }
+            return TextWindow(start, text, offsets)
+        }
+
         /** decode is injected so Android continues using TextCodec's strict decoding entry point. */
         fun load(source: ByteReader, requested: Long, charset: Charset, bom: Int,
             decode: (ByteArray, Int, Int, Charset) -> String?): TextWindow {
