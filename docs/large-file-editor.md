@@ -13,9 +13,10 @@ lines so the regular viewer never has to lay out its initial megabyte first.
   whole-file Android layout. The underlying byte document is never truncated for display.
 - UTF-8, explicit-endian UTF-16, GBK, GB18030 and ASCII-compatible single-byte encodings
   (including Windows-125x, ISO-8859 variants, Windows-874, KOI8 and ASCII), with original BOM
-  and unchanged bytes retained. Big5, Shift-JIS and stateful encodings still use the regular
-  viewer. Encoding detection samples the beginning;
-  each displayed window is strictly decoded. This is not validation of the whole file.
+  and unchanged bytes retained. Other runtime-supported decoders, including Big5, Shift-JIS
+  and ISO-2022-JP, have a bounded sequential read-only preview and UTF-8-copy conversion.
+  Encoding detection samples the beginning; each editable window is strictly decoded.
+  This is not validation of the whole file.
 - Windows normally decode at most 16 KiB of source bytes. A window may grow to 64 Ki UTF-16
   units during editing. Oversized input/paste is rejected as a whole, without deleting the
   selection. Move to another window to reload a bounded portion of the document.
@@ -100,8 +101,8 @@ not re-encode unchanged text to infer positions. An edit joins the old prefix/su
 maps with the strictly encoded insertion. Unrepresentable input/paste is rejected as a whole
 with an encoding-specific message, retaining the old text and selection contents. There is
 no automatic conversion or replacement with `?`. Explicit GBK and ASCII choices are available
-in the regular viewer's encoding menu and carry into the large editor; automatic detection
-continues using the existing preference order (GB18030 covers ordinary GBK bytes).
+in both viewers' encoding menus; automatic detection continues using the existing preference
+order (GB18030 covers ordinary GBK bytes).
 
 GBK/GB18030 are not universally self-synchronizing. `TextEncoding` composes two-/four-state
 block transitions backwards until a boundary checkpoint or an unambiguous state is reached.
@@ -118,6 +119,44 @@ but metadata traversal can still be proportional to its block count. Alignment c
 cancellation between blocks; a blocking backend read itself may finish first. This encoding
 requirement is separate from the gutter's policy of never downloading an unknown prefix
 solely to count its lines.
+
+## Encoding recovery and UTF-8 copies
+
+The editor's **Text encoding** action previews at most 4,096 UTF-16 units of the original
+file before reopening it. Explicit choices override the BOM and automatic detection, and
+successful choices are remembered per file. Automatic clears the override. Reopening with
+another encoding requires explicit discard consent if there are unsaved edits; cancelling
+the preview or discard prompt retains those edits and the original bytes.
+
+Three states are distinct: no encoding recognized, a decoder recognized but random-access
+editing not implemented, and invalid bytes under the chosen encoding. They lead to read-only
+recovery, not replacement-character editing or a dead-end error. Supported inputs continue
+into the custom editable View. Unsupported decoders retain their state between sequential
+**Next segment** pages; **Start** restarts from the beginning. Each page retains at most 4,096
+UTF-16 units and requests at most 64 KiB of new input, even for escape-only ISO-2022-JP.
+The original identification sample is a separate bounded 64 KiB read. Preview does not build
+a whole-file character/line index. There is no arbitrary seek in this sequential fallback.
+
+**Create UTF-8 copy** streams the current byte-document snapshot, including accepted unsaved
+edits, to a newly named file through the ordinary Save as picker. It uses strict decoding,
+removes a matching leading source BOM, writes UTF-8 without BOM, and preserves line endings
+and embedded U+FEFF. Progress counts input bytes; Cancel removes the incomplete destination.
+An existing destination is never overwritten. Success opens the copy and leaves the original
+editor available, with its edits retained. Unknown input requires choosing an encoding first.
+
+Invalid sequences stop preview/conversion at their original byte offset, never substitute
+U+FFFD or skip bytes. A failed conversion removes its partial output and leaves the original
+unchanged. Later window/search decoding failures block further input only after already
+accepted edits have passed through the serialized document queue. The exact current raw
+snapshot remains available through ordinary **Save as**. Editing across invalid-byte
+placeholder blocks remains unimplemented; the recovery UI stops at the bad sequence.
+
+Conversion uses the serialized source queue without downloading and retaining every original
+remote page just for Undo. Cancellation waits for an already-running blocking producer before
+closing/deleting its output, including during Activity/ViewModel destruction; a queued producer
+cancelled before starting cannot later write to that closed stream. A blocking backend call
+may still finish before cancellation takes effect. Source stamps are checked before/after
+conversion; source changes fail the operation and discard the partial copy.
 
 ## Saving
 
@@ -511,6 +550,20 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     GB18030 must accept it. Search for ASCII characters/digits that also occur inside encoded
     GB characters: only real text matches should be found. Repeat distant seeks on an
     ambiguous no-newline GB file, including over a network, recording first/repeated read costs.
+
+21. In the large editor, choose **Text encoding**, select an encoding and check the original-file
+    preview. Cancel must retain edits; opening another encoding must request discard consent.
+    Choose Automatic and reopen the same file: the previous manual choice must be cleared.
+22. Open an ISO-2022-JP, Big5 or Shift-JIS file with its encoding selected. Expect a read-only
+    explanation, bounded sequential Next/Start previews, and no Save/Replace actions. Create
+    a UTF-8 copy, check its complete bytes externally and verify the original is unchanged.
+    Cancel a large conversion: no partial copy should remain. Existing destination names
+    must be rejected. Repeat with a network source and check that preview does not scan it all.
+23. Open explicit UTF-8 with an invalid byte in the first page, then with an invalid byte after
+    64 KiB. Expect a distinct invalid-byte diagnosis and strict conversion failure showing an
+    offset. In the latter case, edit a valid prefix before visiting the malformed window;
+    recovery must retain that edit and the exact invalid byte in ordinary raw Save as.
+    Invalid bytes must never be saved as replacement-character UTF-8.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.

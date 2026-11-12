@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.TextEncodingStore
+import com.twig.app.TextCodec
 import com.twig.app.ui.SaveAsDialog
 import com.twig.app.TwigActivity
 import com.twig.core.XFile
@@ -62,6 +63,15 @@ class LargeEditorActivity : TwigActivity() {
     private var seekJob: Job? = null
     private var seekPending: Float? = null
     private lateinit var progress: ProgressBar
+    private var readOnlyVisible = false
+    private lateinit var readOnlyPanel: LinearLayout
+    internal lateinit var readOnlyText: TextView
+    internal lateinit var readOnlyInfo: TextView
+    internal lateinit var readOnlyNext: Button
+    private lateinit var readOnlyConvert: Button
+    private var encodingDialog: AlertDialog? = null
+    private var encodingPreviewJob: Job? = null
+    private var selectedCharset: Charset? = null
     private var busy = false
     private var pending = 0
     private var uiDirty = false
@@ -101,6 +111,7 @@ class LargeEditorActivity : TwigActivity() {
         fastScroll = FastScrollBar(this).apply { contentDescription = getString(R.string.large_editor_scroll) }
         val body = FrameLayout(this)
         body.addView(editor, FrameLayout.LayoutParams(-1, -1))
+        createReadOnlyPanel(body)
         body.addView(fastScroll, FrameLayout.LayoutParams(dp(24), -1, Gravity.RIGHT))
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         status = TextView(this).apply { setPadding(dp(12), dp(3), dp(12), dp(3)); textSize = 12f }
@@ -108,6 +119,8 @@ class LargeEditorActivity : TwigActivity() {
         setContentView(root)
         // Register the picker before STARTED, including after Activity recreation.
         saveAs
+        toolbar.menu.add(R.string.settings_text_charsets).setOnMenuItemClickListener { pickEncoding(); true }
+        toolbar.menu.add(R.string.large_editor_convert_utf8).setOnMenuItemClickListener { convertUtf8(); true }
         toolbar.menu.add(R.string.large_editor_search).apply {
             setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(); true }
@@ -123,11 +136,9 @@ class LargeEditorActivity : TwigActivity() {
         }
         toolbar.menu.add(R.string.large_editor_redo).setOnMenuItemClickListener { history(true); true }
         toolbar.menu.add(R.string.large_editor_start).setOnMenuItemClickListener { load(0); true }
-        toolbar.menu.add(R.string.large_editor_end).setOnMenuItemClickListener {
-            load((fileSize - TextWindow.WINDOW_BYTES).coerceAtLeast(0), fileSize); true
-        }
+        toolbar.menu.add(R.string.large_editor_end).setOnMenuItemClickListener { loadEnd(); true }
         toolbar.menu.add(R.string.save_as).setOnMenuItemClickListener {
-            if (!busy && editor.finishComposition()) run({ exportSnapshot() }) { snapshot ->
+            if (!busy && session.sourceReady && editor.finishComposition()) run({ exportSnapshot() }) { snapshot ->
                 saveAs.offer(intent.getStringExtra("name") ?: "document.txt", snapshot.size, { offset, count ->
                     session.work { ByteArray(count).also { snapshot.readFully(offset, it) } }.await()
                 })
@@ -204,7 +215,8 @@ class LargeEditorActivity : TwigActivity() {
         val path = intent.getStringExtra("path") ?: return finish()
         val scheme = intent.getStringExtra("scheme") ?: "file"
         val preferred = intent.getStringExtra("charset")?.let { runCatching { Charset.forName(it) }.getOrNull() }
-            ?: TextEncodingStore.get(this, XFile(scheme, path, false))
+            ?: if (intent.getBooleanExtra("encoding_manual", false)) null else TextEncodingStore.get(this, XFile(scheme, path, false))
+        selectedCharset = preferred
         run({
             open(XFile(scheme, path, false), preferred)
             val at = savedInstanceState?.getLong("offset") ?: cursor
@@ -212,6 +224,8 @@ class LargeEditorActivity : TwigActivity() {
         }) { (window, size) ->
             fileSize = size; uiDirty = session.document.dirty
             editor.editable = session.writable
+            rememberEncoding()
+            updateEncodingActions()
             show(window, savedInstanceState?.getLong("caret") ?: window.start)
             if (savedInstanceState != null) {
                 findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
@@ -288,7 +302,7 @@ class LargeEditorActivity : TwigActivity() {
         }
     }
     private fun search(backwards: Boolean, replaceCurrent: Boolean = false) {
-        if (busy || seekJob?.isActive == true || !session.initialized || !editor.finishComposition()) return
+        if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized || !editor.finishComposition()) return
         if (searchMode == ReplaceMode.LITERAL && findField.text.isEmpty()) return
         val old = found
         if (replaceCurrent && old == null) { search(false); return }
@@ -369,6 +383,7 @@ class LargeEditorActivity : TwigActivity() {
             busy = false; editor.isEnabled = true; syncScrollBar()
             progress.visibility = View.GONE
             result.fold(onSuccess = done, onFailure = { error(it) })
+            updateEncodingActions()
         }
     }
 
@@ -401,7 +416,7 @@ class LargeEditorActivity : TwigActivity() {
     private fun updateLineNumbers() {
         if (lineJob?.isActive == true && lineGeneration == editor.generation) { lineRefresh = true; return }
         lineJob?.cancel()
-        if (!session.initialized) return
+        if (!session.initialized || readOnlyVisible) return
         val generation = editor.generation; val start = editor.windowStart
         lineGeneration = generation; lineRefresh = false
         lineJob = lifecycleScope.launch {
@@ -427,7 +442,7 @@ class LargeEditorActivity : TwigActivity() {
         if (status.text.toString() != label) status.text = label
     }
     private fun syncScrollBar() {
-        val enabled = !busy && editor.canScrollDocument
+        val enabled = !busy && !readOnlyVisible && editor.canScrollDocument
         if (fastScroll.isEnabled != enabled) {
             fastScroll.isEnabled = enabled
             if (enabled) fastScroll.poke()
@@ -436,7 +451,7 @@ class LargeEditorActivity : TwigActivity() {
         updateStatus()
     }
     private fun seekTo(fraction: Float) {
-        if (busy || !session.initialized || !editor.finishComposition()) return
+        if (readOnlyVisible || busy || !session.initialized || !editor.finishComposition()) return
         navigationVersion++
         editor.stopScrolling()
         if (editor.scrollWithinDocument(fraction)) return
@@ -465,12 +480,18 @@ class LargeEditorActivity : TwigActivity() {
         }
     }
     private fun load(at: Long, cursor: Long = at) {
-        if (busy || !session.initialized) return
+        if (readOnlyVisible || busy || !session.initialized) return
         if (!editor.finishComposition()) return
         run({ window(at) to document.size }) { (window, size) -> fileSize = size; show(window, cursor) }
     }
+    private fun loadEnd() {
+        if (readOnlyVisible || busy || !session.initialized || !editor.finishComposition()) return
+        run({ window((document.size - TextWindow.WINDOW_BYTES).coerceAtLeast(0)) to document.size }) { (window, size) ->
+            fileSize = size; show(window, size)
+        }
+    }
     private fun history(redo: Boolean) {
-        if (busy || seekJob?.isActive == true || !session.initialized) return
+        if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized) return
         if (!editor.finishComposition()) return
         found = null; searchRange = null
         run({
@@ -480,7 +501,7 @@ class LargeEditorActivity : TwigActivity() {
         }) { (window, size, dirty) -> fileSize = size; uiDirty = dirty; show(window) }
     }
     private fun save(replace: Boolean) {
-        if (busy || saveAs.isSaving || !session.writable) return
+        if (readOnlyVisible || busy || saveAs.isSaving || !session.writable) return
         if (!editor.finishComposition()) return
         run({ plan().let { it to prefersReplacement(it) } }) { (plan, replacementCheaper) ->
             if (plan.kind == SaveKind.UNCHANGED && !session.failedInPlace) { uiDirty = false; updateStatus(); return@run }
@@ -515,7 +536,7 @@ class LargeEditorActivity : TwigActivity() {
         }
     }
     private fun replaceAllDialog() {
-        if (busy || !session.writable || !editor.finishComposition()) return
+        if (readOnlyVisible || busy || !session.writable || !editor.finishComposition()) return
         val selected = editor.selectedBytes
         val fields = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -609,7 +630,187 @@ class LargeEditorActivity : TwigActivity() {
         }
     }
 
+    private fun currentFile() = XFile(intent.getStringExtra("scheme") ?: "file", intent.getStringExtra("path")!!, false,
+        displayName = intent.getStringExtra("name"))
+
+    private fun rememberEncoding() {
+        if (intent.getBooleanExtra("encoding_manual", false) && selectedCharset == null) {
+            TextEncodingStore.put(this, currentFile(), null)
+            return
+        }
+        if (intent.getBooleanExtra("encoding_manual", false) && session.encodingIssue != LargeEditorSession.EncodingIssue.INVALID &&
+            session.encodingIssue != LargeEditorSession.EncodingIssue.UNKNOWN)
+            TextEncodingStore.put(this, currentFile(), selectedCharset)
+    }
+
+    private fun encodingMessage(issue: LargeEditorSession.EncodingIssue?, charset: Charset?): String = when (issue) {
+        LargeEditorSession.EncodingIssue.UNKNOWN -> getString(R.string.large_editor_encoding_unknown)
+        LargeEditorSession.EncodingIssue.UNSUPPORTED -> getString(R.string.large_editor_encoding_unsupported, charset?.name() ?: "")
+        LargeEditorSession.EncodingIssue.INVALID -> getString(R.string.large_editor_encoding_invalid, charset?.name() ?: "")
+        null -> getString(R.string.large_editor_encoding_ready, charset?.name() ?: "")
+    }
+
+    private fun createReadOnlyPanel(body: FrameLayout) {
+        readOnlyPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        readOnlyInfo = TextView(this)
+        readOnlyPanel.addView(readOnlyInfo)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun action(label: Int, block: () -> Unit) = Button(this).apply {
+            setText(label); textSize = 12f; minWidth = 0; minimumWidth = 0
+            setOnClickListener { block() }; actions.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        action(R.string.settings_text_charsets) { pickEncoding() }
+        action(R.string.large_editor_start) { readOnlyPage(true) }
+        readOnlyNext = action(R.string.large_editor_preview_next) { readOnlyPage(false) }
+        readOnlyConvert = action(R.string.large_editor_convert_utf8) { convertUtf8() }
+        readOnlyPanel.addView(actions)
+        readOnlyText = TextView(this).apply { textSize = 14f; typeface = android.graphics.Typeface.MONOSPACE; setTextIsSelectable(true) }
+        readOnlyPanel.addView(ScrollView(this).apply { addView(readOnlyText) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        body.addView(readOnlyPanel, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun updateEncodingActions() {
+        val available = session.sourceReady && !busy && !saveAs.isSaving
+        for (i in 0 until toolbar.menu.size()) {
+            val item = toolbar.menu.getItem(i)
+            item.isEnabled = when (item.title) {
+                getString(R.string.settings_text_charsets), getString(R.string.save_as) -> available
+                getString(R.string.large_editor_convert_utf8) -> available && session.encodingIssue != LargeEditorSession.EncodingIssue.UNKNOWN
+                getString(R.string.large_editor_help) -> true
+                else -> available && session.initialized && !readOnlyVisible
+            }
+        }
+        readOnlyConvert.isEnabled = available && session.encodingIssue != LargeEditorSession.EncodingIssue.UNKNOWN
+    }
+
+    private fun showReadOnly() {
+        readOnlyVisible = true; navigationVersion++
+        highlightJob?.cancel(); lineJob?.cancel(); seekJob?.cancel(); seekPending = null
+        editor.stopScrolling(); editor.editable = false; editor.visibility = View.GONE
+        fastScroll.visibility = View.GONE; searchPanel.visibility = View.GONE
+        readOnlyPanel.visibility = View.VISIBLE
+        session.stopLineScan()
+        rememberEncoding()
+        updateEncodingActions()
+        readOnlyPage(true)
+    }
+
+    private fun readOnlyPage(restart: Boolean) {
+        if (busy || !session.sourceReady) return
+        readOnlyNext.isEnabled = false
+        run({ readOnlyPage(restart) to document.size }) { (result, size) ->
+            val (charset, page) = result
+            fileSize = size
+            readOnlyInfo.text = encodingMessage(session.encodingIssue, charset) + "\n" +
+                getString(R.string.large_editor_preview_position, Format.size(page.consumed), Format.size(size)) +
+                (page.invalidAt?.let { "\n" + getString(R.string.large_editor_invalid_at, it) } ?: "")
+            readOnlyText.text = page.text
+            (readOnlyText.parent as ScrollView).scrollTo(0, 0)
+            readOnlyNext.isEnabled = !page.end && page.invalidAt == null
+            status.text = getString(R.string.large_editor_readonly_preview)
+        }
+    }
+
+    private fun pickEncoding() {
+        if (busy || saveAs.isSaving || !session.sourceReady || !editor.finishComposition()) return
+        val names = (listOf("UTF-8", "UTF-16LE", "UTF-16BE", "GBK", "US-ASCII") + TextCodec.CANDIDATES + "ISO-8859-1").distinct()
+        val choices = listOf(getString(R.string.viewer_encoding_auto)) + names
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@LargeEditorActivity, android.R.layout.simple_spinner_dropdown_item, choices)
+        }
+        panel.addView(spinner)
+        val message = TextView(this)
+        panel.addView(message)
+        val sample = TextView(this).apply { typeface = android.graphics.Typeface.MONOSPACE; textSize = 14f; setTextIsSelectable(true) }
+        panel.addView(ScrollView(this).apply { addView(sample) }, LinearLayout.LayoutParams(-1, dp(220)))
+        val checked = selectedCharset?.let { cs -> names.indexOfFirst { Charset.forName(it) == cs } + 1 } ?: 0
+        spinner.setSelection(checked)
+        var inspected: LargeEditorSession.EncodingInspection? = null
+        var requested: Charset? = null
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.settings_text_charsets).setView(panel)
+            .setPositiveButton(android.R.string.ok, null).setNegativeButton(android.R.string.cancel, null).create()
+        encodingDialog = dialog
+        dialog.setOnDismissListener { encodingPreviewJob?.cancel(); encodingPreviewJob = null; encodingDialog = null }
+        dialog.show()
+        fun preview(index: Int) {
+            requested = if (index == 0) null else Charset.forName(names[index - 1])
+            val charset = requested
+            inspected = null; dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+            message.setText(R.string.info_loading); sample.text = ""
+            encodingPreviewJob?.cancel()
+            encodingPreviewJob = lifecycleScope.launch {
+                try {
+                    val result = session.work { inspectEncoding(charset) }.await()
+                    inspected = result
+                    message.text = getString(R.string.large_editor_encoding_preview) + "\n" + encodingMessage(result.issue, result.charset) +
+                        (result.page.invalidAt?.let { "\n" + getString(R.string.large_editor_invalid_at, it) } ?: "")
+                    sample.text = result.page.text
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+                        isEnabled = result.charset != null || index == 0
+                        setText(if (result.issue == null) R.string.large_editor_open_encoding else R.string.large_editor_readonly_preview)
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { message.text = e.message }
+            }
+        }
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { preview(position) }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        preview(checked)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (inspected == null) return@setOnClickListener
+            val charset = requested
+            dialog.dismiss()
+            reopenEncoding(charset)
+        }
+    }
+
+    private fun reopenEncoding(charset: Charset?) {
+        val reopen = {
+            startActivity(Intent(this, LargeEditorActivity::class.java).putExtra("scheme", currentFile().scheme)
+                .putExtra("path", currentFile().path).putExtra("name", currentFile().name)
+                .putExtra("charset", charset?.name()).putExtra("encoding_manual", true))
+            finish()
+        }
+        if (uiDirty || pending > 0) AlertDialog.Builder(this).setMessage(R.string.large_editor_discard)
+            .setPositiveButton(R.string.viewer_discard_ok) { _, _ -> reopen() }
+            .setNegativeButton(android.R.string.cancel, null).show()
+        else reopen()
+    }
+
+    private fun convertUtf8() {
+        if (busy || saveAs.isSaving || !session.sourceReady || session.encodingIssue == LargeEditorSession.EncodingIssue.UNKNOWN ||
+            !editor.finishComposition()) return
+        val name = currentFile().name
+        val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+        val copyName = name.substring(0, dot) + ".utf8" + name.substring(dot)
+        saveAs.offerStream(copyName, fileSize.takeIf { it > 0 } ?: session.target.size, { output, progress ->
+            session.writeUtf8(output, progress)
+        }) { saved ->
+            TextEncodingStore.put(this, saved.file, Charsets.UTF_8)
+            if (saved.file.scheme == "saf") com.twig.app.ui.TextViewerActivity.start(this, saved.file)
+            else start(this, saved.file, "UTF-8")
+        }
+    }
+
     private fun error(t: Throwable) {
+        if (t is LargeEditorSession.EncodingProblem || t is java.nio.charset.CharacterCodingException) {
+            if (session.initialized) editor.finishComposition()
+            if (t is java.nio.charset.CharacterCodingException ||
+                (t is LargeEditorSession.EncodingProblem && t.issue == LargeEditorSession.EncodingIssue.INVALID && session.initialized))
+                session.work { blockInvalidEncoding() }
+            editor.editable = false; readOnlyVisible = true
+            lifecycleScope.launch {
+                // Search/replacement still own busy until their finally blocks release it.
+                while (busy) delay(16)
+                showReadOnly()
+            }
+            return
+        }
         AlertDialog.Builder(this).setTitle(R.string.large_editor_error)
             .setMessage(t.message ?: t.javaClass.simpleName).setPositiveButton(android.R.string.ok, null).show()
     }
@@ -628,6 +829,7 @@ class LargeEditorActivity : TwigActivity() {
         searchActive?.set(false); searchProcess?.cancel(); searchProcess?.close()
         replacementActive?.set(false); regexProcess?.cancel(); regexProcess?.close()
         replacementDialog?.dismiss(); session.work { discardReplacement() }
+        encodingPreviewJob?.cancel(); encodingDialog?.dismiss()
         saveAs.destroy(); super.onDestroy()
     }
 

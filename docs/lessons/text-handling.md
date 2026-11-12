@@ -149,3 +149,23 @@
   to three incomplete tail bytes. Try that valid prefix for each charset before falling back
   to the next: otherwise a cut UTF-8/GB18030 character can falsely select Windows-1252.
   Malformed bytes must not be "fixed" by trimming them. BOM/explicit choices retain priority.
+
+- **Decoding support is not random-access editing support (2026-11-12)**: combining unknown
+  encodings, unsupported editing and malformed bytes in one error stranded readable files.
+  The editor now keeps its raw byte document before detection and offers distinct recovery
+  states, original-file charset previews and sequential read-only pages. A stateful decoder
+  must survive between pages; reopening a decoder at each byte boundary corrupts ISO-2022-JP.
+  Bound both output characters and newly read bytes: an escape-only stream can emit no text
+  for gigabytes. Strict UTF-8-copy conversion reports original invalid-byte offsets, retains
+  accepted edits and cleans incomplete output. Never substitute replacement characters.
+  Detection samples do not validate later windows. Transitioning to recovery must wait behind
+  already accepted input; a background decode failure must not reject an edit already shown.
+  Search/replacement must release their busy flag before loading recovery's first page.
+- **Cancellation must join a queued output producer (2026-11-12)**: cancelling an Activity's
+  await does not stop the serialized session worker. Closing/deleting Save as output immediately
+  races a producer still blocked in IO. UTF-8 conversion uses a pending/running cancellation
+  gate and an independent completion signal, since ViewModel cancellation also cancels the
+  ordinary work result before IO finishes. A cancelled pending operation cannot start; a
+  running one finishes before output cleanup. Tests cover cancellation while queued, while
+  a write blocks, and while its ViewModel is cleared. Jump-to-end computes document size on
+  that same queue, after pending edits, rather than using the lagging UI byte count.

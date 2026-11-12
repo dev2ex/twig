@@ -1299,4 +1299,15 @@
     <string name="large_editor_help">About this editor</string>
     <string name="large_editor_help_text">Edits apply to the complete file. Display and selection use bounded windows; Select all selects only this window. The slider navigates by byte position. Small saves modify the original in place; use Save using a temporary file for complete replacement. Undo history survives saving, but not process termination. Scrolling loads adjacent windows automatically. Highlighting runs in the background. Remote saves use selective writes when supported; other connections upload a complete temporary file. Save as can rescue edits after a failed save.</string>
     <string name="large_editor_window_full">This editing window is full. Save and reload a smaller window. This input or paste was rejected in full.</string>
+    <string name="large_editor_encoding_unknown">The encoding could not be identified. Choose an encoding and check the preview. Editing is disabled.</string>
+    <string name="large_editor_encoding_unsupported">%1$s can be decoded, but this editor does not yet support editing it. Read the preview or create a UTF-8 copy.</string>
+    <string name="large_editor_encoding_invalid">The file contains invalid bytes for %1$s. Editing is disabled; existing changes and original bytes are retained.</string>
+    <string name="large_editor_encoding_ready">%1$s · Editing supported. Recognition checks only the beginning of the file.</string>
+    <string name="large_editor_encoding_preview">Preview of the original file. Opening with another encoding requires discarding unsaved changes.</string>
+    <string name="large_editor_invalid_at">Invalid bytes at offset %1$d. Stopped without replacing or skipping bytes. The original file is unchanged.</string>
+    <string name="large_editor_preview_position">Read-only preview · decoded %1$s / %2$s. Next reads sequentially; no whole-file scan.</string>
+    <string name="large_editor_readonly_preview">Read-only preview</string>
+    <string name="large_editor_preview_next">Next segment</string>
+    <string name="large_editor_open_encoding">Open with this encoding</string>
+    <string name="large_editor_convert_utf8">Create UTF-8 copy</string>
 </resources>

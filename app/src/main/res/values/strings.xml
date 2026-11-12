@@ -1412,4 +1412,15 @@
     <string name="large_editor_index_cancel">Stop line indexing</string>
     <string name="large_editor_index_remote">This reads the entire remote file (%1$s) to build accurate line numbers. Continue?</string>
     <string name="large_editor_unmappable">These characters cannot be saved in %1$s. Use representable characters or convert the file to UTF-8 first.</string>
+    <string name="large_editor_encoding_unknown">The encoding could not be identified. Choose an encoding and check the preview. Editing is disabled.</string>
+    <string name="large_editor_encoding_unsupported">%1$s can be decoded, but this editor does not yet support editing it. Read the preview or create a UTF-8 copy.</string>
+    <string name="large_editor_encoding_invalid">The file contains invalid bytes for %1$s. Editing is disabled; existing changes and original bytes are retained.</string>
+    <string name="large_editor_encoding_ready">%1$s · Editing supported. Recognition checks only the beginning of the file.</string>
+    <string name="large_editor_encoding_preview">Preview of the original file. Opening with another encoding requires discarding unsaved changes.</string>
+    <string name="large_editor_invalid_at">Invalid bytes at offset %1$d. Stopped without replacing or skipping bytes. The original file is unchanged.</string>
+    <string name="large_editor_preview_position">Read-only preview · decoded %1$s / %2$s. Next reads sequentially; no whole-file scan.</string>
+    <string name="large_editor_readonly_preview">Read-only preview</string>
+    <string name="large_editor_preview_next">Next segment</string>
+    <string name="large_editor_open_encoding">Open with this encoding</string>
+    <string name="large_editor_convert_utf8">Create UTF-8 copy</string>
 </resources>

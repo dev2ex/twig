@@ -62,6 +62,23 @@ class TextWindowTest {
         assertEquals(2, w.indexAt(4))
     }
 
+    @Test fun `non EOF window trimming rejects malformed suffix bytes while accepting incomplete characters`() {
+        for ((name, bad) in listOf("UTF-8" to byteArrayOf(0xff.toByte()), "GBK" to byteArrayOf(0x81.toByte(), 0x7f),
+            "GB18030" to byteArrayOf(0x81.toByte(), 0x7f), "UTF-16LE" to byteArrayOf(0, 0xdc.toByte()),
+            "UTF-16BE" to byteArrayOf(0xdc.toByte(), 0))) {
+            val charset = Charset.forName(name)
+            val bytes = "a".repeat((TextWindow.WINDOW_BYTES - bad.size) / if (name.startsWith("UTF-16")) 2 else 1)
+                .toByteArray(charset) + bad + "rest".toByteArray(charset)
+            assertThrows(name, java.nio.charset.CharacterCodingException::class.java) {
+                TextWindow.load(source(bytes), 0, charset, 0, ::decode)
+            }
+        }
+        // A genuine split at the 16 KiB edge still trims only the incomplete character.
+        val bytes = "a".repeat(TextWindow.WINDOW_BYTES - 1).toByteArray() + "中tail".toByteArray()
+        val window = TextWindow.load(source(bytes), 0, Charsets.UTF_8, 0, ::decode)
+        assertEquals(TextWindow.WINDOW_BYTES - 1L, window.end)
+    }
+
     @Test fun `malformed data is rejected rather than silently dropped`() {
         for (bytes in listOf(byteArrayOf(0x80.toByte(), 65), byteArrayOf(65, 0xE4.toByte()))) {
             assertThrows(java.nio.charset.CharacterCodingException::class.java) {

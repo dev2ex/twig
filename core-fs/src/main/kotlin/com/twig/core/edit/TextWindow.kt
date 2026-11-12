@@ -103,7 +103,13 @@ class TextWindow private constructor(val start: Long, val text: String, private 
             val truncated = start + length < limit
             if (!legacy && charset != Charsets.UTF_8 && truncated) length -= length % 2
             var decoded = decode(bytes, skip, length, charset)
-            if (truncated) {
+            if (truncated && decoded == null) {
+                // Trimming may repair only an incomplete suffix, never an actual malformed byte.
+                val decoder = charset.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                val capacity = kotlin.math.ceil(length * decoder.maxCharsPerByte().toDouble()).toInt().coerceAtLeast(1)
+                val probe = decoder.decode(java.nio.ByteBuffer.wrap(bytes, skip, length), java.nio.CharBuffer.allocate(capacity), false)
+                if (probe.isError) throw java.nio.charset.CharacterCodingException()
                 val step = if (legacy || charset == Charsets.UTF_8) 1 else 2
                 var cut = step
                 while (decoded == null && cut <= 3 && length >= cut) {

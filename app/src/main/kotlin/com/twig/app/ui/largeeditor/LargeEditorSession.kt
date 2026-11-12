@@ -86,7 +86,17 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     var cursor = 0L
     var initialized = false
         private set
-    val writable: Boolean get() = initialized && when (val t = target) {
+    enum class EncodingIssue { UNKNOWN, UNSUPPORTED, INVALID }
+    class EncodingProblem(val issue: EncodingIssue) : Exception(issue.name)
+    data class EncodingInspection(val charset: Charset?, val bom: Int, val issue: EncodingIssue?,
+        val page: TextStreamReader.Page)
+    var sourceReady = false
+        private set
+    var encodingIssue: EncodingIssue? = null
+        private set
+    private var readOnlyReader: TextStreamReader? = null
+    private var readOnlyCharset: Charset? = null
+    val writable: Boolean get() = initialized && encodingIssue == null && when (val t = target) {
         is LocalEditTarget -> t.writable
         is RemoteEditFile -> t.writable
         else -> false
@@ -148,7 +158,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     }
 
     fun open(entry: XFile, preferred: Charset?) {
-        if (initialized) return
+        if (sourceReady) { encodingIssue?.let { throw EncodingProblem(it) }; return }
         if (entry.scheme == "file") {
             val file = File(entry.path).canonicalFile
             require(file.isFile && file.canRead()) { message(R.string.large_editor_local_only) }
@@ -160,14 +170,24 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         firstTarget = target
         expectedStamp = target.stamp()
         val sample = ByteArray(minOf(target.size, 64 * 1024L).toInt()).also { target.readFully(0, it) }
-        val encoding = TextCodec.decodeSample(sample, target.size > sample.size, preferred)
-            ?.takeIf { it.charset?.let(TextWindow::supports) == true } ?: error(message(R.string.large_editor_encoding))
-        charset = encoding.charset!!; bom = encoding.bom?.size ?: 0
-        lineEnding = if (encoding.text.contains("\r\n")) "\r\n" else "\n"
         val add = EditSpool(scratch).also { resources.add(it) }
         val history = EditSpool(scratch).also { resources.add(it) }
         original = PreservedReader(target, history)
         document = ByteDocument(original, add)
+        sourceReady = true
+        val decoded = TextCodec.decodeSample(sample, target.size > sample.size, preferred)
+        val declared = preferred ?: TextCodec.bomOf(sample, 0, sample.size)?.second
+        val selected = decoded?.charset ?: declared
+        encodingIssue = when {
+            selected == null -> EncodingIssue.UNKNOWN
+            decoded == null -> EncodingIssue.INVALID
+            !TextWindow.supports(selected) -> EncodingIssue.UNSUPPORTED
+            else -> null
+        }
+        charset = selected ?: Charsets.UTF_8
+        bom = TextCodec.bomOf(sample, 0, sample.size)?.takeIf { it.second == charset }?.first?.size ?: 0
+        encodingIssue?.let { throw EncodingProblem(it) }
+        lineEnding = if (decoded!!.text.contains("\r\n")) "\r\n" else "\n"
         lineIndex = LineIndex(charset, original)
         lineIndex.observe(original, 0, sample)
         (target as? RemoteEditFile)?.onOriginalPage = { at, bytes ->
@@ -181,8 +201,89 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     fun window(at: Long): TextWindow {
         editFailure?.let { throw IllegalStateException(message(R.string.large_editor_edit_failed), it) }
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
-        return TextWindow.load(document.snapshot(), at, charset, bom, TextCodec::strict,
-            active = { viewModelScope.coroutineContext[Job]?.isActive == true })
+        try {
+            return TextWindow.load(document.snapshot(), at, charset, bom, TextCodec::strict,
+                active = { viewModelScope.coroutineContext[Job]?.isActive == true })
+        } catch (e: java.nio.charset.CharacterCodingException) {
+            // The UI blocks further input, then queues the mode change after already accepted edits.
+            throw EncodingProblem(EncodingIssue.INVALID)
+        }
+    }
+
+    /** Preview always describes original bytes, since changing the encoding reopens the file. */
+    fun inspectEncoding(preferred: Charset?): EncodingInspection {
+        check(sourceReady && target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        val sample = ByteArray(minOf(target.size, 64 * 1024L).toInt()).also { target.readFully(0, it) }
+        val decoded = TextCodec.decodeSample(sample, target.size > sample.size, preferred)
+        val declared = preferred ?: TextCodec.bomOf(sample, 0, sample.size)?.second
+        val selected = decoded?.charset ?: declared
+        val skip = TextCodec.bomOf(sample, 0, sample.size)?.takeIf { it.second == selected }?.first?.size ?: 0
+        val issue = when {
+            selected == null -> EncodingIssue.UNKNOWN
+            decoded == null -> EncodingIssue.INVALID
+            !TextWindow.supports(selected) -> EncodingIssue.UNSUPPORTED
+            else -> null
+        }
+        val page = TextStreamReader(target, selected ?: Charsets.UTF_8, skip).next()
+        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        return EncodingInspection(selected, skip, issue, page)
+    }
+
+    fun blockInvalidEncoding() {
+        encodingIssue = EncodingIssue.INVALID
+        stopLineScan()
+    }
+
+    /** Sequential read-only pages retain decoder state, including ISO-2022 escape sequences. */
+    fun readOnlyPage(restart: Boolean): Pair<Charset?, TextStreamReader.Page> {
+        check(sourceReady && target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        if (restart || readOnlyReader == null) {
+            readOnlyCharset = if (encodingIssue == EncodingIssue.UNKNOWN) null else charset
+            readOnlyReader = TextStreamReader(document.snapshot(), charset, bom)
+        }
+        val page = readOnlyReader!!.next()
+        if (page.invalidAt != null && readOnlyCharset != null) encodingIssue = EncodingIssue.INVALID
+        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        return readOnlyCharset to page
+    }
+
+    /** A cancelled Activity must not close the output while a blocking source operation still uses it. */
+    suspend fun writeUtf8(output: java.io.OutputStream, progress: (Long) -> Unit) {
+        val job = kotlinx.coroutines.currentCoroutineContext()[Job]!!
+        val gate = java.util.concurrent.atomic.AtomicInteger(0) // pending, running, cancelled before start
+        val finished = CompletableDeferred<Unit>() // deliberately independent of the ViewModel lifetime
+        val conversion = work {
+            if (gate.compareAndSet(0, 1)) {
+                try { convertUtf8(output, { job.isActive }, progress) }
+                finally { finished.complete(Unit) }
+            }
+        }
+        try { conversion.await() }
+        catch (e: kotlinx.coroutines.CancellationException) {
+            if (!gate.compareAndSet(0, 2))
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { finished.await() }
+            throw e
+        }
+    }
+
+    /** Runs on the serialized source queue. No original pages are pinned solely for conversion. */
+    fun convertUtf8(output: java.io.OutputStream, active: () -> Boolean, progress: (Long) -> Unit) {
+        editFailure?.let { throw it }
+        check(sourceReady && encodingIssue != EncodingIssue.UNKNOWN)
+        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        val snapshot = document.snapshot()
+        var lastProgress = 0L
+        try {
+            TextStreamReader.convert(snapshot, charset, bom, output, active) { at ->
+                val now = System.nanoTime()
+                if (lastProgress == 0L || now - lastProgress >= 100_000_000L || at == snapshot.size) {
+                    lastProgress = now; progress(at)
+                }
+            }
+        } catch (e: TextStreamReader.InvalidBytes) {
+            throw IllegalArgumentException(getApplication<Application>().getString(R.string.large_editor_invalid_at, e.offset), e)
+        }
+        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
     }
 
     fun edit(start: Long, end: Long, text: String) {
@@ -264,6 +365,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         ?: plan.prefersReplacement(original.bytesToPreserve(plan))
 
     fun saveOptimized(): SavePlan {
+        check(writable)
         check(!failedInPlace) { message(R.string.large_editor_recover) }
         val snapshot = document.snapshot(); val plan = plan()
         if (prefersReplacement(plan)) {

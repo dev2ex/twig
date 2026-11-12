@@ -182,7 +182,7 @@ object TextCodec {
 
     // ---- Internal ----
 
-    private fun bomOf(b: ByteArray, off: Int, len: Int): Pair<ByteArray, Charset>? {
+    internal fun bomOf(b: ByteArray, off: Int, len: Int): Pair<ByteArray, Charset>? {
         fun at(i: Int) = b[off + i].toInt() and 0xFF
         if (len >= 3 && at(0) == 0xEF && at(1) == 0xBB && at(2) == 0xBF) {
             return byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) to Charsets.UTF_8

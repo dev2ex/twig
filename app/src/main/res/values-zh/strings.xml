@@ -1363,4 +1363,15 @@
     <string name="large_editor_index_cancel">停止行号扫描</string>
     <string name="large_editor_index_remote">此操作会读取整个网络文件（%1$s），以建立准确行号。是否继续？</string>
     <string name="large_editor_unmappable">这些字符无法以 %1$s 保存。请使用该编码支持的字符，或先将文件转换为 UTF-8。</string>
+    <string name="large_editor_encoding_unknown">无法识别编码。请选择编码并检查预览，当前不可编辑。</string>
+    <string name="large_editor_encoding_unsupported">%1$s 可以解码，但此编辑器暂不支持直接编辑。可只读预览，或创建 UTF-8 副本。</string>
+    <string name="large_editor_encoding_invalid">文件包含不符合 %1$s 编码的字节。已停止编辑，已有修改和原始字节均保留。</string>
+    <string name="large_editor_encoding_ready">%1$s · 支持编辑。识别只检查文件开头。</string>
+    <string name="large_editor_encoding_preview">原文件预览。以其他编码重新打开时需要放弃未保存的修改。</string>
+    <string name="large_editor_invalid_at">偏移 %1$d 处存在非法字节。已停止处理，没有替换或跳过字节，原文件未改变。</string>
+    <string name="large_editor_preview_position">只读预览 · 已解码 %1$s / %2$s。下一段按顺序读取，不扫描全文。</string>
+    <string name="large_editor_readonly_preview">只读预览</string>
+    <string name="large_editor_preview_next">下一段</string>
+    <string name="large_editor_open_encoding">以此编码打开</string>
+    <string name="large_editor_convert_utf8">创建 UTF-8 副本</string>
 </resources>

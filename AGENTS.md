@@ -400,7 +400,12 @@ its listing size must still describe the followed stream for copy/resume checks.
   search hits and byte differences take the same rendering path.
 - Experimental large-file editing: `LargeEditorActivity` uses `LargeTextView` and persistent
   `ByteDocument` snapshots. UTF-8/UTF-16, GBK/GB18030 and ASCII-compatible single-byte encodings
-  use exact original-byte window maps; edits encode only changed text. GB boundary checkpoints
+  use exact original-byte window maps; edits encode only changed text. The encoding picker
+  previews original bytes before reopening with discard consent. Unknown, unsupported and
+  invalid-byte inputs have distinct read-only recovery. Stateful sequential previews and
+  strict UTF-8-copy conversion share a bounded decoder; failed/cancelled copies are removed.
+  Accepted edits and malformed original bytes remain available through raw Save as.
+  GB boundary checkpoints
   and finite-state block summaries follow immutable sources. A first ambiguous distant seek
   may require prefix IO. Legacy literal matching uses decoded streaming KMP to exclude ASCII
   trail-byte false matches; UTF literal matching stays on its existing byte path.
