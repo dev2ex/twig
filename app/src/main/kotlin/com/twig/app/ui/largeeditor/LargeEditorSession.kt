@@ -76,6 +76,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         else -> false
     }
     val remote: Boolean get() = initialized && target is RemoteEditFile
+    val selectiveRemote: Boolean get() = (target as? RemoteEditFile)?.supportsSelectiveSave == true
     var saveWarning: String? = null
         private set
     private var editFailure: Throwable? = null
@@ -158,7 +159,8 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         return document.snapshot()
     }
 
-    fun prefersReplacement(plan: SavePlan): Boolean = remote || plan.prefersReplacement(original.bytesToPreserve(plan))
+    fun prefersReplacement(plan: SavePlan): Boolean = (target as? RemoteEditFile)?.prefersReplacement(plan)
+        ?: plan.prefersReplacement(original.bytesToPreserve(plan))
 
     fun saveOptimized(): SavePlan {
         check(!failedInPlace) { message(R.string.large_editor_recover) }
@@ -167,8 +169,14 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             saveReplacement()
             return plan
         }
+        saveWarning = null
         try {
-            expectedStamp = InPlaceSave.save(target, original, snapshot, plan, expectedStamp, scratch)
+            val remoteTarget = target as? RemoteEditFile
+            if (remoteTarget != null) {
+                val result = remoteTarget.saveInPlace(original, snapshot, plan, expectedStamp, scratch)
+                expectedStamp = result.stamp
+                if (!result.stableStorage) saveWarning = message(R.string.large_editor_server_acknowledged)
+            } else expectedStamp = InPlaceSave.save(target, original, snapshot, plan, expectedStamp, scratch)
         } catch (e: InPlaceSave.PartialSave) {
             failedInPlace = true
             expectedStamp = runCatching { target.stamp() }.getOrDefault("unavailable")

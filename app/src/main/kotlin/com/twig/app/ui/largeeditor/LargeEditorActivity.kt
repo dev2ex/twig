@@ -235,7 +235,9 @@ class LargeEditorActivity : TwigActivity() {
     }
     private fun chooseSave(plan: SavePlan, replacementOnly: Boolean) {
         val dialog = AlertDialog.Builder(this).setTitle(R.string.viewer_save)
-            .setMessage(if (session.remote) getString(R.string.large_editor_remote_save, Format.size(plan.newSize))
+            .setMessage(if (session.selectiveRemote) getString(R.string.large_editor_remote_selective_save,
+                    Format.size(plan.writeBytes), Format.size(plan.newSize))
+                else if (session.remote) getString(R.string.large_editor_remote_save, Format.size(plan.newSize))
                 else getString(R.string.large_editor_save_choice, Format.size(plan.writeBytes),
                     Format.size(plan.destructiveBytes), Format.size(plan.newSize)))
             .setPositiveButton(R.string.large_editor_replace) { _, _ -> performSave(true) }

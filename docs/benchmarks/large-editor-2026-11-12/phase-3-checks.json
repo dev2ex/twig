@@ -1,0 +1,65 @@
+{
+  "date": "2026-11-12",
+  "source_parent": "f92604fa",
+  "suites": [
+    {
+      "module": "core-fs",
+      "task": "test",
+      "tests": 98,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1
+    },
+    {
+      "module": "app",
+      "task": "testFullReleaseUnitTest",
+      "tests": 85,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1
+    },
+    {
+      "module": "fs-network",
+      "task": "test",
+      "tests": 32,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "module": "fs-nfs",
+      "task": "testReleaseUnitTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "module": "fs-smb",
+      "task": "testReleaseUnitTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "apks": [
+    {
+      "name": "app-full-release-nfs.apk",
+      "bytes": 11907962,
+      "sha256": "61db54c92837335126e7dbc6e10efc5aec122daaafa85e27597c6dc3b13ccd0c"
+    },
+    {
+      "name": "app-full-release.apk",
+      "bytes": 11546629,
+      "sha256": "6d17a08f2b9e1c4ce791ca228550eca6c7e8fac40428d08a8920d02c6c166b58"
+    },
+    {
+      "name": "app-libre-release.apk",
+      "bytes": 11481093,
+      "sha256": "646603894aba799aa6922d0c7344034e94ef0a973bf17378469dd65d8acb5029"
+    }
+  ],
+  "version_name": "1.18.1",
+  "version_code": 322
+}

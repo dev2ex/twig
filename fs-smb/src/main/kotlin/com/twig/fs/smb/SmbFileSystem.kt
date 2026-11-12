@@ -31,7 +31,7 @@ class SmbFileSystem(
     private val config: SmbConfig,
     /** Supports mounting multiple servers simultaneously: each instance gets a unique scheme (e.g. "smb1a2b"). */
     override val scheme: String = SCHEME,
-) : FileSystem, com.twig.core.ResumableWrite {
+) : FileSystem, com.twig.core.ResumableWrite, com.twig.core.RandomWrite {
 
     /** The share name alone — the first segment of [SmbConfig.share], which may carry a path. */
     private val share = config.share.trim('/').substringBefore('/')
@@ -158,6 +158,23 @@ class SmbFileSystem(
                 dedicated.pread(fh, position, buffer, offset, length).let { if (it == 0) -1 else it }
             override fun length(): Long = file.size
             override fun close() = dedicated.closeHard() // Only destroy the context; the fh is released along with it
+        }
+    }
+
+    override fun openRandomWrite(file: XFile): com.twig.core.RandomWriteHandle {
+        val loc = locOf(file.path) ?: throw FsException("Not a file: ${file.path}")
+        val dedicated = NativeSmbClient()
+        try {
+            dedicated.connect(config.copy(share = loc.share))
+            val writer = dedicated.openEditor(loc.path)
+            return object : com.twig.core.RandomWriteHandle by writer {
+                override fun close() {
+                    try { writer.close() } finally { dedicated.closeHard() }
+                }
+            }
+        } catch (e: Throwable) {
+            dedicated.closeHard()
+            throw e
         }
     }
 

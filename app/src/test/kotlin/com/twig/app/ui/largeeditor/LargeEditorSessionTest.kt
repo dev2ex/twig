@@ -83,6 +83,46 @@ class LargeEditorSessionTest {
         assertArrayEquals(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "甲中文".toByteArray(cs), file.readBytes())
     }
 
+    @Test fun `capable remote session patches appends truncates and keeps saved undo`() {
+        val local = com.twig.fs.local.LocalFileSystem()
+        var written = 0L
+        var replacements = 0
+        val remote = object : com.twig.core.FileSystem by local, com.twig.core.RandomWrite {
+            override val scheme = "editor-selective-session"
+            override fun openOutput(file: com.twig.core.XFile, append: Boolean): java.io.OutputStream {
+                replacements++; return local.openOutput(file, append)
+            }
+            override fun openRandomWrite(file: com.twig.core.XFile): com.twig.core.RandomWriteHandle {
+                val disk = RandomAccessFile(file.path, "rw")
+                return object : com.twig.core.RandomWriteHandle {
+                    override fun length() = disk.length()
+                    override fun writeAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                        disk.seek(position); disk.write(buffer, offset, length); written += length; return length
+                    }
+                    override fun truncate(length: Long) = disk.setLength(length)
+                    override fun sync(): Boolean { disk.fd.sync(); return true }
+                    override fun close() = disk.close()
+                }
+            }
+        }
+        com.twig.core.FsRegistry.register(remote)
+        val initial = "abcdefghij\n".repeat(100000)
+        file.writeText(initial)
+        try {
+            work { open(com.twig.core.XFile(remote.scheme, file.path, false), Charsets.UTF_8) }
+            assertTrue(session.selectiveRemote)
+            work { edit(700000, 700003, "XYZ"); saveOptimized() }
+            assertEquals(3L, written); assertEquals(0, replacements)
+            assertEquals(initial.take(700000) + "XYZ" + initial.drop(700003), file.readText())
+            work { edit(document.size, document.size, "tail"); saveOptimized() }
+            assertEquals(7L, written)
+            work { edit(document.size - 4, document.size, ""); saveOptimized() }
+            assertEquals(7L, written)
+            work { while (document.undo()) saveOptimized() }
+            assertEquals(initial, file.readText()); assertEquals(0, replacements)
+        } finally { com.twig.core.FsRegistry.unregister(remote.scheme) }
+    }
+
     @Test fun `remote session routes a tiny patch to replacement and preserves saved undo`() {
         val local = com.twig.fs.local.LocalFileSystem()
         val remote = object : com.twig.core.FileSystem by local { override val scheme = "editor-remote-test" }

@@ -3,10 +3,12 @@ package com.twig.core.edit
 import com.twig.core.FileSystem
 import com.twig.core.FsException
 import com.twig.core.XFile
+import com.twig.core.RandomSource
+import com.twig.core.RandomWrite
 import java.io.File
 import java.util.UUID
 
-/** Remote editor adapter: lazy original pages, complete staged upload, recoverable rename exchange.
+/** Remote editor adapter: lazy original pages, capability-based selective writes or complete uploads.
  * The two renames are not atomic. Never delete the old copy as part of committing the new one.
  */
 class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File) : EditTarget {
@@ -14,11 +16,20 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File) : E
         private set
     val writable = fs.writable() && this.file.canWrite
     private val initial = this.file
-    private val source = fs.openRandom(initial)
+    private var source: RandomSource? = null
+    private fun closeSource() { val old = source; source = null; old?.close() }
+    private fun readOriginal(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+        val reader = source ?: fs.openRandom(initial.copy(path = file.path)).also { source = it }
+        try { return reader.readAt(position, buffer, offset, length) }
+        catch (e: Exception) {
+            try { closeSource() } catch (close: Exception) { e.addSuppressed(close) }
+            throw e // Reopen on a later read only; never replay writes.
+        }
+    }
     private val cache = CachedByteReader(object : ByteReader {
         override val size = initial.size
-        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int) = source.readAt(position, buffer, offset, length)
-    }, scratch, source::close)
+        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int) = readOriginal(position, buffer, offset, length)
+    }, scratch, ::closeSource)
     /** A failed rename may have committed remotely despite a lost acknowledgement. Require reopening. */
     var uncertain = false
         private set
@@ -32,6 +43,66 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File) : E
     override fun write(position: Long, bytes: ByteArray, offset: Int, length: Int): Int = error("Remote positional writes are unsupported")
     override fun truncate(length: Long): Unit = error("Remote truncation is unsupported")
     override fun sync(): Unit = error("Remote sync is unsupported")
+
+    val supportsSelectiveSave: Boolean get() = writable && fs is RandomWrite
+    private fun destructiveRanges(plan: SavePlan): List<WriteRange> = plan.ranges +
+        if (plan.newSize < plan.oldSize) listOf(WriteRange(plan.newSize, plan.oldSize - plan.newSize)) else emptyList()
+    fun retainedBytesNeeded(plan: SavePlan): Long = cache.bytesToRetain(destructiveRanges(plan))
+    fun prefersReplacement(plan: SavePlan): Boolean {
+        if (!supportsSelectiveSave) return true
+        if (plan.kind == SaveKind.UNCHANGED) return false
+        val retained = retainedBytesNeeded(plan)
+        val complete = cache.bytesToRetain(listOf(WriteRange(0, cache.size)))
+        // Selective IO: staging + target + affected old pages = 2*S + H.
+        // Replacement also downloads every missing original page for undo: N + C.
+        // H <= C. Compare 2*S > N + (C-H) without overflowing Long.
+        val extra = complete - retained
+        val half = plan.newSize / 2 + extra / 2 + (plan.newSize % 2 + extra % 2) / 2
+        return plan.writeBytes > half
+    }
+
+    data class SelectiveResult(val stamp: String, val stableStorage: Boolean)
+
+    fun saveInPlace(original: PreservedReader, snapshot: ByteSnapshot, plan: SavePlan,
+        expectedStamp: String, scratch: File, active: () -> Boolean = { true }): SelectiveResult {
+        check(supportsSelectiveSave && !uncertain)
+        check(stamp() == expectedStamp) { "File changed outside the editor" }
+        cache.retain(destructiveRanges(plan), active)
+        check(stamp() == expectedStamp) { "File changed outside the editor" }
+        if (!active()) throw java.io.InterruptedIOException("Save cancelled before mutation")
+        // All future mutations go through this preparation too. The original reader remains
+        // immutable without duplicating cached pages into the local in-place history spool.
+        original.detach()
+        val writer = (fs as RandomWrite).openRandomWrite(file)
+        var stable = false
+        var mutating = false
+        var closed = false
+        val live = object : EditTarget {
+            override val size: Long get() = writer.length()
+            override fun stamp() = this@RemoteEditFile.stamp()
+            override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int = error("Read original through its cache")
+            override fun write(position: Long, bytes: ByteArray, offset: Int, length: Int): Int {
+                mutating = true
+                return writer.writeAt(position, bytes, offset, length)
+            }
+            override fun truncate(length: Long) { mutating = true; writer.truncate(length) }
+            override fun sync() { stable = writer.sync() }
+            override fun close() { if (!closed) { closed = true; writer.close() } }
+        }
+        try {
+            InPlaceSave.save(live, original, snapshot, plan, expectedStamp, scratch, active)
+            // A failed CLOSE can mean an uncertain server result too. Do not mark saved early.
+            live.close()
+            val stamp = stamp()
+            file = file.copy(size = plan.newSize)
+            return SelectiveResult(stamp, stable)
+        } catch (e: Exception) {
+            if (e is InPlaceSave.PartialSave || !mutating) throw e
+            throw InPlaceSave.PartialSave(e)
+        } finally {
+            if (!closed) try { live.close() } catch (_: Exception) { /* Retain the first failure. */ }
+        }
+    }
 
     /** Also used before exporting a snapshot: its old paths may be replaced by the destination flow. */
     fun retainOriginal(expectedStamp: String, active: () -> Boolean = { true }) {

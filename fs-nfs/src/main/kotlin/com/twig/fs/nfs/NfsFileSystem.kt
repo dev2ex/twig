@@ -17,7 +17,7 @@ class NfsFileSystem(
     private val gid: Int = 65534,
     override val scheme: String = "nfs",
     private val port: Int = NfsEndpoint.DEFAULT_PORT,
-) : FileSystem, ResumableWrite {
+) : FileSystem, ResumableWrite, com.twig.core.RandomWrite {
     init { require(port in 1..65535) { "NFS port must be between 1 and 65535" } }
     override val displayName = "NFS (${NfsEndpoint(host, port).authority()}:$export)"
     private var metadata: NativeNfsClient? = null
@@ -96,6 +96,27 @@ class NfsFileSystem(
             @Synchronized override fun close() = c.close()
         }
     }
+    override fun openRandomWrite(file: XFile): com.twig.core.RandomWriteHandle {
+        requireEntry(file)
+        val c = client()
+        try { c.openEdit(file.path) } catch (e: Throwable) { c.close(); throw e }
+        return object : com.twig.core.RandomWriteHandle {
+            private var closed = false
+            @Synchronized override fun length(): Long { check(!closed); return c.size() }
+            @Synchronized override fun writeAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                check(!closed); require(position >= 0 && length.toLong() <= Long.MAX_VALUE - position)
+                bounds(buffer, offset, length)
+                if (length == 0) return 0
+                val n = minOf(length, 256 * 1024)
+                c.write(position, buffer, offset, n)
+                return n
+            }
+            @Synchronized override fun truncate(length: Long) { check(!closed); require(length >= 0); c.truncate(length) }
+            @Synchronized override fun sync(): Boolean { check(!closed); c.sync(); return true }
+            @Synchronized override fun close() { if (!closed) { closed = true; c.close() } }
+        }
+    }
+
     override fun appendPartial(file: XFile): OutputStream = openOutput(file, append = true)
 
     override fun openOutput(file: XFile, append: Boolean): OutputStream {

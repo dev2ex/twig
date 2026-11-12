@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <android/log.h>
+#include <cstdint>
 #include <cstring>
 #include <cstdlib>
 #include <string>
@@ -217,6 +218,45 @@ Java_com_twig_fs_smb_NativeSmbClient_nativePread(
     free(tmp);
     if (n < 0) LOGE("smb2_pread failed: %s", smb2_get_error(ctx));
     return n;
+}
+
+// Dedicated editor handles: no truncation, no append flag, and no reconnect/replay.
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeOpenEdit(JNIEnv* env, jobject, jlong handle, jstring jPath) {
+    if (!handle) return 0;
+    auto* ctx = reinterpret_cast<smb2_context*>(handle);
+    const char* path = jstr(env, jPath);
+    smb2fh* fh = smb2_open(ctx, path, O_RDWR);
+    reljstr(env, jPath, path);
+    return reinterpret_cast<jlong>(fh);
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativePwrite(JNIEnv* env, jobject, jlong handle, jlong fhHandle,
+        jlong position, jbyteArray jBuf, jint offset, jint length) {
+    if (!handle || !fhHandle || position < 0 || length < 0) return -1;
+    auto* data = static_cast<uint8_t*>(malloc(static_cast<size_t>(length)));
+    if (!data) return -1;
+    env->GetByteArrayRegion(jBuf, offset, length, reinterpret_cast<jbyte*>(data));
+    if (env->ExceptionCheck()) { free(data); return -1; }
+    int result = smb2_pwrite(reinterpret_cast<smb2_context*>(handle), reinterpret_cast<smb2fh*>(fhHandle),
+        data, static_cast<uint32_t>(length), static_cast<uint64_t>(position));
+    free(data);
+    return result;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeFtruncate(JNIEnv*, jobject, jlong handle, jlong fhHandle, jlong size) {
+    if (!handle || !fhHandle || size < 0) return -1;
+    return smb2_ftruncate(reinterpret_cast<smb2_context*>(handle), reinterpret_cast<smb2fh*>(fhHandle), static_cast<uint64_t>(size));
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeFsync(JNIEnv*, jobject, jlong handle, jlong fhHandle) {
+    if (!handle || !fhHandle) return -1;
+    return smb2_fsync(reinterpret_cast<smb2_context*>(handle), reinterpret_cast<smb2fh*>(fhHandle));
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeCloseEdit(JNIEnv*, jobject, jlong handle, jlong fhHandle) {
+    if (!handle || !fhHandle) return -1;
+    return smb2_close(reinterpret_cast<smb2_context*>(handle), reinterpret_cast<smb2fh*>(fhHandle));
 }
 
 // ── write ───────────────────────────────────────────────────────────────────

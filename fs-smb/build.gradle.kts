@@ -47,6 +47,11 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    System.getenv("TWIG_SMB_NATIVE_DIR")?.let { systemProperty("java.library.path", it) }
+    if (!System.getenv("TWIG_SMB_EDIT_TEST_HOST").isNullOrBlank()) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("SMB editor tests use an external disposable share") { true }
+    }
     if (!System.getenv("TWIG_SMB1_TEST_HOST").isNullOrBlank()) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("SMB1 live tests depend on an external fixture") { true }

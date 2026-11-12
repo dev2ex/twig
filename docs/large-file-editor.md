@@ -37,8 +37,8 @@ lines so the regular viewer never has to lay out its initial megabyte first.
 
 This is an editing/save prototype, not yet a replacement for the complete text viewer.
 Global line numbers/search, cross-window selections and SAF mutation adapters remain
-unimplemented. Remote saving currently uses full replacement, without positional patch,
-append or truncate optimizations. Neither
+unimplemented. Remote saving uses selective writes on SFTP, SMB2/3 and NFSv3/v4.0 connections;
+other backends retain the full-replacement path. Neither
 desktop-class text behavior nor device frame-time performance is claimed by JVM tests.
 
 ## Document model
@@ -84,8 +84,8 @@ bytes that would be overwritten/truncated in a disk-backed `PreservedReader`. Th
 read-after-overwrite corruption and keeps old snapshots/undo valid. Adjacent preservation
 records are merged, so a sequential large save does not create a record per transfer block.
 
-The session compares estimated write volume: `2 * S + H` for selective saving versus `N`
-for full replacement. `S` is the planned changed output, `H` is original data not yet retained
+For native local files, the session compares estimated write volume: `2 * S + H` for
+selective saving versus `N` for full replacement. `S` is the planned changed output, `H` is original data not yet retained
 that would be destroyed, and `N` is the complete result size. Selective saving writes `S`
 to staging and again to the target, plus `H` to history; approximate read volumes have the
 same comparison. Already retained ranges and an original inode detached by replacement
@@ -154,7 +154,31 @@ Backend positional-read efficiency still determines seek latency. All cached ori
 remain immutable to snapshots; before replacement or export, remaining original pages are
 downloaded and the network reader is closed, preserving undo independently of the path.
 
-Saving uploads the **complete** result to a unique visible `.twigpart` sibling, closes the
+The optional `RandomWrite` capability opens **existing** files without create/truncate/append
+flags and exposes positioned writes, length changes and synchronization. SFTP, SMB2/3 and
+NFSv3/v4.0 opt in; backend names are never used as capability evidence. Selective saves
+reuse `SavePlan` and the same staged `InPlaceSave` engine. Before mutation, affected original
+64 KiB pages are retained, including full boundary pages and any original truncated suffix.
+This prevents later page fills from mixing changed server bytes into the original snapshot.
+The cache supplies undo directly, without copying those pages into another history spool.
+Append reads no original bytes; repeated edits reuse retained pages.
+
+Remote cost compares `2 * S + H` with `N + C`, where `C` is every original page still missing
+from the cache: full replacement must download those pages too to retain undo. Both costs
+are IO-volume heuristics, not latency predictions, and comparisons avoid Long overflow.
+A broad original deletion can therefore remain selective even when the local-file planner
+would choose replacement. Restoring a large cached suffix may favor complete replacement.
+
+Each mutation handle belongs to its own native connection where required; SMB serializes
+all handle calls on that connection's executor. Mutations never reconnect/replay. Short
+writes loop, truncation follows data writes, and synchronization/CLOSE failures retain the
+editable snapshot and require full replacement or export instead of blind retry. SFTP uses
+`fsync@openssh.com` only when advertised with version 1; otherwise the UI reports server
+acknowledgement without claiming stable-storage flush. SMB and NFS call their native fsync.
+Original read-handle failures discard that reader, allowing a later explicit read attempt
+to reopen; original pages affected by our own writes have already been retained.
+
+When selective writes are unavailable or more costly, saving uploads the **complete** result to a unique visible `.twigpart` sibling, closes the
 stream, verifies its size and rechecks target metadata. It renames the old target to a
 unique `.twigbackup` sibling, then renames the completed upload to the original name. There
 is no delete-first or direct-overwrite fallback. The exchange is **not atomic**: the original
@@ -170,9 +194,11 @@ destination for rescue; it does not mark the original saved. Caches/undo do not 
 process death, and retained remote temporary files/backups may need manual cleanup.
 Metadata conflict checks remain best effort, with no cross-protocol ETag/CAS guarantee.
 
-Embedded FTP and SFTP servers plus an HTTP WebDAV test exercise real adapters. SMB/S3
-server interoperability, ACL/ownership behavior and slow/mobile-network performance have
-not been measured by these tests; no protocol-wide atomic-save claim is made.
+Embedded FTP and SFTP servers plus an HTTP WebDAV test exercise real adapters. Isolated
+Samba SMB2/SMB3 and Ganesha VFS NFSv3/NFSv4.0 servers exercise the production JNI stack for
+selective saves. S3 interoperability, ACL/ownership behavior and slow/mobile-network
+performance remain unmeasured; no protocol-wide atomic-save claim is made. FTP positional
+overwrite, WebDAV partial-update extensions and SMB1 selective writes are not enabled.
 
 ## Automated verification
 
@@ -205,6 +231,8 @@ Measured save and viewport comparisons, raw samples and reproduction commands ar
 EditText control and the head-insertion case where selective saving is slower. The
 [phase 2 validation](benchmarks/large-editor-2026-11-12/phase-2.md) records rolling, highlighting
 and remote-save coverage separately; the original timing samples predate those features.
+The [selective remote-save report](benchmarks/large-editor-2026-11-12/phase-3.md) adds protocol
+coverage and measured transfer-byte comparisons.
 
 - `:core-fs:test`: 73 tests, zero failures/errors; 17 tests belong to the new document/window engine.
 - Selected app suites above: 66 tests, zero failures/errors. The new editor contributes
@@ -239,6 +267,17 @@ and remote-save coverage separately; the original timing samples predate those f
   exceeded the default JVM heap once; a one-off 4 GiB heap and serialized workers passed
   without changing repository defaults. Version remains 1.18.1 (322).
 
+### Selective remote-save follow-up, 2026-11-12
+
+- 219 functional executions passed: 97 core, 84 app, 32 FTP/SFTP/WebDAV, 4 native NFSv3/v4
+  and 2 native SMB2/3. Two optional timing benchmarks were skipped.
+- Real adapters verify non-truncating handles, exact positional writes, append, truncate,
+  tail insertion, fsync and undo. A lost SFTP WRITE reply is reported without mutation
+  replay and supports explicit replacement recovery.
+- Full, libre and optional full NFS release APKs passed R8/resource shrinking, vital lint
+  and APK verification at unchanged version 1.18.1 (322). See phase 3 for byte counters,
+  raw check counts, artifact hashes and live-test reproduction. No phone UI was automated.
+
 ## Device checks (user-operated)
 
 Generate disposable fixtures with `python3 tools/large-editor-fixtures.py /tmp/twig-editor-fixtures`.
@@ -271,6 +310,10 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
 10. On disposable FTP/SFTP/WebDAV files, save and Undo/save, compare bytes externally, then
     disconnect during upload. The original should remain until the rename phase. Try Save as
     after a reported failure and inspect the named `.twigpart`/`.twigbackup` recovery files.
+11. On disposable SFTP/SMB/NFS files, patch a few bytes away from the opening page, append,
+    truncate a suffix and insert near EOF. Save and Undo/save each case, comparing complete
+    bytes externally. A failed selective write must retain edits and require replacement;
+    no mutation is automatically replayed after reconnect.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.

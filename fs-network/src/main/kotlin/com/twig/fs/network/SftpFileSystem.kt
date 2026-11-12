@@ -59,7 +59,7 @@ data class SftpConfig(
 class SftpFileSystem(
     private val config: SftpConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, com.twig.core.ResumableWrite, DirectoryCountSource {
+) : FileSystem, com.twig.core.RandomWrite, com.twig.core.ResumableWrite, DirectoryCountSource {
 
     /** [SftpConfig.path] without the surrounding slashes; "" = rooted at the server root. */
     private val base = config.path.trim('/')
@@ -611,6 +611,10 @@ class SftpFileSystem(
             override fun length(): Long = file.size
             override fun close() { runCatching { rf.close() } }
         }
+    }
+
+    override fun openRandomWrite(file: XFile): com.twig.core.RandomWriteHandle = retry { client ->
+        openSftpRandomWrite(client, serverPath(file.path)) { remote -> writeChunk(client, remote) }
     }
 
     override fun appendPartial(file: XFile): OutputStream = openOutput(file, true)

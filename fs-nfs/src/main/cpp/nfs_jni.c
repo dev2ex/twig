@@ -139,6 +139,23 @@ JNIEXPORT void JNICALL JNI(nOpen)(JNIEnv *env, jobject self, jlong handle, jbyte
     free(p);
     if (result < 0) fail(env, s);
 }
+/* Editor handles must open an existing file without O_CREAT, O_TRUNC or O_APPEND. */
+JNIEXPORT void JNICALL JNI(nOpenEdit)(JNIEnv *env, jobject self, jlong handle, jbyteArray path) {
+    struct session *s = session(handle);
+    char *p = text(env, path);
+    if (!p) return;
+    int result = nfs_open(s->nfs, p, O_RDWR, &s->file);
+    free(p);
+    if (result < 0) fail(env, s);
+}
+JNIEXPORT void JNICALL JNI(nTruncate)(JNIEnv *env, jobject self, jlong handle, jlong length) {
+    struct session *s = session(handle);
+    if (nfs_ftruncate(s->nfs, s->file, (uint64_t)length) < 0) fail(env, s);
+}
+JNIEXPORT void JNICALL JNI(nSync)(JNIEnv *env, jobject self, jlong handle) {
+    struct session *s = session(handle);
+    if (nfs_fsync(s->nfs, s->file) < 0) fail(env, s);
+}
 JNIEXPORT jlong JNICALL JNI(nSize)(JNIEnv *env, jobject self, jlong handle) {
     struct session *s = session(handle);
     struct nfs_stat_64 st;

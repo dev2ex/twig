@@ -43,6 +43,55 @@ class CachedByteReader(private val source: ByteReader, directory: File,
         present[begin] = next ?: end
     }
 
+    /** Page-aligned union, clipped to the original size, without enumerating individual pages. */
+    private fun affected(ranges: List<WriteRange>): List<WriteRange> {
+        val out = ArrayList<WriteRange>()
+        for (range in ranges.sortedBy { it.start }) {
+            require(range.start >= 0 && range.length >= 0 && range.length <= Long.MAX_VALUE - range.start)
+            if (range.start >= size || range.length == 0L) continue
+            val start = range.start / pageSize * pageSize
+            val last = minOf(size, range.start + range.length)
+            val end = last + minOf(size - last, (pageSize - last % pageSize) % pageSize)
+            val previous = out.lastOrNull()
+            if (previous != null && start <= previous.start + previous.length)
+                out[out.lastIndex] = WriteRange(previous.start, maxOf(end, previous.start + previous.length) - previous.start)
+            else out.add(WriteRange(start, end - start))
+        }
+        return out
+    }
+
+    /** Estimate additional retained original pages using interval metadata only. */
+    @Synchronized fun bytesToRetain(ranges: List<WriteRange>): Long {
+        var total = 0L
+        for (range in affected(ranges)) {
+            val end = range.start + range.length
+            var at = range.start
+            while (at < end) {
+                val existing = present.floorEntry(at)?.value
+                if (existing != null && existing > at) at = minOf(end, existing)
+                else {
+                    val next = minOf(end, present.ceilingKey(at) ?: end)
+                    total += next - at; at = next
+                }
+            }
+        }
+        return total
+    }
+
+    /** Keep complete affected pages before positional mutation, including their untouched edges. */
+    @Synchronized fun retain(ranges: List<WriteRange>, active: () -> Boolean = { true }) {
+        for (range in affected(ranges)) {
+            var at = range.start
+            val end = range.start + range.length
+            while (at < end) {
+                if (!active()) throw java.io.InterruptedIOException("Original retention cancelled")
+                val existing = present.floorEntry(at)?.value
+                if (existing != null && existing > at) at = minOf(end, existing)
+                else { ensurePage(at); at += minOf(pageSize.toLong(), size - at) }
+            }
+        }
+    }
+
     /** Retain every original byte before a remote path can change; keep undo independent of that path. */
     @Synchronized fun freeze(active: () -> Boolean = { true }) {
         var at = 0L

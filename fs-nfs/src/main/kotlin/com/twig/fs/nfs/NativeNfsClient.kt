@@ -13,6 +13,9 @@ internal class NativeNfsClient(host: String, export: String, version: Int, uid: 
     fun list(path: String): Array<NfsEntry> = nList(alive(), path.utf8())
     fun stat(path: String, follow: Boolean = true): LongArray? = nStat(alive(), path.utf8(), follow)
     fun open(path: String, write: Boolean, append: Boolean = false) = nOpen(alive(), path.utf8(), write, append)
+    fun openEdit(path: String) = nOpenEdit(alive(), path.utf8())
+    fun truncate(length: Long) = nTruncate(alive(), length)
+    fun sync() = nSync(alive())
     fun size(): Long = nSize(alive())
     fun read(position: Long, bytes: ByteArray, offset: Int, length: Int): Int =
         nRead(alive(), position, bytes, offset, length)
@@ -31,6 +34,9 @@ internal class NativeNfsClient(host: String, export: String, version: Int, uid: 
     private external fun nList(handle: Long, path: ByteArray): Array<NfsEntry>
     private external fun nStat(handle: Long, path: ByteArray, follow: Boolean): LongArray?
     private external fun nOpen(handle: Long, path: ByteArray, write: Boolean, append: Boolean)
+    private external fun nOpenEdit(handle: Long, path: ByteArray)
+    private external fun nTruncate(handle: Long, length: Long)
+    private external fun nSync(handle: Long)
     private external fun nSize(handle: Long): Long
     private external fun nRead(handle: Long, position: Long, bytes: ByteArray, offset: Int, length: Int): Int
     private external fun nWrite(handle: Long, position: Long, bytes: ByteArray, offset: Int, length: Int)

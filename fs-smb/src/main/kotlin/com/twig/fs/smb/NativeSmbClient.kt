@@ -264,6 +264,49 @@ class NativeSmbClient : AutoCloseable {
         }
     }
 
+    /** Use a dedicated client so its owner/context cannot be replaced by browsing reconnects. */
+    fun openEditor(path: String): com.twig.core.RandomWriteHandle {
+        val (owner, fh) = exec {
+            ensureConnected()
+            val file = nativeOpenEdit(handle, path)
+            if (file == 0L) throw FsException("SMB edit open failed: ${errText()}")
+            handle to file
+        }
+        return object : com.twig.core.RandomWriteHandle {
+            private var closed = false
+            private fun checkOwner() {
+                check(!closed)
+                if (handle == 0L || handle != owner) throw FsException("SMB editor connection changed")
+            }
+            override fun length(): Long = exec {
+                checkOwner()
+                nativeGetFileSize(owner, fh).also { if (it < 0) throw FsException("SMB edit stat failed: ${errText()}") }
+            }
+            override fun writeAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int = exec {
+                checkOwner()
+                require(position >= 0 && offset >= 0 && length >= 0 && length <= buffer.size - offset && length.toLong() <= Long.MAX_VALUE - position)
+                if (length == 0) 0 else nativePwrite(owner, fh, position, buffer, offset, minOf(length, 256 * 1024))
+                    .also { if (it <= 0) throw FsException("SMB edit write failed: ${errText()}") }
+            }
+            override fun truncate(length: Long) { exec {
+                checkOwner(); require(length >= 0)
+                if (nativeFtruncate(owner, fh, length) < 0) throw FsException("SMB edit truncate failed: ${errText()}")
+            } }
+            override fun sync(): Boolean = exec {
+                checkOwner()
+                if (nativeFsync(owner, fh) < 0) throw FsException("SMB edit sync failed: ${errText()}")
+                true
+            }
+            override fun close() { exec {
+                if (!closed) {
+                    closed = true
+                    if (handle != owner || handle == 0L) throw FsException("SMB editor connection changed before close")
+                    if (nativeCloseEdit(owner, fh) < 0) throw FsException("SMB edit close failed: ${errText()}")
+                }
+            } }
+        }
+    }
+
     // Positioned read (for media-player random seek):
     fun openReadHandle(path: String): Long = exec {
         ensureConnected()
@@ -319,6 +362,11 @@ class NativeSmbClient : AutoCloseable {
     private external fun nativeOpenFile(handle: Long, path: String): Long
     private external fun nativeGetFileSize(handle: Long, fh: Long): Long
     private external fun nativeReadFile(handle: Long, fh: Long, buf: ByteArray, offset: Int, length: Int): Int
+    private external fun nativeOpenEdit(handle: Long, path: String): Long
+    private external fun nativePwrite(handle: Long, fh: Long, position: Long, bytes: ByteArray, offset: Int, length: Int): Int
+    private external fun nativeFtruncate(handle: Long, fh: Long, length: Long): Int
+    private external fun nativeFsync(handle: Long, fh: Long): Int
+    private external fun nativeCloseEdit(handle: Long, fh: Long): Int
     private external fun nativeOpenWrite(handle: Long, path: String, append: Boolean): Long
     private external fun nativeWriteFile(handle: Long, fh: Long, buf: ByteArray, offset: Int, length: Int): Int
     private external fun nativeCloseFile(handle: Long, fh: Long)

@@ -127,6 +127,12 @@ Before adding a capability, decide whether *every* backend should be able to ans
 if yes it belongs in `FileSystem`, otherwise it goes here; don't make 20 implementations
 each write `= null`.
 
+`RandomWrite` (`core-fs/RandomWrite.kt`) is an optional editor capability for non-truncating
+positioned mutation, truncate and sync. SFTP, SMB2/3 and NFSv3/v4.0 opt in. Handles never
+reconnect/replay mutations; the editor stages changes and retains affected original cache
+pages before writing. A remote replacement also downloads missing original pages for undo,
+so its cost includes that transfer. SFTP stable sync requires its advertised fsync extension.
+
 `UnixMetadataSource` (`core-fs/UnixMetadata.kt`) is a read-only capability for Unix properties.
 Local storage uses an injected Android `lstat` reader, with root/Shizuku fallback only for
 failed reads. `XFile.unixMode` carries the entry's own mode into listings; render its permissions after

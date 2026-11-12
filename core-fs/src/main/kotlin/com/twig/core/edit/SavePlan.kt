@@ -95,7 +95,9 @@ class PreservedReader(private val target: ByteReader, private val history: EditS
     private val saved = java.util.TreeMap<Long, Saved>()
     private var detached = false
 
-    /** The backing handle refers to an old inode that this editor will never mutate again. */
+    /** The backing reader is immutable from now on: an old inode, or a remote cache whose
+     * future mutations always retain affected original pages first.
+     */
     @Synchronized fun detach() { detached = true }
 
     /** Count only old bytes not already retained, without reading the target or materializing ranges. */
