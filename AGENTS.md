@@ -399,7 +399,12 @@ its listing size must still describe the followed stream for copy/resume checks.
   shared by the viewer and `HexCompareActivity`; highlights come from a single `hits` hook, so
   search hits and byte differences take the same rendering path.
 - Experimental large-file editing: `LargeEditorActivity` uses `LargeTextView` and persistent
-  `ByteDocument` snapshots. `BatchReplace` streams literal matching across pieces; regex uses
+  `ByteDocument` snapshots. UTF-8/UTF-16, GBK/GB18030 and ASCII-compatible single-byte encodings
+  use exact original-byte window maps; edits encode only changed text. GB boundary checkpoints
+  and finite-state block summaries follow immutable sources. A first ambiguous distant seek
+  may require prefix IO. Legacy literal matching uses decoded streaming KMP to exclude ASCII
+  trail-byte false matches; UTF literal matching stays on its existing byte path.
+  `BatchReplace` streams literal matching across pieces; regex uses
   complete logical lines or an explicit range capped at 256 KiB. Android regex runs in the
   non-exported `:large_regex` service process, with a killable matching deadline, never on the
   UI/session thread. Replacement previews publish only against their captured document revision

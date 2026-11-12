@@ -11,8 +11,10 @@ lines so the regular viewer never has to lay out its initial megabyte first.
 
 - A custom `View` owns a bounded `Editable` and `StaticLayout`, not an `EditText` or a
   whole-file Android layout. The underlying byte document is never truncated for display.
-- UTF-8 and explicit-endian UTF-16, with original BOM and unchanged bytes retained.
-  Other encodings remain in the regular viewer. Encoding detection samples the beginning;
+- UTF-8, explicit-endian UTF-16, GBK, GB18030 and ASCII-compatible single-byte encodings
+  (including Windows-125x, ISO-8859 variants, Windows-874, KOI8 and ASCII), with original BOM
+  and unchanged bytes retained. Big5, Shift-JIS and stateful encodings still use the regular
+  viewer. Encoding detection samples the beginning;
   each displayed window is strictly decoded. This is not validation of the whole file.
 - Windows normally decode at most 16 KiB of source bytes. A window may grow to 64 Ki UTF-16
   units during editing. Oversized input/paste is rejected as a whole, without deleting the
@@ -92,6 +94,30 @@ cannot be used as edits. Seeking into a multi-byte character advances to a valid
 the untouched bytes before it remain in the document. Window end trimming is permitted
 only at a non-EOF boundary, never to hide malformed trailing bytes. Decoding is injected
 from Android's existing `TextCodec.strict`.
+
+Legacy windows map decoded UTF-16 indices to their **original** byte token lengths; they do
+not re-encode unchanged text to infer positions. An edit joins the old prefix/suffix offset
+maps with the strictly encoded insertion. Unrepresentable input/paste is rejected as a whole
+with an encoding-specific message, retaining the old text and selection contents. There is
+no automatic conversion or replacement with `?`. Explicit GBK and ASCII choices are available
+in the regular viewer's encoding menu and carry into the large editor; automatic detection
+continues using the existing preference order (GB18030 covers ordinary GBK bytes).
+
+GBK/GB18030 are not universally self-synchronizing. `TextEncoding` composes two-/four-state
+block transitions backwards until a boundary checkpoint or an unambiguous state is reached.
+It stores one latest checkpoint per 64 KiB immutable source block, plus full-block transition
+summaries. Piece boundaries produced by text edits are also known character boundaries.
+Metadata follows immutable source identities through edits and Undo/Redo, using weak reader
+keys without retaining byte buffers. Local line scans and remote original-cache page fills
+seed these summaries without extra IO. Sequential windows remember their endpoints.
+
+**A first distant seek through an unread, ambiguous GBK/GB18030 run can read the entire
+preceding run, including on a network file.** Random positional IO cannot infer its phase
+without that information. Previously observed transitions avoid downloading that prefix again,
+but metadata traversal can still be proportional to its block count. Alignment checks
+cancellation between blocks; a blocking backend read itself may finish first. This encoding
+requirement is separate from the gutter's policy of never downloading an unknown prefix
+solely to count its lines.
 
 ## Saving
 
@@ -479,6 +505,12 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     is unknown. Cancel the **Build complete line index** confirmation and verify no scan starts;
     confirm it, stop and resume. Once indexing reaches that position, check its numbers against
     a local copy. Network latency/cancellation and real keyboard behavior remain phone checks.
+20. Select GBK/GB18030 or Windows-1252 in the viewer's encoding menu, then enter the large
+    editor. Edit/save/Undo/save Chinese or accented text and compare the complete bytes in
+    the original encoding. GBK must reject emoji paste without deleting the selected text;
+    GB18030 must accept it. Search for ASCII characters/digits that also occur inside encoded
+    GB characters: only real text matches should be found. Repeat distant seeks on an
+    ambiguous no-newline GB file, including over a network, recording first/repeated read costs.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.

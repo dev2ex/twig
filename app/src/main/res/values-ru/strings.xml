@@ -1327,7 +1327,7 @@
     <string name="large_editor_local_only">This experimental editor currently requires a readable native local file.</string>
     <string name="large_editor_existing_edits">Save or discard the current edits before opening the large-file editor.</string>
     <string name="large_editor_closed">The editor session has closed.</string>
-    <string name="large_editor_encoding">This experimental editor supports strict UTF-8 and UTF-16 LE/BE. Use the regular viewer for other encodings.</string>
+    <string name="large_editor_encoding">This editor supports UTF-8, UTF-16 LE/BE, GBK, GB18030 and ASCII-compatible single-byte encodings. This encoding or text is not supported.</string>
     <string name="large_editor_edit_failed">An edit could not be stored. Keep this window open and copy its text before closing.</string>
     <string name="large_editor_changed">The file changed outside the editor. Saving has been stopped.</string>
     <string name="large_editor_recover">Use temporary-file replacement after an interrupted in-place save.</string>

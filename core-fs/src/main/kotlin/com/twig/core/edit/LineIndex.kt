@@ -56,7 +56,7 @@ class LineIndex(private val charset: Charset, private val original: ByteReader) 
     private val slices = object : LinkedHashMap<Slice, Long>(128, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Slice, Long>) = size > 128
     }
-    private val unit = if (charset == Charsets.UTF_8) 1 else 2
+    private val unit = TextEncoding.unitBytes(charset)
     private fun count(bytes: ByteArray, offset: Int, length: Int): Long {
         var lines = 0L
         var at = offset
@@ -78,6 +78,7 @@ class LineIndex(private val charset: Charset, private val original: ByteReader) 
         while (at < end) {
             val size = minOf(BLOCK_BYTES.toLong(), source.size - at).toInt()
             if (size > end - at) break
+            if (size == BLOCK_BYTES) TextEncoding.observe(source, at, bytes, offset + (at - position).toInt(), charset)
             if (blocks.missing(at / BLOCK_BYTES, at / BLOCK_BYTES + 1) != null)
                 blocks.put(at / BLOCK_BYTES, count(bytes, offset + (at - position).toInt(), size))
             if (size < BLOCK_BYTES) { blocks.partial = at / BLOCK_BYTES; blocks.partialSize = source.size }

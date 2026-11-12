@@ -160,14 +160,8 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         firstTarget = target
         expectedStamp = target.stamp()
         val sample = ByteArray(minOf(target.size, 64 * 1024L).toInt()).also { target.readFully(0, it) }
-        var decoded: TextCodec.Decoded? = null
-        for (cut in 0..if (target.size > sample.size) 3 else 0) {
-            if (sample.size < cut) break
-            val candidate = if (preferred != null) TextCodec.decodeAs(sample, 0, sample.size - cut, preferred)
-                else TextCodec.decode(sample, 0, sample.size - cut)
-            if (candidate?.charset != null && TextWindow.supports(candidate.charset!!)) { decoded = candidate; break }
-        }
-        val encoding = decoded ?: error(message(R.string.large_editor_encoding))
+        val encoding = TextCodec.decodeSample(sample, target.size > sample.size, preferred)
+            ?.takeIf { it.charset?.let(TextWindow::supports) == true } ?: error(message(R.string.large_editor_encoding))
         charset = encoding.charset!!; bom = encoding.bom?.size ?: 0
         lineEnding = if (encoding.text.contains("\r\n")) "\r\n" else "\n"
         val add = EditSpool(scratch).also { resources.add(it) }
@@ -187,15 +181,17 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     fun window(at: Long): TextWindow {
         editFailure?.let { throw IllegalStateException(message(R.string.large_editor_edit_failed), it) }
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
-        return TextWindow.load(document.snapshot(), at, charset, bom, TextCodec::strict)
+        return TextWindow.load(document.snapshot(), at, charset, bom, TextCodec::strict,
+            active = { viewModelScope.coroutineContext[Job]?.isActive == true })
     }
 
     fun edit(start: Long, end: Long, text: String) {
         check(writable && start >= bom && end >= start)
         check(editFailure == null) { message(R.string.large_editor_edit_failed) }
+        val bytes = TextCodec.encode(text, charset) ?: error(getApplication<Application>()
+            .getString(R.string.large_editor_unmappable, charset.name()))
         try {
             check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
-            val bytes = TextCodec.encode(text, charset) ?: error(message(R.string.large_editor_encoding))
             document.replace(start, end - start, bytes)
             highlighter?.invalidate(start, document.revision)
             cursor = start + bytes.size

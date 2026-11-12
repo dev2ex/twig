@@ -85,6 +85,22 @@ class TextViewerSaveAsTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    @Test fun `explicit GBK remains distinct from automatic GB18030 when opening the large editor`() {
+        val charset = Charset.forName("GBK")
+        val bytes = TextCodec.encode("中文\n", charset)!!
+        open(bytes, edit = false)
+        chooseEncoding("GBK")
+        await { ReflectionHelpers.getField<Charset>(activity, "fileCharset") == charset }
+        assertEquals(charset, TextEncodingStore.get(activity, com.twig.core.XFile("file", source.path, false)))
+        val item = (0 until menu.size()).map { menu.getItem(it) }
+            .single { it.title == activity.getString(R.string.large_editor_title) }
+        assertTrue(menu.performItemAction(item, 0))
+        val started = shadowOf(activity).nextStartedActivity
+        assertEquals(com.twig.app.ui.largeeditor.LargeEditorActivity::class.java.name, started.component!!.className)
+        assertEquals("GBK", started.getStringExtra("charset"))
+        assertArrayEquals(bytes, source.readBytes())
+    }
+
     @Test fun `manual UTF16 without BOM is remembered across opens and Auto clears the override`() {
         val bytes = "第一行\n第二行".toByteArray(Charsets.UTF_16LE)
         open(bytes, edit = false)

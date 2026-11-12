@@ -120,6 +120,10 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 post { onProblem?.invoke(IllegalStateException(context.getString(R.string.large_editor_window_full))) }
                 // Reject the entire operation, including replacement, instead of silently truncating a paste.
                 dest.subSequence(dstart, dend).toString()
+            } else if (com.twig.core.edit.TextEncoding.legacy(encoding) &&
+                com.twig.app.TextCodec.encode(source.subSequence(start, end).toString(), encoding) == null) {
+                post { onProblem?.invoke(IllegalArgumentException(context.getString(R.string.large_editor_unmappable, encoding.name()))) }
+                dest.subSequence(dstart, dend).toString()
             } else null
         })
         page = window; charset = encoding
@@ -281,13 +285,15 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val after = text.toString()
         if (after == before.text) return true
         try {
-            val updated = TextWindow.fromText(before.start, after, charset)
+            fun boundaryAfter(index: Int) = index == 0 || index == after.length ||
+                !Character.isHighSurrogate(after[index - 1]) || !Character.isLowSurrogate(after[index])
             var start = 0
             while (start < minOf(before.text.length, after.length) && before.text[start] == after[start]) start++
-            while (start > 0 && (!before.isBoundary(start) || !updated.isBoundary(start))) start--
+            while (start > 0 && (!before.isBoundary(start) || !boundaryAfter(start))) start--
             var oldEnd = before.text.length; var newEnd = after.length
             while (oldEnd > start && newEnd > start && before.text[oldEnd - 1] == after[newEnd - 1]) { oldEnd--; newEnd-- }
-            while (!before.isBoundary(oldEnd) || !updated.isBoundary(newEnd)) { oldEnd++; newEnd++ }
+            while (!before.isBoundary(oldEnd) || !boundaryAfter(newEnd)) { oldEnd++; newEnd++ }
+            val updated = before.replacing(start, oldEnd, after.substring(start, newEnd), charset)
             onDelta?.invoke(before.byteAt(start), before.byteAt(oldEnd), after.substring(start, newEnd))
             page = updated; generation++
             onTextReady?.invoke()

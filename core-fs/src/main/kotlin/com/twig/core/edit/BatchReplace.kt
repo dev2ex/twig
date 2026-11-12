@@ -226,7 +226,7 @@ object BatchReplace {
         require(start in bom.toLong()..end)
         // Validate byte boundaries rather than silently snapping a selection to different characters.
         fun boundary(at: Long) {
-            val window = TextWindow.load(source, at, charset, bom, ::strict)
+            val window = TextWindow.load(source, at, charset, bom, ::strict, active = active)
             require(window.start == at) { "Range splits a character" }
         }
         boundary(start); boundary(end)
@@ -241,8 +241,14 @@ object BatchReplace {
         try {
         if (request.mode == ReplaceMode.LITERAL) {
             require(request.find.isNotEmpty()) { "Find text is empty" }
-            val needle = encode(request.find, charset)
             val replacement = encode(request.replacement, charset)
+            if (TextEncoding.legacy(charset)) {
+                LegacyLiteral.scan(source, charset, bom, start, end, request.find, false, active,
+                    { progress(it, count) }) { from, to ->
+                    emit(from, to, replacement, request.find, request.replacement); true
+                }
+            } else {
+            val needle = encode(request.find, charset)
             val failure = IntArray(needle.size)
             var k = 0
             for (i in 1 until needle.size) {
@@ -268,6 +274,7 @@ object BatchReplace {
                 }
                 at += n; progress(at, count)
             }
+            }
         } else {
             val units = ArrayList<TextWindow>()
             var unitBytes = 0
@@ -291,7 +298,7 @@ object BatchReplace {
             fun unit(from: Long, bytes: ByteArray) {
                 ensureActive(active)
                 if (units.size >= 512 || unitBytes + bytes.size > MAX_REGEX_BYTES) flushUnits()
-                units.add(TextWindow.fromText(from, decode(bytes, charset), charset)); unitBytes += bytes.size
+                units.add(TextWindow.fromBytes(from, bytes, charset, ::strict)); unitBytes += bytes.size
             }
             if (request.mode == ReplaceMode.REGEX_RANGE) {
                 require(end - start <= MAX_REGEX_BYTES) { "Cross-line regex range exceeds 256 KiB; select a smaller range" }
@@ -301,7 +308,7 @@ object BatchReplace {
                 // Read encoded code units so CR/LF are recognized without splitting UTF-16 byte pairs.
                 val input = ByteArray(64 * 1024)
                 val line = java.io.ByteArrayOutputStream()
-                val width = if (charset == Charsets.UTF_8) 1 else 2
+                val width = TextEncoding.unitBytes(charset)
                 var at = start; var lineStart = start; var pendingCR = false
                 fun flush() { unit(lineStart, line.toByteArray()); line.reset() }
                 while (at < end) {

@@ -1321,7 +1321,7 @@
     <string name="large_editor_local_only">此实验性编辑器目前需要可直接读取的本地文件。</string>
     <string name="large_editor_existing_edits">请先保存或放弃当前修改，再打开大文件编辑器。</string>
     <string name="large_editor_closed">编辑会话已关闭。</string>
-    <string name="large_editor_encoding">此实验性编辑器支持严格解码的 UTF-8 和 UTF-16 LE/BE。其他编码请使用原查看器。</string>
+    <string name="large_editor_encoding">此编辑器支持 UTF-8、UTF-16 LE/BE、GBK、GB18030 和兼容 ASCII 的单字节编码。当前编码或文字无法处理。</string>
     <string name="large_editor_edit_failed">有修改未能存储。请保持此窗口打开，并在关闭前复制窗口内的文本。</string>
     <string name="large_editor_changed">文件已被其他程序修改，已停止保存。</string>
     <string name="large_editor_recover">原地保存中断后，请使用临时文件替换来保存。</string>
@@ -1362,4 +1362,5 @@
     <string name="large_editor_index_lines">建立完整行号索引</string>
     <string name="large_editor_index_cancel">停止行号扫描</string>
     <string name="large_editor_index_remote">此操作会读取整个网络文件（%1$s），以建立准确行号。是否继续？</string>
+    <string name="large_editor_unmappable">这些字符无法以 %1$s 保存。请使用该编码支持的字符，或先将文件转换为 UTF-8。</string>
 </resources>

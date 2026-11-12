@@ -99,6 +99,26 @@ object TextCodec {
         return Decoded(text, charset, bom)
     }
 
+    /** A bounded editor sample may end inside a character. Try each encoding's valid prefix
+     * before falling back to the next encoding; never trim a malformed byte into valid text.
+     */
+    fun decodeSample(bytes: ByteArray, truncated: Boolean, preferred: Charset? = null): Decoded? {
+        val declared = preferred ?: bomOf(bytes, 0, bytes.size)?.second
+        val choices = declared?.let { listOf(it) } ?: (listOf(Charsets.UTF_8) + pref).distinct()
+        for (charset in choices) {
+            val decoder = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            val capacity = kotlin.math.ceil(bytes.size * decoder.maxCharsPerByte().toDouble()).toInt().coerceAtLeast(1)
+            val result = decoder.decode(ByteBuffer.wrap(bytes), java.nio.CharBuffer.allocate(capacity), !truncated)
+            if (result.isError || result.isOverflow) continue
+            for (cut in 0..if (truncated) minOf(3, bytes.size) else 0) {
+                val candidate = decodeAs(bytes, 0, bytes.size - cut, charset) ?: continue
+                if (declared != null || plausible(candidate.text)) return candidate
+            }
+        }
+        return null
+    }
+
     fun decode(
         bytes: ByteArray,
         off: Int = 0,

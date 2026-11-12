@@ -24,8 +24,8 @@ object TextSearch {
         require(lower in bom.toLong()..upper)
         val cursor = from.coerceIn(lower, upper)
         if (request.mode == ReplaceMode.LITERAL && backwards) {
-            require(TextWindow.load(source, lower, charset, bom, ::strict).start == lower)
-            require(TextWindow.load(source, cursor, charset, bom, ::strict).start == cursor)
+            require(TextWindow.load(source, lower, charset, bom, ::strict, active = active).start == lower)
+            require(TextWindow.load(source, cursor, charset, bom, ::strict, active = active).start == cursor)
             return previousLiteral(source, charset, bom, request.copy(start = lower, end = cursor), active, progress)
         }
         var result: TextMatch? = null
@@ -49,7 +49,7 @@ object TextSearch {
                     while (true) {
                         ensureActive(active)
                         val proposed = maxOf(lower, end - 64 * 1024)
-                        val aligned = TextWindow.load(source, proposed, charset, bom, ::strict).start.coerceAtMost(end)
+                        val aligned = TextWindow.load(source, proposed, charset, bom, ::strict, active = active).start.coerceAtMost(end)
                         val start = lineStart(source, aligned, lower, charset, bom)
                         scan(start, end, interior)
                         if (result != null || start == lower) break
@@ -63,6 +63,14 @@ object TextSearch {
     private fun previousLiteral(source: ByteSnapshot, charset: Charset, bom: Int, request: ReplaceRequest,
         active: () -> Boolean, progress: (Long, Long) -> Unit): TextMatch? {
         require(request.find.isNotEmpty() && request.find.length <= BatchReplace.MAX_QUERY_UNITS)
+        if (TextEncoding.legacy(charset)) {
+            var result: TextMatch? = null
+            LegacyLiteral.scan(source, charset, bom, request.start, request.end, request.find, true, active,
+                { progress(it, 0) }) { from, to ->
+                result = TextMatch(from, to, request.replacement); false
+            }
+            return result
+        }
         val encoded = charset.newEncoder().onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT).encode(java.nio.CharBuffer.wrap(request.find))
         val needle = ByteArray(encoded.remaining()).also { encoded.get(it) }.reversedArray()
@@ -94,12 +102,12 @@ object TextSearch {
         return null
     }
     private fun unit(bytes: ByteArray, at: Int, charset: Charset): Int =
-        if (charset == Charsets.UTF_8) bytes[at].toInt() and 255
+        if (TextEncoding.unitBytes(charset) == 1) bytes[at].toInt() and 255
         else if (charset == Charsets.UTF_16LE) (bytes[at].toInt() and 255) or ((bytes[at + 1].toInt() and 255) shl 8)
         else ((bytes[at].toInt() and 255) shl 8) or (bytes[at + 1].toInt() and 255)
 
     private fun lineStart(source: ByteSnapshot, at: Long, lower: Long, charset: Charset, bom: Int): Long {
-        val width = if (charset == Charsets.UTF_8) 1 else 2
+        val width = TextEncoding.unitBytes(charset)
         val begin = maxOf(lower, at - BatchReplace.MAX_REGEX_BYTES - width)
         val bytes = ByteArray((at - begin).toInt()).also { source.readFully(begin, it) }
         var i = bytes.size - width
@@ -119,7 +127,7 @@ object TextSearch {
         return lower.coerceAtLeast(bom.toLong())
     }
     private fun lineEnd(source: ByteSnapshot, at: Long, upper: Long, charset: Charset): Long {
-        val width = if (charset == Charsets.UTF_8) 1 else 2
+        val width = TextEncoding.unitBytes(charset)
         val n = minOf(upper - at, BatchReplace.MAX_REGEX_BYTES.toLong() + width).toInt()
         val bytes = ByteArray(n).also { source.readFully(at, it) }
         var i = 0

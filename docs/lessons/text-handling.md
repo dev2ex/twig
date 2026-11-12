@@ -137,3 +137,15 @@
   original counts come only from downloaded immutable pages; unknown prefixes remain unknown.
   Coalesce page notifications and keep one line lookup in flight per viewport generation,
   otherwise a whole-file cache fill during Save can enqueue thousands of obsolete lookups.
+
+- **Legacy byte offsets must come from original tokens (2026-11-12, experimental editor)**:
+  GBK trail bytes can look like ASCII and GB18030's four-byte characters contain ASCII digits.
+  Raw-byte literal matching can therefore edit the middle of a character. Legacy literals now
+  stream decoded UTF-16 units with original byte endpoints; regex units also retain their input
+  byte maps. Editing joins the unchanged prefix/suffix maps with only the encoded insertion.
+  Never infer unchanged offsets by re-encoding decoded text: platform code-page mappings need
+  not be bijective. Strict unrepresentable input is rejected before the document changes.
+  A truncated sample must first pass the decoder with end-of-input=false before trimming up
+  to three incomplete tail bytes. Try that valid prefix for each charset before falling back
+  to the next: otherwise a cut UTF-8/GB18030 character can falsely select Windows-1252.
+  Malformed bytes must not be "fixed" by trimming them. BOM/explicit choices retain priority.

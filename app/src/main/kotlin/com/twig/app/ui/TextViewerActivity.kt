@@ -796,7 +796,7 @@ class TextViewerActivity : TwigActivity() {
 
     private fun pickEncoding() {
         if (loading || saving || saveAsDialog.isSaving) return
-        val names = (listOf("UTF-8", "UTF-16LE", "UTF-16BE") + TextCodec.CANDIDATES + "ISO-8859-1").distinct()
+        val names = (listOf("UTF-8", "UTF-16LE", "UTF-16BE", "GBK", "US-ASCII") + TextCodec.CANDIDATES + "ISO-8859-1").distinct()
         val options = listOf(getString(R.string.viewer_encoding_auto)) + names
         val checked = selectedCharset?.let { cs -> names.indexOfFirst { Charset.forName(it) == cs } + 1 } ?: 0
         AlertDialog.Builder(this)
