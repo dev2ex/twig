@@ -194,6 +194,22 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         cursor = cursor.coerceIn(bom.toLong(), document.size)
     }
 
+    data class FoundMatch(val revision: Long, val match: TextMatch)
+    fun find(request: ReplaceRequest, from: Long, backwards: Boolean, runner: RegexRunner,
+        active: () -> Boolean, progress: (Long, Long) -> Unit = { _, _ -> }, excludeZeroAt: Long? = null): FoundMatch? {
+        check(editFailure == null)
+        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        val snapshot = document.snapshot(); val revision = document.revision
+        val match = TextSearch.find(snapshot, charset, bom, request, from, backwards, runner, active, progress, excludeZeroAt)
+        check(active()) { "Search cancelled" }
+        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        return match?.let { FoundMatch(revision, it) }
+    }
+    fun replaceFound(found: FoundMatch) {
+        check(document.revision == found.revision) { message(R.string.large_editor_search_stale) }
+        edit(found.match.start, found.match.end, found.match.replacement)
+    }
+
     fun plan(): SavePlan {
         editFailure?.let { throw it }
         return SavePlan.between(document.savedSnapshot(), document.snapshot())

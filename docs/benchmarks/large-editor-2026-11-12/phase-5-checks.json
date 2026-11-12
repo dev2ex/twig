@@ -1,0 +1,303 @@
+{
+  "source_parent": "7c2cfcd2",
+  "source": "Working tree recorded by the enclosing commit",
+  "versionName": "1.18.1",
+  "versionCode": 322,
+  "tests": {
+    "core": {
+      "totals": {
+        "tests": 130,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2,
+        "executed": 128
+      },
+      "suites": [
+        {
+          "name": "com.twig.core.CopyEngineCreateFileTest",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.023
+        },
+        {
+          "name": "com.twig.core.CopyEngineTest",
+          "tests": 45,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.071
+        },
+        {
+          "name": "com.twig.core.MutabilityTest",
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.002
+        },
+        {
+          "name": "com.twig.core.StatTest",
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.0
+        },
+        {
+          "name": "com.twig.core.UnixPermissionsTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.001
+        },
+        {
+          "name": "com.twig.core.edit.BatchReplaceBenchmarkTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 1,
+          "time_seconds": 0.0
+        },
+        {
+          "name": "com.twig.core.edit.BatchReplaceTest",
+          "tests": 21,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.375
+        },
+        {
+          "name": "com.twig.core.edit.ByteDocumentTest",
+          "tests": 13,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 1.48
+        },
+        {
+          "name": "com.twig.core.edit.CachedByteReaderTest",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.021
+        },
+        {
+          "name": "com.twig.core.edit.LargeEditorBenchmarkTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 1,
+          "time_seconds": 0.001
+        },
+        {
+          "name": "com.twig.core.edit.RemoteEditFileTest",
+          "tests": 8,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.014
+        },
+        {
+          "name": "com.twig.core.edit.RemoteSelectiveSaveTest",
+          "tests": 10,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.102
+        },
+        {
+          "name": "com.twig.core.edit.SaveCostTest",
+          "tests": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.001
+        },
+        {
+          "name": "com.twig.core.edit.TextSearchTest",
+          "tests": 10,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.432
+        },
+        {
+          "name": "com.twig.core.edit.TextWindowTest",
+          "tests": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 2.519
+        }
+      ]
+    },
+    "app": {
+      "totals": {
+        "tests": 119,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1,
+        "executed": 118
+      },
+      "suites": [
+        {
+          "name": "com.twig.app.ui.CodeHighlighterLangTest",
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.023
+        },
+        {
+          "name": "com.twig.app.ui.CodeHighlighterLimitsTest",
+          "tests": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.014
+        },
+        {
+          "name": "com.twig.app.ui.TextCharsetPickerTest",
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 4.47
+        },
+        {
+          "name": "com.twig.app.ui.TextFileCharsetTest",
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.133
+        },
+        {
+          "name": "com.twig.app.ui.TextViewerSaveAsTest",
+          "tests": 9,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 1.611
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeEditorActivityTest",
+          "tests": 14,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 3.669
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeEditorFlowTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 3.058
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeEditorScrollTest",
+          "tests": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 2.793
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeEditorSessionTest",
+          "tests": 24,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.644
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeEditorViewBenchmarkTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 1,
+          "time_seconds": 0.023
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.LargeTextViewTest",
+          "tests": 28,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 25.035
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.RegexProcessTest",
+          "tests": 8,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.136
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.RegexWorkerServiceTest",
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 2.676
+        },
+        {
+          "name": "com.twig.app.ui.largeeditor.WindowHighlighterTest",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time_seconds": 0.145
+        }
+      ]
+    }
+  },
+  "artifacts": [
+    {
+      "flavor": "full",
+      "path": "build/large-editor-navigation/apks/app-full-release.apk",
+      "size_bytes": 11576093,
+      "sha256": "02fe96ba4efa388a489497596e278018a3d0fe356dfa73ea5b2fd545c43491e4"
+    },
+    {
+      "flavor": "libre",
+      "path": "build/large-editor-navigation/apks/app-libre-release.apk",
+      "size_bytes": 11526941,
+      "sha256": "22d9a314df0e56c3b39ec9161678e3ff96f104c07a8269d850ee984bab676f64"
+    }
+  ],
+  "host_layout_previews": [
+    {
+      "path": "build/large-editor-ui/editor-api28.png",
+      "sha256": "7ca8c9a75dce3edc63e4241e15889a1e37780b8b15da72f33c21b686f4f68a13",
+      "kind": "Robolectric native-Skia, not device screenshot"
+    },
+    {
+      "path": "build/large-editor-ui/editor-api34.png",
+      "sha256": "4aebbc75760bf343def9cebeb16b7878ccb071ffdfedebe0de9b38f5b5ae0708",
+      "kind": "Robolectric native-Skia, not device screenshot"
+    }
+  ],
+  "builds": [
+    ":app:assembleFullRelease",
+    ":app:assembleLibreRelease"
+  ],
+  "apk_verifier": "tools/verify-apk.py: version, signing, native alignment, ABI and distribution checks passed",
+  "device_tested": false,
+  "native_regex_and_os_process_death_tested": false,
+  "global_scroll_position": "Byte proportional for unloaded text, exact local pixel fraction when entirely loaded",
+  "read_comparison": {
+    "fixture_size_bytes": 67108864,
+    "backward_read_bytes": 81924,
+    "forward_rescan_read_bytes": 67125252,
+    "same_match": true,
+    "source": "Generated periodic ByteReader; source-byte requests, not physical disk or network IO"
+  }
+}

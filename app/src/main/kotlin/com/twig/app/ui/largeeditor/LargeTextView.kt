@@ -51,6 +51,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     var onRevealCaret: ((Long) -> Unit)? = null
     var onWindowRequest: ((Long, Long) -> Unit)? = null
     var onTextReady: (() -> Unit)? = null
+    var onViewportChanged: (() -> Unit)? = null
     var documentSize = 0L
     var bom = 0
     var generation = 0L
@@ -91,7 +92,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val theme = CodeHighlighter.THEMES[Prefs.codeTheme(context).coerceIn(CodeHighlighter.THEMES.indices)]
         paint.color = theme.fg
         setBackgroundColor(theme.bg)
-        setPadding(dp(12), dp(12), dp(12), dp(12))
+        setPadding(dp(12), dp(12), dp(28), dp(12))
     }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
@@ -120,6 +121,46 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         onTextReady?.invoke()
         val actions = deferredInput.toList(); deferredInput.clear()
         actions.forEach { it() }
+    }
+
+    private fun maxOffsetY() = (ensureLayout().height - height + paddingTop + paddingBottom).coerceAtLeast(0).toFloat()
+    val scrollFraction: Float get() {
+        if (windowStart <= bom && windowEnd >= documentSize) {
+            val maximum = maxOffsetY()
+            return if (maximum == 0f) 0f else offsetY / maximum
+        }
+        if (windowEnd >= documentSize && offsetY >= maxOffsetY() - 1f) return 1f
+        return if (documentSize <= bom) 0f else ((viewportByte - bom).toDouble() / (documentSize - bom)).toFloat().coerceIn(0f, 1f)
+    }
+    val canScrollDocument: Boolean get() = page != null &&
+        (windowStart > bom || windowEnd < documentSize || maxOffsetY() > 0f)
+
+    fun stopScrolling() { scroller.forceFinished(true); overscrollY = 0f }
+    /** Moving the viewport never moves the editing caret. Input can restore an off-screen caret. */
+    fun navigate(window: TextWindow, encoding: Charset, target: Long, caret: Long) {
+        show(window, encoding, caret)
+        val l = ensureLayout()
+        val index = window.indexAt(target)
+        offsetY = if (target >= documentSize) maxOffsetY() else l.getLineTop(l.getLineForOffset(index)).toFloat().coerceAtMost(maxOffsetY())
+        if (!wrap) offsetX = if (target >= documentSize)
+            (horizontalExtent - width + paddingLeft + paddingRight).coerceAtLeast(0f)
+            else l.getPrimaryHorizontal(index).coerceAtLeast(0f)
+        reveal = false; invalidate(); onViewportChanged?.invoke()
+    }
+    fun scrollWithinDocument(fraction: Float): Boolean {
+        if (windowStart > bom || windowEnd < documentSize) return false
+        stopScrolling(); offsetY = maxOffsetY() * fraction.coerceIn(0f, 1f)
+        reveal = false; invalidate(); onViewportChanged?.invoke(); return true
+    }
+    fun showMatch(start: Long, end: Long) {
+        val p = page ?: return
+        detachedCaret = null
+        val a = p.indexAt(start); val b = p.indexAt(end)
+        Selection.setSelection(text, a, b)
+        val l = ensureLayout()
+        offsetY = l.getLineTop(l.getLineForOffset(a)).toFloat().coerceAtMost(maxOffsetY())
+        if (!wrap) offsetX = l.getPrimaryHorizontal(a).coerceAtLeast(0f)
+        notifyIme(); reveal = false; invalidate(); onViewportChanged?.invoke()
     }
 
     internal fun applyHighlight(expectedGeneration: Long, tokens: List<CodeHighlighter.Token>) {
@@ -159,7 +200,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         offsetY = (l.getLineTop(l.getLineForOffset(index)) - anchor.second + extraY).coerceIn(0f,
             (l.height - height + paddingTop + paddingBottom).coerceAtLeast(0).toFloat())
         offsetX = if (wrap) 0f else if (window.start == oldStart) oldX else (l.getPrimaryHorizontal(index) - anchor.third).coerceAtLeast(0f)
-        reveal = false; overscrollY = 0f; invalidate()
+        reveal = false; overscrollY = 0f; invalidate(); onViewportChanged?.invoke()
         return true
     }
 
@@ -171,7 +212,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         overscrollY = (wanted - offsetY).coerceIn(-height.toFloat(), height.toFloat())
         if (!wrap) offsetX = (offsetX + dx).coerceIn(0f,
             (horizontalExtent - width + paddingLeft + paddingRight).coerceAtLeast(0f))
-        reveal = false; invalidate()
+        reveal = false; invalidate(); onViewportChanged?.invoke()
         if (!wrap && kotlin.math.abs(dx) > kotlin.math.abs(dy)) requestWindow(dx, horizontal = true)
         else requestWindow(dy)
     }
@@ -294,6 +335,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             canvas.drawLine(x, l.getLineTop(line).toFloat(), x, l.getLineBottom(line).toFloat(), decoration)
         }
         canvas.restore()
+        onViewportChanged?.invoke()
     }
 
     private fun hit(x: Float, y: Float): Int {

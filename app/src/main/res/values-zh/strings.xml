@@ -1327,7 +1327,7 @@
     <string name="large_editor_recover">原地保存中断后，请使用临时文件替换来保存。</string>
     <string name="large_editor_replace_failed">无法替换原文件，原文件保持完整。</string>
     <string name="large_editor_help">关于此编辑器</string>
-    <string name="large_editor_help_text">编辑应用于完整文件，显示和选择使用有界窗口；全选仅选中当前窗口。滚动自动加载相邻内容，滑块按字节位置跳转。高亮在后台计算。原地保存和临时文件替换按成本选择；支持的远程连接可局部写入，其他连接上传完整临时文件。保存失败后可用另存为导出修改。撤销记录保留到会话关闭，不支持进程退出后恢复。</string>
+    <string name="large_editor_help_text">编辑应用于完整文件，显示和选择使用有界窗口；全选仅选中当前窗口。滚动自动加载相邻内容，右侧滚动条浏览整个文件，未加载部分按字节比例定位。查找支持上一个、下一个和单次替换，跨行查找使用打开查找时的窗口或选区。高亮在后台计算。原地保存和临时文件替换按成本选择；支持的远程连接可局部写入，其他连接上传完整临时文件。保存失败后可用另存为导出修改。撤销记录保留到会话关闭，不支持进程退出后恢复。</string>
     <string name="large_editor_window_full">当前窗口已达到编辑容量限制，请保存后重新加载较小的窗口。此次输入或粘贴未被截断，也未写入。</string>
     <string name="large_editor_remote_save">远程保存会先下载尚未缓存的原始数据以保留撤销，再把完整的 %1$s 结果上传到同目录临时文件。换名期间保留旧文件，但此过程不是原子操作；换名中断时可能需要手动恢复。可取消并先备份。</string>
     <string name="large_editor_server_acknowledged">已保存：服务器已确认写入，但此协议连接未确认数据已刷入稳定存储。</string>
@@ -1345,4 +1345,18 @@
     <string name="large_editor_replace_help">区分大小写。普通文本搜索整个范围。逐行正则不包含换行符，^ 和 $ 表示每行边界。跨行正则对整个范围匹配，支持 (?s)、(?m) 等内联标志。正则替换支持 $1 和 ${name}，反斜杠转义下一个字符。每个正则行或范围最多 256 KiB，匹配限时 2 秒。确认预览前不修改文档。 命名组替换需要 Android 8 及以上；Android 7 请使用编号引用。</string>
     <string name="large_editor_replace_progress">已扫描到字节 %1$d · 匹配 %2$d 处</string>
     <string name="large_editor_replace_summary">共替换 %1$d 处，最多预览 20 处，位置为原文档字节偏移。确认后作为一次可撤销的修改应用；保存文件需另外操作。</string>
+
+    <!-- Large editor search and document scrolling. -->
+    <string name="large_editor_search">查找与替换</string>
+    <string name="large_editor_find_previous">上一个匹配</string>
+    <string name="large_editor_find_next">下一个匹配</string>
+    <string name="large_editor_replace_one">替换当前匹配并查找下一个</string>
+    <string name="large_editor_search_close">关闭查找</string>
+    <string name="large_editor_search_mode">查找模式</string>
+    <string name="large_editor_regex_window">正则 · 当前窗口或选区（跨行）</string>
+    <string name="large_editor_scroll">拖动以滚动浏览文件</string>
+    <string name="large_editor_search_stale">文档已修改，请重新查找后再替换。</string>
+    <string name="large_editor_not_found">未找到匹配</string>
+    <string name="large_editor_search_wrapped">已从范围另一端继续查找</string>
+    <string name="large_editor_replace_one_label">替换</string>
 </resources>

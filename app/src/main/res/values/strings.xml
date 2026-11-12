@@ -1376,7 +1376,7 @@
     <string name="large_editor_recover">Use temporary-file replacement after an interrupted in-place save.</string>
     <string name="large_editor_replace_failed">Could not replace the original file. The original has been left intact.</string>
     <string name="large_editor_help">About this editor</string>
-    <string name="large_editor_help_text">Edits apply to the complete file. Display and selection use bounded windows; Select all selects only this window. The slider navigates by byte position. Small saves modify the original in place; use Save using a temporary file for complete replacement. Undo history survives saving, but not process termination. Scrolling loads adjacent windows automatically. Highlighting runs in the background. Remote saves use selective writes when supported; other connections upload a complete temporary file. Save as can rescue edits after a failed save.</string>
+    <string name="large_editor_help_text">Edits apply to the complete file. Display and selection use bounded windows; Select all selects only this window. The right scrollbar navigates through the file, using byte proportions for unloaded text. Find and replace supports next/previous matches; cross-line search uses the opening window or selection. Small saves modify the original in place; use Save using a temporary file for complete replacement. Undo history survives saving, but not process termination. Scrolling loads adjacent windows automatically. Highlighting runs in the background. Remote saves use selective writes when supported; other connections upload a complete temporary file. Save as can rescue edits after a failed save.</string>
     <string name="large_editor_window_full">This editing window is full. Save and reload a smaller window. This input or paste was rejected in full.</string>
     <string name="large_editor_remote_save">Remote saving downloads uncached original data for undo, then uploads the complete %1$s result to a temporary sibling. The old file is kept during the rename exchange; this is not atomic. Interrupted renames may require manual recovery. Cancel to make a backup first.</string>
     <string name="large_editor_server_acknowledged">Saved: the server acknowledged the writes. This protocol connection does not confirm a flush to stable storage.</string>
@@ -1394,4 +1394,18 @@
     <string name="large_editor_replace_help">Case-sensitive. Literal mode searches the entire range. Line regex excludes CR/LF; ^ and $ refer to each line. Cross-line regex uses the entire range; inline flags such as (?s) and (?m) are supported. Regex replacements accept $1 and ${name}; backslash escapes the next character. Each regex line/range is limited to 256 KiB, with a 2-second matching deadline. Nothing changes until you confirm the preview. Named replacements require Android 8 or newer; use numbered references on Android 7.</string>
     <string name="large_editor_replace_progress">Scanned to byte %1$d · %2$d matches</string>
     <string name="large_editor_replace_summary">%1$d replacements. Showing up to 20 previews at original byte offsets. Confirm to apply as one undoable edit; the file is saved separately.</string>
+
+    <!-- Large editor search and document scrolling. -->
+    <string name="large_editor_search">Find and replace</string>
+    <string name="large_editor_find_previous">Previous match</string>
+    <string name="large_editor_find_next">Next match</string>
+    <string name="large_editor_replace_one">Replace match and find next</string>
+    <string name="large_editor_search_close">Close search</string>
+    <string name="large_editor_search_mode">Search mode</string>
+    <string name="large_editor_regex_window">Regex · current window or selection (across lines)</string>
+    <string name="large_editor_scroll">Drag to scroll through the file</string>
+    <string name="large_editor_search_stale">The document changed. Find the match again before replacing.</string>
+    <string name="large_editor_not_found">No match found</string>
+    <string name="large_editor_search_wrapped">Search wrapped around the range</string>
+    <string name="large_editor_replace_one_label">Replace</string>
 </resources>

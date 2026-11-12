@@ -8,7 +8,6 @@ import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
 import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.R
@@ -38,8 +37,13 @@ class LargeEditorFlowTest {
         }
         assertTrue("Editor IO did not settle", condition())
     }
-    private fun buttons(group: ViewGroup): List<Button> = (0 until group.childCount).flatMap {
-        when (val view = group.getChildAt(it)) { is Button -> listOf(view); is ViewGroup -> buttons(view); else -> emptyList() }
+    private fun toolbar(group: ViewGroup): androidx.appcompat.widget.Toolbar? {
+        for (i in 0 until group.childCount) {
+            val view = group.getChildAt(i)
+            if (view is androidx.appcompat.widget.Toolbar) return view
+            if (view is ViewGroup) toolbar(view)?.let { return it }
+        }
+        return null
     }
     @Test fun `background highlighting rolling offscreen IME and save work together through Activity`() {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -72,7 +76,9 @@ class LargeEditorFlowTest {
             assertTrue(input.setComposingText("zhong", 1))
             assertTrue(input.commitText("中", 1))
             await { view.windowStart == 0L && view.windowText.startsWith("中val") }
-            buttons(activity.window.decorView as ViewGroup).single { it.text == activity.getString(R.string.viewer_save) }.performClick()
+            val menu = toolbar(activity.window.decorView as ViewGroup)!!.menu as androidx.appcompat.view.menu.MenuBuilder
+            val save = (0 until menu.size()).map { menu.getItem(it) }.single { it.title == activity.getString(R.string.viewer_save) }
+            menu.performItemAction(save, 0)
             await { ShadowDialog.getLatestDialog()?.isShowing == true }
             (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             await { file.length() == initial.toByteArray().size + 3L }

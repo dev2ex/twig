@@ -99,11 +99,40 @@ class LargeEditorActivityTest {
         await { activity.editor.windowText == "he中文😀lo\n" }
     }
 
+    private fun searchButton(label: Int) = buttons(activity.window.decorView as ViewGroup)
+        .single { it.contentDescription == activity.getString(label) }.performClick()
+    @Test fun `find directions wrap and replacing one match is undoable without saving`() {
+        menu(R.string.large_editor_search)
+        activity.findField.setText("l")
+        searchButton(R.string.large_editor_find_next)
+        await { activity.editor.selectedBytes == (2L to 3L) }
+        searchButton(R.string.large_editor_find_next)
+        await { activity.editor.selectedBytes == (3L to 4L) }
+        searchButton(R.string.large_editor_find_previous)
+        await { activity.editor.selectedBytes == (2L to 3L) }
+        activity.replaceField.setText("中文😀")
+        searchButton(R.string.large_editor_replace_one)
+        await { activity.editor.windowText == "he中文😀lo\n" }
+        assertEquals("hello\n", file.readText())
+        await { activity.editor.selectedBytes == (12L to 13L) }
+        menu(R.string.large_editor_undo)
+        await { activity.editor.windowText == "hello\n" }
+    }
+    @Test fun `search panel persists query on rotation and old window buttons are removed`() {
+        assertTrue(views(activity.window.decorView as ViewGroup).none { it is android.widget.SeekBar })
+        assertTrue(buttons(activity.window.decorView as ViewGroup).none { it.text == activity.getString(R.string.large_editor_previous) })
+        menu(R.string.large_editor_search); activity.findField.setText("hello"); activity.replaceField.setText("world")
+        controller.recreate()
+        await { activity.findField.text.toString() == "hello" }
+        assertEquals("world", activity.replaceField.text.toString())
+        assertEquals(View.VISIBLE, activity.findField.visibility)
+        assertEquals("hello\n", file.readText())
+    }
+
     @Test fun `expensive selective save offers replacement only and cancel preserves original`() {
         val connection = activity.editor.onCreateInputConnection(EditorInfo())!!
         connection.setSelection(0, 0); connection.commitText("x", 1)
-        fun save() = buttons(activity.window.decorView as ViewGroup)
-            .single { it.text == activity.getString(R.string.viewer_save) }.performClick()
+        fun save() = menu(R.string.viewer_save)
         save()
         await { ShadowDialog.getLatestDialog()?.isShowing == true }
         val first = ShadowDialog.getLatestDialog() as AlertDialog
@@ -130,7 +159,7 @@ class LargeEditorActivityTest {
     @Test fun `saving immediately after input includes the pending commit`() {
         val connection = activity.editor.onCreateInputConnection(EditorInfo())!!
         connection.setSelection(6, 6); connection.commitText("tail", 1)
-        buttons(activity.window.decorView as ViewGroup).single { it.text == activity.getString(R.string.viewer_save) }.performClick()
+        menu(R.string.viewer_save)
         await { file.readText() == "hello\ntail" }
         assertEquals("hello\ntail", file.readText())
     }

@@ -23,6 +23,16 @@ lines so the regular viewer never has to lay out its initial megabyte first.
   Select All selects the current window. An active selection or composition defers rolling.
   A caret outside the displayed window retains its byte position; subsequent input reloads
   its window and replays queued IME updates instead of inserting at the viewport anchor.
+- A conventional toolbar provides Save, Search and Undo, with remaining actions in overflow.
+  The old bottom slider/window buttons are removed. A compact footer shows encoding, file size
+  and navigation position; unsaved state is shown beside the filename. A right-edge draggable
+  `FastScrollBar` reuses the Hex View control, including its transient thumb and touch target.
+  Fully loaded documents scroll by exact viewport pixels; unloaded text navigates by byte
+  proportion, not globally indexed visual line heights. Dragging retains the editing caret.
+- Find/replace offers next/previous matches, automatic wraparound and single replacement followed
+  by next. Literal and line-regex search cover the document; cross-line search freezes the current
+  window or selection as its bounded scope. The complete byte match is retained for single replace,
+  even if only part fits the viewport. Search is cancellable by closing it or changing its query.
 - Background lexical highlighting for recognized filenames, with resumable comment/string,
   XML tag and Markdown fence state. Only foreground-color spans are applied; old IME spans
   and row geometry are preserved. Distant unknown lexical state displays plain text while
@@ -36,7 +46,7 @@ lines so the regular viewer never has to lay out its initial megabyte first.
   regardless of size. Cancel allows manual backup.
 
 This is an editing/save prototype, not yet a replacement for the complete text viewer.
-Global line numbers/search, cross-window selections and SAF mutation adapters remain
+Global line numbers, cross-window selections and SAF mutation adapters remain
 unimplemented. Remote saving uses selective writes on SFTP, SMB2/3 and NFSv3/v4.0 connections;
 other backends retain the full-replacement path. Neither
 desktop-class text behavior nor device frame-time performance is claimed by JVM tests.
@@ -200,6 +210,30 @@ selective saves. S3 interoperability, ACL/ownership behavior and slow/mobile-net
 performance remain unmeasured; no protocol-wide atomic-save claim is made. FTP positional
 overwrite, WebDAV partial-update extensions and SMB1 selective writes are not enabled.
 
+## Search and right-edge scrolling
+
+`TextSearch` shares the streaming matcher with batch replacement, without constructing replacement
+snapshots during search. Forward search stops at the first accepted match. Literal previous-search
+runs reversed KMP from the cursor. Regex previous-search scans bounded blocks backwards, preserving
+complete logical-line context for anchors/lookbehind and avoiding synthetic empty matches at block
+ends. Zero-length navigation advances a complete Unicode code point. Exact byte ranges and expanded
+replacement are tagged with the document revision; stale matches cannot be applied.
+
+Cross-line search operates on the window/selection captured when search opens or its mode changes,
+not on arbitrary fragments of a huge document. It retains the existing 256 KiB regex-unit limit and
+killable worker. Single replacement recalculates capture expansion from the current replacement field,
+commits one ordinary edit and then searches onward. It does not save automatically. Highlights and
+native selection remain viewport-bounded; the explicit Replace button operates on the complete match.
+
+A frame overlays the Hex View `FastScrollBar` in a 24 dp strip physically on the right, including RTL
+layouts. The editor reserves right padding for it. Thumb movement keeps only the latest pending seek,
+with at most one window read in flight; releasing cannot leave the last destination behind queued
+intermediate seeks. Navigation invalidates older rolling requests, preserves the editing caret and
+uses exact top/bottom endpoints. Within a complete loaded document, fraction maps to the local pixel
+scroll range. For unloaded variable-width/wrapped text, byte proportion is an approximation until a
+global visual-line index exists. This phase does not build that index or claim pixel-accurate global
+scroll fractions. See [phase 5](benchmarks/large-editor-2026-11-12/phase-5.md) for checks and IO comparison.
+
 ## Batch replacement
 
 **Replace all** offers literal text, line regex and cross-line regex, with an optional current
@@ -314,13 +348,45 @@ coverage and measured transfer-byte comparisons.
   and APK verification at unchanged version 1.18.1 (322). See phase 3 for byte counters,
   raw check counts, artifact hashes and live-test reproduction. No phone UI was automated.
 
-### Batch replacement follow-up, 2026-11-12
+### Search and right-edge scrolling
+
+`TextSearch` shares the streaming matcher with batch replacement, without constructing replacement
+snapshots during search. Forward search stops at the first accepted match. Literal previous-search
+runs reversed KMP from the cursor. Regex previous-search scans bounded blocks backwards, preserving
+complete logical-line context for anchors/lookbehind and avoiding synthetic empty matches at block
+ends. Zero-length navigation advances a complete Unicode code point. Exact byte ranges and expanded
+replacement are tagged with the document revision; stale matches cannot be applied.
+
+Cross-line search operates on the window/selection captured when search opens or its mode changes,
+not on arbitrary fragments of a huge document. It retains the existing 256 KiB regex-unit limit and
+killable worker. Single replacement recalculates capture expansion from the current replacement field,
+commits one ordinary edit and then searches onward. It does not save automatically. Highlights and
+native selection remain viewport-bounded; the explicit Replace button operates on the complete match.
+
+A frame overlays the Hex View `FastScrollBar` in a 24 dp strip physically on the right, including RTL
+layouts. The editor reserves right padding for it. Thumb movement keeps only the latest pending seek,
+with at most one window read in flight; releasing cannot leave the last destination behind queued
+intermediate seeks. Navigation invalidates older rolling requests, preserves the editing caret and
+uses exact top/bottom endpoints. Within a complete loaded document, fraction maps to the local pixel
+scroll range. For unloaded variable-width/wrapped text, byte proportion is an approximation until a
+global visual-line index exists. This phase does not build that index or claim pixel-accurate global
+scroll fractions. See [phase 5](benchmarks/large-editor-2026-11-12/phase-5.md) for checks and IO comparison.
+
+## Batch replacement follow-up, 2026-11-12
 
 The [phase 4 report](benchmarks/large-editor-2026-11-12/phase-4.md) records transactional literal
 and bounded regex replacement, 226 functional executions and 36 host comparison samples. It
 includes dense cases that are slower than whole-string replacement and sparse cases that avoid
 materialization. Regex process termination and native engine behavior still need device checks;
 Robolectric exercises the host JVM regex and simulated Binder/process-death paths.
+
+### Search/layout follow-up, 2026-11-12
+
+The [phase 5 report](benchmarks/large-editor-2026-11-12/phase-5.md) records the right-edge Hex View
+scrollbar, toolbar/search/footer layout, directional find and single replacement. It includes
+246 functional executions, host-rendered layout checks and a previous-search read-volume
+comparison: 81,924 bytes versus 67,125,252 for a forward rescan of the generated 64 MiB fixture.
+Unloaded text still uses byte-proportional navigation; no global visual-line index is claimed.
 
 ## Device checks (user-operated)
 
@@ -368,6 +434,15 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     `a` followed by `!`. Either the engine finishes or its worker times out; the editor must
     remain responsive and retain the document. Cancel mid-scan and rotate during a preview;
     reopen Replace all and confirm a subsequent operation still works.
+
+15. Drag the right thumb rapidly between distant positions and release at EOF/BOF. Check that
+    the last position wins and ordinary text scrolling/selection still works. Repeat with wrapping
+    off, a small fully loaded file and RTL layout. After scrolling the caret out of view, type and
+    confirm input returns to its original position.
+16. Open Find and replace. Traverse matches in both directions, wrap around, then replace one and
+    Undo. Repeat with Unicode, zero-length regex, captures, CRLF and a match longer than a viewport.
+    Change the replacement after finding, then replace; the new capture expansion must be used.
+    Close/change search during a long operation and rotate with the panel open.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.

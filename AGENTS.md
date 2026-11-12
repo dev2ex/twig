@@ -403,7 +403,11 @@ its listing size must still describe the followed stream for copy/resume checks.
   complete logical lines or an explicit range capped at 256 KiB. Android regex runs in the
   non-exported `:large_regex` service process, with a killable matching deadline, never on the
   UI/session thread. Replacement previews publish only against their captured document revision
-  and form one undo step. Dense edits materialize their changed interval once, preserving outer
+  and form one undo step. `TextSearch` reuses its scanner with early exit; previous literal search
+  reads backwards and regex search retains complete line context. Single replacement requires the
+  matched revision. The editor overlays Hex View's `FastScrollBar` on the physical right, conflates
+  pending seeks and preserves an off-screen caret. Unloaded text uses byte proportions; a fully
+  loaded document uses its pixel scroll range. Dense edits materialize their changed interval once, preserving outer
   source ranges. Sealed batch spools close idle descriptors; reclaim files only after undo/redo,
   saved and exported snapshots no longer reference them. See the
   [batch replacement report](docs/benchmarks/large-editor-2026-11-12/phase-4.md).

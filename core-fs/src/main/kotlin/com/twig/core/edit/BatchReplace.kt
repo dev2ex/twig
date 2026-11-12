@@ -197,6 +197,28 @@ object BatchReplace {
     fun prepare(source: ByteSnapshot, builder: BatchBuilder, charset: Charset, bom: Int,
         request: ReplaceRequest, regex: RegexRunner = JavaRegexRunner,
         active: () -> Boolean = { true }, progress: (Long, Long) -> Unit = { _, _ -> }): ReplaceResult {
+        builder.checkpoint(active)
+        var previous = 0L
+        val previews = ArrayList<ReplacePreview>()
+        var visited = 0L
+        val count = scan(source, charset, bom, request, regex, active, progress) { from, to, replacement, before, after ->
+            builder.changed(to - from); builder.changed(replacement.size.toLong())
+            builder.original(previous, from - previous); builder.bytes(replacement)
+            previous = to
+            if (++visited % 1024 == 0L) builder.checkpoint(active)
+            if (previews.size < 20) previews.add(ReplacePreview(from, to, before.take(160), after.take(160)))
+            true
+        }.also { ensureActive(active) }
+        if (count == 0L) return ReplaceResult(source, 0, previews, 0)
+        builder.checkpoint(active)
+        return ReplaceResult(builder.finish(previous), count, previews, builder.materializedBytes)
+    }
+
+    /** Shared streaming matcher. Returning false stops before reading the rest of the document. */
+    fun scan(source: ByteSnapshot, charset: Charset, bom: Int, request: ReplaceRequest,
+        regex: RegexRunner = JavaRegexRunner, active: () -> Boolean = { true },
+        progress: (Long, Long) -> Unit = { _, _ -> },
+        hit: (Long, Long, ByteArray, String, String) -> Boolean): Long {
         require(TextWindow.supports(charset))
         require(request.find.length <= MAX_QUERY_UNITS && request.replacement.length <= MAX_QUERY_UNITS) { "Query is too large" }
         val start = maxOf(bom.toLong(), request.start)
@@ -208,19 +230,15 @@ object BatchReplace {
             require(window.start == at) { "Range splits a character" }
         }
         boundary(start); boundary(end)
-        builder.checkpoint(active)
-        var previous = 0L
         var count = 0L
-        val previews = ArrayList<ReplacePreview>()
+        var previous = start
         fun emit(from: Long, to: Long, replacement: ByteArray, before: String, after: String) {
             ensureActive(active)
             require(from >= previous && to >= from && to <= end) { "Invalid match range" }
-            builder.changed(to - from); builder.changed(replacement.size.toLong())
-            builder.original(previous, from - previous); builder.bytes(replacement)
             previous = to; count = Math.addExact(count, 1)
-            if (previews.size < 20) previews.add(ReplacePreview(from, to, before.take(160), after.take(160)))
-            if (count % 1024 == 0L) builder.checkpoint(active)
+            if (!hit(from, to, replacement, before, after)) throw StopScan()
         }
+        try {
         if (request.mode == ReplaceMode.LITERAL) {
             require(request.find.isNotEmpty()) { "Find text is empty" }
             val needle = encode(request.find, charset)
@@ -315,11 +333,12 @@ object BatchReplace {
             }
             flushUnits()
         }
+        } catch (_: StopScan) { }
         ensureActive(active)
-        if (count == 0L) return ReplaceResult(source, 0, previews, 0)
-        builder.checkpoint(active)
-        return ReplaceResult(builder.finish(previous), count, previews, builder.materializedBytes)
+        return count
     }
+    private class StopScan : RuntimeException(null, null, false, false)
+
     private fun strict(bytes: ByteArray, offset: Int, length: Int, charset: Charset): String? =
         try { decode(bytes.copyOfRange(offset, offset + length), charset) }
         catch (_: java.nio.charset.CharacterCodingException) { null }

@@ -94,6 +94,19 @@ class LargeEditorSessionTest {
         assertEquals("a", file.readText())
     }
 
+    @Test fun `single regex replacement retains revision and undo across saving`() {
+        file.writeText("a=12\r\nb=34\r\n")
+        work { open(file.path, null) }
+        val request = com.twig.core.edit.ReplaceRequest("([ab])=(\\d+)", "${'$'}2:${'$'}1", com.twig.core.edit.ReplaceMode.REGEX_LINES)
+        val found = work { find(request, 0, false, com.twig.core.edit.JavaRegexRunner, { true })!! }
+        work { replaceFound(found); saveOptimized() }
+        assertEquals("12:a\r\nb=34\r\n", file.readText())
+        try { work { replaceFound(found) }; fail("A stale match must not be applied") }
+        catch (_: IllegalStateException) { }
+        assertTrue(work { document.undo() })
+        work { saveOptimized() }; assertEquals("a=12\r\nb=34\r\n", file.readText())
+    }
+
     @Test fun `queued commits execute in submission order and survive save and undo`() {
         file.writeText("head\n")
         work { open(file.path, null) }

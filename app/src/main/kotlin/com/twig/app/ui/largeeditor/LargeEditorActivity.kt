@@ -3,6 +3,10 @@ package com.twig.app.ui.largeeditor
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.view.Gravity
+import android.view.MenuItem
+import androidx.core.widget.doAfterTextChanged
+import com.twig.app.ui.FastScrollBar
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
@@ -44,16 +48,27 @@ class LargeEditorActivity : TwigActivity() {
     internal lateinit var editor: LargeTextView
     private lateinit var toolbar: Toolbar
     private lateinit var status: TextView
-    private lateinit var seek: SeekBar
+    internal lateinit var fastScroll: FastScrollBar
+    internal lateinit var findField: EditText
+    internal lateinit var replaceField: EditText
+    private lateinit var searchPanel: LinearLayout
+    private lateinit var modeButton: Button
+    private var searchMode = ReplaceMode.LITERAL
+    private var found: LargeEditorSession.FoundMatch? = null
+    private var searchActive: AtomicBoolean? = null
+    private var searchProcess: RegexProcess? = null
+    private var searchVersion = 0L
+    private var searchRange: Pair<Long, Long>? = null
+    private var seekJob: Job? = null
+    private var seekPending: Float? = null
     private lateinit var progress: ProgressBar
-    private lateinit var controls: LinearLayout
     private var busy = false
     private var pending = 0
     private var uiDirty = false
     private var windowOffset = 0L
     private var fileSize = 0L
-    private var navigated = 0L
     private var rolling = false
+    private var navigationVersion = 0L
     private var highlightJob: Job? = null
     private var replacementActive: AtomicBoolean? = null
     private var regexProcess: RegexProcess? = null
@@ -74,27 +89,35 @@ class LargeEditorActivity : TwigActivity() {
             setNavigationOnClickListener { close() }
         }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, (56 * resources.displayMetrics.density).toInt()))
-        status = TextView(this).apply { setPadding(12, 4, 12, 4); text = getString(R.string.large_editor_loading) }
-        root.addView(status, LinearLayout.LayoutParams(-1, -2))
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }
-        root.addView(progress, LinearLayout.LayoutParams(-1, 4))
-        editor = LargeTextView(this)
-        root.addView(editor, LinearLayout.LayoutParams(-1, 0, 1f))
-        seek = SeekBar(this).apply { max = 10000 }
-        root.addView(seek, LinearLayout.LayoutParams(-1, -2))
-        controls = LinearLayout(this)
-        fun button(label: Int, block: () -> Unit) {
-            controls.addView(Button(this).apply { setText(label); setOnClickListener { block() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        createSearchPanel(root)
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true; visibility = View.GONE
         }
-        button(R.string.large_editor_previous) { load((windowOffset - TextWindow.WINDOW_BYTES).coerceAtLeast(0)) }
-        button(R.string.large_editor_next) { load(editor.windowEnd) }
-        button(R.string.viewer_save) { save(false) }
-        root.addView(controls)
+        root.addView(progress, LinearLayout.LayoutParams(-1, dp(2)))
+        editor = LargeTextView(this)
+        fastScroll = FastScrollBar(this).apply { contentDescription = getString(R.string.large_editor_scroll) }
+        val body = FrameLayout(this)
+        body.addView(editor, FrameLayout.LayoutParams(-1, -1))
+        body.addView(fastScroll, FrameLayout.LayoutParams(dp(24), -1, Gravity.RIGHT))
+        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        status = TextView(this).apply { setPadding(dp(12), dp(3), dp(12), dp(3)); textSize = 12f }
+        root.addView(status, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         // Register the picker before STARTED, including after Activity recreation.
         saveAs
+        toolbar.menu.add(R.string.large_editor_search).apply {
+            setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener { toggleSearch(); true }
+        }
+        toolbar.menu.add(R.string.viewer_save).apply {
+            setIcon(R.drawable.ic_save); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener { save(false); true }
+        }
         toolbar.menu.add(R.string.large_editor_replace_all).setOnMenuItemClickListener { replaceAllDialog(); true }
-        toolbar.menu.add(R.string.large_editor_undo).setOnMenuItemClickListener { history(false); true }
+        toolbar.menu.add(R.string.large_editor_undo).apply {
+            setIcon(R.drawable.ic_undo); setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+            setOnMenuItemClickListener { history(false); true }
+        }
         toolbar.menu.add(R.string.large_editor_redo).setOnMenuItemClickListener { history(true); true }
         toolbar.menu.add(R.string.large_editor_start).setOnMenuItemClickListener { load(0); true }
         toolbar.menu.add(R.string.large_editor_end).setOnMenuItemClickListener {
@@ -118,14 +141,10 @@ class LargeEditorActivity : TwigActivity() {
             isCheckable = true; isChecked = true
             setOnMenuItemClickListener { isChecked = !isChecked; editor.wrap = isChecked; true }
         }
-        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar?, position: Int, fromUser: Boolean) {
-                if (fromUser) navigated = (fileSize * (position / 10000.0)).toLong().coerceIn(0, fileSize)
-            }
-            override fun onStartTrackingTouch(bar: SeekBar?) { editor.finishComposition() }
-            override fun onStopTrackingTouch(bar: SeekBar?) { load(navigated) }
-        })
+        fastScroll.onDrag = { fraction, _ -> seekTo(fraction) }
+        editor.onViewportChanged = { syncScrollBar() }
         editor.onDelta = { start, end, text ->
+            found = null; searchRange = null
             pending++; uiDirty = true
             lifecycleScope.launch {
                 val result = try { Result.success(session.work { edit(start, end, text); document.size }.await()) }
@@ -141,12 +160,13 @@ class LargeEditorActivity : TwigActivity() {
         editor.onTextReady = { highlight() }
         editor.onRevealCaret = { caret -> load((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(0), caret) }
         editor.onWindowRequest = { at, generation ->
-            if (!busy && !rolling) {
+            if (!busy && !rolling && seekJob?.isActive != true) {
                 rolling = true
+                val navigation = navigationVersion
                 lifecycleScope.launch {
                     try {
                         val window = session.work { window(at) }.await()
-                        if (!busy && editor.roll(window, session.charset, generation)) {
+                        if (!busy && navigation == navigationVersion && editor.roll(window, session.charset, generation)) {
                             windowOffset = window.start; updateStatus()
                         }
                     } catch (e: CancellationException) { throw e }
@@ -167,20 +187,160 @@ class LargeEditorActivity : TwigActivity() {
             fileSize = size; uiDirty = session.document.dirty
             editor.editable = session.writable
             show(window, savedInstanceState?.getLong("caret") ?: window.start)
+            if (savedInstanceState != null) {
+                findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
+                searchMode = ReplaceMode.entries[savedInstanceState.getInt("searchMode", 0).coerceIn(0, 2)]
+                modeButton.text = when (searchMode) { ReplaceMode.LITERAL -> "Ab"; ReplaceMode.REGEX_LINES -> ".*"; else -> "↵.*" }
+                if (savedInstanceState.containsKey("searchStart")) searchRange = savedInstanceState.getLong("searchStart") to savedInstanceState.getLong("searchEnd")
+                if (savedInstanceState.getBoolean("searchOpen")) searchPanel.visibility = View.VISIBLE
+            }
         }
     }
 
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun createSearchPanel(root: LinearLayout) {
+        searchPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        fun field(hint: Int) = EditText(this).apply {
+            setHint(hint); setSingleLine(true); textSize = 14f
+            filters = arrayOf(android.text.InputFilter.LengthFilter(com.twig.core.edit.BatchReplace.MAX_QUERY_UNITS))
+        }
+        fun row() = LinearLayout(this).also { searchPanel.addView(it, LinearLayout.LayoutParams(-1, dp(48))) }
+        fun button(row: LinearLayout, label: String, description: Int, action: () -> Unit): Button =
+            Button(this).apply {
+                text = label; contentDescription = getString(description); textSize = 14f
+                minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0)
+                androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+                setOnClickListener { action() }; row.addView(this, LinearLayout.LayoutParams(dp(44), -1))
+            }
+        val top = row()
+        findField = field(R.string.large_editor_find)
+        top.addView(findField, LinearLayout.LayoutParams(0, -1, 1f))
+        button(top, "↑", R.string.large_editor_find_previous) { search(true) }
+        button(top, "↓", R.string.large_editor_find_next) { search(false) }
+        button(top, "×", R.string.large_editor_search_close) { toggleSearch() }
+        val bottom = row()
+        replaceField = field(R.string.large_editor_replacement)
+        bottom.addView(replaceField, LinearLayout.LayoutParams(0, -1, 1f))
+        modeButton = button(bottom, "Ab", R.string.large_editor_search_mode) {
+            PopupMenu(this, modeButton).apply {
+                for ((index, title) in listOf(R.string.large_editor_literal, R.string.large_editor_regex_lines,
+                    R.string.large_editor_regex_window).withIndex()) {
+                    menu.add(title).setOnMenuItemClickListener {
+                        searchMode = ReplaceMode.entries[index]
+                        searchRange = editor.selectedBytes ?: (editor.windowStart to editor.windowEnd)
+                        modeButton.text = when (searchMode) { ReplaceMode.LITERAL -> "Ab"; ReplaceMode.REGEX_LINES -> ".*"; else -> "↵.*" }
+                        invalidateSearch(); true
+                    }
+                }
+            }.show()
+        }
+        button(bottom, getString(R.string.large_editor_replace_one_label), R.string.large_editor_replace_one) {
+            search(false, replaceCurrent = true)
+        }.layoutParams = LinearLayout.LayoutParams(dp(72), -1)
+        root.addView(searchPanel, LinearLayout.LayoutParams(-1, -2))
+        findField.doAfterTextChanged { invalidateSearch() }
+        findField.setOnEditorActionListener { _, _, _ -> search(false); true }
+        replaceField.doAfterTextChanged {
+            searchActive?.set(false); searchProcess?.cancel()
+        }
+    }
+    private fun invalidateSearch() {
+        searchVersion++; found = null
+        searchActive?.set(false); searchProcess?.cancel()
+    }
+    private fun toggleSearch() {
+        if (searchPanel.visibility == View.VISIBLE) {
+            invalidateSearch(); searchPanel.visibility = View.GONE
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                .hideSoftInputFromWindow(findField.windowToken, 0)
+            editor.requestFocus()
+        } else if (!busy && session.initialized && editor.finishComposition()) {
+            searchRange = editor.selectedBytes ?: (editor.windowStart to editor.windowEnd)
+            searchPanel.visibility = View.VISIBLE; findField.requestFocus()
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                .showSoftInput(findField, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+    private fun search(backwards: Boolean, replaceCurrent: Boolean = false) {
+        if (busy || seekJob?.isActive == true || !session.initialized || !editor.finishComposition()) return
+        if (searchMode == ReplaceMode.LITERAL && findField.text.isEmpty()) return
+        val old = found
+        if (replaceCurrent && old == null) { search(false); return }
+        val scope = if (searchMode == ReplaceMode.REGEX_RANGE)
+            (searchRange ?: editor.selectedBytes ?: (editor.windowStart to editor.windowEnd)).also { searchRange = it }
+            else null
+        val request = ReplaceRequest(findField.text.toString(), replaceField.text.toString(), searchMode,
+            scope?.first ?: session.bom.toLong(), scope?.second ?: Long.MAX_VALUE)
+        val active = AtomicBoolean(true); searchActive = active
+        val version = searchVersion
+        val caret = editor.caretByte
+        busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; progress.visibility = View.VISIBLE
+        highlightJob?.cancel()
+        lifecycleScope.launch {
+            var again = false
+            try {
+                val runner = if (searchMode == ReplaceMode.LITERAL) JavaRegexRunner else
+                    RegexProcess(applicationContext, active).also { searchProcess = it }.apply { connect() }
+                val outcome = session.work {
+                    val snapshot = document.snapshot()
+                    val valid = old?.takeIf { it.revision == document.revision }
+                    if (replaceCurrent) {
+                        check(valid != null) { getString(R.string.large_editor_search_stale) }
+                        val refreshed = find(request, valid.match.start, false, runner, active::get)
+                        check(refreshed?.match?.start == valid.match.start && refreshed.match.end == valid.match.end) {
+                            getString(R.string.large_editor_search_stale)
+                        }
+                        check(active.get()) { "Search cancelled" }
+                        replaceFound(refreshed!!)
+                        val delta = document.size - snapshot.size
+                        SearchOutcome(null, window((cursor - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(bom.toLong())), document.size,
+                            document.dirty, false, delta)
+                    } else {
+                        val zero = valid?.match?.takeIf { it.start == it.end }?.start
+                        val from = if (valid == null) caret else if (zero != null) zero
+                            else if (backwards) valid.match.start else valid.match.end
+                        var hit = find(request, from, backwards, runner, active::get, excludeZeroAt = zero)
+                        var wrapped = false
+                        if (hit == null) {
+                            wrapped = true
+                            hit = find(request, if (backwards) minOf(request.end, document.size) else maxOf(request.start, bom.toLong()),
+                                backwards, runner, active::get)
+                        }
+                        SearchOutcome(hit, hit?.let { window((it.match.start - 256).coerceAtLeast(bom.toLong())) }, document.size,
+                            document.dirty, wrapped, 0)
+                    }
+                }.await()
+                if (replaceCurrent || (active.get() && version == searchVersion)) {
+                    fileSize = outcome.size; uiDirty = outcome.dirty; found = outcome.hit
+                    outcome.window?.let { show(it, outcome.hit?.match?.start ?: session.cursor) }
+                    outcome.hit?.let { editor.showMatch(it.match.start, it.match.end) }
+                    if (replaceCurrent) {
+                        searchRange = searchRange?.let { it.first to (it.second + outcome.delta).coerceAtMost(fileSize) }
+                        again = active.get() && version == searchVersion
+                    } else if (outcome.hit == null) Toast.makeText(this@LargeEditorActivity, R.string.large_editor_not_found, Toast.LENGTH_SHORT).show()
+                    else if (outcome.wrapped) Toast.makeText(this@LargeEditorActivity, R.string.large_editor_search_wrapped, Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (active.get()) error(e) }
+            finally {
+                searchProcess?.close(); searchProcess = null; searchActive = null
+                busy = false; editor.isEnabled = true; progress.visibility = View.GONE; syncScrollBar()
+                if (again) editor.post { search(false) }
+            }
+        }
+    }
+    private data class SearchOutcome(val hit: LargeEditorSession.FoundMatch?, val window: TextWindow?, val size: Long,
+        val dirty: Boolean, val wrapped: Boolean, val delta: Long)
+
     private fun <T> run(block: LargeEditorSession.() -> T, done: (T) -> Unit) {
         if (busy) return
-        busy = true; editor.isEnabled = false; seek.isEnabled = false
-        for (i in 0 until controls.childCount) controls.getChildAt(i).isEnabled = false
+        busy = true; editor.isEnabled = false; fastScroll.isEnabled = false
         progress.visibility = View.VISIBLE
         lifecycleScope.launch {
             val result = try { Result.success(session.work(block).await()) }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { Result.failure(e) }
-            busy = false; editor.isEnabled = true; seek.isEnabled = true
-            for (i in 0 until controls.childCount) controls.getChildAt(i).isEnabled = true
+            busy = false; editor.isEnabled = true; syncScrollBar()
             progress.visibility = View.GONE
             result.fold(onSuccess = done, onFailure = { error(it) })
         }
@@ -191,8 +351,7 @@ class LargeEditorActivity : TwigActivity() {
         editor.documentSize = fileSize; editor.bom = session.bom
         editor.lineEnding = session.lineEnding
         editor.show(window, session.charset, cursor)
-        seek.progress = if (fileSize == 0L) 0 else (window.start.toDouble() / fileSize * seek.max).toInt()
-        updateStatus()
+        updateStatus(); syncScrollBar()
     }
     private fun highlight() {
         highlightJob?.cancel()
@@ -214,8 +373,50 @@ class LargeEditorActivity : TwigActivity() {
     }
 
     private fun updateStatus() {
-        status.text = getString(R.string.large_editor_status, windowOffset, editor.windowEnd, fileSize, session.charset.name()) +
-            if (uiDirty || pending > 0) " *" else ""
+        if (!session.initialized) return
+        val dirty = uiDirty || pending > 0
+        val title = (intent.getStringExtra("name") ?: getString(R.string.large_editor_title)) + if (dirty) " *" else ""
+        if (toolbar.title != title) toolbar.title = title
+        val label = "${session.charset.name()} · ${Format.size(fileSize)} · ${(editor.scrollFraction * 100).toInt()}%"
+        if (status.text.toString() != label) status.text = label
+    }
+    private fun syncScrollBar() {
+        val enabled = !busy && editor.canScrollDocument
+        if (fastScroll.isEnabled != enabled) {
+            fastScroll.isEnabled = enabled
+            if (enabled) fastScroll.poke()
+        }
+        if (!fastScroll.dragging && seekJob?.isActive != true) fastScroll.fraction = editor.scrollFraction
+        updateStatus()
+    }
+    private fun seekTo(fraction: Float) {
+        if (busy || !session.initialized || !editor.finishComposition()) return
+        navigationVersion++
+        editor.stopScrolling()
+        if (editor.scrollWithinDocument(fraction)) return
+        seekPending = fraction
+        if (seekJob?.isActive == true) return
+        seekJob = lifecycleScope.launch {
+            try {
+                while (seekPending != null && !busy) {
+                    val value = seekPending!!; seekPending = null
+                    val caret = editor.caretByte
+                    val generation = editor.generation
+                    val (window, size, at) = session.work {
+                        val at = if (value >= 1f) document.size else bom + ((document.size - bom) * value.toDouble()).toLong()
+                        Triple(window((at - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(bom.toLong())), document.size, at)
+                    }.await()
+                    editor.finishComposition()
+                    if (!busy && editor.generation == generation) {
+                        fileSize = size; windowOffset = window.start
+                        editor.documentSize = size
+                        editor.navigate(window, session.charset, at.coerceAtMost(size), caret)
+                    }
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error(e) }
+            finally { seekJob = null; syncScrollBar() }
+        }
     }
     private fun load(at: Long, cursor: Long = at) {
         if (busy || !session.initialized) return
@@ -223,8 +424,9 @@ class LargeEditorActivity : TwigActivity() {
         run({ window(at) to document.size }) { (window, size) -> fileSize = size; show(window, cursor) }
     }
     private fun history(redo: Boolean) {
-        if (busy || !session.initialized) return
+        if (busy || seekJob?.isActive == true || !session.initialized) return
         if (!editor.finishComposition()) return
+        found = null; searchRange = null
         run({
             if (redo) document.redo() else document.undo()
             val at = windowOffset.coerceAtMost(document.size)
@@ -306,8 +508,7 @@ class LargeEditorActivity : TwigActivity() {
         val active = AtomicBoolean(true)
         val bytes = AtomicLong(request.start); val matches = AtomicLong()
         replacementActive = active
-        busy = true; editor.isEnabled = false; seek.isEnabled = false
-        for (i in 0 until controls.childCount) controls.getChildAt(i).isEnabled = false
+        busy = true; editor.isEnabled = false; fastScroll.isEnabled = false
         highlightJob?.cancel()
         val dialog = AlertDialog.Builder(this).setTitle(R.string.large_editor_replace_all)
             .setMessage(getString(R.string.large_editor_replace_progress, 0L, 0L))
@@ -357,8 +558,7 @@ class LargeEditorActivity : TwigActivity() {
             } finally {
                 ticker.cancel(); dialog.dismiss(); regexProcess?.close(); regexProcess = null
                 active.set(false); replacementActive = null
-                busy = false; editor.isEnabled = true; seek.isEnabled = true
-                for (i in 0 until controls.childCount) controls.getChildAt(i).isEnabled = true
+                busy = false; editor.isEnabled = true; syncScrollBar()
             }
         }
     }
@@ -369,6 +569,7 @@ class LargeEditorActivity : TwigActivity() {
     }
     @Suppress("DEPRECATION") override fun onBackPressed() = close()
     private fun close() {
+        if (searchPanel.visibility == View.VISIBLE) { toggleSearch(); return }
         if (busy || saveAs.isSaving) return
         if (!editor.finishComposition()) return
         if (uiDirty || pending > 0) {
@@ -378,6 +579,7 @@ class LargeEditorActivity : TwigActivity() {
         } else finish()
     }
     override fun onDestroy() {
+        searchActive?.set(false); searchProcess?.cancel(); searchProcess?.close()
         replacementActive?.set(false); regexProcess?.cancel(); regexProcess?.close()
         replacementDialog?.dismiss(); session.work { discardReplacement() }
         saveAs.destroy(); super.onDestroy()
@@ -386,6 +588,9 @@ class LargeEditorActivity : TwigActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         editor.finishComposition()
         outState.putLong("offset", editor.viewportByte); outState.putLong("caret", editor.caretByte)
+        outState.putString("find", findField.text.toString()); outState.putString("replacement", replaceField.text.toString())
+        outState.putInt("searchMode", searchMode.ordinal); outState.putBoolean("searchOpen", searchPanel.visibility == View.VISIBLE)
+        searchRange?.let { outState.putLong("searchStart", it.first); outState.putLong("searchEnd", it.second) }
         super.onSaveInstanceState(outState)
     }
 }
