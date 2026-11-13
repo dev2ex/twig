@@ -1017,6 +1017,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun error(t: Throwable) {
+        android.util.Log.w("LargeEditor", "Text editor operation failed", t)
         if (t is LargeEditorSession.UnmappableOutput) {
             val saveCopy = convertingSaveAs; convertingSaveAs = false
             AlertDialog.Builder(this).setTitle(getString(R.string.viewer_charset_failed_title, t.encoding.name()))

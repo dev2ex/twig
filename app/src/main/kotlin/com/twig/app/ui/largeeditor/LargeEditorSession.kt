@@ -28,14 +28,28 @@ import java.io.RandomAccessFile
 import java.nio.charset.Charset
 
 /** Native local files only: SAF and remote backends must never inherit capabilities from a scheme name. */
-internal class LocalEditTarget(val file: File, val writable: Boolean, private val context: Context) : EditTarget {
+internal class LocalEditTarget(val file: File, val writable: Boolean, private val context: Context,
+    private val pathStat: (String) -> android.system.StructStat = Os::stat,
+    private val descriptorStat: (java.io.FileDescriptor) -> android.system.StructStat = Os::fstat) : EditTarget {
     private val handle = RandomAccessFile(file, if (writable) "rw" else "r")
+    private var previousStamp: String? = null
+    private fun identity(s: android.system.StructStat) = "${s.st_dev}:${s.st_ino}"
     override val size: Long get() = handle.length()
     override fun stamp(): String {
-        val path = Os.stat(file.path)
-        val opened = Os.fstat(handle.fd)
-        check(path.st_dev == opened.st_dev && path.st_ino == opened.st_ino) { context.getString(R.string.large_editor_changed) }
-        return "${path.st_dev}:${path.st_ino}:${path.st_size}:${file.lastModified()}:${path.st_ctime}"
+        val path = pathStat(file.path)
+        val opened = descriptorStat(handle.fd)
+        if (identity(path) != identity(opened)) {
+            android.util.Log.w("LargeEditor", "Local file identity mismatch: path ${identity(path)}, descriptor ${identity(opened)}")
+            error(context.getString(R.string.large_editor_changed))
+        }
+        // ctime tracks inode status (permissions/ownership too), not content. It can change
+        // during the first read on shared storage without any bytes or mtime changing.
+        val value = "${identity(path)}:${path.st_size}:${file.lastModified()}"
+        previousStamp?.takeIf { it != value }?.let {
+            android.util.Log.w("LargeEditor", "Local file metadata changed: $it -> $value")
+        }
+        previousStamp = value
+        return value
     }
     override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         handle.seek(position); return handle.read(buffer, offset, length)

@@ -4,6 +4,15 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Content versions must exclude ctime (2026-11-13)**: opening a shared-storage file
+  failed once with "changed outside the editor", then succeeded on reopening. Device logs
+  showed unchanged device/inode, byte count and modification time; only ctime advanced.
+  The initial suspicion about path-versus-descriptor identity was wrong. ctime records
+  inode status changes, including permissions and ownership, and is not a content version.
+  `LocalEditTarget` checks path/descriptor identity, size and modification time, excluding
+  ctime. Keep these checks: lazy windows and in-place saves still depend on unchanged
+  originals. Metadata checks do not detect writes preserving both size and mtime.
+
 - **Minified code can freeze text measurement (2026-10-28)**: an 85 KB XML dump with
   a single 84,978-character line caused two Android 15 ANRs. The main-thread stacks
   were in `TextView.onMeasure → BoringLayout.isBoring → TextLine` (style comparison

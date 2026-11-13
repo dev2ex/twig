@@ -58,7 +58,8 @@ class TextViewerSaveAsTest {
     }
     private fun await(condition: () -> Boolean) {
         repeat(2000) { shadowOf(Looper.getMainLooper()).idle(); if (condition()) return; Thread.sleep(5) }
-        fail("Asynchronous editor operation did not finish")
+        fail("Asynchronous editor operation did not finish: " + org.robolectric.shadows.ShadowLog.getLogsForTag("LargeEditor")
+            .joinToString { it.msg + ": " + it.throwable?.stackTraceToString() })
     }
     private fun open(bytes: ByteArray, edit: Boolean = true) {
         source.writeBytes(bytes)
