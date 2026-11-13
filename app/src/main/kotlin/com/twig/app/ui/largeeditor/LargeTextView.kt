@@ -48,6 +48,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var offsetX = 0f
     private var anchor = -1
     private var selecting = false
+    private var handleGesture = false
+    private var selectionPointer = -1
+    private var dragIndex = 0
+    private var dragX = 0f; private var dragY = 0f
+    private var dragOffsetX = 0f; private var dragOffsetY = 0f
+    private var selectionScrollPosted = false
     private var reveal = false
     private var mode: ActionMode? = null
     private class SyntaxColor(color: Int) : ForegroundColorSpan(color)
@@ -75,6 +81,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         set(value) { field = value; offsetX = 0f; layoutDirty = true; invalidate() }
     val windowStart: Long get() = page?.start ?: 0
     val windowEnd: Long get() = page?.end ?: 0
+    internal val hasSelection: Boolean get() = detachedCaret == null && Selection.getSelectionStart(text) >= 0 &&
+        Selection.getSelectionStart(text) != Selection.getSelectionEnd(text)
     val selectedBytes: Pair<Long, Long>? get() {
         val p = page ?: return null
         if (detachedCaret != null) return null
@@ -108,6 +116,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     fun show(window: TextWindow, encoding: Charset, cursor: Long = window.start, rolling: Boolean = false) {
         removeCallbacks(flushTask)
+        endSelectionGesture()
         mode?.finish()
         generation++; detachedCaret = null
         if (!rolling) scroller.forceFinished(true)
@@ -386,7 +395,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)
         }
         l.draw(canvas)
-        if (editable && hasFocus() && detachedCaret == null) {
+        if (start == end && editable && hasFocus() && detachedCaret == null) {
             val line = l.getLineForOffset(end)
             val x = l.getPrimaryHorizontal(end)
             decoration.color = paint.color; decoration.strokeWidth = dp(2).toFloat().coerceAtLeast(1f)
@@ -403,6 +412,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         canvas.drawLine((textLeft - dp(5)).toFloat(), paddingTop.toFloat(), (textLeft - dp(5)).toFloat(),
             (height - paddingBottom).toFloat(), decoration)
         decoration.alpha = 255
+        decoration.color = 0xFF5A9EFF.toInt()
+        for (handle in selectionHandles()) {
+            val radius = dp(8).toFloat()
+            path.reset(); path.moveTo(handle.tipX, handle.tipY)
+            path.lineTo(handle.x - radius, handle.y); path.lineTo(handle.x + radius, handle.y); path.close()
+            canvas.drawPath(path, decoration)
+            canvas.drawCircle(handle.x, handle.y, radius, decoration)
+        }
         onViewportChanged?.invoke()
     }
 
@@ -421,18 +438,16 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: android.view.MotionEvent): Boolean { scroller.forceFinished(true); return true }
         override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
-            mode?.finish(); requestFocus(); finishComposition()
+            if (!finishComposition()) return false
+            mode?.finish(); requestFocus()
             detachedCaret = null
-            Selection.setSelection(text, hit(e.x, e.y)); invalidate()
+            Selection.setSelection(text, hit(e.x, e.y)); notifyIme(revealCaret = false); onViewportChanged?.invoke()
             if (editable) (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                 .showSoftInput(this@LargeTextView, InputMethodManager.SHOW_IMPLICIT)
             performClick(); return true
         }
         override fun onScroll(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, dx: Float, dy: Float): Boolean {
-            if (selecting) Selection.setSelection(text, anchor, hit(e2.x, e2.y))
-            else {
-                scrollViewport(dx, dy)
-            }
+            scrollViewport(dx, dy)
             invalidate(); return true
         }
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
@@ -442,27 +457,176 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             postInvalidateOnAnimation(); return true
         }
         override fun onLongPress(e: android.view.MotionEvent) {
-            detachedCaret = null
-            finishComposition(); anchor = hit(e.x, e.y); selecting = true
-            val end = if (anchor < text.length) Character.offsetByCodePoints(text, anchor, 1) else anchor
-            Selection.setSelection(text, anchor, end); showActions(); invalidate()
+            if (!finishComposition() || text.isEmpty()) return
+            requestFocus(); detachedCaret = null
+            val at = hit(e.x, e.y).coerceAtMost(text.length - 1)
+            val iterator = if (Character.isLetterOrDigit(Character.codePointAt(text, at)))
+                java.text.BreakIterator.getWordInstance() else java.text.BreakIterator.getCharacterInstance()
+            iterator.setText(text.toString())
+            val start = iterator.preceding(at + 1).takeIf { it >= 0 } ?: 0
+            val end = iterator.following(at).takeIf { it >= 0 } ?: text.length
+            anchor = page?.let { boundary(it, start) } ?: start
+            Selection.setSelection(text, anchor, end)
+            selecting = true; handleGesture = false; selectionPointer = e.getPointerId(0); dragIndex = end
+            dragX = e.x; dragY = e.y; dragOffsetX = 0f; dragOffsetY = 0f
+            parent?.requestDisallowInterceptTouchEvent(true)
+            notifyIme(revealCaret = false); showActions(); onViewportChanged?.invoke(); invalidate()
         }
     })
-    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-        if (!isEnabled) return false
-        val result = gestures.onTouchEvent(event)
-        if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) selecting = false
-        return result || super.onTouchEvent(event)
+    internal data class SelectionHandle(val start: Boolean, val x: Float, val y: Float, val tipX: Float, val tipY: Float)
+
+    /** Handles are view coordinates, separate from the clipped/translated text canvas. */
+    internal fun selectionHandles(): List<SelectionHandle> {
+        if (page == null || detachedCaret != null) return emptyList()
+        val a = Selection.getSelectionStart(text); val b = Selection.getSelectionEnd(text)
+        if (a < 0 || b < 0 || a == b) return emptyList()
+        val l = ensureLayout()
+        return listOf(true to minOf(a, b), false to maxOf(a, b)).mapNotNull { (start, index) ->
+            val line = l.getLineForOffset(index)
+            val rtl = l.isRtlCharAt(if (start) index.coerceAtMost(text.lastIndex) else (index - 1).coerceAtLeast(0))
+            val horizontal = endpointHorizontal(l, index, start)
+            val x = textLeft + horizontal - offsetX
+            val top = paddingTop + l.getLineTop(line) - offsetY
+            val bottom = paddingTop + l.getLineBottom(line) - offsetY
+            if (bottom < paddingTop || top > height - paddingBottom || x < textLeft || x > width - paddingRight) null
+            else {
+                val direction = if (start != rtl) -1 else 1
+                SelectionHandle(start, x + direction * dp(8), bottom + dp(8), x, bottom)
+            }
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) { endSelectionGesture(); return false }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val handle = selectionHandles().minByOrNull { (it.x - event.x) * (it.x - event.x) + (it.y - event.y) * (it.y - event.y) }
+                ?.takeIf { kotlin.math.abs(it.x - event.x) <= dp(24) && kotlin.math.abs(it.y - event.y) <= dp(24) }
+            if (handle != null && finishComposition()) {
+                requestFocus(); stopScrolling(); detachedCaret = null
+                anchor = if (handle.start) maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
+                    else minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
+                dragIndex = if (handle.start) minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
+                    else maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
+                selecting = true; handleGesture = true; selectionPointer = event.getPointerId(0)
+                dragOffsetX = handle.tipX - event.x; dragOffsetY = handle.tipY - event.y - 1f
+                dragX = event.x; dragY = event.y
+                parent?.requestDisallowInterceptTouchEvent(true)
+                mode?.hide(200)
+                return true
+            }
+        }
+        if (selecting) {
+            val index = event.findPointerIndex(selectionPointer)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> if (index >= 0) {
+                    dragX = event.getX(index); dragY = event.getY(index)
+                    updateDraggedSelection()
+                    if (!selectionScrollPosted) { selectionScrollPosted = true; postOnAnimation(selectionScroll) }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!handleGesture) gestures.onTouchEvent(event)
+                    endSelectionGesture()
+                    if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        showActions(); mode?.invalidateContentRect(); notifyIme(revealCaret = false)
+                    }
+                }
+                MotionEvent.ACTION_POINTER_UP -> if (event.getPointerId(event.actionIndex) == selectionPointer) {
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    if (!handleGesture) gestures.onTouchEvent(cancel)
+                    cancel.recycle(); endSelectionGesture()
+                }
+            }
+            return true
+        }
+        return gestures.onTouchEvent(event) || super.onTouchEvent(event)
+    }
+
+    private fun updateDraggedSelection() {
+        dragIndex = dragHit(dragX + dragOffsetX, dragY + dragOffsetY)
+        Selection.setSelection(text, anchor.coerceIn(0, text.length), dragIndex)
+        mode?.hide(200); mode?.invalidateContentRect()
+        notifyIme(revealCaret = false); onViewportChanged?.invoke()
+    }
+    private fun endpointHorizontal(l: Layout, index: Int, start: Boolean): Float {
+        val line = l.getLineForOffset(index)
+        val rtl = l.isRtlCharAt(if (start) index.coerceAtMost(text.lastIndex) else (index - 1).coerceAtLeast(0))
+        return if (rtl == (l.getParagraphDirection(line) < 0)) l.getPrimaryHorizontal(index) else l.getSecondaryHorizontal(index)
+    }
+
+    /** Native hit testing prefers paragraph carets. A bidi boundary also has a selection-side
+     * position. Consider a bounded set of nearby visual/logical candidates, preserving the
+     * moving endpoint on equal-position ties; never scan every character of a long line.
+     */
+    private fun dragHit(x: Float, y: Float): Int {
+        val native = hit(x, y)
+        val l = ensureLayout()
+        val line = l.getLineForVertical((y - paddingTop + offsetY).toInt().coerceAtLeast(0))
+        fun rtl(at: Int) = text.isNotEmpty() && l.isRtlCharAt(at.coerceIn(0, text.lastIndex))
+        if (l.getParagraphDirection(line) > 0 && !rtl(dragIndex) && !rtl(native) && !rtl(native - 1)) return native
+        val candidates = linkedSetOf<Int>()
+        for (at in intArrayOf(native, dragIndex, anchor, l.getOffsetToLeftOf(native), l.getOffsetToRightOf(native))) {
+            if (at !in 0..text.length) continue
+            candidates.add(at)
+            if (at > 0) candidates.add(Character.offsetByCodePoints(text, at, -1))
+            if (at < text.length) candidates.add(Character.offsetByCodePoints(text, at, 1))
+        }
+        val target = x - textLeft + offsetX
+        var best = native; var distance = Float.POSITIVE_INFINITY
+        for (at in candidates) {
+            if (at !in l.getLineStart(line)..l.getLineEnd(line) || page?.isBoundary(at) != true) continue
+            val delta = if (at == anchor) minOf(kotlin.math.abs(l.getPrimaryHorizontal(at) - target),
+                kotlin.math.abs(l.getSecondaryHorizontal(at) - target))
+                else kotlin.math.abs(endpointHorizontal(l, at, at < anchor) - target)
+            if (delta < distance - 0.25f || (kotlin.math.abs(delta - distance) <= 0.25f &&
+                    kotlin.math.abs(at - dragIndex) < kotlin.math.abs(best - dragIndex))) {
+                best = at; distance = delta
+            }
+        }
+        return best
+    }
+    private val selectionScroll = object : Runnable {
+        override fun run() {
+            selectionScrollPosted = false
+            if (!selecting || !isEnabled || !isAttachedToWindow) return
+            fun speed(value: Float, low: Int, high: Int): Float {
+                val edge = dp(24).toFloat()
+                return when {
+                    value < low + edge -> -((low + edge - value) / 3).coerceIn(1f, dp(24).toFloat())
+                    value > high - edge -> ((value - high + edge) / 3).coerceIn(1f, dp(24).toFloat())
+                    else -> 0f
+                }
+            }
+            val dx = if (wrap) 0f else speed(dragX, textLeft, width - paddingRight)
+            val dy = speed(dragY, paddingTop, height - paddingBottom)
+            val oldX = offsetX; val oldY = offsetY
+            if (dx != 0f || dy != 0f) {
+                scrollViewport(dx, dy) // selecting prevents loading another byte window
+                updateDraggedSelection()
+                if (oldX != offsetX || oldY != offsetY) {
+                    selectionScrollPosted = true; postOnAnimation(this)
+                }
+            }
+        }
+    }
+    private fun endSelectionGesture() {
+        selecting = false; selectionPointer = -1
+        removeCallbacks(selectionScroll); selectionScrollPosted = false
+        parent?.requestDisallowInterceptTouchEvent(false)
+    }
+    override fun onDetachedFromWindow() {
+        endSelectionGesture(); mode?.finish(); removeCallbacks(flushTask)
+        super.onDetachedFromWindow()
     }
     override fun performClick(): Boolean { super.performClick(); return true }
 
     private fun showActions() {
-        mode?.finish()
-        mode = startActionMode(object : ActionMode.Callback {
+        if (mode != null) { mode?.invalidate(); mode?.invalidateContentRect(); return }
+        mode = startActionMode(object : ActionMode.Callback2() {
             override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                 menu.add(0, android.R.id.copy, 0, android.R.string.copy)
                 if (editable) { menu.add(0, android.R.id.cut, 1, android.R.string.cut); menu.add(0, android.R.id.paste, 2, android.R.string.paste) }
-                menu.add(0, android.R.id.selectAll, 3, android.R.string.selectAll)
+                menu.add(0, android.R.id.selectAll, 3, if (windowStart <= bom && windowEnd >= documentSize)
+                    android.R.string.selectAll else R.string.large_editor_select_window)
                 return true
             }
             override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
@@ -471,7 +635,17 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 if (item.itemId != android.R.id.selectAll) mode.finish()
                 return true
             }
-            override fun onDestroyActionMode(mode: ActionMode) { this@LargeTextView.mode = null }
+            override fun onGetContentRect(mode: ActionMode, view: View, outRect: android.graphics.Rect) {
+                val l = ensureLayout()
+                val at = minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(0)
+                val line = l.getLineForOffset(at)
+                val top = (paddingTop + l.getLineTop(line) - offsetY).toInt().coerceIn(paddingTop, (height - paddingBottom).coerceAtLeast(paddingTop))
+                outRect.set(textLeft, top, (width - paddingRight).coerceAtLeast(textLeft + 1),
+                    (top + l.getLineBottom(line) - l.getLineTop(line)).coerceAtMost(height))
+            }
+            override fun onDestroyActionMode(mode: ActionMode) {
+                if (this@LargeTextView.mode === mode) this@LargeTextView.mode = null
+            }
         }, ActionMode.TYPE_FLOATING)
     }
 
@@ -493,6 +667,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             }
             else -> return false
         }
+        if (id == android.R.id.cut || id == android.R.id.paste) flush()
+        notifyIme(revealCaret = false); mode?.invalidateContentRect(); onViewportChanged?.invoke()
         invalidate(); return true
     }
 
@@ -611,5 +787,4 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
         layoutDirty = true; notifyIme(); return true
     }
-    override fun onDetachedFromWindow() { removeCallbacks(flushTask); mode?.finish(); super.onDetachedFromWindow() }
 }

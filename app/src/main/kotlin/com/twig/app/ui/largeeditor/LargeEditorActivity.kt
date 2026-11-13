@@ -442,7 +442,7 @@ class LargeEditorActivity : TwigActivity() {
         if (status.text.toString() != label) status.text = label
     }
     private fun syncScrollBar() {
-        val enabled = !busy && !readOnlyVisible && editor.canScrollDocument
+        val enabled = !busy && !readOnlyVisible && !editor.hasSelection && editor.canScrollDocument
         if (fastScroll.isEnabled != enabled) {
             fastScroll.isEnabled = enabled
             if (enabled) fastScroll.poke()

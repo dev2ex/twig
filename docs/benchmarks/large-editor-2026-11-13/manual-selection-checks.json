@@ -1,0 +1,344 @@
+{
+  "baseline_commit": "c05200bf",
+  "version": {
+    "name": "1.18.1",
+    "code": 322
+  },
+  "tests": {
+    "core-fs": {
+      "task": "test",
+      "totals": {
+        "tests": 152,
+        "skipped": 2,
+        "failures": 0,
+        "errors": 0,
+        "executed": 150
+      },
+      "suites": [
+        {
+          "suite": "com.twig.core.CopyEngineCreateFileTest",
+          "tests": 2,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.CopyEngineTest",
+          "tests": 45,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.MutabilityTest",
+          "tests": 5,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.StatTest",
+          "tests": 3,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.UnixPermissionsTest",
+          "tests": 1,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.BatchReplaceBenchmarkTest",
+          "tests": 1,
+          "skipped": 1,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.BatchReplaceTest",
+          "tests": 21,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.ByteDocumentTest",
+          "tests": 13,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.CachedByteReaderTest",
+          "tests": 2,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.LargeEditorBenchmarkTest",
+          "tests": 1,
+          "skipped": 1,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.LegacyEncodingTest",
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.LineIndexTest",
+          "tests": 7,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.RemoteEditFileTest",
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.RemoteSelectiveSaveTest",
+          "tests": 10,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.SaveCostTest",
+          "tests": 4,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.TextSearchTest",
+          "tests": 10,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.TextStreamReaderTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.TextWindowTest",
+          "tests": 5,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        }
+      ]
+    },
+    "app": {
+      "task": "testFullReleaseUnitTest",
+      "totals": {
+        "tests": 188,
+        "skipped": 1,
+        "failures": 0,
+        "errors": 0,
+        "executed": 187
+      },
+      "suites": [
+        {
+          "suite": "com.twig.app.ui.CodeHighlighterLangTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.CodeHighlighterLimitsTest",
+          "tests": 4,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.SaveAsDialogTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.TextCharsetPickerTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.TextFileCharsetTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.TextViewerSaveAsTest",
+          "tests": 10,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.EncodingRecoveryTest",
+          "tests": 24,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorActivityTest",
+          "tests": 14,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorFlowTest",
+          "tests": 1,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorScrollTest",
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "cases": [
+            "right scrollbar conflates drag requests reaches EOF and preserves editing caret[28]",
+            "right scrollbar conflates drag requests reaches EOF and preserves editing caret",
+            "single loaded document scrolls by pixels and tiny document disables scrollbar[28]",
+            "single loaded document scrolls by pixels and tiny document disables scrollbar",
+            "right scrollbar yields to selection handles and returns when the range collapses[28]",
+            "right scrollbar yields to selection handles and returns when the range collapses",
+            "IME completion and selection echoes do not undo scrollbar navigation after editing[28]",
+            "IME completion and selection echoes do not undo scrollbar navigation after editing"
+          ]
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorSessionTest",
+          "tests": 28,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorViewBenchmarkTest",
+          "tests": 1,
+          "skipped": 1,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeLineNumbersTest",
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeTextSelectionTest",
+          "tests": 10,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "cases": [
+            "edge drag scrolls while held stays inside the window and cancel stops it[28]",
+            "edge drag scrolls while held stays inside the window and cancel stops it",
+            "long press selects a word and subsequent raw movement extends the range[28]",
+            "long press selects a word and subsequent raw movement extends the range",
+            "read only dragging preserves surrogate boundaries and cut uses one encoded edit[28]",
+            "read only dragging preserves surrogate boundaries and cut uses one encoded edit",
+            "both handles can cross the fixed endpoint without changing source text[28]",
+            "both handles can cross the fixed endpoint without changing source text",
+            "RTL run handles follow the selected glyphs rather than the paragraph caret affinity[28]",
+            "RTL run handles follow the selected glyphs rather than the paragraph caret affinity"
+          ]
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeTextViewTest",
+          "tests": 34,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LegacyEditorTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.RegexProcessTest",
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.RegexWorkerServiceTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.WindowHighlighterTest",
+          "tests": 2,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        }
+      ]
+    },
+    "totals": {
+      "tests": 340,
+      "executed": 337,
+      "skipped": 3,
+      "failures": 0,
+      "errors": 0
+    }
+  },
+  "apk_verification": "  [ok] app-full-release.apk               11.08 MB  arm64-v8a,x86_64\n  [ok] app-libre-release.apk              11.02 MB  arm64-v8a,x86_64\n\nall 2 APKs verified\n",
+  "apks": [
+    {
+      "path": "app/build/outputs/apk/full/release/app-full-release.apk",
+      "bytes": 11620501,
+      "sha256": "068e2969ecf2f565877a48dd7d3899722c055147446c9692e732e470f5a48e64"
+    },
+    {
+      "path": "app/build/outputs/apk/libre/release/app-libre-release.apk",
+      "bytes": 11554965,
+      "sha256": "8fc0bfe813a03775d79d23e25b42b19f21c6d104ea763f2acbf212c7d0427397"
+    }
+  ],
+  "native_screenshots": [
+    {
+      "path": "build/selection-screenshots/selection-api28.png",
+      "sha256": "f079bd87aa3e08a9b7a9890a7f73eac376c8251222e750ce0edc5353513b9ca8"
+    },
+    {
+      "path": "build/selection-screenshots/selection-api34.png",
+      "sha256": "f079bd87aa3e08a9b7a9890a7f73eac376c8251222e750ce0edc5353513b9ca8"
+    }
+  ]
+}

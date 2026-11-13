@@ -23,7 +23,11 @@ lines so the regular viewer never has to lay out its initial megabyte first.
 - Rolling vertical scrolling loads overlapping windows automatically, preserving a visible
   byte/pixel anchor. Unwrapped long lines can roll horizontally. Fling, byte-proportional
   seeking, wrapping, caret, local drag selection, clipboard and native IME are supported.
-  Select All selects the current window. An active selection or composition defers rolling.
+  Long press selects a word; persistent start/end handles adjust the range after lifting.
+  Dragging near an edge scrolls within the loaded window. Selection respects surrogate byte
+  boundaries and RTL run affinity. Full-window selection is labelled **Select current window**
+  unless the complete document is loaded. An active selection or composition defers rolling;
+  the right fast scrollbar yields to selection handles until the range collapses.
   A caret outside the displayed window retains its byte position; subsequent input reloads
   its window and replays queued IME updates instead of inserting at the viewport anchor.
 - A conventional toolbar provides Save, Search and Undo, with remaining actions in overflow.
@@ -572,6 +576,14 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     offset. In the latter case, edit a valid prefix before visiting the malformed window;
     recovery must retain that edit and the exact invalid byte in ordinary raw Save as.
     Invalid bytes must never be saved as replacement-character UTF-8.
+
+24. Long-press English/Chinese text and release. Drag both visible selection handles, including
+    crossing their order; Copy/Cut/Paste must use the displayed range, and Cut/Undo must retain
+    exact bytes. Hold a handle near viewport edges to scroll, then release/cancel: scrolling
+    must stop and stay inside the loaded window. Check wrapping on/off, Arabic mixed with
+    English, emoji and a read-only view. The right fast-scroll thumb must yield while selected
+    and return after tapping to collapse the range. Floating menu placement/hit targets and
+    actual IME behavior still require a phone check.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.

@@ -76,6 +76,33 @@ class LargeEditorScrollTest {
         }
         assertTrue("Scroll operation did not complete", condition())
     }
+    @Test fun `right scrollbar yields to selection handles and returns when the range collapses`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "selection-scroll-${UUID.randomUUID()}.txt")
+        val original = "line text 中文\n".repeat(5000)
+        file.writeText(original)
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor; val bar = activity.fastScroll
+            await { view.windowEnd > 0 }
+            view.layout(0, 0, 360, 240)
+            view.onViewportChanged!!.invoke()
+            assertTrue(bar.isEnabled)
+            view.showMatch(0, 4)
+            assertFalse(bar.isEnabled)
+            assertEquals(View.INVISIBLE, bar.visibility)
+            val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 5f, 5f, 0)
+            try { assertFalse(bar.onTouchEvent(down)) } finally { down.recycle() }
+            assertEquals(0L to 4L, view.selectedBytes)
+            view.showMatch(4, 4)
+            assertTrue(bar.isEnabled)
+            assertEquals(View.VISIBLE, bar.visibility)
+            assertEquals(original, file.readText())
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
     @Test fun `right scrollbar conflates drag requests reaches EOF and preserves editing caret`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = File(context.cacheDir, "scroll-${UUID.randomUUID()}.txt")

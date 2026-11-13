@@ -1309,4 +1309,5 @@
     <string name="large_editor_preview_next">Next segment</string>
     <string name="large_editor_open_encoding">Open with this encoding</string>
     <string name="large_editor_convert_utf8">Create UTF-8 copy</string>
+    <string name="large_editor_select_window">Select current window</string>
 </resources>

@@ -169,3 +169,18 @@
   running one finishes before output cleanup. Tests cover cancellation while queued, while
   a write blocks, and while its ViewModel is cleared. Jump-to-end computes document size on
   that same queue, after pending edits, rather than using the lagging UI byte count.
+
+- **Long-press movement is not GestureDetector.onScroll (2026-11-13)**: the editor selected
+  one character on long press but had no persistent handles, and its drag branch lived in
+  `onScroll`. Android's GestureDetector suppresses that callback once it enters long press,
+  making manual range adjustment effectively unavailable. Selection now processes raw pointer
+  moves after long press, selects words/graphemes initially and draws separate start/end handles
+  with 48 dp hit targets. Edge dragging scrolls only the loaded window; release, cancellation,
+  window replacement and detach stop its animation callbacks. Selection updates must not reveal the
+  caret and undo the user's drag. Bidi handle affinity follows the selected run, not necessarily
+  the paragraph's primary caret position. Hit testing must also consider secondary boundary
+  positions and preserve the moving endpoint on ties, or a stationary Arabic handle collapses
+  the range. Compare bounded neighboring visual/logical candidates, not every character of
+  a long line. The overlaid right fast scrollbar yields while a
+  range is selected so it cannot intercept a nearby handle. Native API 28/34 tests exercise
+  real long-press/move/up events, crossed handles, RTL placement, clipboard/Cut and cancellation.

@@ -1374,4 +1374,5 @@
     <string name="large_editor_preview_next">下一段</string>
     <string name="large_editor_open_encoding">以此编码打开</string>
     <string name="large_editor_convert_utf8">创建 UTF-8 副本</string>
+    <string name="large_editor_select_window">选择当前窗口</string>
 </resources>
