@@ -56,7 +56,10 @@ The right-edge fast scrollbar preserves the editing caret and conflates pending 
 including seeks received while an edit is being applied. A viewport containing the entire
 document uses exact pixel scrolling; other positions use internal-byte proportions.
 With wrapping off, overflowing text also has a draggable bottom scrollbar, using the current
-bounded window’s horizontal range. Both scrollbars fade when idle and yield to selection
+bounded window’s horizontal range. An unwrapped single-line window that fits vertically
+has no vertical scrollbar, even when the line continues into unloaded bytes. Vertical
+byte progress uses the top visual line’s start, independently of the horizontal offset.
+Both scrollbars fade when idle and yield to selection
 handles. Horizontal dragging preserves the caret and can request an adjacent byte window.
 Remote line numbers use downloaded pages only. Explicit full indexing requires confirmation;
 small Unicode documents can index their already resident baseline without further network IO.

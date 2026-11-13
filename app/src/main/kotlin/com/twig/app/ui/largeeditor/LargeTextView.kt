@@ -240,15 +240,29 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private fun maxOffsetY() = (ensureLayout().height - height + paddingTop + paddingBottom).coerceAtLeast(0).toFloat()
     val scrollFraction: Float get() {
+        if (!canScrollDocument) return 0f
         if (windowStart <= bom && windowEnd >= documentSize) {
             val maximum = maxOffsetY()
             return if (maximum == 0f) 0f else offsetY / maximum
         }
         if (windowEnd >= documentSize && offsetY >= maxOffsetY() - 1f) return 1f
-        return if (documentSize <= bom) 0f else ((viewportByte - bom).toDouble() / (documentSize - bom)).toFloat().coerceIn(0f, 1f)
+        return if (documentSize <= bom) 0f else ((verticalViewportByte() - bom).toDouble() / (documentSize - bom)).toFloat().coerceIn(0f, 1f)
     }
-    val canScrollDocument: Boolean get() = page != null &&
-        (windowStart > bom || windowEnd < documentSize || maxOffsetY() > 0f)
+    val canScrollDocument: Boolean get() {
+        if (page == null) return false
+        val maximum = maxOffsetY()
+        // A partial unwrapped line continues horizontally, not vertically. Unloaded bytes
+        // alone are not evidence of vertical overflow; never scan the source to show a bar.
+        if (!wrap && ensureLayout().lineCount == 1 && maximum == 0f) return false
+        return windowStart > bom || windowEnd < documentSize || maximum > 0f
+    }
+
+    private fun verticalViewportByte(): Long {
+        val p = page ?: return 0L
+        val l = ensureLayout()
+        val line = l.getLineForVertical(offsetY.toInt())
+        return p.byteAt(boundary(p, l.getLineStart(line)))
+    }
 
     private fun maxOffsetX(): Float {
         ensureLayout()

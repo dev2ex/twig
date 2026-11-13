@@ -244,6 +244,54 @@ class LargeEditorScrollTest {
         } finally { controller.pause().stop().destroy(); file.delete() }
     }
 
+    @Test fun `partial single line has no vertical scrollbar across horizontal window rolls`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "single-line-${UUID.randomUUID()}.txt")
+        file.writeText("abcdefghij".repeat(20000))
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor
+            await { view.windowEnd > 0 }
+            view.wrap = false
+            view.layout(0, 0, 360, 240); draw(view)
+            assertTrue("The single line must span multiple byte windows", view.windowEnd < view.documentSize)
+            assertFalse(view.canScrollDocument)
+            assertFalse(activity.fastScroll.isEnabled)
+            assertEquals(View.INVISIBLE, activity.fastScroll.visibility)
+            assertTrue(activity.horizontalScroll.isEnabled)
+            val start = view.windowStart
+            activity.horizontalScroll.onDrag!!.invoke(1f, true)
+            await { view.windowStart > start }
+            draw(view)
+            assertFalse(view.canScrollDocument)
+            assertFalse(activity.fastScroll.isEnabled)
+            assertEquals(0f, activity.fastScroll.fraction, 0f)
+            assertEquals(0L, view.caretByte)
+            view.wrap = true; draw(view)
+            assertTrue(activity.fastScroll.isEnabled)
+            assertFalse(activity.horizontalScroll.isEnabled)
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
+    @Test fun `horizontal movement does not change partial multiline vertical progress`() {
+        val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
+        try {
+            val view = LargeTextView(controller.get()); controller.get().setContentView(view)
+            view.wrap = false; view.layout(0, 0, 360, 240)
+            val text = ("abcdefghij".repeat(200) + "\n").repeat(30)
+            view.documentSize = 200000
+            view.show(com.twig.core.edit.TextWindow.fromText(10000, text, Charsets.UTF_8), Charsets.UTF_8)
+            draw(view)
+            assertTrue(view.canScrollDocument)
+            val vertical = view.scrollFraction
+            view.scrollHorizontally(0.5f); draw(view)
+            assertTrue(view.horizontalScrollFraction > 0f)
+            assertEquals(vertical, view.scrollFraction, 0f)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun `single loaded document scrolls by pixels and tiny document disables scrollbar`() {
         val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
         try {
