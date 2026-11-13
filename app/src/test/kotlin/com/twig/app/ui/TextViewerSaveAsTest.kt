@@ -80,6 +80,51 @@ class TextViewerSaveAsTest {
     private fun latest() = ShadowDialog.getLatestDialog() as AlertDialog
     private fun views(view: View): List<View> = listOf(view) + if (view is ViewGroup)
         (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
+    @Test fun `clean source change reloads instead of offering overwrite`() {
+        open("before".toByteArray(), edit = false)
+        source.writeText("external change")
+        ReflectionHelpers.callInstanceMethod<Void>(activity, "checkExternalChange")
+        await { activity.isFinishing }
+        val reload = shadowOf(activity).nextStartedActivity
+        assertEquals(source.path, reload.getStringExtra("path"))
+        assertTrue(reload.hasExtra("reload_offset"))
+    }
+    @Test fun `dirty source conflict retains editor text and offers explicit overwrite`() {
+        open("before".toByteArray())
+        replace("accepted")
+        source.writeText("external change")
+        menu.performIdentifierAction(R.id.viewer_save, 0)
+        await { session.sourceConflict && (ShadowDialog.getLatestDialog() as? AlertDialog)?.isShowing == true }
+        assertFalse(activity.isFinishing); assertEquals("accepted", editor.windowText)
+        assertFalse(editor.editable)
+        latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val choices = latest().listView
+        val index = (0 until choices.adapter.count).first {
+            choices.adapter.getItem(it).toString() == activity.getString(R.string.editor_overwrite_external)
+        }
+        choices.performItemClick(choices.adapter.getView(index, null, choices), index, index.toLong())
+        await { !busy && latest().getButton(AlertDialog.BUTTON_POSITIVE).text == activity.getString(R.string.editor_overwrite_external) }
+        latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        await { !busy && !session.sourceConflict }
+        assertEquals("accepted", source.readText()); assertTrue(editor.editable)
+        assertFalse(session.document.dirty)
+    }
+
+    @Test fun `rotation retains the visible dirty conflict window`() {
+        open("before".toByteArray())
+        replace("accepted")
+        source.writeText("external change")
+        menu.performIdentifierAction(R.id.viewer_save, 0)
+        await { session.sourceConflict && (ShadowDialog.getLatestDialog() as? AlertDialog)?.isShowing == true }
+        latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        controller.recreate().visible()
+        await { !busy && editor.windowText == "accepted" }
+        assertTrue(session.sourceConflict); assertTrue(session.document.dirty)
+        assertFalse(editor.editable)
+    }
+
     private fun encodingPreview(name: String?) : AlertDialog {
         assertTrue(menu.performIdentifierAction(R.id.viewer_encoding, 0))
         val dialog = latest()

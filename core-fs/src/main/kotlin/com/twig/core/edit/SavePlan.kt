@@ -90,10 +90,49 @@ interface EditTarget : ByteReader, java.io.Closeable {
  * Capturing destructive ranges also keeps undo valid after saving. This costs IO for large tail deletions.
  */
 class PreservedReader(private val target: ByteReader, private val history: EditSpool) : ByteReader {
+    val backing: ByteReader get() = target
     override val size = target.size
     private data class Saved(val end: Long, val spoolOffset: Long)
     private val saved = java.util.TreeMap<Long, Saved>()
     private var detached = false
+    private var verified = java.util.TreeMap<Long, Saved>()
+    private var changedSinceCheckpoint = false
+    @Synchronized fun checkpoint() {
+        if (changedSinceCheckpoint) { verified = java.util.TreeMap(saved); changedSinceCheckpoint = false }
+    }
+    @Synchronized fun invalidateUnverified() { saved.clear(); saved.putAll(verified); changedSinceCheckpoint = false }
+    /** Once conflicted, fallback reads must come from a demonstrably retained old version. */
+    var fallbackAvailable: ((Long, Long) -> Boolean)? = null
+    @Synchronized fun available(start: Long, length: Long, fallback: (Long, Long) -> Boolean): Boolean {
+        var at = start
+        val end = Math.addExact(start, length)
+        while (at < end) {
+            val old = saved.floorEntry(at)?.value
+            if (old != null && old.end > at) at = minOf(end, old.end)
+            else {
+                val next = minOf(end, saved.ceilingKey(at) ?: end)
+                if (!fallback(at, next - at)) return false
+                at = next
+            }
+        }
+        return true
+    }
+
+    @Synchronized fun retainedRanges(start: Long, length: Long,
+        fallback: (Long, Long) -> List<WriteRange>): List<WriteRange> {
+        val end = Math.addExact(start, length)
+        val ranges = fallback(start, length) + saved.entries.asSequence()
+            .filter { it.key < end && it.value.end > start }
+            .map { WriteRange(maxOf(start, it.key), minOf(end, it.value.end) - maxOf(start, it.key)) }.toList()
+        val result = ArrayList<WriteRange>()
+        for (range in ranges.sortedBy { it.start }) {
+            val last = result.lastOrNull()
+            if (last != null && range.start <= last.start + last.length)
+                result[result.lastIndex] = WriteRange(last.start, maxOf(last.start + last.length, range.start + range.length) - last.start)
+            else result.add(range)
+        }
+        return result
+    }
 
     /** The backing reader is immutable from now on: an old inode, or a remote cache whose
      * future mutations always retain affected original pages first.
@@ -142,6 +181,7 @@ class PreservedReader(private val target: ByteReader, private val history: EditS
                 previous.value.spoolOffset + at - previous.key == location)
                 saved[previous.key] = previous.value.copy(end = until)
             else saved[at] = Saved(until, location)
+            changedSinceCheckpoint = true
             at = until
         }
     }
@@ -157,7 +197,11 @@ class PreservedReader(private val target: ByteReader, private val history: EditS
             val end = minOf(position + count, retained?.value?.end ?: (saved.ceilingKey(at) ?: (position + count)))
             val n = (end - at).toInt()
             if (retained != null) history.readFully(retained.value.spoolOffset + at - retained.key, buffer, offset + copied, n)
-            else target.readFully(at, buffer, offset + copied, n)
+            else {
+                check(fallbackAvailable?.invoke(at, n.toLong()) != false) { "Original bytes are no longer available" }
+                target.readFully(at, buffer, offset + copied, n)
+                check(fallbackAvailable?.invoke(at, n.toLong()) != false) { "Original changed during recovery" }
+            }
             at += n; copied += n
         }
         return count

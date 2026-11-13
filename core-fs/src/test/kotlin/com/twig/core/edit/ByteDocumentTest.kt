@@ -20,6 +20,24 @@ class ByteDocumentTest {
     }
     private fun ByteReader.bytes() = ByteArray(size.toInt()).also { readFully(0, it) }
 
+    @Test fun `conflicting retention discards only unverified ranges`() {
+        val bytes = "original".toByteArray()
+        EditSpool(temp.root).use { spool ->
+            val original = PreservedReader(reader(bytes), spool)
+            original.preserve(0, 4); original.checkpoint()
+            bytes.fill('X'.code.toByte())
+            original.preserve(4, 4) // Captured while the source was changing.
+            original.invalidateUnverified()
+            original.fallbackAvailable = { _, _ -> false }
+            assertTrue(original.available(0, 4) { _, _ -> false })
+            assertFalse(original.available(0, 8) { _, _ -> false })
+            assertEquals(listOf(WriteRange(0, 4)), original.retainedRanges(0, 8) { _, _ -> emptyList() })
+            val retained = ByteArray(4); original.readFully(0, retained)
+            assertEquals("orig", String(retained))
+            try { original.readFully(4, ByteArray(4)); fail() } catch (_: IllegalStateException) { }
+        }
+    }
+
     @Test fun `random edits and undo match an independent flat reference`() {
         EditSpool(temp.root).use { spool ->
             val random = Random(493)

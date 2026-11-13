@@ -48,6 +48,10 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
     /** A failed rename may have committed remotely despite a lost acknowledgement. Require reopening. */
     var uncertain = false
         private set
+    fun retainedRanges(start: Long, length: Long) = cache.retainedRanges(start, length)
+    fun checkpoint() = cache.checkpoint()
+    fun sealCached() = cache.sealCached()
+    fun retained(start: Long, length: Long) = cache.contains(start, length)
     override val size get() = cache.size
     var onOriginalPage: ((Long, ByteArray) -> Unit)?
         get() = cache.onPageRead
@@ -130,9 +134,9 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
     }
 
     /** Returns a warning if backup cleanup fails after the new file has already been committed. */
-    fun replace(snapshot: ByteSnapshot, expectedStamp: String, active: () -> Boolean = { true }): String? {
+    fun replace(snapshot: ByteSnapshot, expectedStamp: String, retainBase: Boolean = true, active: () -> Boolean = { true }): String? {
         check(writable && !uncertain)
-        retainOriginal(expectedStamp, active)
+        if (retainBase) retainOriginal(expectedStamp, active)
         val parent = parent ?: fs.parentOf(file) ?: throw FsException("Cannot locate file parent")
         val id = UUID.randomUUID().toString()
         val temp = fs.createFile(parent, "twig-$id.twigpart")

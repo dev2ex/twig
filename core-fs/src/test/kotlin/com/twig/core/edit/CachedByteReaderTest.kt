@@ -9,6 +9,26 @@ import kotlin.random.Random
 
 class CachedByteReaderTest {
     @get:Rule val temp = TemporaryFolder()
+    @Test fun `conflict sealing rejects unverified pages and never fetches missing originals`() {
+        var reads = 0
+        val source = object : ByteReader {
+            override val size = 4L * 65536
+            override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                reads++; buffer.fill(42, offset, offset + length); return length
+            }
+        }
+        CachedByteReader(source, temp.root).use { cache ->
+            cache.readFully(0, ByteArray(1)); cache.checkpoint()
+            cache.readFully(65536, ByteArray(1)) // Not verified before the conflict was found.
+            cache.sealCached()
+            assertTrue(cache.contains(0, 65536)); assertFalse(cache.contains(65536, 1))
+            cache.readFully(0, ByteArray(1))
+            try { cache.readFully(65536, ByteArray(1)); fail() } catch (_: IllegalStateException) { }
+            try { cache.readFully(131072, ByteArray(1)); fail() } catch (_: IllegalStateException) { }
+            assertEquals(2, reads)
+        }
+    }
+
     @Test fun `eight gigabyte original caches only touched pages at Long offsets`() {
         var fetched = 0L
         val source = object : ByteReader {

@@ -1379,4 +1379,12 @@
     <string name="editor_clipboard_limit">选区超过 256 KiB 剪贴板上限。</string>
     <string name="editor_large_preview">文件过大，显示源文本。</string>
     <string name="editor_selection_changed">选区已改变，未应用处理结果。</string>
+    <string name="editor_conflict_actions">文件已被外部修改</string>
+    <string name="editor_conflict_complete">修改已保留，当前版本可完整重建。可以重新加载并放弃修改、另存为，或确认覆盖外部版本。</string>
+    <string name="editor_conflict_incomplete">部分原文件数据已不可用，已暂停编辑和完整保存。可保留现场，或导出包含实际修改内容及缺失原始区段引用的恢复包。恢复包不是完整文本文件。</string>
+    <string name="editor_reload_discard">重新加载并放弃修改</string>
+    <string name="editor_overwrite_external">覆盖外部版本</string>
+    <string name="editor_overwrite_warning">用编辑器中的完整版本覆盖文件？外部修改会丢失。将先准备完整输出并再次检查外部版本；不支持原子替换的提供方仍可能在写入途中失败。</string>
+    <string name="editor_export_recovery">导出修改恢复包</string>
+    <string name="editor_backup">创建完整备份</string>
 </resources>

@@ -118,6 +118,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     var generation = 0L
         private set
     internal val windowText: String get() = text.toString()
+    internal val currentWindow: TextWindow? get() = page
     internal val viewportByte: Long get() = viewportAnchor().first
     var onDelta: ((Long, Long, String) -> Unit)? = null
     var onProblem: ((Throwable) -> Unit)? = null

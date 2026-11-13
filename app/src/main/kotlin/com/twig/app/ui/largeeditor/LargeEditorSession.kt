@@ -34,14 +34,29 @@ internal class LocalEditTarget(val file: File, val writable: Boolean, private va
     private val handle = RandomAccessFile(file, "r")
     private var writer: RandomAccessFile? = null
     private var previousStamp: String? = null
+    private fun descriptorVersion(): String = descriptorStat(handle.fd).let {
+        "${identity(it)}:${it.st_size}:" + if (android.os.Build.VERSION.SDK_INT >= 27) "${it.st_mtim.tv_sec}:${it.st_mtim.tv_nsec}" else "${it.st_mtime}"
+    }
+    private var retainedVersion = descriptorVersion()
+    private var retainedModified = file.lastModified()
+    fun rememberVersion() { retainedVersion = descriptorVersion(); retainedModified = file.lastModified() }
+    fun originalStable(): Boolean = runCatching {
+        descriptorVersion() == retainedVersion &&
+            (runCatching { identity(pathStat(file.path)) != identity(descriptorStat(handle.fd)) }.getOrDefault(true) ||
+                file.lastModified() == retainedModified)
+    }.getOrDefault(false)
+    fun pathVersion(): String = pathStat(file.path).let { "${identity(it)}:${it.st_size}:${file.lastModified()}" }
     private fun identity(s: android.system.StructStat) = "${s.st_dev}:${s.st_ino}"
     override val size: Long get() = handle.length()
     override fun stamp(): String {
-        val path = pathStat(file.path)
+        val path = try { pathStat(file.path) } catch (e: android.system.ErrnoException) {
+            if (e.errno == android.system.OsConstants.ENOENT) throw LargeEditorSession.SourceChanged()
+            throw e
+        }
         val opened = descriptorStat(handle.fd)
         if (identity(path) != identity(opened)) {
             android.util.Log.w("LargeEditor", "Local file identity mismatch: path ${identity(path)}, descriptor ${identity(opened)}")
-            error(context.getString(R.string.large_editor_changed))
+            throw LargeEditorSession.SourceChanged()
         }
         // ctime tracks inode status (permissions/ownership too), not content. It can change
         // during the first read on shared storage without any bytes or mtime changing.
@@ -165,7 +180,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     private var sourceParent: XFile? = null
     fun currentFile(): XFile = (target as? RemoteEditFile)?.sourceFile ?: checkNotNull(sourceEntry)
 
-    fun adoptSaved(file: XFile, parent: XFile, snapshot: ByteSnapshot, encoding: Charset? = null, content: ByteSnapshot = document.snapshot()) {
+    fun adoptSaved(file: XFile, parent: XFile?, snapshot: ByteSnapshot, encoding: Charset? = null, content: ByteSnapshot = document.snapshot()) {
         if (encoding != null) { charset = encoding; bom = 0; originalBom = byteArrayOf() }
         sourceEntry = file; sourceParent = parent
         target = if (file.scheme == "file") LocalEditTarget(File(file.path), true, getApplication())
@@ -186,7 +201,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             original = PreservedReader(snapshot, history).also { it.detach() }
             collectEncodedSpools()
         }
-        failedInPlace = false
+        failedInPlace = false; sourceConflict = false; conflictWindow = null; editFailure = null
     }
 
     private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
@@ -236,11 +251,14 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         return result
     }
     private fun markSaved(snapshot: ByteSnapshot, content: ByteSnapshot = document.snapshot()) {
+        original.checkpoint()
+        (target as? RemoteEditFile)?.checkpoint()
+        (target as? LocalEditTarget)?.rememberVersion()
         sourceSize = snapshot.size
         if (fullText) {
             encodedSaved = snapshot; savedCharset = charset; savedBom = originalBom
             document.markSaved(content)
-        } else document.markSaved(snapshot)
+        } else document.markSaved(content)
     }
     fun displayText(): String {
         check(fullText && document.size <= EditorLimits.SMALL_FILE_BYTES * 2)
@@ -302,6 +320,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     var lineNumberWidthHint = 1L
         private set
     fun lineLocation(at: Long, through: Long = at): LineIndex.Location {
+        if (sourceConflict && !fullText) throw SourceChanged()
         val snapshot = document.snapshot()
         val location = lineIndex.locate(snapshot, at, documentBom)
         val last = lineIndex.locate(snapshot, if (fullText) snapshot.size else through, documentBom)
@@ -318,8 +337,8 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             try {
                 while (isActive) {
                     val complete = work {
-                        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
-                        lineIndex.scanStep(if (remote) LineIndex.BLOCK_BYTES else 256 * 1024)
+                        verifySource()
+                        lineIndex.scanStep(if (remote) LineIndex.BLOCK_BYTES else 256 * 1024).also { verifySource() }
                     }.await()
                     lineChanges.update { it + 1 }
                     if (complete) break
@@ -403,14 +422,157 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             lineIndex.observe(original, at, bytes)
             lineChanges.update { it + 1 }
         }
+        (target as? RemoteEditFile)?.checkpoint()
         cursor = documentBom.toLong(); initialized = true
         if (!remote) startLineScan()
     }
 
-    private fun checkDocumentSource() {
-        // Unicode snapshots own their content. Only lazy byte documents still depend on
-        // the live source while viewing, searching or editing; every save checks separately.
-        if (!fullText) check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+    class SourceChanged : IllegalStateException("File changed outside the editor")
+    var conflictWindow: TextWindow? = null
+    var sourceConflict = false
+        private set
+    private fun oldRangeAvailable(source: ByteReader, start: Long, length: Long): Boolean = when (source) {
+        is LocalEditTarget -> source.originalStable()
+        is RemoteEditFile -> source.retained(start, length)
+        is PreservedReader -> source.available(start, length) { at, count -> oldRangeAvailable(source.backing, at, count) }
+        else -> true // Memory, edit spools and already detached exported snapshots.
+    }
+    private fun freezeConflict() {
+        if (sourceConflict) return
+        sourceConflict = true; stopLineScan()
+        (target as? RemoteEditFile)?.sealCached()
+        original.invalidateUnverified()
+        val backing = original.backing
+        original.fallbackAvailable = { start, length -> oldRangeAvailable(backing, start, length) }
+    }
+    fun verifySource() {
+        if (sourceConflict) throw SourceChanged()
+        val same = try { target.stamp() == expectedStamp } catch (_: SourceChanged) { false }
+        if (!same) { freezeConflict(); throw SourceChanged() }
+        (target as? RemoteEditFile)?.checkpoint()
+        original.checkpoint()
+    }
+    private fun checkDocumentSource() { if (!fullText) verifySource() }
+    private fun rangeAvailable(range: ByteSnapshot.SourceRange): Boolean = when (val source = range.source) {
+        is PreservedReader -> source.available(range.offset, range.length) { start, length ->
+            oldRangeAvailable(source.backing, start, length)
+        }
+        else -> oldRangeAvailable(source, range.offset, range.length)
+    }
+    fun completeVersionAvailable(): Boolean = fullText || document.snapshot().ranges().all(::rangeAvailable)
+
+    /** Materialize only ranges used by this result, never a deleted original tail. */
+    private fun ownedSnapshot(): ByteSnapshot {
+        if (fullText) return MemoryBytes(encodeOutput(charset, originalBom)).snapshot()
+        check(completeVersionAvailable()) { message(R.string.editor_conflict_incomplete) }
+        val spool = EditSpool(scratch).also { resources.add(it) }
+        val snapshot = document.snapshot()
+        val buffer = ByteArray(64 * 1024)
+        var at = 0L
+        while (at < snapshot.size) {
+            val count = minOf(buffer.size.toLong(), snapshot.size - at).toInt()
+            snapshot.readFully(at, buffer, 0, count)
+            spool.append(buffer.copyOf(count)); at += count
+        }
+        spool.seal()
+        check(completeVersionAvailable()) { message(R.string.editor_conflict_incomplete) }
+        return ByteDocument(spool, spool).snapshot()
+    }
+
+    /** Explicit full backup also makes the current version independent of future source writes. */
+    fun backupSnapshot(): ByteSnapshot {
+        verifySource()
+        if (fullText) return ownedSnapshot().also { verifySource() }
+        (target as? RemoteEditFile)?.retainOriginal(expectedStamp)
+        if (target is LocalEditTarget) original.preserve(0, original.size)
+        verifySource()
+        return document.snapshot().also { exportSources.addAll(it.sources()) }
+    }
+
+    private fun retainedRanges(source: ByteReader, start: Long, length: Long): List<WriteRange> = when (source) {
+        is RemoteEditFile -> source.retainedRanges(start, length)
+        is PreservedReader -> source.retainedRanges(start, length) { at, count -> retainedRanges(source.backing, at, count) }
+        else -> if (oldRangeAvailable(source, start, length)) listOf(WriteRange(start, length)) else emptyList()
+    }
+
+    /** A ZIP recipe with real payloads. Missing base spans are references, never fabricated text. */
+    fun writeRecovery(output: java.io.OutputStream, active: () -> Boolean = { true }) {
+        check(sourceConflict)
+        val snapshot = document.snapshot()
+        val sources = java.util.IdentityHashMap<ByteReader, Int>()
+        val zip = java.util.zip.ZipOutputStream(object : java.io.FilterOutputStream(output) {
+            override fun close() { flush() } // The export flow owns the destination stream.
+        })
+        try { with(zip) {
+            val manifest = StringBuilder("Twig edit recovery v1\nNot a complete text file. Do not apply to another base automatically.\n")
+            manifest.append("source=").append(currentFile().path.replace('\n', ' ')).append('\n')
+            manifest.append("baseVersion=").append(expectedStamp).append("\ncharset=").append(documentCharset.name())
+                .append("\nsize=").append(snapshot.size).append("\nbaseSize=").append(original.size)
+                .append("\noutputEncoding=").append(charset.name()).append('\n')
+            var at = 0L
+            var payloadIndex = 0
+            for (range in snapshot.ranges()) {
+                val id = sources[range.source] ?: sources.size.also {
+                    sources[range.source] = it
+                    manifest.append("sourceId ").append(it).append(" type=").append(range.source.javaClass.simpleName)
+                        .append(" size=").append(range.source.size).append('\n')
+                }
+                val retained = retainedRanges(range.source, range.offset, range.length)
+                var sourceAt = range.offset
+                fun emit(start: Long, length: Long, available: Boolean) {
+                    if (length == 0L) return
+                    if (!active()) throw java.io.InterruptedIOException("Recovery export cancelled")
+                    val payload = if (available) "payload/${payloadIndex++}.bin" else "MISSING"
+                    manifest.append("range ").append(at).append(' ').append(length).append(" source=").append(id)
+                        .append(" offset=").append(start).append(" payload=").append(payload).append('\n')
+                    if (available) {
+                        putNextEntry(java.util.zip.ZipEntry(payload))
+                        snapshot.copyTo(this, at, length, active); closeEntry()
+                    }
+                    at += length
+                }
+                for (part in retained) {
+                    emit(sourceAt, part.start - sourceAt, false)
+                    emit(part.start, part.length, true)
+                    sourceAt = part.start + part.length
+                }
+                emit(sourceAt, range.offset + range.length - sourceAt, false)
+            }
+            putNextEntry(java.util.zip.ZipEntry("manifest.txt")); write(manifest.toString().toByteArray(Charsets.UTF_8)); closeEntry()
+            finish()
+        } } finally { zip.close() }
+    }
+
+    /** Pin user consent to the external generation; recheck after complete temporary output. */
+    fun externalVersion(): String = (target as? LocalEditTarget)?.pathVersion() ?: target.stamp()
+    fun overwriteExternal(confirmedVersion: String) {
+        check(sourceConflict && writable && !failedInPlace)
+        val snapshot = ownedSnapshot()
+        if (externalVersion() != confirmedVersion) throw SourceChanged()
+        val content = document.snapshot()
+        val entry = currentFile()
+        if (entry.scheme == "file") {
+            val file = File(entry.path)
+            val attributes = Os.stat(file.path)
+            val temp = File.createTempFile(".${file.name.take(40)}-", ".twigpart", file.parentFile)
+            try {
+                java.io.FileOutputStream(temp).use { snapshot.copyTo(it); it.fd.sync() }
+                Os.chmod(temp.path, attributes.st_mode and 0xFFF)
+                if (externalVersion() != confirmedVersion) throw SourceChanged()
+                check(temp.renameTo(file)) { message(R.string.large_editor_replace_failed) }
+            } finally { temp.delete() }
+        } else {
+            val fs = FsRegistry.of(entry)
+            val replacement = RemoteEditFile(fs, entry, scratch, parent = sourceParent)
+            try {
+                if (fs.atomicOverwrite() || (sourceParent ?: fs.parentOf(entry)) == null) {
+                    if (externalVersion() != confirmedVersion) throw SourceChanged()
+                    try { fs.openOutput(entry, false).use { snapshot.copyTo(it) } }
+                    catch (e: Exception) { failedInPlace = true; throw InPlaceSave.PartialSave(e) }
+                } else saveWarning = replacement.replace(snapshot, confirmedVersion, retainBase = false)
+            } finally { replacement.close() }
+        }
+        adoptSaved(entry, sourceParent ?: FsRegistry.of(entry).parentOf(entry), snapshot, content = content)
     }
 
     fun window(at: Long): TextWindow {
@@ -418,7 +580,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         checkDocumentSource()
         try {
             return TextWindow.load(document.snapshot(), at, documentCharset, documentBom, TextCodec::strict,
-                active = { viewModelScope.coroutineContext[Job]?.isActive == true })
+                active = { viewModelScope.coroutineContext[Job]?.isActive == true }).also { checkDocumentSource() }
         } catch (e: java.nio.charset.CharacterCodingException) {
             // The UI blocks further input, then queues the mode change after already accepted edits.
             throw EncodingProblem(EncodingIssue.INVALID)
@@ -463,13 +625,16 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     }
 
     /** A cancelled Activity must not close the output while a blocking source operation still uses it. */
-    suspend fun writeUtf8(output: java.io.OutputStream, progress: (Long) -> Unit) {
+    suspend fun writeUtf8(output: java.io.OutputStream, progress: (Long) -> Unit) =
+        writeQueued { active -> convertUtf8(output, active, progress) }
+    suspend fun exportRecovery(output: java.io.OutputStream) = writeQueued { active -> writeRecovery(output, active) }
+    private suspend fun writeQueued(producer: LargeEditorSession.(() -> Boolean) -> Unit) {
         val job = kotlinx.coroutines.currentCoroutineContext()[Job]!!
         val gate = java.util.concurrent.atomic.AtomicInteger(0) // pending, running, cancelled before start
         val finished = CompletableDeferred<Unit>() // deliberately independent of the ViewModel lifetime
         val conversion = work {
             if (gate.compareAndSet(0, 1)) {
-                try { convertUtf8(output, { job.isActive }, progress) }
+                try { producer { job.isActive } }
                 finally { finished.complete(Unit) }
             }
         }
@@ -510,11 +675,11 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             message(R.string.editor_text_limit)
         }
         try {
-            checkDocumentSource()
             document.replace(start, end - start, bytes)
             highlighter?.invalidate(start, document.revision)
             cursor = start + bytes.size
-        } catch (e: Exception) { editFailure = e; throw e }
+            checkDocumentSource()
+        } catch (e: Exception) { if (e !is SourceChanged) editFailure = e; throw e }
     }
 
     data class PreparedReplacement(val revision: Long, val result: ReplaceResult, internal val spool: EditSpool)
@@ -570,6 +735,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     }
 
     fun plan(): SavePlan {
+        verifySource()
         editFailure?.let { throw it }
         return SavePlan.between(encodedSaved ?: document.savedSnapshot(), outputSnapshot())
     }
@@ -578,8 +744,11 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         if (fullText) return MemoryBytes(encodeOutput(encoding ?: charset,
             if (encoding == null) originalBom else byteArrayOf())).snapshot()
         editFailure?.let { throw it }
+        if (sourceConflict) return ownedSnapshot()
+        verifySource()
         (target as? RemoteEditFile)?.retainOriginal(expectedStamp)
         if (target is LocalEditTarget) original.preserve(0, original.size)
+        verifySource()
         return document.snapshot().also { exportSources.addAll(it.sources()) }
     }
 
@@ -600,6 +769,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
 
     fun saveOptimized(): SavePlan {
         check(writable)
+        verifySource()
         check(!failedInPlace) { message(R.string.large_editor_recover) }
         val snapshot = outputSnapshot(); val plan = plan()
         if (prefersReplacement(plan)) {
@@ -618,6 +788,8 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             failedInPlace = true
             expectedStamp = runCatching { target.stamp() }.getOrDefault("unavailable")
             throw e
+        } catch (e: Exception) {
+            verifySource(); throw e
         }
         markSaved(snapshot)
         return plan
@@ -625,7 +797,18 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
 
     /** Atomic rename on native storage; no delete-then-rename and no fallback to direct overwrite. */
     fun saveReplacement() {
+        try { saveReplacementChecked() }
+        catch (e: Exception) {
+            if (e !is InPlaceSave.PartialSave && e !is SourceChanged) {
+                try { verifySource() } catch (conflict: SourceChanged) { throw conflict }
+                catch (_: Exception) { /* Keep the original transport/permission failure. */ }
+            }
+            throw e
+        }
+    }
+    private fun saveReplacementChecked() {
         check(writable)
+        verifySource()
         editFailure?.let { throw it }
         saveWarning = null
         val remoteTarget = target as? RemoteEditFile
@@ -648,7 +831,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             markSaved(snapshot); failedInPlace = false
             return
         }
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        verifySource()
         val snapshot = outputSnapshot()
         val file = (target as LocalEditTarget).file
         val attributes = Os.stat(file.path)
@@ -658,7 +841,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         try {
             java.io.FileOutputStream(temp).use { out -> snapshot.copyTo(out); out.fd.sync() }
             Os.chmod(temp.path, attributes.st_mode and 0xFFF)
-            check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+            verifySource()
             // Android's File.renameTo calls rename(2); both paths are siblings on the same filesystem.
             // Unlike FileSystem.rename, this explicitly replaces the existing target without deleting it first.
             check(temp.renameTo(file)) { message(R.string.large_editor_replace_failed) }

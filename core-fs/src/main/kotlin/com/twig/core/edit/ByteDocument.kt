@@ -127,6 +127,9 @@ internal class PieceNode private constructor(
 
 class ByteSnapshot internal constructor(internal val root: PieceNode?) : ByteReader {
     override val size: Long get() = root?.size ?: 0
+    /** Ordered source ranges; inspecting the edit recipe never reads the original file. */
+    fun ranges(): Sequence<SourceRange> = pieces().map { SourceRange(it.source, it.offset, it.length) }
+    data class SourceRange(val source: ByteReader, val offset: Long, val length: Long)
     fun sources(): Set<ByteReader> = pieces().map { it.source }.toSet()
     internal fun pieces(): Sequence<Piece> = sequence {
         val stack = ArrayDeque<PieceNode>()

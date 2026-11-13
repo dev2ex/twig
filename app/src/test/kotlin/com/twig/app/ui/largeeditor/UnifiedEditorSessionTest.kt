@@ -151,6 +151,164 @@ class UnifiedEditorSessionTest {
         }
     }
 
+    private fun changed() {
+        file.writeText("external version with different size")
+        work { try { verifySource(); fail() } catch (_: LargeEditorSession.SourceChanged) { } }
+    }
+    @Test fun `confirmed overwrite reconstructs Unicode and retains undo`() {
+        open("original")
+        work { edit(0, document.size, "editor") }
+        changed()
+        work {
+            assertTrue(completeVersionAvailable())
+            overwriteExternal(externalVersion())
+            assertFalse(sourceConflict); assertFalse(document.dirty)
+            assertEquals("editor", file.readText())
+            document.undo(); assertEquals("original", window(0).text)
+            saveOptimized(); assertEquals("original", file.readText())
+        }
+    }
+    @Test fun `overwrite consent cannot authorize a later external generation`() {
+        open("original")
+        work { edit(0, document.size, "editor") }
+        changed()
+        val consent = work { externalVersion() }
+        file.writeText("newer external version")
+        work {
+            try { overwriteExternal(consent); fail() } catch (_: LargeEditorSession.SourceChanged) { }
+            assertTrue(document.dirty); assertTrue(sourceConflict)
+        }
+        assertEquals("newer external version", file.readText())
+    }
+    private fun recovery(): Map<String, ByteArray> {
+        val out = java.io.ByteArrayOutputStream()
+        work { writeRecovery(out) }
+        val entries = linkedMapOf<String, ByteArray>()
+        java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
+            while (true) { val entry = zip.nextEntry ?: break; entries[entry.name] = zip.readBytes() }
+        }
+        return entries
+    }
+    @Test fun `lazy in place conflict keeps accepted input and exports an honest incomplete recipe`() {
+        file.writeText("original\n".repeat(130000))
+        work { openUnified(XFile("file", file.path, false), Charsets.UTF_8); stopLineScan() }
+        file.writeText("external")
+        work {
+            // Input already visible in the IME must survive discovering the changed source.
+            try { edit(0, 8, "ACCEPTED"); fail() } catch (_: LargeEditorSession.SourceChanged) { }
+            assertTrue(document.dirty); assertFalse(completeVersionAvailable())
+            try { exportSnapshot(); fail() } catch (_: IllegalStateException) { }
+        }
+        val entries = recovery()
+        assertTrue(entries.getValue("manifest.txt").toString(Charsets.UTF_8).contains("MISSING"))
+        assertTrue(entries.filterKeys { it.startsWith("payload/") }.values.any { it.contentEquals("ACCEPTED".toByteArray()) })
+        assertEquals("external", file.readText())
+    }
+    @Test fun `lazy atomic replacement can export from its stable old descriptor`() {
+        val text = "original\n".repeat(130000)
+        var replaced = false
+        file.writeText(text)
+        work {
+            openUnified(XFile("file", file.path, false), Charsets.UTF_8); stopLineScan()
+            edit(0, 8, "EDITOR")
+            // Robolectric fstat follows its registered path; Android retains the opened inode.
+            val originalStat = android.system.Os.stat(file.path)
+            org.robolectric.util.ReflectionHelpers.setField(target, "descriptorStat",
+                { _: java.io.FileDescriptor -> originalStat })
+            org.robolectric.util.ReflectionHelpers.setField(target, "pathStat", { _: String ->
+                if (!replaced) originalStat else android.system.StructStat(originalStat.st_dev, originalStat.st_ino + 1,
+                    originalStat.st_mode, 1, 0, 0, 0, file.length(), 1, 1, 1, 4096, 1)
+            })
+            (target as LocalEditTarget).rememberVersion()
+        }
+        val external = File(directory, "external").apply { writeText("external") }
+        assertTrue(external.renameTo(file)); replaced = true
+        work {
+            try { verifySource(); fail() } catch (_: LargeEditorSession.SourceChanged) { }
+            assertTrue(completeVersionAvailable())
+            val output = exportSnapshot()
+            val saved = java.io.ByteArrayOutputStream(); output.copyTo(saved)
+            assertEquals("EDITOR" + text.substring(8), saved.toString("UTF-8"))
+            overwriteExternal(externalVersion())
+            assertFalse(sourceConflict); assertEquals("EDITOR" + text.substring(8), file.readText())
+        }
+    }
+    @Test fun `explicit backup retains original data for a later in place conflict`() {
+        file.writeText("original\n".repeat(130000))
+        work {
+            openUnified(XFile("file", file.path, false), Charsets.UTF_8); stopLineScan()
+            backupSnapshot(); edit(0, 8, "EDITOR")
+        }
+        changed()
+        work {
+            assertTrue(completeVersionAvailable())
+            val snapshot = exportSnapshot(); val bytes = ByteArray(6); snapshot.readFully(0, bytes)
+            assertEquals("EDITOR", bytes.toString(Charsets.UTF_8))
+        }
+    }
+    @Test fun `deleted original ranges are unnecessary for complete recovery`() {
+        file.writeText("original\n".repeat(130000))
+        work {
+            openUnified(XFile("file", file.path, false), Charsets.UTF_8); stopLineScan()
+            edit(0, document.size, "only additions")
+        }
+        changed()
+        work {
+            assertTrue(completeVersionAvailable())
+            overwriteExternal(externalVersion()); assertEquals("only additions", file.readText())
+        }
+    }
+
+    @Test fun `remote conflict exports retained pages and additions without downloading missing base`() {
+        file.writeText("original\n".repeat(350000))
+        val local = LocalFileSystem()
+        var downloaded = 0L
+        FsRegistry.register(object : FileSystem by local {
+            override val scheme = "unified-network"
+            override fun openRandom(file: XFile): RandomSource {
+                val reader = local.openRandom(file)
+                return object : RandomSource by reader {
+                    override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+                        reader.readAt(position, buffer, offset, length).also { if (it > 0) downloaded += it }
+                }
+            }
+        })
+        work {
+            openUnified(XFile("unified-network", file.path, false), Charsets.UTF_8)
+            edit(0, 8, "ACCEPTED")
+        }
+        val fetched = downloaded
+        changed()
+        work {
+            assertFalse(completeVersionAvailable())
+            try { exportSnapshot(); fail() } catch (_: IllegalStateException) { }
+        }
+        val entries = recovery()
+        val manifest = entries.getValue("manifest.txt").toString(Charsets.UTF_8)
+        assertTrue(manifest.contains("MISSING"))
+        assertTrue(entries.filterKeys { it.startsWith("payload/") }.values.sumOf { it.size } > 1000000)
+        assertEquals(fetched, downloaded)
+    }
+    @Test fun `remote recovery needs only referenced original pages and can explicitly replace`() {
+        file.writeText("original\n".repeat(350000))
+        val local = LocalFileSystem()
+        FsRegistry.register(object : FileSystem by local { override val scheme = "unified-network" })
+        work {
+            openUnified(XFile("unified-network", file.path, false), Charsets.UTF_8)
+            edit(65536, document.size, "")
+            edit(0, 8, "EDITOR")
+        }
+        changed()
+        work {
+            assertTrue(completeVersionAvailable())
+            overwriteExternal(externalVersion())
+            assertFalse(sourceConflict); assertFalse(document.dirty)
+            assertEquals(65534L, file.length()); assertTrue(file.readText().startsWith("EDITOR"))
+            edit(document.size, document.size, "tail"); saveOptimized()
+            assertTrue(file.readText().endsWith("tail"))
+        }
+    }
+
     @Test fun `Save as marks only its exported content saved and preserves later accepted edits`() {
         open("original")
         work {

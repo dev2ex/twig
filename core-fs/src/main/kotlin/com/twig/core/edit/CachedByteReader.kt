@@ -12,6 +12,8 @@ class CachedByteReader(private val source: ByteReader, directory: File,
     private val disk = RandomAccessFile(file, "rw")
     private val present = TreeMap<Long, Long>()
     private var sourceClosed = false
+    private var verified = TreeMap<Long, Long>()
+    private var changedSinceCheckpoint = false
     private val pageSize = 64 * 1024
     /** Immutable pages already fetched for normal IO; observers must not initiate another read. */
     var onPageRead: ((Long, ByteArray) -> Unit)? = null
@@ -44,6 +46,24 @@ class CachedByteReader(private val source: ByteReader, directory: File,
         val next = present[end]
         if (next != null) present.remove(end)
         present[begin] = next ?: end
+        changedSinceCheckpoint = true
+    }
+
+    /** Stop fetching immediately after an external conflict. Retained pages remain usable. */
+    @Synchronized fun checkpoint() {
+        if (changedSinceCheckpoint) { verified = TreeMap(present); changedSinceCheckpoint = false }
+    }
+    @Synchronized fun sealCached() {
+        present.clear(); present.putAll(verified); changedSinceCheckpoint = false
+        if (!sourceClosed) { sourceClosed = true; closeSource() }
+    }
+    @Synchronized fun contains(start: Long, length: Long): Boolean =
+        length == 0L || (present.floorEntry(start)?.value ?: -1) >= start + length
+
+    @Synchronized fun retainedRanges(start: Long, length: Long): List<WriteRange> {
+        val end = Math.addExact(start, length)
+        return present.entries.asSequence().filter { it.key < end && it.value > start }
+            .map { WriteRange(maxOf(start, it.key), minOf(end, it.value) - maxOf(start, it.key)) }.toList()
     }
 
     /** Page-aligned union, clipped to the original size, without enumerating individual pages. */

@@ -99,9 +99,26 @@ Save as adopts the returned destination and parent, including changing opaque id
 retaining Unicode undo and selection. Subsequent saves update that destination. Source-change
 checks and partial-save recovery remain in force; mutations are never automatically replayed.
 Unicode viewing, search and edits use the decoded snapshot without rechecking the original;
-overwriting the source still checks it. A changed original does not prevent Save as. Lazy
-large-file operations check the source to avoid mixed versions. Source-change messages
-apply to reading as well as saving and do not claim that a save was in progress.
+overwriting the source still checks it. Local metadata is checked every two seconds while
+foregrounded; remote metadata is checked on resume and source-dependent operations. A clean
+conflict reloads the source near the previous viewport. Pending composition is committed before
+checking whether reload would discard edits.
+
+Dirty conflicts freeze editing and retain the document, undo and visible window across rotation.
+Unicode content can always be exported. Lazy documents allow complete export/explicit overwrite
+only when every referenced original range is still retained (including stable old local descriptors,
+validated remote pages or an explicit backup); deleted ranges need not be retained. Missing pages
+are never fetched from a changed source. Explicit overwrite builds standalone output, pins consent
+to the external version and checks again before replacement. Native replacement uses a sibling
+and rename; remote replacement retains its existing two-rename/uncertain-outcome behavior; SAF
+providers without replacement support can still report partial writes.
+
+The conflict dialog also exports a `.twig-recovery.zip`: a versioned manifest with source ranges,
+missing-base markers, encoding metadata and actual retained/inserted byte payloads. It is not a
+complete text file or a patch safe to apply to an arbitrary new base. Export does not adopt the
+package as the document. Create complete backup is opt-in and retains original dependencies for
+later recovery; opening/editing never automatically copies a large file in full. Recovery streaming
+uses the same cancellation gate as UTF-8 conversion so output cleanup waits for queued IO.
 Edits accepted while the destination picker is open remain dirty after its captured snapshot
 is exported, ready for the next save to the adopted destination.
 

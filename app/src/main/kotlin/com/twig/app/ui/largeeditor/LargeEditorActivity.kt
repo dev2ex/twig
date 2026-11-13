@@ -182,6 +182,11 @@ open class LargeEditorActivity : TwigActivity() {
         toolbar.menu.add(0, R.id.viewer_save_as, 0, R.string.save_as).setOnMenuItemClickListener {
             offerSaveAs(); true
         }
+        toolbar.menu.add(R.string.editor_backup).setOnMenuItemClickListener { offerBackup(); true }
+        toolbar.menu.add(R.string.editor_conflict_actions).setOnMenuItemClickListener {
+            if (session.sourceConflict) sourceConflictDialog() else checkExternalChange()
+            true
+        }
         toolbar.menu.add(R.string.large_editor_replace).setOnMenuItemClickListener { save(true); true }
         val indexLines = toolbar.menu.add(R.string.large_editor_index_lines).setOnMenuItemClickListener {
             if (session.initialized) {
@@ -287,20 +292,22 @@ open class LargeEditorActivity : TwigActivity() {
             openUnified(XFile(scheme, path, false), preferred)
             val pendingInput = restoreDocument && savedInstanceState!!.getBoolean("pending_document_input")
             val caret = if (restoreDocument && !pendingInput) savedInstanceState!!.getLong("caret").coerceIn(documentBom.toLong(), document.size) else cursor
-            val at = if (restoreDocument && !pendingInput) savedInstanceState!!.getLong("offset")
+            val at = if (intent.hasExtra("reload_offset") && !restoreDocument) intent.getLongExtra("reload_offset", 0).coerceIn(documentBom.toLong(), document.size)
+                else if (restoreDocument && !pendingInput) savedInstanceState!!.getLong("offset")
                 else (caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong())
-            Triple(window(at), document.size, caret)
+            Triple(if (sourceConflict && conflictWindow != null) conflictWindow!! else window(at), document.size, caret)
         }) { (window, size, caret) ->
             fileSize = size; uiDirty = session.document.dirty
             if (!session.writable) editMode = false
-            editor.editable = editMode && session.writable
+            editor.editable = editMode && session.writable && !session.sourceConflict
             rememberEncoding()
             updateEncodingActions()
             show(window, caret)
             if (restoreDocument && !savedInstanceState!!.getBoolean("pending_document_input") && savedInstanceState.containsKey("selection_start"))
                 editor.selectRange(savedInstanceState.getLong("selection_start").coerceIn(session.documentBom.toLong(), size),
                     savedInstanceState.getLong("selection_end").coerceIn(session.documentBom.toLong(), size))
-            if (previewHome && !editMode) showPreview()
+            if (session.sourceConflict) sourceConflictDialog()
+            else if (previewHome && !editMode) showPreview()
             if (savedInstanceState != null) {
                 findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
                 searchMode = ReplaceMode.entries[savedInstanceState.getInt("searchMode", 0).coerceIn(0, 2)]
@@ -344,6 +351,7 @@ open class LargeEditorActivity : TwigActivity() {
         }
     }
     private fun enterEdit() {
+        if (session.sourceConflict) { sourceConflictDialog(); return }
         previewMode = false; preview?.web?.visibility = View.GONE; preview?.web?.onPause()
         editor.visibility = View.VISIBLE; fastScroll.visibility = View.VISIBLE
         editMode = true; editor.editable = session.writable; updateEncodingActions()
@@ -381,6 +389,7 @@ open class LargeEditorActivity : TwigActivity() {
                         toolbar.title = saved.file.name; uiDirty = session.document.dirty; fileSize = size
                         if (encoding != null) selectedCharset = encoding
                         TextEncodingStore.put(this@LargeEditorActivity, saved.file, selectedCharset)
+                        editor.editable = editMode && session.writable
                         show(window, caret); selection?.let { editor.selectRange(it.first, it.second) }
                     }
                 }
@@ -1016,8 +1025,84 @@ open class LargeEditorActivity : TwigActivity() {
         }
     }
 
+    private var conflictDialog: AlertDialog? = null
+    private var conflictPromptPending = false
+    private fun reloadSource() {
+        val file = currentFile()
+        startActivity(Intent(this, com.twig.app.ui.TextViewerActivity::class.java)
+            .putExtra("scheme", file.scheme).putExtra("path", file.path).putExtra("name", file.name)
+            .putExtra("charset", selectedCharset?.name()).putExtra("encoding_manual", true)
+            .putExtra("edit", editMode).putExtra("preview", previewHome).putExtra("reload_offset", windowOffset))
+        finish()
+    }
+    private fun checkExternalChange() {
+        if (busy || pending > 0 || saveAs.isSaving || !session.initialized || session.sourceConflict) return
+        lifecycleScope.launch {
+            try { session.work { verifySource() }.await() }
+            catch (e: LargeEditorSession.SourceChanged) { error(e) }
+            catch (_: Exception) { /* A transient availability failure does not discard the document. */ }
+        }
+    }
+    private fun sourceConflictDialog() {
+        if (conflictPromptPending || conflictDialog?.isShowing == true || !session.initialized) return
+        conflictPromptPending = true
+        editor.finishComposition()
+        session.conflictWindow = editor.currentWindow ?: session.conflictWindow
+        editor.editable = false
+        lifecycleScope.launch {
+            // Accepted IME deltas are queued before deciding whether the document is clean.
+            while (pending > 0 || busy) delay(16)
+            val complete = session.work { completeVersionAvailable() }.await()
+            uiDirty = uiDirty || session.document.dirty
+            fileSize = session.document.size
+            conflictPromptPending = false
+            if (!uiDirty) { reloadSource(); return@launch }
+            val actions = mutableListOf<Pair<Int, () -> Unit>>()
+            actions.add(R.string.editor_reload_discard to { reloadSource() })
+            if (complete) {
+                actions.add(R.string.save_as to { offerSaveAs() })
+                if (session.writable) actions.add(R.string.editor_overwrite_external to { confirmOverwrite() })
+            }
+            actions.add(R.string.editor_export_recovery to { offerRecovery() })
+            conflictDialog = AlertDialog.Builder(this@LargeEditorActivity).setTitle(R.string.editor_conflict_actions)
+                .setMessage(if (complete) R.string.editor_conflict_complete else R.string.editor_conflict_incomplete)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    AlertDialog.Builder(this@LargeEditorActivity)
+                        .setItems(actions.map { getString(it.first) }.toTypedArray()) { _, index -> actions[index].second() }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                }.setNegativeButton(android.R.string.cancel, null).show()
+            updateStatus()
+        }
+    }
+    private fun confirmOverwrite() {
+        run({ externalVersion() }) { version ->
+            AlertDialog.Builder(this).setTitle(R.string.editor_overwrite_external)
+                .setMessage(R.string.editor_overwrite_warning)
+                .setPositiveButton(R.string.editor_overwrite_external) { _, _ ->
+                    run({ overwriteExternal(version); window(windowOffset.coerceAtMost(document.size)) }) { window ->
+                        uiDirty = session.document.dirty; fileSize = session.document.size
+                        editor.editable = editMode && session.writable; show(window)
+                    }
+                }.setNegativeButton(android.R.string.cancel, null).show()
+        }
+    }
+    private fun offerRecovery() {
+        if (saveAs.isSaving || busy) return
+        saveAs.offerStream(currentFile().name + ".twig-recovery.zip", null, { output, _ ->
+            session.exportRecovery(output)
+        })
+    }
+    private fun offerBackup() {
+        if (saveAs.isSaving || busy || !session.initialized || !editor.finishComposition()) return
+        run({ backupSnapshot() }) { snapshot ->
+            saveAs.offer(currentFile().name + ".backup", snapshot.size, { offset, count ->
+                session.work { ByteArray(count).also { snapshot.readFully(offset, it) } }.await()
+            })
+        }
+    }
     private fun error(t: Throwable) {
         android.util.Log.w("LargeEditor", "Text editor operation failed", t)
+        if (t is LargeEditorSession.SourceChanged && session.initialized) { sourceConflictDialog(); return }
         if (t is LargeEditorSession.UnmappableOutput) {
             val saveCopy = convertingSaveAs; convertingSaveAs = false
             AlertDialog.Builder(this).setTitle(getString(R.string.viewer_charset_failed_title, t.encoding.name()))
@@ -1049,7 +1134,8 @@ open class LargeEditorActivity : TwigActivity() {
             Toast.makeText(this, R.string.editor_clipboard_limit, Toast.LENGTH_LONG).show(); return
         }
         AlertDialog.Builder(this).setTitle(R.string.large_editor_error)
-            .setMessage(t.message ?: t.javaClass.simpleName).setPositiveButton(android.R.string.ok, null).show()
+            .setMessage(if (t is LargeEditorSession.SourceChanged) getString(R.string.large_editor_changed) else t.message ?: t.javaClass.simpleName)
+            .setPositiveButton(android.R.string.ok, null).show()
     }
     @Suppress("DEPRECATION") override fun onBackPressed() = close()
     private fun close() {
@@ -1059,6 +1145,7 @@ open class LargeEditorActivity : TwigActivity() {
         if (uiDirty || pending > 0) {
             AlertDialog.Builder(this).setMessage(R.string.large_editor_discard)
                 .setPositiveButton(R.string.viewer_discard_ok) { _, _ ->
+                    if (session.sourceConflict) { reloadSource(); return@setPositiveButton }
                     run({ document.discardChanges(); window(windowOffset.coerceAtMost(document.size)) }) { window ->
                         uiDirty = false; show(window); leaveEdit()
                     }
@@ -1069,9 +1156,22 @@ open class LargeEditorActivity : TwigActivity() {
         editMode = false; editor.editable = false; updateEncodingActions()
         if (previewHome) showPreview()
     }
-    override fun onPause() { preview?.web?.onPause(); super.onPause() }
-    override fun onResume() { super.onResume(); if (previewMode) preview?.web?.onResume() }
+    override fun onPause() { sourceWatch?.cancel(); preview?.web?.onPause(); super.onPause() }
+    private var sourceWatch: Job? = null
+    override fun onResume() {
+        super.onResume(); if (previewMode) preview?.web?.onResume()
+        sourceWatch?.cancel()
+        sourceWatch = lifecycleScope.launch {
+            checkExternalChange()
+            while (true) {
+                delay(2000)
+                // Local metadata is cheap; remote versions are checked on resume and IO/save.
+                if (session.sourceReady && currentFile().scheme == "file") checkExternalChange()
+            }
+        }
+    }
     override fun onDestroy() {
+        conflictDialog?.dismiss()
         preview?.web?.stopLoading(); preview?.web?.destroy()
         searchActive?.set(false); searchProcess?.cancel(); searchProcess?.close()
         replacementActive?.set(false); regexProcess?.cancel(); regexProcess?.close()
@@ -1082,6 +1182,7 @@ open class LargeEditorActivity : TwigActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         editor.finishComposition()
+        if (session.sourceConflict) session.conflictWindow = editor.currentWindow ?: session.conflictWindow
         outState.putString("document_session", session.identity)
         outState.putBoolean("pending_document_input", pending > 0 || documentReplacementPending)
         editor.selectedBytes?.let { outState.putLong("selection_start", it.first); outState.putLong("selection_end", it.second) }

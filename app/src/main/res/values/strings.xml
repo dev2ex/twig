@@ -1428,4 +1428,12 @@
     <string name="editor_clipboard_limit">The selection exceeds the 256 KiB clipboard limit.</string>
     <string name="editor_large_preview">This file is too large to render. Showing source text.</string>
     <string name="editor_selection_changed">The selection changed; the processed text was not applied.</string>
+    <string name="editor_conflict_actions">File changed externally</string>
+    <string name="editor_conflict_complete">Your edits are retained and a complete version is available. Reload to discard edits, save a copy, or explicitly overwrite the external version.</string>
+    <string name="editor_conflict_incomplete">Some original bytes are no longer available. Editing and complete saving are stopped. Keep this session or export a recovery package containing your edits and references to missing original ranges. The package is not a complete text file.</string>
+    <string name="editor_reload_discard">Reload and discard edits</string>
+    <string name="editor_overwrite_external">Overwrite external version</string>
+    <string name="editor_overwrite_warning">Replace the externally modified file with the complete editor version? External changes will be lost. This creates full output first and checks the external version again. Providers without atomic replacement may still fail partway through writing.</string>
+    <string name="editor_export_recovery">Export edit recovery package</string>
+    <string name="editor_backup">Create complete backup</string>
 </resources>
