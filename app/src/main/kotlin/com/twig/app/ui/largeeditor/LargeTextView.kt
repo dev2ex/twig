@@ -221,7 +221,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         paint.color = theme.fg
         setBackgroundColor(theme.bg)
         // The host overlays its scrollbar; keep ordinary content padding on both sides.
-        setPadding(dp(6), dp(12), dp(6), dp(12))
+        setPadding(dp(6), dp(2), dp(6), dp(2))
         numberPaint.color = paint.color; numberPaint.alpha = 145
         gutterWidth = numberPaint.measureText("9".repeat(gutterDigits)).toInt() + dp(12)
     }
