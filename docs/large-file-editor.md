@@ -5,6 +5,7 @@ Its shared host (`LargeEditorActivity`) uses `LargeTextView`; there is no separa
 EditText editor or large-file menu entry. Ordinary opens start in viewing mode; **Edit**
 activates input. New files and explicit edit requests enter editing directly. Markdown/HTML
 retain their WebView preview, source editing and session-only external-resource action.
+The toolbar shows the encoding below the file title; there is no bottom status bar.
 Native sources open with read-only handles; a write handle is acquired and checked only
 when an in-place save actually mutates the file. Editing itself writes scratch data.
 

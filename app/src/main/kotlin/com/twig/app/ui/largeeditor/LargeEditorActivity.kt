@@ -48,7 +48,6 @@ open class LargeEditorActivity : TwigActivity() {
     private lateinit var session: LargeEditorSession
     internal lateinit var editor: LargeTextView
     private lateinit var toolbar: Toolbar
-    private lateinit var status: TextView
     internal lateinit var horizontalScroll: FastScrollBar
     internal lateinit var fastScroll: FastScrollBar
     internal lateinit var findField: EditText
@@ -121,11 +120,14 @@ open class LargeEditorActivity : TwigActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         toolbar = Toolbar(this).apply {
             id = R.id.toolbar
+            setTitleTextAppearance(this@LargeEditorActivity, R.style.CompactToolbarTitle)
+            setSubtitleTextAppearance(this@LargeEditorActivity, R.style.CompactToolbarSubtitle)
             title = intent.getStringExtra("name") ?: getString(R.string.large_editor_title)
             val color = android.util.TypedValue()
             theme.resolveAttribute(R.attr.twigToolbar, color, true)
             setBackgroundColor(color.data)
             setTitleTextColor(android.graphics.Color.WHITE)
+            setSubtitleTextColor(android.graphics.Color.WHITE)
             setNavigationIcon(com.twig.app.R.drawable.ic_up)
             setNavigationOnClickListener { close() }
         }
@@ -156,12 +158,11 @@ open class LargeEditorActivity : TwigActivity() {
         previewHome = intent.getBooleanExtra("preview", false) && com.twig.app.OpenFiles.isPreviewable(initialFile)
         if (com.twig.app.OpenFiles.isPreviewable(initialFile)) {
             preview = com.twig.app.ui.TextPreview(this, { currentFile() }) { active, count ->
-                if (previewMode) status.text = if (count == 0) "0" else "${active + 1}/$count"
+                if (previewMode) toolbar.subtitle = "${session.charset.name()} · " +
+                    if (count == 0) "0" else "${active + 1}/$count"
             }.also { it.web.id = R.id.webview; it.web.visibility = View.GONE; body.addView(it.web, FrameLayout.LayoutParams(-1, -1)) }
         }
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
-        status = TextView(this).apply { setPadding(dp(12), dp(3), dp(12), dp(3)); textSize = 12f }
-        root.addView(status, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         // Register the picker before STARTED, including after Activity recreation.
         saveAs
@@ -682,8 +683,8 @@ open class LargeEditorActivity : TwigActivity() {
         val dirty = uiDirty || pending > 0
         val title = (intent.getStringExtra("name") ?: getString(R.string.large_editor_title)) + if (dirty) " *" else ""
         if (toolbar.title != title) toolbar.title = title
-        val label = "${session.charset.name()} · ${Format.size(if (session.fullText) session.sourceSize else fileSize)} · ${(editor.scrollFraction * 100).toInt()}%"
-        if (status.text.toString() != label) status.text = label
+        val label = session.charset.name()
+        if (toolbar.subtitle != label) toolbar.subtitle = label
     }
     private fun syncScrollBar() {
         val enabled = !busy && !readOnlyVisible && !editor.hasSelection && editor.canScrollDocument
@@ -1004,7 +1005,7 @@ open class LargeEditorActivity : TwigActivity() {
             readOnlyText.text = page.text
             (readOnlyText.parent as ScrollView).scrollTo(0, 0)
             readOnlyNext.isEnabled = !page.end && page.invalidAt == null
-            status.text = getString(R.string.large_editor_readonly_preview)
+            toolbar.subtitle = charset?.name()
         }
     }
 
