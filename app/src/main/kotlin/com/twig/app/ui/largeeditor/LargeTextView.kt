@@ -185,7 +185,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val theme = CodeHighlighter.THEMES[Prefs.codeTheme(context).coerceIn(CodeHighlighter.THEMES.indices)]
         paint.color = theme.fg
         setBackgroundColor(theme.bg)
-        setPadding(dp(12), dp(12), dp(28), dp(12))
+        // The host overlays its scrollbar; keep ordinary content padding on both sides.
+        setPadding(dp(12), dp(12), dp(12), dp(12))
         numberPaint.color = paint.color; numberPaint.alpha = 145
         gutterWidth = numberPaint.measureText("9".repeat(gutterDigits)).toInt() + dp(12)
     }
