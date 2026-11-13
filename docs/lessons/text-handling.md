@@ -17,13 +17,23 @@
   a single 84,978-character line caused two Android 15 ANRs. The main-thread stacks
   were in `TextView.onMeasure → BoringLayout.isBoring → TextLine` (style comparison
   and font metrics), rather than the background tokenizer. The whole-file 512 KiB
-  highlighting cap did not protect this case. `CodeHighlighter.tokenize` now returns
-  no tokens when any logical line exceeds 8,192 UTF-16 units, across loading, editing,
-  saving and diff highlighting. Short single-line code still highlights; a file with
-  an oversized line displays as plain text without changing its contents. Re-highlighting
-  must apply even an empty token result, so old spans are removed after an edit crosses
-  either limit. Unit tests cover minified XML, short single-line code, mixed line lengths
-  and similarly sized multiline XML; device validation still requires the original XML.
+  highlighting cap did not protect this case. Legacy `CodeHighlighter.tokenize` guards
+  each call by its longest line (8,192 UTF-16 units) and total size. The native bounded
+  lexer instead uses `WindowHighlightPolicy`: keep each row's first 2,048 UTF-16 units
+  and at most 256 colored runs, leaving only the excess plain, in both viewing and editing.
+  Restricting only editing leaves viewing vulnerable to the same style-run work. Budget
+  exhaustion must preserve the already colored prefix and leave later rows' budgets
+  available. Scan lexical state through uncolored tails to preserve cross-line comments
+  and strings. Independently retained following rows need their own highlight targets:
+  plain String-backed layouts silently bypass the primary Editable's spans. Test the
+  complete Activity with a long row's colored prefix and actual colored pixels on its
+  supplementary short neighbor, rather than only testing token lists. Drawing-command
+  caching helps unchanged scrolling, but edits invalidate it and repeat layout. Remove
+  unsafe syntax spans immediately on input without touching IME composition spans;
+  apply empty token results to clear old colors. Reject highlight results while composition
+  or unflushed input is pending. Unit tests cover mixed row lengths, density, lexical
+  continuation, mode changes and Chinese input crossing the limit. Device validation still
+  requires the original XML.
 
 - **Text decoding priority (★ 2026-08-18, `TextCodec` + the "Text encoding" setting)**: the text
   viewer, subtitles, lyrics and m3u each used to implement "BOM → try UTF-8 → fall back to GBK"
@@ -200,3 +210,18 @@
   word during the held gesture, ignore touch-slop jitter, and extend from its opposite edge
   when dragged outside. Separate handle gestures can still shorten it. Regressions must
   include zero-distance MOVE and jitter before release, not just the initial selection.
+
+- **A horizontal window is not a whole line (2026-11-13)**: a 16 MiB single line could not
+  be reached by dragging the bottom thumb to the right. The thumb covered only the decoded
+  16 KiB window; reaching its edge rolled another window under it and reset its fraction.
+  Keep a logical-line byte range across thumb seeks and overlapping window rolls, with
+  explicit start/end handling. Resolve remote bounds only for requested navigation, in
+  cancellable bounded reads; never decode or lay out the whole line. Real DOWN/MOVE/UP
+  tests cover both ends of a 16 MiB line, release/IME callbacks, and a long middle line
+  with CRLF, multibyte text and independent header/footer lines. Endpoint-only tests missed
+  a second failure: the window omitted a following short row at the left edge, suppressed
+  the long row's number when starting mid-line, and inferred vertical overflow from missing
+  bytes. Retain following logical rows independently, keep unwrapped row numbers and derive
+  vertical overflow from logical height. Compare actual row pixels and both gutter labels
+  through repeated horizontal seeks; also exercise selection, copying and queued input on
+  separately retained rows.

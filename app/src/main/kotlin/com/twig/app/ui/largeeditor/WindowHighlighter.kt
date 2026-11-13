@@ -15,21 +15,24 @@ internal object WindowLexer {
 
     /** text includes lookahead beyond limit. State describes exactly the first limit UTF-16 units. */
     fun scan(text: String, lang: CodeHighlighter.Lang, initial: State = State(),
-        limit: Int = text.length, colors: Boolean = true): Result {
+        limit: Int = text.length, colors: Boolean = true, policy: WindowHighlightPolicy? = null): Result {
         require(limit in 0..text.length)
         var mode = initial.mode; var close = initial.close; var kind = initial.kind
         var escape = initial.escape; var lineStart = initial.lineStart
         var i = minOf(initial.skip, limit)
         val out = ArrayList<CodeHighlighter.Token>()
+        val collector = if (colors) policy?.Collector() else null
+        fun tokens(): List<CodeHighlighter.Token> = collector?.tokens() ?: out
         fun token(start: Int, end: Int, type: Int) {
             if (!colors || type < 0 || start >= minOf(end, limit)) return
+            if (collector != null) { collector.add(start, minOf(end, limit), type); return }
             val previous = out.lastOrNull()
             if (previous != null && previous.kind == type && previous.end == start)
                 out[out.lastIndex] = CodeHighlighter.Token(previous.start, minOf(end, limit), type)
             else if (out.size < 4096) out.add(CodeHighlighter.Token(start, minOf(end, limit), type))
         }
         token(0, i, initial.skipKind)
-        if (initial.skip > limit) return Result(initial.copy(skip = initial.skip - limit), out)
+        if (initial.skip > limit) return Result(initial.copy(skip = initial.skip - limit), tokens())
         var skipKind = 0
         while (i < limit) {
             val start = i
@@ -106,7 +109,7 @@ internal object WindowLexer {
                 }
             }
         }
-        return Result(State(mode, close, kind, escape, lineStart, (i - limit).coerceAtLeast(0), skipKind), out)
+        return Result(State(mode, close, kind, escape, lineStart, (i - limit).coerceAtLeast(0), skipKind), tokens())
     }
 }
 
@@ -124,7 +127,9 @@ internal class WindowHighlighter(private val charset: Charset, private val bom: 
     fun step(source: ByteReader, currentRevision: Long, start: Long, text: String, name: String): List<CodeHighlighter.Token>? {
         val lang = CodeHighlighter.langFor(name) ?: return emptyList()
         if (revision != currentRevision) invalidate(bom.toLong(), currentRevision)
-        if (!CodeHighlighter.canHighlight(text)) return emptyList()
+        if (text.length > CodeHighlighter.MAX_HIGHLIGHT) return emptyList()
+        val policy = WindowHighlightPolicy(text, partialStart = false)
+        if (!policy.hasAllowedRows) return emptyList()
         val checkpoint = checkpoints.floorEntry(start) ?: error("Missing initial lexer checkpoint")
         var at = checkpoint.key; var state = checkpoint.value
         val begin = at
@@ -140,6 +145,6 @@ internal class WindowHighlighter(private val charset: Charset, private val bom: 
         checkpoints[at] = state
         while (checkpoints.size > 512) checkpoints.remove(checkNotNull(checkpoints.higherKey(bom.toLong())))
         if (at < start) return null
-        return WindowLexer.scan(text, lang, state).tokens.filter { it.kind >= 0 }
+        return WindowLexer.scan(text, lang, state, policy = policy).tokens
     }
 }

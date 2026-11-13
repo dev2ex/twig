@@ -582,6 +582,65 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         adoptSaved(entry, sourceParent ?: FsRegistry.of(entry).parentOf(entry), snapshot, content = content)
     }
 
+    private var horizontalDocument: ByteDocument? = null
+    private var horizontalRevision = -1L
+    private var horizontalRange: com.twig.core.edit.TextLineRange? = null
+    fun horizontalLine(at: Long, active: () -> Boolean): com.twig.core.edit.TextLineRange {
+        checkDocumentSource()
+        val cached = horizontalRange
+        if (horizontalDocument === document && horizontalRevision == document.revision && cached != null && at in cached.start..cached.end)
+            return cached
+        val snapshot = document.snapshot()
+        val total = lineIndex.locate(snapshot, snapshot.size, documentBom, readBudget = 0, readLineStart = false)
+        val range = if (total.number == 1L) com.twig.core.edit.TextLineRange(documentBom.toLong(), snapshot.size)
+            else com.twig.core.edit.TextLineRange.find(snapshot, at, documentCharset, documentBom, active)
+        checkDocumentSource()
+        horizontalDocument = document; horizontalRevision = document.revision; horizontalRange = range
+        return range
+    }
+
+    private var followingDocument: ByteDocument? = null
+    private var followingRevision = -1L
+    private var followingCache: FollowingRows? = null
+    internal fun followingRows(at: Long, rowCount: Int, active: () -> Boolean): FollowingRows {
+        checkDocumentSource()
+        val owner = horizontalLine(at, active)
+        val column = at - owner.start
+        val cached = followingCache
+        if (followingDocument === document && followingRevision == document.revision && cached?.owner == owner &&
+            cached.column == column && (cached.rows.size >= rowCount || cached.reachesEnd)) return cached
+        val snapshot = document.snapshot()
+        val width = com.twig.core.edit.TextEncoding.unitBytes(documentCharset)
+        var range = owner
+        val rows = ArrayList<FollowingRow>()
+        var last = range.end >= snapshot.size
+        repeat(rowCount.coerceIn(1, 128)) {
+            if (last) return@repeat
+            if (!active()) throw kotlinx.coroutines.CancellationException()
+            // The line range excludes CRLF. Advance over its actual delimiter, not over a
+            // clipped sample's end, so an arbitrarily long row still occupies just one row.
+            var next = range.end
+            val delimiter = ByteArray(minOf((2 * width).toLong(), snapshot.size - next).toInt())
+            snapshot.readFully(next, delimiter)
+            val cr = if (width == 1) delimiter[0].toInt() and 255
+                else if (documentCharset == Charsets.UTF_16LE) (delimiter[0].toInt() and 255) or ((delimiter[1].toInt() and 255) shl 8)
+                else ((delimiter[0].toInt() and 255) shl 8) or (delimiter[1].toInt() and 255)
+            next += if (cr == 13) width * 2 else width
+            range = com.twig.core.edit.TextLineRange.find(snapshot, next, documentCharset, documentBom, active)
+            val requested = if (range.end - range.start <= TextWindow.WINDOW_BYTES) range.start
+                else (range.start + column).coerceAtMost(range.end)
+            val sample = TextWindow.load(snapshot, requested, documentCharset, documentBom, TextCodec::strict,
+                limit = range.end, active = active)
+            rows.add(FollowingRow(range, sample))
+            last = range.end >= snapshot.size
+        }
+        val number = lineLocation(owner.start, owner.start).number
+        checkDocumentSource()
+        return FollowingRows(owner, number, rows, last, column).also {
+            followingDocument = document; followingRevision = document.revision; followingCache = it
+        }
+    }
+
     fun window(at: Long): TextWindow {
         editFailure?.let { throw IllegalStateException(message(R.string.large_editor_edit_failed), it) }
         checkDocumentSource()

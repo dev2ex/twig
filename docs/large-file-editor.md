@@ -36,7 +36,25 @@ necessarily to the original file encoding.
 The View owns only a bounded `Editable`/`StaticLayout`, normally decoded from 16 KiB of
 internal bytes. Full small-file decoding never creates a whole-file Android layout.
 Wrapping, themes, text size, pinch zoom and line-number preferences are shared across modes.
-Highlighting runs in bounded background turns with the existing oversized-line guards.
+Highlighting runs in bounded background turns. Viewing and editing color each logical
+row's first 2,048 UTF-16 units and at most 256 runs within that prefix; only the excess
+stays plain. Clipping never splits a surrogate pair. Each new row gets its own budget,
+so a long or dense row retains its prefix colors without disabling later short rows.
+The first fragment of a window starting mid-row stays plain until its line-start
+status is known; later complete row starts remain eligible. Input clips existing syntax
+spans before the next layout. The lexer scans uncolored tails for lexical state, without
+collecting their colors, so cross-line comments and strings retain their state on
+subsequent rows. Separately retained following-row samples participate in the same
+background highlighting, including when the primary window has no eligible text;
+results validate both viewport generation and the target window's identity. Highlight
+results cannot apply during IME composition or while input awaits its document flush.
+These rules only change colors, never file content or composition spans.
+Unwrapped lines wider than two viewports reuse native text drawing commands, avoiding
+per-frame shaping and color-span traversal during horizontal scrolling. Recordings cover
+only the bounded window's visible vertical band plus overscan, and allocate no full-line
+bitmap. Text, style, theme and layout changes invalidate them; selection and the caret
+remain separate live overlays. Unchanged input is not copied/flushed on every scroll,
+and single-line window rollover delays expensive hit testing until near a window edge.
 
 Selection endpoints live in document coordinates. Long press/double tap use whitespace and
 VS Code's default ASCII separators; underscores remain in identifiers. No extra Chinese
@@ -59,10 +77,21 @@ the minimum, without fetching source bytes for scrollbar sizing. Thumb length st
 during each drag. The right-edge fast scrollbar preserves the editing caret and conflates pending requests,
 including seeks received while an edit is being applied. A viewport containing the entire
 document uses exact pixel scrolling; other positions use internal-byte proportions.
-With wrapping off, overflowing text also has a draggable bottom scrollbar, using the current
-bounded window’s horizontal range. An unwrapped single-line window that fits vertically
-has no vertical scrollbar, even when the line continues into unloaded bytes. Vertical
-byte progress uses the top visual line’s start, independently of the horizontal offset.
+With wrapping off, overflowing text also has a draggable bottom scrollbar. Complete loaded
+lines use pixel scrolling. For a line spanning multiple windows, dragging resolves that
+logical line's byte bounds in background 64 KiB chunks, caches them for the document revision
+and seeks within the complete line. This explicit navigation may read the rest of a remote
+line. Unwrapped viewport filling also resolves the boundaries of the visible logical rows;
+scrollbar sizing itself does not start a scan. Progress follows the
+logical line across windows, so releasing at its start/end retains 0%/100%. Seeking retains
+the editing caret and conflates pending requests. When a long unwrapped row exhausts the
+input window, separately retained bounded samples fill the following visible logical rows.
+Their text, gutter numbers, selection and input still use real document offsets. Resolving
+these visible row boundaries can read the remainder of a remote line in the background;
+text layout and retained samples stay bounded by the viewport, not the line's byte length.
+An unwrapped row retains its line number when its window begins mid-line. Known logical
+rows that fit vertically do not acquire a vertical scrollbar when horizontal windows change.
+Vertical byte progress uses the top visual line’s start, independently of the horizontal offset.
 Both scrollbars fade when idle and yield to selection
 handles. Horizontal dragging preserves the caret and can request an adjacent byte window.
 Remote line numbers use downloaded pages only. Explicit full indexing requires confirmation;
@@ -143,7 +172,9 @@ Set `TWIG_EDITOR_BENCHMARK_DIR` to run `LargeEditorViewBenchmarkTest`. It compar
 historical capped EditText control, bounded EditText, previous native windows and the unified
 native path, recording source reads, load/layout time and JVM allocation. Samples live in the
 build directory. These host software-rendering samples do not measure phone frame times,
-retained heap or native allocations. Historical save/IO comparisons remain under `docs/benchmarks/`.
+retained heap or native allocations. `TextDrawingCacheTest` also writes direct-versus-cached
+long-line drawing samples when that environment variable is set, including the first recording
+in each sample; these isolate drawing rather than full editor frames. Historical save/IO comparisons remain under `docs/benchmarks/`.
 
 ## Device checks (user-operated)
 

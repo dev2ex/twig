@@ -23,9 +23,261 @@ import java.util.UUID
 @Config(sdk = [28, 34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LargeEditorScrollTest {
+    @Test fun `long code row retains prefix colors and its independently displayed short neighbor is highlighted`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "highlight-rows-${UUID.randomUUID()}.kt")
+        file.writeText("val first = true; " + "x".repeat(200000) + "\nval tail = true")
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor
+            await { view.windowEnd > 0 }
+            view.wrap = false; view.lineNumbers = true; view.layout(0, 0, 360, 240); draw(view)
+            await { view.visibleLineLabels().map { it.second } == listOf("1", "2") }
+            fun hasColors(text: CharSequence): Boolean = text is android.text.Spanned &&
+                text.getSpans(0, text.length, android.text.style.ForegroundColorSpan::class.java).isNotEmpty()
+            val primary = LargeTextView::class.java.getDeclaredField("text").apply { isAccessible = true }
+            val following = LargeTextView::class.java.getDeclaredField("followingLayouts").apply { isAccessible = true }
+            val reference = LargeTextView(activity).apply {
+                wrap = false; lineNumbers = true; documentSize = 17
+                show(com.twig.core.edit.TextWindow.fromText(0, "x\nval tail = true", Charsets.UTF_8), Charsets.UTF_8)
+                applyHighlight(generation, listOf(com.twig.app.ui.CodeHighlighter.Token(2, 5, 0),
+                    com.twig.app.ui.CodeHighlighter.Token(13, 17, 0)))
+                layout(0, 0, 360, 240)
+            }
+            fun snapshot(target: View): Bitmap = Bitmap.createBitmap(360, 240, Bitmap.Config.ARGB_8888)
+                .also { target.draw(Canvas(it)) }
+            val expected = snapshot(reference)
+            val layoutField = LargeTextView::class.java.getDeclaredField("layout").apply { isAccessible = true }
+            val rowHeight = (layoutField.get(reference) as android.text.Layout).getLineBottom(0)
+            for (editing in listOf(false, true, false)) {
+                view.editable = editing
+                await {
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10))
+                    hasColors(primary.get(view) as CharSequence) &&
+                        (following.get(view) as List<*>).any { hasColors((it as android.text.Layout).text) }
+                }
+                val spans = primary.get(view) as android.text.Spanned
+                assertTrue(spans.getSpans(0, spans.length, android.text.style.ForegroundColorSpan::class.java)
+                    .all { spans.getSpanEnd(it) <= WindowHighlightPolicy.MAX_LINE_UNITS })
+                assertEquals("val tail = true", ((following.get(view) as List<*>).last() as android.text.Layout).text.toString())
+                val actual = snapshot(view)
+                try {
+                    for (y in reference.paddingTop + rowHeight until reference.paddingTop + 2 * rowHeight)
+                        for (x in reference.paddingLeft + reference.lineNumberGutterWidth + 1 until 360 - reference.paddingRight)
+                            assertEquals("Highlighted short row pixel at $x,$y", expected.getPixel(x, y), actual.getPixel(x, y))
+                } finally { actual.recycle() }
+            }
+            expected.recycle()
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
     private fun draw(view: View) {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         try { view.draw(Canvas(bitmap)) } finally { bitmap.recycle() }
+    }
+
+    @Test fun `two logical rows retain short text and both numbers across horizontal seeks without vertical overflow`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "two-rows-${UUID.randomUUID()}.txt")
+        file.outputStream().use { output ->
+            val block = ByteArray(64 * 1024) { 120 }
+            repeat(256) { output.write(block) }
+            output.write("\nSHORT_ROW".toByteArray())
+        }
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor; val bar = activity.horizontalScroll
+            await { view.windowEnd > 0 }
+            view.wrap = false; view.lineNumbers = true; view.layout(0, 0, 360, 240)
+            draw(view)
+            await { view.visibleLineLabels().map { it.second } == listOf("1", "2") }
+            val reference = LargeTextView(activity).apply {
+                wrap = false; lineNumbers = true; documentSize = 11
+                show(com.twig.core.edit.TextWindow.fromText(0, "x\nSHORT_ROW", Charsets.UTF_8), Charsets.UTF_8)
+                layout(0, 0, 360, 240)
+            }
+            val layoutField = LargeTextView::class.java.getDeclaredField("layout").apply { isAccessible = true }
+            fun snapshot(view: View): Bitmap = Bitmap.createBitmap(360, 240, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+            val expected = snapshot(reference)
+            val rowHeight = (layoutField.get(reference) as android.text.Layout).getLineBottom(0)
+            val left = reference.paddingLeft + reference.lineNumberGutterWidth + 1
+            fun assertShortText() {
+                val actual = snapshot(view)
+                try {
+                    for (y in reference.paddingTop + rowHeight until reference.paddingTop + 2 * rowHeight)
+                        for (x in left until 360 - reference.paddingRight)
+                            assertEquals("Short row pixel at $x,$y", expected.getPixel(x, y), actual.getPixel(x, y))
+                    assertEquals(listOf("1", "2"), view.visibleLineLabels().map { it.second })
+                    assertFalse(view.canScrollDocument)
+                    assertFalse(activity.fastScroll.isEnabled)
+                } finally { actual.recycle() }
+            }
+            assertShortText()
+            for (fraction in listOf(1f, 0.5f, 0f, 1f, 0f)) {
+                bar.onDrag!!.invoke(fraction, true)
+                await { kotlin.math.abs(view.horizontalScrollFraction - fraction) < 0.001f }
+                draw(view)
+                await { view.visibleLineLabels().map { it.second } == listOf("1", "2") }
+                assertFalse("Two rows fit vertically at horizontal fraction $fraction", view.canScrollDocument)
+                assertFalse(activity.fastScroll.isEnabled)
+                if (fraction == 0f) assertShortText()
+            }
+            expected.recycle()
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
+    @Test fun `retained short Unicode-mode row supports word selection copying and queued editing`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "two-unicode-rows-${UUID.randomUUID()}.txt")
+        val original = "x".repeat(200000) + "\nSHORT_ROW"
+        file.writeText(original)
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name).putExtra("edit", true)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor
+            await { view.windowEnd > 0 }
+            view.wrap = false; view.lineNumbers = true; view.layout(0, 0, 360, 240); draw(view)
+            await { view.visibleLineLabels().map { it.second } == listOf("1", "2") }
+            val layoutField = LargeTextView::class.java.getDeclaredField("layout").apply { isAccessible = true }
+            val rowHeight = (layoutField.get(view) as android.text.Layout).getLineBottom(0)
+            val paintField = LargeTextView::class.java.getDeclaredField("paint").apply { isAccessible = true }
+            val paint = paintField.get(view) as android.text.TextPaint
+            val x = view.paddingLeft + view.lineNumberGutterWidth + paint.measureText("SH")
+            val y = view.paddingTop + rowHeight * 1.5f
+            val downTime = android.os.SystemClock.uptimeMillis()
+            fun touch(action: Int) {
+                val event = MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(), action, x, y, 0)
+                try { assertTrue(view.onTouchEvent(event)) } finally { event.recycle() }
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(android.view.ViewConfiguration.getLongPressTimeout() + 50L))
+            touch(MotionEvent.ACTION_MOVE); touch(MotionEvent.ACTION_UP)
+            val start = 200001L * 2 // The small-file document stores UTF-16LE internally.
+            val end = start + "SHORT_ROW".length * 2
+            assertEquals(start to end, view.selectedBytes)
+            assertEquals(2, view.selectionHandles().size)
+            assertTrue(view.action(android.R.id.copy))
+            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            await { clipboard.primaryClip?.getItemAt(0)?.text?.toString() == "SHORT_ROW" && view.isEnabled }
+            view.selectRange(end, end)
+            view.onCreateInputConnection(EditorInfo())!!.commitText("!", 1)
+            await { view.windowText.endsWith("SHORT_ROW!") }
+            assertTrue(view.finishComposition())
+            assertEquals(original, file.readText())
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
+    @Test fun `vertical scrolling can enter independently retained rows after a long first row`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "following-rows-${UUID.randomUUID()}.txt")
+        file.writeText("x".repeat(200000) + "\n" + (0 until 40).joinToString("\n") { "row_$it" })
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor
+            await { view.windowEnd > 0 }
+            view.wrap = false; view.lineNumbers = true; view.layout(0, 0, 360, 240); draw(view)
+            await { view.visibleLineLabels().any { it.second == "2" } && view.canScrollDocument }
+            assertTrue(activity.fastScroll.isEnabled)
+            view.scrollViewport(0f, 100f)
+            await { view.windowStart >= 200001L * 2 && (view.firstLineNumber ?: 0L) >= 2 }
+            draw(view)
+            assertTrue(view.windowText.contains("row_39"))
+            assertEquals(0L, view.caretByte)
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
+    @Test fun `horizontal thumb reaches both ends of a sixteen MiB line and stays there after release`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "sixteen-mib-line-${UUID.randomUUID()}.txt")
+        file.outputStream().use { output ->
+            val block = ByteArray(64 * 1024) { 120 }
+            repeat(256) { output.write(block) }
+            output.write("THE_END".toByteArray())
+        }
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name).putExtra("edit", true)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor; val bar = activity.horizontalScroll
+            await { view.windowEnd > 0 }
+            view.wrap = false
+            val frame = bar.parent as android.widget.FrameLayout
+            fun layout() {
+                frame.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY))
+                frame.layout(0, 0, 360, 240); draw(view)
+            }
+            layout(); layout()
+            assertTrue(bar.isEnabled)
+            bar.poke()
+            fun touch(action: Int, x: Float) {
+                val event = MotionEvent.obtain(0, 0, action, x, bar.height / 2f, 0)
+                try { assertTrue(bar.onTouchEvent(event)) } finally { event.recycle() }
+            }
+            val thumb = 44f * context.resources.displayMetrics.density
+            touch(MotionEvent.ACTION_DOWN, thumb / 2)
+            touch(MotionEvent.ACTION_MOVE, bar.width * 0.6f)
+            touch(MotionEvent.ACTION_MOVE, bar.width.toFloat())
+            touch(MotionEvent.ACTION_UP, bar.width.toFloat())
+            await { view.windowEnd == file.length() && view.horizontalScrollFraction == 1f }
+            draw(view); shadowOf(Looper.getMainLooper()).idle(); draw(view)
+            assertTrue(view.windowText.endsWith("THE_END"))
+            assertEquals(1f, bar.fraction, 0f)
+            assertEquals(0L, view.caretByte)
+            assertFalse(activity.fastScroll.isEnabled)
+            val input = view.onCreateInputConnection(EditorInfo())!!
+            input.finishComposingText(); input.setSelection(0, 0)
+            draw(view)
+            assertEquals(1f, bar.fraction, 0f)
+            bar.poke()
+            touch(MotionEvent.ACTION_DOWN, bar.width - thumb / 2)
+            touch(MotionEvent.ACTION_MOVE, 0f)
+            touch(MotionEvent.ACTION_UP, 0f)
+            await { view.windowStart == 0L && view.horizontalScrollFraction == 0f }
+            draw(view)
+            assertEquals(0f, bar.fraction, 0f)
+            assertEquals(0L, view.caretByte)
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
+    @Test fun `horizontal seek uses the long visible line rather than the whole multiline document`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "long-middle-line-${UUID.randomUUID()}.txt")
+        val prefix = "HEADER\r\n"
+        val line = "中文 value=123; ".repeat(100000) + "LINE_END"
+        val suffix = "\r\nFOOTER"
+        file.writeText(prefix + line + suffix)
+        val start = prefix.toByteArray().size.toLong()
+        val end = start + line.toByteArray().size
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor; val bar = activity.horizontalScroll
+            await { view.windowEnd > 0 }
+            view.wrap = false; view.layout(0, 0, 360, 240); draw(view)
+            assertEquals(start, view.horizontalAnchorByte)
+            bar.onDrag!!.invoke(1f, true)
+            await { view.windowStart > 0 && view.windowText.contains("LINE_END") && view.horizontalScrollFraction == 1f }
+            draw(view)
+            assertEquals(1f, bar.fraction, 0f)
+            // Mid-line seeking remains relative to the same logical line across windows.
+            bar.onDrag!!.invoke(0.5f, true)
+            await { view.viewportByte in (start + (end - start) / 2 - 10)..(start + (end - start) / 2 + 10) }
+            draw(view)
+            assertEquals(0.5f, bar.fraction, 0.001f)
+            bar.onDrag!!.invoke(0f, true)
+            await { view.windowStart == start && view.horizontalScrollFraction == 0f }
+            draw(view)
+            assertFalse(view.windowText.startsWith("HEADER"))
+            assertEquals(0L, view.caretByte)
+        } finally { controller.pause().stop().destroy(); file.delete() }
     }
 
     @Test fun `IME completion and selection echoes do not undo scrollbar navigation after editing`() {

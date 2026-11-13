@@ -62,7 +62,9 @@ open class LargeEditorActivity : TwigActivity() {
     private var searchVersion = 0L
     private var searchRange: Pair<Long, Long>? = null
     private var seekJob: Job? = null
-    private var seekPending: Float? = null
+    private data class SeekRequest(val fraction: Float, val horizontal: Boolean, val anchor: Long = 0)
+    private var seekPending: SeekRequest? = null
+    private var horizontalSeekAnchor: Long? = null
     private lateinit var progress: ProgressBar
     private var readOnlyVisible = false
     private lateinit var readOnlyPanel: LinearLayout
@@ -90,6 +92,9 @@ open class LargeEditorActivity : TwigActivity() {
     private var rolling = false
     private var navigationVersion = 0L
     private var highlightJob: Job? = null
+    private var followingJob: Job? = null
+    private var followingGeneration = -1L
+    private var followingFailure = -1L
     private var lineJob: Job? = null
     private var lineGeneration = -1L
     private var lineRefresh = false
@@ -139,7 +144,7 @@ open class LargeEditorActivity : TwigActivity() {
         fastScroll = FastScrollBar(this).apply { contentDescription = getString(R.string.large_editor_scroll) }
         horizontalScroll = FastScrollBar(this).apply {
             horizontal = true; isEnabled = false; contentDescription = getString(R.string.large_editor_scroll)
-            onDrag = { fraction, _ -> editor.scrollHorizontally(fraction) }
+            onDrag = { fraction, _ -> seekTo(fraction, horizontal = true) }
         }
         val body = FrameLayout(this)
         body.addView(editor, FrameLayout.LayoutParams(-1, -1))
@@ -252,7 +257,7 @@ open class LargeEditorActivity : TwigActivity() {
             preview?.loadExternalResources = true; true
         }
         fastScroll.onDrag = { fraction, _ -> seekTo(fraction) }
-        editor.onViewportChanged = { syncScrollBar() }
+        editor.onViewportChanged = { syncScrollBar(); updateFollowingRows() }
         editor.onDelta = { start, end, text ->
             found = null; searchRange = null
             pending++; uiDirty = true
@@ -271,7 +276,8 @@ open class LargeEditorActivity : TwigActivity() {
         editor.onSelectionMenu = { menu, finish -> populateSelectionActions(menu, finish) }
         editor.onDocumentAction = { action, range, value -> documentAction(action, range, value) }
         editor.onProblem = { error(it) }
-        editor.onTextReady = { highlight(); updateLineNumbers() }
+        editor.onTextReady = { highlight(); updateLineNumbers(); updateFollowingRows() }
+        editor.onHighlightPolicyChanged = { highlight() }
         editor.onRevealCaret = { caret -> load((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(0), caret) }
         editor.onWindowRequest = { at, generation ->
             if (!busy && !rolling && seekJob?.isActive != true) {
@@ -600,20 +606,52 @@ open class LargeEditorActivity : TwigActivity() {
     }
     private fun highlight() {
         highlightJob?.cancel()
+        if (!session.initialized || readOnlyVisible) return
         val generation = editor.generation
-        val start = editor.windowStart
-        val text = editor.windowText
+        val windows = editor.highlightWindows.toMutableList()
+        if (windows.isEmpty()) { editor.applyHighlight(generation, emptyList()); return }
         val name = intent.getStringExtra("name") ?: ""
         highlightJob = lifecycleScope.launch {
             delay(80)
             try {
-                while (isActive && editor.generation == generation) {
-                    val tokens = session.work { highlight(start, text, name) }.await()
-                    if (tokens != null) { editor.applyHighlight(generation, tokens); break }
+                while (isActive && editor.generation == generation && windows.isNotEmpty()) {
+                    val iterator = windows.iterator()
+                    while (isActive && editor.generation == generation && iterator.hasNext()) {
+                        val window = iterator.next()
+                        val tokens = session.work { highlight(window.start, window.text, name) }.await()
+                        if (tokens != null) { editor.applyHighlight(generation, tokens, window); iterator.remove() }
+                    }
                     yield()
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { android.util.Log.w("LargeEditor", "Window highlighting failed", e) }
+        }
+    }
+
+    private fun updateFollowingRows() {
+        if (!session.initialized || busy || readOnlyVisible || previewMode) return
+        if (!editor.needsFollowingRows) {
+            followingJob?.cancel(); followingJob = null
+            return
+        }
+        val generation = editor.generation
+        if (followingFailure == generation || followingJob?.isActive == true && followingGeneration == generation) return
+        followingJob?.cancel()
+        followingGeneration = generation
+        val start = editor.windowStart
+        val count = editor.followingRowCount
+        followingJob = lifecycleScope.launch {
+            try {
+                val job = coroutineContext[Job]!!
+                val rows = session.work { followingRows(start, count) { job.isActive } }.await()
+                if (!busy) editor.applyFollowingRows(generation, rows)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                followingFailure = generation
+                android.util.Log.w("LargeEditor", "Following-row lookup failed", e)
+            } finally {
+                if (followingGeneration == generation) followingJob = null
+            }
         }
     }
 
@@ -665,24 +703,30 @@ open class LargeEditorActivity : TwigActivity() {
             horizontalScroll.isEnabled = horizontalEnabled
             if (horizontalEnabled) horizontalScroll.poke()
         }
-        if (!horizontalScroll.dragging) horizontalScroll.fraction = editor.horizontalScrollFraction
+        if (!horizontalScroll.dragging && seekJob?.isActive != true) horizontalScroll.fraction = editor.horizontalScrollFraction
         updateStatus()
     }
     private fun resumeSeek() {
         if (!busy && seekJob?.isActive != true) {
             val value = seekPending ?: return
-            seekPending = null; seekTo(value)
+            seekPending = null; seekTo(value.fraction, value.horizontal, value.anchor)
         }
     }
-    private fun seekTo(fraction: Float) {
-        if (readOnlyVisible || !session.initialized) return
-        if (busy) { seekPending = fraction; return }
+    private fun seekTo(fraction: Float, horizontal: Boolean = false, anchor: Long? = null) {
+        if (readOnlyVisible || !session.initialized || (horizontal && editor.wrap)) return
+        val request = SeekRequest(fraction.coerceIn(0f, 1f), horizontal,
+            if (horizontal) anchor ?: horizontalSeekAnchor ?: editor.horizontalAnchorByte else 0)
+        if (busy) { seekPending = request; return }
         if (!editor.finishComposition()) return
-        if (busy) { seekPending = fraction; return }
+        if (busy) { seekPending = request; return }
         navigationVersion++
         editor.stopScrolling()
-        if (editor.scrollWithinDocument(fraction)) return
-        seekPending = fraction
+        if (seekJob?.isActive != true) {
+            if (horizontal && editor.horizontalLineIsLoaded) { editor.scrollHorizontally(fraction); return }
+            if (!horizontal && editor.scrollWithinDocument(fraction)) return
+        }
+        if (horizontal) horizontalSeekAnchor = request.anchor
+        seekPending = request
         if (seekJob?.isActive == true) return
         seekJob = lifecycleScope.launch {
             try {
@@ -690,20 +734,27 @@ open class LargeEditorActivity : TwigActivity() {
                     val value = seekPending!!; seekPending = null
                     val caret = editor.caretByte
                     val generation = editor.generation
-                    val (window, size, at) = session.work {
-                        val at = if (value >= 1f) document.size else documentBom + ((document.size - documentBom) * value.toDouble()).toLong()
-                        Triple(window((at - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong())), document.size, at)
+                    val job = coroutineContext[Job]!!
+                    val (window, size, destination) = session.work {
+                        val range = if (value.horizontal) horizontalLine(value.anchor.coerceIn(documentBom.toLong(), document.size)) { job.isActive } else null
+                        val lower = range?.start ?: documentBom.toLong()
+                        val upper = range?.end ?: document.size
+                        val at = if (value.fraction >= 1f) upper else lower + ((upper - lower) * value.fraction.toDouble()).toLong()
+                        Triple(window((at - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(lower)), document.size, at to range)
                     }.await()
+                    val (at, range) = destination
                     editor.finishComposition()
                     if (!busy && editor.generation == generation) {
                         fileSize = size; windowOffset = window.start
                         editor.documentSize = size
-                        editor.navigate(window, session.documentCharset, at.coerceAtMost(size), caret)
+                        if (range != null && !editor.wrap)
+                            editor.navigateHorizontal(window, session.documentCharset, at.coerceAtMost(size), caret, range, value.fraction)
+                        else if (!value.horizontal) editor.navigate(window, session.documentCharset, at.coerceAtMost(size), caret)
                     }
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { error(e) }
-            finally { seekJob = null; syncScrollBar(); resumeSeek() }
+            finally { seekJob = null; horizontalSeekAnchor = null; syncScrollBar(); resumeSeek() }
         }
     }
     private fun load(at: Long, cursor: Long = at) {
