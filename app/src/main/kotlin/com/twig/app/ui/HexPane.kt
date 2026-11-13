@@ -50,7 +50,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
     private val lm = LinearLayoutManager(ctx)
     private val adapter = HexAdapter()
     private val measurePaint = Paint()
-    private val loadingChunks = HashSet<Int>()
+    private val loadingChunks = HashSet<Pair<HexByteSource, Int>>()
 
     var src: HexByteSource? = null
         private set
@@ -78,7 +78,9 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
     var hits: (Long, Int) -> List<HexHit> = { _, _ -> emptyList() }
 
     /** Long-press on a row; the owner decides what to do with [rowText]. */
+    var onByteClick: ((Long) -> Unit)? = null
     var onRowLongClick: ((Int) -> Unit)? = null
+    var readsPaused = false
     var onReadError: ((Throwable) -> Unit)? = null
 
     init {
@@ -101,11 +103,11 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
         size = source.size
     }
 
-    fun close() {
+    fun close(closeSource: Boolean = true) {
         val s = src ?: return
         src = null
         // Closing touches IO (SMB/SFTP both send packets); the owner's scope is usually cancelled by now, so borrow a thread
-        Thread { runCatching { s.close() } }.start()
+        if (closeSource) Thread { runCatching { s.close() } }.start()
     }
 
     /** Returns true when the size actually changed, so the caller knows a relayout is due. */
@@ -223,6 +225,20 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
                     tv.setHorizontallyScrolling(true)
                     tv.ellipsize = null
                 }
+                for ((text, hex) in listOf(h.v.hex to true, h.v.chars to false)) {
+                    var hit = 0
+                    text.setOnTouchListener { _, event ->
+                        if (event.action == android.view.MotionEvent.ACTION_DOWN)
+                            hit = text.getOffsetForPosition(event.x, event.y) / if (hex) 3 else 1
+                        false
+                    }
+                    text.setOnClickListener {
+                        val row = h.bindingAdapterPosition
+                        val offset = row.toLong() * bpr + hit
+                        if (row >= 0 && hit < bpr && offset < size) onByteClick?.invoke(offset)
+                    }
+                    text.setOnLongClickListener { h.v.root.performLongClick() }
+                }
                 h.v.root.setOnLongClickListener {
                     val cb = onRowLongClick ?: return@setOnLongClickListener false
                     val p = h.bindingAdapterPosition
@@ -328,12 +344,14 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
 
     /** When binding we find a missing chunk, schedule a read once, then refresh visible rows when it returns — that is the entirety of "async display". */
     private fun requestChunks(off: Long, len: Int) {
+        if (readsPaused) return
         val s = src ?: return
         if (len <= 0) return
         val first = (off / HexByteSource.CHUNK).toInt()
         val last = ((off + len - 1) / HexByteSource.CHUNK).toInt()
         for (ci in first..last) {
-            if (!loadingChunks.add(ci)) continue
+            val key = s to ci
+            if (!loadingChunks.add(key)) continue
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) { s.load(ci) }
@@ -343,7 +361,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
                     throw e
                 } catch (e: Exception) {
                     if (src === s) onReadError?.invoke(e)
-                } finally { loadingChunks.remove(ci) }
+                } finally { loadingChunks.remove(key) }
             }
         }
     }

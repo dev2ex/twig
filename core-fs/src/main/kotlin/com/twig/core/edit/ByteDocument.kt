@@ -129,6 +129,11 @@ class ByteSnapshot internal constructor(internal val root: PieceNode?) : ByteRea
     override val size: Long get() = root?.size ?: 0
     /** Ordered source ranges; inspecting the edit recipe never reads the original file. */
     fun ranges(): Sequence<SourceRange> = pieces().map { SourceRange(it.source, it.offset, it.length) }
+    fun ranges(start: Long, length: Long): Sequence<SourceRange> {
+        require(start in 0..size && length >= 0 && length <= size - start)
+        val (_, tail) = PieceNode.split(root, start)
+        return ByteSnapshot(PieceNode.split(tail, length).first).ranges()
+    }
     data class SourceRange(val source: ByteReader, val offset: Long, val length: Long)
     fun sources(): Set<ByteReader> = pieces().map { it.source }.toSet()
     internal fun pieces(): Sequence<Piece> = sequence {

@@ -1,4 +1,4 @@
-# Native text viewer and editor
+# Native text and hex editing
 
 `TextViewerActivity` is the common entry for local, network, archive and SAF text files.
 Its shared host (`LargeEditorActivity`) uses `LargeTextView`; there is no separate
@@ -165,6 +165,32 @@ later recovery; opening/editing never automatically copies a large file in full.
 uses the same cancellation gate as UTF-8 conversion so output cleanup waits for queued IO.
 Edits accepted while the destination picker is open remain dirty after its captured snapshot
 is exported, ready for the next save to the adopted destination.
+
+## Hex viewer/editor
+
+`HexViewerActivity` keeps `HexPane` rendering (also used by comparison), with a
+`HexEditorSession` over the same byte document, source validation and save engine.
+There is no text decoding or BOM interpretation in binary mode. Known large sources
+open without preloading content. Visible pages use a bounded 512 KiB RAM cache;
+validated local original bytes that were actually read are retained in the disk history,
+so old viewed pages remain recoverable after external writes. Opening does not snapshot
+an entire large file. Retention grows with visited original ranges and is deleted with
+the session. Source-range inspection is limited to the requested window using rope splits.
+
+Edit enables byte taps and row long presses. Edit byte range accepts a hexadecimal offset,
+decimal replacement/deletion length, and strict hexadecimal bytes. Zero deletion inserts;
+empty new bytes delete; Append bytes starts at EOF. Invalid/odd hex is rejected, and an
+unchanged confirmed range is a no-op. Undo/Redo and accepted edits survive rotation and saving.
+Save as adopts only its exported revision, keeping edits accepted while the picker was open dirty.
+Search runs streaming KMP against the edited document, with ASCII folding in text mode;
+manual list scrolling or a document action cancels an ongoing scan to release the IO queue.
+
+Save chooses overwrite/append/truncate/tail rewrite or full replacement with the existing
+IO-cost heuristic. Expensive saves show write/retention costs and replacement options.
+Selective remote writes remain capability-based; other backends use full upload. Source
+monitoring, overwrite confirmation pinned to an external version, complete backup and
+conflict recovery ZIPs follow the text editor rules above. A dirty conflict pauses cache
+misses and retains the visible cache across rotation. Hex comparison remains read-only.
 
 ## Verification
 

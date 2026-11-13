@@ -48,15 +48,22 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
     /** A failed rename may have committed remotely despite a lost acknowledgement. Require reopening. */
     var uncertain = false
         private set
-    fun retainedRanges(start: Long, length: Long) = cache.retainedRanges(start, length)
+    private var cachedOnly = false
+    private fun ownsInitial(): Boolean = initialSource != null || initialBytes?.size?.toLong() == size
+    fun retainedRanges(start: Long, length: Long): List<WriteRange> =
+        if (ownsInitial()) listOf(WriteRange(start, length)) else cache.retainedRanges(start, length)
     fun checkpoint() = cache.checkpoint()
-    fun sealCached() = cache.sealCached()
-    fun retained(start: Long, length: Long) = cache.contains(start, length)
+    fun sealCached() { cachedOnly = true; cache.sealCached() }
+    fun retained(start: Long, length: Long) = ownsInitial() || cache.contains(start, length)
     override val size get() = cache.size
     var onOriginalPage: ((Long, ByteArray) -> Unit)?
         get() = cache.onPageRead
         set(value) { cache.onPageRead = value }
-    override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int) = cache.read(position, buffer, offset, length)
+    override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+        // Seeded snapshots are independent of the changed path; fetching them is not remote IO.
+        if (cachedOnly && ownsInitial()) return readOriginal(position, buffer, offset, length)
+        return cache.read(position, buffer, offset, length)
+    }
     override fun stamp(): String {
         check(!uncertain) { "Remote save outcome is uncertain; reopen the file before saving again" }
         val current = metadata(file.path) ?: throw FsException("Cannot read file metadata: ${file.path}")

@@ -1,0 +1,34 @@
+package com.twig.app.ui
+
+import android.app.Application
+import com.twig.app.ui.largeeditor.LargeEditorSession
+
+/** Hex and text share the same byte document and saving engine; rendering stays independent. */
+class HexEditorSession(application: Application) : LargeEditorSession(application) {
+    var editing = false
+    var viewport = 0L
+    private var display: HexByteSource? = null
+    fun displaySource(): HexByteSource = checkNotNull(display)
+    fun refreshDisplay() {
+        val snapshot = document.snapshot()
+        val next = ChunkedHexSource(snapshot.size) { at, count -> work { readBytes(snapshot, at, count) }.await() }
+        display?.close()
+        display = next
+    }
+    fun hasDisplay() = display != null
+    override fun onCleared() { display?.close(); super.onCleared() }
+
+    companion object {
+        /** Editing must reject odd nibbles and foreign characters, never silently drop them. */
+        fun parseBytes(text: String): ByteArray {
+            require(text.length <= 256 * 1024) { "Hex input exceeds 256 KiB" }
+            val digits = text.replace(Regex("0[xX]"), "").filterNot { it.isWhitespace() || it == ',' }
+            require(digits.length % 2 == 0 && digits.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+                "Enter complete hexadecimal bytes, for example 00 FF 1A"
+            }
+            return ByteArray(digits.length / 2) {
+                ((digits[it * 2].digitToInt(16) shl 4) or digits[it * 2 + 1].digitToInt(16)).toByte()
+            }
+        }
+    }
+}

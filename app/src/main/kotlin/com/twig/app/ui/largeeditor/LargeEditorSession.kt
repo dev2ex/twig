@@ -94,7 +94,7 @@ internal class LocalEditTarget(val file: File, val writable: Boolean, private va
 }
 
 /** Survives Activity recreation. All document/source work is serialized on IO, including queued IME commits. */
-class LargeEditorSession(application: Application) : AndroidViewModel(application) {
+open class LargeEditorSession(application: Application) : AndroidViewModel(application) {
     val identity: String = java.util.UUID.randomUUID().toString()
     data class PendingTextAction(val range: Pair<Long, Long>, val revision: Long)
     var pendingTextAction: PendingTextAction? = null
@@ -153,7 +153,8 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         }
         if (entry.scheme != "file") {
             val fs = FsRegistry.of(entry)
-            val size = fs.stat(entry.path)?.size ?: entry.size
+            val before = fs.stat(entry.path)
+            val size = before?.size ?: entry.size
             if (size <= EditorLimits.SMALL_FILE_BYTES) {
                 fs.openInput(entry).use { input ->
                     val bytes = input.readNBytesCompat((EditorLimits.SMALL_FILE_BYTES + 1).toInt())
@@ -171,10 +172,15 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
                         knownSourceSize = spool.size; unknownSource = spool
                     }
                 }
+                val after = fs.stat(entry.path)
+                fun version(file: XFile?) = file?.let { "${it.path}:${it.size}:${it.lastModified}" }
+                if (version(before) != version(after)) throw SourceChanged()
+                prefetchedVersion = version(after)
             }
         }
         open(entry, preferred)
     }
+    private var prefetchedVersion: String? = null
     private var unknownSource: ByteReader? = null
     private var sourceEntry: XFile? = null
     private var sourceParent: XFile? = null
@@ -372,6 +378,45 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         return result
     }
 
+    private var binary = false
+    /** Raw bytes share the document, source validation and saving engine without text decoding. */
+    fun openBytes(entry: XFile) {
+        if (sourceReady) return
+        binary = true
+        openUnified(entry, null)
+    }
+    fun replaceBytes(start: Long, delete: Long, bytes: ByteArray) {
+        check(binary && writable && editFailure == null)
+        // The confirmed edit addresses the displayed document, not the external version.
+        // Stage its payload before discovering a conflict, just like accepted text input.
+        document.replace(start, delete, bytes)
+        cursor = start + bytes.size
+        verifySource()
+    }
+    fun readBytes(snapshot: ByteSnapshot, start: Long, count: Int): ByteArray {
+        check(binary)
+        verifySource()
+        return ByteArray(count).also { bytes ->
+            snapshot.readFully(start, bytes); verifySource()
+            // Keep viewed local originals on disk, not in an unbounded RAM cache. These are
+            // the bytes just validated, so no second source read or speculative full copy.
+            var at = start
+            for (range in snapshot.ranges(start, count.toLong())) {
+                val source = range.source as? PreservedReader
+                if (source?.backing is LocalEditTarget) {
+                    source.remember(range.offset, bytes, (at - start).toInt(), range.length.toInt())
+                    source.checkpoint()
+                }
+                at += range.length
+            }
+        }
+    }
+    fun searchBytes(pattern: ByteArray, fold: Boolean, limit: Int, active: () -> Boolean): List<Long> {
+        check(binary)
+        verifySource()
+        return ByteSearch.find(document.snapshot(), pattern, fold, limit, active).also { verifySource() }
+    }
+
     fun open(path: String, preferred: Charset?) {
         open(XFile("file", path, false), preferred)
     }
@@ -389,13 +434,21 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         sourceEntry = entry; sourceSize = target.size
         firstTarget = target
         expectedStamp = target.stamp()
-        val sample = ByteArray(minOf(target.size, if (unified) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { (unknownSource ?: target).readFully(0, it) }
+        if (prefetchedVersion != null && prefetchedVersion != expectedStamp) throw SourceChanged()
+        val sample = ByteArray(minOf(target.size, if (binary) 0L else if (unified) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { (unknownSource ?: target).readFully(0, it) }
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
         val add = EditSpool(scratch).also { resources.add(it) }
         val history = EditSpool(scratch).also { resources.add(it) }
         original = PreservedReader(unknownSource ?: target, history)
         document = ByteDocument(original, add)
         sourceReady = true
+        if (binary) {
+            charset = Charsets.ISO_8859_1; bom = 0
+            lineIndex = LineIndex(charset, original) // Not scanned or used by hex rendering.
+            (target as? RemoteEditFile)?.checkpoint()
+            initialized = true; cursor = 0
+            return
+        }
         val encodingSample = if (target.size > EditorLimits.SMALL_FILE_BYTES && sample.size > 64 * 1024)
             sample.copyOf(64 * 1024) else sample
         val decoded = TextCodec.decodeSample(encodingSample, target.size > encodingSample.size, preferred)
@@ -511,9 +564,10 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             override fun close() { flush() } // The export flow owns the destination stream.
         })
         try { with(zip) {
-            val manifest = StringBuilder("Twig edit recovery v1\nNot a complete text file. Do not apply to another base automatically.\n")
+            val manifest = StringBuilder("Twig edit recovery v1\nNot a complete file. Do not apply to another base automatically.\n")
             manifest.append("source=").append(currentFile().path.replace('\n', ' ')).append('\n')
-            manifest.append("baseVersion=").append(expectedStamp).append("\ncharset=").append(documentCharset.name())
+            manifest.append("baseVersion=").append(expectedStamp).append("\nformat=").append(if (binary) "binary" else "text")
+                .append("\ncharset=").append(if (binary) "none" else documentCharset.name())
                 .append("\nsize=").append(snapshot.size).append("\nbaseSize=").append(original.size)
                 .append("\noutputEncoding=").append(charset.name()).append('\n')
             var at = 0L

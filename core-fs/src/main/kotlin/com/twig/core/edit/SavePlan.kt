@@ -162,6 +162,25 @@ class PreservedReader(private val target: ByteReader, private val history: EditS
         return total
     }
 
+    /** Retain already validated original bytes without rereading a live file. Existing old bytes win. */
+    @Synchronized fun remember(start: Long, bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset) {
+        require(start >= 0 && length >= 0 && start <= size - length && offset >= 0 && length <= bytes.size - offset)
+        val end = start + length
+        var at = start
+        while (at < end) {
+            val previous = saved.floorEntry(at)
+            if (previous != null && previous.value.end > at) { at = minOf(end, previous.value.end); continue }
+            val until = minOf(end, saved.ceilingKey(at) ?: end)
+            val index = offset + (at - start).toInt()
+            val location = history.append(bytes.copyOfRange(index, index + (until - at).toInt()))
+            val before = saved.lowerEntry(at)
+            if (before != null && before.value.end == at && before.value.spoolOffset + at - before.key == location)
+                saved[before.key] = before.value.copy(end = until)
+            else saved[at] = Saved(until, location)
+            changedSinceCheckpoint = true; at = until
+        }
+    }
+
     @Synchronized fun preserve(start: Long, length: Long, active: () -> Boolean = { true }) {
         require(start >= 0 && length >= 0)
         if (detached) return

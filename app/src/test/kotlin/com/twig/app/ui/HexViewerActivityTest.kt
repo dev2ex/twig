@@ -15,6 +15,9 @@ import com.twig.core.XFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.After
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.android.controller.ActivityController
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -37,6 +40,12 @@ import java.io.OutputStream
 @Config(sdk = [34])
 class HexViewerActivityTest {
 
+    private lateinit var controller: ActivityController<HexViewerActivity>
+    @After fun cleanup() {
+        if (::controller.isInitialized) controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        FsRegistry.unregister("bytes")
+    }
     private val ctx: Application = ApplicationProvider.getApplicationContext()
 
     @Test
@@ -71,9 +80,15 @@ class HexViewerActivityTest {
             .putExtra("path", "/f.bin")
             .putExtra("name", "f.bin")
             .putExtra("size", data.size.toLong())
-        val activity = Robolectric.buildActivity(HexViewerActivity::class.java, intent).setup().get()
+        controller = Robolectric.buildActivity(HexViewerActivity::class.java, intent).setup()
+        val activity = controller.get()
         val rv = activity.findViewById<RecyclerView>(R.id.list)
         if (layoutFirst) layout(rv)
+        var attempts = 0
+        while (!ReflectionHelpers.getField<Boolean>(activity, "ready") && attempts++ < 2000) {
+            shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5)
+        }
+        assertTrue("source should finish opening", ReflectionHelpers.getField<Boolean>(activity, "ready"))
         idle()
         if (!layoutFirst) {
             layout(rv)
@@ -104,7 +119,8 @@ class HexViewerActivityTest {
         override val displayName = "bytes"
         override fun root() = XFile(scheme, "/", isDir = true)
         override fun resolve(path: String) = XFile(scheme, path, isDir = false, size = data.size.toLong())
-        override fun list(dir: XFile): List<XFile> = emptyList()
+        override fun list(dir: XFile): List<XFile> = listOf(resolve("/f.bin"))
+        override fun stat(path: String): XFile? = if (path == "/f.bin") resolve(path) else null
         override fun openInput(file: XFile): InputStream = ByteArrayInputStream(data)
         override fun openOutput(file: XFile, append: Boolean): OutputStream = throw FsException("ro")
         override fun mkdir(parent: XFile, name: String): XFile = throw FsException("ro")

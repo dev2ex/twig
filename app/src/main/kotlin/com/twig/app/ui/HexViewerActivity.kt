@@ -16,6 +16,13 @@ import androidx.appcompat.app.AlertDialog
 import com.twig.app.TwigActivity
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.ViewModelProvider
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.text.InputFilter
+import com.twig.app.ui.largeeditor.LargeEditorSession
+import com.twig.core.edit.readFully
+import kotlinx.coroutines.CancellationException
 import androidx.recyclerview.widget.RecyclerView
 import com.twig.app.Format
 import com.twig.app.Prefs
@@ -23,21 +30,19 @@ import com.twig.app.R
 import com.twig.app.databinding.ActivityHexViewerBinding
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Hex viewer. Reads via [FsRegistry]; works uniformly across all sources.
+ * Hex viewer/editor. Uses the shared byte document and backend-aware save engine.
  *
  * The table itself lives in [HexPane] (shared with [HexCompareActivity]); this class owns the
  * toolbar, the search bar, theme picking, pinch zoom and the fast scroll bar. A few design notes:
- *  - **Virtual scrolling**: one RecyclerView item per row, bytes are pulled on demand from [HexSource]'s
+ *  - **Virtual scrolling**: one RecyclerView item per row, bytes are pulled on demand from [HexEditorSession]'s
  *    chunk cache; when a chunk is missing a placeholder is drawn first, then visible rows refresh once the
  *    chunk arrives. This removes the read-everything cap, so even a 10GB file opens — and at open time only
  *    the title bar's one screen has been read.
@@ -55,6 +60,16 @@ class HexViewerActivity : TwigActivity() {
     private lateinit var file: XFile
     private lateinit var pane: HexPane
 
+    private val session by lazy { ViewModelProvider(this)[HexEditorSession::class.java] }
+    private val saveAs by lazy { SaveAsDialog(this) }
+    private var busy = false
+    private var ready = false
+    private var watcher: Job? = null
+    private var conflictPrompt = false
+    private var editDialog: AlertDialog? = null
+    private var conflictDialog: AlertDialog? = null
+    private var editItem: MenuItem? = null
+    private val documentItems = ArrayList<MenuItem>()
     private var pendingRelayout = false
 
     // search
@@ -77,12 +92,17 @@ class HexViewerActivity : TwigActivity() {
         b.toolbar.title = name
         b.toolbar.setNavigationOnClickListener { handleBack() }
         @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(name))
+        saveAs // Register the destination picker before STARTED.
         buildMenu()
 
         pane = HexPane(b.list, lifecycleScope).apply {
             setTextSize(Prefs.hexTextSize(this@HexViewerActivity))
             hits = { off, len -> hitsIn(off, len) }
-            onRowLongClick = { pos -> copyRow(pos) }
+            onRowLongClick = { pos ->
+                if (session.editing && !session.sourceConflict) editRange(pos.toLong() * bpr, minOf(bpr.toLong(), size - pos.toLong() * bpr))
+                else copyRow(pos)
+            }
+            onReadError = { operationError(it) }
         }
         applyTheme()
         wirePinchZoom()
@@ -100,11 +120,16 @@ class HexViewerActivity : TwigActivity() {
         }
 
         file = XFile(scheme = scheme, path = path, isDir = false, displayName = name)
+        if (!session.sourceReady) {
+            session.viewport = intent.getLongExtra("offset", 0)
+            session.editing = intent.getBooleanExtra("editing", false)
+        }
         open(intent.getLongExtra(EXTRA_SIZE, 0L))
     }
 
     override fun onDestroy() {
-        pane.close()
+        editDialog?.dismiss(); conflictDialog?.dismiss(); saveAs.destroy()
+        pane.close(closeSource = false)
         super.onDestroy()
     }
 
@@ -112,7 +137,12 @@ class HexViewerActivity : TwigActivity() {
     override fun onBackPressed() = handleBack()
 
     private fun handleBack() {
-        if (b.searchBar.visibility == View.VISIBLE) toggleSearch(false) else finish()
+        if (b.searchBar.visibility == View.VISIBLE) { toggleSearch(false); return }
+        if (busy || saveAs.isSaving) return
+        if (ready && session.document.dirty) AlertDialog.Builder(this@HexViewerActivity).setMessage(R.string.large_editor_discard)
+            .setPositiveButton(R.string.viewer_discard_ok) { _, _ -> finish() }
+            .setNegativeButton(android.R.string.cancel, null).show()
+        else finish()
     }
 
     private fun buildMenu() {
@@ -120,6 +150,26 @@ class HexViewerActivity : TwigActivity() {
             setIcon(R.drawable.ic_search)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(true); true }
+        }
+        editItem = b.toolbar.menu.add(R.string.viewer_edit).setOnMenuItemClickListener {
+            if (session.sourceConflict) showConflict()
+            else { session.editing = true; updateEditorUi() }
+            true
+        }
+        fun action(title: Int, callback: () -> Unit) {
+            documentItems.add(b.toolbar.menu.add(title).setOnMenuItemClickListener { if (!busy) callback(); true })
+        }
+        action(R.string.hex_edit_range) { editRange(pane.topOffset(), 1L.coerceAtMost(pane.size)) }
+        action(R.string.hex_append) { editRange(pane.size, 0) }
+        action(R.string.viewer_save) { saveDocument(false) }
+        action(R.string.large_editor_replace) { saveDocument(true) }
+        action(R.string.save_as) { offerCopy(false) }
+        action(R.string.large_editor_undo) { history(false) }
+        action(R.string.large_editor_redo) { history(true) }
+        action(R.string.editor_backup) { offerCopy(true) }
+        b.toolbar.menu.add(R.string.editor_conflict_actions).setOnMenuItemClickListener {
+            if (session.sourceConflict) showConflict() else checkSource()
+            true
         }
         b.toolbar.menu.add(R.string.viewer_text_bigger).setOnMenuItemClickListener {
             applyTextSize(pane.textSp + 1f, persist = true); true
@@ -132,25 +182,212 @@ class HexViewerActivity : TwigActivity() {
 
     // ---- load ----
 
-    private fun open(declaredSize: Long) {
-        b.loading.visibility = View.VISIBLE
-        lifecycleScope.launch {
-            val r = runCatching { pane.open(file, declaredSize) }
-            b.loading.visibility = View.GONE
-            r.fold(
-                onSuccess = {
-                    if (pane.src?.truncated == true) {
-                        toast(getString(R.string.viewer_too_large, Format.size(HexSource.MAX_MEM.toLong())))
-                    }
-                    relayout(force = true)
-                },
-                onFailure = { showFatal(it) },
-            )
+    private fun open(@Suppress("UNUSED_PARAMETER") declaredSize: Long) {
+        operation({
+            openBytes(file)
+            if (!hasDisplay()) refreshDisplay()
+        }) {
+            ready = true
+            session.editing = session.editing && session.writable
+            pane.readsPaused = session.sourceConflict
+            pane.open(session.displaySource())
+            relayout(force = true)
+            b.list.post { pane.scrollToOffset(session.viewport); syncBar() }
+            updateEditorUi()
+            if (session.sourceConflict) showConflict()
         }
     }
 
+    private fun <T> operation(block: HexEditorSession.() -> T, done: (T) -> Unit) {
+        if (busy) return
+        searchJob?.cancel(); b.searchCount.text = ""
+        busy = true; b.loading.visibility = View.VISIBLE; updateEditorUi()
+        lifecycleScope.launch {
+            try {
+                val value = session.work { session.block() }.await()
+                busy = false; done(value)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { busy = false; operationError(e) }
+            finally { busy = false; b.loading.visibility = View.GONE; updateEditorUi() }
+        }
+    }
+    private fun updateEditorUi() {
+        if (!::pane.isInitialized) return
+        editItem?.isVisible = ready && session.writable && !session.editing
+        editItem?.isEnabled = !busy
+        for (item in documentItems) {
+            item.isVisible = ready && (session.editing || item.title == getString(R.string.save_as) || item.title == getString(R.string.editor_backup))
+            item.isEnabled = !busy && !saveAs.isSaving && (!session.sourceConflict || item.title == getString(R.string.save_as))
+        }
+        pane.onByteClick = if (ready && session.editing && !session.sourceConflict) { at -> editRange(at, 1) } else null
+        if (ready) {
+            b.toolbar.title = session.currentFile().name + if (session.document.dirty) " *" else ""
+            b.toolbar.subtitle = Format.size(session.document.size)
+        }
+    }
+    private fun refreshDocument(at: Long = pane.topOffset()) {
+        file = session.currentFile()
+        intent.putExtra(EXTRA_SCHEME, file.scheme).putExtra(EXTRA_PATH, file.path).putExtra(EXTRA_NAME, file.name)
+        matches = emptyList(); cur = -1; b.searchCount.text = ""
+        pane.readsPaused = session.sourceConflict
+        pane.open(session.displaySource()); relayout(force = true)
+        b.list.post { pane.scrollToOffset(at.coerceIn(0, pane.size)); pane.refreshVisible(); syncBar() }
+        updateEditorUi()
+    }
+    private fun editRange(at: Long, delete: Long) {
+        if (busy || !ready || !session.editing || session.sourceConflict || !session.writable) return
+        val revision = session.document.revision
+        operation({
+            val count = minOf(delete, 256).toInt()
+            val bytes = readBytes(document.snapshot(), at, count)
+            bytes.joinToString(" ") { "%02X".format(it.toInt() and 255) }
+        }) { initial ->
+            val fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 0, 24, 0) }
+            fun field(label: Int, value: String) = EditText(this).apply {
+                hint = getString(label); setText(value); setSingleLine(); fields.addView(this)
+            }
+            val offset = field(R.string.hex_offset, at.toString(16).uppercase(Locale.ROOT))
+            val length = field(R.string.hex_delete_length, delete.toString())
+            val data = field(R.string.hex_new_bytes, if (delete <= 256) initial else "").apply {
+                setSingleLine(false); minLines = 2; maxLines = 6
+                filters = arrayOf(InputFilter.LengthFilter(256 * 1024))
+            }
+            val dialog = AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.hex_edit_range).setView(fields)
+                .setPositiveButton(android.R.string.ok, null).setNegativeButton(android.R.string.cancel, null).create()
+            editDialog = dialog
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    try {
+                        val start = offset.text.toString().trim().removePrefix("0x").removePrefix("0X").toLong(16)
+                        val remove = length.text.toString().trim().toLong()
+                        val added = HexEditorSession.parseBytes(data.text.toString())
+                        require(start in 0..session.document.size && remove >= 0 && remove <= session.document.size - start)
+                        if (start == at && remove == delete && delete <= 256 && added.contentEquals(HexEditorSession.parseBytes(initial))) {
+                            dialog.dismiss(); return@setOnClickListener
+                        }
+                        dialog.dismiss()
+                        operation({
+                            check(document.revision == revision) { getString(R.string.editor_selection_changed) }
+                            replaceBytes(start, remove, added); refreshDisplay()
+                        }) { refreshDocument(start) }
+                    } catch (_: IllegalArgumentException) { data.error = getString(R.string.hex_invalid_edit) }
+                }
+            }
+            dialog.show()
+        }
+    }
+    private fun history(redo: Boolean) {
+        if (!ready || session.sourceConflict) return
+        operation({ verifySource(); if (redo) document.redo() else document.undo(); refreshDisplay() }) { refreshDocument() }
+    }
+    private fun saveDocument(forceReplacement: Boolean) {
+        if (!ready || !session.editing || !session.writable || saveAs.isSaving) return
+        operation({ val result = plan(); result to prefersReplacement(result) }) { (plan, cheaper) ->
+            val large = plan.writeBytes > 16L * 1024 * 1024 || plan.destructiveBytes > 16L * 1024 * 1024
+            if (forceReplacement || large || cheaper || session.failedInPlace) {
+                val message = if (session.selectiveRemote) getString(R.string.large_editor_remote_selective_save,
+                    Format.size(plan.writeBytes), Format.size(plan.newSize))
+                else if (session.remote) getString(R.string.large_editor_remote_save, Format.size(plan.newSize))
+                else getString(R.string.large_editor_save_choice, Format.size(plan.writeBytes),
+                    Format.size(plan.destructiveBytes), Format.size(plan.newSize))
+                val choice = AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.viewer_save).setMessage(message)
+                    .setPositiveButton(R.string.large_editor_replace) { _, _ -> performSave(true) }
+                    .setNegativeButton(android.R.string.cancel, null)
+                if (!forceReplacement && !cheaper && !session.failedInPlace)
+                    choice.setNeutralButton(R.string.large_editor_in_place) { _, _ -> performSave(false) }
+                choice.show()
+            } else performSave(false)
+        }
+    }
+    private fun performSave(replacement: Boolean) {
+        operation({ if (replacement) saveReplacement() else saveOptimized() }) {
+            updateEditorUi(); toast(getString(R.string.viewer_saved))
+            session.saveWarning?.let { warning -> AlertDialog.Builder(this@HexViewerActivity).setMessage(warning).setPositiveButton(android.R.string.ok, null).show() }
+        }
+    }
+    private fun offerCopy(backup: Boolean) {
+        if (!ready || saveAs.isSaving) return
+        operation({ (if (backup) backupSnapshot() else exportSnapshot()) to document.snapshot() }) { (snapshot, content) ->
+            saveAs.offer(file.name + if (backup) ".backup" else "", snapshot.size, { offset, count ->
+                session.work { ByteArray(count).also { snapshot.readFully(offset, it) } }.await()
+            }) { saved ->
+                if (!backup) lifecycleScope.launch {
+                    while (busy) delay(16)
+                    operation({ adoptSaved(saved.file, saved.directory, snapshot, content = content); refreshDisplay() }) { refreshDocument() }
+                }
+            }
+        }
+    }
+    private fun reloadSource() {
+        val next = Intent(this, HexViewerActivity::class.java).putExtra(EXTRA_SCHEME, file.scheme)
+            .putExtra(EXTRA_PATH, file.path).putExtra(EXTRA_NAME, file.name)
+            .putExtra("offset", pane.topOffset()).putExtra("editing", session.editing)
+        startActivity(next); finish()
+    }
+    private fun operationError(error: Throwable) {
+        if (error is LargeEditorSession.SourceChanged && session.initialized) { showConflict(); return }
+        if (!ready) { showFatal(error); return }
+        AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.large_editor_error).setMessage(error.message)
+            .setPositiveButton(android.R.string.ok, null).show()
+    }
+    private fun showConflict() {
+        if (conflictPrompt || !session.initialized) return
+        conflictPrompt = true; pane.readsPaused = true; pane.onByteClick = null; editDialog?.dismiss()
+        lifecycleScope.launch {
+            while (busy) delay(16)
+            operation({ completeVersionAvailable() to document.dirty }) { (complete, dirty) ->
+                if (!dirty) { reloadSource(); return@operation }
+                val actions = mutableListOf<Pair<Int, () -> Unit>>()
+                actions.add(R.string.editor_reload_discard to { reloadSource() })
+                if (complete) {
+                    actions.add(R.string.save_as to { offerCopy(false) })
+                    if (session.writable && !session.failedInPlace) actions.add(R.string.editor_overwrite_external to {
+                        operation({ externalVersion() }) { version ->
+                            AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.editor_overwrite_external).setMessage(R.string.editor_overwrite_warning)
+                                .setPositiveButton(R.string.editor_overwrite_external) { _, _ ->
+                                    operation({ overwriteExternal(version); refreshDisplay() }) { refreshDocument() }
+                                }.setNegativeButton(android.R.string.cancel, null).show()
+                        }
+                    })
+                }
+                actions.add(R.string.editor_export_recovery to {
+                    saveAs.offerStream(file.name + ".twig-recovery.zip", null, { output, _ -> session.exportRecovery(output) })
+                })
+                conflictDialog = AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.editor_conflict_actions)
+                    .setItems(actions.map { getString(it.first) }.toTypedArray()) { _, index -> actions[index].second() }
+                    .setView(android.widget.TextView(this@HexViewerActivity).apply {
+                        setPadding(24, 12, 24, 12)
+                        setText(if (complete) R.string.editor_conflict_complete else R.string.editor_conflict_incomplete)
+                    })
+                    .setNegativeButton(android.R.string.cancel, null).create()
+                conflictDialog!!.setOnDismissListener { conflictPrompt = false }
+                conflictDialog!!.show()
+            }
+        }
+    }
+    private fun checkSource() {
+        if (!ready || busy || saveAs.isSaving || session.sourceConflict) return
+        lifecycleScope.launch {
+            try { session.work { verifySource() }.await() }
+            catch (e: LargeEditorSession.SourceChanged) { operationError(e) }
+            catch (_: Exception) { /* Keep the current view during a transient availability failure. */ }
+        }
+    }
+    override fun onResume() {
+        super.onResume()
+        watcher = lifecycleScope.launch {
+            checkSource()
+            while (true) { delay(2000); if (ready && file.scheme == "file") checkSource() }
+        }
+    }
+    override fun onPause() { watcher?.cancel(); if (ready) session.viewport = pane.topOffset(); super.onPause() }
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (ready) session.viewport = pane.topOffset()
+        super.onSaveInstanceState(outState)
+    }
+
     private fun showFatal(e: Throwable) {
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this@HexViewerActivity)
             .setMessage(getString(R.string.viewer_load_failed, e.message ?: ""))
             .setPositiveButton(android.R.string.ok) { _, _ -> finish() }
             .setOnDismissListener { finish() }
@@ -218,6 +455,9 @@ class HexViewerActivity : TwigActivity() {
             }
         }
         b.list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
+                if (state == RecyclerView.SCROLL_STATE_DRAGGING) { searchJob?.cancel(); b.searchCount.text = "" }
+            }
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 if (!b.fastscroll.dragging) syncBar()
             }
@@ -292,8 +532,7 @@ class HexViewerActivity : TwigActivity() {
         matches = emptyList()
         cur = -1
         patLen = pat.size
-        val s = pane.src as? HexSource
-        if (pat.isEmpty() || s == null) {
+        if (pat.isEmpty() || !ready || session.sourceConflict) {
             b.searchCount.text = ""
             pane.refreshVisible()
             return
@@ -303,11 +542,12 @@ class HexViewerActivity : TwigActivity() {
         val from = pane.topOffset()
         searchJob = lifecycleScope.launch {
             delay(SEARCH_DEBOUNCE) // don't re-scan the whole file on every keystroke during typing
-            val found = withContext(Dispatchers.IO) {
-                val active = { coroutineContext.isActive }
-                runCatching { s.search(pat, fold = !hexMode, limit = MAX_MATCHES, active = active) }
-                    .getOrDefault(emptyList())
-            }
+            val job = coroutineContext[Job]!!
+            val revision = session.document.revision
+            val found = try { session.work { searchBytes(pat, !hexMode, MAX_MATCHES) { job.isActive } }.await() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { operationError(e); b.searchCount.text = ""; return@launch }
+            if (session.document.revision != revision) return@launch
             matches = found
             patLen = pat.size
             if (found.isEmpty()) {
@@ -369,7 +609,7 @@ class HexViewerActivity : TwigActivity() {
 
     private fun pickTheme() {
         val names = CodeHighlighter.THEMES.map { it.name }.toTypedArray()
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this@HexViewerActivity)
             .setTitle(R.string.viewer_theme)
             .setSingleChoiceItems(names, Prefs.codeTheme(this).coerceIn(0, names.size - 1)) { d, i ->
                 Prefs.setCodeTheme(this, i)
