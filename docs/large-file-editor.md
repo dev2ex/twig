@@ -23,10 +23,12 @@ lines so the regular viewer never has to lay out its initial megabyte first.
 - Rolling vertical scrolling loads overlapping windows automatically, preserving a visible
   byte/pixel anchor. Unwrapped long lines can roll horizontally. Fling, byte-proportional
   seeking, wrapping, caret, local drag selection, clipboard and native IME are supported.
-  Double tap or long press selects a contiguous non-whitespace token; persistent start/end
-  handles adjust the range after lifting. Spaces, tabs, line endings and Unicode spaces are
-  separators; punctuation, paths, identifiers, emoji and Chinese are not split within a token.
-  Tapping whitespace selects its contiguous whitespace run.
+  Double tap or long press selects a word; persistent start/end handles adjust the range
+  after lifting. Whitespace and VS Code's default ASCII separator set delimit words,
+  including path separators, dots and brackets. Underscores remain in identifiers;
+  Chinese punctuation has no extra boundary rule. Combining marks and emoji stay together
+  without an intervening separator.
+  Touching whitespace or operators selects their respective contiguous run.
   Holding a word selection preserves the original token despite finger jitter; dragging
   outside either edge extends the range. Separate handle drags can shorten it.
   Dragging near an edge scrolls within the loaded window. Selection respects surrogate byte
@@ -582,11 +584,13 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     recovery must retain that edit and the exact invalid byte in ordinary raw Save as.
     Invalid bytes must never be saved as replacement-character UTF-8.
 
-24. Double-tap or long-press English/Chinese text and release. Tokens must stop at spaces,
-    tabs, line endings and Unicode spaces, while paths and punctuation stay together.
+24. Double-tap or long-press English/Chinese text and release. Words must stop at whitespace,
+    operators and punctuation; `file_name` remains one identifier.
     Long-press `value=ORIGINAL/value-ORIGINAL` over `value` and either `ORIGINAL`, slightly
-    move the held finger, then release: the complete token must remain selected and Copy
-    must return it exactly. Drag outside either edge to extend, then back inside to restore
+    move the held finger, then release: only the complete `value` or `ORIGINAL` under the
+    finger must remain selected and Copy must return it exactly. Check `-`, `/`, `=`, `+`,
+    dots, quotes and brackets. Chinese punctuation must not introduce extra boundaries.
+    Drag outside either edge to extend, then back inside to restore
     the original token. Drag both visible selection handles, including
     crossing their order; Copy/Cut/Paste must use the displayed range, and Cut/Undo must retain
     exact bytes. Hold a handle near viewport edges to scroll, then release/cancel: scrolling

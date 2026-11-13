@@ -70,7 +70,7 @@ class LargeTextSelectionTest {
         return down
     }
 
-    @Test fun `double tap selects a whitespace token and permits handle adjustment then single tap`() = withView("alpha beta gamma delta") { view ->
+    @Test fun `double tap selects a word and permits handle adjustment then single tap`() = withView("alpha beta gamma delta") { view ->
         val point = position(view, 2); val target = position(view, 18); val middle = position(view, 9)
         view.showMatch(0, 0)
         doubleTap(view, point)
@@ -101,8 +101,8 @@ class LargeTextSelectionTest {
         }
     }
 
-    @Test fun `long press and double tap share whitespace boundaries for Chinese paths punctuation and Unicode spaces`() {
-        for (token in listOf("中文整段，标点不拆。", "path/to/file_name.kt:42", "hello-world@example.com", "😀🚀中文")) {
+    @Test fun `long press and double tap preserve identifiers Chinese emoji and Unicode spaces`() {
+        for (token in listOf("中文整段，标点不额外处理。", "file_name123", "camelCase", "😀🚀中文", "中文÷￥符号")) {
             for (double in listOf(false, true)) withView("a "+token+"\tend") { view ->
                 val bytes = token.toByteArray().size.toLong()
                 view.showMatch(2, 2 + bytes)
@@ -143,6 +143,39 @@ class LargeTextSelectionTest {
         }
     }
 
+    @Test fun `operators and punctuation separate words and select their own runs`() {
+        val separators = "`~!@#\$%^&*()-=+[{]}\\|;:'\",.<>/?"
+        for (separator in separators) for (double in listOf(false, true)) {
+            for ((offset, expectedText) in listOf(2L to "left", 4L to separator.toString(),
+                (4L + separator.toString().toByteArray().size + 2L) to "right")) {
+                val value = "left${separator}right"
+                withView(value) { view ->
+                    val point = if (offset == 4L) {
+                        view.showMatch(4, 4L + separator.toString().toByteArray().size)
+                        view.selectionHandles().single { it.start }.let { it.tipX + 1f to it.tipY }
+                    } else position(view, offset)
+                    view.showMatch(0, 0)
+                    if (double) doubleTap(view, point) else {
+                        val down = SystemClock.uptimeMillis()
+                        touch(view, MotionEvent.ACTION_DOWN, point.first + 1f, point.second - 1, down)
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
+                        touch(view, MotionEvent.ACTION_UP, point.first + 1f, point.second - 1, down)
+                    }
+                    view.action(android.R.id.copy)
+                    val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    assertEquals("Separator $separator, double=$double, byte=$offset", expectedText,
+                        clipboard.primaryClip!!.getItemAt(0).text.toString())
+                }
+            }
+        }
+        withView("left+=right") { view ->
+            val point = position(view, 5)
+            view.showMatch(0, 0)
+            doubleTap(view, point)
+            assertEquals(4L to 6L, view.selectedBytes)
+        }
+    }
+
     @Test fun `holding the second tap allows dragging without a later long press resetting the range`() = withView("alpha beta gamma delta") { view ->
         val point = position(view, 2); val target = position(view, 18)
         view.showMatch(0, 0)
@@ -157,7 +190,7 @@ class LargeTextSelectionTest {
 
     @Test fun `word selection survives stationary and jittering moves until release`() {
         val token = "value=ORIGINAL/value-ORIGINAL"
-        for (double in listOf(false, true)) for (offset in listOf(3L, 11L, 25L)) {
+        for (double in listOf(false, true)) for (offset in listOf(3L, 11L, 18L, 25L)) {
             withView(token) { view ->
                 val point = position(view, offset)
                 view.showMatch(0, 0)
@@ -167,7 +200,9 @@ class LargeTextSelectionTest {
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
                     down
                 }
-                val expected = 0L to token.length.toLong()
+                val expected = when (offset) {
+                    3L -> 0L to 5L; 11L -> 6L to 14L; 18L -> 15L to 20L; else -> 21L to 29L
+                }
                 assertEquals(expected, view.selectedBytes)
                 for (dx in listOf(0f, 1f, -1f, 0f)) {
                     touch(view, MotionEvent.ACTION_MOVE, point.first + dx, point.second - 1, down)
@@ -177,13 +212,13 @@ class LargeTextSelectionTest {
                 assertEquals(expected, view.selectedBytes)
                 view.action(android.R.id.copy)
                 val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                assertEquals(token, clipboard.primaryClip!!.getItemAt(0).text.toString())
+                assertEquals(token.substring(expected.first.toInt(), expected.second.toInt()), clipboard.primaryClip!!.getItemAt(0).text.toString())
             }
         }
     }
 
     @Test fun `word drag keeps the original token and extends from either edge while handles can shorten it`() {
-        val token = "value=ORIGINAL/value-ORIGINAL"
+        val token = "identifier_" + "x".repeat(18)
         for (double in listOf(false, true)) withView("left $token right") { view ->
             val point = position(view, 8); val inside = position(view, 25)
             val left = position(view, 2); val right = position(view, 38)
@@ -206,7 +241,7 @@ class LargeTextSelectionTest {
     }
 
     @Test fun `wrapped word selection retains the complete token across visual lines`() {
-        val token = "value=ORIGINAL/value-ORIGINAL".repeat(5)
+        val token = "identifier_value123".repeat(8)
         val prefix = "前文\n"
         val start = prefix.toByteArray().size.toLong()
         for (double in listOf(false, true)) withView(prefix + token + "\n尾部") { view ->

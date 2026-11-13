@@ -470,7 +470,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
     })
 
-    /** Explicit whitespace tokens, shared by long press and double tap, independent of locale. */
+    /** Code-editor word boundaries, shared by long press and double tap. */
     private fun beginWordSelection(e: MotionEvent): Boolean {
         if (!finishComposition() || text.isEmpty()) return false
         requestFocus(); detachedCaret = null
@@ -496,18 +496,20 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
         at = at.coerceAtMost(text.length - 1)
         if (at > 0 && Character.isLowSurrogate(text[at]) && Character.isHighSurrogate(text[at - 1])) at--
-        fun whitespace(index: Int): Boolean {
+        fun wordClass(index: Int): Int {
             val cp = Character.codePointAt(text, index)
-            return Character.isWhitespace(cp) || Character.isSpaceChar(cp)
+            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) return 0
+            // VS Code's usual separators; underscore stays part of identifiers.
+            return if (cp < 128 && "`~!@#\$%^&*()-=+[{]}\\|;:'\",.<>/?".indexOf(cp.toChar()) >= 0) 1 else 2
         }
-        val blank = whitespace(at)
+        val kind = wordClass(at)
         var start = at; var end = Character.offsetByCodePoints(text, at, 1)
         while (start > 0) {
             val previous = Character.offsetByCodePoints(text, start, -1)
-            if (whitespace(previous) != blank) break
+            if (wordClass(previous) != kind) break
             start = previous
         }
-        while (end < text.length && whitespace(end) == blank) end = Character.offsetByCodePoints(text, end, 1)
+        while (end < text.length && wordClass(end) == kind) end = Character.offsetByCodePoints(text, end, 1)
         anchor = start
         Selection.setSelection(text, start, end)
         selecting = true; handleGesture = false; selectionPointer = e.getPointerId(0); dragIndex = end

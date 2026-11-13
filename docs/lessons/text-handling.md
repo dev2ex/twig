@@ -208,3 +208,13 @@
   beyond either edge with the opposite edge fixed. A later, separate handle drag can shrink
   the selection. Tests include zero-distance MOVE, jitter, both token edges, returning
   inside, wrapping after multibyte text, copying and intentional handle shortening.
+
+- **Code-editor symbols delimit words (2026-11-13)**: the subsequent user requirement
+  replaces whitespace-only selection with code-editor boundaries. Shared classification
+  distinguishes whitespace, operators/punctuation and word content. Use VS Code's default
+  ASCII separator set, with no extra Chinese/Unicode punctuation or symbol classification;
+  underscores stay in identifiers.
+  Keep the previous stationary-MOVE protection and adjust the regression expectations:
+  `value=ORIGINAL/value-ORIGINAL` now selects each full `value` or `ORIGINAL`, never an
+  arbitrary prefix. Tests exercise either side and direct hits on separators with both
+  gestures; contiguous operators are selected independently from adjacent words.

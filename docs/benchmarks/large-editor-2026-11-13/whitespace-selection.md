@@ -1,5 +1,8 @@
 # Whitespace word selection and double tap
 
+Historical report for `7b1d9805`. The later
+[code-editor word-boundary report](word-separators.md) supersedes the whitespace-only rule.
+
 Following `a5c50a97`, the large editor's custom View now uses the same whitespace-based
 selection routine for long press and double tap. Spaces, tabs, CR/LF and Unicode space
 characters delimit runs; punctuation, underscores, paths, email addresses, Chinese and emoji
