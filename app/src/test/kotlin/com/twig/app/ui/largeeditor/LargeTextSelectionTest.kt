@@ -58,6 +58,177 @@ class LargeTextSelectionTest {
         assertTrue(touch(view, if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, x, y, down))
     }
 
+    private fun doubleTap(view: LargeTextView, point: Pair<Float, Float>, holdSecond: Boolean = false,
+        secondPoint: Pair<Float, Float> = point): Long {
+        var down = SystemClock.uptimeMillis()
+        touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
+        touch(view, MotionEvent.ACTION_UP, point.first, point.second - 1, down)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(70))
+        down = SystemClock.uptimeMillis()
+        touch(view, MotionEvent.ACTION_DOWN, secondPoint.first, secondPoint.second - 1, down)
+        if (!holdSecond) touch(view, MotionEvent.ACTION_UP, secondPoint.first, secondPoint.second - 1, down)
+        return down
+    }
+
+    @Test fun `double tap selects a whitespace token and permits handle adjustment then single tap`() = withView("alpha beta gamma delta") { view ->
+        val point = position(view, 2); val target = position(view, 18); val middle = position(view, 9)
+        view.showMatch(0, 0)
+        doubleTap(view, point)
+        assertEquals(0L to 5L, view.selectedBytes)
+        assertEquals(2, view.selectionHandles().size)
+        drag(view, view.selectionHandles().single { !it.start }, target)
+        assertEquals(0L to 18L, view.selectedBytes)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getDoubleTapTimeout().toLong() + 100))
+        val down = SystemClock.uptimeMillis()
+        touch(view, MotionEvent.ACTION_DOWN, middle.first, middle.second - 1, down)
+        touch(view, MotionEvent.ACTION_UP, middle.first, middle.second - 1, down)
+        assertNull(view.selectedBytes)
+        assertEquals(9L, view.caretByte)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getDoubleTapTimeout().toLong() + 100))
+        val first = position(view, 4); val second = position(view, 7)
+        view.showMatch(0, 0)
+        doubleTap(view, first, secondPoint = second)
+        assertEquals("Select the word under the second tap, not the first tap", 6L to 10L, view.selectedBytes)
+        for ((start, expected) in listOf(4L to (0L to 5L), 5L to (5L to 6L))) {
+            view.showMatch(start, start + 1)
+            val handles = view.selectionHandles()
+            val a = handles.single { it.start }; val b = handles.single { !it.start }
+            val pointInsideRightHalf = (a.tipX + (b.tipX - a.tipX) * 0.8f) to a.tipY
+            view.showMatch(0, 0)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getDoubleTapTimeout().toLong() + 100))
+            doubleTap(view, pointInsideRightHalf)
+            assertEquals("Use the actual glyph under the finger rather than its rounded caret", expected, view.selectedBytes)
+        }
+    }
+
+    @Test fun `long press and double tap share whitespace boundaries for Chinese paths punctuation and Unicode spaces`() {
+        for (token in listOf("中文整段，标点不拆。", "path/to/file_name.kt:42", "hello-world@example.com", "😀🚀中文")) {
+            for (double in listOf(false, true)) withView("a "+token+"\tend") { view ->
+                val bytes = token.toByteArray().size.toLong()
+                view.showMatch(2, 2 + bytes)
+                val point = view.selectionHandles().single { it.start }.let { it.tipX + 1f to it.tipY }
+                view.showMatch(0, 0); view.editable = false
+                if (double) doubleTap(view, point) else {
+                    val down = SystemClock.uptimeMillis()
+                    touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
+                    touch(view, MotionEvent.ACTION_UP, point.first, point.second - 1, down)
+                }
+                assertEquals(token, 2L to 2 + bytes, view.selectedBytes)
+                view.action(android.R.id.copy)
+                val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                assertEquals(token, clipboard.primaryClip!!.getItemAt(0).text.toString())
+            }
+        }
+        for (token in listOf("e\u0301", "😀")) withView("a "+token+" b") { view ->
+            val end = 2L + token.toByteArray().size
+            view.showMatch(2, end)
+            val a = view.selectionHandles().single { it.start }; val b = view.selectionHandles().single { !it.start }
+            val point = (a.tipX + (b.tipX - a.tipX) * 0.8f) to a.tipY
+            view.showMatch(0, 0)
+            doubleTap(view, point)
+            assertEquals("Right-half hit on a complete grapheme", 2L to end, view.selectedBytes)
+        }
+        for (separator in listOf(" ", "\t", "\n", "\r\n", "\u00a0", "\u3000")) withView("left"+separator+"right") { view ->
+            val point = position(view, 2)
+            view.showMatch(0, 0)
+            doubleTap(view, point)
+            assertEquals(0L to 4L, view.selectedBytes)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getDoubleTapTimeout().toLong() + 100))
+            val start = 4L + separator.toByteArray().size
+            val right = position(view, start + 1)
+            view.showMatch(0, 0)
+            doubleTap(view, right)
+            assertEquals(start to start + 5, view.selectedBytes)
+        }
+    }
+
+    @Test fun `holding the second tap allows dragging without a later long press resetting the range`() = withView("alpha beta gamma delta") { view ->
+        val point = position(view, 2); val target = position(view, 18)
+        view.showMatch(0, 0)
+        val down = doubleTap(view, point, holdSecond = true)
+        touch(view, MotionEvent.ACTION_MOVE, target.first, target.second - 1, down)
+        assertEquals(0L to 18L, view.selectedBytes)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
+        assertEquals(0L to 18L, view.selectedBytes)
+        touch(view, MotionEvent.ACTION_UP, target.first, target.second - 1, down)
+        assertEquals(0L to 18L, view.selectedBytes)
+    }
+
+    @Test fun `word selection survives stationary and jittering moves until release`() {
+        val token = "value=ORIGINAL/value-ORIGINAL"
+        for (double in listOf(false, true)) for (offset in listOf(3L, 11L, 25L)) {
+            withView(token) { view ->
+                val point = position(view, offset)
+                view.showMatch(0, 0)
+                val down = if (double) doubleTap(view, point, holdSecond = true) else {
+                    val down = SystemClock.uptimeMillis()
+                    touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
+                    down
+                }
+                val expected = 0L to token.length.toLong()
+                assertEquals(expected, view.selectedBytes)
+                for (dx in listOf(0f, 1f, -1f, 0f)) {
+                    touch(view, MotionEvent.ACTION_MOVE, point.first + dx, point.second - 1, down)
+                    assertEquals("A stationary finger must not shorten the selected token", expected, view.selectedBytes)
+                }
+                touch(view, MotionEvent.ACTION_UP, point.first, point.second - 1, down)
+                assertEquals(expected, view.selectedBytes)
+                view.action(android.R.id.copy)
+                val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                assertEquals(token, clipboard.primaryClip!!.getItemAt(0).text.toString())
+            }
+        }
+    }
+
+    @Test fun `word drag keeps the original token and extends from either edge while handles can shorten it`() {
+        val token = "value=ORIGINAL/value-ORIGINAL"
+        for (double in listOf(false, true)) withView("left $token right") { view ->
+            val point = position(view, 8); val inside = position(view, 25)
+            val left = position(view, 2); val right = position(view, 38)
+            view.showMatch(0, 0)
+            val down = if (double) doubleTap(view, point, holdSecond = true) else {
+                val down = SystemClock.uptimeMillis()
+                touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
+                down
+            }
+            for ((target, expected) in listOf(inside to (5L to 34L), left to (2L to 34L),
+                right to (5L to 38L), inside to (5L to 34L))) {
+                touch(view, MotionEvent.ACTION_MOVE, target.first, target.second - 1, down)
+                assertEquals(expected, view.selectedBytes)
+            }
+            touch(view, MotionEvent.ACTION_UP, inside.first, inside.second - 1, down)
+            drag(view, view.selectionHandles().single { it.start }, inside)
+            assertEquals("A separate handle drag may intentionally shorten the original token", 25L to 34L, view.selectedBytes)
+        }
+    }
+
+    @Test fun `wrapped word selection retains the complete token across visual lines`() {
+        val token = "value=ORIGINAL/value-ORIGINAL".repeat(5)
+        val prefix = "前文\n"
+        val start = prefix.toByteArray().size.toLong()
+        for (double in listOf(false, true)) withView(prefix + token + "\n尾部") { view ->
+            val point = position(view, start + 90)
+            view.showMatch(0, 0)
+            val down = if (double) doubleTap(view, point, holdSecond = true) else {
+                val down = SystemClock.uptimeMillis()
+                touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
+                down
+            }
+            for (dx in listOf(0f, -2f, 2f)) {
+                touch(view, MotionEvent.ACTION_MOVE, point.first + dx, point.second - 1, down)
+                assertEquals(start to start + token.length, view.selectedBytes)
+            }
+            touch(view, MotionEvent.ACTION_UP, point.first, point.second - 1, down)
+            view.action(android.R.id.copy)
+            val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            assertEquals(token, clipboard.primaryClip!!.getItemAt(0).text.toString())
+        }
+    }
+
     @Test fun `long press selects a word and subsequent raw movement extends the range`() = withView("alpha beta gamma delta") { view ->
         val point = position(view, 2)
         val target = position(view, 18)

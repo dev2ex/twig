@@ -53,6 +53,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var dragIndex = 0
     private var dragX = 0f; private var dragY = 0f
     private var dragOffsetX = 0f; private var dragOffsetY = 0f
+    private var wordStart = 0; private var wordEnd = 0
+    private var selectionTouchX = 0f; private var selectionTouchY = 0f
+    private var wordDragStarted = false
     private var selectionScrollPosted = false
     private var reveal = false
     private var mode: ActionMode? = null
@@ -456,23 +459,65 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             scroller.fling(0, 0, -velocityX.toInt(), -velocityY.toInt(), -10000000, 10000000, -10000000, 10000000)
             postInvalidateOnAnimation(); return true
         }
-        override fun onLongPress(e: android.view.MotionEvent) {
-            if (!finishComposition() || text.isEmpty()) return
-            requestFocus(); detachedCaret = null
-            val at = hit(e.x, e.y).coerceAtMost(text.length - 1)
-            val iterator = if (Character.isLetterOrDigit(Character.codePointAt(text, at)))
-                java.text.BreakIterator.getWordInstance() else java.text.BreakIterator.getCharacterInstance()
-            iterator.setText(text.toString())
-            val start = iterator.preceding(at + 1).takeIf { it >= 0 } ?: 0
-            val end = iterator.following(at).takeIf { it >= 0 } ?: text.length
-            anchor = page?.let { boundary(it, start) } ?: start
-            Selection.setSelection(text, anchor, end)
-            selecting = true; handleGesture = false; selectionPointer = e.getPointerId(0); dragIndex = end
-            dragX = e.x; dragY = e.y; dragOffsetX = 0f; dragOffsetY = 0f
-            parent?.requestDisallowInterceptTouchEvent(true)
-            notifyIme(revealCaret = false); showActions(); onViewportChanged?.invoke(); invalidate()
+        override fun onLongPress(e: MotionEvent) {
+            if (!selecting) beginWordSelection(e)
+        }
+        override fun onDoubleTap(e: MotionEvent) = true
+        override fun onDoubleTapEvent(e: MotionEvent): Boolean {
+            // onDoubleTap receives the first DOWN; use the actual second DOWN for its position.
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) return beginWordSelection(e)
+            return true
         }
     })
+
+    /** Explicit whitespace tokens, shared by long press and double tap, independent of locale. */
+    private fun beginWordSelection(e: MotionEvent): Boolean {
+        if (!finishComposition() || text.isEmpty()) return false
+        requestFocus(); detachedCaret = null
+        var at = hit(e.x, e.y)
+        // Caret hit testing rounds to the nearest boundary. Choose the preceding glyph
+        // when it actually contains the finger, so right halves of words/spaces agree.
+        if (at > 0) {
+            val l = ensureLayout()
+            val line = l.getLineForVertical((e.y - paddingTop + offsetY).toInt().coerceAtLeast(0))
+            val right = endpointHorizontal(l, at, false)
+            var previous = Character.offsetByCodePoints(text, at, -1)
+            // Zero-advance marks share their base glyph. Walk back to its visible
+            // edge using the same layout that draws it, without copying the window.
+            while (previous > l.getLineStart(line) && l.getLineForOffset(previous) == line &&
+                kotlin.math.abs(endpointHorizontal(l, previous, true) - right) < 0.01f) {
+                previous = Character.offsetByCodePoints(text, previous, -1)
+            }
+            if (l.getLineForOffset(previous) == line) {
+                val left = endpointHorizontal(l, previous, true)
+                val x = e.x - textLeft + offsetX
+                if (x > minOf(left, right) && x < maxOf(left, right)) at = previous
+            }
+        }
+        at = at.coerceAtMost(text.length - 1)
+        if (at > 0 && Character.isLowSurrogate(text[at]) && Character.isHighSurrogate(text[at - 1])) at--
+        fun whitespace(index: Int): Boolean {
+            val cp = Character.codePointAt(text, index)
+            return Character.isWhitespace(cp) || Character.isSpaceChar(cp)
+        }
+        val blank = whitespace(at)
+        var start = at; var end = Character.offsetByCodePoints(text, at, 1)
+        while (start > 0) {
+            val previous = Character.offsetByCodePoints(text, start, -1)
+            if (whitespace(previous) != blank) break
+            start = previous
+        }
+        while (end < text.length && whitespace(end) == blank) end = Character.offsetByCodePoints(text, end, 1)
+        anchor = start
+        Selection.setSelection(text, start, end)
+        selecting = true; handleGesture = false; selectionPointer = e.getPointerId(0); dragIndex = end
+        dragX = e.x; dragY = e.y; dragOffsetX = 0f; dragOffsetY = 0f
+        wordStart = start; wordEnd = end
+        selectionTouchX = e.x; selectionTouchY = e.y; wordDragStarted = false
+        parent?.requestDisallowInterceptTouchEvent(true)
+        notifyIme(revealCaret = false); showActions(); onViewportChanged?.invoke(); invalidate()
+        return true
+    }
     internal data class SelectionHandle(val start: Boolean, val x: Float, val y: Float, val tipX: Float, val tipY: Float)
 
     /** Handles are view coordinates, separate from the clipped/translated text canvas. */
@@ -520,6 +565,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             when (event.actionMasked) {
                 MotionEvent.ACTION_MOVE -> if (index >= 0) {
                     dragX = event.getX(index); dragY = event.getY(index)
+                    if (!handleGesture && !wordDragStarted) {
+                        val dx = dragX - selectionTouchX; val dy = dragY - selectionTouchY
+                        val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                        if (dx * dx + dy * dy <= slop * slop) return true
+                        wordDragStarted = true
+                    }
                     updateDraggedSelection()
                     if (!selectionScrollPosted) { selectionScrollPosted = true; postOnAnimation(selectionScroll) }
                 }
@@ -543,6 +594,13 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private fun updateDraggedSelection() {
         dragIndex = dragHit(dragX + dragOffsetX, dragY + dragOffsetY)
+        if (!handleGesture) {
+            // MOVE events also arrive for a stationary long press. Keep the original
+            // token intact; dragging outside extends from its opposite edge. Handles
+            // remain independent so an intentional handle drag can shorten the range.
+            anchor = if (dragIndex < wordStart) wordEnd else wordStart
+            if (dragIndex in wordStart..wordEnd) dragIndex = wordEnd
+        }
         Selection.setSelection(text, anchor.coerceIn(0, text.length), dragIndex)
         mode?.hide(200); mode?.invalidateContentRect()
         notifyIme(revealCaret = false); onViewportChanged?.invoke()

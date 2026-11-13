@@ -184,3 +184,27 @@
   a long line. The overlaid right fast scrollbar yields while a
   range is selected so it cannot intercept a nearby handle. Native API 28/34 tests exercise
   real long-press/move/up events, crossed handles, RTL placement, clipboard/Cut and cancellation.
+
+- **Word selection uses explicit whitespace boundaries (2026-11-13)**: locale word-break
+  iterators split Chinese, file paths and punctuation differently from the requested behavior.
+  Long press and double tap now share a code-point-safe whitespace-token scan. Java whitespace
+  plus space-character checks include NBSP and full-width spaces. Non-whitespace characters
+  stay together regardless of language or punctuation; touching a blank selects its blank run.
+  Double-tap selection uses its actual second DOWN position, not the first tap's coordinates.
+  A nearest-caret hit may round the right half of a letter into the following space (or vice
+  versa); token selection checks the preceding glyph bounds before choosing its run.
+  Walk past zero-advance marks to the visible edge in the rendering layout for that check;
+  a zero-advance mark alone does not describe the complete glyph's bounds.
+  A later long-press callback must not reset an already active second-tap drag. Native API
+  28/34 tests cover both gestures, readonly copying, separators on either side, handle adjustment,
+  a subsequent ordinary tap and holding/dragging the second tap past the long-press timeout.
+
+- **Stationary MOVE events must preserve the selected word (2026-11-13)**: the whitespace
+  selector initially passed tests that sent DOWN, timeout and UP only. On a real finger,
+  subsequent MOVE events set the selection end to the hit-tested caret: long-pressing
+  `value=ORIGINAL/value-ORIGINAL` at character 3 selected only `val`. Native API 28/34
+  regressions now reproduce that exact failure before the fix. Preserve the initial token
+  throughout a held word-selection gesture, ignore movement within touch slop, and extend
+  beyond either edge with the opposite edge fixed. A later, separate handle drag can shrink
+  the selection. Tests include zero-distance MOVE, jitter, both token edges, returning
+  inside, wrapping after multibyte text, copying and intentional handle shortening.

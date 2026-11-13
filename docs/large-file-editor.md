@@ -23,7 +23,12 @@ lines so the regular viewer never has to lay out its initial megabyte first.
 - Rolling vertical scrolling loads overlapping windows automatically, preserving a visible
   byte/pixel anchor. Unwrapped long lines can roll horizontally. Fling, byte-proportional
   seeking, wrapping, caret, local drag selection, clipboard and native IME are supported.
-  Long press selects a word; persistent start/end handles adjust the range after lifting.
+  Double tap or long press selects a contiguous non-whitespace token; persistent start/end
+  handles adjust the range after lifting. Spaces, tabs, line endings and Unicode spaces are
+  separators; punctuation, paths, identifiers, emoji and Chinese are not split within a token.
+  Tapping whitespace selects its contiguous whitespace run.
+  Holding a word selection preserves the original token despite finger jitter; dragging
+  outside either edge extends the range. Separate handle drags can shorten it.
   Dragging near an edge scrolls within the loaded window. Selection respects surrogate byte
   boundaries and RTL run affinity. Full-window selection is labelled **Select current window**
   unless the complete document is loaded. An active selection or composition defers rolling;
@@ -577,7 +582,12 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     recovery must retain that edit and the exact invalid byte in ordinary raw Save as.
     Invalid bytes must never be saved as replacement-character UTF-8.
 
-24. Long-press English/Chinese text and release. Drag both visible selection handles, including
+24. Double-tap or long-press English/Chinese text and release. Tokens must stop at spaces,
+    tabs, line endings and Unicode spaces, while paths and punctuation stay together.
+    Long-press `value=ORIGINAL/value-ORIGINAL` over `value` and either `ORIGINAL`, slightly
+    move the held finger, then release: the complete token must remain selected and Copy
+    must return it exactly. Drag outside either edge to extend, then back inside to restore
+    the original token. Drag both visible selection handles, including
     crossing their order; Copy/Cut/Paste must use the displayed range, and Cut/Undo must retain
     exact bytes. Hold a handle near viewport edges to scroll, then release/cancel: scrolling
     must stop and stay inside the loaded window. Check wrapping on/off, Arabic mixed with
