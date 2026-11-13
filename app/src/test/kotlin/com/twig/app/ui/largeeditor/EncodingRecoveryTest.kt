@@ -88,7 +88,7 @@ class EncodingRecoveryTest {
     private fun open(file: File, charset: String? = null, manual: Boolean = false): LargeEditorActivity {
         val intent = Intent(app, LargeEditorActivity::class.java).putExtra("scheme", "file")
             .putExtra("path", file.path).putExtra("name", file.name).putExtra("charset", charset)
-            .putExtra("encoding_manual", manual)
+            .putExtra("encoding_manual", manual).putExtra("edit", true)
         return open(intent)
     }
     private fun open(intent: Intent): LargeEditorActivity {
@@ -155,7 +155,7 @@ class EncodingRecoveryTest {
 
     @Test fun `unsupported stateful encoding has sequential bounded read only preview and UTF8 copy`() {
         val cs = Charset.forName("ISO-2022-JP")
-        val text = "start日本語\r\n".repeat(10000)
+        val text = "start日本語\r\n".repeat(100000)
         val file = File(directory, "japanese.txt").apply { writeBytes(text.toByteArray(cs)) }
         val before = file.readBytes()
         val activity = open(file, cs.name(), manual = true)
@@ -181,7 +181,7 @@ class EncodingRecoveryTest {
     }
 
     @Test fun `read only recovery survives Activity recreation without reopening its source`() {
-        val file = File(directory, "recreate.txt").apply { writeBytes("日本語\n".repeat(5000).toByteArray(Charset.forName("Shift_JIS"))) }
+        val file = File(directory, "recreate.txt").apply { writeBytes("日本語\n".repeat(200000).toByteArray(Charset.forName("Shift_JIS"))) }
         val activity = open(file, "Shift_JIS", manual = true)
         val session = ViewModelProvider(activity)[LargeEditorSession::class.java]
         val target = session.target
@@ -222,7 +222,7 @@ class EncodingRecoveryTest {
     }
 
     @Test fun `late malformed bytes disable editing while retaining exact edits and original bad bytes`() {
-        val original = "line\n".repeat(20000).toByteArray() + byteArrayOf(0xff.toByte())
+        val original = "line\n".repeat(220000).toByteArray() + byteArrayOf(0xff.toByte())
         val file = File(directory, "late-invalid.txt").apply { writeBytes(original) }
         val activity = open(file, "UTF-8")
         activity.editor.onCreateInputConnection(EditorInfo())!!.commitText("X", 1)
@@ -248,7 +248,7 @@ class EncodingRecoveryTest {
         activity.editor.onProblem!!.invoke(LargeEditorSession.EncodingProblem(LargeEditorSession.EncodingIssue.INVALID))
         await { activity.readOnlyInfo.text.isNotEmpty() }
         val retained = session.workNow { ByteArray(document.size.toInt()).also { document.snapshot().readFully(0, it) } }
-        assertArrayEquals("中hello\n".toByteArray(), retained)
+        assertArrayEquals("中hello\n".toByteArray(session.documentCharset), retained)
         assertTrue(session.workNow { document.dirty })
         assertFalse(session.writable)
         assertEquals("hello\n", file.readText())
@@ -256,7 +256,7 @@ class EncodingRecoveryTest {
 
     @Test fun `malformed bytes found by search enter read only recovery after search releases busy`() {
         val file = File(directory, "search-invalid.txt").apply {
-            writeBytes("line\n".repeat(20000).toByteArray() + byteArrayOf(0xff.toByte()) + "needle".toByteArray())
+            writeBytes("line\n".repeat(220000).toByteArray() + byteArrayOf(0xff.toByte()) + "needle".toByteArray())
         }
         val original = file.readBytes()
         val activity = open(file, "UTF-8")

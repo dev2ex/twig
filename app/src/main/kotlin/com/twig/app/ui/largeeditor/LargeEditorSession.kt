@@ -50,6 +50,9 @@ internal class LocalEditTarget(val file: File, val writable: Boolean, private va
 
 /** Survives Activity recreation. All document/source work is serialized on IO, including queued IME commits. */
 class LargeEditorSession(application: Application) : AndroidViewModel(application) {
+    val identity: String = java.util.UUID.randomUUID().toString()
+    data class PendingTextAction(val range: Pair<Long, Long>, val revision: Long)
+    var pendingTextAction: PendingTextAction? = null
     private val mutex = Mutex()
     private val queue = Channel<() -> Unit>(Channel.UNLIMITED)
     init {
@@ -70,6 +73,158 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     }
     internal lateinit var target: EditTarget
     private lateinit var firstTarget: EditTarget
+    var fullText = false
+        private set
+    val documentCharset: Charset get() = if (fullText) UnicodeDocument.charset else charset
+    val documentBom: Int get() = if (fullText) 0 else bom
+    private var originalBom = byteArrayOf()
+    private var unified = false
+    private var prefetched: ByteArray? = null
+    private var knownSourceSize: Long? = null
+    private var encodedSaved: ByteSnapshot? = null
+    private var savedCharset: Charset? = null
+    private var savedBom = byteArrayOf()
+    private var encodedRevision = -1L
+    private var encodedPrepared: ByteSnapshot? = null
+    private val encodedSpools = ArrayList<EditSpool>()
+    private var detachedHistory: EditSpool? = null
+    var sourceSize = 0L
+        private set
+    private fun collectEncodedSpools() {
+        val retained = encodedSaved?.sources().orEmpty() + encodedPrepared?.sources().orEmpty()
+        val iterator = encodedSpools.iterator()
+        while (iterator.hasNext()) {
+            val spool = iterator.next()
+            if (retained.none(spool::owns)) { spool.close(); resources.remove(spool); iterator.remove() }
+        }
+    }
+
+    fun openUnified(entry: XFile, preferred: Charset?) {
+        if (sourceReady) { encodingIssue?.let { throw EncodingProblem(it) }; return }
+        unified = true
+        if (entry.scheme == "file") {
+            val routed = runCatching { FsRegistry.of(entry).stat(entry.path) }.getOrNull()
+            if (routed != null && routed.scheme != "file") { openUnified(routed, preferred); return }
+        }
+        if (entry.scheme != "file") {
+            val fs = FsRegistry.of(entry)
+            val size = fs.stat(entry.path)?.size ?: entry.size
+            if (size <= EditorLimits.SMALL_FILE_BYTES) {
+                fs.openInput(entry).use { input ->
+                    val bytes = input.readNBytesCompat((EditorLimits.SMALL_FILE_BYTES + 1).toInt())
+                    if (bytes.size <= EditorLimits.SMALL_FILE_BYTES) {
+                        prefetched = bytes; knownSourceSize = bytes.size.toLong()
+                    } else {
+                        val spool = EditSpool(scratch).also { resources.add(it) }
+                        spool.append(bytes)
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            check(viewModelScope.coroutineContext[Job]?.isActive == true)
+                            val n = input.read(buffer); if (n < 0) break
+                            if (n > 0) spool.append(buffer.copyOf(n))
+                        }
+                        knownSourceSize = spool.size; unknownSource = spool
+                    }
+                }
+            }
+        }
+        open(entry, preferred)
+    }
+    private var unknownSource: ByteReader? = null
+    private var sourceEntry: XFile? = null
+    private var sourceParent: XFile? = null
+    fun currentFile(): XFile = (target as? RemoteEditFile)?.sourceFile ?: checkNotNull(sourceEntry)
+
+    fun adoptSaved(file: XFile, parent: XFile, snapshot: ByteSnapshot, encoding: Charset? = null, content: ByteSnapshot = document.snapshot()) {
+        if (encoding != null) { charset = encoding; bom = 0; originalBom = byteArrayOf() }
+        sourceEntry = file; sourceParent = parent
+        target = if (file.scheme == "file") LocalEditTarget(File(file.path), true, getApplication())
+            else RemoteEditFile(FsRegistry.of(file), file, scratch, knownSize = snapshot.size, initialSource = snapshot, parent = parent)
+        resources.add(target)
+        expectedStamp = target.stamp()
+        original.detach()
+        markSaved(snapshot, content)
+        encodedPrepared = snapshot; encodedRevision = if (document.dirty) -1 else document.revision
+        highlighter = null
+        if (fullText) {
+            // Save-as owns standalone encoded bytes; no undo root refers to previous source handles.
+            resources.filterIsInstance<EditTarget>().filter { it !== target }.forEach { it.close(); resources.remove(it) }
+            firstTarget = target
+            val history = detachedHistory ?: EditSpool(scratch).also {
+                it.seal(); resources.add(it); detachedHistory = it
+            }
+            original = PreservedReader(snapshot, history).also { it.detach() }
+            collectEncodedSpools()
+        }
+        failedInPlace = false
+    }
+
+    private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (out.size() < limit) {
+            check(viewModelScope.coroutineContext[Job]?.isActive == true)
+            val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+            if (n < 0) break
+            if (n > 0) out.write(buffer, 0, n)
+        }
+        return out.toByteArray()
+    }
+    class UnmappableOutput(val encoding: Charset, val characters: String, cause: Throwable) : Exception(cause)
+    private fun encodeOutput(encoding: Charset, outputBom: ByteArray): ByteArray = try {
+        UnicodeDocument.encode(document.snapshot(), encoding, outputBom)
+    } catch (e: java.nio.charset.CharacterCodingException) { throw UnmappableOutput(encoding, unmappableCharacters(encoding), e) }
+    private fun unmappableCharacters(encoding: Charset): String {
+        val reader = TextStreamReader(document.snapshot(), documentCharset)
+        val encoder = encoding.newEncoder()
+        val failures = ArrayList<String>()
+        while (failures.size < 6) {
+            val page = reader.next()
+            if (!encoder.canEncode(page.text)) {
+                var at = 0
+                while (at < page.text.length && failures.size < 6) {
+                    val cp = Character.codePointAt(page.text, at)
+                    val value = String(Character.toChars(cp))
+                    if (!encoder.canEncode(value) && value !in failures) failures.add(value)
+                    at += Character.charCount(cp)
+                }
+            }
+            if (page.end) break
+        }
+        return failures.joinToString(" ")
+    }
+    private fun outputSnapshot(): ByteSnapshot {
+        if (!fullText) return document.snapshot()
+        if (!document.dirty && charset == savedCharset && originalBom.contentEquals(savedBom)) return checkNotNull(encodedSaved)
+        if (encodedRevision == document.revision) return checkNotNull(encodedPrepared)
+        val bytes = encodeOutput(charset, originalBom)
+        val spool = EditSpool(scratch).also { resources.add(it) }
+        val result = UnicodeDocument.encodedSnapshot(checkNotNull(encodedSaved), bytes, spool)
+        spool.seal()
+        encodedSpools.add(spool); encodedPrepared = result; encodedRevision = document.revision
+        collectEncodedSpools()
+        return result
+    }
+    private fun markSaved(snapshot: ByteSnapshot, content: ByteSnapshot = document.snapshot()) {
+        sourceSize = snapshot.size
+        if (fullText) {
+            encodedSaved = snapshot; savedCharset = charset; savedBom = originalBom
+            document.markSaved(content)
+        } else document.markSaved(snapshot)
+    }
+    fun displayText(): String {
+        check(fullText && document.size <= EditorLimits.SMALL_FILE_BYTES * 2)
+        val reader = TextStreamReader(document.snapshot(), documentCharset)
+        return buildString {
+            while (true) {
+                val page = reader.next(); page.invalidAt?.let { throw TextStreamReader.InvalidBytes(it) }
+                append(page.text); if (page.end) break
+            }
+        }
+    }
+    fun selectedText(start: Long, end: Long): String =
+        UnicodeDocument.selectedText(document.snapshot(), start, end, documentCharset)
+
     private lateinit var original: PreservedReader
     lateinit var document: ByteDocument
         private set
@@ -98,7 +253,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     private var readOnlyCharset: Charset? = null
     val writable: Boolean get() = initialized && encodingIssue == null && when (val t = target) {
         is LocalEditTarget -> t.writable
-        is RemoteEditFile -> t.writable
+        is RemoteEditFile -> t.writable && ((t.fileSystem as? com.twig.app.SafFileSystem)?.supportsEditing(t.file) != false)
         else -> false
     }
     val remote: Boolean get() = initialized && target is RemoteEditFile
@@ -114,7 +269,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     val lineScanRunning = scanningLines.asStateFlow()
     private var lineScanJob: Job? = null
     private var lineScanVersion = 0L
-    fun lineLocation(at: Long): LineIndex.Location = lineIndex.locate(document.snapshot(), at, bom)
+    fun lineLocation(at: Long): LineIndex.Location = lineIndex.locate(document.snapshot(), at, documentBom)
 
     /** Local indexing is automatic; remote indexing requires an explicit UI request. */
     fun startLineScan() {
@@ -139,7 +294,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     }
     fun stopLineScan() { lineScanJob?.cancel() }
     fun highlight(start: Long, text: String, name: String): List<com.twig.app.ui.CodeHighlighter.Token>? {
-        val engine = highlighter ?: WindowHighlighter(charset, bom).also { highlighter = it }
+        val engine = highlighter ?: WindowHighlighter(documentCharset, documentBom).also { highlighter = it }
         return engine.step(document.snapshot(), document.revision, start, text, name)
     }
     private fun message(id: Int) = getApplication<Application>().getString(id)
@@ -147,7 +302,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     fun <T> work(block: LargeEditorSession.() -> T): CompletableDeferred<T> {
         val result = CompletableDeferred<T>(viewModelScope.coroutineContext[Job])
         val sent = queue.trySend {
-            try { result.complete(block()) } catch (e: Exception) { result.completeExceptionally(e) }
+            try { result.complete(block()) } catch (e: Throwable) { result.completeExceptionally(e) }
         }
         if (sent.isFailure) result.completeExceptionally(IllegalStateException(message(R.string.large_editor_closed)))
         return result
@@ -161,18 +316,19 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         if (sourceReady) { encodingIssue?.let { throw EncodingProblem(it) }; return }
         if (entry.scheme == "file") {
             val file = File(entry.path).canonicalFile
-            require(file.isFile && file.canRead()) { message(R.string.large_editor_local_only) }
-            target = LocalEditTarget(file, file.canWrite(), getApplication()).also { resources.add(it) }
+            target = if (file.isFile && file.canRead()) LocalEditTarget(file, file.canWrite(), getApplication())
+                else RemoteEditFile(FsRegistry.of(entry), entry, scratch)
+            resources.add(target)
         } else {
-            require(entry.scheme != "saf") { message(R.string.large_editor_local_only) }
-            target = RemoteEditFile(FsRegistry.of(entry), entry, scratch).also { resources.add(it) }
+            target = RemoteEditFile(FsRegistry.of(entry), entry, scratch, prefetched, knownSourceSize, unknownSource).also { resources.add(it) }
         }
+        sourceEntry = entry; sourceSize = target.size
         firstTarget = target
         expectedStamp = target.stamp()
-        val sample = ByteArray(minOf(target.size, 64 * 1024L).toInt()).also { target.readFully(0, it) }
+        val sample = ByteArray(minOf(target.size, if (unified && target.size <= EditorLimits.SMALL_FILE_BYTES) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { (unknownSource ?: target).readFully(0, it) }
         val add = EditSpool(scratch).also { resources.add(it) }
         val history = EditSpool(scratch).also { resources.add(it) }
-        original = PreservedReader(target, history)
+        original = PreservedReader(unknownSource ?: target, history)
         document = ByteDocument(original, add)
         sourceReady = true
         val decoded = TextCodec.decodeSample(sample, target.size > sample.size, preferred)
@@ -181,20 +337,30 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         encodingIssue = when {
             selected == null -> EncodingIssue.UNKNOWN
             decoded == null -> EncodingIssue.INVALID
-            !TextWindow.supports(selected) -> EncodingIssue.UNSUPPORTED
+            !TextWindow.supports(selected) && !(unified && target.size <= EditorLimits.SMALL_FILE_BYTES && selected.canEncode()) -> EncodingIssue.UNSUPPORTED
             else -> null
         }
         charset = selected ?: Charsets.UTF_8
         bom = TextCodec.bomOf(sample, 0, sample.size)?.takeIf { it.second == charset }?.first?.size ?: 0
         encodingIssue?.let { throw EncodingProblem(it) }
         lineEnding = if (decoded!!.text.contains("\r\n")) "\r\n" else "\n"
-        lineIndex = LineIndex(charset, original)
-        lineIndex.observe(original, 0, sample)
-        (target as? RemoteEditFile)?.onOriginalPage = { at, bytes ->
+        originalBom = sample.copyOfRange(0, bom)
+        if (unified && target.size <= EditorLimits.SMALL_FILE_BYTES) {
+            fullText = true
+            encodedSaved = document.snapshot(); savedCharset = charset; savedBom = originalBom
+            val decodedSource = UnicodeDocument.source(decoded.text)
+            document = ByteDocument(decodedSource, add)
+            lineIndex = LineIndex(documentCharset, decodedSource)
+            lineIndex.scanStep(EditorLimits.FULL_TEXT_BYTES.toInt())
+        } else {
+            lineIndex = LineIndex(documentCharset, original)
+            lineIndex.observe(original, 0, sample)
+        }
+        if (!fullText) (target as? RemoteEditFile)?.onOriginalPage = { at, bytes ->
             lineIndex.observe(original, at, bytes)
             lineChanges.update { it + 1 }
         }
-        cursor = bom.toLong(); initialized = true
+        cursor = documentBom.toLong(); initialized = true
         if (!remote) startLineScan()
     }
 
@@ -202,7 +368,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         editFailure?.let { throw IllegalStateException(message(R.string.large_editor_edit_failed), it) }
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
         try {
-            return TextWindow.load(document.snapshot(), at, charset, bom, TextCodec::strict,
+            return TextWindow.load(document.snapshot(), at, documentCharset, documentBom, TextCodec::strict,
                 active = { viewModelScope.coroutineContext[Job]?.isActive == true })
         } catch (e: java.nio.charset.CharacterCodingException) {
             // The UI blocks further input, then queues the mode change after already accepted edits.
@@ -213,7 +379,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     /** Preview always describes original bytes, since changing the encoding reopens the file. */
     fun inspectEncoding(preferred: Charset?): EncodingInspection {
         check(sourceReady && target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
-        val sample = ByteArray(minOf(target.size, 64 * 1024L).toInt()).also { target.readFully(0, it) }
+        val sample = ByteArray(minOf(target.size, if (unified && target.size <= EditorLimits.SMALL_FILE_BYTES) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { target.readFully(0, it) }
         val decoded = TextCodec.decodeSample(sample, target.size > sample.size, preferred)
         val declared = preferred ?: TextCodec.bomOf(sample, 0, sample.size)?.second
         val selected = decoded?.charset ?: declared
@@ -221,7 +387,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         val issue = when {
             selected == null -> EncodingIssue.UNKNOWN
             decoded == null -> EncodingIssue.INVALID
-            !TextWindow.supports(selected) -> EncodingIssue.UNSUPPORTED
+            !TextWindow.supports(selected) && !(unified && target.size <= EditorLimits.SMALL_FILE_BYTES && selected.canEncode()) -> EncodingIssue.UNSUPPORTED
             else -> null
         }
         val page = TextStreamReader(target, selected ?: Charsets.UTF_8, skip).next()
@@ -239,7 +405,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         check(sourceReady && target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
         if (restart || readOnlyReader == null) {
             readOnlyCharset = if (encodingIssue == EncodingIssue.UNKNOWN) null else charset
-            readOnlyReader = TextStreamReader(document.snapshot(), charset, bom)
+            readOnlyReader = TextStreamReader(document.snapshot(), documentCharset, documentBom)
         }
         val page = readOnlyReader!!.next()
         if (page.invalidAt != null && readOnlyCharset != null) encodingIssue = EncodingIssue.INVALID
@@ -274,7 +440,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         val snapshot = document.snapshot()
         var lastProgress = 0L
         try {
-            TextStreamReader.convert(snapshot, charset, bom, output, active) { at ->
+            TextStreamReader.convert(snapshot, documentCharset, documentBom, output, active) { at ->
                 val now = System.nanoTime()
                 if (lastProgress == 0L || now - lastProgress >= 100_000_000L || at == snapshot.size) {
                     lastProgress = now; progress(at)
@@ -287,10 +453,13 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     }
 
     fun edit(start: Long, end: Long, text: String) {
-        check(writable && start >= bom && end >= start)
+        check(writable && start >= documentBom && end >= start)
         check(editFailure == null) { message(R.string.large_editor_edit_failed) }
-        val bytes = TextCodec.encode(text, charset) ?: error(getApplication<Application>()
+        val bytes = TextCodec.encode(text, documentCharset) ?: error(getApplication<Application>()
             .getString(R.string.large_editor_unmappable, charset.name()))
+        require(!fullText || document.size - (end - start) + bytes.size <= EditorLimits.FULL_TEXT_BYTES) {
+            message(R.string.editor_text_limit)
+        }
         try {
             check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
             document.replace(start, end - start, bytes)
@@ -314,7 +483,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         try {
             val snapshot = document.snapshot()
             val revision = document.revision
-            val result = BatchReplace.prepare(snapshot, document.batchBuilder(snapshot, spool), charset, bom,
+            val result = BatchReplace.prepare(snapshot, document.batchBuilder(snapshot, spool, if (fullText) EditorLimits.FULL_TEXT_BYTES else Long.MAX_VALUE), documentCharset, documentBom,
                 request, runner, active, progress)
             check(active()) { "Replacement cancelled" }
             check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
@@ -324,6 +493,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     fun applyReplacement(prepared: PreparedReplacement) {
         check(preparedReplacement === prepared) { "Replacement preview expired" }
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        require(!fullText || prepared.result.snapshot.size <= EditorLimits.FULL_TEXT_BYTES) { message(R.string.editor_text_limit) }
         prepared.spool.seal()
         if (document.commitBatch(prepared.revision, prepared.result.snapshot)) {
             resources.add(prepared.spool); batchSpools.add(prepared.spool)
@@ -331,7 +501,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         } else prepared.spool.close()
         preparedReplacement = null
         collectBatchSpools()
-        cursor = cursor.coerceIn(bom.toLong(), document.size)
+        cursor = cursor.coerceIn(documentBom.toLong(), document.size)
     }
 
     data class FoundMatch(val revision: Long, val match: TextMatch)
@@ -340,7 +510,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         check(editFailure == null)
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
         val snapshot = document.snapshot(); val revision = document.revision
-        val match = TextSearch.find(snapshot, charset, bom, request, from, backwards, runner, active, progress, excludeZeroAt)
+        val match = TextSearch.find(snapshot, documentCharset, documentBom, request, from, backwards, runner, active, progress, excludeZeroAt)
         check(active()) { "Search cancelled" }
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
         return match?.let { FoundMatch(revision, it) }
@@ -352,22 +522,37 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
 
     fun plan(): SavePlan {
         editFailure?.let { throw it }
-        return SavePlan.between(document.savedSnapshot(), document.snapshot())
+        return SavePlan.between(encodedSaved ?: document.savedSnapshot(), outputSnapshot())
     }
 
-    fun exportSnapshot(): ByteSnapshot {
+    fun exportSnapshot(encoding: Charset? = null): ByteSnapshot {
+        if (fullText) return MemoryBytes(encodeOutput(encoding ?: charset,
+            if (encoding == null) originalBom else byteArrayOf())).snapshot()
         editFailure?.let { throw it }
         (target as? RemoteEditFile)?.retainOriginal(expectedStamp)
+        if (target is LocalEditTarget) original.preserve(0, original.size)
         return document.snapshot().also { exportSources.addAll(it.sources()) }
     }
 
-    fun prefersReplacement(plan: SavePlan): Boolean = (target as? RemoteEditFile)?.prefersReplacement(plan)
-        ?: plan.prefersReplacement(original.bytesToPreserve(plan))
+    fun prefersReplacement(plan: SavePlan): Boolean =
+        (fullText && !TextWindow.supports(charset)) || ((target as? RemoteEditFile)?.prefersReplacement(plan)
+            ?: plan.prefersReplacement(original.bytesToPreserve(plan)))
+
+    fun saveAsUtf8() {
+        check(fullText)
+        val previous = charset; val previousBom = originalBom; val previousBomSize = bom
+        charset = Charsets.UTF_8; bom = 0; originalBom = byteArrayOf(); encodedRevision = -1
+        try { saveReplacement() }
+        catch (e: Exception) {
+            charset = previous; bom = previousBomSize; originalBom = previousBom; encodedRevision = -1
+            throw e
+        }
+    }
 
     fun saveOptimized(): SavePlan {
         check(writable)
         check(!failedInPlace) { message(R.string.large_editor_recover) }
-        val snapshot = document.snapshot(); val plan = plan()
+        val snapshot = outputSnapshot(); val plan = plan()
         if (prefersReplacement(plan)) {
             saveReplacement()
             return plan
@@ -385,7 +570,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             expectedStamp = runCatching { target.stamp() }.getOrDefault("unavailable")
             throw e
         }
-        document.markSaved(snapshot)
+        markSaved(snapshot)
         return plan
     }
 
@@ -396,15 +581,26 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         saveWarning = null
         val remoteTarget = target as? RemoteEditFile
         if (remoteTarget != null) {
-            val snapshot = document.snapshot()
-            saveWarning = remoteTarget.replace(snapshot, expectedStamp)
-            expectedStamp = remoteTarget.stamp()
+            val snapshot = outputSnapshot()
+            val entry = remoteTarget.file
+            val fs = remoteTarget.fileSystem
+            if (fs.atomicOverwrite() || (sourceParent ?: fs.parentOf(entry)) == null) {
+                remoteTarget.retainOriginal(expectedStamp)
+                check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+                try { fs.openOutput(entry, false).use { snapshot.copyTo(it) } }
+                catch (e: Exception) { failedInPlace = true; throw InPlaceSave.PartialSave(e) }
+                val next = RemoteEditFile(fs, entry, scratch, knownSize = snapshot.size, initialSource = snapshot, parent = sourceParent)
+                target = next; resources.add(next); expectedStamp = next.stamp()
+            } else {
+                saveWarning = remoteTarget.replace(snapshot, expectedStamp)
+                expectedStamp = remoteTarget.stamp()
+            }
             original.detach()
-            document.markSaved(snapshot); failedInPlace = false
+            markSaved(snapshot); failedInPlace = false
             return
         }
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
-        val snapshot = document.snapshot()
+        val snapshot = outputSnapshot()
         val file = (target as LocalEditTarget).file
         val attributes = Os.stat(file.path)
         // Keep all old descriptors open: undo can still reference the old inode after replacement.
@@ -423,7 +619,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             target = LocalEditTarget(file, true, getApplication()).also { resources.add(it) }
             if (previous !== firstTarget) { previous.close(); resources.remove(previous) }
             expectedStamp = target.stamp()
-            document.markSaved(snapshot); failedInPlace = false
+            markSaved(snapshot); failedInPlace = false
         } finally { if (!replaced) temp.delete() }
     }
 

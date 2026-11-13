@@ -47,10 +47,10 @@ class LargeEditorFlowTest {
     }
     @Test fun `background highlighting rolling offscreen IME and save work together through Activity`() {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val initial = "val 中文 = true // comment 😀\n".repeat(6000)
+        val initial = "val 中文 = true // comment 😀\n".repeat(60000)
         val file = File(app.cacheDir, "flow-${UUID.randomUUID()}.kt").apply { writeText(initial) }
         val intent = Intent(app, LargeEditorActivity::class.java).putExtra("scheme", "file")
-            .putExtra("path", file.path).putExtra("name", file.name)
+            .putExtra("path", file.path).putExtra("name", file.name).putExtra("edit", true)
         val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
         try {
             var activity = controller.get(); var view = activity.editor

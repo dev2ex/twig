@@ -264,6 +264,63 @@ class LargeTextSelectionTest {
         }
     }
 
+    @Test fun `document selection survives window navigation and IME replacement uses the complete range`() = withView("local text") { view ->
+        view.globalSelectionEnabled = true; view.allowSelectAll = true; view.documentSize = 50000
+        val operations = ArrayList<Triple<Int, Pair<Long, Long>, String?>>()
+        view.onDocumentAction = { id, range, text -> operations.add(Triple(id, range, text)) }
+        view.show(TextWindow.fromText(1000, "middle text", Charsets.UTF_8), Charsets.UTF_8)
+        view.selectRange(0, 50000)
+        assertEquals(0L to 50000L, view.selectedBytes)
+        assertTrue(view.selectionHandles().isEmpty())
+        view.navigate(TextWindow.fromText(20000, "another page", Charsets.UTF_8), Charsets.UTF_8, 20000, 50000)
+        assertEquals(0L to 50000L, view.selectedBytes)
+        val input = view.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+        assertTrue(input.commitText("replacement", 1))
+        assertEquals(listOf(Triple(LargeTextView.REPLACE_SELECTION, 0L to 50000L, "replacement")), operations)
+        assertEquals("another page", view.windowText)
+    }
+
+    @Test fun `global composition replaces the original range once after commit rather than just the visible part`() = withView("local text") { view ->
+        view.globalSelectionEnabled = true; view.documentSize = 50000
+        val operations = ArrayList<Triple<Int, Pair<Long, Long>, String?>>()
+        view.onDocumentAction = { id, range, text -> operations.add(Triple(id, range, text)) }
+        view.show(TextWindow.fromText(1000, "visible text", Charsets.UTF_8), Charsets.UTF_8)
+        view.selectRange(0, 50000)
+        val input = view.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+        assertTrue(input.setComposingText("ni", 1)); assertTrue(operations.isEmpty())
+        assertTrue(input.setComposingText("你", 1)); assertTrue(operations.isEmpty())
+        assertTrue(input.commitText("你", 1)); assertTrue(view.flush())
+        assertEquals(listOf(Triple(LargeTextView.REPLACE_SELECTION, 0L to 50000L, "你")), operations)
+        assertTrue(view.flush()); assertEquals(1, operations.size)
+    }
+
+    @Test fun `held selection scrolls across byte windows without losing its original anchor`() {
+        val value = "row_text\n".repeat(6000)
+        withView(value) { view ->
+            val source = com.twig.core.edit.MemoryBytes(value.toByteArray())
+            view.globalSelectionEnabled = true
+            view.show(TextWindow.load(source, 0, Charsets.UTF_8, 0, com.twig.app.TextCodec::strict), Charsets.UTF_8)
+            var rolls = 0
+            view.onWindowRequest = { at, generation ->
+                val next = TextWindow.load(source, at, Charsets.UTF_8, 0, com.twig.app.TextCodec::strict)
+                if (view.roll(next, Charsets.UTF_8, generation)) rolls++
+            }
+            val offset = 13995L
+            val point = position(view, offset)
+            view.selectRange(offset, offset)
+            val down = SystemClock.uptimeMillis()
+            touch(view, MotionEvent.ACTION_DOWN, point.first + 1, point.second - 1, down)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
+            assertEquals(offset, view.selectedBytes!!.first)
+            touch(view, MotionEvent.ACTION_MOVE, 250f, view.height - 1f, down)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+            touch(view, MotionEvent.ACTION_UP, 250f, view.height - 1f, down)
+            assertTrue("Selection must roll into an adjacent window", rolls > 0)
+            assertEquals(offset, view.selectedBytes!!.first)
+            assertTrue(view.selectedBytes!!.second > offset + 8)
+        }
+    }
+
     @Test fun `long press selects a word and subsequent raw movement extends the range`() = withView("alpha beta gamma delta") { view ->
         val point = position(view, 2)
         val target = position(view, 18)

@@ -13,4 +13,8 @@
          recycled row never gets another row's number written into it (SizeProbes). -->
     <item name="size_probe" type="id" />
     <item name="directory_count" type="id" />
+    <item name="viewer_edit" type="id" />
+    <item name="webview" type="id" />
+    <item name="editor_share_text" type="id" />
+    <item name="editor_process_text" type="id" />
 </resources>

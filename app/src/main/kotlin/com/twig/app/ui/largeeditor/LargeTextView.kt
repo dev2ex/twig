@@ -64,6 +64,48 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var flingX = 0; private var flingY = 0
     private var overscrollY = 0f
     private var detachedCaret: Long? = null
+    var globalSelectionEnabled = false
+    var allowSelectAll = false
+    var textBudget: Long = Long.MAX_VALUE
+    var onSelectionMenu: ((Menu, () -> Unit) -> Unit)? = null
+    var onDocumentAction: ((Int, Pair<Long, Long>, String?) -> Unit)? = null
+    private var globalSelection: com.twig.core.edit.DocumentSelection? = null
+    private var compositionSelection: Pair<Long, Long>? = null
+    private var compositionLocalStart = 0
+    private var compositionSuffix = 0
+    private var inputRejected = false
+    private var wordDocumentStart = 0L; private var wordDocumentEnd = 0L
+    private var gestureAnchor = 0L
+    companion object { const val REPLACE_SELECTION = -100 }
+    private fun selectLocal(start: Int, end: Int = start) {
+        globalSelection = null
+        Selection.setSelection(text, start, end)
+    }
+    private fun hasExternalSelection(): Boolean {
+        val range = selectedBytes ?: return false
+        val p = page ?: return false
+        return range.first < p.start || range.second > p.end
+    }
+    private fun documentRange(): Pair<Long, Long> {
+        globalSelection?.let { return it.offsets() }
+        val p = page ?: return 0L to 0L
+        return p.byteAt(boundary(p, Selection.getSelectionStart(text).coerceAtLeast(0))) to
+            p.byteAt(boundary(p, Selection.getSelectionEnd(text).coerceAtLeast(0)))
+    }
+    private fun selectDocument(start: Long, end: Long) {
+        val p = page ?: return
+        detachedCaret = null
+        Selection.setSelection(text, p.indexAt(start), p.indexAt(end))
+        globalSelection = if (start == end) null else
+            com.twig.core.edit.DocumentSelection(com.twig.core.edit.DocumentOffset(start), com.twig.core.edit.DocumentOffset(end))
+        if (start == end && start !in p.start..p.end) detachedCaret = start
+        invalidate()
+    }
+    fun selectRange(start: Long, end: Long) {
+        selectDocument(start, end)
+        notifyIme(revealCaret = false); onViewportChanged?.invoke()
+    }
+
     private val deferredInput = ArrayList<() -> Boolean>()
     var onRevealCaret: ((Long) -> Unit)? = null
     var onWindowRequest: ((Long, Long) -> Unit)? = null
@@ -80,21 +122,51 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     var lineEnding = "\n"
     var editable = false
         set(value) { field = value; invalidate() }
+    var lineNumbers = true
+        set(value) {
+            field = value
+            gutterWidth = if (value) numberPaint.measureText("9".repeat(((firstLineNumber ?: 1L) + logicalStarts.size).toString().length.coerceAtLeast(4))).toInt() + dp(12) else 0
+            layoutDirty = true; invalidate()
+        }
+    fun applyTheme() {
+        val theme = CodeHighlighter.THEMES[Prefs.codeTheme(context).coerceIn(CodeHighlighter.THEMES.indices)]
+        paint.color = theme.fg; numberPaint.color = theme.fg; numberPaint.alpha = 145
+        setBackgroundColor(theme.bg); invalidate()
+    }
+    fun changeTextSize(size: Float, persist: Boolean = true) {
+        val sp = size.coerceIn(8f, 40f)
+        if (persist) Prefs.setViewerTextSize(context, sp)
+        paint.textSize = sp * resources.displayMetrics.scaledDensity
+        numberPaint.textSize = paint.textSize
+        lineNumbers = lineNumbers
+        layoutDirty = true; invalidate()
+    }
+    private var scaleTextSize = 13f
+    private val scaleGesture = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+            scaleTextSize = paint.textSize / resources.displayMetrics.scaledDensity; return true
+        }
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            scaleTextSize = (scaleTextSize * detector.scaleFactor).coerceIn(8f, 40f)
+            changeTextSize(scaleTextSize, persist = false); return true
+        }
+        override fun onScaleEnd(detector: ScaleGestureDetector) { Prefs.setViewerTextSize(context, scaleTextSize) }
+    })
     var wrap = true
         set(value) { field = value; offsetX = 0f; layoutDirty = true; invalidate() }
     val windowStart: Long get() = page?.start ?: 0
     val windowEnd: Long get() = page?.end ?: 0
-    internal val hasSelection: Boolean get() = detachedCaret == null && Selection.getSelectionStart(text) >= 0 &&
-        Selection.getSelectionStart(text) != Selection.getSelectionEnd(text)
+    internal val hasSelection: Boolean get() = selectedBytes != null
     val selectedBytes: Pair<Long, Long>? get() {
         val p = page ?: return null
+        globalSelection?.offsets()?.let { (a, b) -> return if (a == b) null else minOf(a, b) to maxOf(a, b) }
         if (detachedCaret != null) return null
         val a = Selection.getSelectionStart(text)
         val b = Selection.getSelectionEnd(text)
         if (a < 0 || b < 0 || a == b) return null
         return p.byteAt(boundary(p, minOf(a, b))) to p.byteAt(boundary(p, maxOf(a, b)))
     }
-    val caretByte: Long get() = detachedCaret ?: page?.let { p -> p.byteAt(boundary(p, Selection.getSelectionEnd(text).coerceAtLeast(0))) } ?: 0
+    val caretByte: Long get() = globalSelection?.caret?.value ?: detachedCaret ?: page?.let { p -> p.byteAt(boundary(p, Selection.getSelectionEnd(text).coerceAtLeast(0))) } ?: 0
     val composing: Boolean get() = BaseInputConnection.getComposingSpanStart(text) >= 0
 
     private val watcher = object : TextWatcher {
@@ -119,21 +191,30 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     fun show(window: TextWindow, encoding: Charset, cursor: Long = window.start, rolling: Boolean = false) {
         removeCallbacks(flushTask)
-        endSelectionGesture()
-        mode?.finish()
+        val retained = if (rolling && globalSelectionEnabled && hasSelection) documentRange() else null
+        if (!rolling) { endSelectionGesture(); mode?.finish() }
         generation++; detachedCaret = null
+        compositionSelection = null
         if (!rolling) scroller.forceFinished(true)
         installing = true
         text.removeSpan(watcher)
         text = SpannableStringBuilder(window.text)
         text.setSpan(watcher, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         text.filters = arrayOf(InputFilter { source, start, end, dest, dstart, dend ->
-            if (dest.length.toLong() - (dend - dstart) + (end - start) > TextWindow.WINDOW_BYTES * 4) {
-                post { onProblem?.invoke(IllegalStateException(context.getString(R.string.large_editor_window_full))) }
+            val delta = (end - start - (dend - dstart)).toLong()
+            val selected = compositionSelection
+            val addedUnits = if (selected != null && textBudget != Long.MAX_VALUE)
+                dest.length + delta - compositionLocalStart - compositionSuffix - (selected.second - selected.first) / 2
+                else dest.length.toLong() - (page?.text?.length ?: window.text.length) + delta
+            val capacityExceeded = addedUnits > textBudget
+            if (capacityExceeded || dest.length.toLong() + delta > TextWindow.WINDOW_BYTES * 4) {
+                inputRejected = true
+                post { onProblem?.invoke(IllegalStateException(context.getString(if (capacityExceeded) R.string.editor_text_limit else R.string.large_editor_window_full))) }
                 // Reject the entire operation, including replacement, instead of silently truncating a paste.
                 dest.subSequence(dstart, dend).toString()
             } else if (com.twig.core.edit.TextEncoding.legacy(encoding) &&
                 com.twig.app.TextCodec.encode(source.subSequence(start, end).toString(), encoding) == null) {
+                inputRejected = true
                 post { onProblem?.invoke(IllegalArgumentException(context.getString(R.string.large_editor_unmappable, encoding.name()))) }
                 dest.subSequence(dstart, dend).toString()
             } else null
@@ -142,7 +223,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         firstLineNumber = if (window.start == bom.toLong()) 1L else null
         firstStartsLine = window.start == bom.toLong(); numbersDirty = true
         detachedCaret = cursor.takeIf { it !in window.start..window.end }
-        Selection.setSelection(text, window.indexAt(cursor))
+        selectLocal( window.indexAt(cursor))
+        retained?.let { selectDocument(it.first, it.second) }
+        if (rolling && selecting) anchor = window.indexAt(gestureAnchor)
         installing = false; offsetX = 0f; offsetY = 0f; layoutDirty = true; reveal = true
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(this)
         invalidate()
@@ -166,7 +249,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     fun stopScrolling() { scroller.forceFinished(true); overscrollY = 0f }
     /** Moving the viewport never moves the editing caret. Input can restore an off-screen caret. */
     fun navigate(window: TextWindow, encoding: Charset, target: Long, caret: Long) {
+        val selection = if (globalSelectionEnabled) selectedBytes else null
         show(window, encoding, caret)
+        selection?.let { selectDocument(it.first, it.second) }
         val l = ensureLayout()
         val index = window.indexAt(target)
         offsetY = if (target >= documentSize) maxOffsetY() else l.getLineTop(l.getLineForOffset(index)).toFloat().coerceAtMost(maxOffsetY())
@@ -184,7 +269,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val p = page ?: return
         detachedCaret = null
         val a = p.indexAt(start); val b = p.indexAt(end)
-        Selection.setSelection(text, a, b)
+        if (globalSelectionEnabled) selectDocument(start, end) else selectLocal(a, b)
         val l = ensureLayout()
         offsetY = l.getLineTop(l.getLineForOffset(a)).toFloat().coerceAtMost(maxOffsetY())
         if (!wrap) offsetX = l.getPrimaryHorizontal(a).coerceAtLeast(0f)
@@ -214,21 +299,24 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     /** Install overlapping bytes at the current pixel anchor, never at a stale request-time anchor. */
     internal fun roll(window: TextWindow, encoding: Charset, expectedGeneration: Long): Boolean {
-        if (composing || selecting || !flush() || generation != expectedGeneration) return false
-        if (Selection.getSelectionStart(text) != Selection.getSelectionEnd(text)) return false
+        if (composing || (selecting && !globalSelectionEnabled) || !flush() || generation != expectedGeneration) return false
+        if (hasSelection && !globalSelectionEnabled) return false
         val anchor = viewportAnchor()
         if (anchor.first < window.start || anchor.first >= window.end) return false
         val caret = caretByte
+        val selection = if (globalSelectionEnabled && hasSelection) documentRange() else null
         val oldX = offsetX
         val oldStart = windowStart
         val extraY = overscrollY
         show(window, encoding, if (caret in window.start..window.end) caret else anchor.first, rolling = true)
-        if (caret !in window.start..window.end) detachedCaret = caret
+        if (selection != null) selectDocument(selection.first, selection.second)
+        else if (caret !in window.start..window.end) detachedCaret = caret
         val l = ensureLayout(); val index = window.indexAt(anchor.first)
         offsetY = (l.getLineTop(l.getLineForOffset(index)) - anchor.second + extraY).coerceIn(0f,
             (l.height - height + paddingTop + paddingBottom).coerceAtLeast(0).toFloat())
         offsetX = if (wrap) 0f else if (window.start == oldStart) oldX else (l.getPrimaryHorizontal(index) - anchor.third).coerceAtLeast(0f)
         reveal = false; overscrollY = 0f; invalidate(); onViewportChanged?.invoke()
+        if (selecting && !selectionScrollPosted) { selectionScrollPosted = true; postOnAnimation(selectionScroll) }
         return true
     }
 
@@ -247,7 +335,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private fun requestWindow(direction: Float, horizontal: Boolean = false) {
         val p = page ?: return
-        if (composing || selecting || Selection.getSelectionStart(text) != Selection.getSelectionEnd(text) || !flush()) return
+        if (composing || ((selecting || hasSelection) && !globalSelectionEnabled) || !flush()) return
         val l = ensureLayout()
         val first = l.getLineForVertical(offsetY.toInt())
         val last = l.getLineForVertical((offsetY + height).toInt())
@@ -295,7 +383,11 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (installing || composing) return false
         val before = page ?: return true
         val after = text.toString()
-        if (after == before.text) return true
+        if (after == before.text && (compositionSelection == null || inputRejected)) {
+            compositionSelection?.let { selectDocument(it.first, it.second) }
+            compositionSelection = null; inputRejected = false
+            return true
+        }
         try {
             fun boundaryAfter(index: Int) = index == 0 || index == after.length ||
                 !Character.isHighSurrogate(after[index - 1]) || !Character.isLowSurrogate(after[index])
@@ -305,8 +397,17 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             var oldEnd = before.text.length; var newEnd = after.length
             while (oldEnd > start && newEnd > start && before.text[oldEnd - 1] == after[newEnd - 1]) { oldEnd--; newEnd-- }
             while (!before.isBoundary(oldEnd) || !boundaryAfter(newEnd)) { oldEnd++; newEnd++ }
+            val fullRange = compositionSelection
+            val inserted = if (fullRange == null) after.substring(start, newEnd)
+                else after.substring(compositionLocalStart, after.length - compositionSuffix)
             val updated = before.replacing(start, oldEnd, after.substring(start, newEnd), charset)
-            onDelta?.invoke(before.byteAt(start), before.byteAt(oldEnd), after.substring(start, newEnd))
+            compositionSelection = null
+            if (fullRange == null) {
+                if (globalSelectionEnabled) documentSize += updated.end - before.end
+                if (textBudget != Long.MAX_VALUE) textBudget -= after.length - before.text.length
+            }
+            if (fullRange != null) onDocumentAction?.invoke(REPLACE_SELECTION, fullRange, inserted)
+            else onDelta?.invoke(before.byteAt(start), before.byteAt(oldEnd), inserted)
             page = updated; generation++
             onTextReady?.invoke()
             return true
@@ -320,7 +421,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         updateLogicalStarts()
         val digits = ((number ?: 1L) + logicalStarts.size - 1).toString().length.coerceAtLeast(4)
         val desired = numberPaint.measureText("9".repeat(digits)).toInt() + dp(12)
-        if (desired > gutterWidth) {
+        if (lineNumbers && desired > gutterWidth) {
             val atEnd = windowEnd >= documentSize && offsetY >= maxOffsetY() - 1f
             val anchor = viewportAnchor()
             gutterWidth = desired; layoutDirty = true
@@ -342,6 +443,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         logicalStarts = starts; numbersDirty = false
     }
     internal fun visibleLineLabels(): List<Pair<Int, String>> {
+        if (!lineNumbers) return emptyList()
         val l = ensureLayout(); updateLogicalStarts()
         val first = l.getLineForVertical(offsetY.toInt())
         val last = l.getLineForVertical((offsetY + height - paddingTop - paddingBottom).toInt().coerceAtLeast(0))
@@ -398,7 +500,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)
         }
         l.draw(canvas)
-        if (start == end && editable && hasFocus() && detachedCaret == null) {
+        if (start == end && !hasSelection && editable && hasFocus() && detachedCaret == null) {
             val line = l.getLineForOffset(end)
             val x = l.getPrimaryHorizontal(end)
             decoration.color = paint.color; decoration.strokeWidth = dp(2).toFloat().coerceAtLeast(1f)
@@ -444,7 +546,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (!finishComposition()) return false
             mode?.finish(); requestFocus()
             detachedCaret = null
-            Selection.setSelection(text, hit(e.x, e.y)); notifyIme(revealCaret = false); onViewportChanged?.invoke()
+            selectLocal( hit(e.x, e.y)); notifyIme(revealCaret = false); onViewportChanged?.invoke()
             if (editable) (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                 .showSoftInput(this@LargeTextView, InputMethodManager.SHOW_IMPLICIT)
             performClick(); return true
@@ -511,10 +613,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
         while (end < text.length && wordClass(end) == kind) end = Character.offsetByCodePoints(text, end, 1)
         anchor = start
-        Selection.setSelection(text, start, end)
+        selectLocal( start, end)
         selecting = true; handleGesture = false; selectionPointer = e.getPointerId(0); dragIndex = end
         dragX = e.x; dragY = e.y; dragOffsetX = 0f; dragOffsetY = 0f
         wordStart = start; wordEnd = end
+        wordDocumentStart = page!!.byteAt(start); wordDocumentEnd = page!!.byteAt(end)
+        gestureAnchor = wordDocumentStart
         selectionTouchX = e.x; selectionTouchY = e.y; wordDragStarted = false
         parent?.requestDisallowInterceptTouchEvent(true)
         notifyIme(revealCaret = false); showActions(); onViewportChanged?.invoke(); invalidate()
@@ -525,10 +629,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     /** Handles are view coordinates, separate from the clipped/translated text canvas. */
     internal fun selectionHandles(): List<SelectionHandle> {
         if (page == null || detachedCaret != null) return emptyList()
-        val a = Selection.getSelectionStart(text); val b = Selection.getSelectionEnd(text)
-        if (a < 0 || b < 0 || a == b) return emptyList()
+        val p = page ?: return emptyList()
+        val range = documentRange()
+        val a = p.indexAt(range.first); val b = p.indexAt(range.second)
+        if (range.first == range.second) return emptyList()
         val l = ensureLayout()
         return listOf(true to minOf(a, b), false to maxOf(a, b)).mapNotNull { (start, index) ->
+            val position = if (start) minOf(range.first, range.second) else maxOf(range.first, range.second)
+            if (position !in p.start..p.end) return@mapNotNull null
             val line = l.getLineForOffset(index)
             val rtl = l.isRtlCharAt(if (start) index.coerceAtMost(text.lastIndex) else (index - 1).coerceAtLeast(0))
             val horizontal = endpointHorizontal(l, index, start)
@@ -545,6 +653,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled) { endSelectionGesture(); return false }
+        scaleGesture.onTouchEvent(event)
+        if (event.pointerCount > 1 || scaleGesture.isInProgress) {
+            endSelectionGesture()
+            val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            gestures.onTouchEvent(cancel); cancel.recycle(); return true
+        }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val handle = selectionHandles().minByOrNull { (it.x - event.x) * (it.x - event.x) + (it.y - event.y) * (it.y - event.y) }
                 ?.takeIf { kotlin.math.abs(it.x - event.x) <= dp(24) && kotlin.math.abs(it.y - event.y) <= dp(24) }
@@ -552,6 +666,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 requestFocus(); stopScrolling(); detachedCaret = null
                 anchor = if (handle.start) maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
                     else minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
+                val range = selectedBytes!!
+                gestureAnchor = if (handle.start) range.second else range.first
                 dragIndex = if (handle.start) minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
                     else maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
                 selecting = true; handleGesture = true; selectionPointer = event.getPointerId(0)
@@ -595,7 +711,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun updateDraggedSelection() {
-        dragIndex = dragHit(dragX + dragOffsetX, dragY + dragOffsetY)
+        val hitIndex = dragHit(dragX + dragOffsetX, dragY + dragOffsetY)
+        dragIndex = hitIndex
         if (!handleGesture) {
             // MOVE events also arrive for a stationary long press. Keep the original
             // token intact; dragging outside extends from its opposite edge. Handles
@@ -603,7 +720,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             anchor = if (dragIndex < wordStart) wordEnd else wordStart
             if (dragIndex in wordStart..wordEnd) dragIndex = wordEnd
         }
-        Selection.setSelection(text, anchor.coerceIn(0, text.length), dragIndex)
+        if (globalSelectionEnabled) {
+            val p = page ?: return
+            val next = p.byteAt(boundary(p, hitIndex))
+            val end = if (!handleGesture && next in wordDocumentStart..wordDocumentEnd) wordDocumentEnd else next
+            if (!handleGesture) gestureAnchor = if (next < wordDocumentStart) wordDocumentEnd else wordDocumentStart
+            selectDocument(gestureAnchor, end)
+            anchor = p.indexAt(gestureAnchor)
+        } else selectLocal(anchor.coerceIn(0, text.length), dragIndex)
         mode?.hide(200); mode?.invalidateContentRect()
         notifyIme(revealCaret = false); onViewportChanged?.invoke()
     }
@@ -684,9 +808,11 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         mode = startActionMode(object : ActionMode.Callback2() {
             override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                 menu.add(0, android.R.id.copy, 0, android.R.string.copy)
+                if (globalSelectionEnabled) menu.add(0, R.id.web_search, 10, R.string.web_search)
                 if (editable) { menu.add(0, android.R.id.cut, 1, android.R.string.cut); menu.add(0, android.R.id.paste, 2, android.R.string.paste) }
-                menu.add(0, android.R.id.selectAll, 3, if (windowStart <= bom && windowEnd >= documentSize)
+                if (!globalSelectionEnabled || allowSelectAll) menu.add(0, android.R.id.selectAll, 3, if (windowStart <= bom && windowEnd >= documentSize)
                     android.R.string.selectAll else R.string.large_editor_select_window)
+                onSelectionMenu?.invoke(menu) { mode.finish() }
                 return true
             }
             override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
@@ -709,17 +835,53 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }, ActionMode.TYPE_FLOATING)
     }
 
+    private fun clipboardText(item: android.content.ClipData.Item): String {
+        val limit = (com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES / 2).toInt()
+        item.text?.let {
+            require(it.length <= limit) { context.getString(R.string.editor_text_limit) }
+            return it.toString()
+        }
+        val uri = item.uri ?: return item.intent?.toUri(android.content.Intent.URI_INTENT_SCHEME).orEmpty()
+        val descriptor = try { context.contentResolver.openTypedAssetFileDescriptor(uri, "text/*", null) }
+            catch (_: java.io.FileNotFoundException) { null }
+        if (descriptor == null) return uri.toString()
+        return descriptor.use { asset -> asset.createInputStream().reader(Charsets.UTF_8).use { reader ->
+            val out = StringBuilder(); val buffer = CharArray(4096)
+            while (true) {
+                val n = reader.read(buffer); if (n < 0) break
+                require(out.length <= limit - n) { context.getString(R.string.editor_text_limit) }
+                out.append(buffer, 0, n)
+            }
+            out.toString()
+        } }
+    }
     internal fun action(id: Int): Boolean {
+        val retainedCaret = caretByte
         if (id == android.R.id.selectAll || id == android.R.id.paste || id == android.R.id.cut) detachedCaret = null
         if ((id == android.R.id.cut || id == android.R.id.paste) && (!editable || !isEnabled)) return false
         val start = minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(0)
         val end = maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(start)
+        if (globalSelectionEnabled && onDocumentAction != null) {
+            if (!finishComposition()) return false
+            if (id == android.R.id.selectAll) {
+                if (allowSelectAll) selectRange(bom.toLong(), documentSize)
+                return true
+            }
+            val range = selectedBytes ?: (retainedCaret to retainedCaret)
+            val value = if (id == android.R.id.paste) {
+                val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val item = clip.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return true
+                try { clipboardText(item) } catch (e: Exception) { onProblem?.invoke(e); return true }
+            } else null
+            onDocumentAction?.invoke(id, range, value)
+            return true
+        }
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         when (id) {
-            android.R.id.selectAll -> Selection.setSelection(text, 0, text.length)
+            android.R.id.selectAll -> selectLocal( 0, text.length)
             android.R.id.copy, android.R.id.cut -> {
                 clipboard.setPrimaryClip(ClipData.newPlainText(null, text.subSequence(start, end)))
-                if (id == android.R.id.cut && editable) { text.delete(start, end); Selection.setSelection(text, start) }
+                if (id == android.R.id.cut && editable) { text.delete(start, end); selectLocal( start) }
             }
             android.R.id.paste -> if (editable) {
                 val paste = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context) ?: return true
@@ -749,11 +911,30 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val inputText = text
         return object : BaseInputConnection(this, true) {
             override fun getEditable(): Editable = text
-            override fun commitText(value: CharSequence?, newCursorPosition: Int): Boolean =
-                this@LargeTextView.editable && (isEnabled || deferredInput.isNotEmpty()) && (deferToCaret { commitText(value, newCursorPosition) } || super.commitText(if (value?.toString() == "\n") lineEnding else value,
+            override fun commitText(value: CharSequence?, newCursorPosition: Int): Boolean {
+                if (this@LargeTextView.editable && isEnabled && globalSelectionEnabled && compositionSelection == null &&
+                    (hasExternalSelection() || (value?.length ?: 0) > TextWindow.WINDOW_BYTES)) {
+                    if ((value?.length ?: 0).toLong() * 2 > com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES) {
+                        onProblem?.invoke(IllegalArgumentException(context.getString(R.string.editor_text_limit))); return true
+                    }
+                    val insert = if (value?.toString() == "\n") lineEnding else value?.toString().orEmpty()
+                    onDocumentAction?.invoke(REPLACE_SELECTION, selectedBytes ?: (caretByte to caretByte), insert)
+                    return true
+                }
+                if (compositionSelection == null) globalSelection = null
+                return this@LargeTextView.editable && (isEnabled || deferredInput.isNotEmpty()) && (deferToCaret { commitText(value, newCursorPosition) } || super.commitText(if (value?.toString() == "\n") lineEnding else value,
                     newCursorPosition).also { notifyIme(); post(flushTask) })
-            override fun setComposingText(value: CharSequence?, newCursorPosition: Int): Boolean =
-                this@LargeTextView.editable && (isEnabled || deferredInput.isNotEmpty()) && (deferToCaret { setComposingText(value, newCursorPosition) } || super.setComposingText(value, newCursorPosition).also { notifyIme() })
+            }
+            override fun setComposingText(value: CharSequence?, newCursorPosition: Int): Boolean {
+                if (this@LargeTextView.editable && isEnabled && globalSelectionEnabled && hasExternalSelection() && compositionSelection == null) {
+                    compositionSelection = selectedBytes
+                    compositionLocalStart = minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
+                    compositionSuffix = text.length - maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
+                    globalSelection = null
+                }
+                if (compositionSelection == null) globalSelection = null
+                return this@LargeTextView.editable && (isEnabled || deferredInput.isNotEmpty()) && (deferToCaret { setComposingText(value, newCursorPosition) } || super.setComposingText(value, newCursorPosition).also { notifyIme() })
+            }
             // restartInput closes the old connection after show() installs another Editable.
             // Completion is bookkeeping, not new input at the retained offscreen caret.
             override fun finishComposingText(): Boolean {
@@ -773,6 +954,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 // must not scroll back to the caret after explicit viewport navigation.
                 if (start == Selection.getSelectionStart(text) && end == Selection.getSelectionEnd(text)) return true
                 if (detachedCaret != null) return false
+                globalSelection = null
                 return super.setSelection(start, end).also { notifyIme() }
             }
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
@@ -802,6 +984,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (!editable || (!isEnabled && deferredInput.isEmpty())) return super.onKeyDown(keyCode, event)
         if (deferToCaret { onKeyDown(keyCode, event) }) return true
         var at = Selection.getSelectionEnd(text).coerceAtLeast(0)
+        if (globalSelectionEnabled && hasExternalSelection() && !event.isCtrlPressed) {
+            val insert = when (keyCode) {
+                KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> ""
+                KeyEvent.KEYCODE_ENTER -> lineEnding
+                else -> event.unicodeChar.takeIf { it != 0 }?.let { String(Character.toChars(it)) }
+            }
+            if (insert != null) { onDocumentAction?.invoke(REPLACE_SELECTION, selectedBytes!!, insert); return true }
+        }
         if (event.isCtrlPressed) return when (keyCode) {
             KeyEvent.KEYCODE_A -> action(android.R.id.selectAll)
             KeyEvent.KEYCODE_C -> action(android.R.id.copy)
@@ -809,6 +999,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             KeyEvent.KEYCODE_V -> action(android.R.id.paste)
             else -> super.onKeyDown(keyCode, event)
         }
+        globalSelection = null
         when (keyCode) {
             KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> {
                 var start = minOf(at, Selection.getSelectionStart(text).coerceAtLeast(0))
@@ -819,22 +1010,22 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                     if (start > 0 && start < text.length && text[start] == '\n' && text[start - 1] == '\r') start--
                     if (end > 0 && end < text.length && text[end - 1] == '\r' && text[end] == '\n') end++
                 }
-                text.delete(start, end); Selection.setSelection(text, start)
+                text.delete(start, end); selectLocal( start)
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && at > 0) at = Character.offsetByCodePoints(text, at, -1)
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && at < text.length) at = Character.offsetByCodePoints(text, at, 1)
-                Selection.setSelection(text, at)
+                selectLocal( at)
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val l = ensureLayout(); val line = l.getLineForOffset(at)
                 val next = (line + if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1).coerceIn(0, l.lineCount - 1)
-                Selection.setSelection(text, l.getOffsetForHorizontal(next, l.getPrimaryHorizontal(at)))
+                selectLocal( l.getOffsetForHorizontal(next, l.getPrimaryHorizontal(at)))
             }
             KeyEvent.KEYCODE_ENTER -> {
                 val start = minOf(at, Selection.getSelectionStart(text).coerceAtLeast(0))
                 val end = maxOf(at, Selection.getSelectionStart(text).coerceAtLeast(0))
-                text.replace(start, end, lineEnding); Selection.setSelection(text, start + lineEnding.length)
+                text.replace(start, end, lineEnding); selectLocal( start + lineEnding.length)
             }
             else -> {
                 val cp = event.unicodeChar
@@ -842,7 +1033,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 val start = minOf(at, Selection.getSelectionStart(text).coerceAtLeast(0))
                 val end = maxOf(at, Selection.getSelectionStart(text).coerceAtLeast(0))
                 val insert = String(Character.toChars(cp)); text.replace(start, end, insert)
-                Selection.setSelection(text, start + insert.length)
+                selectLocal( start + insert.length)
             }
         }
         layoutDirty = true; notifyIme(); return true

@@ -35,9 +35,9 @@ class LargeEditorActivityTest {
         file = File(context.cacheDir, "large-editor-test-${UUID.randomUUID()}.txt")
         file.writeText("hello\n")
         val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
-            .putExtra("path", file.path).putExtra("name", file.name)
+            .putExtra("path", file.path).putExtra("name", file.name).putExtra("edit", true)
         controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
-        await { activity.editor.windowEnd == file.length() }
+        await { activity.editor.windowEnd == file.length() * 2 }
     }
     @After fun cleanup() { controller.pause().stop().destroy(); file.delete() }
     private fun await(condition: () -> Boolean) {
@@ -105,16 +105,16 @@ class LargeEditorActivityTest {
         menu(R.string.large_editor_search)
         activity.findField.setText("l")
         searchButton(R.string.large_editor_find_next)
-        await { activity.editor.selectedBytes == (2L to 3L) }
+        await { activity.editor.selectedBytes == (4L to 6L) }
         searchButton(R.string.large_editor_find_next)
-        await { activity.editor.selectedBytes == (3L to 4L) }
+        await { activity.editor.selectedBytes == (6L to 8L) }
         searchButton(R.string.large_editor_find_previous)
-        await { activity.editor.selectedBytes == (2L to 3L) }
+        await { activity.editor.selectedBytes == (4L to 6L) }
         activity.replaceField.setText("中文😀")
         searchButton(R.string.large_editor_replace_one)
         await { activity.editor.windowText == "he中文😀lo\n" }
         assertEquals("hello\n", file.readText())
-        await { activity.editor.selectedBytes == (12L to 13L) }
+        await { activity.editor.selectedBytes == (12L to 14L) }
         menu(R.string.large_editor_undo)
         await { activity.editor.windowText == "hello\n" }
     }
@@ -129,10 +129,10 @@ class LargeEditorActivityTest {
         assertEquals("hello\n", file.readText())
     }
 
-    @Test fun `expensive selective save offers replacement only and cancel preserves original`() {
+    @Test fun `explicit replacement offers confirmation and cancel preserves original`() {
         val connection = activity.editor.onCreateInputConnection(EditorInfo())!!
         connection.setSelection(0, 0); connection.commitText("x", 1)
-        fun save() = menu(R.string.viewer_save)
+        fun save() = menu(R.string.large_editor_replace)
         save()
         await { ShadowDialog.getLatestDialog()?.isShowing == true }
         val first = ShadowDialog.getLatestDialog() as AlertDialog
@@ -152,7 +152,7 @@ class LargeEditorActivityTest {
         activity.editor.finishComposition()
         await { activity.editor.windowEnd > file.length() }
         controller.recreate()
-        await { activity.editor.windowEnd == "hello\n中文😀".toByteArray().size.toLong() }
+        await { activity.editor.windowEnd == "hello\n中文😀".toByteArray(Charsets.UTF_16LE).size.toLong() }
         assertEquals("hello\n", file.readText())
         assertTrue(activity.editor.editable)
     }

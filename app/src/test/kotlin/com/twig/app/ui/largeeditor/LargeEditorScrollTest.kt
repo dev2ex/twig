@@ -106,8 +106,8 @@ class LargeEditorScrollTest {
     @Test fun `right scrollbar conflates drag requests reaches EOF and preserves editing caret`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = File(context.cacheDir, "scroll-${UUID.randomUUID()}.txt")
-        file.writeText("row 中文😀 0123456789\n".repeat(20000))
-        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file").putExtra("path", file.path).putExtra("name", "sample-log.txt")
+        file.writeText("row 中文😀 0123456789\n".repeat(60000))
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file").putExtra("path", file.path).putExtra("name", "sample-log.txt").putExtra("edit", true)
         val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
         try {
             val activity = controller.get(); val view = activity.editor; val bar = activity.fastScroll

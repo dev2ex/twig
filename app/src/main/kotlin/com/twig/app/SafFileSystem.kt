@@ -129,6 +129,10 @@ class SafFileSystem(context: Context) : FileSystem {
         val pfd = runCatching { resolver.openFileDescriptor(Uri.parse(file.path), "r") }.getOrNull()
             ?: return super.openRandom(file)
         val fis = java.io.FileInputStream(pfd.fileDescriptor)
+        if (runCatching { fis.channel.position() }.isFailure) {
+            runCatching { fis.close() }; runCatching { pfd.close() }
+            return super.openRandom(file)
+        }
         return object : RandomSource {
             private val ch = fis.channel
             override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =

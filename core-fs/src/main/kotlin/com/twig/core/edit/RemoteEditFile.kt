@@ -11,14 +11,29 @@ import java.util.UUID
 /** Remote editor adapter: lazy original pages, capability-based selective writes or complete uploads.
  * The two renames are not atomic. Never delete the old copy as part of committing the new one.
  */
-class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File) : EditTarget {
-    var file: XFile = fs.stat(file.path) ?: throw FsException("Cannot read file metadata: ${file.path}")
+class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
+    private val initialBytes: ByteArray? = null, knownSize: Long? = null,
+    private val initialSource: ByteReader? = null, private val parent: XFile? = null) : EditTarget {
+    var file: XFile = (metadata(file.path) ?: throw FsException("Cannot read file metadata: ${file.path}")).let {
+        if (knownSize != null) it.copy(size = knownSize) else it
+    }
         private set
+    val fileSystem get() = fs
+    val sourceFile get() = file.copy(scheme = fs.scheme)
     val writable = fs.writable() && this.file.canWrite
+    private fun metadata(path: String): XFile? = if (parent != null) fs.list(parent).firstOrNull { it.path == path } else fs.stat(path)
     private val initial = this.file
     private var source: RandomSource? = null
     private fun closeSource() { val old = source; source = null; old?.close() }
     private fun readOriginal(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+        initialSource?.let { return it.read(position, buffer, offset, length) }
+        initialBytes?.let { bytes ->
+            if (position < bytes.size) {
+                val count = minOf(length.toLong(), bytes.size - position).toInt()
+                bytes.copyInto(buffer, offset, position.toInt(), position.toInt() + count)
+                return count
+            }
+        }
         val reader = source ?: fs.openRandom(initial.copy(path = file.path)).also { source = it }
         try { return reader.readAt(position, buffer, offset, length) }
         catch (e: Exception) {
@@ -40,7 +55,7 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File) : E
     override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int) = cache.read(position, buffer, offset, length)
     override fun stamp(): String {
         check(!uncertain) { "Remote save outcome is uncertain; reopen the file before saving again" }
-        val current = fs.stat(file.path) ?: throw FsException("Cannot read file metadata: ${file.path}")
+        val current = metadata(file.path) ?: throw FsException("Cannot read file metadata: ${file.path}")
         return "${current.path}:${current.size}:${current.lastModified}"
     }
     override fun write(position: Long, bytes: ByteArray, offset: Int, length: Int): Int = error("Remote positional writes are unsupported")
@@ -118,7 +133,7 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File) : E
     fun replace(snapshot: ByteSnapshot, expectedStamp: String, active: () -> Boolean = { true }): String? {
         check(writable && !uncertain)
         retainOriginal(expectedStamp, active)
-        val parent = fs.parentOf(file) ?: throw FsException("Cannot locate file parent")
+        val parent = parent ?: fs.parentOf(file) ?: throw FsException("Cannot locate file parent")
         val id = UUID.randomUUID().toString()
         val temp = fs.createFile(parent, "twig-$id.twigpart")
         val backupName = "twig-$id.twigbackup"

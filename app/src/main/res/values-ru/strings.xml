@@ -1347,4 +1347,8 @@
     <string name="large_editor_open_encoding">Open with this encoding</string>
     <string name="large_editor_convert_utf8">Create UTF-8 copy</string>
     <string name="large_editor_select_window">Select current window</string>
+    <string name="editor_text_limit">The edit exceeds the 8 MiB text limit. Nothing was replaced.</string>
+    <string name="editor_clipboard_limit">The selection exceeds the 256 KiB clipboard limit.</string>
+    <string name="editor_large_preview">This file is too large to render. Showing source text.</string>
+    <string name="editor_selection_changed">The selection changed; the processed text was not applied.</string>
 </resources>

@@ -1375,4 +1375,8 @@
     <string name="large_editor_open_encoding">以此编码打开</string>
     <string name="large_editor_convert_utf8">创建 UTF-8 副本</string>
     <string name="large_editor_select_window">选择当前窗口</string>
+    <string name="editor_text_limit">编辑超过 8 MiB 文本上限，原文未被替换。</string>
+    <string name="editor_clipboard_limit">选区超过 256 KiB 剪贴板上限。</string>
+    <string name="editor_large_preview">文件过大，显示源文本。</string>
+    <string name="editor_selection_changed">选区已改变，未应用处理结果。</string>
 </resources>

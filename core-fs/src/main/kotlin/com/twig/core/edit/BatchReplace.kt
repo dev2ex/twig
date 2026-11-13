@@ -6,7 +6,13 @@ import java.nio.charset.CodingErrorAction
 import java.util.regex.Pattern
 
 /** Streaming output builder. Dense edits materialize once; untouched outer ranges remain source references. */
-class BatchBuilder internal constructor(private val source: ByteSnapshot, private val spool: EditSpool) {
+class BatchBuilder internal constructor(private val source: ByteSnapshot, private val spool: EditSpool,
+    private val maxBytes: Long = Long.MAX_VALUE) {
+    private var outputSize = 0L
+    private fun reserve(length: Long) {
+        require(length <= maxBytes - outputSize) { "Text capacity exceeded" }
+        outputSize += length
+    }
     private var pending: PieceNode? = null
     private var prefix: PieceNode? = null
     private var outputStarted = false
@@ -64,6 +70,7 @@ class BatchBuilder internal constructor(private val source: ByteSnapshot, privat
     fun original(start: Long, length: Long) {
         require(start >= copied && length >= 0 && start <= source.size - length)
         if (length == 0L) return
+        reserve(length)
         val out = dense
         if (out != null) copy(source, start, length) else {
             val (_, tail) = PieceNode.split(source.root, start)
@@ -77,6 +84,7 @@ class BatchBuilder internal constructor(private val source: ByteSnapshot, privat
         changedBytes = if (length > Long.MAX_VALUE - changedBytes) Long.MAX_VALUE else changedBytes + length
     }
     fun bytes(bytes: ByteArray) {
+        reserve(bytes.size.toLong())
         outputStarted = true
         if (bytes.isEmpty()) return
         val out = dense
@@ -103,6 +111,7 @@ class BatchBuilder internal constructor(private val source: ByteSnapshot, privat
     }
     fun finish(tailStart: Long = source.size): ByteSnapshot {
         require(tailStart in copied..source.size)
+        reserve(source.size - tailStart)
         flushDense()
         val middle = dense?.let { PieceNode.leaf(Piece(it, 0, it.size)) } ?: pending
         val (_, tail) = PieceNode.split(source.root, tailStart)

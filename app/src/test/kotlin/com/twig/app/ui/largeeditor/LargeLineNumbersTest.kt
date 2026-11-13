@@ -21,7 +21,7 @@ class LargeLineNumbersTest {
     @Test fun `remote confirmation gates a complete scan and late numbers preserve scrollbar EOF`() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = java.io.File(context.cacheDir, "line-ui-${java.util.UUID.randomUUID()}.txt")
-        file.writeText("row\n".repeat(200000))
+        file.writeText("row\n".repeat(400000))
         val local = com.twig.fs.local.LocalFileSystem()
         val downloaded = java.util.concurrent.atomic.AtomicLong()
         val remote = object : com.twig.core.FileSystem by local {

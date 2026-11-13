@@ -31,10 +31,8 @@ class PreviewResourcesTest {
     private lateinit var web: WebView
 
     private fun showPreview(show: Boolean) {
-        TextViewerActivity::class.java.getDeclaredField("previewMode").apply { isAccessible = true }
-            .setBoolean(activity, show)
-        TextViewerActivity::class.java.getDeclaredMethod("syncEditMenu").apply { isAccessible = true }
-            .invoke(activity)
+        org.robolectric.util.ReflectionHelpers.setField(activity, "previewMode", show)
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(activity, "updateEncodingActions")
     }
 
     private fun resourceItem(): MenuItem {
@@ -61,6 +59,10 @@ class PreviewResourcesTest {
                 .putExtra("name", file.name)
                 .putExtra("preview", true),
         ).setup().visible().get()
+        repeat(1000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (!org.robolectric.util.ReflectionHelpers.getField<Boolean>(activity, "previewMode")) Thread.sleep(5)
+        }
         web = activity.findViewById(R.id.webview)
     }
 
@@ -136,7 +138,7 @@ class PreviewResourcesTest {
     fun `loading external resources reloads in-memory content and restores the previous scroll position`() {
         showPreview(true)
         val marker = "Only in memory"
-        TextViewerActivity::class.java.getDeclaredField("raw").apply { isAccessible = true }.set(activity, marker)
+        org.robolectric.util.ReflectionHelpers.getField<TextPreview>(activity, "preview").render(marker, false)
         web.scrollTo(12, 240)
         loadResources()
         assertTrue(shadowOf(web).lastLoadDataWithBaseURL.data.contains(marker))

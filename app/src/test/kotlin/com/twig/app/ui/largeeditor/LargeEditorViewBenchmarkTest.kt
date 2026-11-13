@@ -96,8 +96,8 @@ class LargeEditorViewBenchmarkTest {
                 for (size in listOf(64 * 1024, 1024 * 1024, 64 * 1024 * 1024)) for (single in listOf(false, true)) {
                     val file = File(work, "input.txt"); create(file, size, single)
                     for (wrap in listOf(false, true)) for (sample in -1..2) {
-                        val order = listOf("native-window", "old-capped-EditText", "windowed-EditText-control")
-                        val rotation = (sample + 3) % 3
+                        val order = listOf("unified-native", "native-window", "old-capped-EditText", "windowed-EditText-control")
+                        val rotation = (sample + 4) % 4
                         val methods = order.drop(rotation) + order.take(rotation)
                         for (method in methods) {
                             canvas.drawColor(android.graphics.Color.BLACK)
@@ -109,14 +109,23 @@ class LargeEditorViewBenchmarkTest {
                             val root: View
                             if (method != "old-capped-EditText") {
                                 Reader(file).use { source ->
-                                    // Include the actual session's 64 KiB initial encoding probe, even though UTF-8 is known here.
-                                    val sampleBytes = ByteArray(minOf(source.size, 64 * 1024L).toInt())
-                                    source.read(0, sampleBytes, 0, sampleBytes.size)
-                                    check(TextCodec.decode(sampleBytes).charset == Charsets.UTF_8)
-                                    val page = TextWindow.load(source, 0, Charsets.UTF_8, 0, TextCodec::strict)
+                                    val full = method == "unified-native" && source.size <= com.twig.core.edit.EditorLimits.SMALL_FILE_BYTES
+                                    val sampleBytes = ByteArray(minOf(source.size, if (full) com.twig.core.edit.EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt())
+                                    var read = 0
+                                    while (read < sampleBytes.size) read += source.read(read.toLong(), sampleBytes, read, sampleBytes.size - read)
+                                    val decoded = TextCodec.decode(sampleBytes)
+                                    check(decoded.charset == Charsets.UTF_8)
+                                    val content = if (full) com.twig.core.edit.UnicodeDocument.source(decoded.text) else source
+                                    val encoding = if (full) Charsets.UTF_16LE else Charsets.UTF_8
+                                    if (full) com.twig.core.edit.LineIndex(encoding, content).scanStep(com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES.toInt())
+                                    val page = TextWindow.load(content, 0, encoding, 0, TextCodec::strict)
                                     chars = page.text.length; bytes = source.bytes
-                                    root = if (method == "native-window")
-                                        LargeTextView(activity).apply { this.wrap = wrap; show(page, Charsets.UTF_8) }
+                                    root = if (method == "native-window" || method == "unified-native")
+                                        LargeTextView(activity).apply {
+                                            this.wrap = wrap; documentSize = content.size
+                                            globalSelectionEnabled = method == "unified-native"; allowSelectAll = full
+                                            show(page, encoding)
+                                        }
                                     else editTextRoot(page.text, wrap)
                                 }
                             } else {

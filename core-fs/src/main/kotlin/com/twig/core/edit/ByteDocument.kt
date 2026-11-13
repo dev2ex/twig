@@ -208,7 +208,7 @@ class ByteDocument(source: ByteReader, private val additions: EditSpool, private
         redo.clear(); root = snapshot.root; revision++
         return true
     }
-    fun batchBuilder(snapshot: ByteSnapshot = snapshot(), spool: EditSpool = additions) = BatchBuilder(snapshot, spool)
+    fun batchBuilder(snapshot: ByteSnapshot = snapshot(), spool: EditSpool = additions, maxBytes: Long = Long.MAX_VALUE) = BatchBuilder(snapshot, spool, maxBytes)
 
     fun undo(): Boolean {
         if (undo.isEmpty()) return false
@@ -218,5 +218,6 @@ class ByteDocument(source: ByteReader, private val additions: EditSpool, private
         if (redo.isEmpty()) return false
         undo.addLast(snapshot()); root = redo.removeLast().root; revision++; return true
     }
+    fun discardChanges() { root = saved; undo.clear(); redo.clear(); revision++ }
     fun markSaved(snapshot: ByteSnapshot) { saved = snapshot.root }
 }
