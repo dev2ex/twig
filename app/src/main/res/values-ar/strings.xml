@@ -1297,7 +1297,7 @@
     <string name="large_editor_closed">The editor session has closed.</string>
     <string name="large_editor_encoding">This editor supports UTF-8, UTF-16 LE/BE, GBK, GB18030 and ASCII-compatible single-byte encodings. This encoding or text is not supported.</string>
     <string name="large_editor_edit_failed">An edit could not be stored. Keep this window open and copy its text before closing.</string>
-    <string name="large_editor_changed">The file changed outside the editor. Saving has been stopped.</string>
+    <string name="large_editor_changed">The source file changed. Reopen it before continuing. Unsaved edits can be saved as a copy.</string>
     <string name="large_editor_recover">Use temporary-file replacement after an interrupted in-place save.</string>
     <string name="large_editor_replace_failed">Could not replace the original file. The original has been left intact.</string>
     <string name="large_editor_help">About this editor</string>

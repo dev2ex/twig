@@ -134,9 +134,12 @@ class UnifiedEditorSessionTest {
     }
     @Test fun `full Unicode save as rescues accepted edits after an external source change`() {
         open("original")
-        work { edit(0, document.size, "accepted") }
         file.writeText("external change")
         work {
+            assertEquals("original", window(0).text)
+            edit(0, document.size, "accepted")
+            assertTrue(window(0).text.startsWith("accepted"))
+            assertNotNull(find(ReplaceRequest("accepted", "", ReplaceMode.LITERAL), 0, false, JavaRegexRunner, { true }))
             try { saveOptimized(); fail() } catch (_: IllegalStateException) { }
             val output = exportSnapshot()
             val copy = File(directory, "rescued.txt")

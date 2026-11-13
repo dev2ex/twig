@@ -1323,7 +1323,7 @@
     <string name="large_editor_closed">编辑会话已关闭。</string>
     <string name="large_editor_encoding">此编辑器支持 UTF-8、UTF-16 LE/BE、GBK、GB18030 和兼容 ASCII 的单字节编码。当前编码或文字无法处理。</string>
     <string name="large_editor_edit_failed">有修改未能存储。请保持此窗口打开，并在关闭前复制窗口内的文本。</string>
-    <string name="large_editor_changed">文件已被其他程序修改，已停止保存。</string>
+    <string name="large_editor_changed">源文件已发生变化，请重新打开后继续操作。未保存的修改可另存为。</string>
     <string name="large_editor_recover">原地保存中断后，请使用临时文件替换来保存。</string>
     <string name="large_editor_replace_failed">无法替换原文件，原文件保持完整。</string>
     <string name="large_editor_help">关于此编辑器</string>

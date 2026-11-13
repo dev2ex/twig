@@ -24,6 +24,27 @@ class LocalEditTargetTest {
     private fun info(inode: Long = 200, changed: Long = 20) =
         StructStat(100, inode, OsConstants.S_IFREG or 0x180, 1, 0, 0, 0, file.length(), 1, 10, changed, 4096, 1)
 
+    @Test fun `viewing does not request write access even when the entry was declared writable`() {
+        assertTrue(file.setReadOnly())
+        org.junit.Assume.assumeFalse("Host must enforce read-only permissions", file.canWrite())
+        LocalEditTarget(file, true, context, { info() }, { info() }).use { target ->
+            val bytes = ByteArray(6)
+            assertEquals(6, target.read(0, bytes, 0, bytes.size))
+            assertEquals("sample", String(bytes))
+        }
+    }
+
+    @Test fun `write access is acquired on mutation and the same reader sees the saved bytes`() {
+        LocalEditTarget(file, true, context, { info() }, { info() }).use { target ->
+            target.stamp()
+            target.write(0, byteArrayOf(83), 0, 1)
+            target.truncate(3); target.sync()
+            val bytes = ByteArray(3)
+            assertEquals(3, target.read(0, bytes, 0, bytes.size))
+            assertEquals("Sam", String(bytes))
+        }
+    }
+
     @Test fun `first read changing only ctime does not invalidate the content stamp`() {
         var changed = 20L
         LocalEditTarget(file, true, context, { info(changed = changed) }, { info(changed = changed) }).use { target ->

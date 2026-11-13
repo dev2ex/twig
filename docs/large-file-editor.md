@@ -5,6 +5,8 @@ Its shared host (`LargeEditorActivity`) uses `LargeTextView`; there is no separa
 EditText editor or large-file menu entry. Ordinary opens start in viewing mode; **Edit**
 activates input. New files and explicit edit requests enter editing directly. Markdown/HTML
 retain their WebView preview, source editing and session-only external-resource action.
+Native sources open with read-only handles; a write handle is acquired and checked only
+when an in-place save actually mutates the file. Editing itself writes scratch data.
 
 ## Document modes
 
@@ -96,6 +98,10 @@ reports an uncertain/partial save. Non-seekable SAF descriptors fall back to str
 Save as adopts the returned destination and parent, including changing opaque identities, while
 retaining Unicode undo and selection. Subsequent saves update that destination. Source-change
 checks and partial-save recovery remain in force; mutations are never automatically replayed.
+Unicode viewing, search and edits use the decoded snapshot without rechecking the original;
+overwriting the source still checks it. A changed original does not prevent Save as. Lazy
+large-file operations check the source to avoid mixed versions. Source-change messages
+apply to reading as well as saving and do not claim that a save was in progress.
 Edits accepted while the destination picker is open remain dirty after its captured snapshot
 is exported, ready for the next save to the adopted destination.
 

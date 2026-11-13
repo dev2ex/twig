@@ -31,7 +31,8 @@ import java.nio.charset.Charset
 internal class LocalEditTarget(val file: File, val writable: Boolean, private val context: Context,
     private val pathStat: (String) -> android.system.StructStat = Os::stat,
     private val descriptorStat: (java.io.FileDescriptor) -> android.system.StructStat = Os::fstat) : EditTarget {
-    private val handle = RandomAccessFile(file, if (writable) "rw" else "r")
+    private val handle = RandomAccessFile(file, "r")
+    private var writer: RandomAccessFile? = null
     private var previousStamp: String? = null
     private fun identity(s: android.system.StructStat) = "${s.st_dev}:${s.st_ino}"
     override val size: Long get() = handle.length()
@@ -54,12 +55,27 @@ internal class LocalEditTarget(val file: File, val writable: Boolean, private va
     override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         handle.seek(position); return handle.read(buffer, offset, length)
     }
-    override fun write(position: Long, bytes: ByteArray, offset: Int, length: Int): Int {
-        check(writable); handle.seek(position); handle.write(bytes, offset, length); return length
+    private fun output(): RandomAccessFile {
+        check(writable)
+        writer?.let { return it }
+        val expected = previousStamp
+        val before = stamp()
+        check(expected == null || expected == before) { context.getString(R.string.large_editor_changed) }
+        val opened = RandomAccessFile(file, "rw")
+        try {
+            check(identity(descriptorStat(opened.fd)) == identity(descriptorStat(handle.fd)) && stamp() == before) {
+                context.getString(R.string.large_editor_changed)
+            }
+        } catch (e: Throwable) { opened.close(); throw e }
+        writer = opened
+        return opened
     }
-    override fun truncate(length: Long) { check(writable); handle.setLength(length) }
-    override fun sync() { handle.fd.sync() }
-    override fun close() = handle.close()
+    override fun write(position: Long, bytes: ByteArray, offset: Int, length: Int): Int {
+        output().let { it.seek(position); it.write(bytes, offset, length) }; return length
+    }
+    override fun truncate(length: Long) { output().setLength(length) }
+    override fun sync() { writer?.fd?.sync() }
+    override fun close() { try { writer?.close() } finally { handle.close() } }
 }
 
 /** Survives Activity recreation. All document/source work is serialized on IO, including queued IME commits. */
@@ -295,7 +311,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
 
     /** Local indexing is automatic; remote indexing requires an explicit UI request. */
     fun startLineScan() {
-        if (!initialized || lineScanJob?.isActive == true) return
+        if (!initialized || fullText || lineScanJob?.isActive == true) return
         val version = ++lineScanVersion
         scanningLines.value = true
         lineScanJob = viewModelScope.launch {
@@ -348,6 +364,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         firstTarget = target
         expectedStamp = target.stamp()
         val sample = ByteArray(minOf(target.size, if (unified) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { (unknownSource ?: target).readFully(0, it) }
+        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
         val add = EditSpool(scratch).also { resources.add(it) }
         val history = EditSpool(scratch).also { resources.add(it) }
         original = PreservedReader(unknownSource ?: target, history)
@@ -390,9 +407,15 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         if (!remote) startLineScan()
     }
 
+    private fun checkDocumentSource() {
+        // Unicode snapshots own their content. Only lazy byte documents still depend on
+        // the live source while viewing, searching or editing; every save checks separately.
+        if (!fullText) check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+    }
+
     fun window(at: Long): TextWindow {
         editFailure?.let { throw IllegalStateException(message(R.string.large_editor_edit_failed), it) }
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        checkDocumentSource()
         try {
             return TextWindow.load(document.snapshot(), at, documentCharset, documentBom, TextCodec::strict,
                 active = { viewModelScope.coroutineContext[Job]?.isActive == true })
@@ -462,7 +485,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     fun convertUtf8(output: java.io.OutputStream, active: () -> Boolean, progress: (Long) -> Unit) {
         editFailure?.let { throw it }
         check(sourceReady && encodingIssue != EncodingIssue.UNKNOWN)
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        checkDocumentSource()
         val snapshot = document.snapshot()
         var lastProgress = 0L
         try {
@@ -475,7 +498,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         } catch (e: TextStreamReader.InvalidBytes) {
             throw IllegalArgumentException(getApplication<Application>().getString(R.string.large_editor_invalid_at, e.offset), e)
         }
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        checkDocumentSource()
     }
 
     fun edit(start: Long, end: Long, text: String) {
@@ -487,7 +510,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             message(R.string.editor_text_limit)
         }
         try {
-            check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+            checkDocumentSource()
             document.replace(start, end - start, bytes)
             highlighter?.invalidate(start, document.revision)
             cursor = start + bytes.size
@@ -503,7 +526,7 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     fun prepareReplacement(request: ReplaceRequest, runner: RegexRunner, active: () -> Boolean,
         progress: (Long, Long) -> Unit = { _, _ -> }): PreparedReplacement {
         check(writable && editFailure == null)
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        checkDocumentSource()
         discardReplacement(); collectBatchSpools()
         val spool = EditSpool(scratch)
         try {
@@ -512,13 +535,13 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             val result = BatchReplace.prepare(snapshot, document.batchBuilder(snapshot, spool, if (fullText) EditorLimits.FULL_TEXT_BYTES else Long.MAX_VALUE), documentCharset, documentBom,
                 request, runner, active, progress)
             check(active()) { "Replacement cancelled" }
-            check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+            checkDocumentSource()
             return PreparedReplacement(revision, result, spool).also { preparedReplacement = it }
         } catch (e: Throwable) { spool.close(); throw e }
     }
     fun applyReplacement(prepared: PreparedReplacement) {
         check(preparedReplacement === prepared) { "Replacement preview expired" }
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        checkDocumentSource()
         require(!fullText || prepared.result.snapshot.size <= EditorLimits.FULL_TEXT_BYTES) { message(R.string.editor_text_limit) }
         prepared.spool.seal()
         if (document.commitBatch(prepared.revision, prepared.result.snapshot)) {
@@ -534,11 +557,11 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     fun find(request: ReplaceRequest, from: Long, backwards: Boolean, runner: RegexRunner,
         active: () -> Boolean, progress: (Long, Long) -> Unit = { _, _ -> }, excludeZeroAt: Long? = null): FoundMatch? {
         check(editFailure == null)
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        checkDocumentSource()
         val snapshot = document.snapshot(); val revision = document.revision
         val match = TextSearch.find(snapshot, documentCharset, documentBom, request, from, backwards, runner, active, progress, excludeZeroAt)
         check(active()) { "Search cancelled" }
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        checkDocumentSource()
         return match?.let { FoundMatch(revision, it) }
     }
     fun replaceFound(found: FoundMatch) {
