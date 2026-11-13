@@ -30,6 +30,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val numberPaint = TextPaint(paint).apply { alpha = 145; textAlign = Paint.Align.RIGHT }
     private val textLeft: Int get() = paddingLeft + gutterWidth
     private var gutterWidth = 0
+    private var gutterDigits = 1
+    internal val lineNumberGutterWidth: Int get() = gutterWidth
     private var logicalStarts = intArrayOf(0)
     private var numbersDirty = true
     internal var firstLineNumber: Long? = null
@@ -125,7 +127,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     var lineNumbers = true
         set(value) {
             field = value
-            gutterWidth = if (value) numberPaint.measureText("9".repeat(((firstLineNumber ?: 1L) + logicalStarts.size).toString().length.coerceAtLeast(4))).toInt() + dp(12) else 0
+            gutterWidth = if (value) numberPaint.measureText("9".repeat(gutterDigits)).toInt() + dp(12) else 0
             layoutDirty = true; invalidate()
         }
     fun applyTheme() {
@@ -185,7 +187,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         setBackgroundColor(theme.bg)
         setPadding(dp(12), dp(12), dp(28), dp(12))
         numberPaint.color = paint.color; numberPaint.alpha = 145
-        gutterWidth = numberPaint.measureText("9999").toInt() + dp(12)
+        gutterWidth = numberPaint.measureText("9".repeat(gutterDigits)).toInt() + dp(12)
     }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
@@ -419,8 +421,13 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         firstLineNumber = number; firstStartsLine = startsLine
         // Grow only when needed, so indexing completion does not continually reflow the viewport.
         updateLogicalStarts()
-        val digits = ((number ?: 1L) + logicalStarts.size - 1).toString().length.coerceAtLeast(4)
-        val desired = numberPaint.measureText("9".repeat(digits)).toInt() + dp(12)
+        reserveLineNumberWidth((number ?: 1L) + logicalStarts.size - 1)
+        invalidate()
+    }
+
+    fun reserveLineNumberWidth(lastLine: Long) {
+        gutterDigits = maxOf(gutterDigits, lastLine.coerceAtLeast(1).toString().length)
+        val desired = numberPaint.measureText("9".repeat(gutterDigits)).toInt() + dp(12)
         if (lineNumbers && desired > gutterWidth) {
             val atEnd = windowEnd >= documentSize && offsetY >= maxOffsetY() - 1f
             val anchor = viewportAnchor()

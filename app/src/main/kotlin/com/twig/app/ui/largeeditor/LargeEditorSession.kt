@@ -269,7 +269,15 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     val lineScanRunning = scanningLines.asStateFlow()
     private var lineScanJob: Job? = null
     private var lineScanVersion = 0L
-    fun lineLocation(at: Long): LineIndex.Location = lineIndex.locate(document.snapshot(), at, documentBom)
+    var lineNumberWidthHint = 1L
+        private set
+    fun lineLocation(at: Long, through: Long = at): LineIndex.Location {
+        val snapshot = document.snapshot()
+        val location = lineIndex.locate(snapshot, at, documentBom)
+        val last = lineIndex.locate(snapshot, if (fullText) snapshot.size else through, documentBom)
+        lineNumberWidthHint = maxOf(lineNumberWidthHint, location.number ?: 1, last.number ?: 1)
+        return location.copy(pending = location.pending || last.pending)
+    }
 
     /** Local indexing is automatic; remote indexing requires an explicit UI request. */
     fun startLineScan() {
@@ -325,13 +333,15 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
         sourceEntry = entry; sourceSize = target.size
         firstTarget = target
         expectedStamp = target.stamp()
-        val sample = ByteArray(minOf(target.size, if (unified && target.size <= EditorLimits.SMALL_FILE_BYTES) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { (unknownSource ?: target).readFully(0, it) }
+        val sample = ByteArray(minOf(target.size, if (unified) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { (unknownSource ?: target).readFully(0, it) }
         val add = EditSpool(scratch).also { resources.add(it) }
         val history = EditSpool(scratch).also { resources.add(it) }
         original = PreservedReader(unknownSource ?: target, history)
         document = ByteDocument(original, add)
         sourceReady = true
-        val decoded = TextCodec.decodeSample(sample, target.size > sample.size, preferred)
+        val encodingSample = if (target.size > EditorLimits.SMALL_FILE_BYTES && sample.size > 64 * 1024)
+            sample.copyOf(64 * 1024) else sample
+        val decoded = TextCodec.decodeSample(encodingSample, target.size > encodingSample.size, preferred)
         val declared = preferred ?: TextCodec.bomOf(sample, 0, sample.size)?.second
         val selected = decoded?.charset ?: declared
         encodingIssue = when {
@@ -356,6 +366,8 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             lineIndex = LineIndex(documentCharset, original)
             lineIndex.observe(original, 0, sample)
         }
+        lineNumberWidthHint = lineIndex.locate(document.snapshot(),
+            if (fullText) document.size else sample.size.toLong(), documentBom).number ?: 1
         if (!fullText) (target as? RemoteEditFile)?.onOriginalPage = { at, bytes ->
             lineIndex.observe(original, at, bytes)
             lineChanges.update { it + 1 }

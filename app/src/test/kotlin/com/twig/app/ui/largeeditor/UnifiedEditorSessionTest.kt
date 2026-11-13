@@ -36,6 +36,44 @@ class UnifiedEditorSessionTest {
         file.writeBytes(TextEncoding.encode(text, charset))
         work { openUnified(XFile("file", file.path, false), charset) }
     }
+    @Test fun `small documents reserve their total line count and keep the largest count after undo`() {
+        open("row\n".repeat(8))
+        work {
+            assertEquals(9L, lineNumberWidthHint)
+            edit(document.size, document.size, "\n".repeat(91))
+            assertEquals(1L, lineLocation(0).number)
+            assertEquals(100L, lineNumberWidthHint)
+            document.undo(); lineLocation(0)
+            assertEquals(100L, lineNumberWidthHint)
+        }
+    }
+
+    @Test fun `large remote documents seed gutter width from only the first MiB`() {
+        val prefix = "\n".repeat(100) + "x".repeat(EditorLimits.SMALL_FILE_BYTES.toInt() - 100)
+        file.writeText(prefix + "\n".repeat(10000))
+        var downloaded = 0L
+        val local = LocalFileSystem()
+        FsRegistry.register(object : FileSystem by local {
+            override val scheme = "unified-network"
+            override fun openRandom(file: XFile): RandomSource {
+                val reader = local.openRandom(file)
+                return object : RandomSource by reader {
+                    override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+                        reader.readAt(position, buffer, offset, length).also { if (it > 0) downloaded += it }
+                }
+            }
+        })
+        work {
+            openUnified(XFile("unified-network", file.path, false), Charsets.UTF_8)
+            assertFalse(fullText)
+            assertEquals(101L, lineNumberWidthHint)
+            assertEquals(EditorLimits.SMALL_FILE_BYTES, downloaded)
+            lineLocation(0)
+            assertEquals(EditorLimits.SMALL_FILE_BYTES, downloaded)
+            assertNull(lineLocation(document.size).number)
+        }
+    }
+
     @Test fun `small Big5 and stateful documents remain editable with bounded display windows`() {
         for (name in listOf("Big5", "Shift_JIS", "ISO-2022-JP")) {
             val app = ApplicationProvider.getApplicationContext<Application>()

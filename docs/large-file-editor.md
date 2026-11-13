@@ -55,6 +55,9 @@ including seeks received while an edit is being applied. A viewport containing t
 document uses exact pixel scrolling; other positions use internal-byte proportions.
 Remote line numbers use downloaded pages only. Explicit full indexing requires confirmation;
 small Unicode documents can index their already resident baseline without further network IO.
+The gutter starts at the digits needed for the complete small document, or the first 1 MiB
+of a larger source (downloaded once on opening). Later line counts may widen it; navigation,
+deletion, Undo and toggling line numbers never reduce the reserved digit count in that session.
 `LineIndex` caches immutable source-block counts and rope-subtree sums, so edits and Undo/Redo
 reuse unchanged counts. Unknown prefixes display `…`; wrapped continuations do not repeat numbers.
 

@@ -91,6 +91,28 @@ class LargeLineNumbersTest {
             try { view.draw(Canvas(bitmap)) } finally { bitmap.recycle() }
         } finally { controller.pause().stop().destroy() }
     }
+    @Test fun `gutter follows actual digits and never shrinks after navigation or toggling`() = withView { view ->
+        val oneDigit = view.lineNumberGutterWidth
+        view.reserveLineNumberWidth(9)
+        assertEquals(oneDigit, view.lineNumberGutterWidth)
+        view.reserveLineNumberWidth(10)
+        val twoDigits = view.lineNumberGutterWidth
+        assertTrue(twoDigits > oneDigit)
+        view.reserveLineNumberWidth(99999)
+        val fiveDigits = view.lineNumberGutterWidth
+        assertTrue(fiveDigits > twoDigits)
+        view.show(TextWindow.fromText(0, "short\nfile", Charsets.UTF_8), Charsets.UTF_8)
+        view.applyLineNumbers(view.generation, 1, true)
+        view.reserveLineNumberWidth(2)
+        assertEquals(fiveDigits, view.lineNumberGutterWidth)
+        view.lineNumbers = false; assertEquals(0, view.lineNumberGutterWidth)
+        view.lineNumbers = true; assertEquals(fiveDigits, view.lineNumberGutterWidth)
+        view.changeTextSize(20f, persist = false)
+        val resized = view.lineNumberGutterWidth
+        view.reserveLineNumberWidth(1)
+        assertEquals(resized, view.lineNumberGutterWidth)
+    }
+
     @Test fun `wrapped continuation rows have no repeated numbers and gutter stays during horizontal scrolling`() = withView { view ->
         val text = "long 中文😀 ".repeat(12) + "\r\nnext\n"
         view.documentSize = 100000

@@ -109,21 +109,27 @@ class LargeEditorViewBenchmarkTest {
                             val root: View
                             if (method != "old-capped-EditText") {
                                 Reader(file).use { source ->
-                                    val full = method == "unified-native" && source.size <= com.twig.core.edit.EditorLimits.SMALL_FILE_BYTES
-                                    val sampleBytes = ByteArray(minOf(source.size, if (full) com.twig.core.edit.EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt())
+                                    val unified = method == "unified-native"
+                                    val full = unified && source.size <= com.twig.core.edit.EditorLimits.SMALL_FILE_BYTES
+                                    val sampleBytes = ByteArray(minOf(source.size, if (unified) com.twig.core.edit.EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt())
                                     var read = 0
                                     while (read < sampleBytes.size) read += source.read(read.toLong(), sampleBytes, read, sampleBytes.size - read)
-                                    val decoded = TextCodec.decode(sampleBytes)
+                                    val decoded = TextCodec.decode(if (!full && sampleBytes.size > 64 * 1024) sampleBytes.copyOf(64 * 1024) else sampleBytes)
                                     check(decoded.charset == Charsets.UTF_8)
                                     val content = if (full) com.twig.core.edit.UnicodeDocument.source(decoded.text) else source
                                     val encoding = if (full) Charsets.UTF_16LE else Charsets.UTF_8
-                                    if (full) com.twig.core.edit.LineIndex(encoding, content).scanStep(com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES.toInt())
+                                    if (unified) {
+                                        val index = com.twig.core.edit.LineIndex(encoding, content)
+                                        if (full) index.scanStep(com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES.toInt())
+                                        else index.observe(content, 0, sampleBytes)
+                                    }
                                     val page = TextWindow.load(content, 0, encoding, 0, TextCodec::strict)
                                     chars = page.text.length; bytes = source.bytes
                                     root = if (method == "native-window" || method == "unified-native")
                                         LargeTextView(activity).apply {
                                             this.wrap = wrap; documentSize = content.size
                                             globalSelectionEnabled = method == "unified-native"; allowSelectAll = full
+                                            if (unified) reserveLineNumberWidth(1L + sampleBytes.count { it == 10.toByte() })
                                             show(page, encoding)
                                         }
                                     else editTextRoot(page.text, wrap)

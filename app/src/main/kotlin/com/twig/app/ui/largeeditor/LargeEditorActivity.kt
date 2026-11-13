@@ -578,6 +578,7 @@ open class LargeEditorActivity : TwigActivity() {
         editor.documentSize = fileSize; editor.bom = session.documentBom
         editor.lineEnding = session.lineEnding
         editor.allowSelectAll = session.fullText
+        editor.reserveLineNumberWidth(session.lineNumberWidthHint)
         editor.textBudget = if (session.fullText) (com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES - fileSize) / 2 else Long.MAX_VALUE
         editor.show(window, session.documentCharset, cursor)
         updateStatus(); syncScrollBar()
@@ -605,13 +606,15 @@ open class LargeEditorActivity : TwigActivity() {
         if (lineJob?.isActive == true && lineGeneration == editor.generation) { lineRefresh = true; return }
         lineJob?.cancel()
         if (!session.initialized || readOnlyVisible) return
-        val generation = editor.generation; val start = editor.windowStart
+        val generation = editor.generation; val start = editor.windowStart; val end = editor.windowEnd
         lineGeneration = generation; lineRefresh = false
         lineJob = lifecycleScope.launch {
             try {
                 do {
                     lineRefresh = false
-                    val location = session.work { lineLocation(start) }.await()
+                    val (location, widthHint) = session.work { lineLocation(start, end) to lineNumberWidthHint }.await()
+                    if (editor.generation != generation) break
+                    editor.reserveLineNumberWidth(widthHint)
                     editor.applyLineNumbers(generation, location.number, location.startsLine)
                     if (editor.generation != generation || (!location.pending && !lineRefresh)) break
                     delay(16)
