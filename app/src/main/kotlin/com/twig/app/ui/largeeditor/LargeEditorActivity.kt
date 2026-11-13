@@ -456,13 +456,10 @@ open class LargeEditorActivity : TwigActivity() {
         val top = row()
         findField = field(R.string.large_editor_find)
         top.addView(findField, LinearLayout.LayoutParams(0, -1, 1f))
-        button(top, "↑", R.string.large_editor_find_previous) { search(true) }
-        button(top, "↓", R.string.large_editor_find_next) { search(false) }
-        button(top, "×", R.string.large_editor_search_close) { toggleSearch() }
         val bottom = row()
         replaceField = field(R.string.large_editor_replacement)
         bottom.addView(replaceField, LinearLayout.LayoutParams(0, -1, 1f))
-        modeButton = button(bottom, "Ab", R.string.large_editor_search_mode) {
+        modeButton = button(top, "Ab", R.string.large_editor_search_mode) {
             PopupMenu(this, modeButton).apply {
                 for ((index, title) in listOf(R.string.large_editor_literal, R.string.large_editor_regex_lines,
                     R.string.large_editor_regex_window).withIndex()) {
@@ -475,6 +472,9 @@ open class LargeEditorActivity : TwigActivity() {
                 }
             }.show()
         }
+        button(top, "↑", R.string.large_editor_find_previous) { search(true) }
+        button(top, "↓", R.string.large_editor_find_next) { search(false) }
+        button(top, "×", R.string.large_editor_search_close) { toggleSearch() }
         button(bottom, getString(R.string.large_editor_replace_one_label), R.string.large_editor_replace_one) {
             search(false, replaceCurrent = true)
         }.layoutParams = LinearLayout.LayoutParams(dp(72), -1)
@@ -503,6 +503,7 @@ open class LargeEditorActivity : TwigActivity() {
         }
     }
     private fun search(backwards: Boolean, replaceCurrent: Boolean = false) {
+        if (replaceCurrent && (!editMode || !session.writable || previewMode)) return
         if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized || !editor.finishComposition()) return
         if (searchMode == ReplaceMode.LITERAL && findField.text.isEmpty()) return
         val old = found
@@ -959,6 +960,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun updateEncodingActions() {
+        (replaceField.parent as View).visibility = if (editMode && !previewMode) View.VISIBLE else View.GONE
         val available = session.sourceReady && !busy && !saveAs.isSaving
         for (i in 0 until toolbar.menu.size()) {
             val item = toolbar.menu.getItem(i)
