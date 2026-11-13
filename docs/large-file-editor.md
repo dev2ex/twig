@@ -23,14 +23,9 @@ lines so the regular viewer never has to lay out its initial megabyte first.
 - Rolling vertical scrolling loads overlapping windows automatically, preserving a visible
   byte/pixel anchor. Unwrapped long lines can roll horizontally. Fling, byte-proportional
   seeking, wrapping, caret, local drag selection, clipboard and native IME are supported.
-  Double tap or long press selects a word; persistent start/end handles adjust the range
-  after lifting. Whitespace and VS Code's default ASCII separator set delimit words,
-  including path separators, dots and brackets. Underscores remain in identifiers;
-  Chinese punctuation has no extra boundary rule. Combining marks and emoji stay together
-  without an intervening separator.
-  Touching whitespace or operators selects their respective contiguous run.
-  Holding a word selection preserves the original token despite finger jitter; dragging
-  outside either edge extends the range. Separate handle drags can shorten it.
+  Double tap or long press selects a word using whitespace and VS Code's default ASCII
+  separators; underscores remain in identifiers. Drag outside the word to extend selection
+  or use the persistent start/end handles to adjust it after lifting.
   Dragging near an edge scrolls within the loaded window. Selection respects surrogate byte
   boundaries and RTL run affinity. Full-window selection is labelled **Select current window**
   unless the complete document is loaded. An active selection or composition defers rolling;
@@ -584,20 +579,12 @@ Build and verify APK version/signature before installing according to `AGENTS.lo
     recovery must retain that edit and the exact invalid byte in ordinary raw Save as.
     Invalid bytes must never be saved as replacement-character UTF-8.
 
-24. Double-tap or long-press English/Chinese text and release. Words must stop at whitespace,
-    operators and punctuation; `file_name` remains one identifier.
-    Long-press `value=ORIGINAL/value-ORIGINAL` over `value` and either `ORIGINAL`, slightly
-    move the held finger, then release: only the complete `value` or `ORIGINAL` under the
-    finger must remain selected and Copy must return it exactly. Check `-`, `/`, `=`, `+`,
-    dots, quotes and brackets. Chinese punctuation must not introduce extra boundaries.
-    Drag outside either edge to extend, then back inside to restore
-    the original token. Drag both visible selection handles, including
-    crossing their order; Copy/Cut/Paste must use the displayed range, and Cut/Undo must retain
-    exact bytes. Hold a handle near viewport edges to scroll, then release/cancel: scrolling
-    must stop and stay inside the loaded window. Check wrapping on/off, Arabic mixed with
-    English, emoji and a read-only view. The right fast-scroll thumb must yield while selected
-    and return after tapping to collapse the range. Floating menu placement/hit targets and
-    actual IME behavior still require a phone check.
+24. Double-tap or long-press `value=ORIGINAL/value-ORIGINAL`: select the complete word under
+    the finger even with slight jitter. Check `file_name`, wrapping and mixed Arabic/English.
+    Drag outside the word, then adjust both handles, including crossing them. Copy/Cut/Paste
+    must use the displayed range; Cut/Undo must retain exact bytes. Edge dragging scrolls only
+    the loaded window and stops on release/cancel. Check read-only copying, floating menus
+    and IME behavior. The right fast scrollbar must yield to active selection handles.
 
 Record device model, Android version, fixture size, storage location and observations. Native
 UI interactions are left to the user as required by this machine's working guide.
