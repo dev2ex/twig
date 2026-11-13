@@ -52,7 +52,11 @@ Large selections can still be deleted and undone without materializing them as s
 Selection menus also expose sharing and installed text processors. Writable processor results
 apply only to the captured document revision; stale results cannot overwrite later edits.
 
-The right-edge fast scrollbar preserves the editing caret and conflates pending requests,
+The right-edge scrollbar grows in proportion to the visible content, with a 44 dp minimum
+for long documents. Fully loaded windows use exact layout height; partial windows use known
+indexed total lines and the window’s average laid-out line height. Unknown totals retain
+the minimum, without fetching source bytes for scrollbar sizing. Thumb length stays fixed
+during each drag. The right-edge fast scrollbar preserves the editing caret and conflates pending requests,
 including seeks received while an edit is being applied. A viewport containing the entire
 document uses exact pixel scrolling; other positions use internal-byte proportions.
 With wrapping off, overflowing text also has a draggable bottom scrollbar, using the current

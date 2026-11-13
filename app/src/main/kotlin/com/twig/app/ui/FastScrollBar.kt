@@ -13,8 +13,9 @@ import android.view.View
  * Why not use the built-in: RecyclerView's native scrollbar **cannot be dragged**
  * (it is only an indicator), and its `computeVerticalScrollRange()` returns an int —
  * a 1 GB file at 16 bytes/row is 67 million rows; multiplied by the row height it
- * overflows, and the thumb position becomes distorted. Here the thumb height is
- * **fixed** at [THUMB_DP]; the position is driven solely by the 0..1 fraction
+ * overflows, and the thumb position becomes distorted. The default thumb height is
+ * **fixed** at [THUMB_DP]; hosts can supply [viewportFraction] for a proportional thumb
+ * with that minimum length; the position is driven solely by the 0..1 fraction
  * supplied by the caller, completely independent of total row count, so even
  * enormous files remain draggable.
  *
@@ -58,7 +59,18 @@ class FastScrollBar @JvmOverloads constructor(
         }
 
     private val dp = resources.displayMetrics.density
-    private val thumbH = THUMB_DP * dp
+    /** Visible share of the content; zero retains the fixed-size fast-scroll thumb. */
+    var viewportFraction = 0f
+        set(value) {
+            val next = value.coerceIn(0f, 1f)
+            if (field == next) return
+            field = next
+            invalidate()
+        }
+    private var dragThumbLength = 0f
+    internal val thumbLength: Float get() = if (dragging) dragThumbLength else
+        maxOf(THUMB_DP * dp, trackLength() * viewportFraction).coerceAtMost(trackLength().toFloat())
+    private val thumbH: Float get() = thumbLength
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val hideRunnable = Runnable { fadeOut() }
@@ -134,6 +146,7 @@ class FastScrollBar @JvmOverloads constructor(
                 // Don't take over unless the press lands on the thumb — let touches fall through to the list below for normal scrolling
                 val top = thumbTop()
                 if (position < top - SLOP_DP * dp || position > top + thumbH + SLOP_DP * dp) return false
+                dragThumbLength = thumbH
                 dragging = true
                 removeCallbacks(hideRunnable)
                 parent?.requestDisallowInterceptTouchEvent(true)

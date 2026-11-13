@@ -115,11 +115,17 @@ class LineIndex(private val charset: Charset, private val original: ByteReader) 
         }
         val fullEnd = end / BLOCK_BYTES * BLOCK_BYTES
         if (at < fullEnd) { result += blocks.sum(at / BLOCK_BYTES, fullEnd / BLOCK_BYTES).second; at = fullEnd }
-        if (at < end) result += partial(at, (end - at).toInt()) ?: return null
+        if (at < end) {
+            result += if (end == source.size && at % BLOCK_BYTES == 0L && blocks.partial == at / BLOCK_BYTES)
+                blocks.sum(at / BLOCK_BYTES, at / BLOCK_BYTES + 1).second
+            else partial(at, (end - at).toInt()) ?: return null
+        }
         return result
     }
-    /** Query a byte boundary. Unknown original prefixes stay unknown; added/spooled bytes get bounded IO. */
-    fun locate(snapshot: ByteSnapshot, position: Long, bom: Int, readBudget: Int = 256 * 1024): Location {
+    /** Query a byte boundary. Unknown original prefixes stay unknown; added/spooled bytes get bounded IO.
+     * Set readLineStart=false for counts alone, avoiding a read of the preceding character.
+     */
+    fun locate(snapshot: ByteSnapshot, position: Long, bom: Int, readBudget: Int = 256 * 1024, readLineStart: Boolean = true): Location {
         require(position in bom.toLong()..snapshot.size && position % unit == 0L)
         val budget = Budget(readBudget)
         fun prefix(node: PieceNode?, length: Long): Long? {
@@ -134,7 +140,7 @@ class LineIndex(private val charset: Charset, private val original: ByteReader) 
             return count
         }
         val lines = prefix(snapshot.root, position)
-        val begins = if (position == bom.toLong()) true else if (lines == null) false else {
+        val begins = if (position == bom.toLong()) true else if (lines == null || !readLineStart) false else {
             val previous = ByteArray(unit).also { snapshot.readFully(position - unit, it) }
             count(previous, 0, unit) == 1L
         }

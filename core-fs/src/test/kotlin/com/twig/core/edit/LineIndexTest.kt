@@ -26,6 +26,18 @@ class LineIndexTest {
         }
         error("Line query did not converge")
     }
+    @Test fun `known total count including partial final block needs no IO`() {
+        val source = Reader(("line\n".repeat(20000)).toByteArray())
+        EditSpool(temp.root).use { spool ->
+            val doc = ByteDocument(source, spool); val index = LineIndex(Charsets.UTF_8, source)
+            assertNull(index.locate(doc.snapshot(), doc.size, 0, readBudget = 0, readLineStart = false).number)
+            index.observe(source, 0, source.bytes)
+            val total = index.locate(doc.snapshot(), doc.size, 0, readBudget = 0, readLineStart = false)
+            assertEquals(20001L, total.number)
+            assertFalse(total.pending)
+            assertEquals(0L, source.readBytes)
+        }
+    }
     @Test fun `unknown eight GiB prefix does not read or infer line numbers from an isolated tail`() {
         val source = object : ByteReader {
             override val size = 8L * 1024 * 1024 * 1024

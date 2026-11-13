@@ -319,13 +319,20 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
     private var lineScanVersion = 0L
     var lineNumberWidthHint = 1L
         private set
+    var totalLineCount: Long? = null
+        private set
     fun lineLocation(at: Long, through: Long = at): LineIndex.Location {
         if (sourceConflict && !fullText) throw SourceChanged()
         val snapshot = document.snapshot()
         val location = lineIndex.locate(snapshot, at, documentBom)
         val last = lineIndex.locate(snapshot, if (fullText) snapshot.size else through, documentBom)
         lineNumberWidthHint = maxOf(lineNumberWidthHint, location.number ?: 1, last.number ?: 1)
-        return location.copy(pending = location.pending || last.pending)
+        // Reuse indexed source blocks. Do not read the final byte just to test whether EOF
+        // starts a line: remote counts may outlive their downloaded page cache.
+        val total = if (fullText) last else
+            lineIndex.locate(snapshot, snapshot.size, documentBom, readBudget = 0, readLineStart = false)
+        totalLineCount = total.number
+        return location.copy(pending = location.pending || last.pending || total.pending)
     }
 
     /** Local indexing is automatic; remote indexing requires an explicit UI request. */

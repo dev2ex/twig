@@ -627,10 +627,10 @@ open class LargeEditorActivity : TwigActivity() {
             try {
                 do {
                     lineRefresh = false
-                    val (location, widthHint) = session.work { lineLocation(start, end) to lineNumberWidthHint }.await()
+                    val (location, widthHint, totalLines) = session.work { Triple(lineLocation(start, end), lineNumberWidthHint, totalLineCount) }.await()
                     if (editor.generation != generation) break
                     editor.reserveLineNumberWidth(widthHint)
-                    editor.applyLineNumbers(generation, location.number, location.startsLine)
+                    editor.applyLineNumbers(generation, location.number, location.startsLine, totalLines)
                     if (editor.generation != generation || (!location.pending && !lineRefresh)) break
                     delay(16)
                 } while (isActive)
@@ -653,6 +653,7 @@ open class LargeEditorActivity : TwigActivity() {
             fastScroll.isEnabled = enabled
             if (enabled) fastScroll.poke()
         }
+        fastScroll.viewportFraction = editor.verticalViewportFraction
         if (!fastScroll.dragging && seekJob?.isActive != true) fastScroll.fraction = editor.scrollFraction
         val horizontalEnabled = !busy && !readOnlyVisible && !previewMode && !editor.hasSelection && editor.canScrollHorizontally
         val params = horizontalScroll.layoutParams as FrameLayout.LayoutParams

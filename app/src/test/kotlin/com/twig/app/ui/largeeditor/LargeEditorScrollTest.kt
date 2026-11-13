@@ -292,6 +292,52 @@ class LargeEditorScrollTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun `vertical thumb grows for short content and retains the fast-scroll minimum for large content`() {
+        val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
+        try {
+            val view = LargeTextView(controller.get()); controller.get().setContentView(view)
+            view.layout(0, 0, 360, 240)
+            fun show(lines: Int) {
+                val text = "line\n".repeat(lines)
+                view.documentSize = text.length.toLong()
+                view.show(com.twig.core.edit.TextWindow.fromText(0, text, Charsets.UTF_8), Charsets.UTF_8)
+                draw(view)
+            }
+            val bar = com.twig.app.ui.FastScrollBar(controller.get())
+            bar.layout(0, 0, 24, 240)
+            val minimum = 44f * view.resources.displayMetrics.density
+            show(20)
+            bar.viewportFraction = view.verticalViewportFraction
+            val shortLength = bar.thumbLength
+            assertTrue(shortLength > minimum)
+            show(40)
+            bar.viewportFraction = view.verticalViewportFraction
+            assertTrue(bar.thumbLength < shortLength)
+            show(2000)
+            bar.viewportFraction = view.verticalViewportFraction
+            assertEquals(minimum, bar.thumbLength, 0.01f)
+            // Partial windows use known total logical lines; unknown totals retain the minimum.
+            view.documentSize = 100000
+            view.applyLineNumbers(view.generation, 1, true, 4000)
+            assertTrue(view.verticalViewportFraction > 0f)
+            view.applyLineNumbers(view.generation, 1, true)
+            assertEquals(0f, view.verticalViewportFraction, 0f)
+            // Index completion can arrive mid-drag. Keep hit testing and mapping stable.
+            bar.viewportFraction = 0.6f; bar.poke()
+            val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 12f, 30f, 0)
+            try { assertTrue(bar.onTouchEvent(down)) } finally { down.recycle() }
+            val held = bar.thumbLength
+            bar.viewportFraction = 0.1f
+            assertEquals(held, bar.thumbLength, 0f)
+            var result = -1f
+            bar.onDrag = { fraction, _ -> result = fraction }
+            val up = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 12f, 240f, 0)
+            try { assertTrue(bar.onTouchEvent(up)) } finally { up.recycle() }
+            assertEquals(1f, result, 0f)
+            assertEquals(minimum, bar.thumbLength, 0.01f)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun `single loaded document scrolls by pixels and tiny document disables scrollbar`() {
         val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
         try {

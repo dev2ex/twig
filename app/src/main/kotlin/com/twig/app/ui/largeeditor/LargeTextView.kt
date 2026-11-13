@@ -36,6 +36,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var numbersDirty = true
     internal var firstLineNumber: Long? = null
         private set
+    private var totalLineCount: Long? = null
     private var firstStartsLine = false
     private val decoration = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -224,6 +225,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             } else null
         })
         page = window; charset = encoding
+        totalLineCount = null
         firstLineNumber = if (window.start == bom.toLong()) 1L else null
         firstStartsLine = window.start == bom.toLong(); numbersDirty = true
         detachedCaret = cursor.takeIf { it !in window.start..window.end }
@@ -262,6 +264,19 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val l = ensureLayout()
         val line = l.getLineForVertical(offsetY.toInt())
         return p.byteAt(boundary(p, l.getLineStart(line)))
+    }
+
+    internal val verticalViewportFraction: Float get() {
+        val l = ensureLayout()
+        val visibleHeight = (height - paddingTop - paddingBottom).coerceAtLeast(0)
+        if (windowStart <= bom && windowEnd >= documentSize)
+            return (visibleHeight.toFloat() / l.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+        val total = totalLineCount ?: return 0f
+        updateLogicalStarts()
+        // Wrapped rows are local layout data. Extrapolate their average height per logical
+        // line rather than measuring/layouting the entire document.
+        val estimatedHeight = l.height.toDouble() / logicalStarts.size * total.coerceAtLeast(1)
+        return (visibleHeight / estimatedHeight).toFloat().coerceIn(0f, 1f)
     }
 
     private fun maxOffsetX(): Float {
@@ -447,9 +462,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         } catch (e: Exception) { onProblem?.invoke(e); return false }
     }
 
-    fun applyLineNumbers(expectedGeneration: Long, number: Long?, startsLine: Boolean) {
+    fun applyLineNumbers(expectedGeneration: Long, number: Long?, startsLine: Boolean, totalLines: Long? = null) {
         if (generation != expectedGeneration) return
-        firstLineNumber = number; firstStartsLine = startsLine
+        firstLineNumber = number; firstStartsLine = startsLine; totalLineCount = totalLines
         // Grow only when needed, so indexing completion does not continually reflow the viewport.
         updateLogicalStarts()
         reserveLineNumberWidth((number ?: 1L) + logicalStarts.size - 1)
