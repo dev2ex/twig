@@ -37,6 +37,8 @@ necessarily to the original file encoding.
 The View owns only a bounded `Editable`/`StaticLayout`, normally decoded from 16 KiB of
 internal bytes. Full small-file decoding never creates a whole-file Android layout.
 Wrapping, themes, text size, pinch zoom and line-number preferences are shared across modes.
+The keyboard resizes the editor viewport. A previously visible editing caret stays visible
+as the viewport shrinks, including at EOF; a manually scrolled-away caret retains its position.
 Highlighting runs in bounded background turns. Viewing and editing color each logical
 row's first 2,048 UTF-16 units and at most 256 runs within that prefix; only the excess
 stays plain. Clipping never splits a surrogate pair. Each new row gets its own budget,

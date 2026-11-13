@@ -23,6 +23,43 @@ import java.util.UUID
 @Config(sdk = [28, 34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LargeEditorScrollTest {
+    @Test fun `keyboard height changes keep the EOF caret visible and preserve scrolled away views`() {
+        val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
+        try {
+            val view = LargeTextView(controller.get()); controller.get().setContentView(view)
+            view.editable = true; view.requestFocus()
+            val original = "line of text\n".repeat(100)
+            val window = com.twig.core.edit.TextWindow.fromText(0, original, Charsets.UTF_8)
+            val offset = LargeTextView::class.java.getDeclaredField("offsetY").apply { isAccessible = true }
+            val layout = LargeTextView::class.java.getDeclaredField("layout").apply { isAccessible = true }
+            for (wrap in listOf(true, false)) {
+                view.wrap = wrap
+                view.layout(0, 0, 360, 600)
+                view.documentSize = window.end
+                view.show(window, Charsets.UTF_8, window.end); draw(view)
+                for (height in listOf(400, 240, 600, 240)) {
+                    view.layout(0, 0, 360, height); draw(view)
+                    val textLayout = layout.get(view) as android.text.Layout
+                    val bottom = view.paddingTop + textLayout.height - offset.getFloat(view)
+                    assertTrue("EOF caret must fit above keyboard at height $height", bottom <= height - view.paddingBottom + 1)
+                    assertEquals(window.end, view.caretByte)
+                }
+                val connection = view.onCreateInputConnection(EditorInfo())!!
+                connection.commitText("tail", 1); draw(view)
+                assertTrue(view.windowText.endsWith("tail"))
+                assertEquals(1f, view.scrollFraction, 0.001f)
+
+                view.layout(0, 0, 360, 600)
+                view.show(window, Charsets.UTF_8, 0); draw(view)
+                assertTrue(view.scrollWithinDocument(1f)); draw(view)
+                val previousOffset = offset.getFloat(view)
+                view.layout(0, 0, 360, 240); draw(view)
+                assertEquals("Resize must preserve a manually scrolled viewport", previousOffset, offset.getFloat(view), 0f)
+                assertEquals(0L, view.caretByte)
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun `vertical scrollbar seeks retain the horizontal position and editing caret`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = File(context.cacheDir, "vertical-columns-${UUID.randomUUID()}.txt")

@@ -819,7 +819,24 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         return caretX
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { layoutDirty = true }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // A keyboard resize must keep a visible editing caret above the new bottom edge.
+        // Preserve explicit scrolling when the user has already moved away from that caret.
+        if (h < oldh && editable && hasFocus() && detachedCaret == null && !hasSelection) {
+            layout?.let { previous ->
+                val end = Selection.getSelectionEnd(text).coerceIn(0, text.length)
+                val line = previous.getLineForOffset(end)
+                if (previous.getLineBottom(line) > offsetY &&
+                    previous.getLineTop(line) < offsetY + oldh - paddingTop - paddingBottom) {
+                    stopScrolling()
+                    reveal = true
+                }
+            }
+        }
+        layoutDirty = true
+        invalidate()
+    }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val l = ensureLayout()
