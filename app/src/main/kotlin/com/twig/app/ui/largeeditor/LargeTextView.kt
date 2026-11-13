@@ -250,6 +250,21 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     val canScrollDocument: Boolean get() = page != null &&
         (windowStart > bom || windowEnd < documentSize || maxOffsetY() > 0f)
 
+    private fun maxOffsetX(): Float {
+        ensureLayout()
+        return if (wrap) 0f else (horizontalExtent - width + textLeft + paddingRight).coerceAtLeast(0f)
+    }
+    internal val horizontalScrollFraction: Float get() {
+        val maximum = maxOffsetX()
+        return if (maximum == 0f) 0f else (offsetX / maximum).coerceIn(0f, 1f)
+    }
+    internal val canScrollHorizontally: Boolean get() = page != null && maxOffsetX() > 0f
+    internal val horizontalScrollLeft: Int get() = textLeft
+    internal fun scrollHorizontally(fraction: Float) {
+        stopScrolling()
+        scrollViewport(maxOffsetX() * fraction.coerceIn(0f, 1f) - offsetX, 0f)
+    }
+
     fun stopScrolling() { scroller.forceFinished(true); overscrollY = 0f }
     /** Moving the viewport never moves the editing caret. Input can restore an off-screen caret. */
     fun navigate(window: TextWindow, encoding: Charset, target: Long, caret: Long) {

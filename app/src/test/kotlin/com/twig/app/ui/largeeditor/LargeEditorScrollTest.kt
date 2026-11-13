@@ -188,6 +188,62 @@ class LargeEditorScrollTest {
             assertEquals('R', file.readText().first())
         } finally { controller.pause().stop().destroy(); file.delete() }
     }
+    @Test fun `bottom scrollbar drags long lines without moving caret and hides for wrapping or selection`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "horizontal-${UUID.randomUUID()}.txt")
+        val original = "long_line_".repeat(300)
+        file.writeText(original)
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name).putExtra("edit", true)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor; val bar = activity.horizontalScroll
+            await { view.windowEnd > 0 }
+            view.wrap = false
+            val frame = bar.parent as android.widget.FrameLayout
+            frame.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            frame.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY))
+            frame.layout(0, 0, 360, 240)
+            draw(view)
+            assertTrue(bar.isEnabled)
+            // Syncing the gutter margin requests another layout.
+            frame.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY))
+            frame.layout(0, 0, 360, 240)
+            val caret = view.caretByte
+            val density = context.resources.displayMetrics.density
+            fun touch(action: Int, x: Float) {
+                val event = MotionEvent.obtain(0, 0, action, x, bar.height / 2f, 0)
+                try { assertTrue(bar.onTouchEvent(event)) } finally { event.recycle() }
+            }
+            bar.poke()
+            touch(MotionEvent.ACTION_DOWN, 22f * density)
+            touch(MotionEvent.ACTION_MOVE, bar.width.toFloat())
+            touch(MotionEvent.ACTION_UP, bar.width.toFloat())
+            draw(view)
+            assertEquals(1f, view.horizontalScrollFraction, 0f)
+            assertEquals(caret, view.caretByte)
+            view.onCreateInputConnection(EditorInfo())!!.finishComposingText()
+            draw(view)
+            assertEquals(1f, view.horizontalScrollFraction, 0f)
+            bar.onDrag!!.invoke(0f, true)
+            assertEquals(0f, view.horizontalScrollFraction, 0f)
+            view.showMatch(0, 4)
+            assertFalse(bar.isEnabled)
+            assertEquals(View.INVISIBLE, bar.visibility)
+            view.showMatch(0, 0); draw(view)
+            assertTrue(bar.isEnabled)
+            view.wrap = true; draw(view)
+            assertFalse(bar.isEnabled)
+            view.wrap = false; draw(view)
+            assertTrue(bar.isEnabled)
+            view.documentSize = 3
+            view.show(com.twig.core.edit.TextWindow.fromText(0, "abc", Charsets.UTF_8), Charsets.UTF_8)
+            draw(view)
+            assertFalse(bar.isEnabled)
+            assertEquals(original, file.readText())
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
     @Test fun `single loaded document scrolls by pixels and tiny document disables scrollbar`() {
         val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
         try {

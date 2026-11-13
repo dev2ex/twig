@@ -38,6 +38,9 @@ class FastScrollBar @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
 
+    /** Use the bottom edge instead of the right edge. Set before attaching the view. */
+    var horizontal = false
+
     /** Drag callback: fraction 0..1, [ended] = true means the finger has lifted. */
     var onDrag: ((Float, Boolean) -> Unit)? = null
 
@@ -112,30 +115,33 @@ class FastScrollBar @JvmOverloads constructor(
         // Thumb only, no track: the bar shows itself while you are moving and goes away after,
         // so a permanent rail down the edge would be the one part of it that never earned its
         // place on screen.
-        val cx = width / 2f
+        val cx = (if (horizontal) height else width) / 2f
         val top = thumbTop()
         val w = (if (dragging) 9 else 6) * dp
         paint.color = if (dragging) THUMB_ACTIVE else THUMB_COLOR
-        canvas.drawRoundRect(cx - w / 2, top, cx + w / 2, top + thumbH, w / 2, w / 2, paint)
+        if (horizontal) canvas.drawRoundRect(top, cx - w / 2, top + thumbH, cx + w / 2, w / 2, w / 2, paint)
+        else canvas.drawRoundRect(cx - w / 2, top, cx + w / 2, top + thumbH, w / 2, w / 2, paint)
     }
 
-    private fun thumbTop(): Float = (height - thumbH).coerceAtLeast(0f) * fraction
+    private fun trackLength(): Int = if (horizontal) width else height
+    private fun thumbTop(): Float = (trackLength() - thumbH).coerceAtLeast(0f) * fraction
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled) return false
+        val position = if (horizontal) event.x else event.y
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 // Don't take over unless the press lands on the thumb — let touches fall through to the list below for normal scrolling
                 val top = thumbTop()
-                if (event.y < top - SLOP_DP * dp || event.y > top + thumbH + SLOP_DP * dp) return false
+                if (position < top - SLOP_DP * dp || position > top + thumbH + SLOP_DP * dp) return false
                 dragging = true
                 removeCallbacks(hideRunnable)
                 parent?.requestDisallowInterceptTouchEvent(true)
                 invalidate()
             }
-            MotionEvent.ACTION_MOVE -> if (dragging) update(event.y, false)
+            MotionEvent.ACTION_MOVE -> if (dragging) update(position, false)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
-                update(event.y, true)
+                update(position, true)
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 poke()
@@ -146,9 +152,9 @@ class FastScrollBar @JvmOverloads constructor(
         return true
     }
 
-    private fun update(y: Float, ended: Boolean) {
-        val range = height - thumbH
-        fraction = if (range <= 0f) 0f else (y - thumbH / 2) / range
+    private fun update(position: Float, ended: Boolean) {
+        val range = trackLength() - thumbH
+        fraction = if (range <= 0f) 0f else (position - thumbH / 2) / range
         onDrag?.invoke(fraction, ended)
     }
 

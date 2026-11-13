@@ -49,6 +49,7 @@ open class LargeEditorActivity : TwigActivity() {
     internal lateinit var editor: LargeTextView
     private lateinit var toolbar: Toolbar
     private lateinit var status: TextView
+    internal lateinit var horizontalScroll: FastScrollBar
     internal lateinit var fastScroll: FastScrollBar
     internal lateinit var findField: EditText
     internal lateinit var replaceField: EditText
@@ -136,9 +137,14 @@ open class LargeEditorActivity : TwigActivity() {
         }
         editMode = savedInstanceState?.getBoolean("editing") ?: intent.getBooleanExtra("edit", false)
         fastScroll = FastScrollBar(this).apply { contentDescription = getString(R.string.large_editor_scroll) }
+        horizontalScroll = FastScrollBar(this).apply {
+            horizontal = true; isEnabled = false; contentDescription = getString(R.string.large_editor_scroll)
+            onDrag = { fraction, _ -> editor.scrollHorizontally(fraction) }
+        }
         val body = FrameLayout(this)
         body.addView(editor, FrameLayout.LayoutParams(-1, -1))
         createReadOnlyPanel(body)
+        body.addView(horizontalScroll, FrameLayout.LayoutParams(-1, dp(24), Gravity.BOTTOM).apply { rightMargin = dp(24) })
         body.addView(fastScroll, FrameLayout.LayoutParams(dp(24), -1, Gravity.RIGHT))
         val initialFile = XFile(intent.getStringExtra("scheme") ?: "file", intent.getStringExtra("path").orEmpty(), false,
             displayName = intent.getStringExtra("name"))
@@ -361,7 +367,7 @@ open class LargeEditorActivity : TwigActivity() {
             Toast.makeText(this, R.string.editor_large_preview, Toast.LENGTH_LONG).show(); return
         }
         run({ displayText() }) { text ->
-            previewMode = true; editor.visibility = View.GONE; fastScroll.visibility = View.GONE
+            previewMode = true; editor.visibility = View.GONE; fastScroll.visibility = View.GONE; horizontalScroll.isEnabled = false
             preview!!.web.visibility = View.VISIBLE; preview!!.web.onResume()
             preview!!.render(text, currentFile().name.substringAfterLast('.', "").lowercase() in listOf("html", "htm", "xhtml"))
             updateEncodingActions()
@@ -508,7 +514,7 @@ open class LargeEditorActivity : TwigActivity() {
         val active = AtomicBoolean(true); searchActive = active
         val version = searchVersion
         val caret = editor.caretByte
-        busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; progress.visibility = View.VISIBLE
+        busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; horizontalScroll.isEnabled = false; progress.visibility = View.VISIBLE
         highlightJob?.cancel()
         lifecycleScope.launch {
             var again = false
@@ -568,7 +574,7 @@ open class LargeEditorActivity : TwigActivity() {
 
     private fun <T> run(block: LargeEditorSession.() -> T, done: (T) -> Unit) {
         if (busy) return
-        busy = true; editor.isEnabled = false; fastScroll.isEnabled = false
+        busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; horizontalScroll.isEnabled = false
         progress.visibility = View.VISIBLE
         lifecycleScope.launch {
             val result = try { Result.success(session.work(block).await()) }
@@ -648,6 +654,17 @@ open class LargeEditorActivity : TwigActivity() {
             if (enabled) fastScroll.poke()
         }
         if (!fastScroll.dragging && seekJob?.isActive != true) fastScroll.fraction = editor.scrollFraction
+        val horizontalEnabled = !busy && !readOnlyVisible && !previewMode && !editor.hasSelection && editor.canScrollHorizontally
+        val params = horizontalScroll.layoutParams as FrameLayout.LayoutParams
+        if (params.leftMargin != editor.horizontalScrollLeft) {
+            params.leftMargin = editor.horizontalScrollLeft
+            horizontalScroll.layoutParams = params
+        }
+        if (horizontalScroll.isEnabled != horizontalEnabled) {
+            horizontalScroll.isEnabled = horizontalEnabled
+            if (horizontalEnabled) horizontalScroll.poke()
+        }
+        if (!horizontalScroll.dragging) horizontalScroll.fraction = editor.horizontalScrollFraction
         updateStatus()
     }
     private fun resumeSeek() {
@@ -791,7 +808,7 @@ open class LargeEditorActivity : TwigActivity() {
         val active = AtomicBoolean(true)
         val bytes = AtomicLong(request.start); val matches = AtomicLong()
         replacementActive = active
-        busy = true; editor.isEnabled = false; fastScroll.isEnabled = false
+        busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; horizontalScroll.isEnabled = false
         highlightJob?.cancel()
         val dialog = AlertDialog.Builder(this).setTitle(R.string.large_editor_replace_all)
             .setMessage(getString(R.string.large_editor_replace_progress, 0L, 0L))
@@ -915,7 +932,7 @@ open class LargeEditorActivity : TwigActivity() {
         readOnlyVisible = true; navigationVersion++
         highlightJob?.cancel(); lineJob?.cancel(); seekJob?.cancel(); seekPending = null
         editor.stopScrolling(); editor.editable = false; editor.visibility = View.GONE
-        fastScroll.visibility = View.GONE; searchPanel.visibility = View.GONE
+        fastScroll.visibility = View.GONE; horizontalScroll.isEnabled = false; searchPanel.visibility = View.GONE
         readOnlyPanel.visibility = View.VISIBLE
         session.stopLineScan()
         rememberEncoding()
