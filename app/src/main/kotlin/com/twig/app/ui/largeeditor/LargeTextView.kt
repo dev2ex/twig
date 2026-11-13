@@ -384,14 +384,15 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     /** Moving the viewport never moves the editing caret. Input can restore an off-screen caret. */
     fun navigate(window: TextWindow, encoding: Charset, target: Long, caret: Long) {
         val selection = if (globalSelectionEnabled) selectedBytes else null
+        val horizontal = offsetX
         show(window, encoding, caret)
         selection?.let { selectDocument(it.first, it.second) }
         val l = ensureLayout()
         val index = window.indexAt(target)
         offsetY = if (target >= documentSize) maxOffsetY() else l.getLineTop(l.getLineForOffset(index)).toFloat().coerceAtMost(maxOffsetY())
-        if (!wrap) offsetX = if (target >= documentSize)
-            (horizontalExtent - width + textLeft + paddingRight).coerceAtLeast(0f)
-            else l.getPrimaryHorizontal(index).coerceAtLeast(0f)
+        // A byte-proportional vertical seek can land inside a row. Its column is
+        // not a request to scroll every visible row horizontally.
+        offsetX = if (wrap) 0f else horizontal.coerceIn(0f, maxOffsetX())
         reveal = false; invalidate(); onViewportChanged?.invoke()
     }
     internal fun navigateHorizontal(window: TextWindow, encoding: Charset, target: Long, caret: Long,

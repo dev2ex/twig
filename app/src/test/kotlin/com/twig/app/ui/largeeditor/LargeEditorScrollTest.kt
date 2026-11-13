@@ -23,6 +23,39 @@ import java.util.UUID
 @Config(sdk = [28, 34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LargeEditorScrollTest {
+    @Test fun `vertical scrollbar seeks retain the horizontal position and editing caret`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "vertical-columns-${UUID.randomUUID()}.txt")
+        file.writeText(("LINE_HEAD " + "abcdefghij".repeat(20) + " LINE_TAIL\n").repeat(7000))
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor
+            await { view.windowEnd > 0 }
+            view.wrap = false; view.layout(0, 0, 360, 240); draw(view)
+            assertTrue(view.windowEnd < view.documentSize)
+            val caret = view.caretByte
+            for (fraction in listOf(0.437f, 0.713f, 1f, 0.213f)) {
+                val generation = view.generation
+                activity.fastScroll.onDrag!!.invoke(fraction, true)
+                await { view.generation > generation }
+                draw(view)
+                assertEquals("Vertical seek at $fraction must keep line heads visible", 0f, view.horizontalScrollFraction, 0f)
+                assertEquals(caret, view.caretByte)
+            }
+            view.scrollHorizontally(0.2f); draw(view)
+            val horizontal = view.horizontalScrollFraction
+            assertTrue(horizontal > 0f)
+            val generation = view.generation
+            activity.fastScroll.onDrag!!.invoke(0.613f, true)
+            await { view.generation > generation }
+            draw(view)
+            assertEquals(horizontal, view.horizontalScrollFraction, 0.001f)
+            assertEquals(caret, view.caretByte)
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
     @Test fun `long code row retains prefix colors and its independently displayed short neighbor is highlighted`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = File(context.cacheDir, "highlight-rows-${UUID.randomUUID()}.kt")

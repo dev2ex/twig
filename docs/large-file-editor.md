@@ -77,6 +77,8 @@ the minimum, without fetching source bytes for scrollbar sizing. Thumb length st
 during each drag. The right-edge fast scrollbar preserves the editing caret and conflates pending requests,
 including seeks received while an edit is being applied. A viewport containing the entire
 document uses exact pixel scrolling; other positions use internal-byte proportions.
+Vertical seeks retain the horizontal position, including at EOF; a byte target inside
+a row determines its vertical position without shifting all visible rows to that column.
 With wrapping off, overflowing text also has a draggable bottom scrollbar. Complete loaded
 lines use pixel scrolling. For a line spanning multiple windows, dragging resolves that
 logical line's byte bounds in background 64 KiB chunks, caches them for the document revision
