@@ -73,6 +73,94 @@ class LargeEditorScrollTest {
         } finally { controller.pause().stop().destroy(); file.delete() }
     }
 
+    @Test fun `enter at the right end of a long line reveals the new line start`() = assertEnterLineStart(false)
+
+    @Test fun `hardware enter on a large CRLF document reveals the line head`() = assertEnterLineStart(true)
+
+    @Test fun `enter after a partial first row reveals its head with many subsequent rows`() = assertEnterLineStart(false, true)
+
+    private fun assertEnterLineStart(hardware: Boolean, followingLines: Boolean = false) {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "enter-long-row-${UUID.randomUUID()}.txt")
+        file.writeText("HEAD " + "x".repeat(if (hardware) 2 * 1024 * 1024 else 200000) + "TAIL" +
+            if (followingLines) "\n" + (0 until 30).joinToString("\n") { "row_$it" } else "")
+        val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
+            .putExtra("path", file.path).putExtra("name", file.name).putExtra("edit", true)
+        val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        try {
+            val activity = controller.get(); val view = activity.editor
+            await { view.windowEnd > 0 }
+            view.wrap = false; view.layout(0, 0, 360, 240); draw(view)
+            activity.horizontalScroll.onDrag!!.invoke(1f, true)
+            await { view.windowText.contains("TAIL") }
+            val at = view.currentWindow!!.byteAt(view.windowText.indexOf("TAIL") + 4)
+            view.selectRange(at, at)
+            val reference = LargeTextView(activity).apply {
+                wrap = false; documentSize = 200008
+                reserveLineNumberWidth(if (followingLines) 33 else 2)
+                show(com.twig.core.edit.TextWindow.fromText(0, "HEAD " + "x".repeat(100) + "\nNEW", Charsets.UTF_8), Charsets.UTF_8)
+                layout(0, 0, 360, 240)
+            }
+            val expected = Bitmap.createBitmap(360, 240, Bitmap.Config.ARGB_8888).also { reference.draw(Canvas(it)) }
+            val layoutField = LargeTextView::class.java.getDeclaredField("layout").apply { isAccessible = true }
+            val rowHeight = (layoutField.get(reference) as android.text.Layout).getLineBottom(0)
+            fun assertLineHead() {
+                await { view.highlightWindows.any { it.start == 0L && it.text.startsWith("HEAD") } }
+                val actual = Bitmap.createBitmap(360, 240, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+                try {
+                    for (y in view.paddingTop until view.paddingTop + rowHeight)
+                        for (x in view.horizontalScrollLeft + 1 until 360 - view.paddingRight)
+                            assertEquals("Original line head pixel at $x,$y", expected.getPixel(x, y), actual.getPixel(x, y))
+                } finally { actual.recycle() }
+            }
+            val input = view.onCreateInputConnection(EditorInfo())!!
+            val newline = if (hardware) "\r\n" else "\n"
+            view.lineEnding = newline
+            if (hardware) assertTrue(view.onKeyDown(android.view.KeyEvent.KEYCODE_ENTER,
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER)))
+            else input.commitText("\n", 1)
+            assertTrue(view.finishComposition())
+            draw(view); shadowOf(Looper.getMainLooper()).idle(); draw(view)
+            assertTrue(view.windowText.contains("TAIL$newline"))
+            assertEquals(0f, view.horizontalScrollFraction, 0f)
+            assertLineHead()
+            input.commitText("NEW", 1)
+            assertTrue(view.finishComposition())
+            draw(view)
+            assertTrue(view.windowText.contains("TAIL${newline}NEW"))
+            assertEquals(0f, view.horizontalScrollFraction, 0f)
+            assertLineHead()
+            expected.recycle()
+            assertEquals(view.currentWindow!!.byteAt(view.windowText.indexOf("NEW") + 3), view.caretByte)
+            assertEquals(listOf("1", "2"), view.visibleLineLabels().take(2).map { it.second })
+            // The displayed prefix has its own original byte map, not the editable tail's.
+            val down = android.os.SystemClock.uptimeMillis()
+            val x = view.horizontalScrollLeft + 5f
+            val y = view.paddingTop + rowHeight / 2f
+            fun touch(action: Int) {
+                val event = MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, x, y, 0)
+                try { assertTrue(view.onTouchEvent(event)) } finally { event.recycle() }
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(android.view.ViewConfiguration.getLongPressTimeout() + 50L))
+            touch(MotionEvent.ACTION_MOVE); touch(MotionEvent.ACTION_UP)
+            assertEquals(0L to if (hardware) 4L else 8L, view.selectedBytes)
+            assertEquals(2, view.selectionHandles().size)
+            assertTrue(view.action(android.R.id.copy))
+            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            await { clipboard.primaryClip?.getItemAt(0)?.text?.toString() == "HEAD" && view.isEnabled }
+            if (followingLines) {
+                view.scrollViewport(0f, rowHeight * 3f)
+                assertTrue(view.horizontalAnchorByte >= view.currentWindow!!.byteAt(view.windowText.indexOf("row_0")))
+                view.scrollViewport(0f, -rowHeight * 3f)
+            }
+            activity.horizontalScroll.onDrag!!.invoke(1f, true)
+            await { view.windowText.contains("TAIL") && view.horizontalScrollFraction == 1f }
+            activity.horizontalScroll.onDrag!!.invoke(0f, true)
+            await { view.windowStart == 0L && view.horizontalScrollFraction == 0f }
+        } finally { controller.pause().stop().destroy(); file.delete() }
+    }
+
     private fun draw(view: View) {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         try { view.draw(Canvas(bitmap)) } finally { bitmap.recycle() }

@@ -635,8 +635,10 @@ class LargeEditorSession(application: Application) : AndroidViewModel(applicatio
             last = range.end >= snapshot.size
         }
         val number = lineLocation(owner.start, owner.start).number
+        val prefix = if (column > 0) TextWindow.load(snapshot, owner.start, documentCharset, documentBom,
+            TextCodec::strict, limit = owner.end, active = active) else null
         checkDocumentSource()
-        return FollowingRows(owner, number, rows, last, column).also {
+        return FollowingRows(owner, number, rows, last, column, prefix).also {
             followingDocument = document; followingRevision = document.revision; followingCache = it
         }
     }

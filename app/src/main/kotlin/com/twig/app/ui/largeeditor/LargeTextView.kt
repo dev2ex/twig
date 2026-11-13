@@ -53,6 +53,10 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var horizontalExtent = 0f
     private var horizontalWidths = FloatArray(0)
     private var horizontalRange: com.twig.core.edit.TextLineRange? = null
+    // Later logical rows start at column zero even when the first row is only a tail.
+    private var lineStartViewport = false
+    private var prefixLayout: StaticLayout? = null
+    private val prefixDrawing = TextDrawingCache()
     private var following: FollowingRows? = null
     private var followingLayouts = emptyList<StaticLayout>()
     private var followingDrawings = emptyList<TextDrawingCache>()
@@ -174,7 +178,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         override fun onScaleEnd(detector: ScaleGestureDetector) { Prefs.setViewerTextSize(context, scaleTextSize) }
     })
     var wrap = true
-        set(value) { field = value; offsetX = 0f; clearFollowingRows(); layoutDirty = true; invalidate() }
+        set(value) { field = value; offsetX = 0f; lineStartViewport = false; clearFollowingRows(); layoutDirty = true; invalidate() }
     val windowStart: Long get() = page?.start ?: 0
     val windowEnd: Long get() = page?.end ?: 0
     internal val hasSelection: Boolean get() = selectedBytes != null
@@ -255,7 +259,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         })
         page = window; charset = encoding
         textChangedSinceFlush = false; textDrawing.clear()
-        totalLineCount = null; horizontalRange = null; clearFollowingRows()
+        totalLineCount = null; horizontalRange = null; lineStartViewport = false; clearFollowingRows()
         firstLineNumber = if (window.start == bom.toLong()) 1L else null
         firstStartsLine = window.start == bom.toLong(); numbersDirty = true
         detachedCaret = cursor.takeIf { it !in window.start..window.end }
@@ -316,9 +320,21 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private fun maxOffsetX(): Float {
         ensureLayout()
-        return if (wrap) 0f else (horizontalExtent - width + textLeft + paddingRight).coerceAtLeast(0f)
+        var extent = horizontalExtent
+        if (lineStartViewport) {
+            extent = prefixLayout?.getLineWidth(0) ?: 0f
+            for (row in 1 until horizontalWidths.size) extent = maxOf(extent, horizontalWidths[row])
+        }
+        return if (wrap) 0f else (extent - width + textLeft + paddingRight).coerceAtLeast(0f)
     }
     internal val horizontalScrollFraction: Float get() {
+        if (lineStartViewport && horizontalLine(ensureLayout()) == 0) {
+            val data = following ?: return 0f
+            val prefix = data.prefix ?: return 0f
+            val prefixText = prefixLayout ?: return 0f
+            val at = prefix.byteAt(boundary(prefix, prefixText.getOffsetForHorizontal(0, offsetX)))
+            return ((at - data.owner.start).toDouble() / (data.owner.end - data.owner.start).coerceAtLeast(1)).toFloat()
+        }
         val range = horizontalRange
         if (range != null && !wrap) {
             val l = ensureLayout()
@@ -339,17 +355,22 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun horizontalLine(l: Layout): Int {
         val first = l.getLineForVertical(offsetY.toInt())
         val last = l.getLineForVertical((offsetY + height - paddingTop - paddingBottom).toInt().coerceAtLeast(0))
-        return (first..last).maxByOrNull { horizontalWidths.getOrElse(it) { l.getLineWidth(it) } } ?: first
+        return (first..last).maxByOrNull {
+            if (lineStartViewport && it == 0) prefixLayout?.getLineWidth(0) ?: horizontalWidths.getOrElse(0) { 0f }
+            else horizontalWidths.getOrElse(it) { l.getLineWidth(it) }
+        } ?: first
     }
     internal val horizontalAnchorByte: Long get() {
         val p = page ?: return 0
         val l = ensureLayout()
-        return p.byteAt(boundary(p, l.getLineStart(horizontalLine(l))))
+        return if (lineStartViewport && horizontalLine(l) == 0) following?.owner?.start ?: p.start
+            else p.byteAt(boundary(p, l.getLineStart(horizontalLine(l))))
     }
     internal val horizontalLineIsLoaded: Boolean get() {
         val l = ensureLayout()
         val line = horizontalLine(l)
         val start = l.getLineStart(line); val end = l.getLineEnd(line)
+        if (lineStartViewport && line == 0) return false
         return (start > 0 || windowStart <= bom || firstStartsLine) &&
             ((end > start && text[end - 1] == '\n') || windowEnd >= documentSize)
     }
@@ -411,6 +432,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         partialStart = windowStart > bom && !firstStartsLine)
     internal val highlightWindows: List<TextWindow> get() = buildList {
         page?.takeIf { windowHighlightPolicy().hasAllowedRows }?.let { add(it) }
+        following?.prefix?.let { add(it) }
         following?.rows?.forEachIndexed { index, row ->
             if (isSupplementary(index) && WindowHighlightPolicy(row.window.text,
                     partialStart = row.window.start > row.range.start).hasAllowedRows) add(row.window)
@@ -431,7 +453,11 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val target: SpannableStringBuilder
         val policy: WindowHighlightPolicy
         if (window == null || window === page) { target = text; policy = windowHighlightPolicy() }
-        else {
+        else if (window === following?.prefix) {
+            target = prefixLayout?.text as? SpannableStringBuilder ?: return
+            policy = WindowHighlightPolicy(target, partialStart = false)
+            prefixDrawing.clear()
+        } else {
             val rows = following?.rows ?: return
             val index = rows.indexOfFirst { it.window === window }
             if (index < 0 || !isSupplementary(index)) return
@@ -453,10 +479,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private fun viewportAnchor(): Triple<Long, Float, Float> {
         if (!wrap) followingHit(textLeft.toFloat(), paddingTop.toFloat())?.let { hit ->
-            val index = following!!.rows.indexOf(hit.row)
-            val l = followingLayouts[index]
-            return Triple(hit.row.window.byteAt(hit.index), followingTops(ensureLayout())[index + 1] - offsetY,
-                l.getPrimaryHorizontal(hit.index) - followingOffset(index))
+            val sample = hit.sample
+            return Triple(hit.row.window.byteAt(hit.index), sample.top - offsetY,
+                sample.layout.getPrimaryHorizontal(hit.index) - sample.horizontal)
         }
         val p = page ?: return Triple(0L, 0f, 0f)
         val l = ensureLayout()
@@ -499,8 +524,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (wanted.coerceIn(0f, maximum) != offsetY) horizontalRange = null
         offsetY = wanted.coerceIn(0f, maximum)
         overscrollY = (wanted - offsetY).coerceIn(-height.toFloat(), height.toFloat())
-        if (!wrap) offsetX = (offsetX + dx).coerceIn(0f,
-            (horizontalExtent - width + textLeft + paddingRight).coerceAtLeast(0f))
+        if (!wrap) offsetX = (offsetX + dx).coerceIn(0f, maxOffsetX())
         reveal = false; invalidate(); onViewportChanged?.invoke()
         if (!wrap && kotlin.math.abs(dx) > kotlin.math.abs(dy)) requestWindow(dx, horizontal = true)
         else requestWindow(dy)
@@ -510,12 +534,20 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val p = page ?: return
         if (composing || ((selecting || hasSelection) && !globalSelectionEnabled) || !flush()) return
         if (!horizontal && direction > 0f) followingHit(textLeft.toFloat(), paddingTop.toFloat())?.let {
-            onWindowRequest?.invoke(it.row.window.start, generation); return
+            if (it.sample.top > 0) { onWindowRequest?.invoke(it.row.window.start, generation); return }
         }
         if (p.start <= bom && p.end >= documentSize) return
         val l = ensureLayout()
         val first = if (horizontal) horizontalLine(l) else l.getLineForVertical(offsetY.toInt())
         val last = l.getLineForVertical((offsetY + height).toInt())
+        if (horizontal && lineStartViewport && first == 0) {
+            val prefix = following?.prefix ?: return
+            val prefixText = prefixLayout ?: return
+            val at = prefix.byteAt(boundary(prefix, prefixText.getOffsetForHorizontal(0, offsetX)))
+            if (direction > 0 && at > prefix.start + (prefix.end - prefix.start) * 3 / 4)
+                onWindowRequest?.invoke((at - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(prefix.start), generation)
+            return
+        }
         if (horizontal) {
             val continuesRight = p.end < documentSize && l.getLineEnd(first) == text.length && text.lastOrNull() != '\n'
             val continuesLeft = p.start > bom && l.getLineStart(first) == 0 && !firstStartsLine
@@ -603,6 +635,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (generation != expectedGeneration) return
         val startsChanged = firstStartsLine != startsLine
         firstLineNumber = number; firstStartsLine = startsLine; totalLineCount = totalLines
+        if (startsLine) lineStartViewport = false
         if (startsChanged) { enforceHighlightPolicy(); onHighlightPolicyChanged?.invoke() }
         // Grow only when needed, so indexing completion does not continually reflow the viewport.
         updateLogicalStarts()
@@ -657,9 +690,11 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private fun clearFollowingRows() {
         following = null; followingLayouts = emptyList(); followingDrawings = emptyList()
+        prefixLayout = null; prefixDrawing.clear()
     }
     internal val needsFollowingRows: Boolean get() = !wrap && !composing && page != null && following == null &&
-        (windowStart > bom || windowEnd < documentSize) && ensureLayout().height < height + ensureLayout().getLineBottom(0)
+        (windowStart > bom || windowEnd < documentSize) &&
+        (lineStartViewport || ensureLayout().height < height + ensureLayout().getLineBottom(0))
     internal val followingRowCount: Int get() = ((height - paddingTop - paddingBottom) /
         ensureLayout().getLineBottom(0).coerceAtLeast(1) + 3).coerceIn(2, 128)
     internal fun applyFollowingRows(expectedGeneration: Long, rows: FollowingRows): Boolean {
@@ -671,6 +706,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     private fun installFollowingRows(rows: FollowingRows) {
         following = rows
+        prefixLayout = rows.prefix?.let { prefix ->
+            StaticLayout.Builder.obtain(SpannableStringBuilder(prefix.text), 0, prefix.text.length, paint, 1_000_000)
+                .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+                .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
+        }
+        prefixDrawing.clear()
         followingLayouts = rows.rows.map { row ->
             StaticLayout.Builder.obtain(SpannableStringBuilder(row.window.text), 0, row.window.text.length, paint, 1_000_000)
                 .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
@@ -703,41 +744,51 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val firstEnd = boundary(p, l.getLineEnd(0))
         val bytes = (p.byteAt(firstEnd) - p.start).coerceAtLeast(1)
         val perByte = horizontalWidths.getOrElse(0) { 0f } / bytes
-        val primaryColumn = p.start - data.owner.start
+        val primaryColumn = if (lineStartViewport) 0L else p.start - data.owner.start
         val rowColumn = row.window.start - row.range.start
         return offsetX + ((primaryColumn - rowColumn).toDouble() * perByte).toFloat()
     }
     private fun isSupplementary(index: Int): Boolean = following?.rows?.get(index)?.range?.start?.let { it >= windowEnd } == true
-    private fun drawFollowingRows(canvas: Canvas) {
-        val data = following ?: return
+    private data class IndependentRow(val row: FollowingRow, val layout: StaticLayout,
+        val drawing: TextDrawingCache, val top: Int, val horizontal: Float)
+    private fun independentRows(): List<IndependentRow> {
+        val data = following ?: return emptyList()
         val l = ensureLayout(); val tops = followingTops(l)
+        return buildList {
+            val prefix = data.prefix; val prefixText = prefixLayout
+            if (lineStartViewport && prefix != null && prefixText != null)
+                add(IndependentRow(FollowingRow(data.owner, prefix), prefixText, prefixDrawing, 0, offsetX))
+            for (index in data.rows.indices) if (isSupplementary(index))
+                add(IndependentRow(data.rows[index], followingLayouts[index], followingDrawings[index],
+                    tops[index + 1], followingOffset(index)))
+        }
+    }
+    private fun drawFollowingRows(canvas: Canvas) {
         val selected = selectedBytes
-        for (index in data.rows.indices) {
-            if (!isSupplementary(index)) continue
-            val row = data.rows[index]; val rowLayout = followingLayouts[index]
-            val top = paddingTop + tops[index + 1] - offsetY
+        for (sample in independentRows()) {
+            val row = sample.row; val rowLayout = sample.layout
+            val top = paddingTop + sample.top - offsetY
             if (top > height - paddingBottom || top + rowLayout.height < paddingTop) continue
             canvas.save()
             canvas.clipRect(textLeft, paddingTop, width - paddingRight, height - paddingBottom)
-            canvas.translate(textLeft - followingOffset(index), top)
+            canvas.translate(textLeft - sample.horizontal, top)
             if (selected != null && selected.first < row.window.end && selected.second > row.window.start) {
                 path.reset(); rowLayout.getSelectionPath(row.window.indexAt(selected.first), row.window.indexAt(selected.second), path)
                 decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)
             }
-            followingDrawings[index].draw(canvas, rowLayout, 0, rowLayout.height)
+            sample.drawing.draw(canvas, rowLayout, 0, rowLayout.height)
             canvas.restore()
         }
     }
-    private data class FollowingHit(val row: FollowingRow, val index: Int)
+    private data class FollowingHit(val sample: IndependentRow, val index: Int) {
+        val row: FollowingRow get() = sample.row
+    }
     private fun followingHit(x: Float, y: Float): FollowingHit? {
-        val data = following ?: return null
-        val tops = followingTops(ensureLayout())
         val vertical = y - paddingTop + offsetY
-        for (index in data.rows.indices) {
-            if (!isSupplementary(index) || vertical < tops[index + 1] || vertical >= tops[index + 2]) continue
-            val row = data.rows[index]; val rowLayout = followingLayouts[index]
-            val at = boundary(row.window, rowLayout.getOffsetForHorizontal(0, x - textLeft + followingOffset(index)))
-            return FollowingHit(row, at)
+        for (sample in independentRows()) {
+            if (vertical < sample.top || vertical >= sample.top + sample.layout.height) continue
+            val at = boundary(sample.row.window, sample.layout.getOffsetForHorizontal(0, x - textLeft + sample.horizontal))
+            return FollowingHit(sample, at)
         }
         return null
     }
@@ -778,6 +829,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val end = Selection.getSelectionEnd(text).coerceAtLeast(0)
         if (reveal) {
             val line = l.getLineForOffset(end)
+            if (!wrap) lineStartViewport = line > 0 && windowStart > bom && !firstStartsLine
             val top = l.getLineTop(line).toFloat(); val bottom = l.getLineBottom(line).toFloat()
             val available = (height - paddingTop - paddingBottom).coerceAtLeast(1)
             if (top < offsetY) offsetY = top
@@ -794,6 +846,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             canvas.clipRect(textLeft, paddingTop, width - paddingRight, height - paddingBottom)
             canvas.translate(textLeft - offsetX, paddingTop - offsetY)
         }
+        canvas.save()
+        if (lineStartViewport) canvas.clipRect(0, l.getLineBottom(0), l.width, l.height)
         if (start != end) {
             path.reset(); l.getSelectionPath(minOf(start, end), maxOf(start, end), path)
             decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)
@@ -807,6 +861,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             decoration.color = paint.color; decoration.strokeWidth = dp(2).toFloat().coerceAtLeast(1f)
             canvas.drawLine(x, l.getLineTop(line).toFloat(), x, l.getLineBottom(line).toFloat(), decoration)
         }
+        canvas.restore()
         canvas.restore()
         drawFollowingRows(canvas)
         canvas.save()
@@ -902,14 +957,13 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (!window.isBoundary(it)) it - 1 else it
         }
         if (at > 0) {
-            val rowIndex = following!!.rows.indexOf(hit.row)
-            val l = followingLayouts[rowIndex]
+            val l = hit.sample.layout
             val right = endpointHorizontal(l, at, false, window.text)
             var previous = Character.offsetByCodePoints(window.text, at, -1)
             while (previous > 0 && kotlin.math.abs(endpointHorizontal(l, previous, true, window.text) - right) < 0.01f)
                 previous = Character.offsetByCodePoints(window.text, previous, -1)
             val left = endpointHorizontal(l, previous, true, window.text)
-            val x = event.x - textLeft + followingOffset(rowIndex)
+            val x = event.x - textLeft + hit.sample.horizontal
             if (x > minOf(left, right) && x < maxOf(left, right)) at = previous
         }
         val (start, end) = wordRange(window.text, at)
@@ -979,6 +1033,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             val position = if (start) minOf(range.first, range.second) else maxOf(range.first, range.second)
             if (position !in p.start..p.end) return@mapNotNull null
             val line = l.getLineForOffset(index)
+            if (lineStartViewport && line == 0) return@mapNotNull null
             val rtl = l.isRtlCharAt(if (start) index.coerceAtMost(text.lastIndex) else (index - 1).coerceAtLeast(0))
             val horizontal = endpointHorizontal(l, index, start)
             val x = textLeft + horizontal - offsetX
@@ -994,16 +1049,13 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private fun followingSelectionHandles(): List<SelectionHandle> {
         val selected = selectedBytes ?: return emptyList()
-        val data = following ?: return emptyList()
-        val tops = followingTops(ensureLayout())
-        return data.rows.indices.flatMap { index ->
-            if (!isSupplementary(index)) return@flatMap emptyList()
-            val row = data.rows[index]; val l = followingLayouts[index]
+        return independentRows().flatMap { sample ->
+            val row = sample.row; val l = sample.layout
             listOf(true to selected.first, false to selected.second).mapNotNull { (start, position) ->
                 if (position !in row.window.start..row.window.end) return@mapNotNull null
                 val at = row.window.indexAt(position)
-                val x = textLeft + endpointHorizontal(l, at, start, row.window.text) - followingOffset(index)
-                val bottom = paddingTop + tops[index + 1] + l.getLineBottom(0) - offsetY
+                val x = textLeft + endpointHorizontal(l, at, start, row.window.text) - sample.horizontal
+                val bottom = paddingTop + sample.top + l.getLineBottom(0) - offsetY
                 if (bottom < paddingTop || bottom > height - paddingBottom || x < textLeft || x > width - paddingRight) null
                 else {
                     val rtl = row.window.text.isNotEmpty() && l.isRtlCharAt((if (start) at else at - 1).coerceIn(0, row.window.text.lastIndex))

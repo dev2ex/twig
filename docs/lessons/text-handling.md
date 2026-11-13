@@ -224,4 +224,10 @@
   bytes. Retain following logical rows independently, keep unwrapped row numbers and derive
   vertical overflow from logical height. Compare actual row pixels and both gutter labels
   through repeated horizontal seeks; also exercise selection, copying and queued input on
-  separately retained rows.
+  separately retained rows. Returning the caret to a later logical row (including Enter
+  at the right edge) must also return the first row to its true line start, not the start
+  of its loaded tail. Retain an independent bounded prefix with its own byte map for
+  drawing, hit testing, selection and highlighting; omit the overlapping tail. Request
+  it even when the primary window already fills the viewport vertically. Pixel checks
+  must distinguish the original head from its tail, then exercise typing, CRLF/hardware
+  Enter, prefix copying and subsequent horizontal seeks.
