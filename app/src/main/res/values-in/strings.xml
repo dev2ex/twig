@@ -1312,7 +1312,7 @@
     <string name="large_editor_find_previous">Kecocokan sebelumnya</string>
     <string name="large_editor_find_next">Kecocokan berikutnya</string>
     <string name="large_editor_replace_one">Ganti kecocokan dan cari berikutnya</string>
-    <string name="large_editor_search_close">Tutup pencarian</string>
+    <string name="large_editor_match_case">Bedakan huruf besar dan kecil</string>
     <string name="large_editor_find_in_selection">Cari dalam pilihan</string>
     <string name="large_editor_search_mode">Mode pencarian</string>
     <string name="large_editor_scroll">Seret untuk menggulir berkas</string>

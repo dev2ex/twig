@@ -1312,7 +1312,7 @@
     <string name="large_editor_find_previous">Correspondência anterior</string>
     <string name="large_editor_find_next">Próxima correspondência</string>
     <string name="large_editor_replace_one">Substituir e pesquisar a próxima</string>
-    <string name="large_editor_search_close">Fechar pesquisa</string>
+    <string name="large_editor_match_case">Diferenciar maiúsculas e minúsculas</string>
     <string name="large_editor_find_in_selection">Pesquisar na seleção</string>
     <string name="large_editor_search_mode">Modo de pesquisa</string>
     <string name="large_editor_scroll">Arraste para percorrer o arquivo</string>

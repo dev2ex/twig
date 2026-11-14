@@ -434,6 +434,11 @@ its listing size must still describe the followed stream for copy/resume checks.
   The search panel owns single/all replacement and a checkable find-in-selection icon beside
   the query. Checked uses the captured selection; unchecked searches the entire file. This
   scope is shared by navigation, highlights and replacements; the toolbar has no separate batch dialog.
+  An adjacent Aa toggle controls case sensitivity for all three modes, defaults on and survives
+  rotation. Literal ignore-case uses streaming Unicode code-point KMP with original byte offsets;
+  it has no regex line/range cap. Regex ignore-case prepends Unicode-aware flags without adding
+  capture groups; explicit inline flags still apply. Back or the toolbar search action closes
+  the panel, which has no separate close button.
   Opening search with selected text captures that range, which survives match navigation and
   rotation. Edits adjust its byte bounds. Cross-line regex keeps the selected scope and is
   disabled when its editing-document range exceeds 256 KiB. Smaller selections remain

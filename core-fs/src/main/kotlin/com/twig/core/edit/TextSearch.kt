@@ -103,10 +103,10 @@ object TextSearch {
     private fun previousLiteral(source: ByteSnapshot, charset: Charset, bom: Int, request: ReplaceRequest,
         active: () -> Boolean, progress: (Long, Long) -> Unit): TextMatch? {
         require(request.find.isNotEmpty() && request.find.length <= BatchReplace.MAX_QUERY_UNITS)
-        if (TextEncoding.legacy(charset)) {
+        if (TextEncoding.legacy(charset) || !request.matchCase) {
             var result: TextMatch? = null
             LegacyLiteral.scan(source, charset, bom, request.start, request.end, request.find, true, active,
-                { progress(it, 0) }) { from, to ->
+                { progress(it, 0) }, ignoreCase = !request.matchCase) { from, to ->
                 result = TextMatch(from, to, request.replacement); false
             }
             return result

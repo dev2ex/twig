@@ -58,6 +58,8 @@ open class LargeEditorActivity : TwigActivity() {
     private enum class SearchScope { FILE, SELECTION }
     private var searchScope = SearchScope.FILE
     private lateinit var scopeButton: CheckBox
+    private lateinit var caseButton: CheckBox
+    private var searchMatchCase = true
     private var found: LargeEditorSession.FoundMatch? = null
     private var searchActive: AtomicBoolean? = null
     private var searchProcess: RegexProcess? = null
@@ -84,7 +86,7 @@ open class LargeEditorActivity : TwigActivity() {
         val scope = activeSearchRange()
         if (searchMode == ReplaceMode.REGEX_RANGE && !regexRangeFits(scope)) return
         val request = ReplaceRequest(findField.text.toString(), "", searchMode,
-            scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE)
+            scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE, matchCase = searchMatchCase)
         val active = AtomicBoolean(true); searchHighlightActive = active
         searchHighlightJob = lifecycleScope.launch {
             var process: RegexProcess? = null
@@ -364,6 +366,8 @@ open class LargeEditorActivity : TwigActivity() {
             else if (previewHome && !editMode) showPreview()
             if (savedInstanceState != null) {
                 findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
+                searchMatchCase = savedInstanceState.getBoolean("searchMatchCase", true)
+                caseButton.isChecked = searchMatchCase
                 searchMode = ReplaceMode.entries[savedInstanceState.getInt("searchMode", 0).coerceIn(0, 2)]
                 modeButton.text = when (searchMode) { ReplaceMode.LITERAL -> "Ab"; ReplaceMode.REGEX_LINES -> ".*"; else -> "↵.*" }
                 searchScope = SearchScope.entries.firstOrNull { it.name == savedInstanceState.getString("searchScope") } ?: SearchScope.FILE
@@ -523,7 +527,6 @@ open class LargeEditorActivity : TwigActivity() {
         }
         button(top, "↑", R.string.large_editor_find_previous) { search(true) }
         button(top, "↓", R.string.large_editor_find_next) { search(false) }
-        button(top, "×", R.string.large_editor_search_close) { toggleSearch() }
         button(bottom, getString(R.string.large_editor_replace_one_label), R.string.large_editor_replace_one) {
             search(false, replaceCurrent = true)
         }.layoutParams = LinearLayout.LayoutParams(dp(72), -1)
@@ -537,7 +540,7 @@ open class LargeEditorActivity : TwigActivity() {
             if (!validateSearchScope()) return@button
             val scope = activeSearchRange()
             prepareReplacement(ReplaceRequest(findField.text.toString(), replaceField.text.toString(), searchMode,
-                scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE))
+                scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE, matchCase = searchMatchCase))
         }.layoutParams = LinearLayout.LayoutParams(dp(96), -1)
         scopeButton = CheckBox(this).apply {
             buttonDrawable = null
@@ -572,6 +575,31 @@ open class LargeEditorActivity : TwigActivity() {
             }
         }
         top.addView(scopeButton, 1, LinearLayout.LayoutParams(dp(44), -1))
+        caseButton = CheckBox(this).apply {
+            buttonDrawable = null
+            minWidth = 0; minimumWidth = 0
+            setPadding(0, 0, 0, 0)
+            gravity = Gravity.CENTER
+            text = "Aa"; textSize = 14f; typeface = modeButton.typeface
+            contentDescription = getString(R.string.large_editor_match_case)
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            val accent = android.util.TypedValue().also {
+                theme.resolveAttribute(android.R.attr.colorAccent, it, true)
+            }.data
+            setTextColor(android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(accent, modeButton.currentTextColor)))
+            setBackgroundResource(R.drawable.search_selection_toggle_bg)
+            isChecked = searchMatchCase
+            setOnClickListener {
+                if (busy || !session.initialized || !editor.finishComposition() || pending > 0) {
+                    isChecked = searchMatchCase; return@setOnClickListener
+                }
+                searchMatchCase = isChecked
+                invalidateSearch()
+            }
+        }
+        top.addView(caseButton, 2, LinearLayout.LayoutParams(dp(44), -1))
         updateScopeButton()
         root.addView(searchPanel, LinearLayout.LayoutParams(-1, -2))
         findField.doAfterTextChanged { invalidateSearch() }
@@ -646,7 +674,7 @@ open class LargeEditorActivity : TwigActivity() {
         if (replaceCurrent && old == null) { search(false); return }
         val scope = activeSearchRange()
         val request = ReplaceRequest(findField.text.toString(), replaceField.text.toString(), searchMode,
-            scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE)
+            scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE, matchCase = searchMatchCase)
         cancelSearchHighlights()
         val active = AtomicBoolean(true); searchActive = active
         val version = searchVersion
@@ -1390,6 +1418,7 @@ open class LargeEditorActivity : TwigActivity() {
         outState.putBoolean("editing", editMode)
         outState.putLong("offset", editor.viewportByte); outState.putLong("caret", editor.caretByte)
         outState.putString("find", findField.text.toString()); outState.putString("replacement", replaceField.text.toString())
+        outState.putBoolean("searchMatchCase", searchMatchCase)
         outState.putString("searchScope", searchScope.name)
         outState.putInt("searchMode", searchMode.ordinal); outState.putBoolean("searchOpen", searchPanel.visibility == View.VISIBLE)
         searchRange?.let { outState.putLong("searchStart", it.first); outState.putLong("searchEnd", it.second) }

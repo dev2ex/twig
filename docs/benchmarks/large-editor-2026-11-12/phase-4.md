@@ -4,10 +4,11 @@ Branch: `feat/large-file-editor`, following `ed677af0`. No version bump, install
 
 ## Behavior
 
-The editor's search panel offers streaming case-sensitive literal replacement, regex per
+The editor's search panel offers streaming literal replacement, regex per
 logical line, and cross-line regex on a bounded range. Find, single replacement and **Replace
 all** share the find-in-selection icon toggle: checked uses the captured selection and
-unchecked searches the entire file. Opening search with a selection captures that range.
+unchecked searches the entire file. The adjacent Aa toggle controls case sensitivity in
+all modes and defaults on; literal ignore-case remains streaming. Opening search with a selection captures that range.
 Cross-line regex retains the chosen scope; oversized ranges disable it in the mode menu,
 using the editing document's 256 KiB limit. Regex supports
 inline flags, numbered capture replacement, escapes and zero-length matches. Named replacement

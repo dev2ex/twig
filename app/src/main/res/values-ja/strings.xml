@@ -1312,7 +1312,7 @@
     <string name="large_editor_find_previous">前の一致箇所</string>
     <string name="large_editor_find_next">次の一致箇所</string>
     <string name="large_editor_replace_one">一致箇所を置換して次を検索</string>
-    <string name="large_editor_search_close">検索を閉じる</string>
+    <string name="large_editor_match_case">大文字と小文字を区別</string>
     <string name="large_editor_find_in_selection">選択範囲内を検索</string>
     <string name="large_editor_search_mode">検索モード</string>
     <string name="large_editor_scroll">ドラッグしてファイル内をスクロール</string>

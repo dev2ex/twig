@@ -28,6 +28,51 @@ class BatchReplaceTest {
     private fun ByteSnapshot.bytes() = ByteArray(size.toInt()).also { readFully(0, it) }
     private fun ByteSnapshot.text() = bytes().toString(Charsets.UTF_8)
 
+    @Test fun `case insensitive literals preserve Unicode byte endpoints and preview spelling`() {
+        val prefix = "x".repeat(16383)
+        for (cs in listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            run(prefix + "Ék𐐀 éK𐐨", ReplaceRequest("ék𐐨", "Q", matchCase = false), cs) { _, r ->
+                assertEquals(2L, r.count)
+                assertArrayEquals((prefix + "Q Q").toByteArray(cs), r.snapshot.bytes())
+                assertEquals(listOf("Ék𐐀", "éK𐐨"), r.previews.map { it.before })
+            }
+            run("Kk", ReplaceRequest("k", "!", matchCase = false), cs) { _, r ->
+                assertEquals(2L, r.count)
+                assertArrayEquals("!!".toByteArray(cs), r.snapshot.bytes())
+            }
+        }
+        for (cs in listOf(java.nio.charset.Charset.forName("GBK"), Charsets.ISO_8859_1)) {
+            run("Ab aB", ReplaceRequest("ab", "Q", matchCase = false), cs) { _, r ->
+                assertEquals(2L, r.count); assertArrayEquals("Q Q".toByteArray(cs), r.snapshot.bytes())
+            }
+        }
+        // A case-equivalent query need not be representable in the file encoding.
+        run("Kk", ReplaceRequest("K", "!", matchCase = false), Charsets.ISO_8859_1) { _, r ->
+            assertEquals(2L, r.count); assertEquals("!!", r.snapshot.text())
+        }
+    }
+
+    @Test fun `literal case toggle retains streaming size support and defaults to sensitive`() {
+        val prefix = "x".repeat(300000)
+        run(prefix + "Ab aB", ReplaceRequest("ab", "Q", matchCase = false)) { _, r ->
+            assertEquals(2L, r.count); assertEquals(prefix + "Q Q", r.snapshot.text())
+        }
+        run("Ab ab", ReplaceRequest("ab", "Q")) { _, r ->
+            assertEquals(1L, r.count); assertEquals("Ab Q", r.snapshot.text())
+        }
+    }
+
+    @Test fun `regex case toggle keeps original captures and permits explicit inline overrides`() {
+        for (mode in listOf(ReplaceMode.REGEX_LINES, ReplaceMode.REGEX_RANGE)) {
+            run("É\né", ReplaceRequest("(é)", "<$1>", mode, matchCase = false)) { _, r ->
+                assertEquals(2L, r.count); assertEquals("<É>\n<é>", r.snapshot.text())
+            }
+            run("É\né", ReplaceRequest("(?-i)é", "Q", mode, matchCase = false)) { _, r ->
+                assertEquals(1L, r.count); assertEquals("É\nQ", r.snapshot.text())
+            }
+        }
+    }
+
     @Test fun `literal crosses chunks and pieces and commits as one undo`() {
         val input = "x".repeat(65534) + "中文😀aba".repeat(4)
         run(input, ReplaceRequest("中文😀aba", "Q")) { doc, result ->

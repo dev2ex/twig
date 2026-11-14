@@ -1311,7 +1311,7 @@
     <string name="large_editor_find_previous">上一個符合項目</string>
     <string name="large_editor_find_next">下一個符合項目</string>
     <string name="large_editor_replace_one">取代目前項目並尋找下一個</string>
-    <string name="large_editor_search_close">關閉搜尋</string>
+    <string name="large_editor_match_case">區分大小寫</string>
     <string name="large_editor_find_in_selection">在選取範圍中搜尋</string>
     <string name="large_editor_search_mode">搜尋模式</string>
     <string name="large_editor_scroll">拖曳以捲動檔案</string>

@@ -20,6 +20,26 @@ class TextSearchTest {
         try { EditSpool(dir).use { val doc = ByteDocument(source, it); body(doc, doc.snapshot(), bom.size) } }
         finally { dir.deleteRecursively() }
     }
+    @Test fun `case insensitive navigation and highlights agree across encodings and window edges`() {
+        val prefix = "x".repeat(16383)
+        for (cs in listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charsets.UTF_16BE, Charset.forName("GB18030"))) {
+            val text = prefix + "Ék𐐀 éK𐐨"
+            document(text, cs) { _, source, bom ->
+                val request = ReplaceRequest("ék𐐨", "Q", matchCase = false)
+                val first = prefix.toByteArray(cs).size.toLong()
+                val firstEnd = (prefix + "Ék𐐀").toByteArray(cs).size.toLong()
+                val second = (prefix + "Ék𐐀 ").toByteArray(cs).size.toLong()
+                val expected = listOf(first to firstEnd, second to source.size)
+                assertEquals(expected, TextSearch.highlights(source, cs, bom, request, 0, source.size))
+                assertEquals(TextMatch(first, firstEnd, "Q"), TextSearch.find(source, cs, bom, request, 0))
+                assertEquals(TextMatch(second, source.size, "Q"), TextSearch.find(source, cs, bom, request, firstEnd))
+                assertEquals(TextMatch(second, source.size, "Q"), TextSearch.find(source, cs, bom, request, source.size, true))
+                assertEquals(TextMatch(first, firstEnd, "Q"), TextSearch.find(source, cs, bom, request, second, true))
+                assertNull(TextSearch.find(source, cs, bom, request.copy(matchCase = true), 0))
+            }
+        }
+    }
+
     @Test fun `window highlights include Unicode hits crossing either window boundary`() {
         for (cs in listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charset.forName("GB18030"))) {
             document("x甲😀y甲😀z", cs) { _, source, bom ->

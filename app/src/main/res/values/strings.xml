@@ -1391,7 +1391,7 @@
     <string name="large_editor_find_previous">Previous match</string>
     <string name="large_editor_find_next">Next match</string>
     <string name="large_editor_replace_one">Replace match and find next</string>
-    <string name="large_editor_search_close">Close search</string>
+    <string name="large_editor_match_case">Match case</string>
     <string name="large_editor_find_in_selection">Find in selection</string>
     <string name="large_editor_search_mode">Search mode</string>
     <string name="large_editor_scroll">Drag to scroll through the file</string>

@@ -125,7 +125,7 @@ internal fun ensureActive(active: () -> Boolean) {
 
 enum class ReplaceMode { LITERAL, REGEX_LINES, REGEX_RANGE }
 data class ReplaceRequest(val find: String, val replacement: String, val mode: ReplaceMode = ReplaceMode.LITERAL,
-    val start: Long = 0, val end: Long = Long.MAX_VALUE)
+    val start: Long = 0, val end: Long = Long.MAX_VALUE, val matchCase: Boolean = true)
 data class ReplacePreview(val start: Long, val end: Long, val before: String, val after: String)
 data class ReplaceResult(val snapshot: ByteSnapshot, val count: Long, val previews: List<ReplacePreview>,
     val materializedBytes: Long)
@@ -251,10 +251,13 @@ object BatchReplace {
         if (request.mode == ReplaceMode.LITERAL) {
             require(request.find.isNotEmpty()) { "Find text is empty" }
             val replacement = encode(request.replacement, charset)
-            if (TextEncoding.legacy(charset)) {
+            if (TextEncoding.legacy(charset) || !request.matchCase) {
                 LegacyLiteral.scan(source, charset, bom, start, end, request.find, false, active,
-                    { progress(it, count) }) { from, to ->
-                    emit(from, to, replacement, request.find, request.replacement); true
+                    { progress(it, count) }, ignoreCase = !request.matchCase) { from, to ->
+                    // Only the retained previews need the original case spelling.
+                    val before = if (request.matchCase) request.find else if (count < 20)
+                        decode(ByteArray((to - from).toInt()).also { source.readFully(from, it) }, charset) else ""
+                    emit(from, to, replacement, before, request.replacement); true
                 }
             } else {
             val needle = encode(request.find, charset)
@@ -291,7 +294,7 @@ object BatchReplace {
                 if (units.isEmpty()) return
                 ensureActive(active)
                 var lastLine = -1; var lastEnd = 0
-                regex.batch(units.map { it.text }, request.find, request.replacement) { line, a, b, value ->
+                regex.batch(units.map { it.text }, if (request.matchCase) request.find else "(?iu)" + request.find, request.replacement) { line, a, b, value ->
                     require(line in units.indices && line >= lastLine) { "Invalid regex line" }
                     if (line != lastLine) { lastEnd = 0; lastLine = line }
                     val map = units[line]; val text = map.text

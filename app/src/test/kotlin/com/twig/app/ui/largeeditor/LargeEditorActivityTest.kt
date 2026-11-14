@@ -110,6 +110,52 @@ class LargeEditorActivityTest {
         assertEquals(enabled, toggle.isChecked)
     }
 
+    private fun caseToggle() = buttons(activity.window.decorView as ViewGroup)
+        .single { it.contentDescription == activity.getString(R.string.large_editor_match_case) } as android.widget.CheckBox
+
+    @Test fun `case toggle controls find single replacement and replace all`() {
+        menu(R.string.large_editor_search)
+        assertTrue(caseToggle().isChecked)
+        activity.findField.setText("L")
+        searchButton(R.string.large_editor_find_next)
+        await { activity.editor.isEnabled }
+        assertNull(activity.editor.currentSearchMatch)
+        caseToggle().performClick()
+        assertFalse(caseToggle().isChecked)
+        searchButton(R.string.large_editor_find_next)
+        await { activity.editor.currentSearchMatch == (4L to 6L) }
+        caseToggle().performClick()
+        assertNull(activity.editor.currentSearchMatch)
+        searchButton(R.string.large_editor_find_next)
+        await { activity.editor.isEnabled }
+        assertNull(activity.editor.currentSearchMatch)
+        caseToggle().performClick()
+        searchButton(R.string.large_editor_find_next)
+        await { activity.editor.currentSearchMatch == (4L to 6L) }
+        activity.replaceField.setText("L")
+        searchButton(R.string.large_editor_replace_one)
+        await { activity.editor.windowText == "heLlo\n" && activity.editor.currentSearchMatch == (6L to 8L) }
+        activity.replaceField.setText("X")
+        confirmReplaceAll()
+        await { activity.editor.windowText == "heXXo\n" }
+        assertEquals("hello\n", file.readText())
+    }
+
+    @Test fun `case toggle persists on rotation and back closes search without a close button`() {
+        menu(R.string.large_editor_search)
+        caseToggle().performClick()
+        activity.findField.setText("HELLO")
+        controller.recreate()
+        await { activity.findField.text.toString() == "HELLO" && activity.editor.isEnabled }
+        assertFalse(caseToggle().isChecked)
+        assertTrue(buttons(activity.window.decorView as ViewGroup).none { it.text == "×" })
+        searchButton(R.string.large_editor_find_next)
+        await { activity.editor.currentSearchMatch == (0L to 10L) }
+        activity.onBackPressed()
+        assertFalse(activity.findField.isShown)
+        assertFalse(activity.isFinishing)
+    }
+
     @Test fun `toolbar has no duplicate replace all and scope can override selected text`() {
         val toolbar = views(activity.window.decorView as ViewGroup).filterIsInstance<androidx.appcompat.widget.Toolbar>().single()
         assertTrue((0 until toolbar.menu.size()).none { toolbar.menu.getItem(it).title == activity.getString(R.string.large_editor_replace_all) })
