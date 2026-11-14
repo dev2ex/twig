@@ -65,6 +65,13 @@ class ShareSourceFileSystem(context: android.content.Context) : FileSystem {
 
     override fun root(): XFile = throw FsException(s(R.string.err_share_no_root))
     override fun resolve(path: String): XFile = XFile(SCHEME, path, isDir = false)
+    // Shared items have no enumerable parent. Query the item itself, not list(parent).
+    override fun stat(path: String): XFile =
+        if (path.startsWith(TEXT_PREFIX)) {
+            val size = Base64.decode(path.removePrefix(TEXT_PREFIX), Base64.DEFAULT).size.toLong()
+            XFile(SCHEME, path, isDir = false, size = size, canWrite = false)
+        } else wrap(Uri.parse(path)).copy(canWrite = false)
+
     override fun list(dir: XFile): List<XFile> = emptyList()
 
     /** Top-level entry — no parent (the default implementation would slice path as a URI, meaningless for content://). */

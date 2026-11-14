@@ -4,6 +4,15 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Shared content needs item metadata (2026-11-14)**: external `content://` text
+  stopped opening after editor unification, failing before any document read. The
+  shared source could stream bytes but inherited `stat` through `list(parent)`,
+  which always returned empty for these parentless items. Implement item-level
+  `ShareSourceFileSystem.stat` using provider metadata and descriptor-size fallback;
+  inline shared text derives its size from the payload. Keep shared sources read-only.
+  Regression tests open small/large content, missing-size content in Hex and inline text
+  through the actual editor sessions, rather than testing stream copying alone.
+
 - **Decoder capacity is not character width (2026-11-14)**: Hex opening failed on the
   Android device with "Failed requirement", despite JVM tests passing. A device-side
   ART probe showed ISO-8859-1's encoder reporting `maxBytesPerChar=1` but its decoder
