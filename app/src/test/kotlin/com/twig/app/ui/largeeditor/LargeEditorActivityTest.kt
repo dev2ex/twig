@@ -108,8 +108,10 @@ class LargeEditorActivityTest {
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
+        val searchGeneration = activity.editor.generation
         searchButton(R.string.large_editor_find_next)
         await { activity.editor.currentSearchMatch == (6L to 8L) }
+        assertEquals("Visible next hit must reuse the loaded window", searchGeneration, activity.editor.generation)
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
         searchButton(R.string.large_editor_find_previous)
@@ -117,15 +119,30 @@ class LargeEditorActivityTest {
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
         activity.replaceField.setText("中文😀")
+        val generation = activity.editor.generation
         searchButton(R.string.large_editor_replace_one)
         await { activity.editor.windowText == "he中文😀lo\n" }
         assertEquals("hello\n", file.readText())
         await { activity.editor.currentSearchMatch == (12L to 14L) }
+        assertEquals("Replacement and next hit must install only one window", generation + 1, activity.editor.generation)
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
         menu(R.string.large_editor_undo)
         await { activity.editor.windowText == "hello\n" }
     }
+    @Test fun `replacement growing beyond loaded window still reveals the next hit`() {
+        menu(R.string.large_editor_search)
+        activity.findField.setText("l")
+        searchButton(R.string.large_editor_find_next)
+        await { activity.editor.currentSearchMatch == (4L to 6L) }
+        activity.replaceField.setText("x".repeat(9000))
+        searchButton(R.string.large_editor_replace_one)
+        await { activity.editor.currentSearchMatch == (18004L to 18006L) }
+        assertTrue(activity.editor.windowStart <= 18004L)
+        assertTrue(activity.editor.windowEnd >= 18006L)
+        assertEquals("hello\n", file.readText())
+    }
+
     @Test fun `search panel persists query on rotation and old window buttons are removed`() {
         assertTrue(views(activity.window.decorView as ViewGroup).none { it is android.widget.SeekBar })
         assertTrue(buttons(activity.window.decorView as ViewGroup).none { it.text == activity.getString(R.string.large_editor_previous) })

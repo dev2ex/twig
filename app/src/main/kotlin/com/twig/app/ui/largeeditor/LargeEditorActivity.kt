@@ -562,16 +562,17 @@ open class LargeEditorActivity : TwigActivity() {
         val active = AtomicBoolean(true); searchActive = active
         val version = searchVersion
         val caret = editor.caretByte
+        val windowStart = editor.windowStart
+        val windowEnd = editor.windowEnd
         busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; horizontalScroll.isEnabled = false; progress.visibility = View.VISIBLE
         highlightJob?.cancel()
         lifecycleScope.launch {
-            var again = false
             try {
                 val runner = if (searchMode == ReplaceMode.LITERAL) JavaRegexRunner else
                     RegexProcess(applicationContext, active).also { searchProcess = it }.apply { connect() }
                 val outcome = session.work {
-                    val snapshot = document.snapshot()
                     val valid = old?.takeIf { it.revision == document.revision }
+                    val originalSize = document.size
                     if (replaceCurrent) {
                         check(valid != null) { getString(R.string.large_editor_search_stale) }
                         val refreshed = find(request, valid.match.start, false, runner, active::get)
@@ -580,32 +581,56 @@ open class LargeEditorActivity : TwigActivity() {
                         }
                         check(active.get()) { "Search cancelled" }
                         replaceFound(refreshed!!)
-                        val delta = document.size - snapshot.size
-                        SearchOutcome(null, window((cursor - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong())), document.size,
-                            document.dirty, false, delta)
-                    } else {
-                        val zero = valid?.match?.takeIf { it.start == it.end }?.start
-                        val from = if (valid == null) caret else if (zero != null) zero
-                            else if (backwards) valid.match.start else valid.match.end
-                        var hit = find(request, from, backwards, runner, active::get, excludeZeroAt = zero)
-                        var wrapped = false
+                    }
+                    val delta = document.size - originalSize
+                    val nextRequest = if (replaceCurrent && scope != null)
+                        request.copy(end = (request.end + delta).coerceAtMost(document.size)) else request
+                    val zero = valid?.match?.takeIf { it.start == it.end }?.start
+                    val from = if (replaceCurrent) cursor else if (valid == null) caret else if (zero != null) zero
+                        else if (backwards) valid.match.start else valid.match.end
+                    var hit: LargeEditorSession.FoundMatch? = null
+                    var wrapped = false
+                    var navigationError: Exception? = null
+                    try {
+                        hit = find(nextRequest, from, backwards, runner, active::get,
+                            excludeZeroAt = zero?.takeIf { !replaceCurrent || it == from })
                         if (hit == null) {
                             wrapped = true
-                            hit = find(request, if (backwards) minOf(request.end, document.size) else maxOf(request.start, documentBom.toLong()),
-                                backwards, runner, active::get)
+                            hit = find(nextRequest, if (backwards) minOf(nextRequest.end, document.size)
+                                else maxOf(nextRequest.start, documentBom.toLong()), backwards, runner, active::get)
                         }
-                        SearchOutcome(hit, hit?.let { window((it.match.start - 256).coerceAtLeast(documentBom.toLong())) }, document.size,
-                            document.dirty, wrapped, 0)
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) {
+                        if (!replaceCurrent) throw e
+                        // A cancelled/failed next search must still publish the accepted edit.
+                        navigationError = e
                     }
+                    // Keep an overlapping window whenever possible. Replacement and navigation
+                    // publish together, without showing a temporary caret/window between them.
+                    val target = hit?.match?.start ?: if (replaceCurrent) cursor else caret
+                    val retainedWindow = target >= windowStart &&
+                        (target < minOf(windowEnd + delta, document.size) || target == document.size && target == windowEnd + delta)
+                    val nextWindow = when {
+                        replaceCurrent && retainedWindow -> window(windowStart).let { retained ->
+                            if (target in retained.start..retained.end) retained
+                            else window((target - 256).coerceAtLeast(documentBom.toLong()))
+                        }
+                        !retainedWindow && hit != null -> window((target - 256).coerceAtLeast(documentBom.toLong()))
+                        replaceCurrent -> window((target - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong()))
+                        else -> null
+                    }
+                    SearchOutcome(hit, nextWindow, document.size, document.dirty, wrapped, delta, navigationError)
                 }.await()
                 if (replaceCurrent || (active.get() && version == searchVersion)) {
                     editor.clearSearchHighlights()
                     fileSize = outcome.size; uiDirty = outcome.dirty; found = outcome.hit
-                    outcome.window?.let { show(it, outcome.hit?.match?.start ?: session.cursor) }
+                    outcome.window?.let { show(it, outcome.hit?.match?.start ?: session.cursor, preserveViewport = it.start == windowStart) }
                     outcome.hit?.let { editor.revealSearchMatch(it.match.start, it.match.end) }
                     if (replaceCurrent) {
                         searchRange = searchRange?.let { it.first to (it.second + outcome.delta).coerceAtMost(fileSize) }
-                        again = active.get() && version == searchVersion
+                    }
+                    if (outcome.navigationError != null) {
+                        if (active.get()) error(outcome.navigationError)
                     } else if (outcome.hit == null) Toast.makeText(this@LargeEditorActivity, R.string.large_editor_not_found, Toast.LENGTH_SHORT).show()
                     else if (outcome.wrapped) Toast.makeText(this@LargeEditorActivity, R.string.large_editor_search_wrapped, Toast.LENGTH_SHORT).show()
                 }
@@ -614,12 +639,11 @@ open class LargeEditorActivity : TwigActivity() {
             finally {
                 searchProcess?.close(); searchProcess = null; searchActive = null
                 busy = false; editor.isEnabled = true; progress.visibility = View.GONE; syncScrollBar(); updateSearchHighlights()
-                if (again) editor.post { search(false) }
             }
         }
     }
     private data class SearchOutcome(val hit: LargeEditorSession.FoundMatch?, val window: TextWindow?, val size: Long,
-        val dirty: Boolean, val wrapped: Boolean, val delta: Long)
+        val dirty: Boolean, val wrapped: Boolean, val delta: Long, val navigationError: Exception?)
 
     private fun <T> run(block: LargeEditorSession.() -> T, done: (T) -> Unit) {
         if (busy) return
@@ -638,14 +662,14 @@ open class LargeEditorActivity : TwigActivity() {
         }
     }
 
-    private fun show(window: TextWindow, cursor: Long = window.start) {
+    private fun show(window: TextWindow, cursor: Long = window.start, preserveViewport: Boolean = false) {
         windowOffset = window.start
         editor.documentSize = fileSize; editor.bom = session.documentBom
         editor.lineEnding = session.lineEnding
         editor.allowSelectAll = session.fullText
         editor.reserveLineNumberWidth(session.lineNumberWidthHint)
         editor.textBudget = if (session.fullText) (com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES - fileSize) / 2 else Long.MAX_VALUE
-        editor.show(window, session.documentCharset, cursor)
+        editor.show(window, session.documentCharset, cursor, preserveViewport = preserveViewport)
         updateStatus(); syncScrollBar()
     }
     private fun highlight() {

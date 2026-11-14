@@ -227,7 +227,10 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
-    fun show(window: TextWindow, encoding: Charset, cursor: Long = window.start, rolling: Boolean = false) {
+    fun show(window: TextWindow, encoding: Charset, cursor: Long = window.start, rolling: Boolean = false,
+        preserveViewport: Boolean = false) {
+        val previousX = offsetX
+        val previousY = offsetY
         removeCallbacks(flushTask)
         val retained = if (rolling && globalSelectionEnabled && hasSelection) documentRange() else null
         if (!rolling) { endSelectionGesture(); mode?.finish() }
@@ -267,6 +270,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         retained?.let { selectDocument(it.first, it.second) }
         if (rolling && selecting) anchor = window.indexAt(gestureAnchor)
         installing = false; offsetX = 0f; offsetY = 0f; layoutDirty = true; reveal = true
+        if (preserveViewport) {
+            ensureLayout()
+            offsetX = if (wrap) 0f else previousX.coerceIn(0f, maxOffsetX())
+            offsetY = previousY.coerceIn(0f, maxOffsetY())
+            reveal = false
+        }
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(this)
         invalidate()
         onTextReady?.invoke()
@@ -451,8 +460,27 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     fun revealSearchMatch(start: Long, end: Long) {
         mode?.finish(); endSelectionGesture()
-        showMatch(start, start)
+        val p = page ?: return
+        detachedCaret = null
+        selectLocal(p.indexAt(start))
+        val l = ensureLayout()
+        val index = p.indexAt(start)
+        val line = l.getLineForOffset(index)
+        val available = (height - paddingTop - paddingBottom).coerceAtLeast(1)
+        val top = l.getLineTop(line).toFloat()
+        val bottom = l.getLineBottom(line).toFloat()
+        if (top < offsetY) offsetY = top
+        else if (bottom > offsetY + available) offsetY = (bottom - available).coerceAtLeast(0f)
+        if (!wrap) {
+            val x = l.getPrimaryHorizontal(index)
+            val horizontal = (width - textLeft - paddingRight - dp(3)).coerceAtLeast(1)
+            if (x < offsetX) offsetX = x
+            else if (x > offsetX + horizontal) offsetX = x - horizontal
+        }
+        notifyIme(revealCaret = false)
+        reveal = false
         currentSearchMatch = start to end
+        onViewportChanged?.invoke()
         invalidate()
     }
     private fun drawSearchHighlights(canvas: Canvas, window: TextWindow, l: Layout, top: Int, bottom: Int, horizontal: Float) {

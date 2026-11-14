@@ -30,6 +30,44 @@ class LargeTextViewTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Config(sdk = [28, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun `search and replacement retain viewport until next hit leaves visible area`() = withView { view ->
+        view.lineNumbers = false; view.wrap = false
+        view.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 400, 180)
+        val content = ("a".repeat(100) + "\n").repeat(80)
+        val window = TextWindow.fromText(0, content, Charsets.UTF_8)
+        view.documentSize = window.end
+        view.show(window, Charsets.UTF_8)
+        fun draw() {
+            val bitmap = Bitmap.createBitmap(400, 180, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap)); bitmap.recycle()
+        }
+        draw()
+        view.scrollViewport(200f, 400f)
+        val anchor = view.viewportByte
+        val horizontal = view.horizontalScrollFraction
+        view.revealSearchMatch(anchor + 2, anchor + 3)
+        draw()
+        assertEquals(anchor, view.viewportByte)
+        assertEquals(horizontal, view.horizontalScrollFraction, 0.0001f)
+
+        val updated = TextWindow.fromText(0, content.replaceRange((anchor + 2).toInt(), (anchor + 3).toInt(), "b"), Charsets.UTF_8)
+        view.show(updated, Charsets.UTF_8, anchor + 3, preserveViewport = true)
+        view.revealSearchMatch(anchor + 4, anchor + 5)
+        draw()
+        assertEquals(anchor, view.viewportByte)
+        assertEquals(horizontal, view.horizontalScrollFraction, 0.0001f)
+        assertNull(view.selectedBytes)
+
+        view.revealSearchMatch(70L * 101 + 90, 70L * 101 + 91)
+        draw()
+        assertTrue(view.viewportByte > anchor)
+        assertTrue(view.horizontalScrollFraction > horizontal)
+    }
+
     @Test fun `Chinese composition is provisional and commits one encoded edit`() = withView { view ->
         view.show(TextWindow.fromText(100, "hello 😀", Charsets.UTF_8), Charsets.UTF_8, 106)
         val changes = ArrayList<Triple<Long, Long, String>>()
