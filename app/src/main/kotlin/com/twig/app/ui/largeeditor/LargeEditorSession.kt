@@ -343,7 +343,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
 
     /** Local indexing is automatic; remote indexing requires an explicit UI request. */
     fun startLineScan() {
-        if (!initialized || fullText || lineScanJob?.isActive == true) return
+        if (!initialized || binary || fullText || lineScanJob?.isActive == true) return
         val version = ++lineScanVersion
         scanningLines.value = true
         lineScanJob = viewModelScope.launch {
@@ -444,7 +444,6 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         sourceReady = true
         if (binary) {
             charset = Charsets.ISO_8859_1; bom = 0
-            lineIndex = LineIndex(charset, original) // Not scanned or used by hex rendering.
             (target as? RemoteEditFile)?.checkpoint()
             initialized = true; cursor = 0
             return

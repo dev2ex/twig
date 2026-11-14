@@ -325,6 +325,7 @@ class HexViewerActivity : TwigActivity() {
         startActivity(next); finish()
     }
     private fun operationError(error: Throwable) {
+        android.util.Log.w("HexEditor", "Hex editor operation failed", error)
         if (error is LargeEditorSession.SourceChanged && session.initialized) { showConflict(); return }
         if (!ready) { showFatal(error); return }
         AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.large_editor_error).setMessage(error.message)

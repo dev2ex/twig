@@ -32,6 +32,27 @@ class HexEditorSessionTest {
     private fun <T> work(block: HexEditorSession.() -> T): T = runBlocking { session.work { session.block() }.await() }
     private fun open(bytes: ByteArray) { file.writeBytes(bytes); work { openBytes(XFile("file", file.path, false)) } }
     private fun bytes() = work { readBytes(document.snapshot(), 0, document.size.toInt()) }
+    @Test fun `binary editing remains independent of text codec acceptance`() {
+        // Reproduce a platform rejecting the placeholder text charset. Binary IO must
+        // never consult the text line index or encoding support classification.
+        val field = TextEncoding::class.java.getDeclaredField("kinds").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val kinds = field.get(null) as MutableMap<String, Any>
+        val unsupported = TextEncoding::class.java.declaredClasses.first { it.simpleName == "Kind" }
+            .enumConstants.first { (it as Enum<*>).name == "UNSUPPORTED" }
+        val name = Charsets.ISO_8859_1.name()
+        val old = kinds.put(name, unsupported)
+        try {
+            open(byteArrayOf(0, -1, 3))
+            work {
+                assertTrue(initialized); assertTrue(writable)
+                startLineScan(); assertFalse(lineScanRunning.value)
+                replaceBytes(1, 1, byteArrayOf(-2)); saveOptimized()
+            }
+            assertArrayEquals(byteArrayOf(0, -2, 3), file.readBytes())
+        } finally { if (old == null) kinds.remove(name) else kinds[name] = old }
+    }
+
     @Test fun `arbitrary binary BOM invalid UTF8 and empty files never need decoding`() {
         val data = byteArrayOf(-1, -2, 0, -1, -128, 3)
         open(data)

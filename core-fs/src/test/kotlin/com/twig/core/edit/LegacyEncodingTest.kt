@@ -26,6 +26,33 @@ class LegacyEncodingTest {
     private fun cases() = listOf("GBK" to "中文x 012\r\n", "GB18030" to "中文😀\u0080 012\r\n",
         "windows-1252" to "café €\r\n", "windows-1251" to "Привет\n", "ISO-8859-2" to "Łódź\n",
         "KOI8-R" to "Привет\n", "US-ASCII" to "abc\n", "ISO-8859-1" to "café\n")
+    @Test fun `single byte support does not depend on conservative decoder capacity`() {
+        val codec = object : Charset("x-conservative-latin1", emptyArray()) {
+            override fun contains(other: Charset) = other == Charsets.ISO_8859_1
+            override fun newEncoder() = Charsets.ISO_8859_1.newEncoder()
+            override fun newDecoder() = object : java.nio.charset.CharsetDecoder(this, 1f, 2f) {
+                override fun decodeLoop(input: ByteBuffer, output: java.nio.CharBuffer): java.nio.charset.CoderResult {
+                    while (input.hasRemaining()) {
+                        if (!output.hasRemaining()) return java.nio.charset.CoderResult.OVERFLOW
+                        output.put((input.get().toInt() and 255).toChar())
+                    }
+                    return java.nio.charset.CoderResult.UNDERFLOW
+                }
+            }
+        }
+        assertEquals(2f, codec.newDecoder().maxCharsPerByte())
+        assertTrue(TextWindow.supports(codec))
+        val bytes = byteArrayOf(65, -23, 10, 66)
+        val window = TextWindow.load(Reader(bytes), 0, codec, 0, ::strict)
+        assertEquals("Aé\nB", window.text)
+        assertArrayEquals(bytes, TextEncoding.encode(window.text, codec))
+        EditSpool(temp.root).use { spool ->
+            val source = Reader(bytes); val doc = ByteDocument(source, spool)
+            val lines = LineIndex(codec, source); lines.scanStep()
+            assertEquals(2L, lines.locate(doc.snapshot(), doc.size, 0).number)
+        }
+    }
+
     @Test fun `supported stateless encodings exclude deferred multibyte and stateful formats`() {
         for ((name, _) in cases()) assertTrue(name, TextWindow.supports(Charset.forName(name)))
         for (name in listOf("windows-874", "windows-1258", "KOI8-U", "ISO-8859-15"))

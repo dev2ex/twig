@@ -23,7 +23,9 @@ object TextEncoding {
                 else -> {
                     val ascii = ByteArray(128) { it.toByte() }
                     val single = runCatching {
-                        charset.newEncoder().maxBytesPerChar() == 1f && charset.newDecoder().maxCharsPerByte() == 1f &&
+                        // Android ICU may report maxCharsPerByte=2 even for ISO-8859-1.
+                        // Decoder capacity is an upper bound, not the encoded character width.
+                        charset.newEncoder().maxBytesPerChar() == 1f &&
                             charset.newDecoder().decode(ByteBuffer.wrap(ascii)).toString() == String(CharArray(128) { it.toChar() })
                     }.getOrDefault(false)
                     if (single) Kind.SINGLE else Kind.UNSUPPORTED

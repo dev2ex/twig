@@ -4,6 +4,17 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Decoder capacity is not character width (2026-11-14)**: Hex opening failed on the
+  Android device with "Failed requirement", despite JVM tests passing. A device-side
+  ART probe showed ISO-8859-1's encoder reporting `maxBytesPerChar=1` but its decoder
+  reporting `maxCharsPerByte=2`; JVM decoders reported 1. The text encoding classifier
+  treated that conservative output-capacity bound as proof of a multibyte encoding,
+  and Hex unnecessarily constructed a text line index that rejected it. Binary opening
+  no longer constructs or scans text indices. Single-byte classification uses encoder
+  width and ASCII identity without requiring an exact decoder-capacity bound. Tests
+  simulate the Android bound and explicitly reject the placeholder text charset while
+  exercising binary editing. Log caught Hex exceptions with their complete stack.
+
 - **Content versions must exclude ctime (2026-11-13)**: opening a shared-storage file
   failed once with "changed outside the editor", then succeeded on reopening. Device logs
   showed unchanged device/inode, byte count and modification time; only ctime advanced.
