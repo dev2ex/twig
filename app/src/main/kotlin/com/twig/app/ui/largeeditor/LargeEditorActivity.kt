@@ -515,6 +515,18 @@ open class LargeEditorActivity : TwigActivity() {
         button(bottom, getString(R.string.large_editor_replace_one_label), R.string.large_editor_replace_one) {
             search(false, replaceCurrent = true)
         }.layoutParams = LinearLayout.LayoutParams(dp(72), -1)
+        button(bottom, getString(R.string.large_editor_replace_all), R.string.large_editor_replace_all) {
+            if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized ||
+                !editMode || !session.writable || previewMode || !editor.finishComposition()) return@button
+            if (searchMode == ReplaceMode.LITERAL && findField.text.isEmpty()) {
+                findField.error = getString(R.string.large_editor_find)
+                return@button
+            }
+            val scope = if (searchMode == ReplaceMode.REGEX_RANGE)
+                searchRange ?: editor.selectedBytes ?: (editor.windowStart to editor.windowEnd) else null
+            prepareReplacement(ReplaceRequest(findField.text.toString(), replaceField.text.toString(), searchMode,
+                scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE))
+        }.layoutParams = LinearLayout.LayoutParams(dp(96), -1)
         root.addView(searchPanel, LinearLayout.LayoutParams(-1, -2))
         findField.doAfterTextChanged { invalidateSearch() }
         findField.setOnEditorActionListener { _, _, _ -> search(false); true }
