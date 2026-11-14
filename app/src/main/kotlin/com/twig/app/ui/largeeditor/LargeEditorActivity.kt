@@ -505,7 +505,14 @@ open class LargeEditorActivity : TwigActivity() {
             }
         val top = row()
         findField = field(R.string.large_editor_find)
-        top.addView(findField, LinearLayout.LayoutParams(0, -1, 1f))
+        val findInput = FrameLayout(this)
+        findInput.addView(findField, FrameLayout.LayoutParams(-1, -1))
+        val findOptions = LinearLayout(this)
+        val findOptionWidth = dp(36)
+        findInput.addView(findOptions, FrameLayout.LayoutParams(-2, -1, Gravity.END))
+        findField.setPaddingRelative(findField.paddingStart, findField.paddingTop,
+            findField.paddingEnd + findOptionWidth * 2, findField.paddingBottom)
+        top.addView(findInput, LinearLayout.LayoutParams(0, -1, 1f))
         val bottom = row()
         replaceField = field(R.string.large_editor_replacement)
         bottom.addView(replaceField, LinearLayout.LayoutParams(0, -1, 1f))
@@ -574,7 +581,7 @@ open class LargeEditorActivity : TwigActivity() {
                 updateScopeButton(); invalidateSearch(); validateSearchScope()
             }
         }
-        top.addView(scopeButton, 1, LinearLayout.LayoutParams(dp(44), -1))
+        findOptions.addView(scopeButton, LinearLayout.LayoutParams(findOptionWidth, -1))
         caseButton = CheckBox(this).apply {
             buttonDrawable = null
             minWidth = 0; minimumWidth = 0
@@ -599,7 +606,7 @@ open class LargeEditorActivity : TwigActivity() {
                 invalidateSearch()
             }
         }
-        top.addView(caseButton, 2, LinearLayout.LayoutParams(dp(44), -1))
+        findOptions.addView(caseButton, LinearLayout.LayoutParams(findOptionWidth, -1))
         updateScopeButton()
         root.addView(searchPanel, LinearLayout.LayoutParams(-1, -2))
         findField.doAfterTextChanged { invalidateSearch() }
