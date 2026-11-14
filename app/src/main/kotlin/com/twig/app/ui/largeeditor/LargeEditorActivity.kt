@@ -220,11 +220,6 @@ open class LargeEditorActivity : TwigActivity() {
                 if (session.initialized && editor.firstLineNumber == null) updateLineNumbers()
             }
         }
-        toolbar.menu.add(R.string.large_editor_help).setOnMenuItemClickListener {
-            AlertDialog.Builder(this).setTitle(R.string.large_editor_title).setMessage(R.string.large_editor_help_text)
-                .setPositiveButton(android.R.string.ok, null).show()
-            true
-        }
         toolbar.menu.add(R.string.viewer_wrap).apply {
             isCheckable = true; isChecked = editor.wrap
             setOnMenuItemClickListener {
@@ -972,7 +967,6 @@ open class LargeEditorActivity : TwigActivity() {
             item.isEnabled = when (item.title) {
                 getString(R.string.settings_text_charsets), getString(R.string.save_as) -> available
                 getString(R.string.large_editor_convert_utf8) -> available && session.encodingIssue != LargeEditorSession.EncodingIssue.UNKNOWN
-                getString(R.string.large_editor_help) -> true
                 else -> available && session.initialized && !readOnlyVisible
             }
         }

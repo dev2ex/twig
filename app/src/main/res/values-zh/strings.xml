@@ -1326,8 +1326,6 @@
     <string name="large_editor_changed">源文件已发生变化，请重新打开后继续操作。未保存的修改可另存为。</string>
     <string name="large_editor_recover">原地保存中断后，请使用临时文件替换来保存。</string>
     <string name="large_editor_replace_failed">无法替换原文件，原文件保持完整。</string>
-    <string name="large_editor_help">关于此编辑器</string>
-    <string name="large_editor_help_text">编辑应用于完整文件，显示和选择使用有界窗口；全选仅选中当前窗口。滚动自动加载相邻内容，右侧滚动条浏览整个文件，未加载部分按字节比例定位。查找支持上一个、下一个和单次替换，跨行查找使用打开查找时的窗口或选区。高亮在后台计算。原地保存和临时文件替换按成本选择；支持的远程连接可局部写入，其他连接上传完整临时文件。保存失败后可用另存为导出修改。撤销记录保留到会话关闭，不支持进程退出后恢复。</string>
     <string name="large_editor_window_full">当前窗口已达到编辑容量限制，请保存后重新加载较小的窗口。此次输入或粘贴未被截断，也未写入。</string>
     <string name="large_editor_remote_save">远程保存会先下载尚未缓存的原始数据以保留撤销，再把完整的 %1$s 结果上传到同目录临时文件。换名期间保留旧文件，但此过程不是原子操作；换名中断时可能需要手动恢复。可取消并先备份。</string>
     <string name="large_editor_server_acknowledged">已保存：服务器已确认写入，但此协议连接未确认数据已刷入稳定存储。</string>
