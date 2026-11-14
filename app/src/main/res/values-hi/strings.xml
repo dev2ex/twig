@@ -1275,23 +1275,16 @@
 
     <!-- Bounded native large-file editor. -->
     <string name="large_editor_title">Large-file editor (experimental)</string>
-    <string name="large_editor_loading">Opening…</string>
-    <string name="large_editor_previous">Previous</string>
-    <string name="large_editor_next">Next</string>
     <string name="large_editor_undo">Undo</string>
     <string name="large_editor_redo">Redo</string>
     <string name="large_editor_start">Start of file</string>
     <string name="large_editor_end">End of file</string>
     <string name="large_editor_replace">Save using a temporary file</string>
     <string name="large_editor_in_place">Save in place</string>
-    <string name="large_editor_status">Window %1$d–%2$d / %3$d bytes · %4$s</string>
     <string name="large_editor_save_choice">In-place save writes %1$s and may retain up to %2$s of old data for undo. It can partially change the original if interrupted. Temporary-file replacement writes the complete %3$s file first. You can cancel to make a manual backup.</string>
     <string name="large_editor_discard">Discard unsaved changes? Partial in-place writes already made to the file cannot be discarded here.</string>
     <string name="large_editor_error">Large-file editor</string>
-    <string name="large_editor_local_only">This experimental editor currently requires a readable native local file.</string>
-    <string name="large_editor_existing_edits">Save or discard the current edits before opening the large-file editor.</string>
     <string name="large_editor_closed">The editor session has closed.</string>
-    <string name="large_editor_encoding">This editor supports UTF-8, UTF-16 LE/BE, GBK, GB18030 and ASCII-compatible single-byte encodings. This encoding or text is not supported.</string>
     <string name="large_editor_edit_failed">An edit could not be stored. Keep this window open and copy its text before closing.</string>
     <string name="large_editor_changed">The source file changed. Reopen it before continuing. Unsaved edits can be saved as a copy.</string>
     <string name="large_editor_recover">Use temporary-file replacement after an interrupted in-place save.</string>
@@ -1313,4 +1306,7 @@
     <string name="editor_clipboard_limit">The selection exceeds the 256 KiB clipboard limit.</string>
     <string name="editor_large_preview">This file is too large to render. Showing source text.</string>
     <string name="editor_selection_changed">The selection changed; the processed text was not applied.</string>
+    <string name="large_editor_regex_range_unavailable">रेगुलर एक्सप्रेशन · कई पंक्तियों में (दायरा 256 KiB से अधिक है)</string>
+    <string name="large_editor_regex_range_limit">कई पंक्तियों में रेगुलर एक्सप्रेशन की सीमा 256 KiB टेक्स्ट है। छोटा दायरा चुनें या खोज का दूसरा मोड चुनें।</string>
+    <string name="large_editor_find_in_selection">चयन में खोजें</string>
 </resources>

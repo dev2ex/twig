@@ -55,6 +55,9 @@ open class LargeEditorActivity : TwigActivity() {
     private lateinit var searchPanel: LinearLayout
     private lateinit var modeButton: Button
     private var searchMode = ReplaceMode.LITERAL
+    private enum class SearchScope { FILE, SELECTION }
+    private var searchScope = SearchScope.FILE
+    private lateinit var scopeButton: CheckBox
     private var found: LargeEditorSession.FoundMatch? = null
     private var searchActive: AtomicBoolean? = null
     private var searchProcess: RegexProcess? = null
@@ -78,7 +81,8 @@ open class LargeEditorActivity : TwigActivity() {
         searchHighlightWindows = windows
         val version = searchVersion
         val generation = editor.generation
-        val scope = if (searchMode == ReplaceMode.REGEX_RANGE) searchRange else null
+        val scope = activeSearchRange()
+        if (searchMode == ReplaceMode.REGEX_RANGE && !regexRangeFits(scope)) return
         val request = ReplaceRequest(findField.text.toString(), "", searchMode,
             scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE)
         val active = AtomicBoolean(true); searchHighlightActive = active
@@ -232,7 +236,6 @@ open class LargeEditorActivity : TwigActivity() {
             setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(); true }
         }
-        toolbar.menu.add(R.string.large_editor_replace_all).setOnMenuItemClickListener { replaceAllDialog(); true }
         toolbar.menu.add(R.string.large_editor_undo).setOnMenuItemClickListener { history(false); true }
         toolbar.menu.add(R.string.large_editor_redo).setOnMenuItemClickListener { history(true); true }
         toolbar.menu.add(R.string.large_editor_start).setOnMenuItemClickListener { load(0); true }
@@ -295,9 +298,10 @@ open class LargeEditorActivity : TwigActivity() {
             preview?.loadExternalResources = true; true
         }
         fastScroll.onDrag = { fraction, _ -> seekTo(fraction) }
-        editor.onViewportChanged = { syncScrollBar(); updateFollowingRows(); updateSearchHighlights() }
+        editor.onViewportChanged = { syncScrollBar(); updateFollowingRows(); updateSearchHighlights(); updateScopeButton() }
         editor.onDelta = { start, end, text ->
-            invalidateSearch(); searchRange = null
+            adjustSearchRange(start, end, TextCodec.encode(text, session.documentCharset)!!.size.toLong())
+            invalidateSearch()
             pending++; uiDirty = true
             lifecycleScope.launch {
                 val result = try { Result.success(session.work { edit(start, end, text); document.size }.await()) }
@@ -362,7 +366,10 @@ open class LargeEditorActivity : TwigActivity() {
                 findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
                 searchMode = ReplaceMode.entries[savedInstanceState.getInt("searchMode", 0).coerceIn(0, 2)]
                 modeButton.text = when (searchMode) { ReplaceMode.LITERAL -> "Ab"; ReplaceMode.REGEX_LINES -> ".*"; else -> "↵.*" }
+                searchScope = SearchScope.entries.firstOrNull { it.name == savedInstanceState.getString("searchScope") } ?: SearchScope.FILE
                 if (restoreDocument && savedInstanceState.containsKey("searchStart")) searchRange = savedInstanceState.getLong("searchStart") to savedInstanceState.getLong("searchEnd")
+                else if (searchScope == SearchScope.SELECTION) searchScope = SearchScope.FILE
+                updateScopeButton()
                 if (savedInstanceState.getBoolean("searchOpen")) searchPanel.visibility = View.VISIBLE
             }
         }
@@ -471,6 +478,8 @@ open class LargeEditorActivity : TwigActivity() {
             Triple(window((cursor - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong())), document.size, cursor)
         }) { (window, size, caret) ->
             documentReplacementPending = false
+            adjustSearchRange(range.first, range.second, caret - range.first)
+            invalidateSearch()
             fileSize = size; uiDirty = session.document.dirty; show(window, caret)
         }
     }
@@ -497,12 +506,15 @@ open class LargeEditorActivity : TwigActivity() {
         replaceField = field(R.string.large_editor_replacement)
         bottom.addView(replaceField, LinearLayout.LayoutParams(0, -1, 1f))
         modeButton = button(top, "Ab", R.string.large_editor_search_mode) {
+            if (busy || !editor.finishComposition() || pending > 0) return@button
             PopupMenu(this, modeButton).apply {
                 for ((index, title) in listOf(R.string.large_editor_literal, R.string.large_editor_regex_lines,
-                    R.string.large_editor_regex_window).withIndex()) {
-                    menu.add(title).setOnMenuItemClickListener {
+                    R.string.large_editor_regex_range).withIndex()) {
+                    val available = index != ReplaceMode.REGEX_RANGE.ordinal || regexRangeFits(activeSearchRange())
+                    menu.add(0, index, index, if (available) title else R.string.large_editor_regex_range_unavailable).apply {
+                        isEnabled = available
+                    }.setOnMenuItemClickListener {
                         searchMode = ReplaceMode.entries[index]
-                        searchRange = editor.selectedBytes ?: (editor.windowStart to editor.windowEnd)
                         modeButton.text = when (searchMode) { ReplaceMode.LITERAL -> "Ab"; ReplaceMode.REGEX_LINES -> ".*"; else -> "↵.*" }
                         invalidateSearch(); true
                     }
@@ -522,11 +534,45 @@ open class LargeEditorActivity : TwigActivity() {
                 findField.error = getString(R.string.large_editor_find)
                 return@button
             }
-            val scope = if (searchMode == ReplaceMode.REGEX_RANGE)
-                searchRange ?: editor.selectedBytes ?: (editor.windowStart to editor.windowEnd) else null
+            if (!validateSearchScope()) return@button
+            val scope = activeSearchRange()
             prepareReplacement(ReplaceRequest(findField.text.toString(), replaceField.text.toString(), searchMode,
                 scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE))
         }.layoutParams = LinearLayout.LayoutParams(dp(96), -1)
+        scopeButton = CheckBox(this).apply {
+            buttonDrawable = null
+            minWidth = 0; minimumWidth = 0
+            setPadding(0, 0, 0, 0)
+            contentDescription = getString(R.string.large_editor_find_in_selection)
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            val icon = getDrawable(R.drawable.ic_find_in_selection)!!.mutate()
+            val accent = android.util.TypedValue().also {
+                theme.resolveAttribute(android.R.attr.colorAccent, it, true)
+            }.data
+            androidx.core.graphics.drawable.DrawableCompat.setTintList(icon, android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(accent, modeButton.currentTextColor)))
+            foreground = icon
+            foregroundGravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.search_selection_toggle_bg)
+            setOnClickListener {
+                if (busy || !session.initialized || !editor.finishComposition() || pending > 0) {
+                    updateScopeButton(); return@setOnClickListener
+                }
+                if (isChecked) {
+                    val range = editor.selectedBytes ?: searchRange
+                    if (range == null) {
+                        updateScopeButton(); return@setOnClickListener
+                    }
+                    searchScope = SearchScope.SELECTION; searchRange = range
+                } else {
+                    searchScope = SearchScope.FILE; searchRange = null
+                }
+                updateScopeButton(); invalidateSearch(); validateSearchScope()
+            }
+        }
+        top.addView(scopeButton, 1, LinearLayout.LayoutParams(dp(44), -1))
+        updateScopeButton()
         root.addView(searchPanel, LinearLayout.LayoutParams(-1, -2))
         findField.doAfterTextChanged { invalidateSearch() }
         findField.setOnEditorActionListener { _, _, _ -> search(false); true }
@@ -534,7 +580,36 @@ open class LargeEditorActivity : TwigActivity() {
             searchActive?.set(false); searchProcess?.cancel()
         }
     }
+    private fun updateScopeButton() {
+        scopeButton.isChecked = searchScope == SearchScope.SELECTION
+        val enabled = scopeButton.isChecked || (::editor.isInitialized && editor.selectedBytes != null)
+        scopeButton.isEnabled = enabled
+        scopeButton.alpha = if (enabled) 1f else 0.4f
+    }
+    private fun activeSearchRange(): Pair<Long, Long>? = when (searchScope) {
+        SearchScope.FILE -> null
+        SearchScope.SELECTION -> checkNotNull(searchRange) { "Selection search requires a captured range" }
+    }
+    private fun regexRangeFits(range: Pair<Long, Long>?): Boolean {
+        val start = maxOf(session.documentBom.toLong(), range?.first ?: session.documentBom.toLong())
+        val end = minOf(fileSize, range?.second ?: fileSize)
+        return end - start <= com.twig.core.edit.BatchReplace.MAX_REGEX_BYTES
+    }
+    private fun validateSearchScope(): Boolean {
+        if (searchMode != ReplaceMode.REGEX_RANGE || regexRangeFits(activeSearchRange())) return true
+        findField.error = getString(R.string.large_editor_regex_range_limit)
+        return false
+    }
+    private fun adjustSearchRange(start: Long, end: Long, inserted: Long) {
+        val delta = inserted - (end - start)
+        searchRange = searchRange?.let { (a, b) ->
+            val first = if (a <= start) a else if (a >= end) a + delta else start
+            val last = if (b < start) b else if (b >= end) b + delta else start + inserted
+            first to last
+        }
+    }
     private fun invalidateSearch() {
+        findField.error = null
         searchVersion++; found = null
         cancelSearchHighlights(); editor.clearSearchHighlights()
         editor.post { updateSearchHighlights() }
@@ -547,7 +622,10 @@ open class LargeEditorActivity : TwigActivity() {
                 .hideSoftInputFromWindow(findField.windowToken, 0)
             editor.requestFocus()
         } else if (!busy && session.initialized && editor.finishComposition()) {
-            searchRange = editor.selectedBytes ?: (editor.windowStart to editor.windowEnd)
+            editor.selectedBytes?.let {
+                searchScope = SearchScope.SELECTION; searchRange = it
+            }
+            updateScopeButton()
             searchPanel.visibility = View.VISIBLE; findField.requestFocus()
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                 .showSoftInput(findField, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
@@ -564,10 +642,9 @@ open class LargeEditorActivity : TwigActivity() {
             else preview?.web?.findNext(!backwards)
             return
         }
+        if (!validateSearchScope()) return
         if (replaceCurrent && old == null) { search(false); return }
-        val scope = if (searchMode == ReplaceMode.REGEX_RANGE)
-            (searchRange ?: editor.selectedBytes ?: (editor.windowStart to editor.windowEnd)).also { searchRange = it }
-            else null
+        val scope = activeSearchRange()
         val request = ReplaceRequest(findField.text.toString(), replaceField.text.toString(), searchMode,
             scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE)
         cancelSearchHighlights()
@@ -852,6 +929,8 @@ open class LargeEditorActivity : TwigActivity() {
         if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized) return
         if (!editor.finishComposition()) return
         invalidateSearch(); searchRange = null
+        searchScope = SearchScope.FILE
+        updateScopeButton()
         run({
             if (redo) document.redo() else document.undo()
             val at = windowOffset.coerceAtMost(document.size)
@@ -900,41 +979,6 @@ open class LargeEditorActivity : TwigActivity() {
             }
         }
     }
-    private fun replaceAllDialog() {
-        if (readOnlyVisible || busy || !session.writable || !editor.finishComposition()) return
-        val selected = editor.selectedBytes
-        val fields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (16 * resources.displayMetrics.density).toInt(); setPadding(pad, 0, pad, 0)
-        }
-        val find = EditText(this).apply { filters = arrayOf(android.text.InputFilter.LengthFilter(com.twig.core.edit.BatchReplace.MAX_QUERY_UNITS)); hint = getString(R.string.large_editor_find); maxLines = 4 }
-        val replacement = EditText(this).apply { filters = arrayOf(android.text.InputFilter.LengthFilter(com.twig.core.edit.BatchReplace.MAX_QUERY_UNITS)); hint = getString(R.string.large_editor_replacement); maxLines = 4 }
-        val modes = Spinner(this).apply {
-            adapter = ArrayAdapter(this@LargeEditorActivity, android.R.layout.simple_spinner_dropdown_item,
-                arrayOf(getString(R.string.large_editor_literal), getString(R.string.large_editor_regex_lines),
-                    getString(R.string.large_editor_regex_range)))
-        }
-        val selection = CheckBox(this).apply {
-            setText(R.string.large_editor_selection_only); isEnabled = selected != null; isChecked = selected != null
-        }
-        fields.addView(find); fields.addView(replacement); fields.addView(modes); fields.addView(selection)
-        fields.addView(TextView(this).apply { setText(R.string.large_editor_replace_help) })
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.large_editor_replace_all).setView(ScrollView(this).apply { addView(fields) })
-            .setPositiveButton(R.string.large_editor_preview, null).setNegativeButton(android.R.string.cancel, null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val mode = ReplaceMode.entries[modes.selectedItemPosition]
-                if (mode == ReplaceMode.LITERAL && find.text.isEmpty()) {
-                    find.error = getString(R.string.large_editor_find); return@setOnClickListener
-                }
-                val range = if (selection.isChecked) selected else null
-                val request = ReplaceRequest(find.text.toString(), replacement.text.toString(), mode,
-                    range?.first ?: session.documentBom.toLong(), range?.second ?: Long.MAX_VALUE)
-                dialog.dismiss(); prepareReplacement(request)
-            }
-        }
-        dialog.show()
-    }
     private fun prepareReplacement(request: ReplaceRequest) {
         if (busy) return
         val active = AtomicBoolean(true)
@@ -975,9 +1019,15 @@ open class LargeEditorActivity : TwigActivity() {
                         .setNegativeButton(android.R.string.cancel, null)
                     if (result.count > 0) preview.setPositiveButton(R.string.large_editor_replace_all) { _, _ ->
                         run({
+                            val oldSize = document.size
                             applyReplacement(prepared)
-                            Triple(window(windowOffset.coerceAtMost(document.size)), document.size, document.dirty)
-                        }) { (window, size, dirty) -> fileSize = size; uiDirty = dirty; show(window) }
+                            Pair(Triple(window(windowOffset.coerceAtMost(document.size)), document.size, document.dirty), document.size - oldSize)
+                        }) { (state, delta) ->
+                            val (window, size, dirty) = state
+                            searchRange = searchRange?.let { it.first to (it.second + delta).coerceAtMost(size) }
+                            invalidateSearch()
+                            fileSize = size; uiDirty = dirty; show(window)
+                        }
                     }
                     preview.create().apply {
                         setOnDismissListener { session.work { discardReplacement() } }
@@ -1044,7 +1094,7 @@ open class LargeEditorActivity : TwigActivity() {
         for (i in 0 until toolbar.menu.size()) {
             val item = toolbar.menu.getItem(i)
             item.isVisible = when (item.title) {
-                getString(R.string.viewer_save), getString(R.string.large_editor_replace), getString(R.string.large_editor_replace_all),
+                getString(R.string.viewer_save), getString(R.string.large_editor_replace),
                 getString(R.string.large_editor_undo), getString(R.string.large_editor_redo) -> editMode && !previewMode
                 getString(R.string.viewer_load_external_resources) -> previewMode
                 getString(R.string.viewer_wrap), getString(R.string.viewer_line_numbers), getString(R.string.viewer_theme),
@@ -1340,6 +1390,7 @@ open class LargeEditorActivity : TwigActivity() {
         outState.putBoolean("editing", editMode)
         outState.putLong("offset", editor.viewportByte); outState.putLong("caret", editor.caretByte)
         outState.putString("find", findField.text.toString()); outState.putString("replacement", replaceField.text.toString())
+        outState.putString("searchScope", searchScope.name)
         outState.putInt("searchMode", searchMode.ordinal); outState.putBoolean("searchOpen", searchPanel.visibility == View.VISIBLE)
         searchRange?.let { outState.putLong("searchStart", it.first); outState.putLong("searchEnd", it.second) }
         super.onSaveInstanceState(outState)

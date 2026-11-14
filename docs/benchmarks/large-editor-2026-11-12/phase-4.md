@@ -4,9 +4,12 @@ Branch: `feat/large-file-editor`, following `ed677af0`. No version bump, install
 
 ## Behavior
 
-The experimental editor's **Replace all** menu offers streaming case-sensitive literal
-replacement, regex per logical line, and cross-line regex on a bounded range. The current
-selection can restrict any mode; otherwise the complete document is the range. Regex supports
+The editor's search panel offers streaming case-sensitive literal replacement, regex per
+logical line, and cross-line regex on a bounded range. Find, single replacement and **Replace
+all** share the find-in-selection icon toggle: checked uses the captured selection and
+unchecked searches the entire file. Opening search with a selection captures that range.
+Cross-line regex retains the chosen scope; oversized ranges disable it in the mode menu,
+using the editing document's 256 KiB limit. Regex supports
 inline flags, numbered capture replacement, escapes and zero-length matches. Named replacement
 references require Android 8+ (`Matcher.group(String)` is API 26); Android 7 reports a clear
 error and can use numbered references instead. Line mode

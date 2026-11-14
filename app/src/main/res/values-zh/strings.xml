@@ -1305,23 +1305,16 @@
 
     <!-- Bounded native large-file editor. -->
     <string name="large_editor_title">大文件编辑器（实验性）</string>
-    <string name="large_editor_loading">正在打开…</string>
-    <string name="large_editor_previous">上一窗口</string>
-    <string name="large_editor_next">下一窗口</string>
     <string name="large_editor_undo">撤销</string>
     <string name="large_editor_redo">重做</string>
     <string name="large_editor_start">文件开头</string>
     <string name="large_editor_end">文件末尾</string>
     <string name="large_editor_replace">通过临时文件保存</string>
     <string name="large_editor_in_place">原地保存</string>
-    <string name="large_editor_status">窗口 %1$d–%2$d / %3$d 字节 · %4$s</string>
     <string name="large_editor_save_choice">原地保存需写入 %1$s，并可能为撤销保留最多 %2$s 的旧数据。中断可能导致原文件只完成部分修改。临时文件替换会先完整写出 %3$s 的新文件。可取消后自行备份。</string>
     <string name="large_editor_discard">放弃未保存的修改？已经发生的部分原地写入无法在此撤销。</string>
     <string name="large_editor_error">大文件编辑器</string>
-    <string name="large_editor_local_only">此实验性编辑器目前需要可直接读取的本地文件。</string>
-    <string name="large_editor_existing_edits">请先保存或放弃当前修改，再打开大文件编辑器。</string>
     <string name="large_editor_closed">编辑会话已关闭。</string>
-    <string name="large_editor_encoding">此编辑器支持 UTF-8、UTF-16 LE/BE、GBK、GB18030 和兼容 ASCII 的单字节编码。当前编码或文字无法处理。</string>
     <string name="large_editor_edit_failed">有修改未能存储。请保持此窗口打开，并在关闭前复制窗口内的文本。</string>
     <string name="large_editor_changed">源文件已发生变化，请重新打开后继续操作。未保存的修改可另存为。</string>
     <string name="large_editor_recover">原地保存中断后，请使用临时文件替换来保存。</string>
@@ -1337,10 +1330,10 @@
     <string name="large_editor_replacement">替换为（可以为空）</string>
     <string name="large_editor_literal">普通文本 · 流式扫描</string>
     <string name="large_editor_regex_lines">正则 · 逐逻辑行</string>
+    <string name="large_editor_regex_range_unavailable">正则 · 跨行（范围超过 256 KiB）</string>
+    <string name="large_editor_regex_range_limit">跨行正则最多处理 256 KiB 文本。请缩小选区或切换搜索模式。</string>
     <string name="large_editor_regex_range">正则 · 跨行（最多 256 KiB）</string>
-    <string name="large_editor_selection_only">仅选中文本</string>
     <string name="large_editor_preview">预览替换</string>
-    <string name="large_editor_replace_help">区分大小写。普通文本搜索整个范围。逐行正则不包含换行符，^ 和 $ 表示每行边界。跨行正则对整个范围匹配，支持 (?s)、(?m) 等内联标志。正则替换支持 $1 和 ${name}，反斜杠转义下一个字符。每个正则行或范围最多 256 KiB，匹配限时 2 秒。确认预览前不修改文档。 命名组替换需要 Android 8 及以上；Android 7 请使用编号引用。</string>
     <string name="large_editor_replace_progress">已扫描到字节 %1$d · 匹配 %2$d 处</string>
     <string name="large_editor_replace_summary">共替换 %1$d 处，最多预览 20 处，位置为原文档字节偏移。确认后作为一次可撤销的修改应用；保存文件需另外操作。</string>
 
@@ -1350,8 +1343,8 @@
     <string name="large_editor_find_next">下一个匹配</string>
     <string name="large_editor_replace_one">替换当前匹配并查找下一个</string>
     <string name="large_editor_search_close">关闭查找</string>
+    <string name="large_editor_find_in_selection">在选区中查找</string>
     <string name="large_editor_search_mode">查找模式</string>
-    <string name="large_editor_regex_window">正则 · 当前窗口或选区（跨行）</string>
     <string name="large_editor_scroll">拖动以滚动浏览文件</string>
     <string name="large_editor_search_stale">文档已修改，请重新查找后再替换。</string>
     <string name="large_editor_not_found">未找到匹配</string>

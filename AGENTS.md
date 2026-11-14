@@ -431,6 +431,14 @@ its listing size must still describe the followed stream for copy/resume checks.
   and form one undo step. `TextSearch` reuses its scanner with early exit; previous literal search
   reads backwards and regex search retains complete line context. Single replacement requires the
   matched revision and publishes the edit together with the next hit in one window update.
+  The search panel owns single/all replacement and a checkable find-in-selection icon beside
+  the query. Checked uses the captured selection; unchecked searches the entire file. This
+  scope is shared by navigation, highlights and replacements; the toolbar has no separate batch dialog.
+  Opening search with selected text captures that range, which survives match navigation and
+  rotation. Edits adjust its byte bounds. Cross-line regex keeps the selected scope and is
+  disabled when its editing-document range exceeds 256 KiB. Smaller selections remain
+  available on large files. The mode menu shows the limit reason; toggling to an oversized
+  file range or executing after growth reports the limit inline without changing the mode.
   Search retains the loaded window and scroll offsets for visible hits; offscreen hits scroll
   only as far as needed to become visible. Search paints cached window-local amber backgrounds (stronger for the current
   hit), without selecting text or showing handles. Matching runs off the UI thread with bounded

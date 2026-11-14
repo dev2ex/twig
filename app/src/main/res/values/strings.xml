@@ -1354,23 +1354,16 @@
 
     <!-- Bounded native large-file editor. -->
     <string name="large_editor_title">Large-file editor (experimental)</string>
-    <string name="large_editor_loading">Opening…</string>
-    <string name="large_editor_previous">Previous</string>
-    <string name="large_editor_next">Next</string>
     <string name="large_editor_undo">Undo</string>
     <string name="large_editor_redo">Redo</string>
     <string name="large_editor_start">Start of file</string>
     <string name="large_editor_end">End of file</string>
     <string name="large_editor_replace">Save using a temporary file</string>
     <string name="large_editor_in_place">Save in place</string>
-    <string name="large_editor_status">Window %1$d–%2$d / %3$d bytes · %4$s</string>
     <string name="large_editor_save_choice">In-place save writes %1$s and may retain up to %2$s of old data for undo. It can partially change the original if interrupted. Temporary-file replacement writes the complete %3$s file first. You can cancel to make a manual backup.</string>
     <string name="large_editor_discard">Discard unsaved changes? Partial in-place writes already made to the file cannot be discarded here.</string>
     <string name="large_editor_error">Large-file editor</string>
-    <string name="large_editor_local_only">This experimental editor currently requires a readable native local file.</string>
-    <string name="large_editor_existing_edits">Save or discard the current edits before opening the large-file editor.</string>
     <string name="large_editor_closed">The editor session has closed.</string>
-    <string name="large_editor_encoding">This editor supports UTF-8, UTF-16 LE/BE, GBK, GB18030 and ASCII-compatible single-byte encodings. This encoding or text is not supported.</string>
     <string name="large_editor_edit_failed">An edit could not be stored. Keep this window open and copy its text before closing.</string>
     <string name="large_editor_changed">The source file changed. Reopen it before continuing. Unsaved edits can be saved as a copy.</string>
     <string name="large_editor_recover">Use temporary-file replacement after an interrupted in-place save.</string>
@@ -1386,10 +1379,10 @@
     <string name="large_editor_replacement">Replacement (may be empty)</string>
     <string name="large_editor_literal">Literal text · streaming</string>
     <string name="large_editor_regex_lines">Regex · each logical line</string>
+    <string name="large_editor_regex_range_unavailable">Regex · across lines (range exceeds 256 KiB)</string>
+    <string name="large_editor_regex_range_limit">Cross-line regex is limited to 256 KiB of text. Select a smaller range or choose another search mode.</string>
     <string name="large_editor_regex_range">Regex · across lines (up to 256 KiB)</string>
-    <string name="large_editor_selection_only">Selected text only</string>
     <string name="large_editor_preview">Preview replacements</string>
-    <string name="large_editor_replace_help">Case-sensitive. Literal mode searches the entire range. Line regex excludes CR/LF; ^ and $ refer to each line. Cross-line regex uses the entire range; inline flags such as (?s) and (?m) are supported. Regex replacements accept $1 and ${name}; backslash escapes the next character. Each regex line/range is limited to 256 KiB, with a 2-second matching deadline. Nothing changes until you confirm the preview. Named replacements require Android 8 or newer; use numbered references on Android 7.</string>
     <string name="large_editor_replace_progress">Scanned to byte %1$d · %2$d matches</string>
     <string name="large_editor_replace_summary">%1$d replacements. Showing up to 20 previews at original byte offsets. Confirm to apply as one undoable edit; the file is saved separately.</string>
 
@@ -1399,8 +1392,8 @@
     <string name="large_editor_find_next">Next match</string>
     <string name="large_editor_replace_one">Replace match and find next</string>
     <string name="large_editor_search_close">Close search</string>
+    <string name="large_editor_find_in_selection">Find in selection</string>
     <string name="large_editor_search_mode">Search mode</string>
-    <string name="large_editor_regex_window">Regex · current window or selection (across lines)</string>
     <string name="large_editor_scroll">Drag to scroll through the file</string>
     <string name="large_editor_search_stale">The document changed. Find the match again before replacing.</string>
     <string name="large_editor_not_found">No match found</string>
