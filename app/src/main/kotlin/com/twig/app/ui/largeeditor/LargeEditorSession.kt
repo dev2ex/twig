@@ -144,18 +144,24 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         }
     }
 
-    fun openUnified(entry: XFile, preferred: Charset?) {
+    fun openUnified(entry: XFile, preferred: Charset?) = openRouted(entry, preferred, preloadSmall = true)
+
+    private fun openRouted(entry: XFile, preferred: Charset?, preloadSmall: Boolean) {
         if (sourceReady) { encodingIssue?.let { throw EncodingProblem(it) }; return }
-        unified = true
+        // A failed length probe must not seed a later lazy open with stale bytes.
+        prefetched = null; knownSourceSize = null; unknownSource = null; openingVersion = null
+        unified = preloadSmall
         if (entry.scheme == "file") {
             val routed = runCatching { FsRegistry.of(entry).stat(entry.path) }.getOrNull()
-            if (routed != null && routed.scheme != "file") { openUnified(routed, preferred); return }
+            if (routed != null && routed.scheme != "file") { openRouted(routed, preferred, preloadSmall); return }
         }
         if (entry.scheme != "file") {
             val fs = FsRegistry.of(entry)
+            fun version(file: XFile?) = file?.let { "${it.path}:${it.size}:${it.lastModified}" }
             val before = fs.stat(entry.path)
+            openingVersion = version(before)
             val size = before?.size ?: entry.size
-            if (size <= EditorLimits.SMALL_FILE_BYTES) {
+            if (size <= 0 || (preloadSmall && size <= EditorLimits.SMALL_FILE_BYTES)) {
                 fs.openInput(entry).use { input ->
                     val bytes = input.readNBytesCompat((EditorLimits.SMALL_FILE_BYTES + 1).toInt())
                     if (bytes.size <= EditorLimits.SMALL_FILE_BYTES) {
@@ -173,14 +179,13 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
                     }
                 }
                 val after = fs.stat(entry.path)
-                fun version(file: XFile?) = file?.let { "${it.path}:${it.size}:${it.lastModified}" }
                 if (version(before) != version(after)) throw SourceChanged()
-                prefetchedVersion = version(after)
+                openingVersion = version(after)
             }
         }
         open(entry, preferred)
     }
-    private var prefetchedVersion: String? = null
+    private var openingVersion: String? = null
     private var unknownSource: ByteReader? = null
     private var sourceEntry: XFile? = null
     private var sourceParent: XFile? = null
@@ -383,7 +388,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     fun openBytes(entry: XFile) {
         if (sourceReady) return
         binary = true
-        openUnified(entry, null)
+        openRouted(entry, null, preloadSmall = false)
     }
     fun replaceBytes(start: Long, delete: Long, bytes: ByteArray) {
         check(binary && writable && editFailure == null)
@@ -434,7 +439,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         sourceEntry = entry; sourceSize = target.size
         firstTarget = target
         expectedStamp = target.stamp()
-        if (prefetchedVersion != null && prefetchedVersion != expectedStamp) throw SourceChanged()
+        if (openingVersion != null && openingVersion != expectedStamp) throw SourceChanged()
         val sample = ByteArray(minOf(target.size, if (binary) 0L else if (unified) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { (unknownSource ?: target).readFully(0, it) }
         check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
         val add = EditSpool(scratch).also { resources.add(it) }

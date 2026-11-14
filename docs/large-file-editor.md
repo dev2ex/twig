@@ -170,8 +170,11 @@ is exported, ready for the next save to the adopted destination.
 
 `HexViewerActivity` keeps `HexPane` rendering (also used by comparison), with a
 `HexEditorSession` over the same byte document, source validation and save engine.
-There is no text decoding or BOM interpretation in binary mode. Known large sources
-open without preloading content. Visible pages use a bounded 512 KiB RAM cache;
+There is no text decoding or BOM interpretation in binary mode. All known-size sources,
+local or remote, open without preloading content, including remote files at or below 1 MiB. Text alone opts into small-file preloading and decoding.
+Unknown-length remote sources use a single sequential fallback stream to determine the
+complete byte count; larger fallback data is spooled to disk. Visible pages use a bounded
+512 KiB RAM cache;
 validated local original bytes that were actually read are retained in the disk history,
 so old viewed pages remain recoverable after external writes. Opening does not snapshot
 an entire large file. Retention grows with visited original ranges and is deleted with

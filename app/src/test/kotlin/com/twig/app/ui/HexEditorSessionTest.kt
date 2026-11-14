@@ -153,6 +153,69 @@ class HexEditorSessionTest {
         runBlocking { work { displaySource() }.load(0) }
         assertEquals(65536L, fetched)
     }
+    @Test fun `all known remote sizes open lazily with one bounded first page`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val local = LocalFileSystem()
+        for (size in listOf(1L, 65535L, 65536L, 65537L, 1048576L, 1048577L)) {
+            var fetched = 0L
+            FsRegistry.register(object : FileSystem by local {
+                override val scheme = "hex-network"
+                override fun stat(path: String) = XFile(scheme, path, false, size = size, lastModified = 1)
+                override fun openInput(entry: XFile): java.io.InputStream = error("Known-size Hex must not preload")
+                override fun openRandom(entry: XFile) = object : RandomSource {
+                    override fun length() = size
+                    override fun readAt(at: Long, bytes: ByteArray, offset: Int, length: Int): Int {
+                        val count = minOf(length.toLong(), size - at).toInt()
+                        fetched += count; bytes.fill(7, offset, offset + count); return count
+                    }
+                    override fun close() {}
+                }
+            })
+            val editor = HexEditorSession(app); store.put("size-$size", editor)
+            runBlocking { editor.work {
+                openBytes(XFile("hex-network", "/virtual", false))
+                assertEquals(size, document.size); assertEquals("size=$size", 0L, fetched)
+                assertArrayEquals(byteArrayOf(7), readBytes(document.snapshot(), 0, 1))
+                assertEquals("size=$size", minOf(size, 65536), fetched)
+                readBytes(document.snapshot(), 0, 1); assertEquals(minOf(size, 65536), fetched)
+            }.await() }
+        }
+    }
+    @Test fun `unread small remote base cannot be fabricated after an external edit`() {
+        file.writeBytes(ByteArray(128 * 1024) { 7 })
+        val local = LocalFileSystem()
+        FsRegistry.register(object : FileSystem by local {
+            override val scheme = "hex-network"
+            override fun openInput(entry: XFile): java.io.InputStream = error("Unexpected full preload")
+        })
+        work { openBytes(XFile("hex-network", file.path, false)); replaceBytes(0, 1, byteArrayOf(9)) }
+        file.writeBytes(byteArrayOf(42))
+        work {
+            try { verifySource(); fail() } catch (_: LargeEditorSession.SourceChanged) { }
+            assertFalse(completeVersionAvailable()); assertTrue(document.dirty)
+            try { exportSnapshot(); fail() } catch (_: IllegalStateException) { }
+        }
+    }
+    @Test fun `unknown length Hex uses the same fallback stream and remains editable`() {
+        val original = ByteArray(2 * 1024 * 1024) { it.toByte() }
+        file.writeBytes(original)
+        var streams = 0
+        val local = LocalFileSystem()
+        FsRegistry.register(object : FileSystem by local {
+            override val scheme = "hex-network"
+            override fun stat(path: String) = local.stat(path)?.copy(size = 0)
+            override fun openInput(entry: XFile): java.io.InputStream { streams++; return file.inputStream() }
+            override fun openRandom(entry: XFile): RandomSource = error("Fallback must own the bytes")
+        })
+        work {
+            openBytes(XFile("hex-network", file.path, false))
+            assertEquals(original.size.toLong(), document.size); assertEquals(1, streams)
+            assertArrayEquals(original.copyOfRange(65535, 65540), readBytes(document.snapshot(), 65535, 5))
+            replaceBytes(65536, 1, byteArrayOf(7)); document.undo()
+            assertArrayEquals(original.copyOfRange(65535, 65540), readBytes(document.snapshot(), 65535, 5))
+        }
+    }
+
     @Test fun `viewed local bytes allow complete conflict recovery across inserted ranges`() {
         open(byteArrayOf(1, 2, 3, 4))
         work {
@@ -168,14 +231,18 @@ class HexEditorSessionTest {
         assertArrayEquals(byteArrayOf(1, 8, 9, 3, 4), file.readBytes())
     }
 
-    @Test fun `small prefetched remote bytes remain exportable after external change`() {
+    @Test fun `fully viewed small remote bytes remain exportable after external change`() {
         file.writeBytes(byteArrayOf(0, -1, 3))
         val local = LocalFileSystem()
         FsRegistry.register(object : FileSystem by local {
             override val scheme = "hex-network"
             override fun openInput(entry: XFile) = file.inputStream()
         })
-        work { openBytes(XFile("hex-network", file.path, false)); replaceBytes(0, 1, byteArrayOf(9)) }
+        work {
+            openBytes(XFile("hex-network", file.path, false))
+            readBytes(document.snapshot(), 0, 3)
+            replaceBytes(0, 1, byteArrayOf(9))
+        }
         file.writeBytes(byteArrayOf(42))
         work {
             try { verifySource(); fail() } catch (_: LargeEditorSession.SourceChanged) { }
@@ -184,14 +251,16 @@ class HexEditorSessionTest {
             assertArrayEquals(byteArrayOf(9, -1, 3), bytes)
         }
     }
-    @Test fun `a source change during remote prefetch cannot become the new save baseline`() {
+    @Test fun `a source change during unknown length fallback cannot become the new save baseline`() {
         file.writeBytes(byteArrayOf(0, -1, 3))
         val local = LocalFileSystem()
         FsRegistry.register(object : FileSystem by local {
             override val scheme = "hex-network"
+            override fun stat(path: String) = local.stat(path)?.copy(size = 0)
             override fun openInput(entry: XFile): java.io.InputStream {
                 val input = file.readBytes().inputStream()
-                file.writeBytes(byteArrayOf(42))
+                val changedTime = file.lastModified() + 2000
+                file.writeBytes(byteArrayOf(42)); file.setLastModified(changedTime)
                 return input
             }
         })
@@ -199,6 +268,53 @@ class HexEditorSessionTest {
             try { openBytes(XFile("hex-network", file.path, false)); fail() }
             catch (_: LargeEditorSession.SourceChanged) { }
             assertFalse(initialized)
+        }
+    }
+
+    @Test fun `retry after a failed length probe discards stale preloaded bytes`() {
+        file.writeBytes(byteArrayOf(0, -1, 3))
+        var unknown = true
+        var streams = 0
+        val local = LocalFileSystem()
+        FsRegistry.register(object : FileSystem by local {
+            override val scheme = "hex-network"
+            override fun stat(path: String) = local.stat(path)?.let { if (unknown) it.copy(size = 0) else it }
+            override fun openInput(entry: XFile): java.io.InputStream {
+                streams++
+                val input = file.readBytes().inputStream()
+                file.writeBytes(byteArrayOf(42)); unknown = false
+                return input
+            }
+        })
+        work {
+            try { openBytes(XFile("hex-network", file.path, false)); fail() }
+            catch (_: LargeEditorSession.SourceChanged) { }
+            openBytes(XFile("hex-network", file.path, false))
+            assertEquals(1L, document.size); assertEquals(1, streams)
+            assertArrayEquals(byteArrayOf(42), readBytes(document.snapshot(), 0, 1))
+        }
+    }
+
+    @Test fun `a lazy source cannot adopt a new version with its previous byte count`() {
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        val local = LocalFileSystem()
+        var stats = 0
+        FsRegistry.register(object : FileSystem by local {
+            override val scheme = "hex-network"
+            override fun stat(path: String): XFile? {
+                // Between the reader capturing its size and the session accepting its stamp.
+                if (++stats == 3) file.writeBytes(byteArrayOf(1, 2, 3, 4, 5))
+                return local.stat(path)
+            }
+            override fun openInput(entry: XFile): java.io.InputStream = error("Known source must stay lazy")
+        })
+        work {
+            try { openBytes(XFile("hex-network", file.path, false)); fail() }
+            catch (_: LargeEditorSession.SourceChanged) { }
+            assertFalse(initialized)
+            openBytes(XFile("hex-network", file.path, false))
+            assertEquals(5L, document.size)
+            assertArrayEquals(byteArrayOf(4, 5), readBytes(document.snapshot(), 3, 2))
         }
     }
 
