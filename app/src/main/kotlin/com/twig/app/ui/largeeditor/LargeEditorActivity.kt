@@ -128,6 +128,10 @@ open class LargeEditorActivity : TwigActivity() {
             setBackgroundColor(color.data)
             setTitleTextColor(android.graphics.Color.WHITE)
             setSubtitleTextColor(android.graphics.Color.WHITE)
+            overflowIcon = androidx.appcompat.content.res.AppCompatResources
+                .getDrawable(this@LargeEditorActivity, R.drawable.ic_more_vert)?.mutate()?.apply {
+                    setTint(android.graphics.Color.WHITE)
+                }
             setNavigationIcon(com.twig.app.R.drawable.ic_up)
             setNavigationOnClickListener { close() }
         }
@@ -175,19 +179,16 @@ open class LargeEditorActivity : TwigActivity() {
         }
         toolbar.menu.add(0, R.id.viewer_encoding, 0, R.string.settings_text_charsets).setOnMenuItemClickListener { pickEncoding(); true }
         toolbar.menu.add(R.string.large_editor_convert_utf8).setOnMenuItemClickListener { convertUtf8(); true }
-        toolbar.menu.add(R.string.large_editor_search).apply {
-            setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            setOnMenuItemClickListener { toggleSearch(); true }
-        }
         toolbar.menu.add(0, R.id.viewer_save, 0, R.string.viewer_save).apply {
             setIcon(R.drawable.ic_save); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { save(false); true }
         }
-        toolbar.menu.add(R.string.large_editor_replace_all).setOnMenuItemClickListener { replaceAllDialog(); true }
-        toolbar.menu.add(R.string.large_editor_undo).apply {
-            setIcon(R.drawable.ic_undo); setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-            setOnMenuItemClickListener { history(false); true }
+        toolbar.menu.add(R.string.large_editor_search).apply {
+            setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener { toggleSearch(); true }
         }
+        toolbar.menu.add(R.string.large_editor_replace_all).setOnMenuItemClickListener { replaceAllDialog(); true }
+        toolbar.menu.add(R.string.large_editor_undo).setOnMenuItemClickListener { history(false); true }
         toolbar.menu.add(R.string.large_editor_redo).setOnMenuItemClickListener { history(true); true }
         toolbar.menu.add(R.string.large_editor_start).setOnMenuItemClickListener { load(0); true }
         toolbar.menu.add(R.string.large_editor_end).setOnMenuItemClickListener { loadEnd(); true }
@@ -195,10 +196,6 @@ open class LargeEditorActivity : TwigActivity() {
             offerSaveAs(); true
         }
         toolbar.menu.add(R.string.editor_backup).setOnMenuItemClickListener { offerBackup(); true }
-        toolbar.menu.add(R.string.editor_conflict_actions).setOnMenuItemClickListener {
-            if (session.sourceConflict) sourceConflictDialog() else checkExternalChange()
-            true
-        }
         toolbar.menu.add(R.string.large_editor_replace).setOnMenuItemClickListener { save(true); true }
         val indexLines = toolbar.menu.add(R.string.large_editor_index_lines).setOnMenuItemClickListener {
             if (session.initialized) {
