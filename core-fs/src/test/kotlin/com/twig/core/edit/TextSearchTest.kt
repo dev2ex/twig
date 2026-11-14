@@ -20,6 +20,51 @@ class TextSearchTest {
         try { EditSpool(dir).use { val doc = ByteDocument(source, it); body(doc, doc.snapshot(), bom.size) } }
         finally { dir.deleteRecursively() }
     }
+    @Test fun `window highlights include Unicode hits crossing either window boundary`() {
+        for (cs in listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charset.forName("GB18030"))) {
+            document("x甲😀y甲😀z", cs) { _, source, bom ->
+                val map = TextWindow.fromText(0, "x甲😀y甲😀z", cs)
+                val hits = TextSearch.highlights(source, cs, bom, ReplaceRequest("甲😀", ""), map.byteAt(2), map.byteAt(6))
+                assertEquals(listOf(map.byteAt(1) to map.byteAt(4), map.byteAt(5) to map.byteAt(8)), hits)
+            }
+        }
+    }
+    @Test fun `window regex highlights retain complete line and explicit range context`() {
+        document("prefix=12\r\nprefix=34\nsuffix") { _, source, bom ->
+            assertEquals(listOf(7L to 9L, 18L to 20L), TextSearch.highlights(source, Charsets.UTF_8, bom,
+                ReplaceRequest("(?<=prefix=)\\d+$", "", ReplaceMode.REGEX_LINES), 8, 19))
+            assertTrue(TextSearch.highlights(source, Charsets.UTF_8, bom,
+                ReplaceRequest("^2", "", ReplaceMode.REGEX_LINES), 8, 19).isEmpty())
+            assertEquals(listOf(0L to 20L), TextSearch.highlights(source, Charsets.UTF_8, bom,
+                ReplaceRequest("(?s)^prefix.*34$", "", ReplaceMode.REGEX_RANGE, 0, 20), 8, 19))
+        }
+    }
+    @Test fun `oversized regex highlight units do not block independently retained short rows`() {
+        document("a".repeat(300000) + "\nhit") { _, source, bom ->
+            val request = ReplaceRequest("hit", "", ReplaceMode.REGEX_LINES)
+            assertTrue(TextSearch.highlights(source, Charsets.UTF_8, bom, request, 0, 16384).isEmpty())
+            assertEquals(listOf(300001L to 300004L),
+                TextSearch.highlights(source, Charsets.UTF_8, bom, request, 300001, 300004))
+        }
+    }
+    @Test fun `highlighting a distant literal window reads bounded data`() {
+        val dir = Files.createTempDirectory("highlight-budget").toFile()
+        var readBytes = 0L
+        val source = object : ByteReader {
+            override val size = 1024L * 1024 * 1024
+            override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                readBytes += length
+                buffer.fill('a'.code.toByte(), offset, offset + length)
+                return length
+            }
+        }
+        try { EditSpool(dir).use {
+            val hits = TextSearch.highlights(ByteDocument(source, it).snapshot(), Charsets.UTF_8, 0,
+                ReplaceRequest("a", ""), source.size / 2, source.size / 2 + 16384)
+            assertEquals(16384, hits.size)
+            assertTrue("Read $readBytes bytes", readBytes < 512 * 1024)
+        } } finally { dir.deleteRecursively() }
+    }
     @Test fun `literal directions agree with flat Unicode references at chunk boundaries`() {
         val text = "x".repeat(65534) + "甲😀aba甲😀aba\n" + "x".repeat(65536) + "甲😀"
         for (cs in listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charsets.UTF_16BE)) {

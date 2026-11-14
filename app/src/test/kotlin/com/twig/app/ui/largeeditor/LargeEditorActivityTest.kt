@@ -105,16 +105,24 @@ class LargeEditorActivityTest {
         menu(R.string.large_editor_search)
         activity.findField.setText("l")
         searchButton(R.string.large_editor_find_next)
-        await { activity.editor.selectedBytes == (4L to 6L) }
+        await { activity.editor.currentSearchMatch == (4L to 6L) }
+        assertNull(activity.editor.selectedBytes)
+        assertTrue(activity.editor.selectionHandles().isEmpty())
         searchButton(R.string.large_editor_find_next)
-        await { activity.editor.selectedBytes == (6L to 8L) }
+        await { activity.editor.currentSearchMatch == (6L to 8L) }
+        assertNull(activity.editor.selectedBytes)
+        assertTrue(activity.editor.selectionHandles().isEmpty())
         searchButton(R.string.large_editor_find_previous)
-        await { activity.editor.selectedBytes == (4L to 6L) }
+        await { activity.editor.currentSearchMatch == (4L to 6L) }
+        assertNull(activity.editor.selectedBytes)
+        assertTrue(activity.editor.selectionHandles().isEmpty())
         activity.replaceField.setText("中文😀")
         searchButton(R.string.large_editor_replace_one)
         await { activity.editor.windowText == "he中文😀lo\n" }
         assertEquals("hello\n", file.readText())
-        await { activity.editor.selectedBytes == (12L to 14L) }
+        await { activity.editor.currentSearchMatch == (12L to 14L) }
+        assertNull(activity.editor.selectedBytes)
+        assertTrue(activity.editor.selectionHandles().isEmpty())
         menu(R.string.large_editor_undo)
         await { activity.editor.windowText == "hello\n" }
     }

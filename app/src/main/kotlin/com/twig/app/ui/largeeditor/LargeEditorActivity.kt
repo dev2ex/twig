@@ -58,6 +58,51 @@ open class LargeEditorActivity : TwigActivity() {
     private var found: LargeEditorSession.FoundMatch? = null
     private var searchActive: AtomicBoolean? = null
     private var searchProcess: RegexProcess? = null
+    private var searchHighlightJob: Job? = null
+    private var searchHighlightActive: AtomicBoolean? = null
+    private var searchHighlightProcess: RegexProcess? = null
+    private var searchHighlightWindows = emptyList<TextWindow>()
+
+    private fun cancelSearchHighlights() {
+        searchHighlightActive?.set(false)
+        searchHighlightProcess?.cancel(); searchHighlightProcess?.close(); searchHighlightProcess = null
+        searchHighlightJob?.cancel(); searchHighlightJob = null
+        searchHighlightWindows = emptyList()
+    }
+    private fun updateSearchHighlights() {
+        if (busy || pending > 0 || !session.initialized || readOnlyVisible || previewMode ||
+            searchPanel.visibility != View.VISIBLE || findField.text.isEmpty()) return
+        val windows = editor.searchWindows
+        if (windows == searchHighlightWindows) return
+        cancelSearchHighlights()
+        searchHighlightWindows = windows
+        val version = searchVersion
+        val generation = editor.generation
+        val scope = if (searchMode == ReplaceMode.REGEX_RANGE) searchRange else null
+        val request = ReplaceRequest(findField.text.toString(), "", searchMode,
+            scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE)
+        val active = AtomicBoolean(true); searchHighlightActive = active
+        searchHighlightJob = lifecycleScope.launch {
+            var process: RegexProcess? = null
+            try {
+                delay(100)
+                val runner = if (request.mode == ReplaceMode.LITERAL) JavaRegexRunner else
+                    RegexProcess(applicationContext, active).also { process = it; searchHighlightProcess = it }.apply { connect() }
+                for (window in windows) {
+                    val hits = session.work { searchHighlights(request, window.start, window.end, runner, active::get) }.await()
+                    if (!active.get() || version != searchVersion || generation != editor.generation) return@launch
+                    editor.applySearchHighlights(window, hits)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                // Highlighting is optional; explicit Find reports invalid or oversized regex units.
+                if (active.get()) android.util.Log.d("LargeEditor", "Search highlighting unavailable", e)
+            } finally {
+                process?.close()
+                if (searchHighlightProcess === process) searchHighlightProcess = null
+            }
+        }
+    }
     private var searchVersion = 0L
     private var searchRange: Pair<Long, Long>? = null
     private var seekJob: Job? = null
@@ -250,9 +295,9 @@ open class LargeEditorActivity : TwigActivity() {
             preview?.loadExternalResources = true; true
         }
         fastScroll.onDrag = { fraction, _ -> seekTo(fraction) }
-        editor.onViewportChanged = { syncScrollBar(); updateFollowingRows() }
+        editor.onViewportChanged = { syncScrollBar(); updateFollowingRows(); updateSearchHighlights() }
         editor.onDelta = { start, end, text ->
-            found = null; searchRange = null
+            invalidateSearch(); searchRange = null
             pending++; uiDirty = true
             lifecycleScope.launch {
                 val result = try { Result.success(session.work { edit(start, end, text); document.size }.await()) }
@@ -261,7 +306,7 @@ open class LargeEditorActivity : TwigActivity() {
                 pending--
                 result.fold(onSuccess = { fileSize = it; if (pending == 0) editor.documentSize = it
                     if (pending == 0) editor.textBudget = if (session.fullText) (com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES - it) / 2 else Long.MAX_VALUE
-                    updateStatus() }, onFailure = {
+                    updateStatus(); updateSearchHighlights() }, onFailure = {
                     editor.editable = false; error(it)
                 })
             }
@@ -269,8 +314,8 @@ open class LargeEditorActivity : TwigActivity() {
         editor.onSelectionMenu = { menu, finish -> populateSelectionActions(menu, finish) }
         editor.onDocumentAction = { action, range, value -> documentAction(action, range, value) }
         editor.onProblem = { error(it) }
-        editor.onTextReady = { highlight(); updateLineNumbers(); updateFollowingRows() }
-        editor.onHighlightPolicyChanged = { highlight() }
+        editor.onTextReady = { highlight(); updateLineNumbers(); updateFollowingRows(); updateSearchHighlights() }
+        editor.onHighlightPolicyChanged = { highlight(); updateSearchHighlights() }
         editor.onRevealCaret = { caret -> load((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(0), caret) }
         editor.onWindowRequest = { at, generation ->
             if (!busy && !rolling && seekJob?.isActive != true) {
@@ -479,6 +524,8 @@ open class LargeEditorActivity : TwigActivity() {
     }
     private fun invalidateSearch() {
         searchVersion++; found = null
+        cancelSearchHighlights(); editor.clearSearchHighlights()
+        editor.post { updateSearchHighlights() }
         searchActive?.set(false); searchProcess?.cancel()
     }
     private fun toggleSearch() {
@@ -511,6 +558,7 @@ open class LargeEditorActivity : TwigActivity() {
             else null
         val request = ReplaceRequest(findField.text.toString(), replaceField.text.toString(), searchMode,
             scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE)
+        cancelSearchHighlights()
         val active = AtomicBoolean(true); searchActive = active
         val version = searchVersion
         val caret = editor.caretByte
@@ -551,9 +599,10 @@ open class LargeEditorActivity : TwigActivity() {
                     }
                 }.await()
                 if (replaceCurrent || (active.get() && version == searchVersion)) {
+                    editor.clearSearchHighlights()
                     fileSize = outcome.size; uiDirty = outcome.dirty; found = outcome.hit
                     outcome.window?.let { show(it, outcome.hit?.match?.start ?: session.cursor) }
-                    outcome.hit?.let { editor.showMatch(it.match.start, it.match.end) }
+                    outcome.hit?.let { editor.revealSearchMatch(it.match.start, it.match.end) }
                     if (replaceCurrent) {
                         searchRange = searchRange?.let { it.first to (it.second + outcome.delta).coerceAtMost(fileSize) }
                         again = active.get() && version == searchVersion
@@ -564,7 +613,7 @@ open class LargeEditorActivity : TwigActivity() {
             catch (e: Exception) { if (active.get()) error(e) }
             finally {
                 searchProcess?.close(); searchProcess = null; searchActive = null
-                busy = false; editor.isEnabled = true; progress.visibility = View.GONE; syncScrollBar()
+                busy = false; editor.isEnabled = true; progress.visibility = View.GONE; syncScrollBar(); updateSearchHighlights()
                 if (again) editor.post { search(false) }
             }
         }
@@ -574,6 +623,7 @@ open class LargeEditorActivity : TwigActivity() {
 
     private fun <T> run(block: LargeEditorSession.() -> T, done: (T) -> Unit) {
         if (busy) return
+        cancelSearchHighlights()
         busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; horizontalScroll.isEnabled = false
         progress.visibility = View.VISIBLE
         lifecycleScope.launch {
@@ -765,7 +815,7 @@ open class LargeEditorActivity : TwigActivity() {
     private fun history(redo: Boolean) {
         if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized) return
         if (!editor.finishComposition()) return
-        found = null; searchRange = null
+        invalidateSearch(); searchRange = null
         run({
             if (redo) document.redo() else document.undo()
             val at = windowOffset.coerceAtMost(document.size)
@@ -854,6 +904,7 @@ open class LargeEditorActivity : TwigActivity() {
         val active = AtomicBoolean(true)
         val bytes = AtomicLong(request.start); val matches = AtomicLong()
         replacementActive = active
+        cancelSearchHighlights()
         busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; horizontalScroll.isEnabled = false
         highlightJob?.cancel()
         val dialog = AlertDialog.Builder(this).setTitle(R.string.large_editor_replace_all)
@@ -904,7 +955,7 @@ open class LargeEditorActivity : TwigActivity() {
             } finally {
                 ticker.cancel(); dialog.dismiss(); regexProcess?.close(); regexProcess = null
                 active.set(false); replacementActive = null
-                busy = false; editor.isEnabled = true; syncScrollBar()
+                busy = false; editor.isEnabled = true; syncScrollBar(); updateSearchHighlights()
             }
         }
     }
@@ -1234,6 +1285,7 @@ open class LargeEditorActivity : TwigActivity() {
         }
     }
     override fun onDestroy() {
+        cancelSearchHighlights()
         conflictDialog?.dismiss()
         preview?.web?.stopLoading(); preview?.web?.destroy()
         searchActive?.set(false); searchProcess?.cancel(); searchProcess?.close()

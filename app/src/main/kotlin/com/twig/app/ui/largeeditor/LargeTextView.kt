@@ -429,6 +429,68 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         notifyIme(); reveal = false; invalidate(); onViewportChanged?.invoke()
     }
 
+    internal var currentSearchMatch: Pair<Long, Long>? = null
+        private set
+    private class SearchHits(val ranges: List<Pair<Long, Long>>, val bidi: Boolean)
+    private val searchHits = java.util.IdentityHashMap<TextWindow, SearchHits>()
+    internal val searchWindows: List<TextWindow> get() = buildList {
+        page?.let { add(it) }
+        independentRows().forEach { add(it.row.window) }
+    }
+    internal fun clearSearchHighlights() {
+        currentSearchMatch = null; searchHits.clear(); invalidate()
+    }
+    internal fun applySearchHighlights(window: TextWindow, hits: List<Pair<Long, Long>>) {
+        val windows = searchWindows
+        searchHits.keys.retainAll(windows.toSet())
+        if (windows.any { it === window }) {
+            val chars = window.text.toCharArray()
+            searchHits[window] = SearchHits(hits, java.text.Bidi.requiresBidi(chars, 0, chars.size))
+            invalidate()
+        }
+    }
+    fun revealSearchMatch(start: Long, end: Long) {
+        mode?.finish(); endSelectionGesture()
+        showMatch(start, start)
+        currentSearchMatch = start to end
+        invalidate()
+    }
+    private fun drawSearchHighlights(canvas: Canvas, window: TextWindow, l: Layout, top: Int, bottom: Int, horizontal: Float) {
+        if (textChangedSinceFlush || composing) return
+        val cached = searchHits[window]
+        if (cached == null && currentSearchMatch == null) return
+        val hits = cached?.ranges.orEmpty()
+        val first = l.getLineForVertical(top.coerceAtLeast(0))
+        val last = l.getLineForVertical(bottom.coerceAtMost(l.height))
+        for (line in first..last) {
+            var firstIndex = l.getLineStart(line)
+            var lastIndex = l.getLineEnd(line)
+            // Cull the horizontal tail of long LTR rows too. Mixed bidi rows retain their
+            // full logical range because a visual interval can contain disjoint ranges.
+            if (!wrap && cached?.bidi == false) {
+                firstIndex = maxOf(firstIndex, l.getOffsetForHorizontal(line, horizontal - paint.textSize * 2))
+                lastIndex = minOf(lastIndex, l.getOffsetForHorizontal(line,
+                    horizontal + width - textLeft - paddingRight + paint.textSize * 2) + 1)
+            }
+            val visibleStart = window.byteAt(boundary(window, firstIndex))
+            val visibleEnd = window.byteAt(boundary(window, lastIndex))
+            // Sorted ranges let scrolling skip offscreen hits without walking the window.
+            var low = 0; var high = hits.size
+            while (low < high) {
+                val middle = (low + high) ushr 1
+                if (hits[middle].second <= visibleStart) low = middle + 1 else high = middle
+            }
+            fun draw(hit: Pair<Long, Long>, color: Int) {
+                val a = maxOf(hit.first, visibleStart); val b = minOf(hit.second, visibleEnd)
+                if (a >= b) return
+                path.reset(); l.getSelectionPath(window.indexAt(a), window.indexAt(b), path)
+                decoration.color = color; canvas.drawPath(path, decoration)
+            }
+            while (low < hits.size && hits[low].first < visibleEnd) draw(hits[low++], 0x66FFC107)
+            currentSearchMatch?.let { draw(it, 0x99FF9800.toInt()) }
+        }
+    }
+
     private fun windowHighlightPolicy(): WindowHighlightPolicy = WindowHighlightPolicy(text,
         partialStart = windowStart > bom && !firstStartsLine)
     internal val highlightWindows: List<TextWindow> get() = buildList {
@@ -773,6 +835,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             canvas.save()
             canvas.clipRect(textLeft, paddingTop, width - paddingRight, height - paddingBottom)
             canvas.translate(textLeft - sample.horizontal, top)
+            drawSearchHighlights(canvas, row.window, rowLayout, (offsetY - sample.top).toInt(), (offsetY + height - sample.top).toInt(), sample.horizontal)
             if (selected != null && selected.first < row.window.end && selected.second > row.window.start) {
                 path.reset(); rowLayout.getSelectionPath(row.window.indexAt(selected.first), row.window.indexAt(selected.second), path)
                 decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)
@@ -866,6 +929,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
         canvas.save()
         if (lineStartViewport) canvas.clipRect(0, l.getLineBottom(0), l.width, l.height)
+        page?.let { drawSearchHighlights(canvas, it, l, offsetY.toInt(), (offsetY + height - paddingTop - paddingBottom).toInt(), offsetX) }
         if (start != end) {
             path.reset(); l.getSelectionPath(minOf(start, end), maxOf(start, end), path)
             decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)

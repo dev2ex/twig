@@ -120,7 +120,12 @@ remain read-only rather than writing replacement characters. Sequential recovery
 state between bounded pages. UTF-8-copy cancellation or invalid input removes incomplete output.
 
 Literal and line-regex search cover the document. Cross-line regex uses an explicit bounded
-window/selection scope. Android regex runs in the killable `:large_regex` service process.
+window/selection scope. Search uses amber backgrounds rather than editor selections, with a
+stronger background for the current hit. Loaded windows are matched in the background and cached;
+drawing visits only hits intersecting visible rows, including independently retained rows.
+Literal matching includes bounded context across window edges. Regex highlighting preserves complete
+line/range context and skips oversized units; explicit Find still reports their limits.
+Closing search or changing the query clears the backgrounds. Android regex runs in the killable `:large_regex` service process.
 Replacement previews apply only to their captured revision and form one undo step. The Unicode
 mode's capacity limit is enforced during batch preparation, before any result is published.
 

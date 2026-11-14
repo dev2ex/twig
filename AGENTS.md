@@ -430,7 +430,9 @@ its listing size must still describe the followed stream for copy/resume checks.
   UI/session thread. Replacement previews publish only against their captured document revision
   and form one undo step. `TextSearch` reuses its scanner with early exit; previous literal search
   reads backwards and regex search retains complete line context. Single replacement requires the
-  matched revision. The editor overlays Hex View's `FastScrollBar` on the physical right, conflates
+  matched revision. Search paints cached window-local amber backgrounds (stronger for the current
+  hit), without selecting text or showing handles. Matching runs off the UI thread with bounded
+  context; drawing visits visible hits, including independently retained rows. The editor overlays Hex View's `FastScrollBar` on the physical right, conflates
   pending seeks and preserves an off-screen caret. Unloaded text uses byte proportions; a fully
   loaded document uses its pixel scroll range. `LineIndex` counts LF/CRLF by immutable 64 KiB
   source blocks and caches rope-subtree sums. Local files index in cooperative background turns;

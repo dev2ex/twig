@@ -214,6 +214,48 @@ class LargeTextViewTest {
         assertEquals(Triple(4L, 6L, ""), changes.last())
     }
 
+    @Config(sdk = [28, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun `search paints every hit and independent rows without selecting text`() = withView { view ->
+        view.editable = false; view.lineNumbers = false; view.wrap = false
+        view.setBackgroundColor(android.graphics.Color.BLACK)
+        view.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 400, 180)
+        val window = TextWindow.fromText(0, "aa    aa", Charsets.UTF_8)
+        val neighbor = TextWindow.fromText(100001, "aa", Charsets.UTF_8)
+        view.documentSize = neighbor.end
+        view.show(window, Charsets.UTF_8, 0)
+        assertTrue(view.applyFollowingRows(view.generation, FollowingRows(
+            com.twig.core.edit.TextLineRange(0, 100000), 1,
+            listOf(FollowingRow(com.twig.core.edit.TextLineRange(100001, neighbor.end), neighbor)), true, 0)))
+        fun snapshot() = Bitmap.createBitmap(400, 180, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        val plain = snapshot()
+        view.applySearchHighlights(window, listOf(0L to 2L, 6L to 8L))
+        view.applySearchHighlights(neighbor, listOf(100001L to neighbor.end))
+        view.revealSearchMatch(0, 2)
+        val marked = snapshot()
+        assertNull(view.selectedBytes); assertTrue(view.selectionHandles().isEmpty())
+        val metrics = android.text.TextPaint().apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = com.twig.app.Prefs.viewerTextSize(view.context) * view.resources.displayMetrics.scaledDensity
+        }
+        val character = metrics.measureText("a")
+        val rowHeight = android.text.StaticLayout.Builder.obtain("aa", 0, 2, metrics, 400)
+            .setIncludePad(false).build().height
+        for ((column, row) in listOf(0 to 0, 6 to 0, 0 to 1)) {
+            var changed = 0
+            for (y in view.paddingTop + row * rowHeight until view.paddingTop + (row + 1) * rowHeight)
+                for (x in (view.paddingLeft + column * character).toInt() until (view.paddingLeft + (column + 2) * character).toInt())
+                    if (plain.getPixel(x, y) != marked.getPixel(x, y)) changed++
+            assertTrue("Missing search background at column $column row $row", changed > 10)
+        }
+        view.clearSearchHighlights()
+        val cleared = snapshot()
+        assertTrue(plain.sameAs(cleared))
+        plain.recycle(); marked.recycle(); cleared.recycle()
+    }
+
     @Test fun `bounded long line draws with and without wrapping across resize`() = withView { view ->
         val page = TextWindow.fromText(1L shl 33, "中😀a".repeat(4000), Charsets.UTF_8)
         view.show(page, Charsets.UTF_8, page.end)

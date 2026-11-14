@@ -855,6 +855,12 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         checkDocumentSource()
         return match?.let { FoundMatch(revision, it) }
     }
+    fun searchHighlights(request: ReplaceRequest, start: Long, end: Long, runner: RegexRunner,
+        active: () -> Boolean): List<Pair<Long, Long>> {
+        checkDocumentSource()
+        return TextSearch.highlights(document.snapshot(), documentCharset, documentBom, request, start, end, runner, active)
+            .also { checkDocumentSource() }
+    }
     fun replaceFound(found: FoundMatch) {
         check(document.revision == found.revision) { message(R.string.large_editor_search_stale) }
         edit(found.match.start, found.match.end, found.match.replacement)

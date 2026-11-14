@@ -60,6 +60,46 @@ object TextSearch {
         }
         return result
     }
+    /** Collect only hits intersecting a loaded window, with bounded context for boundary matches.
+     * Regex units retain their original line/range boundaries, so anchors and lookarounds agree
+     * with navigation. An oversized regex line is deliberately left to explicit Find.
+     */
+    fun highlights(source: ByteSnapshot, charset: Charset, bom: Int, request: ReplaceRequest,
+        start: Long, end: Long, regex: RegexRunner = JavaRegexRunner,
+        active: () -> Boolean = { true }): List<Pair<Long, Long>> {
+        require(request.find.length <= BatchReplace.MAX_QUERY_UNITS) { "Query is too large" }
+        if (start >= end || (request.mode == ReplaceMode.LITERAL && request.find.isEmpty())) return emptyList()
+        val lower = maxOf(bom.toLong(), request.start)
+        val upper = minOf(source.size, request.end)
+        if (end <= lower || start >= upper) return emptyList()
+        val from: Long
+        val to: Long
+        when (request.mode) {
+            ReplaceMode.LITERAL -> {
+                // Four bytes per UTF-16 unit bounds every supported encoding.
+                val overlap = request.find.length.toLong() * 4
+                from = TextWindow.load(source, maxOf(lower, start - overlap), charset, bom, ::strict, active = active).start.coerceAtLeast(lower)
+                // Align forwards at the right edge without excluding a complete boundary match.
+                val proposed = minOf(upper, end + overlap)
+                val aligned = TextWindow.load(source, proposed, charset, bom, ::strict, active = active).start
+                to = if (aligned < proposed) TextWindow.load(source, minOf(upper, proposed + 4), charset, bom, ::strict, active = active).start else aligned
+            }
+            ReplaceMode.REGEX_LINES -> {
+                from = try { lineStart(source, maxOf(start, lower), lower, charset, bom) }
+                    catch (_: IllegalArgumentException) { return emptyList() }
+                to = try { lineEnd(source, minOf(end, upper), upper, charset) }
+                    catch (_: IllegalArgumentException) { return emptyList() }
+                if (to - from > BatchReplace.MAX_REGEX_BYTES) return emptyList()
+            }
+            ReplaceMode.REGEX_RANGE -> { from = lower; to = upper }
+        }
+        val result = ArrayList<Pair<Long, Long>>()
+        BatchReplace.scan(source, charset, bom, request.copy(start = from, end = to, replacement = ""), regex, active) { a, b, _, _, _ ->
+            if (a < end && b > start) result.add(a to b)
+            a < end
+        }
+        return result
+    }
     private fun previousLiteral(source: ByteSnapshot, charset: Charset, bom: Int, request: ReplaceRequest,
         active: () -> Boolean, progress: (Long, Long) -> Unit): TextMatch? {
         require(request.find.isNotEmpty() && request.find.length <= BatchReplace.MAX_QUERY_UNITS)
