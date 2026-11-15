@@ -16,6 +16,7 @@ import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.TextEncodingStore
 import com.twig.app.TextCodec
+import com.twig.app.ui.EditorFileActions
 import com.twig.app.ui.SaveAsDialog
 import com.twig.app.TwigActivity
 import com.twig.core.XFile
@@ -25,9 +26,7 @@ import com.twig.core.edit.JavaRegexRunner
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import com.twig.core.edit.SaveKind
-import com.twig.core.edit.SavePlan
 import com.twig.core.edit.TextWindow
-import com.twig.core.edit.readFully
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -432,9 +431,7 @@ open class LargeEditorActivity : TwigActivity() {
         convertingSaveAs = true
         run({ exportSnapshot(encoding) to document.snapshot() }) { (snapshot, content) ->
             convertingSaveAs = false
-            saveAs.offer(currentFile().name, snapshot.size, { offset, count ->
-                session.work { ByteArray(count).also { snapshot.readFully(offset, it) } }.await()
-            }) { saved ->
+            EditorFileActions.offerSnapshot(saveAs, session, currentFile().name, snapshot) { saved ->
                 lifecycleScope.launch {
                     while (busy) delay(16)
                     if (!editor.finishComposition()) return@launch
@@ -976,26 +973,8 @@ open class LargeEditorActivity : TwigActivity() {
         if (!editor.finishComposition()) return
         run({ plan().let { it to prefersReplacement(it) } }) { (plan, replacementCheaper) ->
             if (plan.kind == SaveKind.UNCHANGED && !session.failedInPlace) { uiDirty = false; updateStatus(); return@run }
-            if (session.fullText && !replace && !session.failedInPlace) {
-                performSave(replacementCheaper); return@run
-            }
-            val large = plan.writeBytes > 16L * 1024 * 1024 || plan.destructiveBytes > 16L * 1024 * 1024
-            if (replace || large || replacementCheaper || session.failedInPlace)
-                chooseSave(plan, replace || replacementCheaper || session.failedInPlace)
-            else performSave(false)
+            EditorFileActions.save(this, session, plan, replace, replacementCheaper, ::performSave)
         }
-    }
-    private fun chooseSave(plan: SavePlan, replacementOnly: Boolean) {
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.viewer_save)
-            .setMessage(if (session.selectiveRemote) getString(R.string.large_editor_remote_selective_save,
-                    Format.size(plan.writeBytes), Format.size(plan.newSize))
-                else if (session.remote) getString(R.string.large_editor_remote_save, Format.size(plan.newSize))
-                else getString(R.string.large_editor_save_choice, Format.size(plan.writeBytes),
-                    Format.size(plan.destructiveBytes), Format.size(plan.newSize)))
-            .setPositiveButton(R.string.large_editor_replace) { _, _ -> performSave(true) }
-            .setNegativeButton(android.R.string.cancel, null)
-        if (!replacementOnly) dialog.setNeutralButton(R.string.large_editor_in_place) { _, _ -> performSave(false) }
-        dialog.show()
     }
     private fun performSave(replacement: Boolean) {
         run({
@@ -1008,9 +987,7 @@ open class LargeEditorActivity : TwigActivity() {
             TextEncodingStore.put(this, saved, selectedCharset)
             updateStatus()
             Toast.makeText(this, R.string.viewer_saved, Toast.LENGTH_SHORT).show()
-            session.saveWarning?.let { warning ->
-                AlertDialog.Builder(this).setMessage(warning).setPositiveButton(android.R.string.ok, null).show()
-            }
+            EditorFileActions.savedWarning(this, session.saveWarning)
         }
     }
     private fun prepareReplacement(request: ReplaceRequest) {
@@ -1291,47 +1268,29 @@ open class LargeEditorActivity : TwigActivity() {
             fileSize = session.document.size
             conflictPromptPending = false
             if (!uiDirty) { reloadSource(); return@launch }
-            val actions = mutableListOf<Pair<Int, () -> Unit>>()
-            actions.add(R.string.editor_reload_discard to { reloadSource() })
-            if (complete) {
-                actions.add(R.string.save_as to { offerSaveAs() })
-                if (session.writable) actions.add(R.string.editor_overwrite_external to { confirmOverwrite() })
-            }
-            actions.add(R.string.editor_export_recovery to { offerRecovery() })
-            conflictDialog = AlertDialog.Builder(this@LargeEditorActivity).setTitle(R.string.editor_conflict_actions)
-                .setMessage(if (complete) R.string.editor_conflict_complete else R.string.editor_conflict_incomplete)
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    AlertDialog.Builder(this@LargeEditorActivity)
-                        .setItems(actions.map { getString(it.first) }.toTypedArray()) { _, index -> actions[index].second() }
-                        .setNegativeButton(android.R.string.cancel, null).show()
-                }.setNegativeButton(android.R.string.cancel, null).show()
+            conflictDialog = EditorFileActions.conflict(this@LargeEditorActivity, complete, ::reloadSource, { offerSaveAs() },
+                if (session.writable) ::confirmOverwrite else null, ::offerRecovery)
             updateStatus()
         }
     }
     private fun confirmOverwrite() {
         run({ externalVersion() }) { version ->
-            AlertDialog.Builder(this).setTitle(R.string.editor_overwrite_external)
-                .setMessage(R.string.editor_overwrite_warning)
-                .setPositiveButton(R.string.editor_overwrite_external) { _, _ ->
-                    run({ overwriteExternal(version); window(windowOffset.coerceAtMost(document.size)) }) { window ->
-                        uiDirty = session.document.dirty; fileSize = session.document.size
-                        editor.editable = editMode && session.writable; show(window)
-                    }
-                }.setNegativeButton(android.R.string.cancel, null).show()
+            EditorFileActions.confirmOverwrite(this) {
+                run({ overwriteExternal(version); window(windowOffset.coerceAtMost(document.size)) }) { window ->
+                    uiDirty = session.document.dirty; fileSize = session.document.size
+                    editor.editable = editMode && session.writable; show(window)
+                }
+            }
         }
     }
     private fun offerRecovery() {
         if (saveAs.isSaving || busy) return
-        saveAs.offerStream(currentFile().name + ".twig-recovery.zip", null, { output, _ ->
-            session.exportRecovery(output)
-        })
+        EditorFileActions.offerRecovery(saveAs, session, currentFile().name)
     }
     private fun offerBackup() {
         if (saveAs.isSaving || busy || !session.initialized || !editor.finishComposition()) return
         run({ backupSnapshot() }) { snapshot ->
-            saveAs.offer(currentFile().name + ".backup", snapshot.size, { offset, count ->
-                session.work { ByteArray(count).also { snapshot.readFully(offset, it) } }.await()
-            })
+            EditorFileActions.offerSnapshot(saveAs, session, currentFile().name + ".backup", snapshot)
         }
     }
     private fun error(t: Throwable) {

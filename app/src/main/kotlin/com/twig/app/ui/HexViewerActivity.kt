@@ -18,7 +18,6 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.ViewModelProvider
 import com.twig.app.ui.largeeditor.LargeEditorSession
-import com.twig.core.edit.readFully
 import kotlinx.coroutines.CancellationException
 import androidx.recyclerview.widget.RecyclerView
 import com.twig.app.Format
@@ -367,35 +366,20 @@ class HexViewerActivity : TwigActivity() {
     private fun saveDocument(forceReplacement: Boolean) {
         if (!ready || !session.writable || !session.document.dirty || saveAs.isSaving) return
         operation({ val result = plan(); result to prefersReplacement(result) }) { (plan, cheaper) ->
-            val large = plan.writeBytes > 16L * 1024 * 1024 || plan.destructiveBytes > 16L * 1024 * 1024
-            if (forceReplacement || large || cheaper || session.failedInPlace) {
-                val message = if (session.selectiveRemote) getString(R.string.large_editor_remote_selective_save,
-                    Format.size(plan.writeBytes), Format.size(plan.newSize))
-                else if (session.remote) getString(R.string.large_editor_remote_save, Format.size(plan.newSize))
-                else getString(R.string.large_editor_save_choice, Format.size(plan.writeBytes),
-                    Format.size(plan.destructiveBytes), Format.size(plan.newSize))
-                val choice = AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.viewer_save).setMessage(message)
-                    .setPositiveButton(R.string.large_editor_replace) { _, _ -> performSave(true) }
-                    .setNegativeButton(android.R.string.cancel, null)
-                if (!forceReplacement && !cheaper && !session.failedInPlace)
-                    choice.setNeutralButton(R.string.large_editor_in_place) { _, _ -> performSave(false) }
-                choice.show()
-            } else performSave(false)
+            EditorFileActions.save(this, session, plan, forceReplacement, cheaper, ::performSave)
         }
     }
     private fun performSave(replacement: Boolean) {
         operation({ if (replacement) saveReplacement() else saveOptimized(); refreshDisplay() }) {
             pane.open(session.displaySource()); pane.refreshVisible()
             updateEditorUi(); toast(getString(R.string.viewer_saved))
-            session.saveWarning?.let { warning -> AlertDialog.Builder(this@HexViewerActivity).setMessage(warning).setPositiveButton(android.R.string.ok, null).show() }
+            EditorFileActions.savedWarning(this, session.saveWarning)
         }
     }
     private fun offerCopy(backup: Boolean) {
         if (!ready || saveAs.isSaving) return
         operation({ (if (backup) backupSnapshot() else exportSnapshot()) to document.snapshot() }) { (snapshot, content) ->
-            saveAs.offer(file.name + if (backup) ".backup" else "", snapshot.size, { offset, count ->
-                session.work { ByteArray(count).also { snapshot.readFully(offset, it) } }.await()
-            }) { saved ->
+            EditorFileActions.offerSnapshot(saveAs, session, file.name + if (backup) ".backup" else "", snapshot) { saved ->
                 if (!backup) lifecycleScope.launch {
                     while (busy) delay(16)
                     operation({ adoptSaved(saved.file, saved.directory, snapshot, content = content); refreshDisplay() }) { refreshDocument() }
@@ -424,31 +408,17 @@ class HexViewerActivity : TwigActivity() {
             while (busy) delay(16)
             operation({ completeVersionAvailable() to document.dirty }) { (complete, dirty) ->
                 if (!dirty) { reloadSource(); return@operation }
-                val actions = mutableListOf<Pair<Int, () -> Unit>>()
-                actions.add(R.string.editor_reload_discard to { reloadSource() })
-                if (complete) {
-                    actions.add(R.string.save_as to { offerCopy(false) })
-                    if (session.writable && !session.failedInPlace) actions.add(R.string.editor_overwrite_external to {
-                        operation({ externalVersion() }) { version ->
-                            AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.editor_overwrite_external).setMessage(R.string.editor_overwrite_warning)
-                                .setPositiveButton(R.string.editor_overwrite_external) { _, _ ->
-                                    operation({ overwriteExternal(version); refreshDisplay() }) { refreshDocument() }
-                                }.setNegativeButton(android.R.string.cancel, null).show()
-                        }
-                    })
-                }
-                actions.add(R.string.editor_export_recovery to {
-                    saveAs.offerStream(file.name + ".twig-recovery.zip", null, { output, _ -> session.exportRecovery(output) })
-                })
-                conflictDialog = AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.editor_conflict_actions)
-                    .setItems(actions.map { getString(it.first) }.toTypedArray()) { _, index -> actions[index].second() }
-                    .setView(android.widget.TextView(this@HexViewerActivity).apply {
-                        setPadding(24, 12, 24, 12)
-                        setText(if (complete) R.string.editor_conflict_complete else R.string.editor_conflict_incomplete)
-                    })
-                    .setNegativeButton(android.R.string.cancel, null).create()
-                conflictDialog!!.setOnDismissListener { conflictPrompt = false }
-                conflictDialog!!.show()
+                conflictDialog = EditorFileActions.conflict(this@HexViewerActivity, complete, ::reloadSource, { offerCopy(false) },
+                    if (session.writable && !session.failedInPlace) ::confirmOverwrite else null,
+                    { EditorFileActions.offerRecovery(saveAs, session, file.name) },
+                    { conflictPrompt = false })
+            }
+        }
+    }
+    private fun confirmOverwrite() {
+        operation({ externalVersion() }) { version ->
+            EditorFileActions.confirmOverwrite(this) {
+                operation({ overwriteExternal(version); refreshDisplay() }) { refreshDocument() }
             }
         }
     }
