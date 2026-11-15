@@ -392,7 +392,7 @@ class HexCompareActivity : TwigActivity() {
     }
 
     private fun theme(): CodeHighlighter.Theme =
-        CodeHighlighter.THEMES[Prefs.codeTheme(this).coerceIn(0, CodeHighlighter.THEMES.size - 1)]
+        CodeColorTheme.resolve(this)
 
     private fun applyTheme() {
         val t = theme()
@@ -404,17 +404,11 @@ class HexCompareActivity : TwigActivity() {
     }
 
     private fun pickTheme() {
-        val names = CodeHighlighter.THEMES.map { it.name }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.viewer_theme)
-            .setSingleChoiceItems(names, Prefs.codeTheme(this).coerceIn(0, names.size - 1)) { d, i ->
-                Prefs.setCodeTheme(this, i)
-                applyTheme()
-                paneA.refreshAll()
-                paneB.refreshAll()
-                d.dismiss()
-            }
-            .show()
+        CodeColorTheme.pick(this) {
+            applyTheme()
+            paneA.refreshAll()
+            paneB.refreshAll()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

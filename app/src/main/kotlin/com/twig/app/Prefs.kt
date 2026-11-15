@@ -257,8 +257,8 @@ object Prefs {
         sp(ctx).edit().putInt("audio_cache_count", n.coerceIn(1, 20)).apply()
     }
 
-    /** Code viewer color theme (CodeHighlighter.THEMES index), default 0 = Monokai. */
-    fun codeTheme(ctx: Context): Int = sp(ctx).getInt("code_theme", 0)
+    /** Code color theme: -1 follows Twig; nonnegative values retain fixed theme indices. */
+    fun codeTheme(ctx: Context): Int = sp(ctx).getInt("code_theme", -1)
 
     fun setCodeTheme(ctx: Context, i: Int) {
         sp(ctx).edit().putInt("code_theme", i).apply()

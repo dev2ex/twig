@@ -600,7 +600,7 @@ class HexViewerActivity : TwigActivity() {
     // ---- theme ----
 
     private fun theme(): CodeHighlighter.Theme =
-        CodeHighlighter.THEMES[Prefs.codeTheme(this).coerceIn(0, CodeHighlighter.THEMES.size - 1)]
+        CodeColorTheme.resolve(this)
 
     private fun applyTheme() {
         pane.theme = theme()
@@ -609,16 +609,10 @@ class HexViewerActivity : TwigActivity() {
     }
 
     private fun pickTheme() {
-        val names = CodeHighlighter.THEMES.map { it.name }.toTypedArray()
-        AlertDialog.Builder(this@HexViewerActivity)
-            .setTitle(R.string.viewer_theme)
-            .setSingleChoiceItems(names, Prefs.codeTheme(this).coerceIn(0, names.size - 1)) { d, i ->
-                Prefs.setCodeTheme(this, i)
-                applyTheme()
-                pane.refreshAll()
-                d.dismiss()
-            }
-            .show()
+        CodeColorTheme.pick(this) {
+            applyTheme()
+            pane.refreshAll()
+        }
     }
 
     private fun copyRow(pos: Int) {

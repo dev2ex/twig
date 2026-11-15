@@ -72,6 +72,28 @@ class HexViewerActivityTest {
         assertEquals(0, rv.adapter!!.itemCount)
     }
 
+    @Test
+    fun `theme picker defaults to following and preserves fixed theme indices`() {
+        ctx.getSharedPreferences("twig_prefs", 0).edit().remove("code_theme").commit()
+        val rv = launch(ByteArray(32))
+        val activity = controller.get()
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "pickTheme")
+        var dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        assertEquals(CodeHighlighter.THEMES.size + 1, dialog.listView.count)
+        assertEquals(activity.getString(R.string.viewer_theme_follow_app), dialog.listView.adapter.getItem(0))
+        assertEquals(0, dialog.listView.checkedItemPosition)
+        // Dracula remains stored at its original index despite the new first option.
+        dialog.listView.performItemClick(null, 2, 2L)
+        assertEquals(1, com.twig.app.Prefs.codeTheme(activity))
+        assertEquals(CodeHighlighter.THEMES[1].bg, (rv.background as android.graphics.drawable.ColorDrawable).color)
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "pickTheme")
+        dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        assertEquals(2, dialog.listView.checkedItemPosition)
+        dialog.listView.performItemClick(null, 0, 0L)
+        assertEquals(CodeColorTheme.FOLLOW_APP, com.twig.app.Prefs.codeTheme(activity))
+        assertEquals(CodeColorTheme.resolve(activity).bg, (rv.background as android.graphics.drawable.ColorDrawable).color)
+    }
+
     /** Starts the Activity and drains the main thread's message queue; [layoutFirst] controls whether layout happens before or after the file finishes reading. */
     private fun launch(data: ByteArray, layoutFirst: Boolean = true): RecyclerView {
         FsRegistry.register(ByteFs(data))

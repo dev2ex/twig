@@ -285,11 +285,10 @@ open class LargeEditorActivity : TwigActivity() {
             }
         }
         toolbar.menu.add(R.string.viewer_theme).setOnMenuItemClickListener {
-            val themes = com.twig.app.ui.CodeHighlighter.THEMES
-            AlertDialog.Builder(this).setTitle(R.string.viewer_theme).setSingleChoiceItems(
-                themes.map { it.name }.toTypedArray(), com.twig.app.Prefs.codeTheme(this)) { dialog, which ->
-                com.twig.app.Prefs.setCodeTheme(this, which); editor.applyTheme(); highlight(); dialog.dismiss()
-            }.setNegativeButton(android.R.string.cancel, null).show(); true
+            com.twig.app.ui.CodeColorTheme.pick(this) {
+                editor.applyTheme(); highlight()
+            }
+            true
         }
         for ((label, delta) in listOf(R.string.viewer_text_bigger to 1f, R.string.viewer_text_smaller to -1f)) {
             toolbar.menu.add(label).setOnMenuItemClickListener {

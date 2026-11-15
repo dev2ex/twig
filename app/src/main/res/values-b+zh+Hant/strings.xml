@@ -368,6 +368,7 @@
     <string name="open_video">影片播放</string>
     <string name="open_as_archive">以壓縮包方式開啟</string>
     <string name="viewer_theme">配色</string>
+    <string name="viewer_theme_follow_app">跟隨應用（Twig）</string>
     <string name="viewer_wrap">自動換行</string>
     <string name="viewer_line_numbers">行號</string>
     <string name="viewer_search">搜尋</string>

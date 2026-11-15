@@ -390,6 +390,7 @@
     <string name="open_video">View as video</string>
     <string name="open_as_archive">Open as archive</string>
     <string name="viewer_theme">Color scheme</string>
+    <string name="viewer_theme_follow_app">Follow app (Twig)</string>
     <string name="viewer_wrap">Word wrap</string>
     <string name="viewer_line_numbers">Line numbers</string>
     <string name="viewer_search">Search</string>

@@ -35,7 +35,7 @@ internal object SqliteBlobDialog {
         val pane = HexPane(list, scope)
         pane.open(source)
         pane.setTextSize(Prefs.hexTextSize(context))
-        pane.theme = CodeHighlighter.THEMES[Prefs.codeTheme(context).coerceIn(0, CodeHighlighter.THEMES.lastIndex)]
+        pane.theme = CodeColorTheme.resolve(context)
         list.setBackgroundColor(pane.theme.bg)
         val status = TextView(context).apply {
             text = context.getString(R.string.sqlite_blob, Format.size(size))

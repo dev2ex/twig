@@ -581,7 +581,7 @@ class DiffActivity : TwigActivity() {
      * which swaps the whole side's background to [CodeHighlighter.Theme.bg].
      */
     private fun diffTheme(): CodeHighlighter.Theme {
-        val chosen = CodeHighlighter.THEMES[Prefs.codeTheme(this).coerceIn(0, CodeHighlighter.THEMES.size - 1)]
+        val chosen = CodeColorTheme.resolve(this)
         val systemDark = resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         return when {

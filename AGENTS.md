@@ -408,6 +408,9 @@ its listing size must still describe the followed stream for copy/resume checks.
   queue's first episode for a media server, whose names are titles); only deliberate choices are
   written, never what the player auto-selected, or one wrong default would be frozen forever.
   One switch covers all three (`Prefs.rememberMediaPrefs`) — they are one wish, not three.
+  Editor and Hex color schemes default to Follow app (Twig): Monokai in app dark mode
+  and GitHub Light in app light mode. Fixed schemes retain their saved indices;
+  `CodeColorTheme` resolves the shared preference and supplies the picker.
   The hex table itself is `HexPane` (one RecyclerView + one `HexSource` + the row rendering),
   shared by the viewer and `HexCompareActivity`; highlights come from a single `hits` hook, so
   search hits and byte differences take the same rendering path.

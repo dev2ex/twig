@@ -46,7 +46,7 @@ object CodeHighlighter {
     /** [level] is only used by MD_HEADER (1-6, determines font size). */
     class Token(val start: Int, val end: Int, val kind: Int, val level: Int = 0)
 
-    /** A color scheme; colors are independent of the app's light/dark theme — the code viewer stands on its own. [colors] are indexed by token type. */
+    /** A fixed color scheme. [colors] are indexed by token type. */
     class Theme(val name: String, val bg: Int, val fg: Int, val colors: IntArray)
 
     val THEMES = listOf(

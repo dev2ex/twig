@@ -72,7 +72,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
     private var placeholder = ""
 
     /** Colour scheme; the owner assigns it and calls [refreshAll]. */
-    var theme: CodeHighlighter.Theme = CodeHighlighter.THEMES[0]
+    var theme: CodeHighlighter.Theme = CodeColorTheme.resolve(ctx)
 
     /** Where the highlights come from: given a row's `(offset, length)`, which byte ranges to paint. */
     var hits: (Long, Int) -> List<HexHit> = { _, _ -> emptyList() }

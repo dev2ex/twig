@@ -16,6 +16,7 @@ import android.view.inputmethod.*
 import com.twig.core.edit.TextWindow
 import com.twig.app.R
 import com.twig.app.Prefs
+import com.twig.app.ui.CodeColorTheme
 import com.twig.app.ui.CodeHighlighter
 import java.nio.charset.Charset
 
@@ -153,7 +154,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             layoutDirty = true; invalidate()
         }
     fun applyTheme() {
-        val theme = CodeHighlighter.THEMES[Prefs.codeTheme(context).coerceIn(CodeHighlighter.THEMES.indices)]
+        val theme = CodeColorTheme.resolve(context)
         paint.color = theme.fg; numberPaint.color = theme.fg; numberPaint.alpha = 145
         setBackgroundColor(theme.bg); textDrawing.clear(); clearFollowingRows(); invalidate()
     }
@@ -217,7 +218,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val flushTask = Runnable { flush() }
     init {
         isFocusableInTouchMode = true
-        val theme = CodeHighlighter.THEMES[Prefs.codeTheme(context).coerceIn(CodeHighlighter.THEMES.indices)]
+        val theme = CodeColorTheme.resolve(context)
         paint.color = theme.fg
         setBackgroundColor(theme.bg)
         // The host overlays its scrollbar; keep ordinary content padding on both sides.
@@ -558,7 +559,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
         val safeTokens = policy.filter(tokens)
         for (span in target.getSpans(0, target.length, SyntaxColor::class.java)) target.removeSpan(span)
-        val theme = CodeHighlighter.THEMES[Prefs.codeTheme(context).coerceIn(CodeHighlighter.THEMES.indices)]
+        val theme = CodeColorTheme.resolve(context)
         for (token in safeTokens) {
             val color = theme.colors.getOrNull(token.kind) ?: theme.colors[if (token.kind == 7) 0 else 1]
             if (token.start >= 0 && token.end <= target.length && token.start < token.end)
