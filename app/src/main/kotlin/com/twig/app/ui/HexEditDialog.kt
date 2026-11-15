@@ -1,0 +1,336 @@
+package com.twig.app.ui
+
+import android.content.Context
+import android.graphics.Typeface
+import android.text.InputFilter
+import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
+import android.text.style.BackgroundColorSpan
+import android.view.MotionEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.*
+import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.twig.app.R
+import com.twig.app.TextCodec
+import kotlinx.coroutines.*
+import java.nio.charset.Charset
+import java.util.Locale
+
+/** Bounded editing buffer with independently scrolling, byte-aligned before/after previews. */
+internal class HexEditDialog(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val size: Long,
+    at: Long,
+    count: Long,
+    private val read: suspend (Long, Int) -> ByteArray,
+    private val failure: (Throwable) -> Unit,
+    private val apply: (Long, Long, ByteArray) -> Unit,
+) {
+    private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
+    private val offsetDigits = HexLayout.offsetDigits(size.coerceAtMost(Long.MAX_VALUE - HexEditData.MAX_BYTES) + HexEditData.MAX_BYTES)
+    private val addressColor = TypedValue().also { context.theme.resolveAttribute(androidx.appcompat.R.attr.colorAccent, it, true) }.data
+    private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(8)) }
+    private val before = Preview(R.string.hex_edit_old, R.id.hex_edit_old)
+    private val location = TextView(context).apply {
+        id = R.id.hex_edit_location
+        text = context.getString(R.string.hex_edit_location, context.getString(R.string.hex_edit_range), at.toString(16).uppercase(Locale.ROOT), count)
+        textSize = 18f; setTypeface(null, Typeface.BOLD)
+        setPadding(dp(16), dp(16), dp(16), dp(8))
+    }
+    private val insert = CheckBox(context).apply { id = R.id.hex_edit_insert; setText(R.string.hex_edit_insert) }
+    private val charsets = (listOf("UTF-8", "UTF-16LE", "UTF-16BE", "US-ASCII", "ISO-8859-1") + TextCodec.CANDIDATES).distinct()
+    private val encoding = Spinner(context).apply {
+        id = R.id.hex_edit_encoding
+        adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, charsets)
+        contentDescription = context.getString(R.string.settings_text_charsets)
+    }
+    private val input = HexEditGrid(context).apply {
+        id = R.id.hex_edit_input
+        fileOffset = at
+        offsetDigits = this@HexEditDialog.offsetDigits
+        addressColor = this@HexEditDialog.addressColor
+        filters = arrayOf(InputFilter.LengthFilter(256 * 1024))
+        setHint(R.string.hex_new_bytes)
+    }
+    private val after = EditablePreview()
+    private val status = TextView(context).apply { textSize = 12f; setPadding(0, dp(4), 0, dp(4)); visibility = View.GONE }
+    val dialog: AlertDialog
+    private var original = ByteArray(0)
+    private val originalStart = at
+    private val originalCount = count
+    private var rangeReady = false
+    private var controlsChanging = false
+    private var readJob: Job? = null
+    private var renderJob: Job? = null
+    private var closed = false
+    private val bpr = 8
+    private var validBytes: ByteArray? = null
+    private var displayedText: String? = null
+    private var displayedBytes: ByteArray? = null
+    private val charset get() = Charset.forName(charsets[encoding.selectedItemPosition.coerceAtLeast(0)])
+
+    init {
+        content.addView(before.root, LinearLayout.LayoutParams(-1, -2))
+        content.addView(View(context), LinearLayout.LayoutParams(1, dp(8)))
+        val options = LinearLayout(context).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        options.addView(insert)
+        options.addView(TextView(context).apply {
+            setText(R.string.settings_text_charsets); textSize = 13f
+            setPadding(dp(8), 0, 0, 0)
+        })
+        options.addView(encoding, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(options)
+        content.addView(after.root, LinearLayout.LayoutParams(-1, -2))
+        content.addView(status)
+        val scroll = ScrollView(context).apply { isFillViewport = false; addView(content) }
+        dialog = AlertDialog.Builder(context).setCustomTitle(location).setView(scroll)
+            .setPositiveButton(android.R.string.ok, null).setNegativeButton(android.R.string.cancel, null).create()
+        dialog.setOnDismissListener { closed = true; readJob?.cancel(); renderJob?.cancel() }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                input.finishComposition()
+                val bytes = parseInput() ?: return@setOnClickListener
+                if (!rangeReady) return@setOnClickListener
+                if (bytes.contentEquals(original)) { dialog.dismiss(); return@setOnClickListener }
+                dialog.dismiss()
+                apply(originalStart, originalCount, bytes)
+            }
+            loadRange()
+        }
+        input.doAfterTextChanged { if (!controlsChanging) render() }
+        insert.setOnCheckedChangeListener { _, checked -> input.finishComposition(); input.insertMode = checked }
+        input.onInsertToggle = { insert.isChecked = !insert.isChecked }
+        input.onColumnChange = { text -> switchMode(text) }
+        encoding.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!rangeReady) return
+                if (input.textMode) {
+                    input.finishComposition()
+                    val bytes = validBytes
+                    if (bytes != null) showText(bytes)
+                }
+                render()
+            }
+        }
+
+    }
+
+    fun show() { dialog.show() }
+    private fun error(message: String?) {
+        status.text = message; status.visibility = if (message == null) View.GONE else View.VISIBLE
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = rangeReady && message == null && validBytes != null
+    }
+    private fun loadRange() {
+        readJob?.cancel(); renderJob?.cancel()
+        rangeReady = false; validBytes = null; input.isEnabled = false
+        val start = originalStart
+        val count = originalCount
+        if (start !in 0..size || count !in 0..(size - start)) {
+            error(context.getString(R.string.hex_invalid_edit)); return
+        }
+        if (count > HexEditData.MAX_BYTES) {
+            error(context.getString(R.string.hex_edit_limit, HexEditData.MAX_BYTES)); return
+        }
+        error(context.getString(R.string.info_loading))
+        readJob = scope.launch {
+            try {
+                val bytes = read(start, count.toInt())
+                ensureActive()
+                if (closed) return@launch
+                original = bytes
+                rangeReady = true; input.isEnabled = true
+                controlsChanging = true
+                input.setBuffer(HexEditData.hex(bytes))
+                controlsChanging = false
+                render()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (!closed) { dialog.dismiss(); failure(e) } }
+        }
+    }
+
+    private fun parseInput(): ByteArray? = try {
+        (if (input.textMode) {
+            val text = input.text.toString()
+            if (text == displayedText) displayedBytes ?: HexEditData.encode(text, charset)
+            else HexEditData.encode(text, charset)
+        }
+        else HexEditorSession.parseBytes(input.text.toString())).also { require(it.size <= HexEditData.MAX_BYTES) }
+    } catch (_: IllegalArgumentException) {
+        validBytes = null
+        error(context.getString(if (input.textMode) R.string.hex_edit_encode_error else R.string.hex_invalid_edit))
+        null
+    }
+    private fun showText(bytes: ByteArray) {
+        displayedText = HexEditData.decode(bytes, charset)
+        displayedBytes = bytes
+        controlsChanging = true
+        try { input.setBuffer(displayedText!!) } finally { controlsChanging = false }
+    }
+    private fun switchMode(text: Boolean): Boolean {
+        if (input.textMode == text) return true
+        input.finishComposition()
+        val bytes = parseInput() ?: return false
+        input.textMode = text
+        if (text) showText(bytes) else {
+            controlsChanging = true
+            try { input.setBuffer(HexEditData.hex(bytes)) } finally { controlsChanging = false }
+        }
+        input.setHint(if (text) R.string.hex_edit_text_hint else R.string.hex_new_bytes)
+        render()
+        return true
+    }
+    private fun render() {
+        renderJob?.cancel()
+        if (!rangeReady || closed) return
+        val bytes = parseInput() ?: run { after.update(null, original); return }
+        if (input.textMode) { displayedText = input.text.toString(); displayedBytes = bytes }
+        after.update(bytes, original)
+        validBytes = bytes
+        error(null)
+        val cs = charset
+        val old = original
+        val width = bpr
+        renderJob = scope.launch {
+            delay(60)
+            val rows = withContext(Dispatchers.Default) {
+                HexEditData.textRows(old, cs, width) { ensureActive() }
+            }
+            if (closed) return@launch
+            before.update(old, rows, bytes, width)
+        }
+    }
+
+    private inner class EditablePreview {
+        val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; id = R.id.hex_edit_new }
+        private val heading = TextView(context).apply { textSize = 14f; setTypeface(null, Typeface.BOLD) }
+        private val ruler = TextView(context).apply {
+            id = R.id.hex_edit_ruler
+            typeface = Typeface.MONOSPACE; textSize = 14f; setTextColor(addressColor)
+            includeFontPadding = false; setSingleLine(); textDirection = View.TEXT_DIRECTION_LTR
+            text = " ".repeat(offsetDigits + 2) + "00 01 02 03 04 05 06 07"
+        }
+        private val table = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        private val horizontal = LayoutInflater.from(context).inflate(R.layout.view_hex_edit_table, root, false) as HorizontalScrollView
+        private val vertical = LayoutInflater.from(context).inflate(R.layout.view_hex_edit_scroll, table, false) as ScrollView
+        init {
+            root.addView(heading)
+            table.addView(ruler, LinearLayout.LayoutParams(-1, input.rowHeight))
+            vertical.addView(input, FrameLayout.LayoutParams(-1, -2))
+            table.addView(vertical, LinearLayout.LayoutParams(-1, input.rowHeight))
+            val columns = offsetDigits + 2 + 8 * 3 - 1 + 3 + 8 * 2
+            horizontal.addView(table, FrameLayout.LayoutParams(kotlin.math.ceil(ruler.paint.measureText("0") * columns).toInt() + dp(6), -2))
+            root.addView(horizontal, LinearLayout.LayoutParams(-1, -2))
+            input.onRowsChanged = {
+                val height = input.rowHeight * input.rowCount.coerceIn(1, 8)
+                if (vertical.layoutParams.height != height) vertical.layoutParams = LinearLayout.LayoutParams(-1, height)
+            }
+        }
+        fun update(value: ByteArray?, comparison: ByteArray) {
+            heading.text = context.getString(R.string.hex_edit_preview_title, context.getString(R.string.hex_edit_new), value?.size ?: 0)
+            input.update(value, comparison, charset)
+        }
+    }
+
+    private inner class Preview(private val title: Int, id: Int) {
+        val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        private val heading = TextView(context).apply { setText(title); textSize = 14f; setTypeface(null, Typeface.BOLD) }
+        private val ruler = TextView(context).apply {
+            this.id = R.id.hex_edit_ruler
+            typeface = Typeface.MONOSPACE; textSize = 14f; setTextColor(addressColor)
+            includeFontPadding = false; setSingleLine(); ellipsize = null
+            textDirection = View.TEXT_DIRECTION_LTR
+            setPadding(0, 0, dp(6), 0)
+        }
+        private val table = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        private val horizontal = LayoutInflater.from(context).inflate(R.layout.view_hex_edit_table, root, false) as HorizontalScrollView
+        private val list = (LayoutInflater.from(context).inflate(R.layout.view_hex_edit_preview, table, false) as RecyclerView).apply {
+            this.id = id
+            layoutManager = LinearLayoutManager(context)
+            isNestedScrollingEnabled = false; itemAnimator = null
+        }
+        private var bytes = ByteArray(0)
+        private var other = ByteArray(0)
+        private var rows: List<String> = emptyList()
+        private var width = 8
+        private val lineHeight = maxOf(dp(22), (context.resources.displayMetrics.scaledDensity * 20).toInt())
+        private val rowAdapter = object : RecyclerView.Adapter<Holder>() {
+            override fun getItemCount() = rows.size
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder = Holder(TextView(context).apply {
+                typeface = Typeface.MONOSPACE; textSize = 14f
+                includeFontPadding = false; setSingleLine(); ellipsize = null
+                textDirection = View.TEXT_DIRECTION_LTR
+                setPadding(0, 0, dp(6), 0)
+                layoutParams = RecyclerView.LayoutParams(-1, this@Preview.lineHeight)
+            })
+            override fun onBindViewHolder(holder: Holder, position: Int) {
+                val start = position * width
+                val end = minOf(start + width, bytes.size)
+                val hex = HexEditData.hex(bytes.copyOfRange(start, end)).padEnd(width * 3 - 1)
+                val address = (originalStart + start).toString(16).uppercase(Locale.ROOT).padStart(offsetDigits, '0')
+                val prefix = "$address  "
+                val text = SpannableString("$prefix$hex │ ${rows[position]}")
+                text.setSpan(ForegroundColorSpan(addressColor), 0, address.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                var changed = false
+                for (index in start until end) {
+                    if (index >= other.size || bytes[index] != other[index]) {
+                        changed = true
+                        text.setSpan(BackgroundColorSpan(HexPane.HIT_BG), prefix.length + (index - start) * 3,
+                            prefix.length + (index - start) * 3 + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                if (changed && rows[position].isNotEmpty()) text.setSpan(BackgroundColorSpan(HexPane.HIT_BG),
+                    prefix.length + hex.length + 3, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                holder.text.text = text
+            }
+        }
+        private fun updateRuler() {
+            ruler.text = " ".repeat(offsetDigits + 2) +
+                HexEditData.hex(ByteArray(width) { it.toByte() })
+        }
+        init {
+            root.addView(heading)
+            table.addView(ruler, LinearLayout.LayoutParams(-1, lineHeight))
+            table.addView(list, LinearLayout.LayoutParams(-1, lineHeight))
+            val columns = offsetDigits + 2 + 8 * 3 - 1 + 3 + 8 * 2
+            val tableWidth = kotlin.math.ceil(ruler.paint.measureText("0") * columns).toInt() + dp(6)
+            horizontal.addView(table, FrameLayout.LayoutParams(tableWidth, -2))
+            root.addView(horizontal, LinearLayout.LayoutParams(-1, -2))
+            list.adapter = rowAdapter
+            var downX = 0f
+            var downY = 0f
+            val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+            list.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.x; downY = event.y
+                        if (rows.size > 8) list.parent.requestDisallowInterceptTouchEvent(true)
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = kotlin.math.abs(event.x - downX)
+                        val dy = kotlin.math.abs(event.y - downY)
+                        if (dx > slop && dx > dy) list.parent.requestDisallowInterceptTouchEvent(false)
+                    }
+                }
+                false
+            }
+        }
+        fun update(value: ByteArray, text: List<String>, comparison: ByteArray, bpr: Int) {
+            bytes = value; rows = text; other = comparison; width = bpr
+            heading.text = context.getString(R.string.hex_edit_preview_title, context.getString(title), value.size)
+            updateRuler()
+            list.layoutParams = LinearLayout.LayoutParams(-1, lineHeight * rows.size.coerceIn(1, 8))
+            rowAdapter.notifyDataSetChanged()
+        }
+    }
+    private class Holder(val text: TextView) : RecyclerView.ViewHolder(text)
+}

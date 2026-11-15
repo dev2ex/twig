@@ -17,9 +17,6 @@ import com.twig.app.TwigActivity
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.ViewModelProvider
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.text.InputFilter
 import com.twig.app.ui.largeeditor.LargeEditorSession
 import com.twig.core.edit.readFully
 import kotlinx.coroutines.CancellationException
@@ -256,44 +253,21 @@ class HexViewerActivity : TwigActivity() {
     }
     private fun editRange(at: Long, delete: Long) {
         if (busy || !ready || !session.editing || session.sourceConflict || !session.writable) return
-        val revision = session.document.revision
-        operation({
-            val count = minOf(delete, 256).toInt()
-            val bytes = readBytes(document.snapshot(), at, count)
-            bytes.joinToString(" ") { "%02X".format(it.toInt() and 255) }
-        }) { initial ->
-            val fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 0, 24, 0) }
-            fun field(label: Int, value: String) = EditText(this).apply {
-                hint = getString(label); setText(value); setSingleLine(); fields.addView(this)
-            }
-            val offset = field(R.string.hex_offset, at.toString(16).uppercase(Locale.ROOT))
-            val length = field(R.string.hex_delete_length, delete.toString())
-            val data = field(R.string.hex_new_bytes, if (delete <= 256) initial else "").apply {
-                setSingleLine(false); minLines = 2; maxLines = 6
-                filters = arrayOf(InputFilter.LengthFilter(256 * 1024))
-            }
-            val dialog = AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.hex_edit_range).setView(fields)
-                .setPositiveButton(android.R.string.ok, null).setNegativeButton(android.R.string.cancel, null).create()
-            editDialog = dialog
-            dialog.setOnShowListener {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    try {
-                        val start = offset.text.toString().trim().removePrefix("0x").removePrefix("0X").toLong(16)
-                        val remove = length.text.toString().trim().toLong()
-                        val added = HexEditorSession.parseBytes(data.text.toString())
-                        require(start in 0..session.document.size && remove >= 0 && remove <= session.document.size - start)
-                        if (start == at && remove == delete && delete <= 256 && added.contentEquals(HexEditorSession.parseBytes(initial))) {
-                            dialog.dismiss(); return@setOnClickListener
-                        }
-                        dialog.dismiss()
-                        operation({
-                            check(document.revision == revision) { getString(R.string.editor_selection_changed) }
-                            replaceBytes(start, remove, added); refreshDisplay()
-                        }) { refreshDocument(start) }
-                    } catch (_: IllegalArgumentException) { data.error = getString(R.string.hex_invalid_edit) }
-                }
-            }
-            dialog.show()
+        operation({ document.revision to document.snapshot() }) { (revision, snapshot) ->
+            val editor = HexEditDialog(this, lifecycleScope, snapshot.size, at, delete,
+                read = { start, count -> session.work {
+                    check(document.revision == revision) { getString(R.string.editor_selection_changed) }
+                    readBytes(snapshot, start, count)
+                }.await() },
+                failure = { operationError(it) },
+                apply = { start, remove, bytes ->
+                    operation({
+                        check(document.revision == revision) { getString(R.string.editor_selection_changed) }
+                        replaceBytes(start, remove, bytes); refreshDisplay()
+                    }) { refreshDocument(start) }
+                })
+            editDialog = editor.dialog
+            editor.show()
         }
     }
     private fun history(redo: Boolean) {

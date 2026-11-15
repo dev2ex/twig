@@ -50,7 +50,7 @@ class HexEditorActivityTest {
     }
     @After fun cleanup() { controller.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idle(); source.delete() }
     private fun await(condition: () -> Boolean) {
-        repeat(2000) { shadowOf(Looper.getMainLooper()).idle(); if (condition()) return; Thread.sleep(5) }
+        repeat(2000) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10)); if (condition()) return; Thread.sleep(5) }
         fail("Hex operation timed out")
     }
     private fun click(title: Int) {
@@ -60,13 +60,26 @@ class HexEditorActivityTest {
     private fun latest() = ShadowDialog.getLatestDialog() as? AlertDialog
     private fun views(view: View): List<View> = listOf(view) + if (view is ViewGroup)
         (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
+    private fun openData(start: Long, count: Long): AlertDialog {
+        val selection = ReflectionHelpers.getField<HexSelection>(activity, "selection")
+        selection.restore(start, start + count, true)
+        val mode = ReflectionHelpers.getField<android.view.ActionMode>(selection, "mode")
+        assertTrue(mode.menu.performIdentifierAction(3, 0))
+        await { !busy && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
+        return latest()!!
+    }
+    private fun assertRangeStatus(dialog: AlertDialog, start: Long, count: Long) {
+        val status = dialog.findViewById<android.widget.TextView>(R.id.hex_edit_location)!!
+        assertFalse(status is EditText)
+        assertEquals(activity.getString(R.string.hex_edit_location, activity.getString(R.string.hex_edit_range), start.toString(16).uppercase(), count), status.text.toString())
+        assertEquals(1, views(dialog.window!!.decorView).filterIsInstance<EditText>().size)
+    }
     private fun edit(hex: String, offset: String = "0", length: String = "1") {
-        click(R.string.hex_edit_range)
-        await { !busy && latest()?.isShowing == true }
-        val dialog = latest()!!
-        val fields = views(dialog.window!!.decorView).filterIsInstance<EditText>()
-        assertEquals(3, fields.size)
-        fields[0].setText(offset); fields[1].setText(length); fields[2].setText(hex)
+        val dialog = openData(offset.toLong(16), length.toLong())
+        val input = dialog.findViewById<HexEditInput>(R.id.hex_edit_input)!!
+        assertRangeStatus(dialog, offset.toLong(16), length.toLong())
+        input.setText(hex)
+        await { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         await { !busy && model().document.dirty }
     }
@@ -185,10 +198,8 @@ class HexEditorActivityTest {
         actionMode = ReflectionHelpers.getField(selection, "mode")
         assertTrue(actionMode.menu.findItem(3).isVisible)
         actionMode.menu.performIdentifierAction(3, 0)
-        await { !busy && latest()?.isShowing == true }
-        val fields = views(latest()!!.window!!.decorView).filterIsInstance<EditText>()
-        assertEquals(range.first.toString(16).uppercase(), fields[0].text.toString())
-        assertEquals((range.second - range.first).toString(), fields[1].text.toString())
+        await { !busy && latest()?.isShowing == true && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
+        assertRangeStatus(latest()!!, range.first, range.second - range.first)
     }
     @Test fun `short final row selects its last byte and an outside tap clears selection`() {
         pane.applyLayout(6, pane.offDigits, true)
@@ -251,17 +262,175 @@ class HexEditorActivityTest {
         val now = android.os.SystemClock.uptimeMillis()
         hex.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, x, 4f, 0))
         hex.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now + 30, android.view.MotionEvent.ACTION_UP, x, 4f, 0))
-        await { !busy && latest()?.isShowing == true }
-        val fields = views(latest()!!.window!!.decorView).filterIsInstance<EditText>()
-        assertEquals("4", fields[0].text.toString())
+        await { !busy && latest()?.isShowing == true && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
+        assertRangeStatus(latest()!!, 4, 1)
     }
 
     @Test fun `confirming unchanged bytes does not dirty the document`() {
         click(R.string.viewer_edit); click(R.string.hex_edit_range)
-        await { !busy && latest()?.isShowing == true }
+        await { !busy && latest()?.isShowing == true && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
         latest()!!.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(model().document.dirty)
+    }
+
+    @Test fun `data editor has inline byte grid with fixed rulers and independent scrolling`() {
+        click(R.string.viewer_edit)
+        val start = 0x120L
+        val dialog = openData(start, 512)
+        assertRangeStatus(dialog, start, 512)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        input.setBuffer(HexEditData.hex(ByteArray(512) { if (it == 511) -1 else it.toByte() }))
+        val old = dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
+        val modified = dialog.findViewById<android.widget.LinearLayout>(R.id.hex_edit_new)!!
+        await { input.isEnabled && (old.adapter?.itemCount ?: 0) > 8 }
+        assertFalse(dialog.findViewById<android.widget.CheckBox>(R.id.hex_edit_insert)!!.isChecked)
+        val data = input.text.toString()
+        assertTrue(input.selectColumn(true, 0))
+        assertTrue(input.textMode)
+        assertTrue(input.selectColumn(false, 0))
+        assertEquals(data, input.text.toString())
+        val root = dialog.window!!.decorView
+        root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, 360, root.measuredHeight)
+        shadowOf(Looper.getMainLooper()).idle()
+        val oldContainer = old.parent.parent.parent as View
+        val title = dialog.findViewById<android.widget.TextView>(R.id.hex_edit_location)!!
+        val titlePosition = IntArray(2).also { title.getLocationOnScreen(it) }
+        for (container in listOf(oldContainer, modified)) {
+            val position = IntArray(2).also { container.getLocationOnScreen(it) }
+            assertEquals(titlePosition[0] + title.paddingLeft, position[0])
+        }
+        val vertical = input.parent as android.widget.ScrollView
+        assertTrue(vertical.isVerticalScrollBarEnabled)
+        assertEquals(input.rowHeight * 8, vertical.height)
+        assertEquals(14f * activity.resources.displayMetrics.scaledDensity, input.textSize, 0.1f)
+        assertEquals(8, input.offsetAt(input.hexLeft, input.rowHeight * 1.5f).let {
+            HexEditorSession.parseBytes(input.text.toString().substring(0, it)).size
+        })
+        for (preview in listOf(old.parent.parent as View, vertical.parent.parent as View)) {
+            val horizontal = preview as android.widget.HorizontalScrollView
+            assertTrue(horizontal.getChildAt(0).width > horizontal.width)
+            val bitmap = android.graphics.Bitmap.createBitmap(horizontal.width, horizontal.height, android.graphics.Bitmap.Config.ARGB_8888)
+            try { horizontal.draw(android.graphics.Canvas(bitmap)) } finally { bitmap.recycle() }
+            val ruler = horizontal.findViewById<android.widget.TextView>(R.id.hex_edit_ruler)
+            assertEquals("00 01 02 03 04 05 06 07", ruler.text.toString().trim())
+            assertEquals(input.addressColor, ruler.currentTextColor)
+            horizontal.scrollTo(30, 0)
+            assertEquals(minOf(30, horizontal.getChildAt(0).width - horizontal.width), horizontal.scrollX)
+            horizontal.scrollTo(0, 0)
+            val downTime = android.os.SystemClock.uptimeMillis()
+            for ((action, x) in listOf(android.view.MotionEvent.ACTION_DOWN to 180f,
+                android.view.MotionEvent.ACTION_MOVE to 130f, android.view.MotionEvent.ACTION_MOVE to 80f,
+                android.view.MotionEvent.ACTION_MOVE to 30f,
+                android.view.MotionEvent.ACTION_UP to 30f)) {
+                val event = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(), action, x, input.rowHeight * 1.5f, 0)
+                horizontal.dispatchTouchEvent(event); event.recycle()
+            }
+            assertTrue("horizontal scroll through ${horizontal.getChildAt(0).findViewById<View>(R.id.hex_edit_input) != null}", horizontal.scrollX > 0)
+        }
+        val first = (old.findViewHolderForAdapterPosition(0)!!.itemView as android.widget.TextView).text as android.text.Spanned
+        assertEquals(start, first.toString().substringBefore(' ').toLong(16))
+        val color = first.getSpans(0, first.length, android.text.style.ForegroundColorSpan::class.java).single()
+        assertEquals(input.addressColor, color.foregroundColor)
+        val oldLayout = old.layoutManager as androidx.recyclerview.widget.LinearLayoutManager
+        oldLayout.scrollToPositionWithOffset(10, 0)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(oldLayout.findFirstVisibleItemPosition() >= 10)
+        assertEquals(0, vertical.scrollY)
+        vertical.scrollTo(0, input.rowHeight * 20)
+        assertEquals(input.rowHeight * 20, vertical.scrollY)
+        assertTrue(oldLayout.findFirstVisibleItemPosition() >= 10)
+    }
+
+    @Test fun `text editing uses the chosen encoding for preview input and applied bytes`() {
+        click(R.string.viewer_edit)
+        val dialog = openData(0, 4)
+        assertRangeStatus(dialog, 0, 4)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        val cs = java.nio.charset.Charset.forName("GB18030")
+        input.setBuffer(HexEditData.hex("你好".toByteArray(cs)))
+        val encoding = dialog.findViewById<android.widget.Spinner>(R.id.hex_edit_encoding)!!
+        val index = (0 until encoding.count).first { encoding.getItemAtPosition(it) == "GB18030" }
+        encoding.setSelection(index)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(input.selectColumn(true, 0))
+        assertTrue(input.textMode)
+        assertEquals("你好", input.text.toString())
+        input.setBuffer("再见")
+        await { input.isEnabled && dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled }
+        assertTrue(input.selectColumn(false, 0))
+        assertEquals(HexEditData.hex("再见".toByteArray(cs)), input.text.toString())
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        await { !busy && model().document.dirty }
+        assertArrayEquals("再见".toByteArray(cs), kotlinx.coroutines.runBlocking {
+            model().work { readBytes(document.snapshot(), 0, 4) }.await()
+        })
+    }
+
+    @Test fun `viewing replacement characters preserves bytes until text is edited`() {
+        click(R.string.viewer_edit)
+        val dialog = openData(0, 4)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        input.setBuffer("FF 41 FE 42")
+        assertTrue(input.selectColumn(true, 2))
+        assertEquals("�A�B", input.text.toString())
+        assertEquals(2, input.selectionStart)
+        assertTrue(input.selectColumn(false, 0))
+        assertEquals("FF 41 FE 42", input.text.toString())
+        assertTrue(input.selectColumn(true, 0))
+        val encoding = dialog.findViewById<android.widget.Spinner>(R.id.hex_edit_encoding)!!
+        encoding.setSelection((0 until encoding.count).first { encoding.getItemAtPosition(it) == "ISO-8859-1" })
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("ÿAþB", input.text.toString())
+        assertTrue(input.selectColumn(false, 0))
+        assertEquals("FF 41 FE 42", input.text.toString())
+        assertTrue(input.selectColumn(true, 0))
+        input.setBuffer("中文")
+        assertTrue(input.selectColumn(false, 0))
+        assertEquals("3F 3F", input.text.toString())
+        dialog.dismiss()
+    }
+
+    @Config(sdk = [24, 28, 34])
+    @Test fun `inline columns accept IME edits at byte positions across rows`() {
+        click(R.string.viewer_edit)
+        val dialog = openData(0, 4)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        input.setBuffer(HexEditData.hex("abcdefghijk".toByteArray()))
+        val root = dialog.window!!.decorView
+        root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, 360, root.measuredHeight)
+        fun tap(x: Float, y: Float) {
+            val time = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val event = android.view.MotionEvent.obtain(time, time + 10, action, x, y, 0)
+                input.dispatchTouchEvent(event); event.recycle()
+            }
+        }
+        tap(input.textLeft + input.cellWidth / 4, input.rowHeight * 1.5f)
+        assertTrue(input.textMode)
+        assertEquals(8, input.selectionStart)
+        val connection = input.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+        connection.setComposingText("n", 1)
+        connection.setComposingText("ni", 1)
+        connection.commitText("中", 1)
+        assertEquals("abcdefgh中jk", input.text.toString())
+        tap(input.hexLeft, input.rowHeight * 1.5f)
+        assertFalse(input.textMode)
+        assertEquals(24, input.selectionStart)
+        connection.commitText("41", 1)
+        val expected = "abcdefgh中jk".toByteArray().also { it[8] = 0x41 }
+        assertArrayEquals(expected, HexEditorSession.parseBytes(input.text.toString()))
+        val insert = dialog.findViewById<android.widget.CheckBox>(R.id.hex_edit_insert)!!
+        insert.isChecked = true
+        input.setSelection(0)
+        connection.commitText("42 ", 1)
+        assertArrayEquals(byteArrayOf(0x42) + expected, HexEditorSession.parseBytes(input.text.toString()))
+        input.setBuffer(HexEditData.hex("1234567😀Z".toByteArray()))
+        assertTrue(input.selectColumn(true, 8)) // A continuation byte belongs to the character starting in row zero.
+        assertEquals(7, input.selectionStart)
+        dialog.dismiss()
     }
 
     @Test fun `rotation preserves edited bytes and shared display without closing its source`() {

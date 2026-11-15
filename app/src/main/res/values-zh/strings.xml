@@ -1381,10 +1381,19 @@
     <string name="editor_overwrite_warning">用编辑器中的完整版本覆盖文件？外部修改会丢失。将先准备完整输出并再次检查外部版本；不支持原子替换的提供方仍可能在写入途中失败。</string>
     <string name="editor_export_recovery">导出修改恢复包</string>
     <string name="editor_backup">创建完整备份</string>
-    <string name="hex_edit_range">编辑字节范围</string>
+    <string name="hex_edit_range">编辑数据</string>
     <string name="hex_append">追加字节</string>
     <string name="hex_offset">偏移量（十六进制）</string>
     <string name="hex_delete_length">替换或删除的字节数（十进制，0 表示插入）</string>
     <string name="hex_new_bytes">新字节（十六进制，留空则删除该范围）</string>
     <string name="hex_invalid_edit">请检查偏移量、长度及完整的十六进制字节，尚未应用修改。</string>
+    <string name="hex_edit_old">原始数据</string>
+    <string name="hex_edit_new">编辑数据</string>
+    <string name="hex_edit_length">范围长度（字节）</string>
+    <string name="hex_edit_insert">插入模式</string>
+    <string name="hex_edit_text_hint">输入文本（使用所选编码）</string>
+    <string name="hex_edit_preview_title">%1$s · %2$db</string>
+    <string name="hex_edit_encode_error">文本超出 64 KiB 编辑上限。</string>
+    <string name="hex_edit_limit">每次最多编辑 %1$d 字节，请重新选择更小的范围。</string>
+    <string name="hex_edit_location">%1$s · 0x%2$s · %3$db</string>
 </resources>

@@ -4,6 +4,16 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Programmatic scrollbars need drawable initialization (2026-11-15)**: opening Hex's
+  Edit data dialog crashed on its first frame in `View.onDrawScrollBars` because
+  `ScrollabilityCache.scrollBar` was null. Setting `isVerticalScrollBarEnabled` on a
+  programmatically constructed RecyclerView enables the flag without creating its drawable;
+  disabling fading exposes the missing drawable immediately. Inflate preview lists from XML
+  with `android:scrollbars="vertical"` and `android:fadeScrollbars="false"`, so View's
+  constructor initializes both. Layout, scrolling and menu tests passed without drawing;
+  regression tests must draw both previews to a Canvas. Native API 28/34 tests reproduce the
+  same null pointer before the fix and exercise the corrected first frame.
+
 - **Shared content needs item metadata (2026-11-14)**: external `content://` text
   stopped opening after editor unification, failing before any document read. The
   shared source could stream bytes but inherited `stat` through `list(parent)`,

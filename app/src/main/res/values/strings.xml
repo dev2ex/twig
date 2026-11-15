@@ -1430,10 +1430,19 @@
     <string name="editor_overwrite_warning">Replace the externally modified file with the complete editor version? External changes will be lost. This creates full output first and checks the external version again. Providers without atomic replacement may still fail partway through writing.</string>
     <string name="editor_export_recovery">Export edit recovery package</string>
     <string name="editor_backup">Create complete backup</string>
-    <string name="hex_edit_range">Edit byte range</string>
+    <string name="hex_edit_range">Edit data</string>
     <string name="hex_append">Append bytes</string>
     <string name="hex_offset">Offset (hexadecimal)</string>
     <string name="hex_delete_length">Bytes to replace/delete (decimal; 0 inserts)</string>
     <string name="hex_new_bytes">New hex bytes (empty deletes the range)</string>
     <string name="hex_invalid_edit">Check the offset, length and complete hex bytes. No changes applied.</string>
+    <string name="hex_edit_old">Original data</string>
+    <string name="hex_edit_new">Editable data</string>
+    <string name="hex_edit_length">Range length (bytes)</string>
+    <string name="hex_edit_insert">Insert mode</string>
+    <string name="hex_edit_text_hint">Text in the selected encoding</string>
+    <string name="hex_edit_preview_title">%1$s · %2$db</string>
+    <string name="hex_edit_encode_error">The text exceeds the 64 KiB editing limit.</string>
+    <string name="hex_edit_limit">Edit up to %1$d bytes at once. Select a smaller range to continue.</string>
+    <string name="hex_edit_location">%1$s · 0x%2$s · %3$db</string>
 </resources>

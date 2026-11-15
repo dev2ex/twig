@@ -17,4 +17,11 @@
     <item name="webview" type="id" />
     <item name="editor_share_text" type="id" />
     <item name="editor_process_text" type="id" />
+    <item name="hex_edit_old" type="id" />
+    <item name="hex_edit_new" type="id" />
+    <item name="hex_edit_input" type="id" />
+    <item name="hex_edit_insert" type="id" />
+    <item name="hex_edit_encoding" type="id" />
+    <item name="hex_edit_location" type="id" />
+    <item name="hex_edit_ruler" type="id" />
 </resources>

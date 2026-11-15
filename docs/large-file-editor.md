@@ -191,10 +191,38 @@ adjust the range, including across one another; dragging near the viewport edge 
 the list. Selection retains byte offsets through resizing and rotation. The floating menu
 copies Hex bytes or the displayed ASCII characters (nonprintable bytes remain dots), with
 a 256 KiB output-character limit, and offers Edit in editing mode. The offset column retains row actions.
-Edit enables byte taps. Edit byte range accepts a hexadecimal offset,
-decimal replacement/deletion length, and strict hexadecimal bytes. Zero deletion inserts;
-empty new bytes delete; Append bytes starts at EOF. Invalid/odd hex is rejected, and an
-unchanged confirmed range is a no-op. Undo/Redo and accepted edits survive rotation and saving.
+Edit enables byte taps. Edit data stacks byte-aligned Original data/Editable data Hex and decoded-text previews
+vertically at 14sp, fixed to eight bytes per row. Each shows at most eight rows with
+independent vertical scrolling. A shared horizontal viewport within each preview keeps its
+ruler and data aligned and exposes the text column on narrow screens. It preloads a range of up to
+64 KiB into a bounded input buffer; larger ranges require selecting a smaller range first.
+The Editable data preview is the editor: tap its left Hex column or right decoded-text column to
+edit in place; the other column updates from the same bytes. Offsets and rulers remain
+read-only. There is no separate input field or text-mode checkbox. Insert/overtype and
+encoding controls share one row above Editable data, with encoding after Insert mode. Long-press and drag selects input across rows, with
+cut/copy/paste/select-all actions. Input starts in Hex and overtype: typed nibbles replace following nibbles across separators;
+text-mode overtype replaces Unicode code points. Insert mode (also the hardware Insert key)
+preserves the following input. In overtype mode, Backspace moves the caret left without
+removing input (skipping Hex separators); selected input collapses to its left edge.
+Insert mode retains normal Backspace deletion. An IME can still delete within its unfinished
+composition. IME composition retains overwritten original text so shorter
+updates restore the tail and committing cannot consume it twice.
+The selected encoding controls both text columns and text input conversion. Invalid bytes
+use the decoder's replacement character; text not representable in the encoding uses its
+normal encoder replacement. Merely viewing the text column, changing encoding or returning
+to Hex preserves the current bytes. Editing the text regenerates the buffer using the
+selected encoding, including replacements. The single title combines Edit data, the read-only hexadecimal starting offset
+and decimal range length with a compact `b` suffix; choose the affected range in the Hex pane before opening the dialog.
+Every preview row starts with its absolute file offset, including in the modified buffer;
+both previews use the selected range's file position as their origin.
+Each preview has a pinned two-digit hexadecimal column ruler, aligned with its byte
+columns, fixed at `00–07` regardless of selection or scrolling. The ruler and absolute
+row offsets share the theme accent color. Preview headings and row offsets align with
+the dialog title's left edge.
+Confirm replaces that original range with the resulting buffer, regardless of typing mode.
+Zero range length inserts; an empty buffer deletes; Append bytes starts at EOF.
+Invalid/odd hex is rejected, and an unchanged confirmed range is a no-op.
+Undo/Redo and accepted edits survive rotation and saving.
 Save as adopts only its exported revision, keeping edits accepted while the picker was open dirty.
 Search runs streaming KMP against the edited document, with ASCII folding in text mode;
 manual list scrolling or a document action cancels an ongoing scan to release the IO queue.
