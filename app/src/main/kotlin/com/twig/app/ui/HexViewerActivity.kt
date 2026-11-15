@@ -70,6 +70,7 @@ class HexViewerActivity : TwigActivity() {
     private var conflictDialog: AlertDialog? = null
     private var gotoDialog: AlertDialog? = null
     private var gotoMenuItem: MenuItem? = null
+    private val boundaryMenuItems = mutableListOf<MenuItem>()
     private val documentItems = ArrayList<MenuItem>()
     private var pendingRelayout = false
 
@@ -177,7 +178,12 @@ class HexViewerActivity : TwigActivity() {
             isEnabled = false
             setOnMenuItemClickListener { goToAddress(); true }
         }
-        action(R.string.hex_edit_range) { editRange(pane.topOffset(), 1L.coerceAtMost(pane.size)) }
+        for ((title, end) in listOf(R.string.large_editor_start to false, R.string.large_editor_end to true)) {
+            boundaryMenuItems += b.toolbar.menu.add(title).apply {
+                isEnabled = false
+                setOnMenuItemClickListener { jumpToBoundary(end); true }
+            }
+        }
         action(R.string.hex_append) { editRange(pane.size, 0) }
         action(R.string.large_editor_replace) { saveDocument(true) }
         action(R.string.save_as) { offerCopy(false) }
@@ -230,6 +236,7 @@ class HexViewerActivity : TwigActivity() {
     private fun updateEditorUi() {
         if (!::pane.isInitialized) return
         gotoMenuItem?.isEnabled = ready && !busy && !saveAs.isSaving && !session.sourceConflict && pane.size > 0
+        for (item in boundaryMenuItems) item.isEnabled = gotoMenuItem?.isEnabled == true
         if (::selection.isInitialized) selection.refreshActions()
         for (item in documentItems) {
             item.isVisible = ready && (session.writable || item.title == getString(R.string.save_as) || item.title == getString(R.string.editor_backup))
@@ -257,6 +264,17 @@ class HexViewerActivity : TwigActivity() {
             b.toolbar.subtitle = Format.size(session.document.size)
         }
     }
+    private fun jumpToBoundary(end: Boolean) {
+        if (!ready || busy || saveAs.isSaving || session.sourceConflict || pane.size == 0L) return
+        val at = if (end) pane.size - 1 else 0L
+        searchJob?.cancel(); b.searchCount.text = ""
+        b.list.stopScroll()
+        selection.clear()
+        pane.scrollToOffset(at)
+        session.viewport = at
+        b.list.post { syncBar() }
+    }
+
     private fun goToAddress() {
         if (!ready || busy || saveAs.isSaving || session.sourceConflict || pane.size == 0L) return
         if (gotoDialog?.isShowing == true) return

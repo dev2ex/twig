@@ -50,6 +50,7 @@ class HexEditorActivityTest {
     }
     @Test fun `opens ready to edit without an edit mode button`() {
         assertNull(menu.findItem(R.id.viewer_edit))
+        assertFalse((0 until menu.size()).map(menu::getItem).any { it.title == activity.getString(R.string.hex_edit_range) })
         assertFalse(menu.findItem(R.id.viewer_save).isVisible)
         val pane = ReflectionHelpers.getField<HexPane>(activity, "pane")
         assertNotNull(pane.onByteClick)
@@ -483,9 +484,8 @@ class HexEditorActivityTest {
     }
 
     @Test fun `confirming unchanged bytes does not dirty the document`() {
-        click(R.string.hex_edit_range)
-        await { !busy && latest()?.isShowing == true && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
-        latest()!!.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        val dialog = openData(0, 1)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(model().document.dirty)
         assertFalse(menu.findItem(R.id.viewer_save).isVisible)
