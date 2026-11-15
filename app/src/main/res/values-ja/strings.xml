@@ -367,6 +367,7 @@
     <string name="open_video">動画として再生</string>
     <string name="open_as_archive">アーカイブとして開く</string>
     <string name="viewer_theme">配色</string>
+    <string name="viewer_theme_follow_app">アプリに従う (Twig)</string>
     <string name="viewer_wrap">折り返し</string>
     <string name="viewer_line_numbers">行番号</string>
     <string name="viewer_search">検索</string>

@@ -367,6 +367,7 @@
     <string name="open_video">Video olarak görüntüle</string>
     <string name="open_as_archive">Arşiv olarak aç</string>
     <string name="viewer_theme">Renk şeması</string>
+    <string name="viewer_theme_follow_app">Uygulamayı izle (Twig)</string>
     <string name="viewer_wrap">Satır kaydırma</string>
     <string name="viewer_line_numbers">Satır numaraları</string>
     <string name="viewer_search">Ara</string>

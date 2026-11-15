@@ -367,6 +367,7 @@
     <string name="open_video">वीडियो के रूप में देखें</string>
     <string name="open_as_archive">आर्काइव के रूप में खोलें</string>
     <string name="viewer_theme">रंग योजना</string>
+    <string name="viewer_theme_follow_app">ऐप के अनुसार (Twig)</string>
     <string name="viewer_wrap">पंक्ति लपेटें</string>
     <string name="viewer_line_numbers">पंक्ति नंबर</string>
     <string name="viewer_search">खोजें</string>

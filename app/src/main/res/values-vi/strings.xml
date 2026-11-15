@@ -367,6 +367,7 @@
     <string name="open_video">Xem dạng video</string>
     <string name="open_as_archive">Mở như tệp nén</string>
     <string name="viewer_theme">Bảng màu</string>
+    <string name="viewer_theme_follow_app">Theo ứng dụng (Twig)</string>
     <string name="viewer_wrap">Ngắt dòng</string>
     <string name="viewer_line_numbers">Số dòng</string>
     <string name="viewer_search">Tìm</string>

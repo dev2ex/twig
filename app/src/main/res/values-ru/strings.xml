@@ -373,6 +373,7 @@
     <string name="open_video">Посмотреть как видео</string>
     <string name="open_as_archive">Открыть как архив</string>
     <string name="viewer_theme">Цветовая схема</string>
+    <string name="viewer_theme_follow_app">Как в приложении (Twig)</string>
     <string name="viewer_wrap">Перенос слов</string>
     <string name="viewer_line_numbers">Номера строк</string>
     <string name="viewer_search">Поиск</string>

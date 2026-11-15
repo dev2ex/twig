@@ -367,6 +367,7 @@
     <string name="open_video">Visualizza video</string>
     <string name="open_as_archive">Apri come archivio</string>
     <string name="viewer_theme">Schema colori</string>
+    <string name="viewer_theme_follow_app">Segui l\'app (Twig)</string>
     <string name="viewer_wrap">A capo automatico</string>
     <string name="viewer_line_numbers">Numeri di riga</string>
     <string name="viewer_search">Cerca</string>

@@ -367,6 +367,7 @@
     <string name="open_video">عرض كفيديو</string>
     <string name="open_as_archive">فتح كأرشيف</string>
     <string name="viewer_theme">نظام الألوان</string>
+    <string name="viewer_theme_follow_app">حسب التطبيق (Twig)</string>
     <string name="viewer_wrap">التفاف النص</string>
     <string name="viewer_line_numbers">أرقام الأسطر</string>
     <string name="viewer_search">بحث</string>

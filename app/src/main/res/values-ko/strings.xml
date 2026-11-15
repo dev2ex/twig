@@ -367,6 +367,7 @@
     <string name="open_video">동영상으로 보기</string>
     <string name="open_as_archive">압축 파일로 열기</string>
     <string name="viewer_theme">색상 테마</string>
+    <string name="viewer_theme_follow_app">앱 설정 따르기 (Twig)</string>
     <string name="viewer_wrap">자동 줄바꿈</string>
     <string name="viewer_line_numbers">줄 번호</string>
     <string name="viewer_search">검색</string>
