@@ -662,7 +662,16 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             val start = p.byteAt(index)
             if (start > p.start) onWindowRequest?.invoke(start, generation)
         } else if (direction < 0 && p.start > bom && l.getLineStart(first) < text.length / 4) {
-            onWindowRequest?.invoke((p.start - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(bom.toLong()), generation)
+            // Prepending half a window can discard rows still visible at the bottom,
+            // especially with tall viewports and unwrapped lines. Leave room for them
+            // (and two overscan rows) so roll() does not clamp the retained pixel anchor.
+            val retainedEnd = p.byteAt(boundary(p, l.getLineEnd((last + 2).coerceAtMost(l.lineCount - 1))))
+            val available = TextWindow.WINDOW_BYTES - (retainedEnd - p.start) - 4
+            // If the entire bounded window fits onscreen, reaching its top must
+            // still allow navigation to earlier bytes.
+            val shift = if (available <= 0 && offsetY == 0f) TextWindow.WINDOW_BYTES / 2L
+                else minOf(TextWindow.WINDOW_BYTES / 2L, available)
+            if (shift > 0) onWindowRequest?.invoke((p.start - shift).coerceAtLeast(bom.toLong()), generation)
         }
     }
 

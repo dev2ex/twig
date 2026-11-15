@@ -148,6 +148,14 @@
   reloads, and rotation stores the visible byte anchor separately from that caret.
   Tests cover stale completion, queued Chinese composition and the Activity round trip.
 
+- **Backward rolling must retain the viewport's bottom rows (2026-11-15)**: scrolling toward
+  earlier text jumped backward by dozens of lines, while scrollbar seeks worked. Prepending
+  a fixed half-window dropped still-visible trailing rows, so restoring the correct top
+  anchor exceeded the new layout's maximum scroll offset and clamped it backward. Bound
+  the prepend distance by the bytes needed through the viewport bottom and overscan, with
+  room for encoding alignment. The window stays bounded; tall unwrapped UTF-16 viewports
+  exercise repeated rolls and verify that the visible byte anchor survives each replacement.
+
 - **IME bookkeeping must not undo viewport navigation (2026-11-12, experimental large-file
   editor)**: after editing, dragging the thumb jumped back or appeared ineffective, even
   after saving. `finishComposingText` used the same offscreen-caret reload path as typing,

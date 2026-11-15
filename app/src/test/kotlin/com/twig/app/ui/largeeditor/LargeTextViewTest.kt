@@ -183,6 +183,44 @@ class LargeTextViewTest {
         assertEquals(0L, view.windowStart)
     }
 
+    @Config(sdk = [28, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun `backward window rolls retain the visible rows in a tall unwrapped viewport`() = withView { view ->
+        val original = (0 until 2000).joinToString("") { "%04d ".format(it) + "x".repeat(95) + "\n" }
+        val encoding = Charsets.UTF_16LE
+        fun page(at: Long): TextWindow {
+            val start = at.toInt() / 2
+            return TextWindow.fromText(start * 2L,
+                original.substring(start, minOf(original.length, start + TextWindow.WINDOW_BYTES / 2)), encoding)
+        }
+        view.wrap = false
+        view.layout(0, 0, 360, 960)
+        view.documentSize = original.length * 2L
+        view.show(page(150086), encoding)
+        view.scrollViewport(0f, 200f)
+        val offset = LargeTextView::class.java.getDeclaredField("offsetY").apply { isAccessible = true }
+        var rolls = 0
+        view.onWindowRequest = { at, generation ->
+            val before = view.viewportByte
+            val previousOffset = offset.getFloat(view)
+            assertTrue(view.roll(page(at), encoding, generation))
+            assertEquals("Backward roll must preserve the first visible byte", before, view.viewportByte)
+            assertTrue("Prepending rows must not move the viewport toward the window start",
+                offset.getFloat(view) >= previousOffset)
+            rolls++
+        }
+        repeat(300) { view.scrollViewport(0f, -13f) }
+        assertTrue("Exercise repeated backward rolls", rolls > 2)
+        assertTrue(view.windowStart < 150086)
+        // A viewport taller than the entire window must still reach earlier text.
+        view.onWindowRequest = null
+        view.layout(0, 0, 360, 10000)
+        view.show(page(150086), encoding)
+        view.onWindowRequest = { at, generation -> assertTrue(view.roll(page(at), encoding, generation)) }
+        view.scrollViewport(0f, -13f)
+        assertTrue(view.windowStart < 150086)
+    }
+
     @Test fun `stale rolling and highlighting never replace edits or composing spans`() = withView { view ->
         val initial = TextWindow.fromText(0, "val a = 1\n".repeat(2000), Charsets.UTF_8)
         view.show(initial, Charsets.UTF_8)
