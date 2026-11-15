@@ -27,7 +27,7 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
     private var charset: Charset = Charsets.UTF_8
     private var changes = ByteArray(0)
     private var bytes = ByteArray(0)
-    private data class Glyph(val start: Int, val end: Int, val byte: Int, val row: Int, val x: Float, val label: String, val endByte: Int = byte + 1)
+    private data class Glyph(val start: Int, val end: Int, val byte: Int, val row: Int, val x: Float, val label: String, val endByte: Int = byte + 1, val invalid: Boolean = false)
     private var glyphs = emptyList<Glyph>()
     private var passiveText = emptyList<Glyph>()
     private var passiveRows = emptyMap<Int, List<Glyph>>()
@@ -133,7 +133,10 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
             if (!textMode) {
                 if (!value[index].isWhitespace()) {
                     row = unit / 16; x = hexLeft + (unit % 16 / 2 * 3 + unit % 2) * cellWidth
-                    result.add(Glyph(index, index + 1, unit / 2, row, x, value[index].toString()))
+                    val char = value[index]
+                    val prefix = (char == 'x' || char == 'X') && index > 0 && value[index - 1] == '0'
+                    val invalid = char !in '0'..'9' && char !in 'a'..'f' && char !in 'A'..'F' && char != ',' && !prefix
+                    result.add(Glyph(index, index + 1, unit / 2, row, x, char.toString(), invalid = invalid))
                     unit++
                 }
                 index++
@@ -234,7 +237,8 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
             for (glyph in byRow[row].orEmpty()) {
                 val changed = HexEditDiff.background(HexEditDiff.kind(changes, glyph.byte, glyph.endByte))
                 drawCell(canvas, glyph.label, glyph.x, y, baseline, changed,
-                    glyph.start < selectionEnd && glyph.end > selectionStart, if (textMode) characterColor else normal)
+                    glyph.start < selectionEnd && glyph.end > selectionStart,
+                    if (glyph.invalid) android.graphics.Color.rgb(229, 57, 53) else if (textMode) characterColor else normal)
             }
         }
         if (canBlink() && caretVisible) {

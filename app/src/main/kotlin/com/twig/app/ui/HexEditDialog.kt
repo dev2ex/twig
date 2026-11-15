@@ -92,7 +92,11 @@ internal class HexEditDialog(
         setHint(R.string.hex_new_bytes)
     }
     private val after = EditablePreview()
-    private val status = TextView(context).apply { setTextColor(palette.colors[0]); textSize = 12f; setPadding(0, dp(4), 0, dp(4)); visibility = View.GONE }
+    private val status = TextView(context).apply {
+        setTextColor(palette.colors[0]); textSize = 12f; setPadding(0, dp(4), 0, dp(4))
+        setText(R.string.hex_invalid_edit)
+        visibility = View.INVISIBLE
+    }
     val dialog: AlertDialog
     private var original = ByteArray(0)
     private val originalStart = at
@@ -164,7 +168,8 @@ internal class HexEditDialog(
 
     fun show() { dialog.show() }
     private fun error(message: String?) {
-        status.text = message; status.visibility = if (message == null) View.GONE else View.VISIBLE
+        if (message != null) status.text = message
+        status.visibility = if (message == null) View.INVISIBLE else View.VISIBLE
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = rangeReady && message == null && validBytes != null
     }
     private fun loadRange() {
