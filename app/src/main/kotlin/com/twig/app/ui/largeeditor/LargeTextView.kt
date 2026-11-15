@@ -682,6 +682,26 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         return true
     }
 
+    private var replayingBoundaryInput = false
+
+    /** Load context around a window edge, retaining the caret and replaying the accepted input. */
+    private fun deferAtBoundary(before: Int, after: Int, action: () -> Boolean): Boolean {
+        if (replayingBoundaryInput || onRevealCaret == null || composing || hasSelection) return false
+        val at = Selection.getSelectionEnd(text).coerceAtLeast(0)
+        val needsBefore = before > at && windowStart > bom
+        val needsAfter = after > text.length - at && windowEnd < documentSize
+        if (!needsBefore && !needsAfter) return false
+        if (!flush()) return true
+        val caret = caretByte
+        detachedCaret = caret
+        deferredInput.add {
+            replayingBoundaryInput = true
+            try { action() } finally { replayingBoundaryInput = false }
+        }
+        if (deferredInput.size == 1) onRevealCaret?.invoke(caret)
+        return true
+    }
+
     override fun computeScroll() {
         if (scroller.computeScrollOffset()) {
             scrollViewport((scroller.currX - flingX).toFloat(), (scroller.currY - flingY).toFloat())
@@ -1495,6 +1515,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
                 if (!this@LargeTextView.editable || (!isEnabled && deferredInput.isEmpty()) || beforeLength < 0 || afterLength < 0) return false
                 if (deferToCaret { deleteSurroundingText(beforeLength, afterLength) }) return true
+                if (deferAtBoundary(beforeLength, afterLength) { deleteSurroundingText(beforeLength, afterLength) }) return true
                 val left = minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(0)
                 val right = maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(left)
                 var from = (left.toLong() - beforeLength).coerceAtLeast(0).toInt()
@@ -1505,9 +1526,15 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 if (to in 1 until text.length && Character.isLowSurrogate(text[to]) && Character.isHighSurrogate(text[to - 1])) to++
                 return super.deleteSurroundingText(left - from, to - right).also { notifyIme(); post(flushTask) }
             }
-            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean =
-                this@LargeTextView.editable && (isEnabled || deferredInput.isNotEmpty()) && (deferToCaret { deleteSurroundingTextInCodePoints(beforeLength, afterLength) } ||
-                super.deleteSurroundingTextInCodePoints(beforeLength, afterLength).also { notifyIme(); post(flushTask) })
+            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+                if (!this@LargeTextView.editable || (!isEnabled && deferredInput.isEmpty()) || beforeLength < 0 || afterLength < 0) return false
+                if (deferToCaret { deleteSurroundingTextInCodePoints(beforeLength, afterLength) }) return true
+                val at = Selection.getSelectionEnd(text).coerceAtLeast(0)
+                val before = if (beforeLength > Character.codePointCount(text, 0, at)) at + 1 else 0
+                val after = if (afterLength > Character.codePointCount(text, at, text.length)) text.length - at + 1 else 0
+                if (deferAtBoundary(before, after) { deleteSurroundingTextInCodePoints(beforeLength, afterLength) }) return true
+                return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength).also { notifyIme(); post(flushTask) }
+            }
             override fun performContextMenuAction(id: Int) =
                 if (id == android.R.id.paste || id == android.R.id.cut) deferToCaret { action(id) } || action(id) else action(id)
             override fun sendKeyEvent(event: KeyEvent): Boolean = if (event.action == KeyEvent.ACTION_DOWN)
@@ -1534,6 +1561,17 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             KeyEvent.KEYCODE_V -> action(android.R.id.paste)
             else -> super.onKeyDown(keyCode, event)
         }
+        val before = when (keyCode) {
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_DPAD_LEFT -> 1
+            KeyEvent.KEYCODE_DPAD_UP -> if (ensureLayout().getLineForOffset(at) == 0) at + 1 else 0
+            else -> 0
+        }
+        val after = when (keyCode) {
+            KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (ensureLayout().getLineForOffset(at) == ensureLayout().lineCount - 1) text.length - at + 1 else 0
+            else -> 0
+        }
+        if (deferAtBoundary(before, after) { onKeyDown(keyCode, event) }) return true
         globalSelection = null
         when (keyCode) {
             KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> {

@@ -15,6 +15,17 @@ internal object HexEditData {
             append(digits[value ushr 4]); append(digits[value and 15])
         }
     }
+    /** Original offsets after removing the same prefixes and separators accepted by the parser. */
+    fun hexDigitOffsets(text: String): List<Int> = buildList {
+        var index = 0
+        while (index < text.length) {
+            if (text[index] == '0' && index + 1 < text.length && text[index + 1] in "xX") index += 2
+            else {
+                if (!text[index].isWhitespace() && text[index] != ',') add(index)
+                index++
+            }
+        }
+    }
     fun decode(bytes: ByteArray, charset: Charset): String = String(bytes, charset)
     fun encode(text: String, charset: Charset): ByteArray = text.toByteArray(charset).also {
         require(it.size <= MAX_BYTES)

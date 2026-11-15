@@ -32,6 +32,62 @@ class LargeTextViewTest {
 
     @Config(sdk = [28, 34])
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun `edge keys load adjacent text and replay at the retained caret`() = withView { view ->
+        view.wrap = false
+        view.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 400, 180)
+        val content = "abc\ndef\nghi\njkl"
+        view.documentSize = content.length.toLong()
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
+            val backward = key in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_DPAD_UP)
+            val caret = if (backward) 4L else 7L
+            val start = if (backward) 4L else 0L
+            val value = if (backward) content.substring(4, 8) else content.substring(0, 7)
+            view.show(TextWindow.fromText(start, value, Charsets.UTF_8), Charsets.UTF_8, caret)
+            var requested: Long? = null
+            view.onRevealCaret = { requested = it }
+            assertTrue(view.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            assertEquals(caret, requested)
+            assertEquals(value, view.windowText)
+            view.show(TextWindow.fromText(0, content, Charsets.UTF_8), Charsets.UTF_8, caret)
+            when (key) {
+                KeyEvent.KEYCODE_DEL -> assertEquals("abcdef\nghi\njkl", view.windowText)
+                KeyEvent.KEYCODE_FORWARD_DEL -> assertEquals("abc\ndefghi\njkl", view.windowText)
+                KeyEvent.KEYCODE_DPAD_UP -> assertTrue(view.caretByte < caret)
+                KeyEvent.KEYCODE_DPAD_DOWN -> assertTrue(view.caretByte > caret)
+                else -> assertEquals(caret + if (backward) -1 else 1, view.caretByte)
+            }
+        }
+    }
+
+    @Test fun `IME edge deletions reload context and preserve queued typing`() = withView { view ->
+        val content = "abc😀def"
+        view.documentSize = content.toByteArray().size.toLong()
+        for (codePoints in listOf(false, true)) for (backward in listOf(false, true)) {
+            val caret = if (backward) 7L else 3L
+            val value = if (backward) "def" else "abc"
+            view.show(TextWindow.fromText(if (backward) 7 else 0, value, Charsets.UTF_8), Charsets.UTF_8, caret)
+            var requested: Long? = null
+            view.onRevealCaret = { requested = it; view.isEnabled = false }
+            view.isEnabled = true
+            val connection = view.onCreateInputConnection(EditorInfo())!!
+            if (codePoints) connection.deleteSurroundingTextInCodePoints(if (backward) 1 else 0, if (backward) 0 else 1)
+            else connection.deleteSurroundingText(if (backward) 1 else 0, if (backward) 0 else 1)
+            assertEquals(caret, requested)
+            assertTrue(connection.commitText("X", 1))
+            assertEquals(value, view.windowText)
+            view.isEnabled = true
+            view.show(TextWindow.fromText(0, content, Charsets.UTF_8), Charsets.UTF_8, caret)
+            assertEquals("abcXdef", view.windowText)
+            assertTrue(view.flush())
+        }
+    }
+
+    @Config(sdk = [28, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun `search and replacement retain viewport until next hit leaves visible area`() = withView { view ->
         view.lineNumbers = false; view.wrap = false
         view.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),

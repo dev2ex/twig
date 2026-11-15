@@ -129,34 +129,32 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
             }
             byteOffset = bytes.size
         }
-        while (index < value.length) {
-            if (!textMode) {
-                if (!value[index].isWhitespace()) {
-                    row = unit / 16; x = hexLeft + (unit % 16 / 2 * 3 + unit % 2) * cellWidth
-                    val char = value[index]
-                    val prefix = (char == 'x' || char == 'X') && index > 0 && value[index - 1] == '0'
-                    val invalid = char !in '0'..'9' && char !in 'a'..'f' && char !in 'A'..'F' && char != ',' && !prefix
-                    result.add(Glyph(index, index + 1, unit / 2, row, x, char.toString(), invalid = invalid))
-                    unit++
-                }
-                index++
-            } else {
-                val end = index + Character.charCount(Character.codePointAt(value, index))
-                val nextRow = byteOffset / 8
-                if (nextRow != row) { row = nextRow; x = 0f }
-                val raw = value.substring(index, end)
-                val label = HexEditData.visible(raw)
-                result.add(Glyph(index, end, byteOffset, row, textLeft + x, label))
-                x += paint.measureText(label)
-                chars.limit(end)
-                val status = encoder.encode(chars, encoded!!, end == value.length)
-                // Invalid input remains visible and editable; strict conversion controls Apply.
-                byteOffset = if (status.isError) byteOffset + 1 else encoded.position()
-                if (status.isError) { chars.position(end); encoder.reset() }
-                result[result.lastIndex] = result.last().copy(endByte = byteOffset)
-                index = end
+        if (!textMode) {
+            for (offset in HexEditData.hexDigitOffsets(value)) {
+                row = unit / 16; x = hexLeft + (unit % 16 / 2 * 3 + unit % 2) * cellWidth
+                val char = value[offset]
+                result.add(Glyph(offset, offset + 1, unit / 2, row, x, char.toString(),
+                    invalid = char !in '0'..'9' && char !in 'a'..'f' && char !in 'A'..'F'))
+                unit++
             }
         }
+        while (textMode && index < value.length) {
+            val end = index + Character.charCount(Character.codePointAt(value, index))
+            val nextRow = byteOffset / 8
+            if (nextRow != row) { row = nextRow; x = 0f }
+            val raw = value.substring(index, end)
+            val label = HexEditData.visible(raw)
+            result.add(Glyph(index, end, byteOffset, row, textLeft + x, label))
+            x += paint.measureText(label)
+            chars.limit(end)
+            val status = encoder.encode(chars, encoded!!, end == value.length)
+            // Invalid input remains visible and editable; strict conversion controls Apply.
+            byteOffset = if (status.isError) byteOffset + 1 else encoded.position()
+            if (status.isError) { chars.position(end); encoder.reset() }
+            result[result.lastIndex] = result.last().copy(endByte = byteOffset)
+            index = end
+        }
+
         if (textMode && bytes.isNotEmpty() && result.isNotEmpty()) {
             // Stateful encoders may emit a trailing reset sequence after the final character.
             result[result.lastIndex] = result.last().copy(endByte = bytes.size)

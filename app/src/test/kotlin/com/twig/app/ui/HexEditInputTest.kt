@@ -11,6 +11,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34])
 class HexEditInputTest {
+    @Test fun `grid maps prefixed comma separated input to actual bytes`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val grid = HexEditGrid(context)
+        val value = "0x41, 0x42"
+        grid.setBuffer(value)
+        grid.update(HexEditorSession.parseBytes(value), Charsets.UTF_8)
+        assertEquals(1, grid.rowCount)
+        assertTrue(grid.selectColumn(false, 1))
+        assertEquals(8, grid.selectionStart)
+        assertEquals(8, grid.offsetAt(grid.hexLeft + 3.1f * grid.cellWidth, grid.rowHeight / 2f))
+        assertEquals(9, grid.offsetAt(grid.hexLeft + 4.1f * grid.cellWidth, grid.rowHeight / 2f))
+    }
+
     @Test fun `default hex overtype counts nibbles across separators and insert preserves tail`() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val input = HexEditInput(context)

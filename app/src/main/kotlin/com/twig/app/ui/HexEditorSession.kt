@@ -25,11 +25,11 @@ class HexEditorSession(application: Application) : LargeEditorSession(applicatio
         /** Editing must reject odd nibbles and foreign characters, never silently drop them. */
         fun parseBytes(text: String): ByteArray {
             require(text.length <= 256 * 1024) { "Hex input exceeds 256 KiB" }
-            val digits = text.replace(Regex("0[xX]"), "").filterNot { it.isWhitespace() || it == ',' }
-            require(digits.length % 2 == 0 && digits.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+            val digits = HexEditData.hexDigitOffsets(text).map { text[it] }
+            require(digits.size % 2 == 0 && digits.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
                 "Enter complete hexadecimal bytes, for example 00 FF 1A"
             }
-            return ByteArray(digits.length / 2) {
+            return ByteArray(digits.size / 2) {
                 ((digits[it * 2].digitToInt(16) shl 4) or digits[it * 2 + 1].digitToInt(16)).toByte()
             }
         }
