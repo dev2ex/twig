@@ -45,8 +45,12 @@ class LargeTextSelectionTest {
         val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
         return try { view.onTouchEvent(event) } finally { event.recycle() }
     }
+    private fun LargeTextView.selectVisibleRange(start: Long, end: Long) {
+        revealSearchMatch(start, start)
+        selectRange(start, end)
+    }
     private fun position(view: LargeTextView, offset: Long): Pair<Float, Float> {
-        view.showMatch(offset, offset + 1)
+        view.selectVisibleRange(offset, offset + 1)
         return view.selectionHandles().single { it.start }.let { it.tipX to it.tipY }
     }
     private fun drag(view: LargeTextView, handle: LargeTextView.SelectionHandle, target: Pair<Float, Float>, cancel: Boolean = false) {
@@ -72,7 +76,7 @@ class LargeTextSelectionTest {
 
     @Test fun `double tap selects a word and permits handle adjustment then single tap`() = withView("alpha beta gamma delta") { view ->
         val point = position(view, 2); val target = position(view, 18); val middle = position(view, 9)
-        view.showMatch(0, 0)
+        view.selectVisibleRange(0, 0)
         doubleTap(view, point)
         assertEquals(0L to 5L, view.selectedBytes)
         assertEquals(2, view.selectionHandles().size)
@@ -86,15 +90,15 @@ class LargeTextSelectionTest {
         assertEquals(9L, view.caretByte)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getDoubleTapTimeout().toLong() + 100))
         val first = position(view, 4); val second = position(view, 7)
-        view.showMatch(0, 0)
+        view.selectVisibleRange(0, 0)
         doubleTap(view, first, secondPoint = second)
         assertEquals("Select the word under the second tap, not the first tap", 6L to 10L, view.selectedBytes)
         for ((start, expected) in listOf(4L to (0L to 5L), 5L to (5L to 6L))) {
-            view.showMatch(start, start + 1)
+            view.selectVisibleRange(start, start + 1)
             val handles = view.selectionHandles()
             val a = handles.single { it.start }; val b = handles.single { !it.start }
             val pointInsideRightHalf = (a.tipX + (b.tipX - a.tipX) * 0.8f) to a.tipY
-            view.showMatch(0, 0)
+            view.selectVisibleRange(0, 0)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getDoubleTapTimeout().toLong() + 100))
             doubleTap(view, pointInsideRightHalf)
             assertEquals("Use the actual glyph under the finger rather than its rounded caret", expected, view.selectedBytes)
@@ -105,9 +109,9 @@ class LargeTextSelectionTest {
         for (token in listOf("中文整段，标点不额外处理。", "file_name123", "camelCase", "😀🚀中文", "中文÷￥符号")) {
             for (double in listOf(false, true)) withView("a "+token+"\tend") { view ->
                 val bytes = token.toByteArray().size.toLong()
-                view.showMatch(2, 2 + bytes)
+                view.selectVisibleRange(2, 2 + bytes)
                 val point = view.selectionHandles().single { it.start }.let { it.tipX + 1f to it.tipY }
-                view.showMatch(0, 0); view.editable = false
+                view.selectVisibleRange(0, 0); view.editable = false
                 if (double) doubleTap(view, point) else {
                     val down = SystemClock.uptimeMillis()
                     touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
@@ -122,22 +126,22 @@ class LargeTextSelectionTest {
         }
         for (token in listOf("e\u0301", "😀")) withView("a "+token+" b") { view ->
             val end = 2L + token.toByteArray().size
-            view.showMatch(2, end)
+            view.selectVisibleRange(2, end)
             val a = view.selectionHandles().single { it.start }; val b = view.selectionHandles().single { !it.start }
             val point = (a.tipX + (b.tipX - a.tipX) * 0.8f) to a.tipY
-            view.showMatch(0, 0)
+            view.selectVisibleRange(0, 0)
             doubleTap(view, point)
             assertEquals("Right-half hit on a complete grapheme", 2L to end, view.selectedBytes)
         }
         for (separator in listOf(" ", "\t", "\n", "\r\n", "\u00a0", "\u3000")) withView("left"+separator+"right") { view ->
             val point = position(view, 2)
-            view.showMatch(0, 0)
+            view.selectVisibleRange(0, 0)
             doubleTap(view, point)
             assertEquals(0L to 4L, view.selectedBytes)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getDoubleTapTimeout().toLong() + 100))
             val start = 4L + separator.toByteArray().size
             val right = position(view, start + 1)
-            view.showMatch(0, 0)
+            view.selectVisibleRange(0, 0)
             doubleTap(view, right)
             assertEquals(start to start + 5, view.selectedBytes)
         }
@@ -151,10 +155,10 @@ class LargeTextSelectionTest {
                 val value = "left${separator}right"
                 withView(value) { view ->
                     val point = if (offset == 4L) {
-                        view.showMatch(4, 4L + separator.toString().toByteArray().size)
+                        view.selectVisibleRange(4, 4L + separator.toString().toByteArray().size)
                         view.selectionHandles().single { it.start }.let { it.tipX + 1f to it.tipY }
                     } else position(view, offset)
-                    view.showMatch(0, 0)
+                    view.selectVisibleRange(0, 0)
                     if (double) doubleTap(view, point) else {
                         val down = SystemClock.uptimeMillis()
                         touch(view, MotionEvent.ACTION_DOWN, point.first + 1f, point.second - 1, down)
@@ -170,7 +174,7 @@ class LargeTextSelectionTest {
         }
         withView("left+=right") { view ->
             val point = position(view, 5)
-            view.showMatch(0, 0)
+            view.selectVisibleRange(0, 0)
             doubleTap(view, point)
             assertEquals(4L to 6L, view.selectedBytes)
         }
@@ -178,7 +182,7 @@ class LargeTextSelectionTest {
 
     @Test fun `holding the second tap allows dragging without a later long press resetting the range`() = withView("alpha beta gamma delta") { view ->
         val point = position(view, 2); val target = position(view, 18)
-        view.showMatch(0, 0)
+        view.selectVisibleRange(0, 0)
         val down = doubleTap(view, point, holdSecond = true)
         touch(view, MotionEvent.ACTION_MOVE, target.first, target.second - 1, down)
         assertEquals(0L to 18L, view.selectedBytes)
@@ -193,7 +197,7 @@ class LargeTextSelectionTest {
         for (double in listOf(false, true)) for (offset in listOf(3L, 11L, 18L, 25L)) {
             withView(token) { view ->
                 val point = position(view, offset)
-                view.showMatch(0, 0)
+                view.selectVisibleRange(0, 0)
                 val down = if (double) doubleTap(view, point, holdSecond = true) else {
                     val down = SystemClock.uptimeMillis()
                     touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
@@ -222,7 +226,7 @@ class LargeTextSelectionTest {
         for (double in listOf(false, true)) withView("left $token right") { view ->
             val point = position(view, 8); val inside = position(view, 25)
             val left = position(view, 2); val right = position(view, 38)
-            view.showMatch(0, 0)
+            view.selectVisibleRange(0, 0)
             val down = if (double) doubleTap(view, point, holdSecond = true) else {
                 val down = SystemClock.uptimeMillis()
                 touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
@@ -246,7 +250,7 @@ class LargeTextSelectionTest {
         val start = prefix.toByteArray().size.toLong()
         for (double in listOf(false, true)) withView(prefix + token + "\n尾部") { view ->
             val point = position(view, start + 90)
-            view.showMatch(0, 0)
+            view.selectVisibleRange(0, 0)
             val down = if (double) doubleTap(view, point, holdSecond = true) else {
                 val down = SystemClock.uptimeMillis()
                 touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
@@ -324,7 +328,7 @@ class LargeTextSelectionTest {
     @Test fun `long press selects a word and subsequent raw movement extends the range`() = withView("alpha beta gamma delta") { view ->
         val point = position(view, 2)
         val target = position(view, 18)
-        view.showMatch(0, 0)
+        view.selectVisibleRange(0, 0)
         val down = SystemClock.uptimeMillis()
         touch(view, MotionEvent.ACTION_DOWN, point.first, point.second - 1, down)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
@@ -353,14 +357,14 @@ class LargeTextSelectionTest {
     @Test fun `both handles can cross the fixed endpoint without changing source text`() = withView("alpha beta gamma delta") { view ->
         val right = position(view, 16)
         val left = position(view, 8)
-        view.showMatch(6, 10)
+        view.selectVisibleRange(6, 10)
         drag(view, view.selectionHandles().single { it.start }, right)
         assertEquals(10L to 16L, view.selectedBytes)
         drag(view, view.selectionHandles().single { !it.start }, left)
         assertEquals(8L to 10L, view.selectedBytes)
         assertEquals("alpha beta gamma delta", view.windowText)
         val at = position(view, 3)
-        view.showMatch(8, 10)
+        view.selectVisibleRange(8, 10)
         val down = SystemClock.uptimeMillis()
         // A tap well above the handle hit boxes collapses the selection.
         touch(view, MotionEvent.ACTION_DOWN, at.first, 1f, down)
@@ -372,7 +376,7 @@ class LargeTextSelectionTest {
     @Test fun `edge drag scrolls while held stays inside the window and cancel stops it`() = withView("row text\n".repeat(1800)) { view ->
         view.documentSize += 100000 // Another document window exists, but selection must not fetch it.
         var requests = 0; view.onWindowRequest = { _, _ -> requests++ }
-        view.showMatch(0, 3)
+        view.selectVisibleRange(0, 3)
         val handle = view.selectionHandles().single { !it.start }
         val down = SystemClock.uptimeMillis()
         touch(view, MotionEvent.ACTION_DOWN, handle.x, handle.y, down)
@@ -391,7 +395,7 @@ class LargeTextSelectionTest {
     }
 
     @Test fun `RTL run handles follow the selected glyphs rather than the paragraph caret affinity`() = withView("abc مرحبا xyz") { view ->
-        view.showMatch(4, 14)
+        view.selectVisibleRange(4, 14)
         val handles = view.selectionHandles()
         val start = handles.single { it.start }; val end = handles.single { !it.start }
         assertTrue("Arabic logical start belongs at its visual right edge", start.tipX > end.tipX)
@@ -404,11 +408,11 @@ class LargeTextSelectionTest {
         val currentEnd = view.selectionHandles().single { !it.start }
         drag(view, currentEnd, currentEnd.tipX to currentEnd.tipY)
         assertEquals(4L to 14L, view.selectedBytes)
-        view.showMatch(6, 8)
+        view.selectVisibleRange(6, 8)
         val innerStart = view.selectionHandles().single { it.start }.let { it.tipX to it.tipY }
-        view.showMatch(10, 12)
+        view.selectVisibleRange(10, 12)
         val innerEnd = view.selectionHandles().single { !it.start }.let { it.tipX to it.tipY }
-        view.showMatch(4, 14)
+        view.selectVisibleRange(4, 14)
         drag(view, view.selectionHandles().single { it.start }, innerStart)
         assertEquals(6L to 14L, view.selectedBytes)
         drag(view, view.selectionHandles().single { !it.start }, innerEnd)
@@ -419,7 +423,7 @@ class LargeTextSelectionTest {
 
     @Test fun `read only dragging preserves surrogate boundaries and cut uses one encoded edit`() = withView("A😀BC 中文 tail") { view ->
         val target = position(view, 5)
-        view.showMatch(0, 5) // A plus a complete supplementary scalar.
+        view.selectVisibleRange(0, 5) // A plus a complete supplementary scalar.
         view.editable = false
         drag(view, view.selectionHandles().single { !it.start }, target)
         assertEquals(0L to 5L, view.selectedBytes)

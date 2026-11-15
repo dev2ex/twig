@@ -59,10 +59,4 @@ internal object HexEditData {
         }
         return tokens
     }
-    fun textRows(bytes: ByteArray, charset: Charset, bpr: Int, checkActive: () -> Unit = {}): List<String> {
-        if (bytes.isEmpty()) return emptyList()
-        val rows = List((bytes.size + bpr - 1) / bpr) { StringBuilder() }
-        for (token in textTokens(bytes, charset, checkActive)) rows[(token.byte / bpr).coerceAtMost(rows.lastIndex)].append(token.text)
-        return rows.map { it.toString() }
-    }
 }

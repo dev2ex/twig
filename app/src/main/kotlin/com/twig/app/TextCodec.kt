@@ -174,12 +174,6 @@ object TextCodec {
         null
     }
 
-    /** Characters this encoding cannot represent (used to tell the user where it got stuck); capped at a few. */
-    fun unmappable(text: String, cs: Charset, limit: Int = 6): List<Char> {
-        val enc = cs.newEncoder()
-        return text.toSet().filter { !enc.canEncode(it) }.take(limit)
-    }
-
     // ---- Internal ----
 
     internal fun bomOf(b: ByteArray, off: Int, len: Int): Pair<ByteArray, Charset>? {

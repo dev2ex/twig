@@ -428,17 +428,6 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         stopScrolling(); offsetY = maxOffsetY() * fraction.coerceIn(0f, 1f)
         reveal = false; invalidate(); onViewportChanged?.invoke(); return true
     }
-    fun showMatch(start: Long, end: Long) {
-        val p = page ?: return
-        detachedCaret = null
-        val a = p.indexAt(start); val b = p.indexAt(end)
-        if (globalSelectionEnabled) selectDocument(start, end) else selectLocal(a, b)
-        val l = ensureLayout()
-        offsetY = l.getLineTop(l.getLineForOffset(a)).toFloat().coerceAtMost(maxOffsetY())
-        if (!wrap) offsetX = l.getPrimaryHorizontal(a).coerceAtLeast(0f)
-        notifyIme(); reveal = false; invalidate(); onViewportChanged?.invoke()
-    }
-
     internal var currentSearchMatch: Pair<Long, Long>? = null
         private set
     private class SearchHits(val ranges: List<Pair<Long, Long>>, val bidi: Boolean)
