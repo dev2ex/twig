@@ -10,6 +10,7 @@ interface HexByteSource : Closeable {
     val size: Long
     val truncated: Boolean get() = false
     fun peek(off: Long, len: Int): ByteArray?
+    fun changeKinds(off: Long, len: Int): ByteArray = ByteArray(0)
     suspend fun load(ci: Int)
 
     companion object { const val CHUNK = 64 * 1024 }
@@ -17,8 +18,13 @@ interface HexByteSource : Closeable {
 
 /** A range reader with at most eight chunks resident, filled only for visible hex rows. */
 internal class ChunkedHexSource(override val size: Long,
-    private val read: suspend (Long, Int) -> ByteArray) : HexByteSource {
-    private val cache = LruCache<Int, ByteArray>(8)
+    private val readChanges: suspend (Long, ByteArray) -> ByteArray,
+    private val read: suspend (Long, Int) -> ByteArray,
+) : HexByteSource {
+    constructor(size: Long, read: suspend (Long, Int) -> ByteArray) : this(size, { _, _ -> ByteArray(0) }, read)
+
+    private data class Chunk(val bytes: ByteArray, val changes: ByteArray)
+    private val cache = LruCache<Int, Chunk>(8)
     private val mutex = Mutex()
     @Volatile private var closed = false
 
@@ -31,11 +37,26 @@ internal class ChunkedHexSource(override val size: Long,
         var copied = 0
         while (copied < result.size) {
             val position = off + copied
-            val chunk = cache.get((position / HexByteSource.CHUNK).toInt()) ?: return null
+            val chunk = cache.get((position / HexByteSource.CHUNK).toInt())?.bytes ?: return null
             val start = (position % HexByteSource.CHUNK).toInt()
             val count = minOf(result.size - copied, chunk.size - start)
             check(count > 0)
             chunk.copyInto(result, copied, start, start + count)
+            copied += count
+        }
+        return result
+    }
+
+    override fun changeKinds(off: Long, len: Int): ByteArray {
+        if (closed || off < 0 || len <= 0 || off >= size) return ByteArray(0)
+        val result = ByteArray(minOf(len.toLong(), size - off).toInt())
+        var copied = 0
+        while (copied < result.size) {
+            val position = off + copied
+            val chunk = cache.get((position / HexByteSource.CHUNK).toInt()) ?: return ByteArray(0)
+            val start = (position % HexByteSource.CHUNK).toInt()
+            val count = minOf(result.size - copied, chunk.bytes.size - start)
+            if (chunk.changes.isNotEmpty()) chunk.changes.copyInto(result, copied, start, start + count)
             copied += count
         }
         return result
@@ -51,7 +72,9 @@ internal class ChunkedHexSource(override val size: Long,
             val count = minOf(HexByteSource.CHUNK.toLong(), size - offset).toInt()
             val bytes = read(offset, count)
             check(bytes.size == count) { "Incomplete hex range" }
-            if (!closed) cache.put(ci, bytes)
+            val changes = readChanges(offset, bytes)
+            check(changes.isEmpty() || changes.size == bytes.size) { "Incomplete hex change range" }
+            if (!closed) cache.put(ci, Chunk(bytes, changes))
         }
     }
 

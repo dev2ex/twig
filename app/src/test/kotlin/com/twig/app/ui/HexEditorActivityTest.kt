@@ -343,6 +343,112 @@ class HexEditorActivityTest {
         assertTrue(oldLayout.findFirstVisibleItemPosition() >= 10)
     }
 
+    @Test fun `main Hex marks current modifications and additions across undo rotation and save`() {
+        click(R.string.viewer_edit)
+        edit("FE", "2", "1")
+        fun checkMarks(expected: Map<Int, Byte>) {
+            val root = activity.window.decorView
+            root.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 720, 800)
+            shadowOf(Looper.getMainLooper()).idle()
+            val pane = ReflectionHelpers.getField<HexPane>(activity, "pane")
+            val list = activity.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+            await { pane.src?.peek(0, pane.bpr) != null }
+            pane.refreshVisible()
+            shadowOf(Looper.getMainLooper()).idle()
+            val kinds = pane.src!!.changeKinds(0, pane.bpr)
+            for (i in 0 until pane.bpr) assertEquals("byte $i", expected[i] ?: HexEditDiff.SAME, kinds.getOrElse(i) { HexEditDiff.SAME })
+            val row = list.findViewHolderForAdapterPosition(0)!!.itemView
+            for ((id, unit, width) in listOf(Triple(R.id.hex, 3, 2), Triple(R.id.chars, 1, 1))) {
+                val text = row.findViewById<android.widget.TextView>(id).text as android.text.Spanned
+                for (i in 0 until pane.bpr) {
+                    val spans = text.getSpans(i * unit, i * unit + width, android.text.style.BackgroundColorSpan::class.java)
+                    val color = HexEditDiff.background(expected[i] ?: HexEditDiff.SAME)
+                    assertEquals("column $id byte $i", if (color == 0) emptyList<Int>() else listOf(color), spans.map { it.backgroundColor })
+                }
+            }
+        }
+        checkMarks(mapOf(2 to HexEditDiff.MODIFIED))
+        edit("AA BB 04", "4", "1")
+        checkMarks(mapOf(2 to HexEditDiff.MODIFIED, 4 to HexEditDiff.ADDED, 5 to HexEditDiff.ADDED))
+        controller.recreate().visible()
+        await { !busy && ReflectionHelpers.getField<Boolean>(activity, "ready") }
+        checkMarks(mapOf(2 to HexEditDiff.MODIFIED, 4 to HexEditDiff.ADDED, 5 to HexEditDiff.ADDED))
+        click(R.string.large_editor_undo)
+        await { !busy && model().document.size == 4096L }
+        checkMarks(mapOf(2 to HexEditDiff.MODIFIED))
+        click(R.string.large_editor_redo)
+        await { !busy && model().document.size == 4098L }
+        checkMarks(mapOf(2 to HexEditDiff.MODIFIED, 4 to HexEditDiff.ADDED, 5 to HexEditDiff.ADDED))
+        click(R.string.large_editor_undo)
+        await { !busy && model().document.size == 4096L }
+        click(R.string.viewer_save)
+        await { !busy && !model().document.dirty }
+        checkMarks(emptyMap())
+        assertEquals(-2, source.readBytes()[2].toInt())
+        click(R.string.large_editor_undo)
+        await { !busy && model().document.dirty }
+        checkMarks(mapOf(2 to HexEditDiff.MODIFIED))
+        click(R.string.large_editor_redo)
+        await { !busy && !model().document.dirty }
+        edit("", "8", "1")
+        checkMarks(emptyMap()) // Deletion does not insert historical rows or paint shifted bytes.
+    }
+
+    @Test fun `byte comparison distinguishes added deleted and modified data in both columns`() {
+        click(R.string.viewer_edit)
+        val dialog = openData(0, 8)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        val original = ByteArray(8) { it.toByte() }
+        val legend = dialog.findViewById<android.widget.TextView>(R.id.hex_edit_changes)!!
+        val old = dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
+        val palette = CodeColorTheme.resolve(activity)
+        val cases = listOf(
+            byteArrayOf(0, 1, 2, -1, 3, 4, 5, 6, 7),
+            byteArrayOf(0, 1, 3, 4, 5, 6, 7),
+            byteArrayOf(0, 1, -1, 3, 4, 5, 6, 7),
+            byteArrayOf(0, -2, 1, 2, 4, -1, 6, 7))
+        for (bytes in cases) {
+            input.setBuffer(HexEditData.hex(bytes))
+            val expected = HexEditDiff.compare(original, bytes)
+            val expectedLegend = listOf(activity.getString(R.string.hex_edit_added, expected.added),
+                activity.getString(R.string.hex_edit_deleted, expected.deleted),
+                activity.getString(R.string.hex_edit_modified, expected.modified)).joinToString("  ")
+            await { legend.text.toString() == expectedLegend }
+            val root = dialog.window!!.decorView
+            root.measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
+            root.layout(0, 0, 640, root.measuredHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(View.VISIBLE, legend.visibility)
+            val row = (old.findViewHolderForAdapterPosition(0)!!.itemView as android.widget.TextView).text as android.text.Spanned
+            val hexStart = row.toString().indexOf("  ") + 2
+            val textStart = row.toString().indexOf(" │ ") + 3
+            for (i in original.indices) {
+                val color = HexEditDiff.background(expected.original[i])
+                for ((start, end) in listOf(hexStart + i * 3 to hexStart + i * 3 + 2, textStart + i to textStart + i + 1)) {
+                    val spans = row.getSpans(start, end, android.text.style.BackgroundColorSpan::class.java)
+                    assertEquals(if (color == 0) emptyList<Int>() else listOf(color), spans.map { it.backgroundColor })
+                }
+            }
+            val bitmap = android.graphics.Bitmap.createBitmap(input.width, input.height, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                input.draw(android.graphics.Canvas(bitmap))
+                for (i in bytes.indices) {
+                    val x = (input.hexLeft + (i % 8 * 3 + 0.75f) * input.cellWidth).toInt()
+                    val y = i / 8 * input.rowHeight + 1
+                    val color = androidx.core.graphics.ColorUtils.compositeColors(HexEditDiff.background(expected.edited[i]), palette.bg)
+                    val actual = bitmap.getPixel(x, y)
+                    // Skia and ColorUtils can round an alpha-composited channel one unit apart.
+                    for (channel in listOf<(Int) -> Int>(android.graphics.Color::red, android.graphics.Color::green, android.graphics.Color::blue))
+                        assertTrue("byte $i: expected $color, painted $actual", kotlin.math.abs(channel(color) - channel(actual)) <= 1)
+                }
+            } finally { bitmap.recycle() }
+        }
+        input.setBuffer(HexEditData.hex(original))
+        await { legend.visibility == View.GONE }
+        dialog.dismiss()
+    }
+
     @Test fun `edit dialog uses the main Hex palette for both fixed light and dark schemes`() {
         click(R.string.viewer_edit)
         val saved = com.twig.app.Prefs.codeTheme(activity)

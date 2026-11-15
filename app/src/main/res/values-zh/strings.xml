@@ -1396,4 +1396,7 @@
     <string name="hex_edit_encode_error">文本超出 64 KiB 编辑上限。</string>
     <string name="hex_edit_limit">每次最多编辑 %1$d 字节，请重新选择更小的范围。</string>
     <string name="hex_edit_location">%1$s · 0x%2$s · %3$db</string>
+    <string name="hex_edit_added">新增 %1$db</string>
+    <string name="hex_edit_deleted">删除 %1$db</string>
+    <string name="hex_edit_modified">修改 %1$db</string>
 </resources>

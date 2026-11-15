@@ -11,7 +11,10 @@ class HexEditorSession(application: Application) : LargeEditorSession(applicatio
     fun displaySource(): HexByteSource = checkNotNull(display)
     fun refreshDisplay() {
         val snapshot = document.snapshot()
-        val next = ChunkedHexSource(snapshot.size) { at, count -> work { readBytes(snapshot, at, count) }.await() }
+        val changes = HexDocumentChanges(document.savedSnapshot(), snapshot)
+        val next = ChunkedHexSource(snapshot.size,
+            readChanges = { at, bytes -> work { changes.kinds(at, bytes, ::readBytes) }.await() },
+            read = { at, count -> work { readBytes(snapshot, at, count) }.await() })
         display?.close()
         display = next
     }

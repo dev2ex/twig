@@ -1445,4 +1445,7 @@
     <string name="hex_edit_encode_error">The text exceeds the 64 KiB editing limit.</string>
     <string name="hex_edit_limit">Edit up to %1$d bytes at once. Select a smaller range to continue.</string>
     <string name="hex_edit_location">%1$s · 0x%2$s · %3$db</string>
+    <string name="hex_edit_added">Added %1$db</string>
+    <string name="hex_edit_deleted">Deleted %1$db</string>
+    <string name="hex_edit_modified">Modified %1$db</string>
 </resources>

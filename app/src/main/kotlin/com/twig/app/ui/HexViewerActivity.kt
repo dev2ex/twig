@@ -294,7 +294,8 @@ class HexViewerActivity : TwigActivity() {
         }
     }
     private fun performSave(replacement: Boolean) {
-        operation({ if (replacement) saveReplacement() else saveOptimized() }) {
+        operation({ if (replacement) saveReplacement() else saveOptimized(); refreshDisplay() }) {
+            pane.open(session.displaySource()); pane.refreshVisible()
             updateEditorUi(); toast(getString(R.string.viewer_saved))
             session.saveWarning?.let { warning -> AlertDialog.Builder(this@HexViewerActivity).setMessage(warning).setPositiveButton(android.R.string.ok, null).show() }
         }

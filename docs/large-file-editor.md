@@ -191,6 +191,15 @@ adjust the range, including across one another; dragging near the viewport edge 
 the list. Selection retains byte offsets through resizing and rotation. The floating menu
 copies Hex bytes or the displayed ASCII characters (nonprintable bytes remain dots), with
 a 256 KiB output-character limit, and offers Edit in editing mode. The offset column retains row actions.
+The main Hex view highlights unsaved modifications amber and additions green in both
+columns, relative to the most recently saved snapshot. It shares the edit dialog's byte
+classification and colors; deletion adds no history rows or markers. Shared piece ranges
+identify unchanged islands without reading them, so shifted original bytes remain clear.
+Visible changed blocks up to 64 KiB use the bounded byte diff; larger inherited replacements
+compare only their visible intersection. Byte and change chunks share the eight-chunk cache,
+and refined block classifications have a separate eight-block bound. Undo/redo and rotation
+retain the appropriate baseline; saving clears the marks. Search/selection overlay change colors.
+
 Edit enables byte taps. Edit data stacks byte-aligned Original data/Editable data Hex and decoded-text previews
 vertically at 14sp, fixed to eight bytes per row. Each shows at most eight rows with
 independent vertical scrolling. A shared horizontal viewport within each preview keeps its
@@ -220,7 +229,12 @@ columns, fixed at `00–07` regardless of selection or scrolling. The ruler and 
 row offsets share the main Hex view's muted offset color. The dialog uses that same
 editor color scheme for its background, Hex foreground, decoded text, dividers and
 selection; controls follow the scheme's light/dark appearance even when it differs from
-the app theme. Preview headings and row offsets align with
+the app theme. A byte-aligned diff marks additions green in Editable data, deletions red
+in Original data and replacements amber in both; the legend counts each kind in bytes.
+Decoded characters receive the classification of their affected bytes. Insertion/deletion
+alignment keeps the unchanged following bytes clear. Diffing runs on a cancellable worker
+with bounded Myers trace memory/work; highly dissimilar regions fall back to replacement
+blocks after preserving common prefixes and suffixes. Preview headings and row offsets align with
 the dialog title's left edge.
 Confirm replaces that original range with the resulting buffer, regardless of typing mode.
 Zero range length inserts; an empty buffer deletes; Append bytes starts at EOF.

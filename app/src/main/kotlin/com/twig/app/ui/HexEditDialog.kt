@@ -45,6 +45,10 @@ internal class HexEditDialog(
     private val offsetDigits = HexLayout.offsetDigits(size.coerceAtMost(Long.MAX_VALUE - HexEditData.MAX_BYTES) + HexEditData.MAX_BYTES)
     private val addressColor = palette.colors[HexPane.COLOR_DIM]
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(8)) }
+    private val legend = TextView(context).apply {
+        id = R.id.hex_edit_changes; textSize = 12f; setTextColor(palette.fg)
+        setPadding(0, 0, 0, dp(6)); visibility = View.GONE
+    }
     private val before = Preview(R.string.hex_edit_old, R.id.hex_edit_old)
     private val location = TextView(context).apply {
         id = R.id.hex_edit_location
@@ -101,6 +105,7 @@ internal class HexEditDialog(
     private val charset get() = Charset.forName(charsets[encoding.selectedItemPosition.coerceAtLeast(0)])
 
     init {
+        content.addView(legend)
         content.addView(before.root, LinearLayout.LayoutParams(-1, -2))
         content.addView(View(context), LinearLayout.LayoutParams(1, dp(8)))
         val options = LinearLayout(context).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
@@ -220,9 +225,9 @@ internal class HexEditDialog(
     private fun render() {
         renderJob?.cancel()
         if (!rangeReady || closed) return
-        val bytes = parseInput() ?: run { after.update(null, original); return }
+        val bytes = parseInput() ?: run { after.update(null); return }
         if (input.textMode) { displayedText = input.text.toString(); displayedBytes = bytes }
-        after.update(bytes, original)
+        after.update(bytes)
         validBytes = bytes
         error(null)
         val cs = charset
@@ -230,11 +235,25 @@ internal class HexEditDialog(
         val width = bpr
         renderJob = scope.launch {
             delay(60)
-            val rows = withContext(Dispatchers.Default) {
-                HexEditData.textRows(old, cs, width) { ensureActive() }
+            val (tokens, changes) = withContext(Dispatchers.Default) {
+                HexEditData.textTokens(old, cs) { ensureActive() } to
+                    HexEditDiff.compare(old, bytes) { ensureActive() }
             }
             if (closed) return@launch
-            before.update(old, rows, bytes, width)
+            before.update(old, tokens, changes.original, width)
+            input.setChanges(changes.edited)
+            val labels = listOf(
+                context.getString(R.string.hex_edit_added, changes.added) to HexEditDiff.ADD_BG,
+                context.getString(R.string.hex_edit_deleted, changes.deleted) to HexEditDiff.DELETE_BG,
+                context.getString(R.string.hex_edit_modified, changes.modified) to HexEditDiff.MODIFY_BG)
+            val text = SpannableString(labels.joinToString("  ") { it.first })
+            var start = 0
+            for ((label, color) in labels) {
+                text.setSpan(BackgroundColorSpan(color), start, start + label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                start += label.length + 2
+            }
+            legend.text = text
+            legend.visibility = if (changes.added + changes.deleted + changes.modified > 0) View.VISIBLE else View.GONE
         }
     }
 
@@ -263,9 +282,9 @@ internal class HexEditDialog(
                 if (vertical.layoutParams.height != height) vertical.layoutParams = LinearLayout.LayoutParams(-1, height)
             }
         }
-        fun update(value: ByteArray?, comparison: ByteArray) {
+        fun update(value: ByteArray?) {
             heading.text = context.getString(R.string.hex_edit_preview_title, context.getString(R.string.hex_edit_new), value?.size ?: 0)
-            input.update(value, comparison, charset)
+            input.update(value, charset)
         }
     }
 
@@ -287,7 +306,8 @@ internal class HexEditDialog(
             isNestedScrollingEnabled = false; itemAnimator = null
         }
         private var bytes = ByteArray(0)
-        private var other = ByteArray(0)
+        private var changes = ByteArray(0)
+        private var tokens = emptyMap<Int, List<HexEditData.TextToken>>()
         private var rows: List<String> = emptyList()
         private var width = 8
         private val lineHeight = maxOf(dp(22), (context.resources.displayMetrics.scaledDensity * 20).toInt())
@@ -313,16 +333,18 @@ internal class HexEditDialog(
                     textStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 text.setSpan(ForegroundColorSpan((addressColor and 0x00FFFFFF) or HexPane.DIVIDER_ALPHA),
                     prefix.length + hex.length + 1, textStart - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                var changed = false
                 for (index in start until end) {
-                    if (index >= other.size || bytes[index] != other[index]) {
-                        changed = true
-                        text.setSpan(BackgroundColorSpan(HexPane.HIT_BG), prefix.length + (index - start) * 3,
-                            prefix.length + (index - start) * 3 + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
+                    val color = HexEditDiff.background(changes.getOrElse(index) { HexEditDiff.SAME })
+                    if (color != 0) text.setSpan(BackgroundColorSpan(color), prefix.length + (index - start) * 3,
+                        prefix.length + (index - start) * 3 + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                if (changed && rows[position].isNotEmpty()) text.setSpan(BackgroundColorSpan(HexPane.HIT_BG),
-                    prefix.length + hex.length + 3, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                var character = textStart
+                for (token in tokens[position].orEmpty()) {
+                    val color = HexEditDiff.background(HexEditDiff.kind(changes, token.byte, token.endByte))
+                    if (color != 0 && token.text.isNotEmpty()) text.setSpan(BackgroundColorSpan(color), character,
+                        character + token.text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    character += token.text.length
+                }
                 holder.text.text = text
             }
         }
@@ -357,8 +379,10 @@ internal class HexEditDialog(
                 false
             }
         }
-        fun update(value: ByteArray, text: List<String>, comparison: ByteArray, bpr: Int) {
-            bytes = value; rows = text; other = comparison; width = bpr
+        fun update(value: ByteArray, text: List<HexEditData.TextToken>, kinds: ByteArray, bpr: Int) {
+            bytes = value; changes = kinds; width = bpr
+            tokens = text.groupBy { it.byte / width }
+            rows = List((value.size + width - 1) / width) { row -> tokens[row].orEmpty().joinToString("") { it.text } }
             heading.text = context.getString(R.string.hex_edit_preview_title, context.getString(title), value.size)
             updateRuler()
             list.layoutParams = LinearLayout.LayoutParams(-1, lineHeight * rows.size.coerceIn(1, 8))

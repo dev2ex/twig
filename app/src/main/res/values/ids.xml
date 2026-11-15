@@ -24,4 +24,5 @@
     <item name="hex_edit_encoding" type="id" />
     <item name="hex_edit_location" type="id" />
     <item name="hex_edit_ruler" type="id" />
+    <item name="hex_edit_changes" type="id" />
 </resources>

@@ -36,8 +36,9 @@ data class HexHit(val start: Int, val end: Int, val current: Boolean)
  *
  * What stays outside: the toolbar, menus, search, theme picking, pinch zoom, the fast
  * scroll bar. Those differ between the two pages; this class only knows how to draw
- * bytes and where the highlights are — [hits] is the single hook, and search hits and
- * byte differences are the same shape, so they share one rendering path.
+ * bytes and highlights. [hits] supplies search/compare ranges; [HexByteSource.changeKinds]
+ * supplies editor additions/modifications, using the same classification/colors as the edit dialog.
+ * Search and selection highlights take precedence over change colors.
  *
  * ★ [bpr] and [offDigits] are **set from outside** rather than computed here: the compare
  * page has to force both columns onto the same values or the two offsets stop lining up
@@ -301,10 +302,11 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
             val e = minOf(off + data.size, end)
             if (s < e) rowHits.add(HexHit((s - off).toInt(), (e - off).toInt(), true))
         }
+        val changes = src?.changeKinds(off, data.size) ?: ByteArray(0)
         h.v.hex.setTextColor(t.fg)
-        h.v.hex.text = hexText(data, rowHits)
+        h.v.hex.text = hexText(data, rowHits, changes)
         h.v.chars.setTextColor(t.colors[COLOR_ASCII])
-        h.v.chars.text = charText(data, rowHits)
+        h.v.chars.text = charText(data, rowHits, changes)
     }
 
     /**
@@ -313,7 +315,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
      * space with [ScaleXSpan] — not by deleting it. Deleting it would require indices to shift with the grouping,
      * and the text [rowText] copies out would paste together as a blob.
      */
-    private fun hexText(data: ByteArray, rowHits: List<HexHit>): CharSequence {
+    private fun hexText(data: ByteArray, rowHits: List<HexHit>, changes: ByteArray = ByteArray(0)): CharSequence {
         val sb = SpannableStringBuilder()
         for (i in data.indices) {
             val v = data[i].toInt() and 0xFF
@@ -326,6 +328,10 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
                 }
             }
         }
+        for (i in data.indices) {
+            val color = HexEditDiff.background(changes.getOrElse(i) { HexEditDiff.SAME })
+            if (color != 0) sb.setSpan(BackgroundColorSpan(color), i * 3, i * 3 + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         for ((s, e, isCur) in rowHits) {
             // Highlight also eats the inter-byte spaces so each hit reads as one solid block
             val end = minOf(sb.length, e * 3 - 1)
@@ -334,11 +340,15 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
         return sb
     }
 
-    private fun charText(data: ByteArray, rowHits: List<HexHit>): CharSequence {
+    private fun charText(data: ByteArray, rowHits: List<HexHit>, changes: ByteArray = ByteArray(0)): CharSequence {
         val sb = SpannableStringBuilder()
         for (byte in data) {
             val v = byte.toInt() and 0xFF
             sb.append(if (v in 0x20..0x7E) v.toChar() else '.')
+        }
+        for (i in data.indices) {
+            val color = HexEditDiff.background(changes.getOrElse(i) { HexEditDiff.SAME })
+            if (color != 0) sb.setSpan(BackgroundColorSpan(color), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         for ((s, e, isCur) in rowHits) {
             if (e <= sb.length) sb.setSpan(bg(isCur), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

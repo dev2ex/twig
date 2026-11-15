@@ -25,7 +25,7 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
     var characterColor = currentTextColor
     var addressColor = currentTextColor
     private var charset: Charset = Charsets.UTF_8
-    private var original = ByteArray(0)
+    private var changes = ByteArray(0)
     private var bytes = ByteArray(0)
     private data class Glyph(val start: Int, val end: Int, val byte: Int, val row: Int, val x: Float, val label: String, val endByte: Int = byte + 1)
     private var glyphs = emptyList<Glyph>()
@@ -55,10 +55,12 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
         ready = true
     }
 
-    fun update(value: ByteArray?, comparison: ByteArray, cs: Charset) {
-        bytes = value ?: ByteArray(0); original = comparison; charset = cs
+    fun update(value: ByteArray?, cs: Charset) {
+        bytes = value ?: ByteArray(0); changes = ByteArray(0); charset = cs
         rebuild()
     }
+
+    fun setChanges(kinds: ByteArray) { changes = kinds; invalidate() }
 
     private fun rebuild() {
         if (!ready) return
@@ -177,16 +179,16 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
                 for (i in row * 8 until minOf(row * 8 + 8, bytes.size)) {
                     val left = hexLeft + i % 8 * 3 * cellWidth
                     drawCell(canvas, "%02X".format(bytes[i].toInt() and 255), left, y, baseline,
-                        i >= original.size || bytes[i] != original[i], i in selectedBytes)
+                        HexEditDiff.background(changes.getOrElse(i) { HexEditDiff.SAME }), i in selectedBytes)
                 }
             } else {
                 for (glyph in passiveRows[row].orEmpty()) {
-                    val changed = (glyph.byte until glyph.endByte).any { it >= original.size || bytes[it] != original[it] }
+                    val changed = HexEditDiff.background(HexEditDiff.kind(changes, glyph.byte, glyph.endByte))
                     drawCell(canvas, glyph.label, glyph.x, y, baseline, changed, (glyph.byte until glyph.endByte).any { it in selectedBytes }, characterColor)
                 }
             }
             for (glyph in byRow[row].orEmpty()) {
-                val changed = (glyph.byte until glyph.endByte).any { it >= bytes.size || it >= original.size || bytes[it] != original[it] }
+                val changed = HexEditDiff.background(HexEditDiff.kind(changes, glyph.byte, glyph.endByte))
                 drawCell(canvas, glyph.label, glyph.x, y, baseline, changed,
                     glyph.start < selectionEnd && glyph.end > selectionStart, if (textMode) characterColor else normal)
             }
@@ -199,9 +201,9 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
         paint.color = normal
     }
 
-    private fun drawCell(canvas: Canvas, value: String, x: Float, y: Float, baseline: Float, changed: Boolean, selected: Boolean, color: Int = currentTextColor) {
-        if (changed || selected) {
-            paint.color = if (selected) HexPane.CUR_BG else HexPane.HIT_BG
+    private fun drawCell(canvas: Canvas, value: String, x: Float, y: Float, baseline: Float, changed: Int, selected: Boolean, color: Int = currentTextColor) {
+        if (changed != 0 || selected) {
+            paint.color = if (selected) HexPane.CUR_BG else changed
             canvas.drawRect(x, y, x + paint.measureText(value), y + rowHeight, paint)
         }
         paint.color = color

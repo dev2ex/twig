@@ -46,6 +46,20 @@ class SqliteBlobDialogTest {
         assertNull(source.peek(bytes.size - 17L, 1))
     }
 
+    @Test fun `change metadata crosses chunk boundaries and evicts with its byte data`() = runTest {
+        val chunk = HexByteSource.CHUNK
+        val count = chunk * 10
+        val source = ChunkedHexSource(count.toLong(),
+            readChanges = { at, bytes -> ByteArray(bytes.size) { if (at == 0L) HexEditDiff.ADDED else HexEditDiff.MODIFIED } },
+            read = { _, length -> ByteArray(length) })
+        source.load(0); source.load(1)
+        assertArrayEquals(byteArrayOf(1, 1, 3, 3), source.changeKinds(chunk - 2L, 4))
+        for (i in 2..9) source.load(i)
+        assertTrue(source.changeKinds(0, 1).isEmpty())
+        source.close()
+        assertTrue(source.changeKinds(chunk * 9L, 1).isEmpty())
+    }
+
     @Test fun `cancelling a chunk reaches its reader and incomplete reads are never cached`() = runTest {
         var cancelled = false
         val source = ChunkedHexSource(10) { _, _ ->
