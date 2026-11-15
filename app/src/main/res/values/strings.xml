@@ -1453,4 +1453,7 @@
     <string name="hex_address_hex">Hex</string>
     <string name="hex_address_dec">Dec</string>
     <string name="hex_address_invalid">Enter an address from 0 to %1$s.</string>
+    <string name="hex_replace_find">Find bytes (Hex)</string>
+    <string name="hex_replace_value">Replacement bytes (empty deletes)</string>
+    <string name="hex_replace_done">Replaced %1$d matches. Undo restores the batch; save separately.</string>
 </resources>

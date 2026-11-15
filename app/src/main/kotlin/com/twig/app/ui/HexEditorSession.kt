@@ -20,6 +20,7 @@ class HexEditorSession(application: Application) : LargeEditorSession(applicatio
     fun hasDisplay() = display != null
     override fun onCleared() { display?.close(); super.onCleared() }
 
+    data class ByteMatch(val revision: Long, val offset: Long)
     companion object {
         /** Editing must reject odd nibbles and foreign characters, never silently drop them. */
         fun parseBytes(text: String): ByteArray {

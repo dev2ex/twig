@@ -65,6 +65,8 @@ class HexViewerActivity : TwigActivity() {
     private var watcher: Job? = null
     private var conflictPrompt = false
     private var editDialog: AlertDialog? = null
+    private lateinit var replaceControls: HexReplaceController
+    private var searchRevision = -1L
     private var conflictDialog: AlertDialog? = null
     private var gotoDialog: AlertDialog? = null
     private var gotoMenuItem: MenuItem? = null
@@ -137,6 +139,7 @@ class HexViewerActivity : TwigActivity() {
 
     override fun onDestroy() {
         if (::selection.isInitialized) selection.destroy()
+        if (::replaceControls.isInitialized) replaceControls.destroy()
         editDialog?.dismiss(); conflictDialog?.dismiss(); gotoDialog?.dismiss(); saveAs.destroy()
         pane.close(closeSource = false)
         super.onDestroy()
@@ -240,6 +243,15 @@ class HexViewerActivity : TwigActivity() {
             val start = (at - 12).coerceIn(0, pane.size - count)
             editRange(start, count, at, textMode = !hex)
         } else null
+        b.hexReplaceRow.visibility = if (ready && session.writable) View.VISIBLE else View.GONE
+        val searchEnabled = ready && !busy && !saveAs.isSaving && !session.sourceConflict
+        b.searchInput.isEnabled = searchEnabled
+        b.searchMode.isEnabled = searchEnabled
+        b.searchPrev.isEnabled = searchEnabled
+        b.searchNext.isEnabled = searchEnabled
+        b.hexReplaceValue.isEnabled = searchEnabled
+        b.hexReplaceOne.isEnabled = searchEnabled
+        b.hexReplaceAll.isEnabled = searchEnabled
         if (ready) {
             b.toolbar.title = session.currentFile().name + if (session.document.dirty) " *" else ""
             b.toolbar.subtitle = Format.size(session.document.size)
@@ -571,10 +583,24 @@ class HexViewerActivity : TwigActivity() {
         b.searchPrev.setOnClickListener { move(-1) }
         b.searchNext.setOnClickListener { move(1) }
         b.searchClose.setOnClickListener { toggleSearch(false) }
+        replaceControls = HexReplaceController(this, session, b.searchInput, b.hexReplaceValue,
+            b.hexReplaceOne, b.hexReplaceAll, hexMode = { hexMode },
+            current = { matches.getOrNull(cur)?.let { HexEditorSession.ByteMatch(searchRevision, it) } },
+            findNext = { move(1) }, offset = { pane.topOffset() },
+            busy = { value ->
+                if (value) searchJob?.cancel()
+                busy = value; updateEditorUi()
+            },
+            changed = { at, next, count ->
+                refreshDocument(at)
+                Toast.makeText(this, getString(R.string.hex_replace_done, count), Toast.LENGTH_SHORT).show()
+                runSearch(jumpFirst = true, fromOverride = next)
+            }, failure = { operationError(it) })
     }
 
     private fun syncSearchMode() {
         b.searchMode.setText(if (hexMode) R.string.hex_search_hex else R.string.hex_search_text)
+        b.hexReplaceValue.hint = getString(if (hexMode) R.string.hex_replace_value else R.string.large_editor_replacement)
         b.searchInput.hint = getString(
             if (hexMode) R.string.hex_search_hint_hex else R.string.hex_search_hint_text,
         )
@@ -592,30 +618,38 @@ class HexViewerActivity : TwigActivity() {
         }
     }
 
-    private fun runSearch(jumpFirst: Boolean) {
+    private fun runSearch(jumpFirst: Boolean, fromOverride: Long? = null) {
         searchJob?.cancel()
         val q = b.searchInput.text.toString()
-        val pat = if (hexMode) HexLayout.parseHex(q) else q.toByteArray(Charsets.UTF_8)
+        val pat = try {
+            (if (hexMode) HexEditorSession.parseBytes(q) else q.toByteArray(Charsets.UTF_8))
+                .also { b.searchInput.error = null }
+        } catch (e: IllegalArgumentException) {
+            b.searchInput.error = e.message
+            byteArrayOf()
+        }
         matches = emptyList()
         cur = -1
         patLen = pat.size
-        if (pat.isEmpty() || !ready || session.sourceConflict) {
+        if (pat.isEmpty() || !ready || busy || session.sourceConflict) {
             b.searchCount.text = ""
             pane.refreshVisible()
             return
         }
         b.searchCount.text = "…"
         pane.refreshVisible()
-        val from = pane.topOffset()
+        val from = fromOverride ?: pane.topOffset()
+        val fold = !hexMode
         searchJob = lifecycleScope.launch {
             delay(SEARCH_DEBOUNCE) // don't re-scan the whole file on every keystroke during typing
             val job = coroutineContext[Job]!!
             val revision = session.document.revision
-            val found = try { session.work { searchBytes(pat, !hexMode, MAX_MATCHES) { job.isActive } }.await() }
+            val found = try { session.work { searchBytes(pat, fold, MAX_MATCHES) { job.isActive } }.await() }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { operationError(e); b.searchCount.text = ""; return@launch }
             if (session.document.revision != revision) return@launch
             matches = found
+            searchRevision = revision
             patLen = pat.size
             if (found.isEmpty()) {
                 b.searchCount.text = "0"

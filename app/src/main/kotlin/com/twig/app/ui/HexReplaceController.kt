@@ -1,0 +1,116 @@
+package com.twig.app.ui
+
+import android.widget.Button
+import android.widget.EditText
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
+import com.twig.app.R
+import com.twig.app.TwigActivity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.io.InterruptedIOException
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Inline replacements use the current search match; batches scan independently of the hit cap. */
+internal class HexReplaceController(
+    private val activity: TwigActivity,
+    private val session: HexEditorSession,
+    private val find: EditText,
+    private val value: EditText,
+    private val one: Button,
+    private val all: Button,
+    private val hexMode: () -> Boolean,
+    private val current: () -> HexEditorSession.ByteMatch?,
+    private val findNext: () -> Unit,
+    private val offset: () -> Long,
+    private val busy: (Boolean) -> Unit,
+    private val changed: (Long, Long, Long) -> Unit,
+    private val failure: (Exception) -> Unit,
+) {
+    private var running: AtomicBoolean? = null
+    private var progressDialog: AlertDialog? = null
+    private var destroyed = false
+    init {
+        one.setOnClickListener { replace(false) }
+        all.setOnClickListener { replace(true) }
+    }
+    fun destroy() {
+        destroyed = true; running?.set(false)
+        progressDialog?.dismiss()
+    }
+    private fun pattern(): ByteArray? = try {
+        (if (hexMode()) HexEditorSession.parseBytes(find.text.toString())
+            else find.text.toString().toByteArray(Charsets.UTF_8)).also {
+            require(it.isNotEmpty()) { activity.getString(if (hexMode()) R.string.hex_replace_find else R.string.large_editor_find) }
+            find.error = null
+        }
+    } catch (e: IllegalArgumentException) { find.error = e.message; null }
+
+    private fun replace(allMatches: Boolean) {
+        val pattern = pattern() ?: return
+        val replacement = try { (if (hexMode()) HexEditorSession.parseBytes(value.text.toString())
+            else value.text.toString().toByteArray(Charsets.UTF_8)).also { value.error = null } }
+            catch (e: IllegalArgumentException) { value.error = e.message; return }
+        val current = if (allMatches) null else this.current() ?: run { findNext(); return }
+        val startOffset = current?.offset ?: offset()
+        val fold = !hexMode()
+        execute({ active, progress ->
+            if (current != null) check(document.revision == current.revision) {
+                activity.getString(R.string.large_editor_search_stale)
+            }
+            val start = current?.offset ?: 0L
+            val end = current?.let { it.offset + pattern.size } ?: document.size
+            val prepared = prepareByteReplacement(pattern, replacement, start, end, active, progress, fold)
+            if (!active()) throw InterruptedIOException("Replacement cancelled")
+            applyReplacement(prepared)
+            refreshDisplay()
+            prepared.result.count
+        }) { count ->
+            val next = current?.let { it.offset + replacement.size } ?: 0L
+            changed(startOffset, next, count)
+        }
+    }
+    private fun <T> execute(
+        block: HexEditorSession.(() -> Boolean, (Long, Long) -> Unit) -> T,
+        done: (T) -> Unit,
+    ) {
+        if (running != null) return
+        val active = AtomicBoolean(true)
+        running = active; busy(true)
+        val progress = AlertDialog.Builder(activity).setMessage(activity.getString(R.string.large_editor_replace_progress, 0L, 0L))
+            .setNegativeButton(android.R.string.cancel, null).create()
+        progress.setOnCancelListener { active.set(false) }
+        progressDialog = progress; progress.show()
+        progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+            active.set(false); progress.dismiss()
+        }
+        activity.lifecycleScope.launch {
+            try {
+                var reportedAt = 0L
+                val result = session.work {
+                    if (!active.get()) throw InterruptedIOException("Replacement cancelled")
+                    session.block(active::get) { offset, count ->
+                        val now = android.os.SystemClock.uptimeMillis()
+                        if (now - reportedAt >= 100) {
+                            reportedAt = now
+                            activity.runOnUiThread {
+                                if (!destroyed && active.get()) progress.setMessage(activity.getString(
+                                    R.string.large_editor_replace_progress, offset, count))
+                            }
+                        }
+                    }
+                }.await()
+                if (!destroyed) { busy(false); done(result) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (!destroyed && active.get()) failure(e) }
+            finally {
+                active.set(false)
+                // work() remains serialized even when this Activity's await is cancelled.
+                session.work { discardReplacement() }
+                running = null
+                progress.dismiss(); progressDialog = null
+                if (!destroyed) busy(false)
+            }
+        }
+    }
+}

@@ -816,6 +816,20 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     }
     fun prepareReplacement(request: ReplaceRequest, runner: RegexRunner, active: () -> Boolean,
         progress: (Long, Long) -> Unit = { _, _ -> }): PreparedReplacement {
+        return prepareBatch(active) { snapshot, builder ->
+            BatchReplace.prepare(snapshot, builder, documentCharset, documentBom, request, runner, active, progress)
+        }
+    }
+    fun prepareByteReplacement(pattern: ByteArray, replacement: ByteArray, start: Long = 0,
+        end: Long = document.size, active: () -> Boolean = { true },
+        progress: (Long, Long) -> Unit = { _, _ -> }, fold: Boolean = false): PreparedReplacement {
+        check(binary)
+        return prepareBatch(active) { snapshot, builder ->
+            ByteReplace.prepare(snapshot, builder, pattern, replacement, start, end, active, progress, fold)
+        }
+    }
+    private fun prepareBatch(active: () -> Boolean,
+        build: (ByteSnapshot, BatchBuilder) -> ReplaceResult): PreparedReplacement {
         check(writable && editFailure == null)
         checkDocumentSource()
         discardReplacement(); collectBatchSpools()
@@ -823,8 +837,8 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         try {
             val snapshot = document.snapshot()
             val revision = document.revision
-            val result = BatchReplace.prepare(snapshot, document.batchBuilder(snapshot, spool, if (fullText) EditorLimits.FULL_TEXT_BYTES else Long.MAX_VALUE), documentCharset, documentBom,
-                request, runner, active, progress)
+            val result = build(snapshot, document.batchBuilder(snapshot, spool,
+                if (fullText) EditorLimits.FULL_TEXT_BYTES else Long.MAX_VALUE))
             check(active()) { "Replacement cancelled" }
             checkDocumentSource()
             return PreparedReplacement(revision, result, spool).also { preparedReplacement = it }

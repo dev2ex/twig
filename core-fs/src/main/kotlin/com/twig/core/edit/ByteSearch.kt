@@ -4,8 +4,23 @@ package com.twig.core.edit
 object ByteSearch {
     fun find(source: ByteReader, pattern: ByteArray, fold: Boolean, limit: Int,
         active: () -> Boolean = { true }): List<Long> {
-        require(limit >= 0 && pattern.size <= 256 * 1024)
+        require(limit >= 0)
         if (pattern.isEmpty() || limit == 0) return emptyList()
+        val hits = ArrayList<Long>()
+        scan(source, pattern, fold = fold, active = active) {
+            hits.add(it)
+            hits.size < limit
+        }
+        return hits
+    }
+
+    /** Callback-based scanning never retains a hit list. False stops after the current hit. */
+    fun scan(source: ByteReader, pattern: ByteArray, fold: Boolean = false,
+        start: Long = 0, end: Long = source.size, overlap: Boolean = true,
+        active: () -> Boolean = { true }, progress: (Long, Long) -> Unit = { _, _ -> },
+        hit: (Long) -> Boolean): Long {
+        require(pattern.isNotEmpty() && pattern.size <= 256 * 1024)
+        require(start >= 0 && end in start..source.size)
         fun normalized(byte: Byte): Byte = if (fold && byte in 65..90) (byte + 32).toByte() else byte
         val needle = ByteArray(pattern.size) { normalized(pattern[it]) }
         val prefix = IntArray(needle.size)
@@ -16,26 +31,28 @@ object ByteSearch {
             prefix[i] = matched
         }
         matched = 0
-        val hits = ArrayList<Long>()
+        var count = 0L
         val buffer = ByteArray(64 * 1024)
-        var at = 0L
-        while (at < source.size) {
-            if (!active()) throw java.io.InterruptedIOException("Hex search cancelled")
-            val count = minOf(buffer.size.toLong(), source.size - at).toInt()
-            source.readFully(at, buffer, 0, count)
-            for (i in 0 until count) {
-                if (i % 4096 == 0 && !active()) throw java.io.InterruptedIOException("Hex search cancelled")
+        var at = start
+        while (at < end) {
+            ensureActive(active)
+            val bytes = minOf(buffer.size.toLong(), end - at).toInt()
+            source.readFully(at, buffer, 0, bytes)
+            for (i in 0 until bytes) {
+                if (i % 4096 == 0) ensureActive(active)
                 val byte = normalized(buffer[i])
                 while (matched > 0 && byte != needle[matched]) matched = prefix[matched - 1]
                 if (byte == needle[matched]) matched++
                 if (matched == needle.size) {
-                    hits.add(at + i - needle.size + 1)
-                    if (hits.size == limit) return hits
-                    matched = prefix[matched - 1]
+                    count++
+                    if (!hit(at + i - needle.size + 1)) { progress(at + i + 1, count); return count }
+                    matched = if (overlap) prefix[matched - 1] else 0
                 }
             }
-            at += count
+            at += bytes
+            progress(at, count)
         }
-        return hits
+        ensureActive(active)
+        return count
     }
 }

@@ -1404,4 +1404,7 @@
     <string name="hex_address_hex">Hex</string>
     <string name="hex_address_dec">Dec</string>
     <string name="hex_address_invalid">请输入 0 到 %1$s 之间的地址。</string>
+    <string name="hex_replace_find">查找字节（Hex）</string>
+    <string name="hex_replace_value">替换字节（留空表示删除）</string>
+    <string name="hex_replace_done">已替换 %1$d 处。可一次撤销；保存需单独操作。</string>
 </resources>

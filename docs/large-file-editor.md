@@ -259,6 +259,13 @@ Undo/Redo and accepted edits survive rotation and saving.
 Save as adopts only its exported revision, keeping edits accepted while the picker was open dirty.
 Search runs streaming KMP against the edited document, with ASCII folding in text mode;
 manual list scrolling or a document action cancels an ongoing scan to release the IO queue.
+The existing search toolbar includes a replacement row for writable sources. Hex mode accepts
+exact bytes (spaces, commas and `0x` prefixes allowed); text mode uses UTF-8 bytes and the same
+ASCII folding as text search. An empty replacement deletes matches. Replace changes the current
+highlighted match and searches for the next match; the existing arrows navigate search results. Replace all streams the complete original snapshot with non-overlapping
+matches, independently of the highlight hit cap. It reuses the text batch builder, bounds dense
+piece growth with disk spooling, supports cancellation before publication, and commits as one
+undoable edit after checking the document revision and source version. Saving remains separate.
 
 Save chooses overwrite/append/truncate/tail rewrite or full replacement with the existing
 IO-cost heuristic. Expensive saves show write/retention costs and replacement options.

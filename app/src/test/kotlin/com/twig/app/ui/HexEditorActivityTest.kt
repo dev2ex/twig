@@ -131,6 +131,95 @@ class HexEditorActivityTest {
         listOf(visible, hidden, visibleAgain, moved, unfocused, stillUnfocused).forEach { it.recycle() }
         dialog.dismiss()
     }
+    private fun openSearch(hex: Boolean = true) {
+        assertFalse((0 until menu.size()).map(menu::getItem).any { it.title == activity.getString(R.string.large_editor_search) })
+        click(R.string.viewer_search)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.search_bar).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.hex_replace_row).visibility)
+        if (hex) activity.findViewById<View>(R.id.search_mode).performClick()
+    }
+    @Test fun `inline hex replace all deletes every match and undo restores it`() {
+        openSearch()
+        activity.findViewById<EditText>(R.id.search_input).setText("00 01")
+        activity.findViewById<EditText>(R.id.hex_replace_value).setText("")
+        activity.findViewById<android.widget.Button>(R.id.hex_replace_all).performClick()
+        await { !busy && model().document.dirty }
+        assertEquals(4064L, model().document.size)
+        assertEquals(4096L, source.length())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.search_bar).visibility)
+        click(R.string.large_editor_undo)
+        await { !busy && model().document.size == 4096L }
+        assertFalse(model().document.dirty)
+    }
+    @Test fun `inline hex replacement validates input and advances after replacing the current hit`() {
+        openSearch()
+        val find = activity.findViewById<EditText>(R.id.search_input)
+        find.setText("F")
+        activity.findViewById<View>(R.id.hex_replace_one).performClick()
+        assertNotNull(find.error); assertFalse(busy)
+        find.setText("FF 00")
+        activity.findViewById<EditText>(R.id.hex_replace_value).setText("AA")
+        await { ReflectionHelpers.getField<Int>(activity, "cur") >= 0 }
+        activity.findViewById<View>(R.id.hex_replace_one).performClick()
+        await { !busy && model().document.dirty }
+        assertEquals(4095L, model().document.size)
+        val bytes = kotlinx.coroutines.runBlocking { model().work { readBytes(document.snapshot(), 254, 4) }.await() }
+        assertArrayEquals(byteArrayOf(-2, -86, 1, 2), bytes)
+        await { ReflectionHelpers.getField<Int>(activity, "cur") >= 0 }
+        val hits = ReflectionHelpers.getField<List<Long>>(activity, "matches")
+        assertEquals(510L, hits[ReflectionHelpers.getField<Int>(activity, "cur")])
+    }
+    @Test fun `inline text replacement uses the same ASCII folding as text search`() {
+        openSearch(hex = false)
+        activity.findViewById<EditText>(R.id.search_input).setText("ab")
+        activity.findViewById<EditText>(R.id.hex_replace_value).setText("Q")
+        activity.findViewById<View>(R.id.hex_replace_all).performClick()
+        await { !busy && model().document.dirty }
+        val original = source.readBytes()
+        val expected = java.io.ByteArrayOutputStream()
+        var at = 0
+        while (at < original.size) {
+            if (at < original.lastIndex && original[at] in listOf(65.toByte(), 97.toByte()) &&
+                original[at + 1] in listOf(66.toByte(), 98.toByte())) {
+                expected.write(81); at += 2
+            } else expected.write(original[at++].toInt())
+        }
+        val bytes = kotlinx.coroutines.runBlocking { model().work { readBytes(document.snapshot(), 0, document.size.toInt()) }.await() }
+        assertArrayEquals(expected.toByteArray(), bytes)
+    }
+    @Test fun `read only sources keep search and hide the inline replacement row`() {
+        controller.pause().stop().destroy()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val fs = com.twig.app.ShareSourceFileSystem(context)
+        FsRegistry.register(fs)
+        val file = fs.wrapText("read only text", "shared.txt")
+        try {
+            controller = Robolectric.buildActivity(HexViewerActivity::class.java, Intent(context, HexViewerActivity::class.java)
+                .putExtra("scheme", file.scheme).putExtra("path", file.path).putExtra("name", file.name)).setup().visible()
+            await { ReflectionHelpers.getField<Boolean>(activity, "ready") && !busy }
+            click(R.string.viewer_search)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.search_bar).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.hex_replace_row).visibility)
+            assertTrue(activity.findViewById<View>(R.id.search_input).isEnabled)
+        } finally { FsRegistry.unregister(fs.scheme) }
+    }
+    @Test fun `cancelling a queued inline hex batch publishes no edit`() {
+        openSearch()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val blocked = model().work { entered.countDown(); release.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+        assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        try {
+            activity.findViewById<EditText>(R.id.search_input).setText("00")
+            activity.findViewById<EditText>(R.id.hex_replace_value).setText("FF")
+            activity.findViewById<View>(R.id.hex_replace_all).performClick()
+            assertTrue(busy)
+            latest()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        } finally { release.countDown() }
+        kotlinx.coroutines.runBlocking { blocked.await() }
+        await { !busy }
+        assertFalse(model().document.dirty); assertEquals(4096L, model().document.size)
+    }
     @After fun cleanup() { controller.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idle(); source.delete() }
     private fun await(condition: () -> Boolean) {
         repeat(2000) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10)); if (condition()) return; Thread.sleep(5) }

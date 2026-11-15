@@ -32,6 +32,51 @@ class HexEditorSessionTest {
     private fun <T> work(block: HexEditorSession.() -> T): T = runBlocking { session.work { session.block() }.await() }
     private fun open(bytes: ByteArray) { file.writeBytes(bytes); work { openBytes(XFile("file", file.path, false)) } }
     private fun bytes() = work { readBytes(document.snapshot(), 0, document.size.toInt()) }
+    @Test fun `binary batch shares atomic publication save and undo with text batches`() {
+        open(ByteArray(10000) { 1 })
+        val prepared = work { prepareByteReplacement(byteArrayOf(1), byteArrayOf(2, 3)) }
+        assertEquals(10000L, prepared.result.count)
+        work { assertFalse(document.dirty); applyReplacement(prepared); saveOptimized() }
+        assertArrayEquals(ByteArray(20000) { if (it % 2 == 0) 2 else 3 }, file.readBytes())
+        work { assertTrue(document.undo()); saveOptimized() }
+        assertArrayEquals(ByteArray(10000) { 1 }, file.readBytes())
+        work { assertTrue(document.redo()) }
+        assertEquals(20000, bytes().size)
+    }
+    @Test fun `stale binary batch cannot overwrite a newer document revision`() {
+        open(byteArrayOf(1, 2, 1))
+        val prepared = work { prepareByteReplacement(byteArrayOf(1), byteArrayOf(9)) }
+        work { replaceBytes(0, 1, byteArrayOf(8)) }
+        try { work { applyReplacement(prepared) }; fail("Expected stale revision") }
+        catch (_: IllegalStateException) { }
+        work { discardReplacement() }
+        assertArrayEquals(byteArrayOf(8, 2, 1), bytes())
+    }
+    @Test fun `cancelled binary preparation leaves document clean and can be retried`() {
+        open(ByteArray(200000) { 1 })
+        var active = true
+        try {
+            work { prepareByteReplacement(byteArrayOf(1), byteArrayOf(2), active = { active },
+                progress = { _, _ -> active = false }) }
+            fail("Expected cancellation")
+        } catch (_: java.io.InterruptedIOException) { }
+        work {
+            assertFalse(document.dirty); assertFalse(document.undo())
+            val retry = prepareByteReplacement(byteArrayOf(1), byteArrayOf())
+            applyReplacement(retry); assertEquals(0L, document.size)
+        }
+    }
+    @Test fun `source change during binary scan rejects the batch before publication`() {
+        open(ByteArray(200000) { 1 })
+        var changed = false
+        try {
+            work { prepareByteReplacement(byteArrayOf(1), byteArrayOf(2), progress = { _, _ ->
+                if (!changed) { file.appendBytes(byteArrayOf(3)); changed = true }
+            }) }
+            fail("Expected external source conflict")
+        } catch (_: LargeEditorSession.SourceChanged) { }
+        work { assertFalse(document.dirty); assertEquals(200000L, document.size) }
+    }
     @Test fun `binary editing remains independent of text codec acceptance`() {
         // Reproduce a platform rejecting the placeholder text charset. Binary IO must
         // never consult the text line index or encoding support classification.

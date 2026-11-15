@@ -19,76 +19,127 @@
     <LinearLayout
         android:id="@+id/search_bar"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="?attr/twigBar"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
         android:visibility="gone">
+        <LinearLayout
+            android:id="@+id/search_find_row"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?attr/twigBar"
+            android:visibility="visible">
 
-        <!-- Two interpretations: text and HEX, switched by a tap; both search the same byte stream -->
-        <TextView
-            android:id="@+id/search_mode"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:minWidth="48dp"
-            android:gravity="center"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="@color/accent"
-            android:background="?attr/selectableItemBackground" />
+            <!-- Two interpretations: text and HEX, switched by a tap; both search the same byte stream -->
+            <TextView
+                android:id="@+id/search_mode"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:minWidth="48dp"
+                android:gravity="center"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="@color/accent"
+                android:background="?attr/selectableItemBackground" />
 
-        <EditText
-            android:id="@+id/search_input"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:background="@null"
-            android:hint="@string/viewer_search"
-            android:textSize="14sp"
-            android:textColor="@color/text_primary"
-            android:inputType="text"
-            android:imeOptions="actionSearch"
-            android:importantForAutofill="no" />
+            <EditText
+                android:id="@+id/search_input"
+                android:maxLength="262144"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:background="@null"
+                android:hint="@string/viewer_search"
+                android:textSize="14sp"
+                android:textColor="@color/text_primary"
+                android:inputType="text"
+                android:imeOptions="actionSearch"
+                android:importantForAutofill="no" />
 
-        <TextView
-            android:id="@+id/search_count"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:padding="4dp"
-            android:textSize="12sp"
-            android:textColor="@color/text_primary" />
+            <TextView
+                android:id="@+id/search_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:padding="4dp"
+                android:textSize="12sp"
+                android:textColor="@color/text_primary" />
 
-        <TextView
-            android:id="@+id/search_prev"
-            android:layout_width="40dp"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="▲"
-            android:textSize="15sp"
-            android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" />
+            <TextView
+                android:id="@+id/search_prev"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="▲"
+                android:textSize="15sp"
+                android:textColor="@color/text_primary"
+                android:background="?attr/selectableItemBackgroundBorderless" />
 
-        <TextView
-            android:id="@+id/search_next"
-            android:layout_width="40dp"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="▼"
-            android:textSize="15sp"
-            android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" />
+            <TextView
+                android:id="@+id/search_next"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="▼"
+                android:textSize="15sp"
+                android:textColor="@color/text_primary"
+                android:background="?attr/selectableItemBackgroundBorderless" />
 
-        <TextView
-            android:id="@+id/search_close"
-            android:layout_width="40dp"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="✕"
-            android:textSize="15sp"
-            android:textColor="@color/text_primary"
-            android:background="?attr/selectableItemBackgroundBorderless" />
+            <TextView
+                android:id="@+id/search_close"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="✕"
+                android:textSize="15sp"
+                android:textColor="@color/text_primary"
+                android:background="?attr/selectableItemBackgroundBorderless" />
+        </LinearLayout>
+
+
+        <LinearLayout
+            android:id="@+id/hex_replace_row"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?attr/twigBar"
+            android:visibility="gone">
+            <EditText
+                android:id="@+id/hex_replace_value"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:background="@null"
+                android:hint="@string/large_editor_replacement"
+                android:textSize="14sp"
+                android:textColor="@color/text_primary"
+                android:inputType="textVisiblePassword|textNoSuggestions"
+                android:singleLine="true"
+                android:maxLength="262144"
+                android:importantForAutofill="no" />
+            <Button
+                android:id="@+id/hex_replace_one"
+                android:layout_width="72dp"
+                android:layout_height="match_parent"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:textSize="14sp"
+                android:text="@string/large_editor_replace_one_label"
+                android:contentDescription="@string/large_editor_replace_one" />
+            <Button
+                android:id="@+id/hex_replace_all"
+                android:layout_width="96dp"
+                android:layout_height="match_parent"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:textSize="14sp"
+                android:text="@string/large_editor_replace_all" />
+        </LinearLayout>
     </LinearLayout>
 
     <include
