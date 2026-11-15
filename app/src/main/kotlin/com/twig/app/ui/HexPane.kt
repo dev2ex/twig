@@ -80,6 +80,14 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
     /** Long-press on a row; the owner decides what to do with [rowText]. */
     var onByteClick: ((Long) -> Unit)? = null
     var onRowLongClick: ((Int) -> Unit)? = null
+    var selectionEnabled = false
+    /** Byte range [start, end), shared by both representations. */
+    var selection: Pair<Long, Long>? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            refreshVisible()
+        }
     var readsPaused = false
     var onReadError: ((Throwable) -> Unit)? = null
 
@@ -223,6 +231,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
                     // width isn't infinite).
                     // Lay out at infinite width + disable ellipsis; any overflow is just clipped a little, never loses content.
                     tv.setHorizontallyScrolling(true)
+                    tv.textDirection = android.view.View.TEXT_DIRECTION_LTR
                     tv.ellipsize = null
                 }
                 for ((text, hex) in listOf(h.v.hex to true, h.v.chars to false)) {
@@ -237,7 +246,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
                         val offset = row.toLong() * bpr + hit
                         if (row >= 0 && hit < bpr && offset < size) onByteClick?.invoke(offset)
                     }
-                    text.setOnLongClickListener { h.v.root.performLongClick() }
+                    text.setOnLongClickListener { if (selectionEnabled) true else h.v.root.performLongClick() }
                 }
                 h.v.root.setOnLongClickListener {
                     val cb = onRowLongClick ?: return@setOnLongClickListener false
@@ -286,7 +295,12 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
             h.v.chars.text = ""
             return
         }
-        val rowHits = hits(off, data.size)
+        val rowHits = hits(off, data.size).toMutableList()
+        selection?.let { (start, end) ->
+            val s = maxOf(off, start)
+            val e = minOf(off + data.size, end)
+            if (s < e) rowHits.add(HexHit((s - off).toInt(), (e - off).toInt(), true))
+        }
         h.v.hex.setTextColor(t.fg)
         h.v.hex.text = hexText(data, rowHits)
         h.v.chars.setTextColor(t.colors[COLOR_ASCII])

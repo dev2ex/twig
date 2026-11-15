@@ -59,6 +59,7 @@ class HexViewerActivity : TwigActivity() {
     private lateinit var b: ActivityHexViewerBinding
     private lateinit var file: XFile
     private lateinit var pane: HexPane
+    private lateinit var selection: HexSelection
 
     private val session by lazy { ViewModelProvider(this)[HexEditorSession::class.java] }
     private val saveAs by lazy { SaveAsDialog(this) }
@@ -107,6 +108,12 @@ class HexViewerActivity : TwigActivity() {
         applyTheme()
         wirePinchZoom()
         wireFastScroll()
+        selection = HexSelection(this, b.list, pane,
+            available = { ready && !busy && !saveAs.isSaving && !session.sourceConflict },
+            editable = { session.editing && session.writable && !session.sourceConflict },
+            copy = { start, end, hex -> copySelection(start, end, hex) },
+            edit = { start, end -> editRange(start, end - start) },
+            changed = { syncBar() })
         wireSearchBar()
         // Width changed (rotation / split-screen) requires recomputing bytes-per-row; the case where the file is read
         // first and the view hasn't measured its width yet is also caught here ([pendingRelayout]).
@@ -124,10 +131,11 @@ class HexViewerActivity : TwigActivity() {
             session.viewport = intent.getLongExtra("offset", 0)
             session.editing = intent.getBooleanExtra("editing", false)
         }
-        open(intent.getLongExtra(EXTRA_SIZE, 0L))
+        open(intent.getLongExtra(EXTRA_SIZE, 0L), savedInstanceState)
     }
 
     override fun onDestroy() {
+        if (::selection.isInitialized) selection.destroy()
         editDialog?.dismiss(); conflictDialog?.dismiss(); saveAs.destroy()
         pane.close(closeSource = false)
         super.onDestroy()
@@ -137,6 +145,7 @@ class HexViewerActivity : TwigActivity() {
     override fun onBackPressed() = handleBack()
 
     private fun handleBack() {
+        if (pane.selection != null) { selection.clear(); return }
         if (b.searchBar.visibility == View.VISIBLE) { toggleSearch(false); return }
         if (busy || saveAs.isSaving) return
         if (ready && session.document.dirty) AlertDialog.Builder(this@HexViewerActivity).setMessage(R.string.large_editor_discard)
@@ -187,7 +196,7 @@ class HexViewerActivity : TwigActivity() {
 
     // ---- load ----
 
-    private fun open(@Suppress("UNUSED_PARAMETER") declaredSize: Long) {
+    private fun open(@Suppress("UNUSED_PARAMETER") declaredSize: Long, saved: Bundle?) {
         operation({
             openBytes(file)
             if (!hasDisplay()) refreshDisplay()
@@ -197,7 +206,11 @@ class HexViewerActivity : TwigActivity() {
             pane.readsPaused = session.sourceConflict
             pane.open(session.displaySource())
             relayout(force = true)
-            b.list.post { pane.scrollToOffset(session.viewport); syncBar() }
+            b.list.post {
+                pane.scrollToOffset(session.viewport); syncBar()
+                if (saved != null) selection.restore(saved.getLong("selectionStart", -1),
+                    saved.getLong("selectionEnd", -1), saved.getBoolean("selectionHex", true))
+            }
             updateEditorUi()
             if (session.sourceConflict) showConflict()
         }
@@ -218,6 +231,7 @@ class HexViewerActivity : TwigActivity() {
     }
     private fun updateEditorUi() {
         if (!::pane.isInitialized) return
+        if (::selection.isInitialized) selection.refreshActions()
         editItem?.isVisible = ready && session.writable && !session.editing
         editItem?.isEnabled = !busy
         for (item in documentItems) {
@@ -231,6 +245,7 @@ class HexViewerActivity : TwigActivity() {
         }
     }
     private fun refreshDocument(at: Long = pane.topOffset()) {
+        selection.clear()
         file = session.currentFile()
         intent.putExtra(EXTRA_SCHEME, file.scheme).putExtra(EXTRA_PATH, file.path).putExtra(EXTRA_NAME, file.name)
         matches = emptyList(); cur = -1; b.searchCount.text = ""
@@ -338,6 +353,7 @@ class HexViewerActivity : TwigActivity() {
     }
     private fun showConflict() {
         if (conflictPrompt || !session.initialized) return
+        selection.clear()
         conflictPrompt = true; pane.readsPaused = true; pane.onByteClick = null; editDialog?.dismiss()
         lifecycleScope.launch {
             while (busy) delay(16)
@@ -386,9 +402,18 @@ class HexViewerActivity : TwigActivity() {
             while (true) { delay(2000); if (ready && file.scheme == "file") checkSource() }
         }
     }
-    override fun onPause() { watcher?.cancel(); if (ready) session.viewport = pane.topOffset(); super.onPause() }
+    override fun onPause() {
+        watcher?.cancel()
+        if (::selection.isInitialized) selection.cancelGesture()
+        if (ready) session.viewport = pane.topOffset()
+        super.onPause()
+    }
     override fun onSaveInstanceState(outState: Bundle) {
         if (ready) session.viewport = pane.topOffset()
+        pane.selection?.let { (start, end) ->
+            outState.putLong("selectionStart", start); outState.putLong("selectionEnd", end)
+            outState.putBoolean("selectionHex", selection.isHexColumn)
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -438,6 +463,7 @@ class HexViewerActivity : TwigActivity() {
         )
         b.list.addOnItemTouchListener(object : RecyclerView.OnItemTouchListener {
             override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                if (e.pointerCount >= 2 && ::selection.isInitialized) selection.cancelGesture()
                 detector.onTouchEvent(e)
                 return e.pointerCount >= 2 || detector.isInProgress
             }
@@ -486,7 +512,7 @@ class HexViewerActivity : TwigActivity() {
         val first = pane.firstVisibleRow()
         val last = pane.lastVisibleRow()
         val onScreen = if (first in 0..last) last - first + 1 else 0
-        b.fastscroll.isEnabled = pane.rowCount > onScreen && pane.rowCount > 1
+        b.fastscroll.isEnabled = pane.selection == null && pane.rowCount > onScreen && pane.rowCount > 1
         b.fastscroll.invalidate()
         if (first >= 0 && pane.rowCount > 1) b.fastscroll.fraction = first.toFloat() / maxFirstRow()
     }
@@ -625,6 +651,32 @@ class HexViewerActivity : TwigActivity() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("hex", line))
         toast(getString(R.string.info_copied))
+    }
+
+    private fun copySelection(start: Long, end: Long, hex: Boolean) {
+        val count = end - start
+        val characters = if (hex) count * 3 - 1 else count
+        if (characters > 256 * 1024) { toast(getString(R.string.editor_clipboard_limit)); return }
+        operation({
+            val bytes = readBytes(document.snapshot(), start, count.toInt())
+            if (hex) buildString(bytes.size * 3) {
+                val digits = "0123456789ABCDEF"
+                for ((index, byte) in bytes.withIndex()) {
+                    if (index > 0) append(' ')
+                    val value = byte.toInt() and 255
+                    append(digits[value ushr 4]); append(digits[value and 15])
+                }
+            } else buildString(bytes.size) {
+                for (byte in bytes) {
+                    val value = byte.toInt() and 255
+                    append(if (value in 0x20..0x7E) value.toChar() else '.')
+                }
+            }
+        }) { text ->
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                .setPrimaryClip(ClipData.newPlainText(if (hex) "hex" else "text", text))
+            toast(getString(R.string.info_copied))
+        }
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()

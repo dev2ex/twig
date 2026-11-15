@@ -185,7 +185,13 @@ so old viewed pages remain recoverable after external writes. Opening does not s
 an entire large file. Retention grows with visited original ranges and is deleted with
 the session. Source-range inspection is limited to the requested window using rope splits.
 
-Edit enables byte taps and row long presses. Edit byte range accepts a hexadecimal offset,
+Long-press either byte column to select a byte, then drag across rows to extend the range.
+Both Hex and character columns highlight the same byte range. Persistent endpoint handles
+adjust the range, including across one another; dragging near the viewport edge scrolls
+the list. Selection retains byte offsets through resizing and rotation. The floating menu
+copies Hex bytes or the displayed ASCII characters (nonprintable bytes remain dots), with
+a 256 KiB output-character limit, and offers Edit in editing mode. The offset column retains row actions.
+Edit enables byte taps. Edit byte range accepts a hexadecimal offset,
 decimal replacement/deletion length, and strict hexadecimal bytes. Zero deletion inserts;
 empty new bytes delete; Append bytes starts at EOF. Invalid/odd hex is rejected, and an
 unchanged confirmed range is a no-op. Undo/Redo and accepted edits survive rotation and saving.

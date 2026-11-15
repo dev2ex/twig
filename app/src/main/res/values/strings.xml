@@ -398,6 +398,8 @@
     <string name="viewer_text_bigger">Larger text</string>
     <string name="viewer_text_smaller">Smaller text</string>
     <string name="hex_search_text">TXT</string>
+    <string name="hex_copy_hex">Copy Hex</string>
+    <string name="hex_copy_characters">Copy characters</string>
     <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">Search text</string>
     <string name="hex_search_hint_hex">Hex bytes, e.g. 4D 5A</string>

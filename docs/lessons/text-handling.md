@@ -231,6 +231,10 @@
   a long line. The overlaid right fast scrollbar yields while a
   range is selected so it cannot intercept a nearby handle. Native API 28/34 tests exercise
   real long-press/move/up events, crossed handles, RTL placement, clipboard/Cut and cancellation.
+  RecyclerView-based Hex selection must also process the first intercepted event itself:
+  ViewGroup can send only CANCEL to the child without delivering that event to the parent's
+  touch handler. A stationary long-press followed directly by UP otherwise leaves dragging
+  active. Cover both direct release and release after MOVE, then start another gesture.
 
 - **Stationary MOVE events must preserve word selection (2026-11-13)**: tests that sent
   only DOWN, timeout and UP missed a real-finger regression: a subsequent MOVE reset the
