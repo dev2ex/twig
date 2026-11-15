@@ -1448,4 +1448,9 @@
     <string name="hex_edit_added">Added %1$db</string>
     <string name="hex_edit_deleted">Deleted %1$db</string>
     <string name="hex_edit_modified">Modified %1$db</string>
+    <string name="hex_goto_address">Go to address</string>
+    <string name="hex_address">Address</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">Enter an address from 0 to %1$s.</string>
 </resources>

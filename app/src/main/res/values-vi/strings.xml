@@ -1354,4 +1354,9 @@
     <string name="hex_delete_length">Số byte thay thế/xóa (thập phân; 0 là chèn)</string>
     <string name="hex_new_bytes">Byte thập lục phân mới (để trống để xóa phạm vi)</string>
     <string name="hex_invalid_edit">Kiểm tra vị trí, độ dài và các byte thập lục phân đầy đủ. Chưa áp dụng thay đổi nào.</string>
+    <string name="hex_goto_address">Đi đến địa chỉ</string>
+    <string name="hex_address">Địa chỉ</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">Nhập địa chỉ từ 0 đến %1$s.</string>
 </resources>

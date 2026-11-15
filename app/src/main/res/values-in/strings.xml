@@ -1355,4 +1355,9 @@
     <string name="hex_delete_length">Byte untuk diganti/dihapus (desimal; 0 menyisipkan)</string>
     <string name="hex_new_bytes">Byte heksadesimal baru (kosong menghapus rentang)</string>
     <string name="hex_invalid_edit">Periksa posisi, panjang, dan byte heksadesimal lengkap. Tidak ada perubahan yang diterapkan.</string>
+    <string name="hex_goto_address">Ke alamat</string>
+    <string name="hex_address">Alamat</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">Masukkan alamat dari 0 hingga %1$s.</string>
 </resources>

@@ -185,6 +185,11 @@ so old viewed pages remain recoverable after external writes. Opening does not s
 an entire large file. Retention grows with visited original ranges and is deleted with
 the session. Source-range inspection is limited to the requested window using rope splits.
 
+The toolbar menu offers Go to address with a byte address and Hex/Dec choices (Hex by default).
+Switching bases converts valid input; Hex also accepts a `0x` prefix. Confirming scrolls to
+and selects the addressed byte in the current edited document. Invalid, overflowing and
+out-of-range addresses keep the dialog open with an inline error. Empty files disable this action.
+
 Long-press either byte column to select a byte, then drag across rows to extend the range.
 Both Hex and character columns highlight the same byte range. Persistent endpoint handles
 adjust the range, including across one another; dragging near the viewport edge scrolls

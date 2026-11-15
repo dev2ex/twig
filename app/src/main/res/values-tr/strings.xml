@@ -1355,4 +1355,9 @@
     <string name="hex_delete_length">Değiştirilecek/silinecek bayt sayısı (ondalık; 0 ekler)</string>
     <string name="hex_new_bytes">Yeni onaltılık baytlar (boşsa aralığı siler)</string>
     <string name="hex_invalid_edit">Konumu, uzunluğu ve eksiksiz onaltılık baytları kontrol edin. Değişiklik uygulanmadı.</string>
+    <string name="hex_goto_address">Adrese git</string>
+    <string name="hex_address">Adres</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">0 ile %1$s arasında bir adres girin.</string>
 </resources>

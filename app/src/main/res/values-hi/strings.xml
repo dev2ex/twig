@@ -1355,4 +1355,9 @@
     <string name="hex_delete_length">बदलने/मिटाने के बाइट (दशमलव; 0 डालता है)</string>
     <string name="hex_new_bytes">नए हेक्स बाइट (खाली छोड़ने पर दायरा मिटता है)</string>
     <string name="hex_invalid_edit">स्थिति, लंबाई और पूरे हेक्स बाइट जाँचें। कोई बदलाव लागू नहीं हुआ।</string>
+    <string name="hex_goto_address">पते पर जाएँ</string>
+    <string name="hex_address">पता</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">0 से %1$s के बीच पता दर्ज करें।</string>
 </resources>

@@ -94,6 +94,66 @@ class HexViewerActivityTest {
         assertEquals(CodeColorTheme.resolve(activity).bg, (rv.background as android.graphics.drawable.ColorDrawable).color)
     }
 
+    @Test
+    fun `go to address works on read only files and converts hex to decimal`() {
+        val rv = launch(ByteArray(8192))
+        val activity = controller.get()
+        val menu = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
+            as androidx.appcompat.view.menu.MenuBuilder
+        val item = (0 until menu.size()).map { menu.getItem(it) }
+            .first { it.title == activity.getString(R.string.hex_goto_address) }
+        assertTrue(item.isEnabled)
+        menu.performItemAction(item, 0)
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val input = dialog.findViewById<android.widget.EditText>(R.id.hex_goto_address)!!
+        val radix = dialog.findViewById<android.widget.RadioGroup>(R.id.hex_goto_radix)!!
+        assertEquals(R.id.hex_goto_hex, radix.checkedRadioButtonId)
+        input.setText("0x1234")
+        radix.check(R.id.hex_goto_dec)
+        assertEquals("4660", input.text.toString())
+        radix.check(R.id.hex_goto_hex)
+        assertEquals("1234", input.text.toString())
+        radix.check(R.id.hex_goto_dec)
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertTrue(!dialog.isShowing)
+        val pane = ReflectionHelpers.getField<HexPane>(activity, "pane")
+        assertEquals(4660L to 4661L, pane.selection)
+        layout(rv)
+        assertTrue(pane.firstVisibleRow() <= 4660 / pane.bpr)
+        assertTrue(pane.lastVisibleRow() >= 4660 / pane.bpr)
+    }
+
+    @Test
+    fun `go to address rejects invalid and out of range input without moving selection`() {
+        launch(ByteArray(4096))
+        val activity = controller.get()
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "goToAddress")
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val input = dialog.findViewById<android.widget.EditText>(R.id.hex_goto_address)!!
+        val pane = ReflectionHelpers.getField<HexPane>(activity, "pane")
+        for (invalid in listOf("", "-1", "+1", "xyz", "0x", "1000", "8000000000000000", "FFFFFFFFFFFFFFFF")) {
+            input.setText(invalid)
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
+            assertTrue("Rejected: $invalid", dialog.isShowing && input.error != null)
+            assertEquals(null, pane.selection)
+        }
+        input.setText("FFF")
+        input.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_GO)
+        assertEquals(4095L to 4096L, pane.selection)
+        assertTrue(!dialog.isShowing)
+    }
+
+    @Test
+    fun `go to address is disabled for empty files`() {
+        launch(ByteArray(0))
+        val activity = controller.get()
+        val menu = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
+        val item = (0 until menu.size()).map { menu.getItem(it) }
+            .first { it.title == activity.getString(R.string.hex_goto_address) }
+        assertTrue(!item.isEnabled)
+    }
+
     /** Starts the Activity and drains the main thread's message queue; [layoutFirst] controls whether layout happens before or after the file finishes reading. */
     private fun launch(data: ByteArray, layoutFirst: Boolean = true): RecyclerView {
         FsRegistry.register(ByteFs(data))

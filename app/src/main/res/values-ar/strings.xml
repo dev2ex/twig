@@ -1359,4 +1359,9 @@
     <string name="hex_delete_length">البايتات للاستبدال أو الحذف (عشري؛ 0 للإدراج)</string>
     <string name="hex_new_bytes">بايتات ست عشرية جديدة (الفراغ يحذف النطاق)</string>
     <string name="hex_invalid_edit">تحقق من الموضع والطول والبايتات الست عشرية الكاملة. لم تُطبّق أي تغييرات.</string>
+    <string name="hex_goto_address">الانتقال إلى عنوان</string>
+    <string name="hex_address">العنوان</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">أدخل عنوانًا من 0 إلى %1$s.</string>
 </resources>

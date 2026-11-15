@@ -66,6 +66,8 @@ class HexViewerActivity : TwigActivity() {
     private var conflictPrompt = false
     private var editDialog: AlertDialog? = null
     private var conflictDialog: AlertDialog? = null
+    private var gotoDialog: AlertDialog? = null
+    private var gotoMenuItem: MenuItem? = null
     private val documentItems = ArrayList<MenuItem>()
     private var pendingRelayout = false
 
@@ -135,7 +137,7 @@ class HexViewerActivity : TwigActivity() {
 
     override fun onDestroy() {
         if (::selection.isInitialized) selection.destroy()
-        editDialog?.dismiss(); conflictDialog?.dismiss(); saveAs.destroy()
+        editDialog?.dismiss(); conflictDialog?.dismiss(); gotoDialog?.dismiss(); saveAs.destroy()
         pane.close(closeSource = false)
         super.onDestroy()
     }
@@ -167,6 +169,10 @@ class HexViewerActivity : TwigActivity() {
             setIcon(R.drawable.ic_search)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(true); true }
+        }
+        gotoMenuItem = b.toolbar.menu.add(R.string.hex_goto_address).apply {
+            isEnabled = false
+            setOnMenuItemClickListener { goToAddress(); true }
         }
         action(R.string.hex_edit_range) { editRange(pane.topOffset(), 1L.coerceAtMost(pane.size)) }
         action(R.string.hex_append) { editRange(pane.size, 0) }
@@ -220,6 +226,7 @@ class HexViewerActivity : TwigActivity() {
     }
     private fun updateEditorUi() {
         if (!::pane.isInitialized) return
+        gotoMenuItem?.isEnabled = ready && !busy && !saveAs.isSaving && !session.sourceConflict && pane.size > 0
         if (::selection.isInitialized) selection.refreshActions()
         for (item in documentItems) {
             item.isVisible = ready && (session.writable || item.title == getString(R.string.save_as) || item.title == getString(R.string.editor_backup))
@@ -238,6 +245,60 @@ class HexViewerActivity : TwigActivity() {
             b.toolbar.subtitle = Format.size(session.document.size)
         }
     }
+    private fun goToAddress() {
+        if (!ready || busy || saveAs.isSaving || session.sourceConflict || pane.size == 0L) return
+        if (gotoDialog?.isShowing == true) return
+        val form = layoutInflater.inflate(R.layout.dialog_hex_goto, null)
+        val address = form.findViewById<android.widget.EditText>(R.id.hex_goto_address)
+        val choices = form.findViewById<android.widget.RadioGroup>(R.id.hex_goto_radix)
+        var radix = 16
+        fun parse(): Long? {
+            val raw = address.text.toString().trim()
+            val digits = if (radix == 16 && raw.startsWith("0x", ignoreCase = true)) raw.drop(2) else raw
+            if (digits.isEmpty() || digits.any { Character.digit(it, radix) < 0 }) return null
+            return digits.toLongOrNull(radix)
+        }
+        address.setText(pane.topOffset().toString(16).uppercase(Locale.ROOT))
+        address.doAfterTextChanged { address.error = null }
+        choices.setOnCheckedChangeListener { _, checked ->
+            val value = parse()
+            radix = if (checked == R.id.hex_goto_dec) 10 else 16
+            address.inputType = if (radix == 10) android.text.InputType.TYPE_CLASS_NUMBER
+                else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
+                    android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            if (value != null) address.setText(value.toString(radix).uppercase(Locale.ROOT))
+            address.setSelection(address.length())
+            address.error = null
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.hex_goto_address).setView(form)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null).create()
+        gotoDialog = dialog
+        dialog.setOnDismissListener { gotoDialog = null }
+        dialog.showNameInput(address)
+        fun submit() {
+            if (!ready || busy || saveAs.isSaving || session.sourceConflict) return
+            val at = parse()
+            if (at == null || at < 0 || at >= pane.size) {
+                val max = (pane.size - 1).toString(radix).uppercase(Locale.ROOT)
+                address.error = getString(R.string.hex_address_invalid, max)
+                return
+            }
+            searchJob?.cancel(); b.searchCount.text = ""
+            b.list.stopScroll()
+            selection.clear()
+            pane.scrollToOffset(at)
+            session.viewport = at
+            selection.restore(at, at + 1, true)
+            b.list.post { syncBar() }
+            dialog.dismiss()
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() }
+        address.setOnEditorActionListener { _, action, _ ->
+            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_GO) { submit(); true } else false
+        }
+    }
+
     private fun refreshDocument(at: Long = pane.topOffset()) {
         selection.clear()
         file = session.currentFile()
@@ -328,7 +389,7 @@ class HexViewerActivity : TwigActivity() {
     private fun showConflict() {
         if (conflictPrompt || !session.initialized) return
         selection.clear()
-        conflictPrompt = true; pane.readsPaused = true; pane.onByteClick = null; editDialog?.dismiss()
+        conflictPrompt = true; pane.readsPaused = true; pane.onByteClick = null; editDialog?.dismiss(); gotoDialog?.dismiss()
         lifecycleScope.launch {
             while (busy) delay(16)
             operation({ completeVersionAvailable() to document.dirty }) { (complete, dirty) ->

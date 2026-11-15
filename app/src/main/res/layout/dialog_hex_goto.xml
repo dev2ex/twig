@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp">
+
+    <EditText
+        android:id="@+id/hex_goto_address"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/hex_address"
+        android:inputType="textVisiblePassword|textNoSuggestions"
+        android:singleLine="true"
+        android:imeOptions="actionGo"
+        android:fontFamily="monospace" />
+
+    <RadioGroup
+        android:id="@+id/hex_goto_radix"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:checkedButton="@id/hex_goto_hex"
+        android:orientation="horizontal">
+
+        <RadioButton
+            android:id="@+id/hex_goto_hex"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/hex_address_hex" />
+
+        <RadioButton
+            android:id="@+id/hex_goto_dec"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/hex_address_dec" />
+    </RadioGroup>
+</LinearLayout>

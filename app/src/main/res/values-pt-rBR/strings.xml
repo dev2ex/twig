@@ -1355,4 +1355,9 @@
     <string name="hex_delete_length">Bytes a substituir/excluir (decimal; 0 insere)</string>
     <string name="hex_new_bytes">Novos bytes hexadecimais (vazio exclui o intervalo)</string>
     <string name="hex_invalid_edit">Verifique a posição, o comprimento e os bytes hexadecimais completos. Nenhuma alteração aplicada.</string>
+    <string name="hex_goto_address">Ir para o endereço</string>
+    <string name="hex_address">Endereço</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">Digite um endereço de 0 a %1$s.</string>
 </resources>

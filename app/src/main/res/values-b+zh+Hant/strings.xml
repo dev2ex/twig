@@ -1354,4 +1354,9 @@
     <string name="hex_delete_length">要取代或刪除的位元組數（十進位；0 表示插入）</string>
     <string name="hex_new_bytes">新的十六進位位元組（留空表示刪除此範圍）</string>
     <string name="hex_invalid_edit">請檢查偏移、長度與完整的十六進位位元組。未套用任何變更。</string>
+    <string name="hex_goto_address">跳轉到位址</string>
+    <string name="hex_address">位址</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">請輸入 0 到 %1$s 之間的位址。</string>
 </resources>

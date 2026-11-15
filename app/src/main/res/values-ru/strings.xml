@@ -1391,4 +1391,9 @@
     <string name="hex_delete_length">Байтов для замены/удаления (десятичное; 0 — вставка)</string>
     <string name="hex_new_bytes">Новые байты в HEX (пустое поле удаляет диапазон)</string>
     <string name="hex_invalid_edit">Проверьте смещение, длину и полные шестнадцатеричные байты. Изменения не применены.</string>
+    <string name="hex_goto_address">Перейти к адресу</string>
+    <string name="hex_address">Адрес</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">Введите адрес от 0 до %1$s.</string>
 </resources>

@@ -1399,4 +1399,9 @@
     <string name="hex_edit_added">新增 %1$db</string>
     <string name="hex_edit_deleted">删除 %1$db</string>
     <string name="hex_edit_modified">修改 %1$db</string>
+    <string name="hex_goto_address">跳转到地址</string>
+    <string name="hex_address">地址</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">请输入 0 到 %1$s 之间的地址。</string>
 </resources>

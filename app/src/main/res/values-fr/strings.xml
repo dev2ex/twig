@@ -1355,4 +1355,9 @@
     <string name="hex_delete_length">Octets à remplacer/supprimer (décimal ; 0 insère)</string>
     <string name="hex_new_bytes">Nouveaux octets hexadécimaux (vide supprime la plage)</string>
     <string name="hex_invalid_edit">Vérifiez la position, la longueur et les octets hexadécimaux complets. Aucune modification appliquée.</string>
+    <string name="hex_goto_address">Aller à l’adresse</string>
+    <string name="hex_address">Adresse</string>
+    <string name="hex_address_hex">Hex</string>
+    <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_invalid">Saisissez une adresse entre 0 et %1$s.</string>
 </resources>
