@@ -217,7 +217,10 @@ Every preview row starts with its absolute file offset, including in the modifie
 both previews use the selected range's file position as their origin.
 Each preview has a pinned two-digit hexadecimal column ruler, aligned with its byte
 columns, fixed at `00–07` regardless of selection or scrolling. The ruler and absolute
-row offsets share the theme accent color. Preview headings and row offsets align with
+row offsets share the main Hex view's muted offset color. The dialog uses that same
+editor color scheme for its background, Hex foreground, decoded text, dividers and
+selection; controls follow the scheme's light/dark appearance even when it differs from
+the app theme. Preview headings and row offsets align with
 the dialog title's left edge.
 Confirm replaces that original range with the resulting buffer, regardless of typing mode.
 Zero range length inserts; an empty buffer deletes; Append bytes starts at EOF.

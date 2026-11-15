@@ -385,9 +385,9 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
         const val MAX_BPR = 64
         // item: left 8dp + right 30dp; the right strip is reserved for the fast scroll bar, so the char column can't slide under it
         private const val DIVIDER_DP = 9f // divider 1dp + 4dp margin on each side
-        private const val COLOR_DIM = 2 // comment colour in Theme.colors, reused as the muted offset-column colour
-        private const val COLOR_ASCII = 1 // string colour, the char column uses this to differentiate from hex
-        private const val DIVIDER_ALPHA = 0x66000000
+        internal const val COLOR_DIM = 2 // comment colour in Theme.colors, reused as the muted offset-column colour
+        internal const val COLOR_ASCII = 1 // string colour, the char column uses this to differentiate from hex
+        internal const val DIVIDER_ALPHA = 0x66000000
         const val HIT_BG = 0x66FFC107 // all hits: translucent amber (matches the text viewer)
         val CUR_BG = 0xB3FF6F00.toInt() // current hit: deep orange
         private val HEX = "0123456789ABCDEF".toCharArray()

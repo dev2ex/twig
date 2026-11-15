@@ -331,7 +331,7 @@ class HexEditorActivityTest {
         }
         val first = (old.findViewHolderForAdapterPosition(0)!!.itemView as android.widget.TextView).text as android.text.Spanned
         assertEquals(start, first.toString().substringBefore(' ').toLong(16))
-        val color = first.getSpans(0, first.length, android.text.style.ForegroundColorSpan::class.java).single()
+        val color = first.getSpans(0, first.toString().substringBefore(' ').length, android.text.style.ForegroundColorSpan::class.java).single()
         assertEquals(input.addressColor, color.foregroundColor)
         val oldLayout = old.layoutManager as androidx.recyclerview.widget.LinearLayoutManager
         oldLayout.scrollToPositionWithOffset(10, 0)
@@ -341,6 +341,56 @@ class HexEditorActivityTest {
         vertical.scrollTo(0, input.rowHeight * 20)
         assertEquals(input.rowHeight * 20, vertical.scrollY)
         assertTrue(oldLayout.findFirstVisibleItemPosition() >= 10)
+    }
+
+    @Test fun `edit dialog uses the main Hex palette for both fixed light and dark schemes`() {
+        click(R.string.viewer_edit)
+        val saved = com.twig.app.Prefs.codeTheme(activity)
+        try {
+            for ((index, palette) in CodeHighlighter.THEMES.withIndex()) {
+                com.twig.app.Prefs.setCodeTheme(activity, index)
+                ReflectionHelpers.callInstanceMethod<Void>(activity, "applyTheme")
+                val dialog = openData(0, 16)
+                val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+                input.setBuffer(HexEditData.hex("ABCDEFGH01234567".toByteArray()))
+                val old = dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
+                await { (old.adapter?.itemCount ?: 0) > 0 }
+                val root = dialog.window!!.decorView
+                root.measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
+                root.layout(0, 0, 640, root.measuredHeight)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertSame(palette, ReflectionHelpers.getField<HexPane>(activity, "pane").theme)
+                assertEquals(palette.bg, (dialog.findViewById<View>(androidx.appcompat.R.id.parentPanel)!!.background as android.graphics.drawable.ColorDrawable).color)
+                assertEquals(palette.fg, input.currentTextColor)
+                assertEquals(palette.colors[HexPane.COLOR_ASCII], input.characterColor)
+                assertEquals(palette.colors[HexPane.COLOR_DIM], input.addressColor)
+                assertEquals(palette.fg, dialog.findViewById<android.widget.TextView>(R.id.hex_edit_location)!!.currentTextColor)
+                for (ruler in views(root).filterIsInstance<android.widget.TextView>().filter { it.id == R.id.hex_edit_ruler })
+                    assertEquals(input.addressColor, ruler.currentTextColor)
+                val oldRow = old.findViewHolderForAdapterPosition(0)!!.itemView as android.widget.TextView
+                assertEquals(palette.fg, oldRow.currentTextColor)
+                val span = oldRow.text as android.text.Spanned
+                val textStart = span.toString().indexOf(" │ ") + 3
+                assertEquals(palette.colors[HexPane.COLOR_ASCII], span.getSpans(textStart, span.length,
+                    android.text.style.ForegroundColorSpan::class.java).single().foregroundColor)
+                val encoding = dialog.findViewById<android.widget.Spinner>(R.id.hex_edit_encoding)!!
+                val dropdown = encoding.adapter.getDropDownView(0, null, encoding) as android.widget.TextView
+                assertEquals(palette.fg, dropdown.currentTextColor)
+                assertEquals(palette.bg, (encoding.popupBackground as android.graphics.drawable.ColorDrawable).color)
+                val bitmap = android.graphics.Bitmap.createBitmap(input.width, input.height, android.graphics.Bitmap.Config.ARGB_8888)
+                try {
+                    input.draw(android.graphics.Canvas(bitmap))
+                    val pixels = IntArray(bitmap.width * bitmap.height)
+                    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                    for (color in listOf(palette.bg, palette.fg, input.characterColor, input.addressColor))
+                        assertTrue("${palette.name}: missing painted color ${color.toUInt().toString(16)}", pixels.contains(color))
+                } finally { bitmap.recycle() }
+                assertTrue(input.selectColumn(true, 0))
+                assertEquals(palette.fg, input.currentTextColor)
+                assertEquals(palette.colors[HexPane.COLOR_ASCII], input.characterColor)
+                dialog.dismiss()
+            }
+        } finally { com.twig.app.Prefs.setCodeTheme(activity, saved) }
     }
 
     @Test fun `text editing uses the chosen encoding for preview input and applied bytes`() {

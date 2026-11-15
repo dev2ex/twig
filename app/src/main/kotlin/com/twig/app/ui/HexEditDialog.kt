@@ -1,13 +1,13 @@
 package com.twig.app.ui
 
+import android.content.res.ColorStateList
+import android.graphics.drawable.ColorDrawable
 import android.content.Context
 import android.graphics.Typeface
 import android.text.InputFilter
-import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
-import android.util.TypedValue
 import android.text.style.BackgroundColorSpan
 import android.view.MotionEvent
 import android.view.LayoutInflater
@@ -15,6 +15,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.view.ContextThemeWrapper
+import androidx.core.graphics.ColorUtils
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -26,7 +28,7 @@ import java.util.Locale
 
 /** Bounded editing buffer with independently scrolling, byte-aligned before/after previews. */
 internal class HexEditDialog(
-    private val context: Context,
+    baseContext: Context,
     private val scope: CoroutineScope,
     private val size: Long,
     at: Long,
@@ -35,22 +37,39 @@ internal class HexEditDialog(
     private val failure: (Throwable) -> Unit,
     private val apply: (Long, Long, ByteArray) -> Unit,
 ) {
+    private val palette = CodeColorTheme.resolve(baseContext)
+    private val context = ContextThemeWrapper(baseContext,
+        if (ColorUtils.calculateLuminance(palette.bg) > 0.5) androidx.appcompat.R.style.Theme_AppCompat_Light_Dialog_Alert
+        else androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert)
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
     private val offsetDigits = HexLayout.offsetDigits(size.coerceAtMost(Long.MAX_VALUE - HexEditData.MAX_BYTES) + HexEditData.MAX_BYTES)
-    private val addressColor = TypedValue().also { context.theme.resolveAttribute(androidx.appcompat.R.attr.colorAccent, it, true) }.data
+    private val addressColor = palette.colors[HexPane.COLOR_DIM]
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(8)) }
     private val before = Preview(R.string.hex_edit_old, R.id.hex_edit_old)
     private val location = TextView(context).apply {
         id = R.id.hex_edit_location
         text = context.getString(R.string.hex_edit_location, context.getString(R.string.hex_edit_range), at.toString(16).uppercase(Locale.ROOT), count)
-        textSize = 18f; setTypeface(null, Typeface.BOLD)
+        textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(palette.fg)
         setPadding(dp(16), dp(16), dp(16), dp(8))
     }
-    private val insert = CheckBox(context).apply { id = R.id.hex_edit_insert; setText(R.string.hex_edit_insert) }
+    private val insert = CheckBox(context).apply {
+        id = R.id.hex_edit_insert; setText(R.string.hex_edit_insert); setTextColor(palette.fg)
+        buttonTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(palette.colors[HexPane.COLOR_ASCII], addressColor))
+    }
     private val charsets = (listOf("UTF-8", "UTF-16LE", "UTF-16BE", "US-ASCII", "ISO-8859-1") + TextCodec.CANDIDATES).distinct()
-    private val encoding = Spinner(context).apply {
+    private val encoding = Spinner(context, Spinner.MODE_DROPDOWN).apply {
         id = R.id.hex_edit_encoding
-        adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, charsets)
+        adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_spinner_dropdown_item, charsets) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                super.getView(position, convertView, parent).also { (it as TextView).setTextColor(palette.fg) }
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                super.getDropDownView(position, convertView, parent).also {
+                    (it as TextView).setTextColor(palette.fg)
+                }
+        }
+        backgroundTintList = ColorStateList.valueOf(addressColor)
+        setPopupBackgroundDrawable(ColorDrawable(palette.bg))
         contentDescription = context.getString(R.string.settings_text_charsets)
     }
     private val input = HexEditGrid(context).apply {
@@ -58,11 +77,14 @@ internal class HexEditDialog(
         fileOffset = at
         offsetDigits = this@HexEditDialog.offsetDigits
         addressColor = this@HexEditDialog.addressColor
+        setTextColor(palette.fg)
+        characterColor = palette.colors[HexPane.COLOR_ASCII]
+        setBackgroundColor(palette.bg)
         filters = arrayOf(InputFilter.LengthFilter(256 * 1024))
         setHint(R.string.hex_new_bytes)
     }
     private val after = EditablePreview()
-    private val status = TextView(context).apply { textSize = 12f; setPadding(0, dp(4), 0, dp(4)); visibility = View.GONE }
+    private val status = TextView(context).apply { setTextColor(palette.colors[0]); textSize = 12f; setPadding(0, dp(4), 0, dp(4)); visibility = View.GONE }
     val dialog: AlertDialog
     private var original = ByteArray(0)
     private val originalStart = at
@@ -84,7 +106,7 @@ internal class HexEditDialog(
         val options = LinearLayout(context).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         options.addView(insert)
         options.addView(TextView(context).apply {
-            setText(R.string.settings_text_charsets); textSize = 13f
+            setText(R.string.settings_text_charsets); textSize = 13f; setTextColor(palette.fg)
             setPadding(dp(8), 0, 0, 0)
         })
         options.addView(encoding, LinearLayout.LayoutParams(0, -2, 1f))
@@ -96,6 +118,12 @@ internal class HexEditDialog(
             .setPositiveButton(android.R.string.ok, null).setNegativeButton(android.R.string.cancel, null).create()
         dialog.setOnDismissListener { closed = true; readJob?.cancel(); renderJob?.cancel() }
         dialog.setOnShowListener {
+            dialog.window?.decorView?.background?.mutate()?.setTint(palette.bg)
+            dialog.findViewById<View>(androidx.appcompat.R.id.parentPanel)?.setBackgroundColor(palette.bg)
+            val buttonColors = ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(addressColor, palette.colors[HexPane.COLOR_ASCII]))
+            for (which in intArrayOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE))
+                dialog.getButton(which).setTextColor(buttonColors)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 input.finishComposition()
                 val bytes = parseInput() ?: return@setOnClickListener
@@ -212,7 +240,7 @@ internal class HexEditDialog(
 
     private inner class EditablePreview {
         val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; id = R.id.hex_edit_new }
-        private val heading = TextView(context).apply { textSize = 14f; setTypeface(null, Typeface.BOLD) }
+        private val heading = TextView(context).apply { textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(palette.fg) }
         private val ruler = TextView(context).apply {
             id = R.id.hex_edit_ruler
             typeface = Typeface.MONOSPACE; textSize = 14f; setTextColor(addressColor)
@@ -243,7 +271,7 @@ internal class HexEditDialog(
 
     private inner class Preview(private val title: Int, id: Int) {
         val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        private val heading = TextView(context).apply { setText(title); textSize = 14f; setTypeface(null, Typeface.BOLD) }
+        private val heading = TextView(context).apply { setText(title); textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(palette.fg) }
         private val ruler = TextView(context).apply {
             this.id = R.id.hex_edit_ruler
             typeface = Typeface.MONOSPACE; textSize = 14f; setTextColor(addressColor)
@@ -266,7 +294,7 @@ internal class HexEditDialog(
         private val rowAdapter = object : RecyclerView.Adapter<Holder>() {
             override fun getItemCount() = rows.size
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder = Holder(TextView(context).apply {
-                typeface = Typeface.MONOSPACE; textSize = 14f
+                typeface = Typeface.MONOSPACE; textSize = 14f; setTextColor(palette.fg)
                 includeFontPadding = false; setSingleLine(); ellipsize = null
                 textDirection = View.TEXT_DIRECTION_LTR
                 setPadding(0, 0, dp(6), 0)
@@ -280,6 +308,11 @@ internal class HexEditDialog(
                 val prefix = "$address  "
                 val text = SpannableString("$prefix$hex │ ${rows[position]}")
                 text.setSpan(ForegroundColorSpan(addressColor), 0, address.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val textStart = prefix.length + hex.length + 3
+                if (textStart < text.length) text.setSpan(ForegroundColorSpan(palette.colors[HexPane.COLOR_ASCII]),
+                    textStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text.setSpan(ForegroundColorSpan((addressColor and 0x00FFFFFF) or HexPane.DIVIDER_ALPHA),
+                    prefix.length + hex.length + 1, textStart - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 var changed = false
                 for (index in start until end) {
                     if (index >= other.size || bytes[index] != other[index]) {

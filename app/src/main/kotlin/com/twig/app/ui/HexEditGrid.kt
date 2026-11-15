@@ -22,6 +22,7 @@ import java.util.Locale
 internal class HexEditGrid(context: Context) : HexEditInput(context) {
     var fileOffset = 0L
     var offsetDigits = 6
+    var characterColor = currentTextColor
     var addressColor = currentTextColor
     private var charset: Charset = Charsets.UTF_8
     private var original = ByteArray(0)
@@ -170,7 +171,7 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
             val y = row * rowHeight.toFloat()
             paint.color = addressColor
             canvas.drawText((fileOffset + row.toLong() * 8).toString(16).uppercase(Locale.ROOT).padStart(offsetDigits, '0'), 0f, y + baseline, paint)
-            paint.color = normal
+            paint.color = (addressColor and 0x00FFFFFF) or HexPane.DIVIDER_ALPHA
             canvas.drawText("│", hexLeft + 24 * cellWidth, y + baseline, paint)
             if (textMode) {
                 for (i in row * 8 until minOf(row * 8 + 8, bytes.size)) {
@@ -181,29 +182,29 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
             } else {
                 for (glyph in passiveRows[row].orEmpty()) {
                     val changed = (glyph.byte until glyph.endByte).any { it >= original.size || bytes[it] != original[it] }
-                    drawCell(canvas, glyph.label, glyph.x, y, baseline, changed, (glyph.byte until glyph.endByte).any { it in selectedBytes })
+                    drawCell(canvas, glyph.label, glyph.x, y, baseline, changed, (glyph.byte until glyph.endByte).any { it in selectedBytes }, characterColor)
                 }
             }
             for (glyph in byRow[row].orEmpty()) {
                 val changed = (glyph.byte until glyph.endByte).any { it >= bytes.size || it >= original.size || bytes[it] != original[it] }
                 drawCell(canvas, glyph.label, glyph.x, y, baseline, changed,
-                    glyph.start < selectionEnd && glyph.end > selectionStart)
+                    glyph.start < selectionEnd && glyph.end > selectionStart, if (textMode) characterColor else normal)
             }
         }
         if (hasFocus() && selectionStart == selectionEnd) {
             val (row, x) = caret(selectionEnd)
-            paint.color = addressColor
+            paint.color = normal
             canvas.drawRect(x, row * rowHeight + 2f, x + resources.displayMetrics.density * 1.5f, (row + 1) * rowHeight - 2f, paint)
         }
         paint.color = normal
     }
 
-    private fun drawCell(canvas: Canvas, value: String, x: Float, y: Float, baseline: Float, changed: Boolean, selected: Boolean) {
+    private fun drawCell(canvas: Canvas, value: String, x: Float, y: Float, baseline: Float, changed: Boolean, selected: Boolean, color: Int = currentTextColor) {
         if (changed || selected) {
-            paint.color = if (selected) 0x665599FF else HexPane.HIT_BG
+            paint.color = if (selected) HexPane.CUR_BG else HexPane.HIT_BG
             canvas.drawRect(x, y, x + paint.measureText(value), y + rowHeight, paint)
         }
-        paint.color = currentTextColor
+        paint.color = color
         canvas.drawText(value, x, y + baseline, paint)
     }
 
