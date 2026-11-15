@@ -146,31 +146,36 @@ class HexViewerActivity : TwigActivity() {
     }
 
     private fun buildMenu() {
+        editItem = b.toolbar.menu.add(0, R.id.viewer_edit, 0, R.string.viewer_edit).apply {
+            setIcon(R.drawable.ic_edit)
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener {
+                if (session.sourceConflict) showConflict()
+                else { session.editing = true; updateEditorUi() }
+                true
+            }
+        }
+        fun action(title: Int, id: Int = 0, callback: () -> Unit): MenuItem =
+            b.toolbar.menu.add(0, id, 0, title).apply {
+                setOnMenuItemClickListener { if (!busy) callback(); true }
+                documentItems.add(this)
+            }
+        action(R.string.viewer_save, R.id.viewer_save) { saveDocument(false) }.apply {
+            setIcon(R.drawable.ic_save)
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        }
         searchMenuItem = b.toolbar.menu.add(R.string.viewer_search).apply {
             setIcon(R.drawable.ic_search)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(true); true }
         }
-        editItem = b.toolbar.menu.add(R.string.viewer_edit).setOnMenuItemClickListener {
-            if (session.sourceConflict) showConflict()
-            else { session.editing = true; updateEditorUi() }
-            true
-        }
-        fun action(title: Int, callback: () -> Unit) {
-            documentItems.add(b.toolbar.menu.add(title).setOnMenuItemClickListener { if (!busy) callback(); true })
-        }
         action(R.string.hex_edit_range) { editRange(pane.topOffset(), 1L.coerceAtMost(pane.size)) }
         action(R.string.hex_append) { editRange(pane.size, 0) }
-        action(R.string.viewer_save) { saveDocument(false) }
         action(R.string.large_editor_replace) { saveDocument(true) }
         action(R.string.save_as) { offerCopy(false) }
         action(R.string.large_editor_undo) { history(false) }
         action(R.string.large_editor_redo) { history(true) }
         action(R.string.editor_backup) { offerCopy(true) }
-        b.toolbar.menu.add(R.string.editor_conflict_actions).setOnMenuItemClickListener {
-            if (session.sourceConflict) showConflict() else checkSource()
-            true
-        }
         b.toolbar.menu.add(R.string.viewer_text_bigger).setOnMenuItemClickListener {
             applyTextSize(pane.textSp + 1f, persist = true); true
         }
