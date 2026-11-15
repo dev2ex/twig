@@ -48,6 +48,15 @@ class HexEditorActivityTest {
         root.layout(0, 0, 720, 800)
         shadowOf(Looper.getMainLooper()).idle()
     }
+    @Test fun `opens ready to edit without an edit mode button`() {
+        assertNull(menu.findItem(R.id.viewer_edit))
+        assertFalse(menu.findItem(R.id.viewer_save).isVisible)
+        val pane = ReflectionHelpers.getField<HexPane>(activity, "pane")
+        assertNotNull(pane.onByteClick)
+        pane.onByteClick!!.invoke(0L)
+        await { !busy && latest()?.isShowing == true }
+        assertRangeStatus(latest()!!, 0, 1)
+    }
     @After fun cleanup() { controller.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idle(); source.delete() }
     private fun await(condition: () -> Boolean) {
         repeat(2000) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10)); if (condition()) return; Thread.sleep(5) }
@@ -184,7 +193,7 @@ class HexEditorActivityTest {
         val range = pane.selection!!
         val selection = ReflectionHelpers.getField<HexSelection>(activity, "selection")
         var actionMode = ReflectionHelpers.getField<android.view.ActionMode>(selection, "mode")
-        assertFalse(actionMode.menu.findItem(3).isVisible)
+        assertTrue(actionMode.menu.findItem(3).isVisible)
         actionMode.menu.performIdentifierAction(2, 0)
         await { !busy }
         val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -193,7 +202,6 @@ class HexEditorActivityTest {
             if (value in 0x20..0x7E) value.toChar() else '.'
         }.joinToString("")
         assertEquals(expected, clipboard.primaryClip!!.getItemAt(0).text.toString())
-        click(R.string.viewer_edit)
         selection.restore(range.first, range.second, false)
         actionMode = ReflectionHelpers.getField(selection, "mode")
         assertTrue(actionMode.menu.findItem(3).isVisible)
@@ -241,21 +249,24 @@ class HexEditorActivityTest {
         list.dispatchTouchEvent(event); event.recycle()
     }
     @Test fun `edit save undo and redo use the document and retain binary bytes`() {
-        click(R.string.viewer_edit)
+        assertFalse(menu.findItem(R.id.viewer_save).isVisible)
         edit("FF 00", "0", "2")
+        assertTrue(menu.findItem(R.id.viewer_save).isVisible)
         click(R.string.viewer_save)
-        await { !busy && !model().document.dirty }
+        await { !busy && !model().document.dirty && !menu.findItem(R.id.viewer_save).isVisible }
+        assertFalse(menu.findItem(R.id.viewer_save).isVisible)
         assertEquals(-1, source.readBytes()[0].toInt()); assertEquals(0, source.readBytes()[1].toInt())
         click(R.string.large_editor_undo)
         await { !busy && model().document.dirty }
+        assertTrue(menu.findItem(R.id.viewer_save).isVisible)
         click(R.string.viewer_save)
         await { !busy && !model().document.dirty }
         assertEquals(0, source.readBytes()[0].toInt()); assertEquals(1, source.readBytes()[1].toInt())
         click(R.string.large_editor_redo)
         await { !busy && model().document.dirty }
+        assertTrue(menu.findItem(R.id.viewer_save).isVisible)
     }
     @Test fun `a tapped hex byte opens its own offset rather than the row start`() {
-        click(R.string.viewer_edit)
         val hex = activity.findViewById<android.widget.TextView>(R.id.hex)
         await { hex.text.toString().startsWith("00 01") }
         val x = hex.layout.getPrimaryHorizontal(12) + 1f
@@ -267,15 +278,15 @@ class HexEditorActivityTest {
     }
 
     @Test fun `confirming unchanged bytes does not dirty the document`() {
-        click(R.string.viewer_edit); click(R.string.hex_edit_range)
+        click(R.string.hex_edit_range)
         await { !busy && latest()?.isShowing == true && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
         latest()!!.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(model().document.dirty)
+        assertFalse(menu.findItem(R.id.viewer_save).isVisible)
     }
 
     @Test fun `data editor has inline byte grid with fixed rulers and independent scrolling`() {
-        click(R.string.viewer_edit)
         val start = 0x120L
         val dialog = openData(start, 512)
         assertRangeStatus(dialog, start, 512)
@@ -344,7 +355,6 @@ class HexEditorActivityTest {
     }
 
     @Test fun `main Hex marks current modifications and additions across undo rotation and save`() {
-        click(R.string.viewer_edit)
         edit("FE", "2", "1")
         fun checkMarks(expected: Map<Int, Byte>) {
             val root = activity.window.decorView
@@ -396,7 +406,6 @@ class HexEditorActivityTest {
     }
 
     @Test fun `byte comparison distinguishes added deleted and modified data in both columns`() {
-        click(R.string.viewer_edit)
         val dialog = openData(0, 8)
         val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
         val original = ByteArray(8) { it.toByte() }
@@ -450,7 +459,6 @@ class HexEditorActivityTest {
     }
 
     @Test fun `edit dialog uses the main Hex palette for both fixed light and dark schemes`() {
-        click(R.string.viewer_edit)
         val saved = com.twig.app.Prefs.codeTheme(activity)
         try {
             for ((index, palette) in CodeHighlighter.THEMES.withIndex()) {
@@ -500,7 +508,6 @@ class HexEditorActivityTest {
     }
 
     @Test fun `text editing uses the chosen encoding for preview input and applied bytes`() {
-        click(R.string.viewer_edit)
         val dialog = openData(0, 4)
         assertRangeStatus(dialog, 0, 4)
         val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
@@ -525,7 +532,6 @@ class HexEditorActivityTest {
     }
 
     @Test fun `viewing replacement characters preserves bytes until text is edited`() {
-        click(R.string.viewer_edit)
         val dialog = openData(0, 4)
         val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
         input.setBuffer("FF 41 FE 42")
@@ -550,7 +556,6 @@ class HexEditorActivityTest {
 
     @Config(sdk = [24, 28, 34])
     @Test fun `inline columns accept IME edits at byte positions across rows`() {
-        click(R.string.viewer_edit)
         val dialog = openData(0, 4)
         val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
         input.setBuffer(HexEditData.hex("abcdefghijk".toByteArray()))
@@ -590,17 +595,17 @@ class HexEditorActivityTest {
     }
 
     @Test fun `rotation preserves edited bytes and shared display without closing its source`() {
-        click(R.string.viewer_edit); edit("FE")
+        edit("FE")
         val identity = model().identity
         controller.recreate().visible()
         await { !busy && ReflectionHelpers.getField<Boolean>(activity, "ready") }
-        assertEquals(identity, model().identity); assertTrue(model().document.dirty); assertTrue(model().editing)
+        assertEquals(identity, model().identity); assertTrue(model().document.dirty); assertTrue(model().writable)
         click(R.string.viewer_save)
         await { !busy && !model().document.dirty }
         assertEquals(-2, source.readBytes()[0].toInt())
     }
     @Test fun `dirty external conflict keeps edits and offers recovery instead of a fatal close`() {
-        click(R.string.viewer_edit); edit("FF")
+        edit("FF")
         source.writeBytes(byteArrayOf(7))
         click(R.string.viewer_save)
         await { model().sourceConflict && latest()?.listView?.adapter?.count?.let { it > 0 } == true }

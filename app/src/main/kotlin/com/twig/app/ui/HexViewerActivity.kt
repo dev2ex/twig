@@ -66,7 +66,6 @@ class HexViewerActivity : TwigActivity() {
     private var conflictPrompt = false
     private var editDialog: AlertDialog? = null
     private var conflictDialog: AlertDialog? = null
-    private var editItem: MenuItem? = null
     private val documentItems = ArrayList<MenuItem>()
     private var pendingRelayout = false
 
@@ -88,6 +87,10 @@ class HexViewerActivity : TwigActivity() {
         val name = intent.getStringExtra(EXTRA_NAME) ?: path
 
         b.toolbar.title = name
+        b.toolbar.overflowIcon = androidx.appcompat.content.res.AppCompatResources
+            .getDrawable(this, R.drawable.ic_more_vert)?.mutate()?.apply {
+                setTint(android.graphics.Color.WHITE)
+            }
         b.toolbar.setNavigationOnClickListener { handleBack() }
         @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(name))
         saveAs // Register the destination picker before STARTED.
@@ -97,7 +100,7 @@ class HexViewerActivity : TwigActivity() {
             setTextSize(Prefs.hexTextSize(this@HexViewerActivity))
             hits = { off, len -> hitsIn(off, len) }
             onRowLongClick = { pos ->
-                if (session.editing && !session.sourceConflict) editRange(pos.toLong() * bpr, minOf(bpr.toLong(), size - pos.toLong() * bpr))
+                if (session.writable && !session.sourceConflict) editRange(pos.toLong() * bpr, minOf(bpr.toLong(), size - pos.toLong() * bpr))
                 else copyRow(pos)
             }
             onReadError = { operationError(it) }
@@ -107,7 +110,7 @@ class HexViewerActivity : TwigActivity() {
         wireFastScroll()
         selection = HexSelection(this, b.list, pane,
             available = { ready && !busy && !saveAs.isSaving && !session.sourceConflict },
-            editable = { session.editing && session.writable && !session.sourceConflict },
+            editable = { session.writable && !session.sourceConflict },
             copy = { start, end, hex -> copySelection(start, end, hex) },
             edit = { start, end -> editRange(start, end - start) },
             changed = { syncBar() })
@@ -126,7 +129,6 @@ class HexViewerActivity : TwigActivity() {
         file = XFile(scheme = scheme, path = path, isDir = false, displayName = name)
         if (!session.sourceReady) {
             session.viewport = intent.getLongExtra("offset", 0)
-            session.editing = intent.getBooleanExtra("editing", false)
         }
         open(intent.getLongExtra(EXTRA_SIZE, 0L), savedInstanceState)
     }
@@ -152,15 +154,6 @@ class HexViewerActivity : TwigActivity() {
     }
 
     private fun buildMenu() {
-        editItem = b.toolbar.menu.add(0, R.id.viewer_edit, 0, R.string.viewer_edit).apply {
-            setIcon(R.drawable.ic_edit)
-            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            setOnMenuItemClickListener {
-                if (session.sourceConflict) showConflict()
-                else { session.editing = true; updateEditorUi() }
-                true
-            }
-        }
         fun action(title: Int, id: Int = 0, callback: () -> Unit): MenuItem =
             b.toolbar.menu.add(0, id, 0, title).apply {
                 setOnMenuItemClickListener { if (!busy) callback(); true }
@@ -199,7 +192,6 @@ class HexViewerActivity : TwigActivity() {
             if (!hasDisplay()) refreshDisplay()
         }) {
             ready = true
-            session.editing = session.editing && session.writable
             pane.readsPaused = session.sourceConflict
             pane.open(session.displaySource())
             relayout(force = true)
@@ -229,13 +221,14 @@ class HexViewerActivity : TwigActivity() {
     private fun updateEditorUi() {
         if (!::pane.isInitialized) return
         if (::selection.isInitialized) selection.refreshActions()
-        editItem?.isVisible = ready && session.writable && !session.editing
-        editItem?.isEnabled = !busy
         for (item in documentItems) {
-            item.isVisible = ready && (session.editing || item.title == getString(R.string.save_as) || item.title == getString(R.string.editor_backup))
+            item.isVisible = ready && (session.writable || item.title == getString(R.string.save_as) || item.title == getString(R.string.editor_backup))
             item.isEnabled = !busy && !saveAs.isSaving && (!session.sourceConflict || item.title == getString(R.string.save_as))
+            if (item.itemId == R.id.viewer_save) {
+                item.isVisible = item.isVisible && session.document.dirty
+            }
         }
-        pane.onByteClick = if (ready && session.editing && !session.sourceConflict) { at -> editRange(at, 1) } else null
+        pane.onByteClick = if (ready && session.writable && !session.sourceConflict) { at -> editRange(at, 1) } else null
         if (ready) {
             b.toolbar.title = session.currentFile().name + if (session.document.dirty) " *" else ""
             b.toolbar.subtitle = Format.size(session.document.size)
@@ -252,7 +245,7 @@ class HexViewerActivity : TwigActivity() {
         updateEditorUi()
     }
     private fun editRange(at: Long, delete: Long) {
-        if (busy || !ready || !session.editing || session.sourceConflict || !session.writable) return
+        if (busy || !ready || session.sourceConflict || !session.writable) return
         operation({ document.revision to document.snapshot() }) { (revision, snapshot) ->
             val editor = HexEditDialog(this, lifecycleScope, snapshot.size, at, delete,
                 read = { start, count -> session.work {
@@ -275,7 +268,7 @@ class HexViewerActivity : TwigActivity() {
         operation({ verifySource(); if (redo) document.redo() else document.undo(); refreshDisplay() }) { refreshDocument() }
     }
     private fun saveDocument(forceReplacement: Boolean) {
-        if (!ready || !session.editing || !session.writable || saveAs.isSaving) return
+        if (!ready || !session.writable || !session.document.dirty || saveAs.isSaving) return
         operation({ val result = plan(); result to prefersReplacement(result) }) { (plan, cheaper) ->
             val large = plan.writeBytes > 16L * 1024 * 1024 || plan.destructiveBytes > 16L * 1024 * 1024
             if (forceReplacement || large || cheaper || session.failedInPlace) {
@@ -316,7 +309,7 @@ class HexViewerActivity : TwigActivity() {
     private fun reloadSource() {
         val next = Intent(this, HexViewerActivity::class.java).putExtra(EXTRA_SCHEME, file.scheme)
             .putExtra(EXTRA_PATH, file.path).putExtra(EXTRA_NAME, file.name)
-            .putExtra("offset", pane.topOffset()).putExtra("editing", session.editing)
+            .putExtra("offset", pane.topOffset())
         startActivity(next); finish()
     }
     private fun operationError(error: Throwable) {

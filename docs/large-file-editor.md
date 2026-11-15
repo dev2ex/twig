@@ -190,7 +190,7 @@ Both Hex and character columns highlight the same byte range. Persistent endpoin
 adjust the range, including across one another; dragging near the viewport edge scrolls
 the list. Selection retains byte offsets through resizing and rotation. The floating menu
 copies Hex bytes or the displayed ASCII characters (nonprintable bytes remain dots), with
-a 256 KiB output-character limit, and offers Edit in editing mode. The offset column retains row actions.
+a 256 KiB output-character limit, and offers Edit for writable sources. The offset column retains row actions.
 The main Hex view highlights unsaved modifications amber and additions green in both
 columns, relative to the most recently saved snapshot. It shares the edit dialog's byte
 classification and colors; deletion adds no history rows or markers. Shared piece ranges
@@ -200,7 +200,9 @@ compare only their visible intersection. Byte and change chunks share the eight-
 and refined block classifications have a separate eight-block bound. Undo/redo and rotation
 retain the appropriate baseline; saving clears the marks. Search/selection overlay change colors.
 
-Edit enables byte taps. Edit data stacks byte-aligned Original data/Editable data Hex and decoded-text previews
+Writable sources open ready for byte taps, without an Edit mode toggle. The toolbar uses the
+text editor's compact subtitle style and white overflow icon. Save stays hidden
+until the document has unsaved changes. Edit data stacks byte-aligned Original data/Editable data Hex and decoded-text previews
 vertically at 14sp, fixed to eight bytes per row. Each shows at most eight rows with
 independent vertical scrolling. A shared horizontal viewport within each preview keeps its
 ruler and data aligned and exposes the text column on narrow screens. It preloads a range of up to

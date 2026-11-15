@@ -5,7 +5,6 @@ import com.twig.app.ui.largeeditor.LargeEditorSession
 
 /** Hex and text share the same byte document and saving engine; rendering stays independent. */
 class HexEditorSession(application: Application) : LargeEditorSession(application) {
-    var editing = false
     var viewport = 0L
     private var display: HexByteSource? = null
     fun displaySource(): HexByteSource = checkNotNull(display)
