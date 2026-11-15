@@ -53,9 +53,83 @@ class HexEditorActivityTest {
         assertFalse(menu.findItem(R.id.viewer_save).isVisible)
         val pane = ReflectionHelpers.getField<HexPane>(activity, "pane")
         assertNotNull(pane.onByteClick)
-        pane.onByteClick!!.invoke(0L)
+        pane.onByteClick!!.invoke(0L, true)
         await { !busy && latest()?.isShowing == true }
-        assertRangeStatus(latest()!!, 0, 1)
+        assertRangeStatus(latest()!!, 0, 24)
+    }
+    @Test fun `byte taps load bounded context and focus the tapped hex byte`() {
+        for ((at, start) in listOf(0L to 0L, 5L to 0L, 32L to 20L, 4095L to 4072L)) {
+            pane.onByteClick!!.invoke(at, true)
+            await { !busy && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
+            val dialog = latest()!!
+            val input = dialog.findViewById<HexEditInput>(R.id.hex_edit_input)!!
+            assertRangeStatus(dialog, start, 24)
+            assertEquals(HexEditData.hex(source.readBytes().copyOfRange(start.toInt(), start.toInt() + 24)), input.text.toString())
+            assertEquals(((at - start) * 3).toInt(), input.selectionStart)
+            assertEquals(input.selectionStart, input.selectionEnd)
+            assertTrue(input.hasFocus())
+            assertFalse(input.textMode)
+            dialog.dismiss()
+        }
+    }
+    @Test fun `typing at a tapped byte preserves surrounding context`() {
+        pane.onByteClick!!.invoke(32L, true)
+        await { !busy && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
+        val dialog = latest()!!
+        val input = dialog.findViewById<HexEditInput>(R.id.hex_edit_input)!!
+        input.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!.commitText("FE", 1)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        await { !busy && model().document.dirty }
+        val expected = source.readBytes().also { it[32] = 0xFE.toByte() }
+        assertArrayEquals(expected, kotlinx.coroutines.runBlocking {
+            model().work { readBytes(document.snapshot(), 0, expected.size) }.await()
+        })
+    }
+    @Test fun `custom caret blinks and moving it restarts the visible phase`() {
+        val dialog = openData(0, 24)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        val root = dialog.window!!.decorView
+        root.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, 720, root.measuredHeight)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        val windowRoot = org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowViewRootImpl>(
+            ReflectionHelpers.callInstanceMethod<Any>(root, "getViewRootImpl"))
+        windowRoot.callWindowFocusChanged(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        input.requestFocus()
+        assertTrue("Dialog input needs window focus", input.hasWindowFocus())
+        assertTrue("Dialog input needs focus", input.hasFocus())
+        input.setSelection(3)
+        input.setSelection(0)
+        fun frame(): android.graphics.Bitmap {
+            val bitmap = android.graphics.Bitmap.createBitmap(input.width, input.height, android.graphics.Bitmap.Config.ARGB_8888)
+            input.draw(android.graphics.Canvas(bitmap))
+            val caret = android.graphics.Bitmap.createBitmap(bitmap, input.hexLeft.toInt(), 2,
+                kotlin.math.ceil(input.resources.displayMetrics.density * 1.5f).toInt(), input.rowHeight - 4)
+            bitmap.recycle()
+            return caret
+        }
+        val visible = frame()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        val hidden = frame()
+        assertFalse("Caret must disappear after 500 ms", visible.sameAs(hidden))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        val visibleAgain = frame()
+        assertTrue("Caret must reappear after another 500 ms", visible.sameAs(visibleAgain))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        input.setSelection(3)
+        input.setSelection(0)
+        val moved = frame()
+        assertTrue("Moving the caret must restart its visible phase", visible.sameAs(moved))
+        windowRoot.callWindowFocusChanged(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        val unfocused = frame()
+        assertTrue("Window focus loss must hide the caret", hidden.sameAs(unfocused))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1000))
+        val stillUnfocused = frame()
+        assertTrue(unfocused.sameAs(stillUnfocused))
+        listOf(visible, hidden, visibleAgain, moved, unfocused, stillUnfocused).forEach { it.recycle() }
+        dialog.dismiss()
     }
     @After fun cleanup() { controller.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idle(); source.delete() }
     private fun await(condition: () -> Boolean) {
@@ -69,9 +143,9 @@ class HexEditorActivityTest {
     private fun latest() = ShadowDialog.getLatestDialog() as? AlertDialog
     private fun views(view: View): List<View> = listOf(view) + if (view is ViewGroup)
         (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
-    private fun openData(start: Long, count: Long): AlertDialog {
+    private fun openData(start: Long, count: Long, hex: Boolean = true): AlertDialog {
         val selection = ReflectionHelpers.getField<HexSelection>(activity, "selection")
-        selection.restore(start, start + count, true)
+        selection.restore(start, start + count, hex)
         val mode = ReflectionHelpers.getField<android.view.ActionMode>(selection, "mode")
         assertTrue(mode.menu.performIdentifierAction(3, 0))
         await { !busy && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
@@ -266,15 +340,56 @@ class HexEditorActivityTest {
         await { !busy && model().document.dirty }
         assertTrue(menu.findItem(R.id.viewer_save).isVisible)
     }
-    @Test fun `a tapped hex byte opens its own offset rather than the row start`() {
-        val hex = activity.findViewById<android.widget.TextView>(R.id.hex)
-        await { hex.text.toString().startsWith("00 01") }
-        val x = hex.layout.getPrimaryHorizontal(12) + 1f
-        val now = android.os.SystemClock.uptimeMillis()
-        hex.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, x, 4f, 0))
-        hex.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now + 30, android.view.MotionEvent.ACTION_UP, x, 4f, 0))
-        await { !busy && latest()?.isShowing == true && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
-        assertRangeStatus(latest()!!, 4, 1)
+    @Test fun `byte taps open the originating column at that byte in context`() {
+        for (hex in listOf(true, false)) {
+            val column = activity.findViewById<android.widget.TextView>(if (hex) R.id.hex else R.id.chars)
+            await { column.text.isNotEmpty() }
+            val x = column.layout.getPrimaryHorizontal(if (hex) 12 else 4) + 1f
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val event = android.view.MotionEvent.obtain(now, now + 30, action, x, 4f, 0)
+                column.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            await { !busy && latest()?.isShowing == true && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
+            val dialog = latest()!!
+            val input = dialog.findViewById<HexEditInput>(R.id.hex_edit_input)!!
+            assertRangeStatus(dialog, 0, 24)
+            assertEquals(!hex, input.textMode)
+            assertEquals(if (hex) 12 else 4, input.selectionStart)
+            assertTrue(input.hasFocus())
+            dialog.dismiss()
+        }
+    }
+
+    @Test fun `text selections open text editing and preserve unchanged malformed bytes`() {
+        for (start in listOf(64L, 128L)) {
+            val dialog = openData(start, 8, hex = false)
+            val input = dialog.findViewById<HexEditInput>(R.id.hex_edit_input)!!
+            assertTrue(input.textMode)
+            assertEquals(0, input.selectionStart)
+            assertEquals(HexEditData.decode(source.readBytes().copyOfRange(start.toInt(), start.toInt() + 8), Charsets.UTF_8), input.text.toString())
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(model().document.dirty)
+        }
+    }
+
+    @Test fun `text taps map continuation bytes to the start of the decoded character`() {
+        edit("61 C3 A9 62", length = "4")
+        pane.onByteClick!!.invoke(2L, false)
+        await { !busy && latest()?.findViewById<HexEditInput>(R.id.hex_edit_input)?.isEnabled == true }
+        val dialog = latest()!!
+        val input = dialog.findViewById<HexEditInput>(R.id.hex_edit_input)!!
+        assertTrue(input.textMode)
+        assertTrue(input.text.toString().startsWith("aéb"))
+        assertEquals(1, input.selectionStart)
+        input.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!.commitText("Z", 1)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        await { !busy && model().document.size == source.length() - 1 }
+        assertArrayEquals("aZb".toByteArray(), kotlinx.coroutines.runBlocking {
+            model().work { readBytes(document.snapshot(), 0, 3) }.await()
+        })
     }
 
     @Test fun `confirming unchanged bytes does not dirty the document`() {

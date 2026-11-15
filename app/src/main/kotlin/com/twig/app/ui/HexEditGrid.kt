@@ -38,6 +38,50 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
     private var anchor = -1
     private var dragging = false
     private var ready = false
+    private var caretVisible = true
+    private val blink = object : Runnable {
+        override fun run() {
+            if (!canBlink()) return
+            caretVisible = !caretVisible
+            invalidate()
+            postDelayed(this, 500)
+        }
+    }
+    private fun canBlink() = isAttachedToWindow && isShown && windowVisibility == View.VISIBLE && hasWindowFocus() && hasFocus() &&
+        isEnabled && selectionStart >= 0 && selectionStart == selectionEnd
+
+    private fun resetBlink() {
+        if (!ready) return
+        removeCallbacks(blink)
+        caretVisible = true
+        invalidate()
+        if (canBlink()) postDelayed(blink, 500)
+    }
+
+    override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(focused, direction, previouslyFocusedRect)
+        resetBlink()
+    }
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        resetBlink()
+    }
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        resetBlink()
+    }
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        resetBlink()
+    }
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        resetBlink()
+    }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        resetBlink()
+    }
     val rowHeight get() = maxOf((22 * resources.displayMetrics.density).toInt(), (textSize * 20 / 14).toInt())
     val cellWidth get() = paint.measureText("0")
     val hexLeft get() = (offsetDigits + 2) * cellWidth
@@ -151,7 +195,7 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
         if (!ready) return
-        invalidate()
+        resetBlink()
         if (hasFocus() && selEnd >= 0) revealCaret()
     }
     private fun revealCaret() {
@@ -193,7 +237,7 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
                     glyph.start < selectionEnd && glyph.end > selectionStart, if (textMode) characterColor else normal)
             }
         }
-        if (hasFocus() && selectionStart == selectionEnd) {
+        if (canBlink() && caretVisible) {
             val (row, x) = caret(selectionEnd)
             paint.color = normal
             canvas.drawRect(x, row * rowHeight + 2f, x + resources.displayMetrics.density * 1.5f, (row + 1) * rowHeight - 2f, paint)
@@ -330,5 +374,9 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
         }
         return super.onKeyDown(keyCode, event)
     }
-    override fun onDetachedFromWindow() { mode?.finish(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        removeCallbacks(blink)
+        mode?.finish()
+        super.onDetachedFromWindow()
+    }
 }

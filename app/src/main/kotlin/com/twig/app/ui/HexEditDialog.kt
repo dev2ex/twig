@@ -18,6 +18,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.graphics.ColorUtils
 import androidx.core.widget.doAfterTextChanged
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.twig.app.R
@@ -36,6 +38,8 @@ internal class HexEditDialog(
     private val read: suspend (Long, Int) -> ByteArray,
     private val failure: (Throwable) -> Unit,
     private val apply: (Long, Long, ByteArray) -> Unit,
+    private val initialByte: Int = 0,
+    private val initialTextMode: Boolean = false,
 ) {
     private val palette = CodeColorTheme.resolve(baseContext)
     private val context = ContextThemeWrapper(baseContext,
@@ -183,9 +187,16 @@ internal class HexEditDialog(
                 original = bytes
                 rangeReady = true; input.isEnabled = true
                 controlsChanging = true
-                input.setBuffer(HexEditData.hex(bytes))
+                input.setBuffer(HexEditData.hex(bytes), initialByte * 3)
                 controlsChanging = false
                 render()
+                if (initialTextMode) input.selectColumn(true, initialByte)
+                input.requestFocus()
+                input.post {
+                    if (!closed) dialog.window?.let { window ->
+                        WindowInsetsControllerCompat(window, input).show(WindowInsetsCompat.Type.ime())
+                    }
+                }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (!closed) { dialog.dismiss(); failure(e) } }
         }

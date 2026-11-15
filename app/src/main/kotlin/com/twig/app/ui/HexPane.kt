@@ -79,7 +79,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
     var hits: (Long, Int) -> List<HexHit> = { _, _ -> emptyList() }
 
     /** Long-press on a row; the owner decides what to do with [rowText]. */
-    var onByteClick: ((Long) -> Unit)? = null
+    var onByteClick: ((Long, Boolean) -> Unit)? = null
     var onRowLongClick: ((Int) -> Unit)? = null
     var selectionEnabled = false
     /** Byte range [start, end), shared by both representations. */
@@ -245,7 +245,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
                     text.setOnClickListener {
                         val row = h.bindingAdapterPosition
                         val offset = row.toLong() * bpr + hit
-                        if (row >= 0 && hit < bpr && offset < size) onByteClick?.invoke(offset)
+                        if (row >= 0 && hit < bpr && offset < size) onByteClick?.invoke(offset, hex)
                     }
                     text.setOnLongClickListener { if (selectionEnabled) true else h.v.root.performLongClick() }
                 }

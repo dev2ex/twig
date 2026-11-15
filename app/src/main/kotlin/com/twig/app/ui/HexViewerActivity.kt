@@ -112,7 +112,7 @@ class HexViewerActivity : TwigActivity() {
             available = { ready && !busy && !saveAs.isSaving && !session.sourceConflict },
             editable = { session.writable && !session.sourceConflict },
             copy = { start, end, hex -> copySelection(start, end, hex) },
-            edit = { start, end -> editRange(start, end - start) },
+            edit = { start, end, hex -> editRange(start, end - start, textMode = !hex) },
             changed = { syncBar() })
         wireSearchBar()
         // Width changed (rotation / split-screen) requires recomputing bytes-per-row; the case where the file is read
@@ -228,7 +228,11 @@ class HexViewerActivity : TwigActivity() {
                 item.isVisible = item.isVisible && session.document.dirty
             }
         }
-        pane.onByteClick = if (ready && session.writable && !session.sourceConflict) { at -> editRange(at, 1) } else null
+        pane.onByteClick = if (ready && session.writable && !session.sourceConflict) { at, hex ->
+            val count = minOf(24L, pane.size)
+            val start = (at - 12).coerceIn(0, pane.size - count)
+            editRange(start, count, at, textMode = !hex)
+        } else null
         if (ready) {
             b.toolbar.title = session.currentFile().name + if (session.document.dirty) " *" else ""
             b.toolbar.subtitle = Format.size(session.document.size)
@@ -244,10 +248,12 @@ class HexViewerActivity : TwigActivity() {
         b.list.post { pane.scrollToOffset(at.coerceIn(0, pane.size)); pane.refreshVisible(); syncBar() }
         updateEditorUi()
     }
-    private fun editRange(at: Long, delete: Long) {
+    private fun editRange(at: Long, delete: Long, caretAt: Long? = null, textMode: Boolean = false) {
         if (busy || !ready || session.sourceConflict || !session.writable) return
         operation({ document.revision to document.snapshot() }) { (revision, snapshot) ->
             val editor = HexEditDialog(this, lifecycleScope, snapshot.size, at, delete,
+                initialByte = caretAt?.let { (it - at).toInt() } ?: 0,
+                initialTextMode = textMode,
                 read = { start, count -> session.work {
                     check(document.revision == revision) { getString(R.string.editor_selection_changed) }
                     readBytes(snapshot, start, count)

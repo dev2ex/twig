@@ -200,7 +200,12 @@ compare only their visible intersection. Byte and change chunks share the eight-
 and refined block classifications have a separate eight-block bound. Undo/redo and rotation
 retain the appropriate baseline; saving clears the marks. Search/selection overlay change colors.
 
-Writable sources open ready for byte taps, without an Edit mode toggle. The toolbar uses the
+Writable sources open ready for byte taps, without an Edit mode toggle. Tapping a byte
+opens up to 24 bytes of context, normally starting 12 bytes before it; near either file
+boundary the window shifts to retain 24 bytes when available. The caret starts before
+the tapped byte in the tapped column (Hex or decoded text) and the dialog requests the keyboard once its buffer has loaded.
+The custom caret blinks every 500 ms while focused; typing or moving it restarts the visible phase.
+Explicit range edits retain the selected range and start in the column used to select it. The toolbar uses the
 text editor's compact subtitle style and white overflow icon. Save stays hidden
 until the document has unsaved changes. Edit data stacks byte-aligned Original data/Editable data Hex and decoded-text previews
 vertically at 14sp, fixed to eight bytes per row. Each shows at most eight rows with
@@ -211,7 +216,7 @@ The Editable data preview is the editor: tap its left Hex column or right decode
 edit in place; the other column updates from the same bytes. Offsets and rulers remain
 read-only. There is no separate input field or text-mode checkbox. Insert/overtype and
 encoding controls share one row above Editable data, with encoding after Insert mode. Long-press and drag selects input across rows, with
-cut/copy/paste/select-all actions. Input starts in Hex and overtype: typed nibbles replace following nibbles across separators;
+cut/copy/paste/select-all actions. Input starts in the originating column and overtype: typed nibbles replace following nibbles across separators;
 text-mode overtype replaces Unicode code points. Insert mode (also the hardware Insert key)
 preserves the following input. In overtype mode, Backspace moves the caret left without
 removing input (skipping Hex separators); selected input collapses to its left edge.

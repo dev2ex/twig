@@ -25,7 +25,7 @@ internal class HexSelection(
     private val available: () -> Boolean,
     private val editable: () -> Boolean,
     private val copy: (Long, Long, Boolean) -> Unit,
-    private val edit: (Long, Long) -> Unit,
+    private val edit: (Long, Long, Boolean) -> Unit,
     private val changed: () -> Unit,
 ) : RecyclerView.SimpleOnItemTouchListener() {
     private val density = list.resources.displayMetrics.density
@@ -209,7 +209,7 @@ internal class HexSelection(
                 if (!available()) return true
                 when (item.itemId) {
                     1, 2 -> copy(range.first, range.second, item.itemId == 1)
-                    3 -> if (editable()) edit(range.first, range.second)
+                    3 -> if (editable()) edit(range.first, range.second, hexColumn)
                     else -> return false
                 }
                 mode.finish()
