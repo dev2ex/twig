@@ -486,16 +486,32 @@ open class LargeEditorActivity : TwigActivity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun createSearchPanel(root: LinearLayout) {
-        searchPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        searchPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE
+            val bar = android.util.TypedValue()
+            theme.resolveAttribute(R.attr.twigBar, bar, true)
+            setBackgroundColor(bar.data)
+        }
         fun field(hint: Int) = EditText(this).apply {
             setHint(hint); setSingleLine(true); textSize = 14f
+            background = null
+            setPaddingRelative(dp(8), paddingTop, dp(8), paddingBottom)
+            setTextColor(getColor(R.color.text_primary))
+            setHintTextColor(getColor(R.color.text_secondary))
             filters = arrayOf(android.text.InputFilter.LengthFilter(com.twig.core.edit.BatchReplace.MAX_QUERY_UNITS))
         }
         fun row() = LinearLayout(this).also { searchPanel.addView(it, LinearLayout.LayoutParams(-1, dp(48))) }
-        fun button(row: LinearLayout, label: String, description: Int, action: () -> Unit): Button =
+        fun button(row: LinearLayout, label: String, description: Int, flat: Boolean = false, action: () -> Unit): Button =
             Button(this).apply {
                 text = label; contentDescription = getString(description); textSize = 14f
                 minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0)
+                if (flat) {
+                    val selectable = android.util.TypedValue()
+                    theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, selectable, true)
+                    backgroundTintList = null
+                    setBackgroundResource(selectable.resourceId)
+                    setTextColor(getColor(R.color.text_primary))
+                }
                 androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
                 setOnClickListener { action() }; row.addView(this, LinearLayout.LayoutParams(dp(44), -1))
             }
@@ -512,7 +528,7 @@ open class LargeEditorActivity : TwigActivity() {
         val bottom = row()
         replaceField = field(R.string.large_editor_replacement)
         bottom.addView(replaceField, LinearLayout.LayoutParams(0, -1, 1f))
-        modeButton = button(top, "Ab", R.string.large_editor_search_mode) {
+        modeButton = button(top, "Ab", R.string.large_editor_search_mode, flat = true) {
             if (busy || !editor.finishComposition() || pending > 0) return@button
             PopupMenu(this, modeButton).apply {
                 for ((index, title) in listOf(R.string.large_editor_literal, R.string.large_editor_regex_lines,
@@ -528,8 +544,9 @@ open class LargeEditorActivity : TwigActivity() {
                 }
             }.show()
         }
-        button(top, "↑", R.string.large_editor_find_previous) { search(true) }
-        button(top, "↓", R.string.large_editor_find_next) { search(false) }
+        modeButton.setTextColor(getColor(R.color.accent))
+        button(top, "▲", R.string.large_editor_find_previous, flat = true) { search(true) }
+        button(top, "▼", R.string.large_editor_find_next, flat = true) { search(false) }
         button(bottom, getString(R.string.large_editor_replace_one_label), R.string.large_editor_replace_one) {
             search(false, replaceCurrent = true)
         }.layoutParams = LinearLayout.LayoutParams(dp(72), -1)
@@ -557,7 +574,7 @@ open class LargeEditorActivity : TwigActivity() {
             }.data
             androidx.core.graphics.drawable.DrawableCompat.setTintList(icon, android.content.res.ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(accent, modeButton.currentTextColor)))
+                intArrayOf(accent, getColor(R.color.text_primary))))
             foreground = icon
             foregroundGravity = Gravity.CENTER
             setBackgroundResource(R.drawable.search_selection_toggle_bg)
@@ -591,7 +608,7 @@ open class LargeEditorActivity : TwigActivity() {
             }.data
             setTextColor(android.content.res.ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(accent, modeButton.currentTextColor)))
+                intArrayOf(accent, getColor(R.color.text_primary))))
             setBackgroundResource(R.drawable.search_selection_toggle_bg)
             isChecked = searchMatchCase
             setOnClickListener {

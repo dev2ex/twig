@@ -504,8 +504,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 path.reset(); l.getSelectionPath(window.indexAt(a), window.indexAt(b), path)
                 decoration.color = color; canvas.drawPath(path, decoration)
             }
-            while (low < hits.size && hits[low].first < visibleEnd) draw(hits[low++], 0x66FFC107)
-            currentSearchMatch?.let { draw(it, 0x99FF9800.toInt()) }
+            while (low < hits.size && hits[low].first < visibleEnd) draw(hits[low++], com.twig.app.ui.HexPane.HIT_BG)
+            currentSearchMatch?.let { draw(it, com.twig.app.ui.HexPane.CUR_BG) }
         }
     }
 
