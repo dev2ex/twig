@@ -98,7 +98,7 @@ class HexViewerActivity : TwigActivity() {
         saveAs // Register the destination picker before STARTED.
         buildMenu()
 
-        pane = HexPane(b.list, lifecycleScope).apply {
+        pane = HexPane(b.list, lifecycleScope, b.hexRuler).apply {
             setTextSize(Prefs.hexTextSize(this@HexViewerActivity))
             hits = { off, len -> hitsIn(off, len) }
             onRowLongClick = { pos ->

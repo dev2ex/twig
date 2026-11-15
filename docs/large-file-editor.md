@@ -185,6 +185,10 @@ so old viewed pages remain recoverable after external writes. Opening does not s
 an entire large file. Retention grows with visited original ranges and is deleted with
 the session. Source-range inspection is limited to the requested window using rope splits.
 
+A pinned column ruler above the main Hex list numbers byte columns in hexadecimal from `00`.
+It shares the rows' font, column widths and pair spacing, follows zoom/width changes and
+uses the muted offset color from the active editor theme. Scrolling leaves it fixed.
+
 The toolbar menu offers Go to address with a byte address and Hex/Dec choices (Hex by default).
 Switching bases converts valid input; Hex also accepts a `0x` prefix. Confirming scrolls to
 and selects the addressed byte in the current edited document. Invalid, overflowing and

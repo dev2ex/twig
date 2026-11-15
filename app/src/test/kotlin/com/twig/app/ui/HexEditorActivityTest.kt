@@ -342,7 +342,8 @@ class HexEditorActivityTest {
     }
     @Test fun `byte taps open the originating column at that byte in context`() {
         for (hex in listOf(true, false)) {
-            val column = activity.findViewById<android.widget.TextView>(if (hex) R.id.hex else R.id.chars)
+            val column = activity.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+                .findViewById<android.widget.TextView>(if (hex) R.id.hex else R.id.chars)
             await { column.text.isNotEmpty() }
             val x = column.layout.getPrimaryHorizontal(if (hex) 12 else 4) + 1f
             val now = android.os.SystemClock.uptimeMillis()

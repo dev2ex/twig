@@ -44,7 +44,11 @@ data class HexHit(val start: Int, val end: Int, val current: Boolean)
  * page has to force both columns onto the same values or the two offsets stop lining up
  * and synchronised scrolling is meaningless. [computeBpr] only measures and proposes.
  */
-class HexPane(private val list: RecyclerView, private val scope: CoroutineScope) {
+class HexPane(
+    private val list: RecyclerView,
+    private val scope: CoroutineScope,
+    private val ruler: ItemHexRowBinding? = null,
+) {
 
     private val ctx = list.context
     private val inflater = LayoutInflater.from(ctx)
@@ -97,6 +101,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
         list.adapter = adapter
         list.setHasFixedSize(true)
         list.itemAnimator = null // rows are pure text and equal-height; animations only flash on jumps
+        ruler?.let { prepareColumns(it) }
     }
 
     /** Blocking IO on [Dispatchers.IO]; throws on failure, so the caller can show the error. */
@@ -156,6 +161,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
         placeholder = "·· ".repeat(bpr).trimEnd()
         naturalRows = ((size + bpr - 1) / bpr).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         rowCount = naturalRows
+        refreshRuler()
         adapter.notifyDataSetChanged()
         lm.scrollToPositionWithOffset((top / bpr).toInt(), 0)
         return true
@@ -205,7 +211,40 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
         if (f in 0..l) adapter.notifyItemRangeChanged(f, l - f + 1)
     }
 
-    fun refreshAll() = adapter.notifyItemRangeChanged(0, rowCount)
+    fun refreshAll() {
+        refreshRuler()
+        adapter.notifyItemRangeChanged(0, rowCount)
+    }
+
+    /** A separate row above the list, with exactly the data rows' geometry and pair spacing. */
+    private fun refreshRuler() {
+        val v = ruler ?: return
+        sizeColumns(v)
+        v.root.setBackgroundColor(theme.bg)
+        v.off.text = ""
+        v.chars.text = ""
+        v.hex.setTextColor(theme.colors[COLOR_DIM])
+        v.hex.text = hexText(ByteArray(bpr) { it.toByte() }, emptyList())
+        v.divider.setBackgroundColor((theme.colors[COLOR_DIM] and 0x00FFFFFF) or DIVIDER_ALPHA)
+    }
+
+    private fun prepareColumns(v: ItemHexRowBinding) {
+        for (tv in arrayOf(v.off, v.hex, v.chars)) {
+            // Keep every byte on one line, even when a column's pixel budget rounds down.
+            tv.setHorizontallyScrolling(true)
+            tv.textDirection = android.view.View.TEXT_DIRECTION_LTR
+            tv.ellipsize = null
+        }
+    }
+
+    private fun sizeColumns(v: ItemHexRowBinding) {
+        for (tv in arrayOf(v.off, v.hex, v.chars)) {
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+        }
+        // Pin widths even when the last row has fewer bytes or the ruler has blank columns.
+        setWidth(v.off, ceil(charW * (offDigits + 1)).toInt())
+        setWidth(v.chars, ceil(charW * bpr).toInt() + 2)
+    }
 
     /** One row rendered as text, for "copy row". */
     fun rowText(pos: Int): String? {
@@ -225,16 +264,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             RowVH(ItemHexRowBinding.inflate(inflater, parent, false)).also { h ->
-                for (tv in arrayOf(h.v.off, h.v.hex, h.v.chars)) {
-                    // ★ All three column widths are pinned to the character width; off by even one pixel and the text **wraps** —
-                    // and maxLines=1 only shows the first wrapped line, so the trailing bytes silently disappear
-                    // (same root cause as the ellipsis bug in DiffActivity: the default behaviour when the layout
-                    // width isn't infinite).
-                    // Lay out at infinite width + disable ellipsis; any overflow is just clipped a little, never loses content.
-                    tv.setHorizontallyScrolling(true)
-                    tv.textDirection = android.view.View.TEXT_DIRECTION_LTR
-                    tv.ellipsize = null
-                }
+                prepareColumns(h.v)
                 for ((text, hex) in listOf(h.v.hex to true, h.v.chars to false)) {
                     var hit = 0
                     text.setOnTouchListener { _, event ->
@@ -266,13 +296,7 @@ class HexPane(private val list: RecyclerView, private val scope: CoroutineScope)
         val off = pos.toLong() * bpr
         val len = minOf(bpr.toLong(), size - off).coerceAtLeast(0L).toInt()
 
-        for (tv in arrayOf(h.v.off, h.v.hex, h.v.chars)) {
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
-        }
-        // Column widths explicitly pinned: if the last row has fewer bytes and we rely on wrap_content, that row shrinks
-        // the column width and the char column shifts leftward with it
-        setWidth(h.v.off, ceil(charW * (offDigits + 1)).toInt())
-        setWidth(h.v.chars, ceil(charW * bpr).toInt() + 2)
+        sizeColumns(h.v)
         if (off >= size) {
             // A padding row (see [padTo]): past the end of this file. It stays completely blank —
             // printing an offset here would claim the file reaches further than it does.

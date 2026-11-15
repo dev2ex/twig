@@ -86,12 +86,65 @@ class HexViewerActivityTest {
         dialog.listView.performItemClick(null, 2, 2L)
         assertEquals(1, com.twig.app.Prefs.codeTheme(activity))
         assertEquals(CodeHighlighter.THEMES[1].bg, (rv.background as android.graphics.drawable.ColorDrawable).color)
+        val ruler = activity.findViewById<View>(R.id.hex_ruler)
+        val rulerText = ruler.findViewById<android.widget.TextView>(R.id.hex)
+        assertEquals(CodeHighlighter.THEMES[1].bg, (ruler.background as android.graphics.drawable.ColorDrawable).color)
+        assertEquals(CodeHighlighter.THEMES[1].colors[HexPane.COLOR_DIM], rulerText.currentTextColor)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "pickTheme")
         dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
         assertEquals(2, dialog.listView.checkedItemPosition)
         dialog.listView.performItemClick(null, 0, 0L)
         assertEquals(CodeColorTheme.FOLLOW_APP, com.twig.app.Prefs.codeTheme(activity))
         assertEquals(CodeColorTheme.resolve(activity).bg, (rv.background as android.graphics.drawable.ColorDrawable).color)
+        assertEquals(CodeColorTheme.resolve(activity).bg, (ruler.background as android.graphics.drawable.ColorDrawable).color)
+        assertEquals(CodeColorTheme.resolve(activity).colors[HexPane.COLOR_DIM], rulerText.currentTextColor)
+    }
+
+    @Test
+    fun `column ruler stays above the list and follows byte geometry when resized`() {
+        val rv = launch(ByteArray(8192))
+        val activity = controller.get()
+        val root = activity.window.decorView
+        fun resize(width: Int) {
+            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, width, 1000)
+            idle()
+            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, width, 1000)
+            idle()
+        }
+        val ruler = activity.findViewById<View>(R.id.hex_ruler)
+        val label = ruler.findViewById<android.widget.TextView>(R.id.hex)
+        val pane = ReflectionHelpers.getField<HexPane>(activity, "pane")
+        fun checkAlignment() {
+            assertEquals((0 until pane.bpr).joinToString(" ") { "%02X".format(it) }, label.text.toString())
+            val row = rv.getChildAt(0)
+            val bytes = row.findViewById<android.widget.TextView>(R.id.hex)
+            assertEquals(bytes.left, label.left)
+            assertEquals(bytes.width, label.width)
+            assertEquals(bytes.textSize, label.textSize)
+            for (i in 0 until pane.bpr) {
+                assertEquals(bytes.layout.getPrimaryHorizontal(i * 3), label.layout.getPrimaryHorizontal(i * 3), 0.1f)
+            }
+            assertEquals(pane.theme.colors[HexPane.COLOR_DIM], label.currentTextColor)
+        }
+        resize(1080)
+        checkAlignment()
+        val position = IntArray(2).also { ruler.getLocationOnScreen(it) }
+        rv.scrollBy(0, 500)
+        idle()
+        assertTrue(pane.firstVisibleRow() > 0)
+        assertEquals(position.toList(), IntArray(2).also { ruler.getLocationOnScreen(it) }.toList())
+        assertTrue(ruler.parent !== rv)
+        resize(520)
+        checkAlignment()
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "applyTextSize",
+            ReflectionHelpers.ClassParameter.from(Float::class.javaPrimitiveType, 18f),
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+        resize(520)
+        checkAlignment()
     }
 
     @Test
