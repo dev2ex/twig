@@ -871,7 +871,7 @@ open class LargeEditorActivity : TwigActivity() {
     private fun updateStatus() {
         if (!session.initialized) return
         val dirty = uiDirty || pending > 0
-        val title = (intent.getStringExtra("name") ?: getString(R.string.large_editor_title)) + if (dirty) " *" else ""
+        val title = (if (dirty) "* " else "") + (intent.getStringExtra("name") ?: getString(R.string.large_editor_title))
         if (toolbar.title != title) toolbar.title = title
         val label = session.charset.name()
         if (toolbar.subtitle != label) toolbar.subtitle = label

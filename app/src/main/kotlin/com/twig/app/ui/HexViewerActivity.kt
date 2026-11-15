@@ -253,7 +253,7 @@ class HexViewerActivity : TwigActivity() {
         b.hexReplaceOne.isEnabled = searchEnabled
         b.hexReplaceAll.isEnabled = searchEnabled
         if (ready) {
-            b.toolbar.title = session.currentFile().name + if (session.document.dirty) " *" else ""
+            b.toolbar.title = (if (session.document.dirty) "* " else "") + session.currentFile().name
             b.toolbar.subtitle = Format.size(session.document.size)
         }
     }
