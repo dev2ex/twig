@@ -260,32 +260,13 @@ object BatchReplace {
                     emit(from, to, replacement, before, request.replacement); true
                 }
             } else {
-            val needle = encode(request.find, charset)
-            val failure = IntArray(needle.size)
-            var k = 0
-            for (i in 1 until needle.size) {
-                while (k > 0 && needle[i] != needle[k]) k = failure[k - 1]
-                if (needle[i] == needle[k]) k++
-                failure[i] = k
-            }
-            val buffer = ByteArray(64 * 1024)
-            var at = start; k = 0
-            while (at < end) {
-                ensureActive(active)
-                val n = minOf(buffer.size.toLong(), end - at).toInt()
-                source.readFully(at, buffer, 0, n)
-                for (i in 0 until n) {
-                    while (k > 0 && buffer[i] != needle[k]) k = failure[k - 1]
-                    if (buffer[i] == needle[k]) k++
-                    if (k == needle.size) {
-                        val to = at + i + 1; val from = to - needle.size
-                        if (charset == Charsets.UTF_8 || (from - bom) % 2 == 0L) {
-                            emit(from, to, replacement, request.find, request.replacement); k = 0
-                        } else k = failure[k - 1]
-                    }
+                val needle = encode(request.find, charset)
+                ByteSearch.scan(source, needle, start = start, end = end, overlap = false,
+                    active = active, progress = progress,
+                    accept = { from -> charset == Charsets.UTF_8 || (from - bom) % 2 == 0L }) { from ->
+                    emit(from, from + needle.size, replacement, request.find, request.replacement)
+                    true
                 }
-                at += n; progress(at, count)
-            }
             }
         } else {
             val units = ArrayList<TextWindow>()

@@ -14,11 +14,13 @@ object ByteSearch {
         return hits
     }
 
-    /** Callback-based scanning never retains a hit list. False stops after the current hit. */
+    /** Callback-based scanning never retains a hit list. False stops after the current hit.
+     * Rejected candidates retain overlapping prefixes, even when accepted hits may not overlap.
+     */
     fun scan(source: ByteReader, pattern: ByteArray, fold: Boolean = false,
         start: Long = 0, end: Long = source.size, overlap: Boolean = true,
         active: () -> Boolean = { true }, progress: (Long, Long) -> Unit = { _, _ -> },
-        hit: (Long) -> Boolean): Long {
+        accept: (Long) -> Boolean = { true }, hit: (Long) -> Boolean): Long {
         require(pattern.isNotEmpty() && pattern.size <= 256 * 1024)
         require(start >= 0 && end in start..source.size)
         fun normalized(byte: Byte): Byte = if (fold && byte in 65..90) (byte + 32).toByte() else byte
@@ -44,9 +46,12 @@ object ByteSearch {
                 while (matched > 0 && byte != needle[matched]) matched = prefix[matched - 1]
                 if (byte == needle[matched]) matched++
                 if (matched == needle.size) {
-                    count++
-                    if (!hit(at + i - needle.size + 1)) { progress(at + i + 1, count); return count }
-                    matched = if (overlap) prefix[matched - 1] else 0
+                    val from = at + i - needle.size + 1
+                    if (accept(from)) {
+                        count++
+                        if (!hit(from)) { progress(at + i + 1, count); return count }
+                        matched = if (overlap) prefix[matched - 1] else 0
+                    } else matched = prefix[matched - 1]
                 }
             }
             at += bytes

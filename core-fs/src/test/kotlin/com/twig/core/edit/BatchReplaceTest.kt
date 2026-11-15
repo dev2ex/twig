@@ -124,6 +124,18 @@ class BatchReplaceTest {
             assertThrows(IllegalStateException::class.java) { doc.commitBatch(0, r.snapshot) }
         }
     }
+    @Test fun `an unaligned UTF16 candidate cannot hide the following aligned overlapping match`() {
+        for (cs in listOf(Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            val prefix = if (cs == Charsets.UTF_16LE) "\u6100" else "\u0061"
+            val suffix = if (cs == Charsets.UTF_16LE) "\u0061" else "\u6100"
+            val bom = if (cs == Charsets.UTF_16LE) byteArrayOf(-1, -2) else byteArrayOf(-2, -1)
+            run(prefix + "\u6161" + suffix, ReplaceRequest("\u6161", "X"), cs, bom) { _, r ->
+                assertEquals(1L, r.count)
+                assertEquals(listOf(4L), r.previews.map { it.start })
+                assertArrayEquals(bom + (prefix + "X" + suffix).toByteArray(cs), r.snapshot.bytes())
+            }
+        }
+    }
     @Test fun `non overlapping replacement does not rescan inserted text`() {
         run("aaaaa", ReplaceRequest("aa", "aaa")) { _, r -> assertEquals("aaaaaaa", r.snapshot.text()); assertEquals(2L, r.count) }
     }
