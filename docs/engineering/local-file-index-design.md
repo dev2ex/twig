@@ -1,9 +1,11 @@
 # On-device filesystem index — proposed design
 
 Status: implementation in progress. The standalone persistence layer and its JVM
-SQLite tests are implemented in `app/index`. Production source bindings, scan
-producers, UI consumers and settings integration are still pending; existing app
-search/properties/usage behavior has not changed.
+SQLite tests are implemented in `app/index`. Search, recursive properties and usage
+now accept an optional observation factory and share traversal coverage handling.
+Production source bindings, indexed UI consumers and settings integration are still
+pending, so ordinary app tasks do not yet persist or reuse indexes. Recursive scans
+now leave descendant symlinks untraversed and exclude their contents from byte totals.
 
 ## Scope
 
@@ -229,7 +231,11 @@ children (as an iterable), listing coverage and completion time. It writes batch
 256 entries and disables only the sink on write/adapter failure. Every directory,
 including an empty one, needs a listing event. Repeated listings, duplicate identities
 and traversal through a symlink are rejected. An unlisted directory stays incomplete.
-Producer cancellation must close the writer; limits must call `finish(LIMITED)`.
+`observe`/`listed` provide the equivalent streaming API without constructing a
+whole-directory metadata list. Parent-before-child entry events can remain in one
+bounded buffer, including pre-order privileged traversal. Listing completion flushes
+that buffer before updating directory coverage. Producer cancellation must close the
+writer; limits must call `finish(LIMITED)`.
 
 Normal termination derives subtree coverage bottom-up from listing states. Each
 directory retains the latest completion time within its own subtree, rather than
@@ -255,6 +261,40 @@ from new readers immediately and deletes it after producers and leases finish. A
 successful refresh prunes unleased old generations. SQLite page limits and write
 budget checks stop optional writes while retaining prior active data; freed pages
 remain reusable. Store close requires producers and leases to have finished.
+
+## Live traversal observation adapters
+
+`TreeObservation` in `core-fs` is a traversal event contract, not a mandatory backend
+capability. It carries entries with actual listing parents and explicit directory
+listing results/times. `LocalFileSystem.walk` and `PrivilegedFs.walk` report stop/depth
+limits and failed listings separately from returned entries. The app's `walkTree`
+shares this policy across search, directory statistics and usage analysis. Native
+`SearchSource` queries keep their existing behavior and do not create a sink.
+
+`scanSearch`, `scanDirStat`, `scanSelectionStat` and `TreemapScanner` accept an optional
+`ScanObservationFactory`. It runs on the traversal worker after the actual root is
+known. `FileIndexObservation` adapts these events into bounded writer calls; its caller
+must inject stable keys and explicit metadata mapping from the authorized source.
+Failure to open optional storage, write failure or mapper failure leaves live task
+results intact. Cancellation propagates, discarding staging data. No production
+factory is installed yet; source authorization/identity binding is the next prerequisite.
+
+All three scans skip descendant links. An explicitly selected starting directory link
+(such as `/sdcard`) remains traversable. Local size scans use one `lstat` per entry,
+retaining link/type information and unknown metadata after syscall failure. Their
+byte totals include regular files only; usage retains link/special entries as zero-size
+leaves. Remote usage folds parent-first observations bottom-up instead of recursively
+calling one scanner per child. Parent handles from routed SAF listings stay intact.
+
+Privileged traversal retains one streaming `find` process per unreadable subtree,
+NUL-separated filenames and EOF exit-status verification. Successful pre-order streams
+record empty directories and retain the observed subtree completion boundary for each
+directory; callbacks wait for process success before claiming complete listings. A
+non-zero exit conservatively marks all directories from that process incomplete, since
+the stream cannot identify which listing failed. It does not salvage purportedly
+complete child coverage from that process. Older `find` implementations keep the
+per-directory listing fallback and propagate non-zero or malformed listing results.
+No additional recursive traversal is started to finish an index after a live task stops.
 
 ## Implementation order and verification
 

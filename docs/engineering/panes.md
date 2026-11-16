@@ -77,6 +77,12 @@ Every descendant's proportion uses the scan target's total as its denominator.
 Folding/reopening child directories, including accordion folding, retains the scan.
 Folding the scan target or any ancestor discards that scan; Collapse All clears all scans.
 
+Recursive usage, properties and filename-search scans do not follow descendant
+symlinks. An explicitly selected starting directory alias such as `/sdcard` remains
+traversable. Byte totals count regular-file contents; usage keeps links and special
+entries as zero-size leaves. Traversal coverage and optional index observations are
+documented in the [local file index reference](local-file-index-design.md).
+
 ## Directory counts
 
 Directory counts (`DirectoryCounts`) use separate background workers for direct local

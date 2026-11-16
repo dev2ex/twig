@@ -5,6 +5,10 @@ import com.twig.core.XFile
 import com.twig.fs.archive.ArchiveFileSystem
 import com.twig.fs.archive.Archives
 import com.twig.fs.local.LocalFileSystem
+import com.twig.app.index.IndexAttempt
+import com.twig.app.index.ScanObservationFactory
+import com.twig.core.TreeObservation
+import com.twig.core.TreeWalkResult
 
 /** A treemap node: directories hold a child list and accumulate size, files are leaves. */
 class TreemapEntry(
@@ -30,7 +34,7 @@ class TreemapException(message: String) : RuntimeException(message)
  * by the UI for progress; set [stop] to wind down (e.g. when leaving the occupying
  * view). Blocking IO — must be called from a worker thread.
  */
-class TreemapScanner(private val cacheDir: java.io.File) {
+class TreemapScanner(private val cacheDir: java.io.File, private val observations: ScanObservationFactory? = null) {
 
     @Volatile var scanned = 0
         private set
@@ -40,7 +44,7 @@ class TreemapScanner(private val cacheDir: java.io.File) {
 
     @Volatile var stop = false
 
-    /** Directories recurse directly; archives are mounted first (materialised if needed, sharing the arc cache with the pane) then the archive root is recursed. */
+    /** Directory scopes use the shared walker; archives are mounted first, sharing the pane's cache. */
     fun scanRoot(target: XFile): TreemapEntry {
         val rootFile = if (target.isDir) {
             target
@@ -52,23 +56,29 @@ class TreemapScanner(private val cacheDir: java.io.File) {
             afs.rootOf(if (needLocal) localArchive(target) else target)
         }
         val root = TreemapEntry(rootFile, true, 0, ArrayList(), null)
-        if (FsRegistry.of(rootFile) is LocalFileSystem) scanLocal(root) else scanInto(root)
+        observedScan(rootFile, observations) { observation ->
+            val result = scanTree(root, observation)
+            if (stop) IndexAttempt.CANCELLED else result.attempt(scanned >= MAX_ENTRIES)
+        }
         return root
     }
 
-    private fun scanLocal(root: TreemapEntry) {
+    private fun scanTree(root: TreemapEntry, observation: TreeObservation?): TreeWalkResult {
         fun key(file: XFile) = file.scheme to
             if (file.scheme == LocalFileSystem.SCHEME) java.io.File(file.path).absolutePath else file.path
         val dirs = HashMap<Pair<String, String>, TreemapEntry>()
         dirs[key(root.file)] = root
         val order = ArrayList<TreemapEntry>().apply { add(root) }
-        walkLocalForSize(root.file, Int.MAX_VALUE, { stop || scanned >= MAX_ENTRIES }) { listingParent, file ->
-            val parent = dirs[key(listingParent)] ?: return@walkLocalForSize
+        val result = walkTree(root.file, Int.MAX_VALUE, forSize = true,
+            stopped = { stop || scanned >= MAX_ENTRIES }, observation = observation,
+        ) { listingParent, file ->
+            val parent = dirs[key(listingParent)] ?: return@walkTree
             scanned++
-            val size = if (file.isDir) 0L else file.size.coerceAtLeast(0)
-            val child = TreemapEntry(file, file.isDir, size, if (file.isDir) ArrayList() else null, parent)
+            val directory = file.isDir && !file.isSymbolicLink
+            val size = if (directory || !file.isScanRegularFile()) 0L else file.size.coerceAtLeast(0)
+            val child = TreemapEntry(file, directory, size, if (directory) ArrayList() else null, parent)
             parent.children!!.add(child)
-            if (file.isDir) {
+            if (directory) {
                 dirs[key(file)] = child
                 order.add(child)
             } else {
@@ -82,27 +92,7 @@ class TreemapScanner(private val cacheDir: java.io.File) {
             dir.children!!.sortByDescending { it.size }
             dir.parent?.let { it.size += dir.size }
         }
-    }
-
-    private fun scanInto(dir: TreemapEntry) {
-        if (stop) return
-        val kids = runCatching { listForSize(dir.file) }.getOrDefault(emptyList())
-        for (k in kids) {
-            if (stop || scanned >= MAX_ENTRIES) return
-            scanned++
-            if (k.isDir) {
-                val c = TreemapEntry(k, true, 0, ArrayList(), dir)
-                scanInto(c)
-                dir.children!!.add(c)
-                dir.size += c.size
-            } else {
-                val sz = k.size.coerceAtLeast(0)
-                dir.children!!.add(TreemapEntry(k, false, sz, null, dir))
-                dir.size += sz
-                bytes += sz
-            }
-        }
-        dir.children!!.sortByDescending { it.size }
+        return result
     }
 
     /** Shares the cache directory/key with PaneViewModel.localArchive, so repeat opens don't redownload. */

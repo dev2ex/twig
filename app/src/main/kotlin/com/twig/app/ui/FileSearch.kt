@@ -2,7 +2,7 @@ package com.twig.app.ui
 
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
-import com.twig.fs.local.LocalFileSystem
+import com.twig.app.index.ScanObservationFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.trySendBlocking
@@ -39,16 +39,18 @@ private fun searchMatcher(pattern: String): (String) -> Boolean {
  * search (consistent with [scanImages] / [TreemapScanner]). [SEARCH_MAX_RESULTS] / [SEARCH_MAX_DEPTH] protect
  * against huge directory trees or cyclic links overwhelming memory / UI.
  */
-fun scanSearch(root: XFile, pattern: String): Flow<XFile> = channelFlow {
+fun scanSearch(root: XFile, pattern: String, observations: ScanObservationFactory? = null): Flow<XFile> = channelFlow {
     val matches = searchMatcher(pattern)
     // If the source can search itself, hand off to it (media servers): the BFS below would mean one HTTP round
     // trip per layer of the virtual tree, so a single search pulls down the entire library.
     // ★ The wildcard syntax is our own; the server doesn't understand it — strip those characters and send the
     // keyword, then filter the results against the original pattern (so `*night*` still works).
-    val native = runCatching {
+    val native = try {
         (FsRegistry.of(root) as? com.twig.core.SearchSource)
             ?.search(root, pattern.filter { it != '*' && it != '?' }.trim(), SEARCH_MAX_RESULTS)
-    }.getOrNull()
+    } catch (e: java.util.concurrent.CancellationException) {
+        throw e
+    } catch (_: Exception) { null }
     if (native != null) {
         // ★ The server searches across **multiple fields** (verified: SearchTerm can hit OriginalTitle — searching
         // "ice" for a movie scraped as "Ice Age" still finds it). Filtering the results again by `name` would
@@ -59,37 +61,19 @@ fun scanSearch(root: XFile, pattern: String): Flow<XFile> = channelFlow {
         for (f in native) if (!byName || matches(f.name)) send(f)
         return@channelFlow
     }
-    val fs = FsRegistry.of(root)
-    if (fs is LocalFileSystem) {
+    observedScan(root, observations) { observation ->
         val context = coroutineContext
         var count = 0
-        // Like the old BFS, list children of directories at depth 64, but do not
-        // descend into their directory children (maximum entry depth is 65).
-        fs.walk(root, SEARCH_MAX_DEPTH + 1,
-            stopped = { context.ensureActive(); count >= SEARCH_MAX_RESULTS },
+        val result = walkTree(root, SEARCH_MAX_DEPTH + 1, forSize = false,
+            stopped = { context.ensureActive(); count >= SEARCH_MAX_RESULTS }, observation = observation,
         ) { _, file ->
             if (matches(file.name)) {
-                // The walker is synchronous. Preserve backpressure and every hit;
-                // trySend alone would drop results when the collector is slower.
+                // Preserve backpressure and every hit for a slow collector.
                 trySendBlocking(file).getOrThrow()
                 count++
             }
         }
-        return@channelFlow
-    }
-    val queue = ArrayDeque<Pair<XFile, Int>>()
-    queue.addLast(root to 0)
-    var count = 0
-    while (queue.isNotEmpty() && count < SEARCH_MAX_RESULTS) {
-        coroutineContext.ensureActive()
-        val (dir, depth) = queue.removeFirst()
-        val list = runCatching { FsRegistry.of(dir).list(dir) }.getOrDefault(emptyList())
-        for (f in list) {
-            if (matches(f.name)) {
-                send(f)
-                if (++count >= SEARCH_MAX_RESULTS) break
-            }
-            if (f.isDir && depth < SEARCH_MAX_DEPTH) queue.addLast(f to depth + 1)
-        }
+        context.ensureActive()
+        result.attempt(count >= SEARCH_MAX_RESULTS)
     }
 }.flowOn(Dispatchers.IO)

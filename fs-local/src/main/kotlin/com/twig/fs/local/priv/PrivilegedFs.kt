@@ -4,6 +4,9 @@ import com.twig.core.XFile
 import com.twig.core.UnixMetadata
 import com.twig.core.UnixPermissions
 import com.twig.core.RandomSource
+import com.twig.core.TreeObservation
+import com.twig.core.ListingState
+import com.twig.core.TreeWalkResult
 import com.twig.fs.local.LocalFileSystem
 import com.twig.fs.local.priv.PrivilegedShell.Companion.quote
 import java.io.InputStream
@@ -49,19 +52,32 @@ class PrivilegedFs(val shell: PrivilegedShell) {
         path: String,
         maxDepth: Int,
         stopped: () -> Boolean,
+        observation: TreeObservation? = null,
+        followLinks: Boolean = true,
         visit: (XFile) -> Unit,
-    ) {
-        if (stopped()) return
-        if (!supportsFindPrintf()) {
-            walkByListing(path, maxDepth, stopped, visit)
-            return
-        }
+    ): TreeWalkResult {
+        if (stopped()) return TreeWalkResult(limited = true)
+        if (!supportsFindPrintf()) return walkByListing(path, maxDepth, stopped, observation, followLinks, visit)
         val pending = ArrayDeque<Pair<String, Int>>()
         pending.addLast(path to maxDepth)
-        while (pending.isNotEmpty() && !stopped()) {
+        var limited = false
+        var failed = false
+        while (pending.isNotEmpty()) {
+            if (stopped()) return TreeWalkResult(true, failed)
             val (root, depth) = pending.removeFirst()
-            if (depth <= 0) continue
+            if (depth <= 0) { limited = true; continue }
             val prefix = root.trimEnd('/') + "/"
+            // find's pre-order stream cannot prove a directory's listing until
+            // process exit. Keep only directory identities, never all file rows.
+            val directories = if (observation == null) null else ArrayList<WalkDirectory>()
+            val openDirectories = ArrayDeque<WalkDirectory>()
+            if (directories != null) {
+                val first = WalkDirectory(XFile(LocalFileSystem.SCHEME, root, true))
+                directories += first
+                openDirectories.addLast(first)
+            }
+            var incomplete = false
+            var emitted = 0
             val cmd = "exec find -H ${quote(root)} -mindepth 1 -maxdepth $depth -printf '%M|%s|%T@|%p\\0'"
             try {
                 shell.openInput(cmd).reader().buffered(1 shl 16).use { reader ->
@@ -75,41 +91,87 @@ class PrivilegedFs(val shell: PrivilegedShell) {
                             if (stopped()) return@use
                             val entry = parseFind(record.toString())
                             record.setLength(0)
-                            if (entry == null || !entry.path.startsWith(prefix)) continue
-                            val file = if (entry.isLink) {
-                                // Query only the target mode: printing its filename
-                                // through stat's line format would lose newlines.
+                            if (entry == null || !entry.path.startsWith(prefix)) { incomplete = true; continue }
+                            val file = if (entry.isLink && followLinks) {
                                 val target = shell.exec("stat -L -c '%f' ${quote(entry.path)}", quiet = true)
                                     .lines.firstOrNull()?.trim()?.toIntOrNull(16)
                                 entry.toXFile().copy(isDir = target != null && target and S_IFMT == S_IFDIR)
                             } else entry.toXFile()
+                            while (openDirectories.isNotEmpty() && openDirectories.last().file.path != file.parentPath) {
+                                openDirectories.removeLast().completedAtMs = System.currentTimeMillis()
+                            }
+                            observation?.entry(XFile(LocalFileSystem.SCHEME, file.parentPath, true), file)
                             visit(file)
-                            // find -H follows only its starting path. Scan directory
-                            // links separately, within the same depth/entry budget.
-                            if (entry.isLink && file.isDir) {
+                            emitted++
+                            if (file.isDir && (followLinks || !file.isSymbolicLink)) {
                                 val usedDepth = entry.path.substring(prefix.length).count { it == '/' } + 1
-                                pending.addLast(entry.path to (depth - usedDepth))
+                                if (usedDepth >= depth) limited = true
+                                else if (entry.isLink) pending.addLast(entry.path to (depth - usedDepth))
+                                else if (directories != null) {
+                                    val child = WalkDirectory(file)
+                                    directories += child
+                                    openDirectories.addLast(child)
+                                }
                             }
                         }
                     }
+                    if (record.isNotEmpty()) incomplete = true
                 }
             } catch (_: IOException) {
-                // find may exit non-zero after delivering readable siblings.
+                // Non-zero EOF is not an empty or complete subtree. Readable
+                // siblings remain useful to the live task and partial index.
+                incomplete = true
             }
+            val halted = stopped()
+            val finishedAtMs = System.currentTimeMillis()
+            for (directory in directories.orEmpty()) observation?.listed(directory.file, when {
+                halted -> ListingState.PARTIAL
+                incomplete && emitted == 0 -> ListingState.UNREADABLE
+                incomplete -> ListingState.PARTIAL
+                else -> ListingState.COMPLETE
+            }, directory.completedAtMs ?: finishedAtMs)
+            failed = failed || incomplete
+            if (halted) return TreeWalkResult(true, failed)
         }
+        return TreeWalkResult(limited, failed)
     }
 
-    private fun walkByListing(path: String, maxDepth: Int, stopped: () -> Boolean, visit: (XFile) -> Unit) {
+    private class WalkDirectory(val file: XFile, var completedAtMs: Long? = null)
+
+    private fun walkByListing(
+        path: String, maxDepth: Int, stopped: () -> Boolean,
+        observation: TreeObservation?, followLinks: Boolean, visit: (XFile) -> Unit,
+    ): TreeWalkResult {
         val pending = ArrayDeque<Pair<String, Int>>().apply { addLast(path to 0) }
-        while (pending.isNotEmpty() && !stopped()) {
+        var limited = false
+        var failed = false
+        while (pending.isNotEmpty()) {
+            if (stopped()) return TreeWalkResult(true, failed)
             val (root, depth) = pending.removeFirst()
-            if (depth >= maxDepth) continue
-            for (file in list(root) ?: emptyList()) {
-                if (stopped()) return
-                visit(file)
-                if (file.isDir) pending.addLast(file.path to (depth + 1))
+            if (depth >= maxDepth) { limited = true; continue }
+            val directory = XFile(LocalFileSystem.SCHEME, root, true)
+            var incomplete = false
+            val entries = list(root) { incomplete = true }
+            if (entries == null) {
+                observation?.listed(directory, ListingState.UNREADABLE)
+                failed = true
+                continue
             }
+            for (file in entries) {
+                if (stopped()) {
+                    observation?.listed(directory, ListingState.PARTIAL)
+                    return TreeWalkResult(true, failed)
+                }
+                observation?.entry(directory, file)
+                visit(file)
+                if (file.isDir && (followLinks || !file.isSymbolicLink)) {
+                    if (depth + 1 < maxDepth) pending.addLast(file.path to (depth + 1)) else limited = true
+                }
+            }
+            observation?.listed(directory, if (incomplete) ListingState.PARTIAL else ListingState.COMPLETE)
+            failed = failed || incomplete
         }
+        return TreeWalkResult(limited, failed)
     }
 
     /**
@@ -126,13 +188,15 @@ class PrivilegedFs(val shell: PrivilegedShell) {
      * fields and takes the rest verbatim. A filename containing a newline is the
      * one case this cannot represent, and is accepted as a known gap.
      */
-    fun list(path: String): List<XFile>? {
+    fun list(path: String, incomplete: (() -> Unit)? = null): List<XFile>? {
         val r = shell.exec("find -H ${quote(path)} -maxdepth 1 -mindepth 1 -exec stat -c '%f|%s|%Y|%n' {} +")
+        if (!r.ok) incomplete?.invoke()
         if (!r.ok && r.lines.isEmpty()) return null
         val out = ArrayList<XFile>(r.lines.size)
         val links = ArrayList<String>()
         for (line in r.lines) {
-            val e = parseStat(line) ?: continue
+            val e = parseStat(line)
+            if (e == null) { incomplete?.invoke(); continue }
             if (e.isLink) links += e.path
             out += e.toXFile()
         }

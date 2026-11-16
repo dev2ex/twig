@@ -1,0 +1,82 @@
+package com.twig.app.index
+
+import com.twig.core.ListingState
+import com.twig.core.TreeObservation
+import com.twig.core.XFile
+import java.util.concurrent.CancellationException
+
+/** One live task owns this sink's completion; native searches do not create a sink. */
+interface ScanObservation : TreeObservation {
+    fun finished(outcome: IndexAttempt)
+}
+
+typealias ScanObservationFactory = (root: XFile) -> ScanObservation?
+
+/**
+ * Adapts actual traversal events without extra listings/stats. The source adapter
+ * must explicitly map metadata availability and stable keys; XFile's zero defaults
+ * alone cannot distinguish missing metadata from a real empty file/epoch time.
+ */
+class FileIndexObservation private constructor(
+    private val writer: FileIndexWriter,
+    private val metadata: (XFile) -> IndexEntry,
+    private val key: (XFile) -> String,
+) : ScanObservation {
+    private var stopped = false
+    private var adapterFailure: Exception? = null
+    val failure: Exception? get() = adapterFailure ?: writer.failure
+
+    override fun entry(parent: XFile, file: XFile) = optional {
+        val entry = metadata(file)
+        require(entry.key == key(file)) { "Observation identity differs from its metadata key" }
+        if (!writer.observe(key(parent), entry)) stopped = true
+    }
+
+    override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) = optional {
+        val coverage = when (state) {
+            ListingState.COMPLETE -> IndexCoverage.COMPLETE
+            ListingState.PARTIAL -> IndexCoverage.PARTIAL
+            ListingState.UNREADABLE -> IndexCoverage.UNREADABLE
+        }
+        if (!writer.listed(key(directory), coverage, completedAtMs)) stopped = true
+    }
+
+    override fun finished(outcome: IndexAttempt) = optional {
+        writer.finish(outcome)
+        stopped = true
+    }
+
+    private inline fun optional(action: () -> Unit) {
+        if (stopped) return
+        try {
+            action()
+        } catch (e: Exception) {
+            stopped = true
+            adapterFailure = e
+            writer.finish(if (e is CancellationException) IndexAttempt.CANCELLED else IndexAttempt.FAILED)
+            if (e is CancellationException) throw e
+        }
+    }
+
+    companion object {
+        /** Returns no sink if optional index storage or the adapter is unavailable. */
+        fun begin(
+            repository: FileIndexRepository,
+            root: XFile,
+            trigger: String,
+            metadata: (XFile) -> IndexEntry,
+            key: (XFile) -> String,
+        ): FileIndexObservation? = try {
+            val mapped = metadata(root)
+            // The user explicitly selected this directory alias as the scope;
+            // only descendant links remain leaves (e.g. /sdcard as a start).
+            val entry = if (root.isDir && mapped.kind == IndexKind.SYMLINK) mapped.copy(kind = IndexKind.DIRECTORY) else mapped
+            require(entry.key == key(root))
+            repository.begin(entry, trigger)?.let { FileIndexObservation(it, metadata, key) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+}

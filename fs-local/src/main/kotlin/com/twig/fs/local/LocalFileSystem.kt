@@ -7,6 +7,9 @@ import com.twig.core.XFile
 import com.twig.core.UnixMetadata
 import com.twig.core.UnixMetadataSource
 import com.twig.core.RandomSource
+import com.twig.core.TreeObservation
+import com.twig.core.ListingState
+import com.twig.core.TreeWalkResult
 import com.twig.fs.local.priv.PrivilegedFs
 import com.twig.fs.local.priv.PrivilegedShell
 import java.io.File
@@ -90,43 +93,69 @@ class LocalFileSystem(
     /**
      * Visits descendants with their listing parent, without sorting. Provider children
      * may use opaque document URIs whose parent cannot be derived from their path.
-     * Unreadable native subtrees use one privileged scan.
+     * Unreadable native subtrees use one privileged scan. Optional observations
+     * include empty/failed listings; the result reports depth/stop limits. Callers
+     * indexing a scope pass followLinks=false (starting directory aliases still work).
      */
     fun walk(
         dir: XFile,
         maxDepth: Int,
         readEntry: (File) -> XFile = ::toXFile,
         stopped: () -> Boolean,
+        observation: TreeObservation? = null,
+        followLinks: Boolean = true,
         visit: (parent: XFile, file: XFile) -> Unit,
-    ) {
+    ): TreeWalkResult {
         val pending = ArrayDeque<Pair<XFile, Int>>()
         pending.addLast(dir to 0)
-        while (pending.isNotEmpty() && !stopped()) {
+        var limited = false
+        var failed = false
+        while (pending.isNotEmpty()) {
+            if (stopped()) return TreeWalkResult(true, failed)
             val (parent, depth) = pending.removeFirst()
-            if (depth >= maxDepth) continue
+            if (depth >= maxDepth) { limited = true; continue }
             val provider = documents(parent)
-            if (provider != null) {
-                for (file in provider.list(parent)) {
-                    if (stopped()) return
-                    visit(parent, file)
-                    if (file.isDir && depth + 1 < maxDepth) pending.addLast(file to (depth + 1))
+            val children = if (provider == null) File(parent.path).listFiles() else null
+            if (provider == null && children == null) {
+                val privileged = fallback
+                if (privileged == null) {
+                    observation?.listed(parent, ListingState.UNREADABLE)
+                    failed = true
+                } else {
+                    val result = privileged.walk(File(parent.path).absolutePath, maxDepth - depth, stopped,
+                        observation = observation, followLinks = followLinks) { file ->
+                        visit(XFile(scheme, file.parentPath, true), file)
+                    }
+                    limited = limited || result.limited
+                    failed = failed || result.failedListings
                 }
                 continue
             }
-            val children = File(parent.path).listFiles()
-            if (children == null) {
-                fallback?.walk(File(parent.path).absolutePath, maxDepth - depth, stopped) { file ->
-                    visit(XFile(scheme, file.parentPath, true), file)
-                }
+            val entries = try {
+                provider?.list(parent) ?: children!!.asSequence().map(readEntry).asIterable()
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                observation?.listed(parent, ListingState.UNREADABLE)
+                failed = true
                 continue
             }
-            for (child in children) {
-                if (stopped()) return
-                val file = readEntry(child)
+            val iterator = entries.iterator()
+            while (iterator.hasNext()) {
+                if (stopped()) {
+                    observation?.listed(parent, ListingState.PARTIAL)
+                    return TreeWalkResult(true, failed)
+                }
+                val file = iterator.next()
+                observation?.entry(parent, file)
                 visit(parent, file)
-                if (file.isDir && depth + 1 < maxDepth) pending.addLast(file to (depth + 1))
+                if (file.isDir && (followLinks || !file.isSymbolicLink)) {
+                    if (depth + 1 < maxDepth) pending.addLast(file to (depth + 1)) else limited = true
+                }
             }
+            observation?.listed(parent, ListingState.COMPLETE)
         }
+        return TreeWalkResult(limited, failed)
     }
 
     /** Directories first, then by name case-insensitively — the conventional file manager sort. */
@@ -331,7 +360,7 @@ class LocalFileSystem(
     private fun toXFile(f: File): XFile {
         val unix = readUnix(f.absolutePath)
         val target = if (unix == null || unix.isSymbolicLink) readLink(f.absolutePath) else null
-        val link = unix?.isSymbolicLink ?: (target != null)
+        val link = unix?.isSymbolicLink ?: (target != null || isSymlink(f))
         val directory = if (unix != null && !link) unix.isDirectory else f.isDirectory
         return XFile(
             scheme = SCHEME,

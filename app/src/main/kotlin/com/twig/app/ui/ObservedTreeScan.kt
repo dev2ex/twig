@@ -1,0 +1,111 @@
+package com.twig.app.ui
+
+import com.twig.app.index.IndexAttempt
+import com.twig.app.index.ScanObservationFactory
+import com.twig.app.index.ScanObservation
+import com.twig.core.FsRegistry
+import com.twig.core.ListingState
+import com.twig.core.TreeObservation
+import com.twig.core.TreeWalkResult
+import com.twig.core.XFile
+import com.twig.fs.local.LocalFileSystem
+import java.util.concurrent.CancellationException
+
+/** Observation failures belong to optional indexing; task cancellation still propagates. */
+internal inline fun observedScan(
+    root: XFile,
+    noinline factory: ScanObservationFactory?,
+    scan: (TreeObservation?) -> IndexAttempt,
+) {
+    val observation = try { factory?.invoke(root)?.let(::OptionalObservation) } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) { null }
+    try {
+        val outcome = scan(observation)
+        observation?.finished(outcome)
+    } catch (e: Exception) {
+        observation?.finished(if (e is CancellationException) IndexAttempt.CANCELLED else IndexAttempt.FAILED)
+        throw e
+    }
+}
+
+internal fun TreeWalkResult.attempt(reachedLimit: Boolean = false): IndexAttempt = when {
+    limited || reachedLimit -> IndexAttempt.LIMITED
+    failedListings -> IndexAttempt.PARTIAL
+    else -> IndexAttempt.COMPLETE
+}
+
+/** Shared listing policy for search, properties and usage; never follows child symlinks. */
+internal fun walkTree(
+    root: XFile,
+    maxDepth: Int,
+    forSize: Boolean,
+    stopped: () -> Boolean,
+    observation: TreeObservation?,
+    visit: (parent: XFile, file: XFile) -> Unit,
+): TreeWalkResult {
+    val fs = FsRegistry.of(root)
+    if (fs is LocalFileSystem) {
+        return if (forSize) walkLocalForSize(root, maxDepth, stopped, observation, visit)
+        else fs.walk(root, maxDepth, stopped = stopped, observation = observation, followLinks = false, visit = visit)
+    }
+    val queue = ArrayDeque<Pair<XFile, Int>>().apply { addLast(root to 0) }
+    val seen = HashSet<Pair<String, String>>().apply { add(root.scheme to root.path) }
+    var limited = false
+    var failed = false
+    while (queue.isNotEmpty()) {
+        if (stopped()) return TreeWalkResult(true, failed)
+        val (dir, depth) = queue.removeFirst()
+        if (depth >= maxDepth) { limited = true; continue }
+        val entries = try { FsRegistry.of(dir).list(dir) } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            observation?.listed(dir, ListingState.UNREADABLE)
+            failed = true
+            continue
+        }
+        for (file in entries) {
+            if (stopped()) {
+                observation?.listed(dir, ListingState.PARTIAL)
+                return TreeWalkResult(true, failed)
+            }
+            observation?.entry(dir, file)
+            visit(dir, file)
+            if (file.isDir && !file.isSymbolicLink) {
+                if (depth + 1 >= maxDepth) limited = true
+                else if (seen.add(file.scheme to file.path)) queue.addLast(file to depth + 1)
+                else failed = true
+            }
+        }
+        observation?.listed(dir, ListingState.COMPLETE)
+    }
+    return TreeWalkResult(limited, failed)
+}
+
+/** Keep optional sink implementations from changing the live operation's outcome. */
+@PublishedApi
+internal class OptionalObservation(private val delegate: ScanObservation) : ScanObservation {
+    private var enabled = true
+
+    override fun entry(parent: XFile, file: XFile) = record { delegate.entry(parent, file) }
+    override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) = record {
+        delegate.listed(directory, state, completedAtMs)
+    }
+    override fun finished(outcome: IndexAttempt) = record {
+        enabled = false
+        delegate.finished(outcome)
+    }
+
+    private inline fun record(action: () -> Unit) {
+        if (!enabled) return
+        try {
+            action()
+        } catch (e: Exception) {
+            enabled = false
+            try {
+                delegate.finished(if (e is CancellationException) IndexAttempt.CANCELLED else IndexAttempt.FAILED)
+            } catch (_: Exception) { /* Recovery will discard any remaining staging rows. */ }
+            if (e is CancellationException) throw e
+        }
+    }
+}

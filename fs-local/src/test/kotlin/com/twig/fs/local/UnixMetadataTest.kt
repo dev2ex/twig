@@ -71,7 +71,7 @@ class UnixMetadataTest {
             Files.setAttribute(plain.toPath(), "unix:mode", "6750".toInt(8))
             assertEquals(stat(plain.path).mode, privileged.list(tmp.root.path)!!.first { it.path == plain.path }.unixMode)
             val scanned = ArrayList<XFile>()
-            privileged.walk(tmp.root.path, 1, { false }, scanned::add)
+            privileged.walk(tmp.root.path, 1, { false }, visit = scanned::add)
             assertEquals(stat(plain.path).mode, scanned.first { it.path == plain.path }.unixMode)
             assertNull(privileged.unixMetadata(File(tmp.root, "missing").path))
             LocalFileSystem.elevation = privileged
