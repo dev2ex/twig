@@ -1,0 +1,79 @@
+package com.twig.app.index
+
+import java.security.MessageDigest
+
+/** Persistent identity supplied by an adapter, never a session scheme or display label. */
+data class FileIndexSource private constructor(val id: String) {
+    init { require(id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' }) }
+    companion object {
+        /**
+         * Include the persistent account, endpoint, logical root and access context.
+         * Length framing preserves opaque identities (including delimiters and newlines).
+         * Callers must reject a locked/revoked binding before opening its repository.
+         */
+        fun of(backend: String, identity: String, root: String, accessContext: String): FileIndexSource {
+            require(backend.isNotEmpty() && identity.isNotEmpty() && accessContext.isNotEmpty())
+            val hash = MessageDigest.getInstance("SHA-256")
+            for (part in listOf("twig-file-index-v1", backend, identity, root, accessContext)) {
+                val bytes = part.toByteArray(Charsets.UTF_8)
+                hash.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.size).array())
+                hash.update(bytes)
+            }
+            return FileIndexSource(hash.digest().joinToString("") { "%02x".format(it) })
+        }
+    }
+}
+
+// Ordinals are part of schema version 1; reordering requires a schema migration.
+enum class IndexKind { FILE, DIRECTORY, SYMLINK, SPECIAL, UNSUPPORTED }
+enum class IndexCoverage { UNVISITED, COMPLETE, PARTIAL, UNREADABLE }
+enum class IndexAttempt { RUNNING, COMPLETE, PARTIAL, CANCELLED, FAILED, LIMITED, INTERRUPTED, STORAGE_LIMIT }
+
+/** Metadata from the existing listing; adapters explicitly map unknown values to null. */
+data class IndexEntry(
+    val key: String,
+    val path: String,
+    val name: String,
+    val kind: IndexKind,
+    val sizeBytes: Long? = null,
+    val mtimeMs: Long? = null,
+) {
+    init {
+        require(sizeBytes == null || sizeBytes >= 0)
+        require(mtimeMs == null || mtimeMs >= 0)
+    }
+}
+
+data class IndexCandidate(
+    val scopeId: Long,
+    val rootKey: String,
+    val rootPath: String,
+    val generation: Long,
+    val directoryKey: String,
+    val distance: Int,
+    val coveredMs: Long?,
+    val coverage: IndexCoverage,
+    val knownChanged: Boolean,
+    val lastAttempt: IndexAttempt,
+    val attemptFinishedMs: Long?,
+    val sequence: Long,
+)
+
+data class IndexTotals(
+    val files: Long,
+    val directories: Long,
+    val knownBytes: Long,
+    val unknownSizeFiles: Long,
+    val unsupportedEntries: Long,
+    val coverage: IndexCoverage,
+) {
+    val exact: Boolean get() = coverage == IndexCoverage.COMPLETE && unknownSizeFiles == 0L && unsupportedEntries == 0L
+}
+
+/** Optional size/time bounds are inclusive; null metadata never satisfies a bound. */
+data class IndexFilter(
+    val minBytes: Long? = null,
+    val maxBytes: Long? = null,
+    val minMtimeMs: Long? = null,
+    val maxMtimeMs: Long? = null,
+)

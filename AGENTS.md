@@ -125,6 +125,7 @@ in the task references below.
 | Viewers, playback, thumbnails, app icons, Git, terminal navigation, highlighting | [Media and tools](docs/engineering/media-and-tools.md) |
 | Themes, action panel, settings, private space, root configuration, security entry points | [UI and settings](docs/engineering/ui-and-settings.md) |
 | HTTP/WebDAV service, discovery, sharing scope, protocol behavior | [WiFi sharing](docs/engineering/wifi-sharing.md) |
+| Persistent filesystem observations, coverage, generations and planned integration | [Local file index](docs/engineering/local-file-index-design.md) |
 | SQLite consistency, limits, future editing boundaries | [SQLite browser](docs/sqlite-browser.md) |
 | User gestures and buttons | [English](docs/buttons-and-gestures.md) / [Chinese](docs/buttons-and-gestures.zh-CN.md) |
 

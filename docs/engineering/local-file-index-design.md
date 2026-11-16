@@ -1,6 +1,9 @@
 # On-device filesystem index — proposed design
 
-Status: proposal; no runtime behavior has changed.
+Status: implementation in progress. The standalone persistence layer and its JVM
+SQLite tests are implemented in `app/index`. Production source bindings, scan
+producers, UI consumers and settings integration are still pending; existing app
+search/properties/usage behavior has not changed.
 
 ## Scope
 
@@ -201,6 +204,57 @@ it is reached, stop optional observation writes and retain prior usable generati
 reporting that the live result was not fully indexed. The original filesystem operation
 must continue if indexing fails, including storage exhaustion. V1 adds no background scan
 scheduler or per-file stat beyond metadata already needed by the producer.
+
+## Persistence API and integration boundary
+
+`app/index/FileIndexStore` owns repositories under `noBackupFilesDir/file-index`.
+There must be one open store owner per source database; a second owner is rejected
+before startup recovery can touch an active producer's staging data. Call these
+blocking APIs from workers. The caller supplies a per-source storage budget; no
+production budget or automatic retention policy has been selected yet.
+
+`FileIndexSource.of` hashes length-framed backend, persistent identity, logical root
+and access-context fields. It accepts no display label or session scheme. This is an
+identity primitive, not an authorization check. The future production adapters must
+resolve stable volume/account identities and verify current grants, credentials,
+private-space lock and elevation before opening the corresponding source. No runtime
+source is bound to this store yet, so the persistence API does not enable offline
+access to protected observations.
+
+`FileIndexRepository.begin` creates one scope's pending generation. A busy scope
+returns no writer immediately; the independent filesystem task must continue. A
+producer can also skip indexing if storage is unavailable. There is no shared-job
+joining API yet. `FileIndexWriter.listing` takes the actual parent key, all observed
+children (as an iterable), listing coverage and completion time. It writes batches of
+256 entries and disables only the sink on write/adapter failure. Every directory,
+including an empty one, needs a listing event. Repeated listings, duplicate identities
+and traversal through a symlink are rejected. An unlisted directory stays incomplete.
+Producer cancellation must close the writer; limits must call `finish(LIMITED)`.
+
+Normal termination derives subtree coverage bottom-up from listing states. Each
+directory retains the latest completion time within its own subtree, rather than
+inheriting the scope's final activation time. `depth` is a derived structural column
+for this fold; it is not an aggregate. `last_generation` allocates a monotonic sequence
+across attempts and scopes; `mutation_seq` preserves changes during a pending scan.
+Neither table stores recursive byte or entry-count totals.
+
+`candidates` finds exact directory identities in active generations and ranks coverage,
+known changes and directory coverage time; statistics callers can additionally require
+known sizes. It performs no backend ancestor probes. Acquisition rechecks the active
+generation and returns a closeable `FileIndexReader` lease. A lease can keep reading
+an old generation after refresh. Reader iteration streams metadata through a supplied
+name matcher after bound SQL size/time predicates; truncation is returned independently
+of coverage. Totals distinguish unknown sizes and unsupported entries from zero.
+These APIs report partial/changed data; future UI callers must explicitly present that
+status rather than automatically treating the first candidate as reliable.
+
+`markChanged` accepts changed keys, their learned ancestors and affected scope roots.
+Directory moves/deletions whose descendant scope relationships are unavailable must
+conservatively invalidate the whole source. Scope removal hides data
+from new readers immediately and deletes it after producers and leases finish. A
+successful refresh prunes unleased old generations. SQLite page limits and write
+budget checks stop optional writes while retaining prior active data; freed pages
+remain reusable. Store close requires producers and leases to have finished.
 
 ## Implementation order and verification
 
