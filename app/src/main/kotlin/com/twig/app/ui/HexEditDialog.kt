@@ -28,7 +28,7 @@ import kotlinx.coroutines.*
 import java.nio.charset.Charset
 import java.util.Locale
 
-/** Bounded editing buffer with independently scrolling, byte-aligned before/after previews. */
+/** Bounded editing buffer with synchronized, byte-aligned before/after previews. */
 internal class HexEditDialog(
     baseContext: Context,
     private val scope: CoroutineScope,
@@ -110,9 +110,29 @@ internal class HexEditDialog(
     private var validBytes: ByteArray? = null
     private var displayedText: String? = null
     private var displayedBytes: ByteArray? = null
+    private var syncingScroll = false
+    private var alignment: HexEditDiff.Alignment? = null
     private val charset get() = Charset.forName(charsets[encoding.selectedItemPosition.coerceAtLeast(0)])
 
     init {
+        before.horizontal.setOnScrollChangeListener { _, x, _, _, _ ->
+            syncScroll { after.horizontal.scrollTo(x, 0) }
+        }
+        after.horizontal.setOnScrollChangeListener { _, x, _, _, _ ->
+            syncScroll { before.horizontal.scrollTo(x, 0) }
+        }
+        before.list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy != 0) syncScroll {
+                    val map = alignment ?: return@syncScroll
+                    val byte = before.scrollOffset().toDouble() / before.lineHeight * bpr
+                    after.vertical.scrollTo(0, (map.editedOffset(byte) / bpr * input.rowHeight).toInt())
+                }
+            }
+        })
+        after.vertical.setOnScrollChangeListener { _, _, y, _, _ ->
+            syncOriginalScroll(y)
+        }
         content.addView(legend)
         content.addView(before.root, LinearLayout.LayoutParams(-1, -2))
         content.addView(View(context), LinearLayout.LayoutParams(1, dp(8)))
@@ -167,6 +187,17 @@ internal class HexEditDialog(
     }
 
     fun show() { dialog.show() }
+    private inline fun syncScroll(action: () -> Unit) {
+        if (syncingScroll) return
+        syncingScroll = true
+        try { action() } finally { syncingScroll = false }
+    }
+    private fun syncOriginalScroll(y: Int = after.vertical.scrollY) = syncScroll {
+        val map = alignment ?: return@syncScroll
+        val byte = y.toDouble() / input.rowHeight * bpr
+        val target = (map.originalOffset(byte) / bpr * before.lineHeight).toInt()
+        before.list.scrollBy(0, target - before.scrollOffset())
+    }
     private fun error(message: String?) {
         if (message != null) status.text = message
         status.visibility = if (message == null) View.INVISIBLE else View.VISIBLE
@@ -240,6 +271,7 @@ internal class HexEditDialog(
     }
     private fun render() {
         renderJob?.cancel()
+        alignment = null
         if (!rangeReady || closed) return
         val bytes = parseInput() ?: run { after.update(null); return }
         if (input.textMode) { displayedText = input.text.toString(); displayedBytes = bytes }
@@ -251,12 +283,15 @@ internal class HexEditDialog(
         val width = bpr
         renderJob = scope.launch {
             delay(60)
-            val (tokens, changes) = withContext(Dispatchers.Default) {
-                HexEditData.textTokens(old, cs) { ensureActive() } to
-                    HexEditDiff.compare(old, bytes) { ensureActive() }
+            val (tokens, changes, map) = withContext(Dispatchers.Default) {
+                val changes = HexEditDiff.compare(old, bytes) { ensureActive() }
+                Triple(HexEditData.textTokens(old, cs) { ensureActive() }, changes,
+                    changes.alignment { ensureActive() })
             }
             if (closed) return@launch
+            alignment = map
             before.update(old, tokens, changes.original, width)
+            before.list.post { if (!closed && alignment === map) syncOriginalScroll() }
             input.setChanges(changes.edited)
             val labels = listOf(
                 context.getString(R.string.hex_edit_added, changes.added) to HexEditDiff.ADD_BG,
@@ -283,8 +318,8 @@ internal class HexEditDialog(
             text = " ".repeat(offsetDigits + 2) + "00 01 02 03 04 05 06 07"
         }
         private val table = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        private val horizontal = LayoutInflater.from(context).inflate(R.layout.view_hex_edit_table, root, false) as HorizontalScrollView
-        private val vertical = LayoutInflater.from(context).inflate(R.layout.view_hex_edit_scroll, table, false) as ScrollView
+        val horizontal = LayoutInflater.from(context).inflate(R.layout.view_hex_edit_table, root, false) as HorizontalScrollView
+        val vertical = LayoutInflater.from(context).inflate(R.layout.view_hex_edit_scroll, table, false) as ScrollView
         init {
             root.addView(heading)
             table.addView(ruler, LinearLayout.LayoutParams(-1, input.rowHeight))
@@ -315,8 +350,8 @@ internal class HexEditDialog(
             setPadding(0, 0, dp(6), 0)
         }
         private val table = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        private val horizontal = LayoutInflater.from(context).inflate(R.layout.view_hex_edit_table, root, false) as HorizontalScrollView
-        private val list = (LayoutInflater.from(context).inflate(R.layout.view_hex_edit_preview, table, false) as RecyclerView).apply {
+        val horizontal = LayoutInflater.from(context).inflate(R.layout.view_hex_edit_table, root, false) as HorizontalScrollView
+        val list = (LayoutInflater.from(context).inflate(R.layout.view_hex_edit_preview, table, false) as RecyclerView).apply {
             this.id = id
             layoutManager = LinearLayoutManager(context)
             isNestedScrollingEnabled = false; itemAnimator = null
@@ -326,7 +361,13 @@ internal class HexEditDialog(
         private var tokens = emptyMap<Int, List<HexEditData.TextToken>>()
         private var rows: List<String> = emptyList()
         private var width = 8
-        private val lineHeight = maxOf(dp(22), (context.resources.displayMetrics.scaledDensity * 20).toInt())
+        val lineHeight = maxOf(dp(22), (context.resources.displayMetrics.scaledDensity * 20).toInt())
+        fun scrollOffset(): Int {
+            val manager = list.layoutManager as LinearLayoutManager
+            val first = manager.findFirstVisibleItemPosition()
+            if (first == RecyclerView.NO_POSITION) return 0
+            return first * lineHeight - (manager.findViewByPosition(first)?.top ?: 0)
+        }
         private val rowAdapter = object : RecyclerView.Adapter<Holder>() {
             override fun getItemCount() = rows.size
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder = Holder(TextView(context).apply {

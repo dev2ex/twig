@@ -491,12 +491,13 @@ class HexEditorActivityTest {
         assertFalse(menu.findItem(R.id.viewer_save).isVisible)
     }
 
-    @Test fun `data editor has inline byte grid with fixed rulers and independent scrolling`() {
+    @Test fun `data editor has inline byte grid with fixed rulers and synchronized scrolling`() {
         val start = 0x120L
         val dialog = openData(start, 512)
         assertRangeStatus(dialog, start, 512)
         val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
-        input.setBuffer(HexEditData.hex(ByteArray(512) { if (it == 511) -1 else it.toByte() }))
+        val original = source.readBytes().copyOfRange(start.toInt(), start.toInt() + 512)
+        input.setBuffer(HexEditData.hex(original.copyOf().also { it[511] = (it[511].toInt() xor 1).toByte() }))
         val old = dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
         val modified = dialog.findViewById<android.widget.LinearLayout>(R.id.hex_edit_new)!!
         await { input.isEnabled && (old.adapter?.itemCount ?: 0) > 8 }
@@ -506,10 +507,11 @@ class HexEditorActivityTest {
         assertTrue(input.textMode)
         assertTrue(input.selectColumn(false, 0))
         assertEquals(data, input.text.toString())
+        await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == 512 }
         val root = dialog.window!!.decorView
-        root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
-        root.layout(0, 0, 360, root.measuredHeight)
         shadowOf(Looper.getMainLooper()).idle()
+        root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, 300, root.measuredHeight)
         val oldContainer = old.parent.parent.parent as View
         val title = dialog.findViewById<android.widget.TextView>(R.id.hex_edit_location)!!
         val titlePosition = IntArray(2).also { title.getLocationOnScreen(it) }
@@ -526,14 +528,17 @@ class HexEditorActivityTest {
         })
         for (preview in listOf(old.parent.parent as View, vertical.parent.parent as View)) {
             val horizontal = preview as android.widget.HorizontalScrollView
-            assertTrue(horizontal.getChildAt(0).width > horizontal.width)
+            assertTrue("preview ${horizontal === old.parent.parent}: table ${horizontal.getChildAt(0).width}, viewport ${horizontal.width}, root ${root.width}", horizontal.getChildAt(0).width > horizontal.width)
             val bitmap = android.graphics.Bitmap.createBitmap(horizontal.width, horizontal.height, android.graphics.Bitmap.Config.ARGB_8888)
             try { horizontal.draw(android.graphics.Canvas(bitmap)) } finally { bitmap.recycle() }
             val ruler = horizontal.findViewById<android.widget.TextView>(R.id.hex_edit_ruler)
             assertEquals("00 01 02 03 04 05 06 07", ruler.text.toString().trim())
             assertEquals(input.addressColor, ruler.currentTextColor)
+            horizontal.scrollTo(0, 0)
             horizontal.scrollTo(30, 0)
             assertEquals(minOf(30, horizontal.getChildAt(0).width - horizontal.width), horizontal.scrollX)
+            val other = (if (horizontal === old.parent.parent) vertical.parent.parent else old.parent.parent) as android.widget.HorizontalScrollView
+            assertEquals(minOf(horizontal.scrollX, other.getChildAt(0).width - other.width), other.scrollX)
             horizontal.scrollTo(0, 0)
             val downTime = android.os.SystemClock.uptimeMillis()
             for ((action, x) in listOf(android.view.MotionEvent.ACTION_DOWN to 180f,
@@ -550,13 +555,67 @@ class HexEditorActivityTest {
         val color = first.getSpans(0, first.toString().substringBefore(' ').length, android.text.style.ForegroundColorSpan::class.java).single()
         assertEquals(input.addressColor, color.foregroundColor)
         val oldLayout = old.layoutManager as androidx.recyclerview.widget.LinearLayoutManager
-        oldLayout.scrollToPositionWithOffset(10, 0)
+        old.scrollBy(0, input.rowHeight * 10 + input.rowHeight / 2)
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(oldLayout.findFirstVisibleItemPosition() >= 10)
-        assertEquals(0, vertical.scrollY)
+        assertEquals(10, oldLayout.findFirstVisibleItemPosition())
+        assertEquals(input.rowHeight * 10 + input.rowHeight / 2, vertical.scrollY)
         vertical.scrollTo(0, input.rowHeight * 20)
         assertEquals(input.rowHeight * 20, vertical.scrollY)
-        assertTrue(oldLayout.findFirstVisibleItemPosition() >= 10)
+        assertEquals(20, oldLayout.findFirstVisibleItemPosition())
+        vertical.scrollTo(0, 0)
+        assertEquals(0, oldLayout.findFirstVisibleItemPosition())
+        input.insertMode = true
+        input.setBuffer(HexEditData.hex(original + ByteArray(512) { it.toByte() }))
+        await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == 1024 }
+        assertTrue(input.rowCount >= 128)
+        root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, 360, root.measuredHeight)
+        shadowOf(Looper.getMainLooper()).idle()
+        vertical.scrollTo(0, input.rowHeight * 100)
+        assertEquals(input.rowHeight * 100, vertical.scrollY)
+        assertEquals(56, oldLayout.findFirstVisibleItemPosition())
+        vertical.scrollTo(0, input.rowHeight * 4)
+        assertEquals(4, oldLayout.findFirstVisibleItemPosition())
+    }
+
+    @Test fun `data editor scroll follows shifted content after insertions and deletions`() {
+        val dialog = openData(0, 512)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        val original = source.readBytes().copyOf(512)
+        val old = dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
+        val manager = old.layoutManager as androidx.recyclerview.widget.LinearLayoutManager
+        val vertical = input.parent as android.widget.ScrollView
+        val root = dialog.window!!.decorView
+        fun layout() {
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
+            root.layout(0, 0, 360, root.measuredHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        fun edit(bytes: ByteArray) {
+            input.setBuffer(HexEditData.hex(bytes))
+            await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == bytes.size }
+            layout()
+        }
+        fun originalY(): Int {
+            val first = manager.findFirstVisibleItemPosition()
+            return first * input.rowHeight - manager.findViewByPosition(first)!!.top
+        }
+        input.insertMode = true
+        edit(original.copyOfRange(0, 64) + ByteArray(80) { -1 } + original.copyOfRange(64, 512))
+        vertical.scrollTo(0, input.rowHeight * 30)
+        assertEquals(input.rowHeight * 20, originalY())
+        old.scrollBy(0, input.rowHeight * 12 + input.rowHeight / 2 - originalY())
+        assertEquals(input.rowHeight * 22 + input.rowHeight / 2, vertical.scrollY)
+        // Every byte in the inserted block anchors to the original change boundary.
+        vertical.scrollTo(0, input.rowHeight * 12)
+        assertEquals(input.rowHeight * 8, originalY())
+        edit(original.copyOfRange(0, 64) + original.copyOfRange(144, 512))
+        vertical.scrollTo(0, input.rowHeight * 20)
+        assertEquals(input.rowHeight * 30, originalY())
+        old.scrollBy(0, input.rowHeight * 20 - originalY())
+        assertEquals(input.rowHeight * 10, vertical.scrollY)
+        old.scrollBy(0, input.rowHeight * 12 - originalY())
+        assertEquals(input.rowHeight * 8, vertical.scrollY)
     }
 
     @Test fun `main Hex marks current modifications and additions across undo rotation and save`() {

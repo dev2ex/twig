@@ -35,6 +35,20 @@ class HexEditDiffTest {
         compare("abc", "abc", "SSS", "SSS")
         compare("", "", "", "")
     }
+    @Test fun `alignment follows matching bytes and anchors inserted or deleted spans`() {
+        val inserted = HexEditDiff.compare("abcdef".toByteArray(), "abXYZcdef".toByteArray()).alignment()
+        assertEquals(5.0, inserted.editedOffset(2.0), 0.0)
+        assertEquals(2.0, inserted.originalOffset(5.0), 0.0)
+        for (at in 2..4) assertEquals(2.0, inserted.originalOffset(at.toDouble()), 0.0)
+        assertEquals(3.5, inserted.originalOffset(6.5), 0.0)
+        val deleted = HexEditDiff.compare("abXYZcdef".toByteArray(), "abcdef".toByteArray()).alignment()
+        for (at in 2..4) assertEquals(2.0, deleted.editedOffset(at.toDouble()), 0.0)
+        assertEquals(5.0, deleted.originalOffset(2.0), 0.0)
+        assertEquals(6.0, deleted.editedOffset(999.0), 0.0)
+        assertEquals(0.0, deleted.originalOffset(-1.0), 0.0)
+        assertEquals(0.0, HexEditDiff.compare(byteArrayOf(), byteArrayOf(1, 2)).alignment().originalOffset(1.5), 0.0)
+        assertEquals(0.0, HexEditDiff.compare(byteArrayOf(1, 2), byteArrayOf()).alignment().editedOffset(1.5), 0.0)
+    }
     @Test fun `large unrelated buffers and large pure insertions stay bounded`() {
         val old = ByteArray(HexEditData.MAX_BYTES) { 1 }
         val new = ByteArray(HexEditData.MAX_BYTES) { 2 }
@@ -51,6 +65,14 @@ class HexEditDiffTest {
             val old = ByteArray(random.nextInt(16)) { random.nextInt(4).toByte() }
             val new = ByteArray(random.nextInt(16)) { random.nextInt(4).toByte() }
             val diff = HexEditDiff.compare(old, new)
+            val map = diff.alignment()
+            for (a in old.indices) if (diff.original[a] != HexEditDiff.DELETED) {
+                val b = map.editedOffset(a.toDouble()).toInt()
+                assertEquals(a.toDouble(), map.originalOffset(b.toDouble()), 0.0)
+                if (diff.original[a] == HexEditDiff.SAME) assertEquals(old[a], new[b])
+            }
+            for (a in old.indices) assertTrue(map.editedOffset(a.toDouble()) <= map.editedOffset(a + 1.0))
+            for (b in new.indices) assertTrue(map.originalOffset(b.toDouble()) <= map.originalOffset(b + 1.0))
             val sameOld = old.indices.filter { diff.original[it] == HexEditDiff.SAME }.map { old[it] }
             val sameNew = new.indices.filter { diff.edited[it] == HexEditDiff.SAME }.map { new[it] }
             assertEquals(sameOld, sameNew)

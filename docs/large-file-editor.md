@@ -218,8 +218,17 @@ Explicit range edits retain the selected range and start in the column used to s
 text editor's compact subtitle style and white overflow icon. Save stays hidden
 until the document has unsaved changes. Edit data stacks byte-aligned Original data/Editable data Hex and decoded-text previews
 vertically at 14sp, fixed to eight bytes per row. Each shows at most eight rows with
-independent vertical scrolling. A shared horizontal viewport within each preview keeps its
-ruler and data aligned and exposes the text column on narrow screens. It preloads a range of up to
+synchronized vertical scrolling through the byte diff's position mapping and horizontal
+scrolling by pixel offset in both directions. Insertions/deletions retain correspondence
+with shifted unchanged content; bytes without a counterpart map to the other side's
+change boundary. Each side stops at its own content boundary. Fractional row positions
+are mapped too; fixed eight-byte rows need not start at corresponding byte columns.
+Mapping uses the same bounded alignment as change colors, including its replacement-block
+fallback for highly dissimilar buffers. While a new diff is pending, vertical synchronization
+pauses rather than using a stale mapping. Applying the result preserves the editable
+viewport and aligns Original data to it.
+A shared horizontal viewport within each preview keeps its ruler and data aligned and
+exposes the text column on narrow screens. It preloads a range of up to
 64 KiB into a bounded input buffer; larger ranges require selecting a smaller range first.
 The Editable data preview is the editor: tap its left Hex column or right decoded-text column to
 edit in place; the other column updates from the same bytes. Offsets and rulers remain

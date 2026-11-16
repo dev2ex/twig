@@ -16,6 +16,38 @@ internal object HexEditDiff {
         val added get() = edited.count { it == ADDED }
         val deleted get() = original.count { it == DELETED }
         val modified get() = edited.count { it == MODIFIED }
+
+        /** Built only for dialog navigation; file-wide highlighting needs just the flags. */
+        fun alignment(checkActive: () -> Unit = {}): Alignment {
+            val toEdited = IntArray(original.size + 1)
+            val toOriginal = IntArray(edited.size + 1)
+            var a = 0
+            var b = 0
+            var work = 0
+            while (a < original.size || b < edited.size) {
+                if (work++ % 256 == 0) checkActive()
+                when {
+                    a < original.size && original[a] == DELETED -> toEdited[a++] = b
+                    b < edited.size && edited[b] == ADDED -> toOriginal[b++] = a
+                    else -> { toEdited[a] = b; toOriginal[b] = a; a++; b++ }
+                }
+            }
+            toEdited[a] = b
+            toOriginal[b] = a
+            return Alignment(toEdited, toOriginal)
+        }
+    }
+
+    class Alignment(private val toEdited: IntArray, private val toOriginal: IntArray) {
+        fun editedOffset(originalOffset: Double): Double = map(toEdited, originalOffset)
+        fun originalOffset(editedOffset: Double): Double = map(toOriginal, editedOffset)
+
+        private fun map(offsets: IntArray, offset: Double): Double {
+            val at = offset.coerceIn(0.0, offsets.lastIndex.toDouble())
+            val index = at.toInt()
+            if (index == offsets.lastIndex) return offsets[index].toDouble()
+            return offsets[index] + (offsets[index + 1] - offsets[index]) * (at - index)
+        }
     }
     fun background(kind: Byte): Int = when (kind) {
         ADDED -> ADD_BG
