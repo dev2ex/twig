@@ -1196,6 +1196,8 @@
     <string name="compress_source_directory">元のフォルダーに保存</string>
     <string name="compress_hide_names">ファイル名を暗号化</string>
     <string name="compress_destination_missing">保存先を選択してください</string>
+    <string name="settings_allow_multiple_expanded_nodes">複数のノードを展開可能にする</string>
+    <string name="settings_allow_multiple_expanded_nodes_desc">フォルダー、アーカイブ、ソースを展開するときに、他の枝を開いたままにします。</string>
     <string name="settings_auto_tree_indent">ツリーの字下げを自動調整</string>
     <string name="settings_auto_tree_indent_desc">親フォルダが画面外にスクロールすると、字下げを滑らかに縮めます。</string>
 
@@ -1377,4 +1379,7 @@
     <string name="hex_replace_find">バイトを検索（Hex）</string>
     <string name="hex_replace_value">置換バイト（空欄で削除）</string>
     <string name="hex_replace_done">%1$d 件を置換しました。元に戻すと一括で復元されます。保存は別途行ってください。</string>
+    <string name="transfer_keep_structure">フォルダー構造を保持</string>
+    <string name="selection_clear_all">選択をすべて解除</string>
+    <string name="transfer_duplicate_paths">出力パスが重複しています。フォルダー構造を保持するか、選択を変更してください。</string>
 </resources>

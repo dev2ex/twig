@@ -1232,6 +1232,8 @@
     <string name="compress_source_directory">Сохранить в исходную папку</string>
     <string name="compress_hide_names">Шифровать имена файлов</string>
     <string name="compress_destination_missing">Выберите место сохранения</string>
+    <string name="settings_allow_multiple_expanded_nodes">Разрешить раскрытие нескольких узлов</string>
+    <string name="settings_allow_multiple_expanded_nodes_desc">Оставлять другие ветви открытыми при раскрытии папки, архива или источника.</string>
     <string name="settings_auto_tree_indent">Автоматический отступ дерева</string>
     <string name="settings_auto_tree_indent_desc">Плавно уменьшать отступ, когда родительские папки уходят за пределы экрана.</string>
 
@@ -1413,4 +1415,7 @@
     <string name="hex_replace_find">Найти байты (Hex)</string>
     <string name="hex_replace_value">Байты замены (пусто — удалить)</string>
     <string name="hex_replace_done">Заменено совпадений: %1$d. Отмена восстанавливает весь пакет изменений; сохраните отдельно.</string>
+    <string name="transfer_keep_structure">Сохранить структуру папок</string>
+    <string name="selection_clear_all">Снять выделение</string>
+    <string name="transfer_duplicate_paths">Пути назначения повторяются. Сохраните структуру папок или измените выбор.</string>
 </resources>

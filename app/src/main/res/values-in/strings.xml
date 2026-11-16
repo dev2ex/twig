@@ -1196,6 +1196,8 @@
     <string name="compress_source_directory">Simpan di folder sumber</string>
     <string name="compress_hide_names">Enkripsi nama file</string>
     <string name="compress_destination_missing">Pilih tujuan penyimpanan</string>
+    <string name="settings_allow_multiple_expanded_nodes">Izinkan beberapa simpul terbuka</string>
+    <string name="settings_allow_multiple_expanded_nodes_desc">Biarkan cabang lain terbuka saat membuka folder, arsip, atau sumber.</string>
     <string name="settings_auto_tree_indent">Indentasi pohon otomatis</string>
     <string name="settings_auto_tree_indent_desc">Kurangi indentasi secara halus saat folder induk bergulir keluar layar.</string>
 
@@ -1377,4 +1379,7 @@
     <string name="hex_replace_find">Cari byte (Hex)</string>
     <string name="hex_replace_value">Byte pengganti (kosong untuk menghapus)</string>
     <string name="hex_replace_done">%1$d kecocokan diganti. Urungkan memulihkan seluruh kumpulan; simpan secara terpisah.</string>
+    <string name="transfer_keep_structure">Pertahankan struktur folder</string>
+    <string name="selection_clear_all">Hapus pilihan</string>
+    <string name="transfer_duplicate_paths">Jalur keluaran duplikat. Pertahankan struktur folder atau ubah pilihan.</string>
 </resources>

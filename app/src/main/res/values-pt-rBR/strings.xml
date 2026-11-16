@@ -1196,6 +1196,8 @@
     <string name="compress_source_directory">Salvar na pasta de origem</string>
     <string name="compress_hide_names">Criptografar nomes de arquivos</string>
     <string name="compress_destination_missing">Escolha um destino</string>
+    <string name="settings_allow_multiple_expanded_nodes">Permitir vários nós expandidos</string>
+    <string name="settings_allow_multiple_expanded_nodes_desc">Manter outros ramos abertos ao expandir uma pasta, arquivo compactado ou fonte.</string>
     <string name="settings_auto_tree_indent">Recuo automático da árvore</string>
     <string name="settings_auto_tree_indent_desc">Reduz suavemente o recuo quando as pastas superiores saem da tela.</string>
 
@@ -1377,4 +1379,7 @@
     <string name="hex_replace_find">Buscar bytes (Hex)</string>
     <string name="hex_replace_value">Bytes de substituição (vazio exclui)</string>
     <string name="hex_replace_done">%1$d correspondências substituídas. Desfazer restaura todo o lote; salve separadamente.</string>
+    <string name="transfer_keep_structure">Manter estrutura de pastas</string>
+    <string name="selection_clear_all">Limpar seleção</string>
+    <string name="transfer_duplicate_paths">Há caminhos de saída duplicados. Mantenha a estrutura ou altere a seleção.</string>
 </resources>

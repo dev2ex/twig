@@ -1200,6 +1200,8 @@
     <string name="compress_source_directory">الحفظ في مجلد المصدر</string>
     <string name="compress_hide_names">تشفير أسماء الملفات</string>
     <string name="compress_destination_missing">اختر وجهة الحفظ</string>
+    <string name="settings_allow_multiple_expanded_nodes">السماح بتوسيع عدة عقد</string>
+    <string name="settings_allow_multiple_expanded_nodes_desc">إبقاء الفروع الأخرى مفتوحة عند توسيع مجلد أو أرشيف أو مصدر.</string>
     <string name="settings_auto_tree_indent">مسافة بادئة تلقائية للشجرة</string>
     <string name="settings_auto_tree_indent_desc">تقليل المسافة البادئة بسلاسة عندما تخرج المجلدات الأصلية من الشاشة بالتمرير.</string>
 
@@ -1381,4 +1383,7 @@
     <string name="hex_replace_find">البحث عن بايتات (Hex)</string>
     <string name="hex_replace_value">بايتات الاستبدال (اتركها فارغة للحذف)</string>
     <string name="hex_replace_done">تم استبدال %1$d من التطابقات. يعيد التراجع الدفعة كاملة؛ احفظ بشكل منفصل.</string>
+    <string name="transfer_keep_structure">الحفاظ على بنية المجلدات</string>
+    <string name="selection_clear_all">إلغاء تحديد الكل</string>
+    <string name="transfer_duplicate_paths">مسارات الإخراج مكررة. حافظ على بنية المجلدات أو غيّر التحديد.</string>
 </resources>
