@@ -16,13 +16,14 @@ class FileIndexStore(
 ) : Closeable {
     private val context = context.applicationContext
     private val directory = File(this.context.noBackupFilesDir, "file-index")
-    private val repositories = HashMap<FileIndexSource, FileIndexRepository>()
+    private val repositories = java.util.concurrent.ConcurrentHashMap<FileIndexSource, FileIndexRepository>()
     private var closed = false
 
     init { require(perSourceBudgetBytes > 0) }
 
     @Synchronized fun open(source: FileIndexSource): FileIndexRepository {
         check(!closed)
+        repositories[source]?.let { check(!it.retired) { "File index source is being removed" }; return it }
         return repositories.getOrPut(source) {
             check(directory.isDirectory || directory.mkdirs()) { "Cannot create private file index directory" }
             val file = File(directory, "${source.id}.db")
@@ -35,6 +36,31 @@ class FileIndexStore(
                 synchronized(openFiles) { openFiles.remove(file.absolutePath) }
                 throw e
             }
+        }
+    }
+
+    /** Hide immediately; deletion waits for producers/readers to release their generation. */
+    @Synchronized fun remove(source: FileIndexSource) {
+        check(!closed)
+        val file = File(directory, "${source.id}.db")
+        val repository = repositories[source]
+        if (repository != null) {
+            repository.retire {
+                repository.close()
+                deleteFiles(file)
+                synchronized(openFiles) { openFiles.remove(file.absolutePath) }
+                repositories.remove(source, repository)
+            }
+        } else synchronized(openFiles) {
+            check(file.absolutePath !in openFiles) { "File index source is owned by another store" }
+            deleteFiles(file)
+        }
+    }
+
+    private fun deleteFiles(file: File) {
+        for (suffix in listOf("", "-journal", "-wal", "-shm")) {
+            val target = File(file.path + suffix)
+            check(!target.exists() || target.delete()) { "Cannot remove private file index" }
         }
     }
 

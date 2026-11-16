@@ -17,7 +17,7 @@ private const val SEARCH_MAX_RESULTS = 5000
 fun matchesSearchPattern(name: String, pattern: String): Boolean = searchMatcher(pattern)(name)
 
 /** Compile wildcards once per scan, rather than once per visited entry. */
-private fun searchMatcher(pattern: String): (String) -> Boolean {
+internal fun searchMatcher(pattern: String): (String) -> Boolean {
     if (pattern.none { it == '*' || it == '?' }) return { it.contains(pattern, ignoreCase = true) }
     val regex = buildString {
         append("(?i)")

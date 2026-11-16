@@ -1030,7 +1030,7 @@ class PaneFragment : Fragment() {
             }
         }
         b.map.onLongTile = { e -> treemapMenu(e) }
-        val scanner = TreemapScanner(requireContext().cacheDir)
+        val scanner = TreemapScanner(requireContext().cacheDir, com.twig.app.index.FileIndexes.observations(requireContext(), "usage"))
         mapScanner = scanner
         mapJob = viewLifecycleOwner.lifecycleScope.launch {
             val ticker = launch {

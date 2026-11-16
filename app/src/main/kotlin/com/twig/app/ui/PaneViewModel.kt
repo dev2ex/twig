@@ -2377,7 +2377,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
         scan.job = viewModelScope.launch {
             val start = android.os.SystemClock.elapsedRealtime()
-            scanSelectionStat(targets, io).collect {
+            scanSelectionStat(targets, io, com.twig.app.index.FileIndexes.observations(getApplication(), "properties")).collect {
                 scan.stat = it
                 rebuild()
             }
@@ -2471,7 +2471,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         dirScan[key] = st
         st.job = viewModelScope.launch {
             val t0 = android.os.SystemClock.elapsedRealtime()
-            scanDirStat(dir, io).collect {
+            scanDirStat(dir, io, com.twig.app.index.FileIndexes.observations(getApplication(), "properties")).collect {
                 st.stat = it
                 rebuild()
             }
@@ -2564,7 +2564,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
         var lastUi = 0L
         st.job = viewModelScope.launch {
-            scanSearch(root, pattern).collect { f ->
+            scanSearch(root, pattern, com.twig.app.index.FileIndexes.observations(getApplication(), "search")).collect { f ->
                 st.results.add(f)
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - lastUi > 250) {

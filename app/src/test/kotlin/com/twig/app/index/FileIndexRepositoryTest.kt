@@ -32,6 +32,17 @@ class FileIndexRepositoryTest {
 
     @After fun cleanup() { store.close() }
 
+    @Test fun recursiveQueriesUseIndexedParentLookups() {
+        complete()
+        val candidate = repo.candidates("root").single()
+        val plan = repo.db.rawQuery("EXPLAIN QUERY PLAN ${subtreeSql(candidate)} SELECT * FROM selected",
+            subtreeArgs(candidate)).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getString(3)) }
+        }
+        assertTrue("Each recursive step must look up children by parent: $plan",
+            plan.any { it.contains("parent_key=?") })
+    }
+
     private fun dir(key: String) = IndexEntry(key, "path:$key", "name:$key", IndexKind.DIRECTORY)
     private fun file(key: String, size: Long? = 10L, time: Long? = 20L) =
         IndexEntry(key, "path:$key", key, IndexKind.FILE, size, time)
@@ -380,6 +391,39 @@ class FileIndexRepositoryTest {
             w.finish()
         }
         assertTrue(repo.candidates("root").single().knownChanged)
+    }
+
+    @Test fun sourceRemovalHidesImmediatelyAndDeletesOnlyAfterProducerAndReaderFinish() {
+        complete()
+        val snapshot = reader()
+        val writer = repo.begin(dir("root"), "pending")!!
+        val database = repo.file
+        store.remove(source)
+        assertTrue(database.exists())
+        assertTrue(repo.candidates("root").isEmpty())
+        assertNull(repo.begin(dir("root"), "new"))
+        try {
+            store.open(source)
+            fail("A retiring source must not accept new work")
+        } catch (_: IllegalStateException) { }
+        writer.close()
+        assertTrue(database.exists())
+        assertEquals(1L, snapshot.totals().files)
+        snapshot.close()
+        assertFalse(database.exists())
+        repo = store.open(source)
+        assertTrue(repo.candidates("root").isEmpty())
+    }
+
+    @Test fun sourceRemovalAlsoDeletesDatabasesNotOpenedInTheCurrentStore() {
+        complete()
+        val database = repo.file
+        store.close()
+        store = FileIndexStore(context, 64L * 1024 * 1024)
+        store.remove(source)
+        assertFalse(database.exists())
+        repo = store.open(source)
+        assertTrue(repo.candidates("root").isEmpty())
     }
 
 }

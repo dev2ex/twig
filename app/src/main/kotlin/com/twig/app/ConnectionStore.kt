@@ -175,6 +175,30 @@ data class SavedConnection(
 object ConnectionStore {
     const val FILE = "twig_connections"
     private const val KEY = "list"
+    private const val INDEX_BINDINGS = "index_bindings"
+    private val retiredIndexBindings = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    internal fun indexBindingCurrent(id: String): Boolean = id !in retiredIndexBindings
+
+    /** Access-changing edits rotate a random binding; no password-derived hash is persisted. */
+    internal fun indexAccess(conn: SavedConnection): SavedConnection = conn.copy(
+        name = "", hostKey = "", token = "", userId = "",
+    )
+
+    @Synchronized internal fun indexBinding(ctx: Context, conn: SavedConnection): String? {
+        val current = all(ctx).firstOrNull { it.label() == conn.label() } ?: return null
+        if (indexAccess(current) != indexAccess(conn)) return null
+        val bindings = indexBindings(ctx)
+        val existing = bindings.optString(conn.label())
+        if (existing.isNotEmpty()) return existing
+        val id = java.util.UUID.randomUUID().toString()
+        bindings.put(conn.label(), id)
+        sp(ctx).edit().putString(INDEX_BINDINGS, bindings.toString()).apply()
+        return id
+    }
+
+    private fun indexBindings(ctx: Context) = runCatching {
+        JSONObject(sp(ctx).getString(INDEX_BINDINGS, "{}")!!)
+    }.getOrElse { JSONObject() }
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -233,7 +257,7 @@ object ConnectionStore {
      * importing a backup — the backup strips `hostKey` / `token`, so the first expansion
      * of every server rewrote it and reshuffled the whole list.
      */
-    fun save(ctx: Context, conn: SavedConnection) {
+    @Synchronized fun save(ctx: Context, conn: SavedConnection) {
         val list = all(ctx).toMutableList()
         val at = list.indexOfFirst { it.label() == conn.label() }
         if (at >= 0) list[at] = conn else list += conn
@@ -247,7 +271,7 @@ object ConnectionStore {
      * that collides with the new label is dropped, and when [old] is gone the connection
      * is simply appended.
      */
-    fun replace(ctx: Context, old: SavedConnection, conn: SavedConnection) {
+    @Synchronized fun replace(ctx: Context, old: SavedConnection, conn: SavedConnection) {
         val list = all(ctx).toMutableList()
         val at = list.indexOfFirst { it.label() == old.label() }
         if (at < 0) {
@@ -260,17 +284,38 @@ object ConnectionStore {
         persist(ctx, list)
     }
 
-    fun remove(ctx: Context, conn: SavedConnection) {
+    @Synchronized fun remove(ctx: Context, conn: SavedConnection) {
         persist(ctx, all(ctx).filter { it.label() != conn.label() })
     }
 
     /** Replace the whole table (used by backup import): the caller passes plaintext, which is uniformly encrypted before persisting. */
-    fun replaceAll(ctx: Context, list: List<SavedConnection>) = persist(ctx, list)
+    @Synchronized fun replaceAll(ctx: Context, list: List<SavedConnection>) = persist(ctx, list, resetBindings = true)
 
-    private fun persist(ctx: Context, list: List<SavedConnection>) {
+    private fun persist(ctx: Context, list: List<SavedConnection>, resetBindings: Boolean = false) {
         val arr = JSONArray()
         val stored = storedByLabel(ctx)
-        list.forEach { arr.put(it.sealed(ctx, stored[it.label()]).toJson()) }
-        sp(ctx).edit().putString(KEY, arr.toString()).apply()
+        // Compare access in memory; sealed ciphertext may change on every write.
+        val before = stored.mapValues { it.value.opened(ctx) }
+        val oldBindings = indexBindings(ctx)
+        val bindings = JSONObject()
+        val retired = ArrayList<Pair<String, String>>()
+        for (conn in list) {
+            val old = before[conn.label()]
+            val binding = oldBindings.optString(conn.label())
+            val sameTrust = old != null && (old.hostKey.isEmpty() || old.hostKey == conn.hostKey)
+            if (!resetBindings && old != null && indexAccess(old) == indexAccess(conn) && sameTrust && binding.isNotEmpty()) {
+                bindings.put(conn.label(), binding)
+            }
+            arr.put(conn.sealed(ctx, stored[conn.label()]).toJson())
+        }
+        for ((label, conn) in before) {
+            val id = oldBindings.optString(label)
+            if (id.isNotEmpty() && bindings.optString(label) != id) retired += conn.type to id
+        }
+        // Revoke in-flight observers before publishing changed access configuration.
+        retiredIndexBindings.addAll(retired.map { it.second })
+        runCatching { com.twig.app.index.FileIndexes.retireConnections(ctx, retired) }
+            .onFailure { android.util.Log.w("twig-index", "Could not schedule retired index removal", it) }
+        sp(ctx).edit().putString(KEY, arr.toString()).putString(INDEX_BINDINGS, bindings.toString()).apply()
     }
 }

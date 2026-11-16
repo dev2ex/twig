@@ -2,10 +2,12 @@
 
 Status: implementation in progress. The standalone persistence layer and its JVM
 SQLite tests are implemented in `app/index`. Search, recursive properties and usage
-now accept an optional observation factory and share traversal coverage handling.
-Production source bindings, indexed UI consumers and settings integration are still
-pending, so ordinary app tasks do not yet persist or reuse indexes. Recursive scans
-now leave descendant symlinks untraversed and exclude their contents from byte totals.
+now share traversal coverage handling and record eligible sources through production
+observation factories. Stable local-volume and saved-account bindings enforce access
+changes while scans run. Indexed UI consumers, provenance/chooser controls, mutation
+hooks and settings integration are still pending: ordinary tasks persist observations
+but continue to read the live filesystem. Recursive scans leave descendant symlinks
+untraversed and exclude their contents from byte totals.
 
 ## Scope
 
@@ -212,16 +214,16 @@ scheduler or per-file stat beyond metadata already needed by the producer.
 `app/index/FileIndexStore` owns repositories under `noBackupFilesDir/file-index`.
 There must be one open store owner per source database; a second owner is rejected
 before startup recovery can touch an active producer's staging data. Call these
-blocking APIs from workers. The caller supplies a per-source storage budget; no
-production budget or automatic retention policy has been selected yet.
+blocking APIs from workers. The production adapter initially allows 64 MiB per source
+binding, including staging/WAL pressure. Reaching it stops optional recording without
+interrupting the live task or evicting active scopes. Larger budgets and user-facing
+storage management remain pending.
 
 `FileIndexSource.of` hashes length-framed backend, persistent identity, logical root
 and access-context fields. It accepts no display label or session scheme. This is an
-identity primitive, not an authorization check. The future production adapters must
-resolve stable volume/account identities and verify current grants, credentials,
-private-space lock and elevation before opening the corresponding source. No runtime
-source is bound to this store yet, so the persistence API does not enable offline
-access to protected observations.
+identity primitive, not an authorization check. `FileIndexes` supplies the production
+bindings described below; the storage API alone cannot authorize access. No indexed
+UI reads are exposed before a corresponding read authorization gate exists.
 
 `FileIndexRepository.begin` creates one scope's pending generation. A busy scope
 returns no writer immediately; the independent filesystem task must continue. A
@@ -276,8 +278,9 @@ shares this policy across search, directory statistics and usage analysis. Nativ
 known. `FileIndexObservation` adapts these events into bounded writer calls; its caller
 must inject stable keys and explicit metadata mapping from the authorized source.
 Failure to open optional storage, write failure or mapper failure leaves live task
-results intact. Cancellation propagates, discarding staging data. No production
-factory is installed yet; source authorization/identity binding is the next prerequisite.
+results intact. Cancellation propagates, discarding staging data. `PaneViewModel`
+installs production factories for search and recursive properties; `PaneFragment`
+installs one for usage. Ordinary directory expansion does not write an index.
 
 All three scans skip descendant links. An explicitly selected starting directory link
 (such as `/sdcard`) remains traversable. Local size scans use one `lstat` per entry,
@@ -295,6 +298,40 @@ the stream cannot identify which listing failed. It does not salvage purportedly
 complete child coverage from that process. Older `find` implementations keep the
 per-directory listing fallback and propagate non-zero or malformed listing results.
 No additional recursive traversal is started to finish an index after a live task stops.
+
+## Production observation bindings
+
+`FileIndexes` resolves bindings on recursive-task workers. Local paths use the longest
+containing reported volume, canonicalizing the selected root once; per-entry keys are
+volume-relative and require no extra stat/canonical-path request. An explicitly selected
+alias such as `/sdcard` shares its target scope. Internal shared storage includes the
+Android profile serial; removable storage requires the OS volume UUID. Unknown volume
+identities and paths outside supported roots remain live-only. Known nested mounts do
+not inherit the enclosing volume identity. On Android 11+, public-volume recording
+requires all-files permission or the explicitly enabled privileged provider; scoped
+media grants do not constitute a directory-wide access context. Private space remains
+eligible under its own app-private identity.
+
+Local permission/grant snapshots and elevation mode/UID partition source identity.
+Permission changes, remounts, changed canonical roots, locks, elevation changes or a
+replaced filesystem instance prevent publication. Cross-route SAF observations disable
+only the optional sink; opaque providers need their own identity adapter.
+
+Saved FTP/SFTP/SMB/WebDAV/S3/NFS accounts get random binding UUIDs in a separate
+`ConnectionStore` preference catalog. Display renames and first-time SSH host-key
+learning retain the binding. Endpoint/account/root/credential edits, replacement of a
+known host key, removal and backup import retire it. Comparison uses decrypted access
+fields in memory; no password-derived fingerprint is persisted. Session schemes never
+enter persistent identity. Retired bindings are revoked synchronously; worker deletion
+hides old scopes immediately and waits for active producers/readers before closing and
+removing database sidecars. Removed/re-added accounts receive new UUIDs.
+
+Every event checks lock, binding revocation and filesystem instance. Finalization also
+checks current permission and volume context, discarding staging on changes or failed
+checks. Index failures never prevent saving connection configuration. Network listing
+size zero is conservatively unknown except for SMB, whose listing contract distinguishes
+empty files. Local zero is known when Unix metadata succeeded. No adapter adds remote
+stat calls to resolve ambiguous size/time metadata.
 
 ## Implementation order and verification
 
@@ -314,6 +351,47 @@ Benchmark 100k/1m entries, overlapping scopes, two-character Chinese names, shor
 wildcards, subtree queries, peak memory and write overhead. Ordinary B-tree indexes do
 not accelerate arbitrary substrings: add a measured name index only if local scanning
 misses the latency target. Android interaction testing remains user-operated.
+
+## Reproducible host scale experiment
+
+`FileIndexScaleTest` is opt-in: set `TWIG_INDEX_SCALE_ENTRIES=100000` or `1000000`,
+optionally set `TWIG_INDEX_SCALE_REPORT` to a text output path, then run
+`./gradlew :app:testFullReleaseUnitTest --offline --tests '*FileIndexScaleTest' --rerun`.
+It uses native SQLite through Robolectric API 34 and an explicit 512 MiB experiment
+budget. Entries are streamed into ten directories, with two-character Chinese names,
+known times and every seventeenth size unknown. Queries check counts and NULL handling;
+name matching uses the same compiled matcher as live search. A second `/g3` scope
+measures 10% overlap, followed by a full root refresh while retaining the old version.
+
+Representative Linux/JDK 17 host run (2026-11-16); these are **not phone timings**:
+
+| Metric | 100k regular files | 1m regular files |
+|---|---:|---:|
+| Initial generation write | 822 ms | 5,479 ms |
+| Database + sidecars after write | 18.6 MiB | 190.9 MiB |
+| Whole-root totals | 445 ms | 4,858 ms |
+| Chinese substring, first 5,000 hits | 212 ms | 1,934 ms |
+| 10% subtree totals | 20 ms | 182 ms |
+| Subtree wildcard with size/time bounds | 55 ms | 203 ms |
+| Overlapping scope write | 81 ms | 527 ms |
+| Storage including overlap | 20.5 MiB | 210.4 MiB |
+| Root refresh | 726 ms | 7,274 ms |
+| Storage peak during refresh | 38.6 MiB | 402.8 MiB |
+| Worker peak RSS, baseline to final | 340 → 550 MiB | 325 → 740 MiB |
+
+RSS includes the JVM, Android/Robolectric runtime, native SQLite and file mappings;
+it is not an Android heap estimate. Phone latency/memory and a real producer's relative
+scan overhead remain to be measured. The 64 MiB initial production cap accommodates
+this 100k fixture's overlap plus refresh, but deliberately cannot persist the million
+entry fixture. A configurable larger budget is required for that scale; silently
+evicting old complete generations would violate the retention contract.
+
+The experiment exposed a quadratic query plan: the older SQLite planner put the
+entire generation before the queued parent in the recursive join. At only 10k entries,
+root totals took 6.4 seconds. The recursive term now uses `selected p CROSS JOIN
+index_entries e`, keeping the queued parent outside the `(scope_id, generation,
+parent_key)` lookup. An API 24/34 query-plan regression requires an indexed parent
+lookup. `UNION` still protects against cycles in damaged parent relationships.
 
 ## Future remote index import (outside v1)
 

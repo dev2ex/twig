@@ -170,6 +170,20 @@ object StorageVolumes {
         return out.values.toList()
     }
 
+    /** Only OS-reported removable identities can back a persistent index; path-only fallbacks cannot. */
+    internal fun indexVolumeIdentities(ctx: Context): Map<String, String> = runCatching {
+        val manager = ctx.getSystemService(Context.STORAGE_SERVICE) as StorageManager
+        buildMap {
+            for (volume in manager.storageVolumes) {
+                if (volume.isPrimary || volume.isEmulated) continue
+                if (volume.state !in setOf(Environment.MEDIA_MOUNTED, Environment.MEDIA_MOUNTED_READ_ONLY)) continue
+                val uuid = volume.uuid?.takeIf { it.isNotBlank() } ?: continue
+                val path = pathOf(volume) ?: continue
+                put(path, uuid.lowercase(java.util.Locale.ROOT))
+            }
+        }
+    }.getOrDefault(emptyMap())
+
     private fun pathOf(v: StorageVolume): String? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { v.directory?.absolutePath }.getOrNull()?.let { return it }

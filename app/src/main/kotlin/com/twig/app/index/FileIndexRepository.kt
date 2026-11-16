@@ -22,6 +22,9 @@ class FileIndexRepository internal constructor(
     private val helper = FileIndexDatabase(context, file).apply { setWriteAheadLoggingEnabled(true) }
     internal val db: SQLiteDatabase = helper.writableDatabase
     private var closed = false
+    @Volatile internal var retired = false
+        private set
+    private var retirement: (() -> Unit)? = null
     private var sequence = 0L
     private val writers = HashMap<Long, FileIndexWriter>()
     private val leases = HashMap<Pair<Long, Long>, Int>()
@@ -50,6 +53,7 @@ class FileIndexRepository internal constructor(
     /** null means another producer already owns this scope, or optional indexing is unavailable. */
     fun begin(root: IndexEntry, trigger: String, policyVersion: Int = 1): FileIndexWriter? = synchronized(lock) {
         checkOpen()
+        if (retired) return@synchronized null
         require(root.kind == IndexKind.DIRECTORY)
         require(trigger.isNotBlank())
         try {
@@ -123,6 +127,7 @@ class FileIndexRepository internal constructor(
     /** Exact key lookup across stored scopes; no backend calls and no URI/path splitting. */
     fun candidates(directoryKey: String, requireExactSizes: Boolean = false): List<IndexCandidate> = synchronized(lock) {
         checkOpen()
+        if (retired) return@synchronized emptyList()
         val result = ArrayList<IndexCandidate>()
         db.rawQuery("""SELECT s.id,s.root_key,s.root_path,s.active_generation,e.depth,e.covered_ms,
             e.subtree_state,s.known_changed,s.attempt_state,s.attempt_finished_ms,s.active_generation
@@ -150,7 +155,7 @@ class FileIndexRepository internal constructor(
     /** Candidates are short-lived hints; acquisition rechecks the active generation atomically. */
     fun acquire(candidate: IndexCandidate): FileIndexReader? = synchronized(lock) {
         checkOpen()
-        if (candidate.scopeId in removing) return@synchronized null
+        if (retired || candidate.scopeId in removing) return@synchronized null
         val current = candidates(candidate.directoryKey).firstOrNull {
             it.scopeId == candidate.scopeId && it.generation == candidate.generation
         } ?: return@synchronized null
@@ -193,6 +198,7 @@ class FileIndexRepository internal constructor(
 
     internal fun abandon(writer: FileIndexWriter) {
         writers.remove(writer.scopeId)
+        finishRetirement()
     }
 
     internal fun prune(scopeId: Long) {
@@ -200,6 +206,7 @@ class FileIndexRepository internal constructor(
         if (scopeId in removing && leases.keys.none { it.first == scopeId }) {
             db.delete("index_scopes", "id=?", arrayOf(scopeId.toString()))
             removing.remove(scopeId)
+            finishRetirement()
             return
         }
         val pinned = leases.keys.filter { it.first == scopeId }.map { it.second }
@@ -207,6 +214,24 @@ class FileIndexRepository internal constructor(
         db.execSQL("""DELETE FROM index_entries WHERE scope_id=? AND generation NOT IN
             (SELECT active_generation FROM index_scopes WHERE id=? AND active_generation IS NOT NULL)$clause""".trimIndent(),
             (listOf(scopeId, scopeId) + pinned).toTypedArray())
+        finishRetirement()
+    }
+
+    internal fun retire(onIdle: () -> Unit) = synchronized(lock) {
+        checkOpen()
+        if (retired) return@synchronized
+        retired = true
+        clear()
+        retirement = onIdle
+        finishRetirement()
+    }
+
+    private fun finishRetirement() {
+        if (writers.isEmpty() && leases.isEmpty()) {
+            val action = retirement ?: return
+            retirement = null
+            action()
+        }
     }
 
     /** Deferred until the producer and generation leases finish. Hidden from new readers immediately. */
@@ -264,12 +289,16 @@ class FileIndexRepository internal constructor(
 
 internal fun Cursor.nullableLong(column: Int): Long? = if (isNull(column)) null else getLong(column)
 
-/** The seed and recursive join are generation-bound. UNION protects even a damaged parent cycle. */
+/**
+ * Generation-bound; UNION also protects against a damaged parent cycle.
+ * CROSS JOIN keeps each queued parent outside the indexed child lookup. SQLite's
+ * older planner otherwise scans the entire generation once per parent (quadratic).
+ */
 internal fun subtreeSql(@Suppress("UNUSED_PARAMETER") candidate: IndexCandidate) = """WITH RECURSIVE selected AS (
     SELECT * FROM index_entries WHERE scope_id=? AND generation=? AND entry_key=?
     UNION
-    SELECT e.* FROM index_entries e JOIN selected p ON e.parent_key=p.entry_key
-    WHERE e.scope_id=? AND e.generation=?
+    SELECT e.* FROM selected p CROSS JOIN index_entries e
+    WHERE e.scope_id=? AND e.generation=? AND e.parent_key=p.entry_key
 )""".trimIndent()
 
 internal fun subtreeArgs(candidate: IndexCandidate) = arrayOf(
