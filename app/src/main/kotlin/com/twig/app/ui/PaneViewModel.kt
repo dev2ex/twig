@@ -2594,8 +2594,9 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - lastUi > 250 || event is FileSearchEvent.Source) {
-                    lastUi = now
                     rebuild()
+                    // A slow render must not make the very next hit trigger another render.
+                    lastUi = android.os.SystemClock.elapsedRealtime()
                 }
             }
             st.scanning = false
@@ -3688,7 +3689,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             usage = usageOf(key),
             keptOpen = exp && key in keptOpen,
             hasVirtualChildren = searchState.containsKey(fileKey) || gitInfo.containsKey(fileKey) ||
-                resticRepos.contains(fileKey) || (AndroidDataAccess.isRoot(file) && file.path !in readableDataRoots),
+                resticRepos.contains(fileKey) || (AndroidDataAccess.isRootHint(file) && file.path !in readableDataRoots),
         )
         addAttachments(rows, file, depth)
         if (exp && isSqlite(file, key)) {
@@ -3709,7 +3710,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     rows += ActionNode("trash_notice:$key:$index", text, depth + 1, informational = true)
                 }
             }
-            if (AndroidDataAccess.isRoot(file) && file.path !in readableDataRoots) {
+            if (AndroidDataAccess.isRootHint(file) && file.path !in readableDataRoots) {
                 rows += ActionNode(AndroidDataAccess.ACTION_PREFIX + file.path,
                     str(R.string.android_data_grant), depth + 1)
             }

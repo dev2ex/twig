@@ -4,6 +4,18 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Photo search under Android/data caused an ANR (2026-11-16)**: the device's
+  input timeout stack resolved to `PaneViewModel.addAttachments → addFile →
+  AndroidDataAccess.isRoot → documentId → File.getCanonicalPath` on the main thread.
+  Every matching JPG below Android/data triggered canonicalization while rebuilding
+  thousands of result rows; slow rebuilds also consumed the entire refresh interval,
+  immediately scheduling another rebuild on the next hit. Render root authorization
+  hints from path spelling and worker-observed root identities only. Keep canonical
+  path/grant validation in the real access layer, never in a per-row render predicate.
+  Start the search refresh interval after rebuilding, rather than before it.
+  `AndroidDataRootHintTest` covers root aliases and photo descendants;
+  `LargePhotoSearchTest` covers 5,000 Android/data photo results and closing the search.
+
 - **Pinned favorite children lost their ancestor protection when another alias appeared
   (2026-11-16)**: the same file key can occur below both a favorite and its source.
   Recomputing a pin's ancestors with the first matching key in the current rows

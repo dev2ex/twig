@@ -88,6 +88,10 @@ The search dialog offers covering scopes, a live update and optional inclusive s
 (bytes) / modification-date ranges. Recorded time, coverage, known changes and hit
 truncation appear in result metadata and statistics; the result-row menu can select a
 scope or scan the requested directory again. Properties and usage still scan live.
+Android/data authorization indicators use IO-free path/root hints while rendering;
+canonical identity and grant checks remain in the access layer. Streaming search starts
+its refresh interval after each rebuild so a slow rebuild cannot trigger a repaint
+for every subsequent hit.
 
 ## Directory counts
 

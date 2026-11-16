@@ -219,7 +219,34 @@ class AndroidDataAccess(private val ctx: Context) {
             return if (relative == "Android/data" || relative.startsWith("Android/data/")) "$volume:$relative" else null
         }
         fun supports(file: XFile) = Build.VERSION.SDK_INT >= 30 && file.scheme == "file" && documentId(file.path) != null
-        fun isRoot(file: XFile) = supports(file) && documentId(file.path)?.substringAfter(':') == "Android/data"
+        private val observedDataRoots = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+        /** Render-time hint only; documentId/route still validate actual canonical identities on workers. */
+        fun isRootHint(file: XFile): Boolean {
+            if (Build.VERSION.SDK_INT < 30 || file.scheme != "file" || !file.isDir || file.isSymbolicLink) return false
+            val path = file.path.trimEnd('/')
+            if (!path.endsWith("/Android/data")) return false
+            if (path in observedDataRoots) return true
+            val root = path.removeSuffix("/Android/data")
+            if (root == "/sdcard" || root == "/storage/self/primary") return true
+            val parts = root.split('/')
+            return when {
+                parts.size == 4 && parts[1] == "storage" && parts[2] == "emulated" ->
+                    parts[3].isNotEmpty() && parts[3].all { it in '0'..'9' }
+                parts.size == 3 && parts[1] == "storage" -> volumeName(parts[2])
+                parts.size == 4 && parts[1] == "mnt" && parts[2] == "media_rw" -> volumeName(parts[3])
+                else -> false
+            }
+        }
+        private fun volumeName(name: String) = name.isNotEmpty() &&
+            name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
+
+        fun isRoot(file: XFile): Boolean {
+            if (Build.VERSION.SDK_INT < 30 || file.scheme != "file" || !file.isDir) return false
+            val root = documentId(file.path)?.substringAfter(':') == "Android/data"
+            if (root) observedDataRoots += file.path.trimEnd('/')
+            return root
+        }
         fun initialUri(file: XFile): Uri {
             val id = documentId(file.path)!!
             val volume = DocumentsContract.buildTreeDocumentUri(AUTHORITY, id.substringBefore(':') + ":")
