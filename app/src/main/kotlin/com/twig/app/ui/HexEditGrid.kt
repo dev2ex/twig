@@ -34,6 +34,16 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
     private var rowGlyphs = emptyMap<Int, List<Glyph>>()
     private var endRow = 0
     private var endX = 0f
+    private var contentRight = 0f
+    private var displayScale = 1f
+    private val baseTextSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+        14f, resources.displayMetrics)
+    private val basePaint by lazy { android.text.TextPaint(paint).apply { textSize = baseTextSize } }
+    private var baseRight = 0f
+    val baseContentWidth get() = kotlin.math.ceil(maxOf((offsetDigits + 2 + 26 + 2) * basePaint.measureText("0"), baseRight)).toInt() +
+        (6 * resources.displayMetrics.density).toInt()
+    val contentWidth get() = kotlin.math.ceil(maxOf(textLeft + cellWidth * 2, contentRight)).toInt() +
+        (6 * resources.displayMetrics.density).toInt()
     private var mode: ActionMode? = null
     private var anchor = -1
     private var dragging = false
@@ -82,7 +92,7 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
         super.onAttachedToWindow()
         resetBlink()
     }
-    val rowHeight get() = maxOf((22 * resources.displayMetrics.density).toInt(), (textSize * 20 / 14).toInt())
+    val rowHeight get() = maxOf(1, (22 * resources.displayMetrics.density * displayScale).toInt(), (textSize * 20 / 14).toInt())
     val cellWidth get() = paint.measureText("0")
     val hexLeft get() = (offsetDigits + 2) * cellWidth
     val textLeft get() = hexLeft + 26 * cellWidth
@@ -106,7 +116,14 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
 
     fun setChanges(kinds: ByteArray) { changes = kinds; invalidate() }
 
-    private fun rebuild() {
+    fun setDisplayScale(scale: Float) {
+        if (displayScale == scale) return
+        displayScale = scale
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, baseTextSize * scale)
+        rebuild(false)
+    }
+
+    private fun rebuild(reveal: Boolean = true) {
         if (!ready) return
         val value = text.toString()
         val result = ArrayList<Glyph>()
@@ -114,6 +131,7 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
         var unit = 0
         var row = 0
         var x = 0f
+        var right = textLeft + cellWidth * 2
         val encoder = charset.newEncoder().onMalformedInput(CodingErrorAction.REPLACE).onUnmappableCharacter(CodingErrorAction.REPLACE)
         val encoded = if (textMode) ByteBuffer.allocate(HexEditData.MAX_BYTES * 4 + 16) else null
         val chars = CharBuffer.wrap(value).apply { limit(0) }
@@ -125,6 +143,7 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
                 if (nextRow != row) { row = nextRow; x = 0f }
                 result.add(Glyph(index, index + token.raw.length, token.byte, row, textLeft + x, token.text, token.endByte))
                 x += paint.measureText(token.text)
+                right = maxOf(right, textLeft + x)
                 index += token.raw.length
             }
             byteOffset = bytes.size
@@ -146,6 +165,7 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
             val label = HexEditData.visible(raw)
             result.add(Glyph(index, end, byteOffset, row, textLeft + x, label))
             x += paint.measureText(label)
+            right = maxOf(right, textLeft + x)
             chars.limit(end)
             val status = encoder.encode(chars, encoded!!, end == value.length)
             // Invalid input remains visible and editable; strict conversion controls Apply.
@@ -174,11 +194,21 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
         passiveText = if (textMode) emptyList() else HexEditData.textTokens(bytes, charset).map { token ->
             val r = token.byte / 8
             if (r != passiveRow) { passiveRow = r; passiveX = textLeft }
-            Glyph(0, 0, token.byte, r, passiveX, token.text, token.endByte).also { passiveX += paint.measureText(token.text) }
+            Glyph(0, 0, token.byte, r, passiveX, token.text, token.endByte).also {
+                passiveX += paint.measureText(token.text)
+                right = maxOf(right, passiveX)
+            }
         }
         passiveRows = passiveText.groupBy { it.row }
+        contentRight = maxOf(right, if (textMode) endX + cellWidth * 2 else 0f)
+        val baseCell = basePaint.measureText("0")
+        val baseTextLeft = (offsetDigits + 2 + 26) * baseCell
+        val textRows = if (textMode) rowGlyphs else passiveRows
+        val widest = textRows.values.maxOfOrNull { glyphs -> glyphs.sumOf { basePaint.measureText(it.label).toDouble() }.toFloat() } ?: 0f
+        val caretWidth = if (textMode) (textRows[endRow]?.sumOf { basePaint.measureText(it.label).toDouble() }?.toFloat() ?: 0f) + baseCell * 2 else 0f
+        baseRight = baseTextLeft + maxOf(widest, caretWidth)
         requestLayout(); invalidate(); onRowsChanged?.invoke()
-        if (hasFocus()) post { revealCaret() }
+        if (reveal && hasFocus()) post { revealCaret() }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -202,6 +232,13 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
     private fun revealCaret() {
         val (row, x) = caret(selectionEnd)
         requestRectangleOnScreen(Rect(x.toInt(), row * rowHeight, (x + cellWidth * 2).toInt(), (row + 1) * rowHeight))
+    }
+
+    fun caretBoundsIfVisible(viewport: Rect): Rect? {
+        if (!hasFocus() || selectionEnd < 0) return null
+        val (row, x) = caret(selectionEnd)
+        val bounds = Rect(x.toInt(), row * rowHeight, (x + cellWidth * 2).toInt(), (row + 1) * rowHeight)
+        return bounds.takeIf { viewport.contains(it) }
     }
 
     override fun onDraw(canvas: Canvas) {

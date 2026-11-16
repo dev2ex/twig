@@ -66,7 +66,7 @@ class HexEditorActivityTest {
             val input = dialog.findViewById<HexEditInput>(R.id.hex_edit_input)!!
             assertRangeStatus(dialog, start, 24)
             assertEquals(HexEditData.hex(source.readBytes().copyOfRange(start.toInt(), start.toInt() + 24)), input.text.toString())
-            assertEquals(((at - start) * 3).toInt(), input.selectionStart)
+            assertEquals("caret for tapped byte $at", ((at - start) * 3).toInt(), input.selectionStart)
             assertEquals(input.selectionStart, input.selectionEnd)
             assertTrue(input.hasFocus())
             assertFalse(input.textMode)
@@ -522,13 +522,14 @@ class HexEditorActivityTest {
         val vertical = input.parent as android.widget.ScrollView
         assertTrue(vertical.isVerticalScrollBarEnabled)
         assertEquals(input.rowHeight * 8, vertical.height)
-        assertEquals(14f * activity.resources.displayMetrics.scaledDensity, input.textSize, 0.1f)
+        assertTrue(input.textSize <= 14f * activity.resources.displayMetrics.scaledDensity)
         assertEquals(8, input.offsetAt(input.hexLeft, input.rowHeight * 1.5f).let {
             HexEditorSession.parseBytes(input.text.toString().substring(0, it)).size
         })
         for (preview in listOf(old.parent.parent as View, vertical.parent.parent as View)) {
             val horizontal = preview as android.widget.HorizontalScrollView
-            assertTrue("preview ${horizontal === old.parent.parent}: table ${horizontal.getChildAt(0).width}, viewport ${horizontal.width}, root ${root.width}", horizontal.getChildAt(0).width > horizontal.width)
+            assertFalse(horizontal.isHorizontalScrollBarEnabled)
+            assertTrue("portrait table fits its viewport", horizontal.getChildAt(0).width <= horizontal.width)
             val bitmap = android.graphics.Bitmap.createBitmap(horizontal.width, horizontal.height, android.graphics.Bitmap.Config.ARGB_8888)
             try { horizontal.draw(android.graphics.Canvas(bitmap)) } finally { bitmap.recycle() }
             val ruler = horizontal.findViewById<android.widget.TextView>(R.id.hex_edit_ruler)
@@ -536,9 +537,9 @@ class HexEditorActivityTest {
             assertEquals(input.addressColor, ruler.currentTextColor)
             horizontal.scrollTo(0, 0)
             horizontal.scrollTo(30, 0)
-            assertEquals(minOf(30, horizontal.getChildAt(0).width - horizontal.width), horizontal.scrollX)
+            assertEquals(0, horizontal.scrollX)
             val other = (if (horizontal === old.parent.parent) vertical.parent.parent else old.parent.parent) as android.widget.HorizontalScrollView
-            assertEquals(minOf(horizontal.scrollX, other.getChildAt(0).width - other.width), other.scrollX)
+            assertEquals(0, other.scrollX)
             horizontal.scrollTo(0, 0)
             val downTime = android.os.SystemClock.uptimeMillis()
             for ((action, x) in listOf(android.view.MotionEvent.ACTION_DOWN to 180f,
@@ -548,7 +549,7 @@ class HexEditorActivityTest {
                 val event = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(), action, x, input.rowHeight * 1.5f, 0)
                 horizontal.dispatchTouchEvent(event); event.recycle()
             }
-            assertTrue("horizontal scroll through ${horizontal.getChildAt(0).findViewById<View>(R.id.hex_edit_input) != null}", horizontal.scrollX > 0)
+            assertEquals("portrait swipes do not move columns horizontally", 0, horizontal.scrollX)
         }
         val first = (old.findViewHolderForAdapterPosition(0)!!.itemView as android.widget.TextView).text as android.text.Spanned
         assertEquals(start, first.toString().substringBefore(' ').toLong(16))
@@ -556,7 +557,6 @@ class HexEditorActivityTest {
         assertEquals(input.addressColor, color.foregroundColor)
         val oldLayout = old.layoutManager as androidx.recyclerview.widget.LinearLayoutManager
         old.scrollBy(0, input.rowHeight * 10 + input.rowHeight / 2)
-        shadowOf(Looper.getMainLooper()).idle()
         assertEquals(10, oldLayout.findFirstVisibleItemPosition())
         assertEquals(input.rowHeight * 10 + input.rowHeight / 2, vertical.scrollY)
         vertical.scrollTo(0, input.rowHeight * 20)
@@ -576,6 +576,49 @@ class HexEditorActivityTest {
         assertEquals(56, oldLayout.findFirstVisibleItemPosition())
         vertical.scrollTo(0, input.rowHeight * 4)
         assertEquals(4, oldLayout.findFirstVisibleItemPosition())
+    }
+
+    @Test fun `portrait tables shrink to fit without clipping and restore their normal size`() {
+        val dialog = openData(0, 512)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        val old = dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
+        await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == 512 }
+        val root = dialog.window!!.decorView
+        fun layout(width: Int) {
+            dialog.window!!.setLayout(width, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+            repeat(3) {
+                root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
+                root.layout(0, 0, width, root.measuredHeight)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        }
+        fun assertFits() {
+            val horizontal = input.parent.parent.parent as android.widget.HorizontalScrollView
+            assertFalse(horizontal.isHorizontalScrollBarEnabled)
+            assertTrue(input.contentWidth <= horizontal.width)
+            assertTrue(input.width <= horizontal.width)
+            assertTrue(old.childCount > 0)
+            for (index in 0 until old.childCount) {
+                val row = old.getChildAt(index) as android.widget.TextView
+                assertEquals(input.textSize, row.textSize, 0.01f)
+                assertEquals(input.rowHeight, row.height)
+                assertTrue("scaled original text remains complete", android.text.Layout.getDesiredWidth(row.text, row.paint) +
+                    row.paddingLeft + row.paddingRight + old.verticalScrollbarWidth <= row.width)
+            }
+            assertTrue(input.selectColumn(false, 9))
+            assertEquals(input.selectionStart, input.offsetAt(input.hexLeft + input.cellWidth * 3.1f, input.rowHeight * 1.5f))
+        }
+        layout(300)
+        assertTrue(input.textSize < 14 * activity.resources.displayMetrics.scaledDensity)
+        assertFits()
+        val encoding = dialog.findViewById<android.widget.Spinner>(R.id.hex_edit_encoding)!!
+        encoding.setSelection(2) // UTF-16BE exercises wide decoded glyphs.
+        await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == 512 }
+        layout(300)
+        assertFits()
+        layout(600)
+        assertEquals(14 * activity.resources.displayMetrics.scaledDensity, input.textSize, 0.01f)
+        assertFits()
     }
 
     @Test fun `data editor scroll follows shifted content after insertions and deletions`() {
@@ -616,6 +659,144 @@ class HexEditorActivityTest {
         assertEquals(input.rowHeight * 10, vertical.scrollY)
         old.scrollBy(0, input.rowHeight * 12 - originalY())
         assertEquals(input.rowHeight * 8, vertical.scrollY)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h500dp-land")
+    fun `short landscape previews fit eight byte rows and leave bottom padding`() {
+        val dialog = openData(64, 24)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        val old = dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
+        val vertical = input.parent as android.widget.ScrollView
+        val horizontal = vertical.parent.parent as android.widget.HorizontalScrollView
+        val originalHorizontal = old.parent.parent as android.widget.HorizontalScrollView
+        val group = dialog.findViewById<View>(R.id.hex_edit_new)!!.parent as View
+        val root = dialog.window!!.decorView
+        fun layout() {
+            root.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 960, 500)
+        }
+        await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == 24 }
+        layout()
+        val density = activity.resources.displayMetrics.density
+        val width = horizontal.getChildAt(0).width
+        assertEquals(width, originalHorizontal.getChildAt(0).width)
+        assertTrue("text column fits eight ASCII bytes and caret space", width <= input.textLeft + 10 * input.cellWidth + 6 * density)
+        assertTrue("wide window does not stretch the table", horizontal.width <= width + 8 * density)
+        assertEquals("previews align to the left", group.paddingLeft, (originalHorizontal.parent as View).left)
+        assertTrue("right side remains available for a floating keyboard",
+            (horizontal.parent as View).right < group.width)
+        fun right(view: View): Int {
+            val position = IntArray(2)
+            view.getLocationOnScreen(position)
+            return position[0] + view.width
+        }
+        val dataRight = right(horizontal.parent as View)
+        assertEquals("confirmation aligns with the data area", dataRight, right(dialog.getButton(AlertDialog.BUTTON_POSITIVE)))
+        val encoding = dialog.findViewById<android.widget.Spinner>(R.id.hex_edit_encoding)!!
+        val insert = dialog.findViewById<android.widget.CheckBox>(R.id.hex_edit_insert)!!
+        assertEquals("options align with the data area", dataRight, right(encoding.parent as View))
+        assertEquals((48 * density).toInt(), encoding.height)
+        assertEquals(encoding.height, insert.height)
+        assertEquals(insert.textSize, (encoding.selectedView as android.widget.TextView).textSize, 0.01f)
+        for (index in 0 until old.childCount) {
+            val row = old.getChildAt(index) as android.widget.TextView
+            val textWidth = android.text.Layout.getDesiredWidth(row.text, row.paint)
+            assertTrue("original text fits including its divider and scrollbar",
+                textWidth + row.paddingLeft + row.paddingRight + old.verticalScrollbarWidth <= row.width)
+        }
+        assertTrue("short buffer does not fill available height", vertical.height <= input.rowHeight * 5)
+        assertEquals((12 * density).toInt(), (group.parent as View).paddingBottom)
+        input.setBuffer(HexEditData.hex(source.readBytes().copyOfRange(64, 576)))
+        await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == 512 }
+        layout()
+        assertTrue("long buffer can use remaining height", vertical.height > input.rowHeight * 8)
+        input.setBuffer(HexEditData.hex(source.readBytes().copyOfRange(64, 88)))
+        await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == 24 }
+        layout()
+        assertEquals(width, horizontal.getChildAt(0).width)
+        assertTrue(vertical.height <= input.rowHeight * 5)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h500dp-land")
+    fun `landscape data editor uses available height and keeps actions above side by side previews`() {
+        val dialog = openData(0, 512)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        val old = dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
+        await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == 512 }
+        val root = dialog.window!!.decorView
+        var resizeWindow = false
+        fun layout(width: Int, height: Int) {
+            if (resizeWindow) dialog.window!!.setLayout(width, height)
+            repeat(3) {
+                root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, width, height)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        }
+        layout(960, 500)
+        val modified = dialog.findViewById<View>(R.id.hex_edit_new)!!
+        val original = old.parent.parent.parent as View
+        val group = modified.parent as android.widget.LinearLayout
+        fun assertOriginalTextFits() {
+            assertTrue(old.childCount > 0)
+            for (index in 0 until old.childCount) {
+                val row = old.getChildAt(index) as android.widget.TextView
+                assertTrue("original row fits including decoded glyphs and scrollbar",
+                    android.text.Layout.getDesiredWidth(row.text, row.paint) + row.paddingLeft + row.paddingRight +
+                        old.verticalScrollbarWidth <= row.width)
+            }
+        }
+        assertOriginalTextFits()
+        assertSame(original.parent, modified.parent)
+        assertEquals(android.widget.LinearLayout.HORIZONTAL, group.orientation)
+        assertTrue(modified.left > original.left)
+        assertEquals(original.top, modified.top)
+        val vertical = input.parent as android.widget.ScrollView
+        assertTrue("landscape fills more than eight rows", vertical.height > input.rowHeight * 8)
+        val title = dialog.findViewById<View>(R.id.hex_edit_location)!!
+        for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) {
+            assertSame(title.parent, dialog.getButton(which).parent)
+            assertTrue(dialog.getButton(which).isShown)
+        }
+        assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, dialog.window!!.attributes.width)
+        assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, dialog.window!!.attributes.height)
+        assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+            dialog.window!!.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+        val height = vertical.height
+        resizeWindow = true
+        vertical.isSmoothScrollingEnabled = false
+        input.setSelection(8 * 10 * 3)
+        layout(960, 260)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        layout(960, 260)
+        assertTrue(vertical.height < height)
+        assertTrue("keyboard leaves editable rows visible", vertical.height >= input.rowHeight * 2)
+        assertEquals(old.height, vertical.height)
+        assertTrue("visible caret follows viewport shrink", input.rowHeight * 11 <= vertical.scrollY + vertical.height)
+        val bitmap = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+        try { root.draw(android.graphics.Canvas(bitmap)) } finally { bitmap.recycle() }
+        layout(960, 500)
+        vertical.scrollTo(0, input.rowHeight * 20)
+        layout(960, 260)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        layout(960, 260)
+        assertEquals("manually hidden caret does not pull scrolling back", input.rowHeight * 20, vertical.scrollY)
+        assertEquals(20, (old.layoutManager as androidx.recyclerview.widget.LinearLayoutManager).findFirstVisibleItemPosition())
+        assertOriginalTextFits()
+        layout(480, 500)
+        assertEquals(android.widget.LinearLayout.VERTICAL, group.orientation)
+        assertTrue(modified.top > original.top)
+        assertTrue(vertical.height >= input.rowHeight * 2)
+        layout(960, 500)
+        assertEquals(android.widget.LinearLayout.HORIZONTAL, group.orientation)
+        input.setBuffer("FE " + input.text.toString().substring(3))
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        await { !busy && model().document.dirty }
+        assertEquals(0xFE.toByte(), kotlinx.coroutines.runBlocking {
+            model().work { readBytes(document.snapshot(), 0, 1)[0] }.await()
+        })
     }
 
     @Test fun `main Hex marks current modifications and additions across undo rotation and save`() {
@@ -734,6 +915,7 @@ class HexEditorActivityTest {
                 val old = dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
                 await { (old.adapter?.itemCount ?: 0) > 0 }
                 val root = dialog.window!!.decorView
+                dialog.window!!.setLayout(640, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
                 root.measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.AT_MOST))
                 root.layout(0, 0, 640, root.measuredHeight)
                 shadowOf(Looper.getMainLooper()).idle()
@@ -868,6 +1050,39 @@ class HexEditorActivityTest {
         await { !busy && !model().document.dirty }
         assertEquals(-2, source.readBytes()[0].toInt())
     }
+    @Test
+    @Config(sdk = [34], qualifiers = "w960dp-h500dp-land")
+    fun `nonlinear system fonts use identical pixel sizes for original and editable data`() {
+        val context = androidx.appcompat.view.ContextThemeWrapper(activity, androidx.appcompat.R.style.Theme_AppCompat).apply {
+            applyOverrideConfiguration(android.content.res.Configuration().apply { fontScale = 2f })
+        }
+        val metrics = context.resources.displayMetrics
+        val converter = ReflectionHelpers.callStaticMethod<Any>(Class.forName("android.content.res.FontScaleConverterFactory"),
+            "forScale", ReflectionHelpers.ClassParameter.from(Float::class.javaPrimitiveType, 2f))
+        ReflectionHelpers.setField(metrics, "fontScaleConverter", converter)
+        metrics.scaledDensity = metrics.density * 2f
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+        val edit = HexEditDialog(context, scope, 512, 0, 512, { _, count -> ByteArray(count) { it.toByte() } },
+            { throw it }, { _, _, _ -> })
+        try {
+            edit.show()
+            val input = edit.dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+            await { ReflectionHelpers.getField<ByteArray>(input, "changes").size == 512 }
+            val root = edit.dialog.window!!.decorView
+            repeat(3) {
+                root.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, 960, 500)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            val old = edit.dialog.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.hex_edit_old)!!
+            val row = old.getChildAt(0) as android.widget.TextView
+            assertEquals(input.textSize, row.textSize, 0.01f)
+            assertEquals(input.rowHeight, row.height)
+            for (ruler in views(root).filter { it.id == R.id.hex_edit_ruler })
+                assertEquals(input.textSize, (ruler as android.widget.TextView).textSize, 0.01f)
+        } finally { edit.dialog.dismiss(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    }
+
     @Test fun `dirty external conflict keeps edits and offers recovery instead of a fatal close`() {
         edit("FF")
         source.writeBytes(byteArrayOf(7))

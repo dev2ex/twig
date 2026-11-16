@@ -217,9 +217,35 @@ The custom caret blinks every 500 ms while focused; typing or moving it restarts
 Explicit range edits retain the selected range and start in the column used to select it. The toolbar uses the
 text editor's compact subtitle style and white overflow icon. Save stays hidden
 until the document has unsaved changes. Edit data stacks byte-aligned Original data/Editable data Hex and decoded-text previews
-vertically at 14sp, fixed to eight bytes per row. Each shows at most eight rows with
-synchronized vertical scrolling through the byte diff's position mapping and horizontal
-scrolling by pixel offset in both directions. Insertions/deletions retain correspondence
+vertically at up to 14sp, fixed to eight bytes per row. Portrait previews show at most
+eight rows and shrink both tables together when needed to fit their available width,
+without horizontal scrolling or a horizontal scrollbar. Rulers, row heights, carets and
+hit testing use the same scaled metrics; wider windows restore the normal 14sp size.
+Titles and settings retain their normal text sizes.
+In landscape the dialog fills the available window, with Cancel/OK alongside the compact
+title and Insert/encoding/change counts in a shared control row. Preview areas share the
+remaining height and resize with the keyboard, keeping headings and rulers pinned.
+At 600 dp of content width or more they sit side by side; narrower windows stack them.
+Both previews, headings and rulers remain visible as the window resizes.
+Data tables retain their eight-byte width instead of stretching across wide panes.
+Landscape previews align to the left, leaving unused width on the right for an input
+method's floating keyboard. Original-row sizing measures the full rendered line,
+including divider/fallback glyphs, end padding and the vertical scrollbar.
+In wide windows the title actions and settings row end at the data area's right edge;
+the main settings controls use 14 sp text and 48 dp rows with consistent spacing.
+The decoded-text column reserves the widest rendered row across both buffers, plus
+caret space, rather than a fixed sixteen-character allowance. Both tables share this
+width; landscape retains horizontal scrolling where needed. Landscape previews cap
+their height at their content when buffers are short, and the content has 12 dp of
+bottom padding above the keyboard or window edge.
+Layout geometry is applied together after layout/data changes. Measurement only measures
+the fixed-width tables and caps short preview heights; it does not rebuild input glyphs
+or refresh adapters. Both previews share pixel font metrics converted from sp once, so
+Android's nonlinear accessibility font scaling cannot introduce a second conversion.
+Shrinking the editable viewport reveals a previously visible caret, while a manually
+scrolled-away caret does not pull the viewport back. Both layouts retain
+synchronized vertical scrolling through the byte diff's position mapping; landscape also
+synchronizes horizontal scrolling by pixel offset in both directions. Insertions/deletions retain correspondence
 with shifted unchanged content; bytes without a counterpart map to the other side's
 change boundary. Each side stops at its own content boundary. Fractional row positions
 are mapped too; fixed eight-byte rows need not start at corresponding byte columns.
@@ -227,8 +253,7 @@ Mapping uses the same bounded alignment as change colors, including its replacem
 fallback for highly dissimilar buffers. While a new diff is pending, vertical synchronization
 pauses rather than using a stale mapping. Applying the result preserves the editable
 viewport and aligns Original data to it.
-A shared horizontal viewport within each preview keeps its ruler and data aligned and
-exposes the text column on narrow screens. It preloads a range of up to
+A shared viewport within each preview keeps its ruler and data aligned. It preloads a range of up to
 64 KiB into a bounded input buffer; larger ranges require selecting a smaller range first.
 The Editable data preview is the editor: tap its left Hex column or right decoded-text column to
 edit in place; the other column updates from the same bytes. Offsets and rulers remain
