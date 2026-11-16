@@ -39,7 +39,12 @@ internal fun searchMatcher(pattern: String): (String) -> Boolean {
  * search (consistent with [scanImages] / [TreemapScanner]). [SEARCH_MAX_RESULTS] / [SEARCH_MAX_DEPTH] protect
  * against huge directory trees or cyclic links overwhelming memory / UI.
  */
-fun scanSearch(root: XFile, pattern: String, observations: ScanObservationFactory? = null): Flow<XFile> = channelFlow {
+fun scanSearch(root: XFile, pattern: String, observations: ScanObservationFactory? = null): Flow<XFile> =
+    scanSearchFiltered(root, pattern, observations) { true }
+
+internal fun scanSearchFiltered(root: XFile, pattern: String, observations: ScanObservationFactory? = null,
+    accepts: (XFile) -> Boolean,
+): Flow<XFile> = channelFlow {
     val matches = searchMatcher(pattern)
     // If the source can search itself, hand off to it (media servers): the BFS below would mean one HTTP round
     // trip per layer of the virtual tree, so a single search pulls down the entire library.
@@ -58,7 +63,7 @@ fun scanSearch(root: XFile, pattern: String, observations: ScanObservationFactor
         // wasn't found, but because we filtered it out ourselves. So only re-filter when **the user explicitly
         // used wildcards** (then they want name-pattern matching).
         val byName = pattern.any { it == '*' || it == '?' }
-        for (f in native) if (!byName || matches(f.name)) send(f)
+        for (f in native) if ((!byName || matches(f.name)) && accepts(f)) send(f)
         return@channelFlow
     }
     observedScan(root, observations) { observation ->
@@ -67,7 +72,7 @@ fun scanSearch(root: XFile, pattern: String, observations: ScanObservationFactor
         val result = walkTree(root, SEARCH_MAX_DEPTH + 1, forSize = false,
             stopped = { context.ensureActive(); count >= SEARCH_MAX_RESULTS }, observation = observation,
         ) { _, file ->
-            if (matches(file.name)) {
+            if (matches(file.name) && accepts(file)) {
                 // Preserve backpressure and every hit for a slow collector.
                 trySendBlocking(file).getOrThrow()
                 count++

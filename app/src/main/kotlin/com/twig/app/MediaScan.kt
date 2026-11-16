@@ -47,6 +47,7 @@ object MediaScan {
     fun notifyChanged(path: String) = enqueue(path)
 
     private fun enqueue(path: String) {
+        app?.let { com.twig.app.index.FileIndexes.mutated(it) }
         if (!scannable(path)) return
         val flushNow: Boolean
         synchronized(pending) {

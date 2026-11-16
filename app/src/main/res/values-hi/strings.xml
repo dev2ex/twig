@@ -1277,4 +1277,20 @@
     <string name="transfer_keep_structure">फ़ोल्डर संरचना रखें</string>
     <string name="selection_clear_all">सभी चयन हटाएँ</string>
     <string name="transfer_duplicate_paths">आउटपुट पथ दोहराए गए हैं। फ़ोल्डर संरचना रखें या चयन बदलें।</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">अनुक्रमित: %1$s</string>
+    <string name="index_complete">पूर्ण</string>
+    <string name="index_partial">आंशिक</string>
+    <string name="index_changed">स्कैन के बाद बदलाव</string>
+    <string name="index_live">अभी स्कैन / अनुक्रमणिका अपडेट करें</string>
+    <string name="index_choose">अनुक्रमणिका चुनें</string>
+    <string name="index_truncated">पहले 5,000 मिलान</string>
+    <string name="index_search_failed">खोज विफल या पहुँच बदली। फिर से स्कैन करें।</string>
+    <string name="index_updating">अपडेट हो रहा है</string>
+    <string name="index_update_incomplete">पिछला अपडेट अधूरा</string>
+    <string name="index_scanned">लाइव स्कैन</string>
+    <string name="index_size_range">आकार (बाइट): न्यूनतम..अधिकतम</string>
+    <string name="index_date_range">संशोधित (yyyy-MM-dd): से..तक</string>
+    <string name="index_filter_invalid">मान्य सीमाएँ आरोही क्रम में दर्ज करें।</string>
 </resources>

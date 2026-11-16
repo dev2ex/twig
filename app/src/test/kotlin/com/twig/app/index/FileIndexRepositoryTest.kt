@@ -32,6 +32,25 @@ class FileIndexRepositoryTest {
 
     @After fun cleanup() { store.close() }
 
+    @Test fun conservativeInvalidationIncludesSourcesNotOpenedInTheNewStore() {
+        complete()
+        store.close()
+        store = FileIndexStore(context, 64L * 1024 * 1024)
+        store.markAllChanged()
+        repo = store.open(source)
+        assertTrue(repo.candidates("root").single().knownChanged)
+    }
+
+    @Test fun oldTraversalPoliciesAreNotOfferedToIndexedConsumers() {
+        repo.begin(dir("root"), "old-policy", policyVersion = 1)!!.use { writer ->
+            assertTrue(writer.listing("root", emptyList(), coveredMs = 100))
+            assertTrue(writer.finish())
+        }
+        assertTrue(repo.candidates("root").isEmpty())
+        complete()
+        assertEquals(IndexCoverage.COMPLETE, repo.candidates("root").single().coverage)
+    }
+
     @Test fun recursiveQueriesUseIndexedParentLookups() {
         complete()
         val candidate = repo.candidates("root").single()

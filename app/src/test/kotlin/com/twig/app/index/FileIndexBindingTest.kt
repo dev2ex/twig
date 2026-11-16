@@ -291,6 +291,128 @@ class FileIndexBindingTest {
         }
     }
 
+    private fun indexed(root: XFile = root(), selection: IndexSelection? = null,
+        filter: IndexFilter = IndexFilter(), checkpoint: () -> Unit = {},
+        chosen: (IndexSelection) -> Unit = {},
+    ): Pair<Boolean?, List<XFile>> {
+        val hits = ArrayList<XFile>()
+        val truncated = runtime.search(root, selection, filter, { true }, checkpoint, chosen, hits::add)
+        return truncated to hits
+    }
+
+    @Test fun indexedReadKeepsGenerationAndRestoresTheCurrentAliasWithoutPerResultStats() = runBlocking {
+        scanSearch(root(), "", observations).toList()
+        val previous = candidate().generation
+        val alias = File(temp.root, "read-alias")
+        Files.createSymbolicLink(alias.toPath(), selected.toPath())
+        val readRoot = XFile("file", alias.path, true)
+        val choices = runtime.candidates(readRoot)
+        assertEquals(1, choices.size)
+        val (truncated, hits) = indexed(readRoot)
+        assertEquals(false, truncated)
+        assertEquals(listOf(File(alias, "data").path), hits.map { it.path })
+        assertEquals(3L, hits.single().size)
+        assertEquals(previous, candidate().generation)
+    }
+
+    @Test fun partialAndKnownChangedIndexesRequireAnExplicitSelection() = runBlocking {
+        val observer = runtime.observe(root(), "partial")!!
+        observer.entry(root(), storedFile())
+        observer.listed(root(), ListingState.COMPLETE, 100)
+        observer.finished(IndexAttempt.LIMITED)
+        assertNull(indexed().first)
+        val partial = runtime.candidates(root()).single()
+        assertEquals(false, indexed(selection = partial).first)
+        scanSearch(root(), "", observations).toList()
+        runtime.mutated()
+        val changed = runtime.candidates(root()).single()
+        assertTrue(changed.candidate.knownChanged)
+        assertNull(indexed().first)
+        assertEquals(1, indexed(selection = changed).second.size)
+    }
+
+    @Test fun failedRootAuthorizationNeverReturnsCachedNames() = runBlocking {
+        val conn = SavedConnection("sftp", "read-gate", user = "alice")
+        val remote = network(conn)
+        val root = remote.root()
+        scanSearch(root, "", observations).toList()
+        var denied = false
+        val gated = object : FileSystem by remote {
+            override fun list(dir: XFile): List<XFile> {
+                check(!denied) { "Access revoked" }
+                return remote.list(dir)
+            }
+        }
+        FsRegistry.register(gated)
+        assertEquals(1, runtime.candidates(root).size)
+        denied = true
+        try { indexed(root); fail("Backend authorization must be checked before exposing names") }
+        catch (_: IndexAccessException) { }
+    }
+
+    @Test fun lockOrMutationDuringIterationStopsReadingAndReleasesTheLease() = runBlocking {
+        scanSearch(root(), "", observations).toList()
+        for (change in 0..1) {
+            try {
+                indexed(checkpoint = { if (change == 0) locked = true else runtime.mutated() })
+                fail("Changed access or observations must stop iteration")
+            } catch (_: IndexAccessException) { }
+            locked = false
+        }
+        repo().clear()
+        assertTrue(repo().candidates("/selected").isEmpty())
+    }
+
+    @Test fun aMutationDuringObservationSurvivesActivation() {
+        val observer = runtime.observe(root(), "test")!!
+        observer.entry(root(), storedFile())
+        runtime.mutated()
+        observer.listed(root(), ListingState.COMPLETE, 100)
+        observer.finished(IndexAttempt.COMPLETE)
+        assertTrue(candidate().knownChanged)
+    }
+
+    @Test fun chooserHintsCannotCrossSourcesAndUnavailableGenerationsFallBackToLive() = runBlocking {
+        scanSearch(root(), "", observations).toList()
+        val hint = runtime.candidates(root()).single()
+        assertNull(indexed(selection = hint.copy(source = FileIndexSource.of("other", "id", "/", "access"))).first)
+        scanSearch(root(), "", observations).toList()
+        assertNull(indexed(selection = hint).first)
+    }
+
+    @Test fun indexedDirectoryLinksKeepTheirUiTypeWithoutFollowingTheirContents() = runBlocking {
+        val target = File(selected, "target").apply { mkdir() }
+        File(target, "inside").writeText("x")
+        val link = File(selected, "directory-link")
+        Files.createSymbolicLink(link.toPath(), target.toPath())
+        scanSearch(root(), "", observations).toList()
+        val hits = indexed().second
+        val stored = hits.single { it.name == link.name }
+        assertTrue(stored.isDir)
+        assertTrue(stored.isSymbolicLink)
+        assertFalse(hits.any { it.path.startsWith(link.path + "/") })
+        assertEquals(2, hits.count { it.isDir })
+    }
+
+    @Test fun indexedSizeAndTimeBoundsKeepUnknownMetadataOut() = runBlocking {
+        File(selected, "empty").writeText("")
+        scanSearch(root(), "", observations).toList()
+        assertEquals(listOf("data"), indexed(filter = IndexFilter(minBytes = 1, maxBytes = 3)).second.map { it.name })
+        assertEquals(listOf("empty"), indexed(filter = IndexFilter(maxBytes = 0)).second.map { it.name })
+        assertTrue(indexed(filter = IndexFilter(minMtimeMs = Long.MAX_VALUE)).second.isEmpty())
+    }
+
+    @Test fun readGateRejectsAStaleSshTrustSnapshot() {
+        val conn = SavedConnection("sftp", "trusted", user = "alice", hostKey = "old")
+        ConnectionStore.save(context, conn)
+        val id = ConnectionStore.indexBinding(context, conn)!!
+        val updated = conn.copy(hostKey = "new")
+        ConnectionStore.save(context, updated)
+        assertFalse(ConnectionStore.indexBindingCurrent(id))
+        assertNull(ConnectionStore.indexBinding(context, conn))
+        assertNotNull(ConnectionStore.indexBinding(context, updated))
+    }
+
     @Test fun backupImportAlwaysCreatesFreshBindingsForTheRestoredConnections() {
         val conn = SavedConnection("webdav", "https://restore.example/dav", password = "password")
         ConnectionStore.save(context, conn)

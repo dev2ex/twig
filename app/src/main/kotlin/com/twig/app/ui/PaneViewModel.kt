@@ -66,6 +66,10 @@ private class DirScanState(
 /** Live state for one recursive wildcard search (owner directory fileKey -> this object). */
 private class SearchState(
     val pattern: String,
+    var index: com.twig.app.index.IndexSelection? = null,
+    var truncated: Boolean = false,
+    var failed: Boolean = false,
+    val filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
     var scanning: Boolean = true,
     val results: MutableList<XFile> = mutableListOf(),
     var job: kotlinx.coroutines.Job? = null,
@@ -236,6 +240,10 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val scanning: Boolean,
         val matchedFiles: Int,
         val matchedDirs: Int,
+        val index: com.twig.app.index.IndexSelection? = null,
+        val truncated: Boolean = false,
+        val failed: Boolean = false,
+        val filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
     ) : Node {
         override val key: String get() = "search:${fileKey(root)}"
     }
@@ -2168,6 +2176,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * next expansion re-fetches.
      */
     fun invalidate(dir: XFile) {
+        com.twig.app.index.FileIndexes.mutated(getApplication())
+        markSearchesChanged()
         DirectoryCounts.invalidate(dir)
         keyFile.entries.filter { it.value.scheme == dir.scheme && it.value.path == dir.path }
             .forEach { children.remove(it.key) }
@@ -2211,8 +2221,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun markSearchesChanged() {
+        searchState.values.forEach { state ->
+            state.index = state.index?.let { it.copy(candidate = it.candidate.copy(knownChanged = true)) }
+        }
+    }
+
     /** Refresh after a mutation: re-list every expanded directory. */
     fun refresh() {
+        com.twig.app.index.FileIndexes.mutated(getApplication())
+        markSearchesChanged()
         refreshTrashRoot()
         val targets = expandedSnapshot().mapNotNull { k -> keyFile[k]?.let { k to it } }
         val (databases, directories) = targets.partition { (key, file) -> isSqlite(file, key) }
@@ -2553,21 +2571,29 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * "directory + search-results virtual-directory title row" and skip the result list
      * one level below (see the fallback in [closeSearch]).
      */
-    fun startSearch(root: XFile, pattern: String) {
+    fun startSearch(root: XFile, pattern: String, forceLive: Boolean = false,
+        selection: com.twig.app.index.IndexSelection? = null,
+        filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+    ) {
         val key = fileKey(root)
         if (!hasSearchAnchor(key)) return
         searchState.remove(key)?.job?.cancel()
-        val st = SearchState(pattern)
+        val st = SearchState(pattern, filter = filter)
         searchState[key] = st
         currentDir = root
         currentKey = "search:$key"
         rebuild()
         var lastUi = 0L
         st.job = viewModelScope.launch {
-            scanSearch(root, pattern, com.twig.app.index.FileIndexes.observations(getApplication(), "search")).collect { f ->
-                st.results.add(f)
+            searchFiles(getApplication(), root, pattern, forceLive, selection, filter).collect { event ->
+                when (event) {
+                    is FileSearchEvent.Source -> { st.results.clear(); st.index = event.selection }
+                    is FileSearchEvent.Hit -> st.results.add(event.file)
+                    is FileSearchEvent.Finished -> st.truncated = event.truncated
+                    FileSearchEvent.Failed -> { st.results.clear(); st.index = null; st.failed = true }
+                }
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastUi > 250) {
+                if (now - lastUi > 250 || event is FileSearchEvent.Source) {
                     lastUi = now
                     rebuild()
                 }
@@ -3731,6 +3757,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 file, depth + 1, st.pattern, st.scanning,
                 matchedFiles = st.results.count { !it.isDir },
                 matchedDirs = st.results.count { it.isDir },
+                index = st.index, truncated = st.truncated, failed = st.failed, filter = st.filter,
             )
             st.results.forEach { addFile(rows, it, depth + 2) }
         }

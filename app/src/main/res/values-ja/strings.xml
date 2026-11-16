@@ -1277,4 +1277,20 @@
     <string name="transfer_keep_structure">フォルダー構造を保持</string>
     <string name="selection_clear_all">選択をすべて解除</string>
     <string name="transfer_duplicate_paths">出力パスが重複しています。フォルダー構造を保持するか、選択を変更してください。</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">索引日時：%1$s</string>
+    <string name="index_complete">完全</string>
+    <string name="index_partial">一部</string>
+    <string name="index_changed">スキャン後に変更あり</string>
+    <string name="index_live">今すぐスキャン／索引を更新</string>
+    <string name="index_choose">索引を選択</string>
+    <string name="index_truncated">先頭 5,000 件の一致</string>
+    <string name="index_search_failed">検索に失敗したかアクセス権が変わりました。再スキャンしてください。</string>
+    <string name="index_updating">更新中</string>
+    <string name="index_update_incomplete">前回の更新は未完了</string>
+    <string name="index_scanned">リアルタイムスキャン</string>
+    <string name="index_size_range">サイズ（バイト）：最小..最大</string>
+    <string name="index_date_range">更新日（yyyy-MM-dd）：開始..終了</string>
+    <string name="index_filter_invalid">有効な範囲を昇順で入力してください。</string>
 </resources>

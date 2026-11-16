@@ -4,10 +4,11 @@ Status: implementation in progress. The standalone persistence layer and its JVM
 SQLite tests are implemented in `app/index`. Search, recursive properties and usage
 now share traversal coverage handling and record eligible sources through production
 observation factories. Stable local-volume and saved-account bindings enforce access
-changes while scans run. Indexed UI consumers, provenance/chooser controls, mutation
-hooks and settings integration are still pending: ordinary tasks persist observations
-but continue to read the live filesystem. Recursive scans leave descendant symlinks
-untraversed and exclude their contents from byte totals.
+changes while scans run. Filename search now reuses authorized complete, unchanged
+indexes, offers covering-scope selection and live refresh, and exposes inclusive size/date
+bounds. Recursive properties and usage still read the live filesystem; their indexed
+consumers and settings/storage management are pending. Recursive scans leave descendant
+symlinks untraversed and exclude their contents from byte totals.
 
 ## Scope
 
@@ -222,8 +223,8 @@ storage management remain pending.
 `FileIndexSource.of` hashes length-framed backend, persistent identity, logical root
 and access-context fields. It accepts no display label or session scheme. This is an
 identity primitive, not an authorization check. `FileIndexes` supplies the production
-bindings described below; the storage API alone cannot authorize access. No indexed
-UI reads are exposed before a corresponding read authorization gate exists.
+bindings described below; the storage API alone cannot authorize access. Indexed
+search passes through the production read authorization gate described below.
 
 `FileIndexRepository.begin` creates one scope's pending generation. A busy scope
 returns no writer immediately; the independent filesystem task must continue. A
@@ -253,8 +254,8 @@ generation and returns a closeable `FileIndexReader` lease. A lease can keep rea
 an old generation after refresh. Reader iteration streams metadata through a supplied
 name matcher after bound SQL size/time predicates; truncation is returned independently
 of coverage. Totals distinguish unknown sizes and unsupported entries from zero.
-These APIs report partial/changed data; future UI callers must explicitly present that
-status rather than automatically treating the first candidate as reliable.
+These APIs report partial/changed data. Search explicitly presents their status and
+automatically selects only complete candidates without known changes.
 
 `markChanged` accepts changed keys, their learned ancestors and affected scope roots.
 Directory moves/deletions whose descendant scope relationships are unavailable must
@@ -332,6 +333,56 @@ checks. Index failures never prevent saving connection configuration. Network li
 size zero is conservatively unknown except for SMB, whose listing contract distinguishes
 empty files. Local zero is known when Unix metadata succeeded. No adapter adds remote
 stat calls to resolve ambiguous size/time metadata.
+
+## Indexed search and read authorization
+
+The search dialog loads covering scopes on a worker. It defaults to a complete scope
+without known changes, or a live scan when none qualifies. The chooser also offers
+partial/changed snapshots explicitly. A default choice is re-evaluated at execution;
+only a deliberate chooser selection can request recorded partial/changed data. Hints
+include the persistent source ID and generation and cannot be applied across sources.
+Disappeared or refreshed choices fall back to a live request. Each request leases one
+generation and never unions overlapping snapshots.
+
+Before returning candidates or names, `FileIndexes` resolves the current binding and
+performs one real listing of the selected directory to validate current grants/login.
+Cached permission flags and optimistic `resolve`/`stat` cannot authorize reads. There
+are no remote ancestor probes or per-result stats. Local volume/canonical-root and
+permission context, lock, revocation and filesystem-instance checks continue during
+iteration and at completion. A stale SSH trust snapshot cannot authorize indexed reads;
+after first-time key learning, a refreshed registration snapshot or reconnect may be
+needed before recording or reuse. Optional storage failures before indexed output preserve live
+search; access changes or failures after indexed output clear results and stop the
+request. Native `SearchSource` backends retain their server search behavior.
+
+Search controls and the result row/stats show recorded time, completeness, known
+changes, incomplete/running update attempts and result truncation independently. The
+result row menu offers scope selection and `Scan now / update index`; refresh scans
+only the requested directory, even when an ancestor supplied the index. Reading alone
+never advances its timestamp. Results preserve the selected local alias and directory
+symlink UI type; directory links remain leaves for traversal and totals. Traversal
+policy 2 rejects older observations whose symlink directory type was ambiguous; these
+private development indexes become available again after a live scan.
+
+Size input is an inclusive byte range, such as `1024..1048576`; either endpoint may be
+blank, and a single value means equality. Modification dates use `yyyy-MM-dd` and the
+same `..` range syntax. The upper date includes its entire local calendar day, including
+DST transitions. Invalid or reversed bounds keep the dialog open. SQL applies index
+size/time predicates before the existing Unicode/case/wildcard matcher. Live traversal
+uses the same metadata-availability rules and filters before its 5,000-hit limit, while
+still observing every visited entry. Missing size/time never satisfies a bound.
+
+Mutation notifications increment a process revision synchronously and coalesce database
+invalidation on a worker (200 ms). Candidate/read requests flush pending changes before
+selection; changes during reads stop them, and changes during scans preserve the changed
+flag at activation. Local write notifications, transfer start/end (including partial
+failures), text replacement start/end, pane mutation invalidation and manual refresh
+currently conservatively mark **all stored sources** changed, including sources not yet
+opened in this process. This may cause extra live scans; narrower learned-subtree
+invalidation can follow. No file contents or aggregate totals are rewritten. External
+writes and changes while Twig is stopped remain unknown, so age is never a freshness
+guarantee. Remote mutations outside these app entry points need explicit hooks before
+their state can be described as known changed.
 
 ## Implementation order and verification
 

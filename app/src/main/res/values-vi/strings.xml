@@ -1276,4 +1276,20 @@
     <string name="transfer_keep_structure">Giữ cấu trúc thư mục</string>
     <string name="selection_clear_all">Bỏ chọn tất cả</string>
     <string name="transfer_duplicate_paths">Đường dẫn đầu ra trùng nhau. Hãy giữ cấu trúc thư mục hoặc thay đổi lựa chọn.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Lập chỉ mục: %1$s</string>
+    <string name="index_complete">Đầy đủ</string>
+    <string name="index_partial">Một phần</string>
+    <string name="index_changed">Đã đổi sau khi quét</string>
+    <string name="index_live">Quét ngay / cập nhật chỉ mục</string>
+    <string name="index_choose">Chọn chỉ mục</string>
+    <string name="index_truncated">5.000 kết quả đầu tiên</string>
+    <string name="index_search_failed">Tìm kiếm thất bại hoặc quyền truy cập đã đổi. Hãy quét lại.</string>
+    <string name="index_updating">Đang cập nhật</string>
+    <string name="index_update_incomplete">Lần cập nhật cuối chưa hoàn tất</string>
+    <string name="index_scanned">Quét trực tiếp</string>
+    <string name="index_size_range">Kích thước (byte): nhỏ nhất..lớn nhất</string>
+    <string name="index_date_range">Sửa đổi (yyyy-MM-dd): từ..đến</string>
+    <string name="index_filter_invalid">Nhập giới hạn hợp lệ theo thứ tự tăng dần.</string>
 </resources>

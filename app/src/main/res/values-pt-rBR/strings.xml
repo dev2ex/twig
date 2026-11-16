@@ -1277,4 +1277,20 @@
     <string name="transfer_keep_structure">Manter estrutura de pastas</string>
     <string name="selection_clear_all">Limpar seleção</string>
     <string name="transfer_duplicate_paths">Há caminhos de saída duplicados. Mantenha a estrutura ou altere a seleção.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Indexado em %1$s</string>
+    <string name="index_complete">Completo</string>
+    <string name="index_partial">Parcial</string>
+    <string name="index_changed">Alterado após a varredura</string>
+    <string name="index_live">Verificar / atualizar índice</string>
+    <string name="index_choose">Escolher índice</string>
+    <string name="index_truncated">Primeiras 5.000 correspondências</string>
+    <string name="index_search_failed">Falha na busca ou acesso alterado. Verifique novamente.</string>
+    <string name="index_updating">Atualizando</string>
+    <string name="index_update_incomplete">Última atualização incompleta</string>
+    <string name="index_scanned">Varredura em tempo real</string>
+    <string name="index_size_range">Tamanho (bytes): mín..máx</string>
+    <string name="index_date_range">Modificado (yyyy-MM-dd): de..até</string>
+    <string name="index_filter_invalid">Insira limites válidos em ordem crescente.</string>
 </resources>

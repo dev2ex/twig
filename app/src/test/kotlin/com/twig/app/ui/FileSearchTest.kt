@@ -79,6 +79,17 @@ class FileSearchTest {
         assertEquals(5000, scanSearch(root(), "limit").toList().size)
     }
 
+    @Test fun filtersAreAppliedBeforeTheLiveResultLimit() = runBlocking {
+        val names = (0..5001).map { "match$it" }
+        val fs = FakeFileSystem("filtered-search", mapOf("/" to names),
+            names.associate { "/$it" to "x" })
+        FsRegistry.register(fs)
+        try {
+            val hits = scanSearchFiltered(fs.root(), "match", accepts = { it.name in setOf("match5000", "match5001") }).toList()
+            assertEquals(setOf("match5000", "match5001"), hits.map { it.name }.toSet())
+        } finally { FsRegistry.unregister(fs.scheme) }
+    }
+
     @Test fun restrictedSearchStreamsOneProcessAndClosesItOnEarlyStop() = runBlocking {
         val denied = File(temp.root, "denied")
         val names = listOf("nested", "nested/photo|one.JPG", "nested/line\nphoto.png", "other.txt")

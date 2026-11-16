@@ -1277,4 +1277,20 @@
     <string name="transfer_keep_structure">Ordnerstruktur beibehalten</string>
     <string name="selection_clear_all">Auswahl leeren</string>
     <string name="transfer_duplicate_paths">Quellen haben doppelte Zielpfade. Ordnerstruktur aktivieren oder Auswahl ändern.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Indexiert: %1$s</string>
+    <string name="index_complete">Vollständig</string>
+    <string name="index_partial">Teilweise</string>
+    <string name="index_changed">Seit Scan geändert</string>
+    <string name="index_live">Jetzt scannen / Index aktualisieren</string>
+    <string name="index_choose">Index wählen</string>
+    <string name="index_truncated">Erste 5.000 Treffer</string>
+    <string name="index_search_failed">Suche fehlgeschlagen oder Zugriff geändert. Erneut scannen.</string>
+    <string name="index_updating">Wird aktualisiert</string>
+    <string name="index_update_incomplete">Letzte Aktualisierung unvollständig</string>
+    <string name="index_scanned">Live-Scan</string>
+    <string name="index_size_range">Größe (Bytes): min..max</string>
+    <string name="index_date_range">Geändert (yyyy-MM-dd): von..bis</string>
+    <string name="index_filter_invalid">Gültige Grenzen in aufsteigender Reihenfolge eingeben.</string>
 </resources>

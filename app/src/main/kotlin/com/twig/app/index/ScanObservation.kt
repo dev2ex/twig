@@ -70,7 +70,7 @@ class FileIndexObservation private constructor(
             val mapped = metadata(root)
             // The user explicitly selected this directory alias as the scope;
             // only descendant links remain leaves (e.g. /sdcard as a start).
-            val entry = if (root.isDir && mapped.kind == IndexKind.SYMLINK) mapped.copy(kind = IndexKind.DIRECTORY) else mapped
+            val entry = if (root.isDir && mapped.kind in setOf(IndexKind.SYMLINK, IndexKind.DIRECTORY_SYMLINK)) mapped.copy(kind = IndexKind.DIRECTORY) else mapped
             require(entry.key == key(root))
             repository.begin(entry, trigger)?.let { FileIndexObservation(it, metadata, key) }
         } catch (e: CancellationException) {

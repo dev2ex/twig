@@ -1276,4 +1276,20 @@
     <string name="transfer_keep_structure">保留目錄結構</string>
     <string name="selection_clear_all">清空選取</string>
     <string name="transfer_duplicate_paths">來源包含重複的輸出路徑，請開啟保留目錄結構或調整選取。</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">索引時間：%1$s</string>
+    <string name="index_complete">完整</string>
+    <string name="index_partial">部分</string>
+    <string name="index_changed">掃描後有變更</string>
+    <string name="index_live">立即掃描／更新索引</string>
+    <string name="index_choose">選擇索引</string>
+    <string name="index_truncated">僅顯示前 5,000 個符合項目</string>
+    <string name="index_search_failed">搜尋失敗或存取權限已變更，請重新掃描。</string>
+    <string name="index_updating">更新中</string>
+    <string name="index_update_incomplete">上次更新未完成</string>
+    <string name="index_scanned">即時掃描</string>
+    <string name="index_size_range">大小（位元組）：最小值..最大值</string>
+    <string name="index_date_range">修改日期（yyyy-MM-dd）：起始..結束</string>
+    <string name="index_filter_invalid">請輸入有效範圍，下限不能大於上限。</string>
 </resources>

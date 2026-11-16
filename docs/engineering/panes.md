@@ -83,6 +83,12 @@ traversable. Byte totals count regular-file contents; usage keeps links and spec
 entries as zero-size leaves. Traversal coverage and optional index observations are
 documented in the [local file index reference](local-file-index-design.md).
 
+Filename search reuses an authorized complete, unchanged covering index by default.
+The search dialog offers covering scopes, a live update and optional inclusive size
+(bytes) / modification-date ranges. Recorded time, coverage, known changes and hit
+truncation appear in result metadata and statistics; the result-row menu can select a
+scope or scan the requested directory again. Properties and usage still scan live.
+
 ## Directory counts
 
 Directory counts (`DirectoryCounts`) use separate background workers for direct local

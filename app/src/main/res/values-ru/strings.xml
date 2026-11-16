@@ -1313,4 +1313,20 @@
     <string name="transfer_keep_structure">Сохранить структуру папок</string>
     <string name="selection_clear_all">Снять выделение</string>
     <string name="transfer_duplicate_paths">Пути назначения повторяются. Сохраните структуру папок или измените выбор.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Индекс: %1$s</string>
+    <string name="index_complete">Полный</string>
+    <string name="index_partial">Частичный</string>
+    <string name="index_changed">Изменено после сканирования</string>
+    <string name="index_live">Сканировать / обновить индекс</string>
+    <string name="index_choose">Выбрать индекс</string>
+    <string name="index_truncated">Первые 5 000 совпадений</string>
+    <string name="index_search_failed">Ошибка поиска или изменение доступа. Повторите сканирование.</string>
+    <string name="index_updating">Обновление</string>
+    <string name="index_update_incomplete">Последнее обновление не завершено</string>
+    <string name="index_scanned">Сканирование в реальном времени</string>
+    <string name="index_size_range">Размер (байты): мин..макс</string>
+    <string name="index_date_range">Изменено (yyyy-MM-dd): с..по</string>
+    <string name="index_filter_invalid">Введите допустимые границы по возрастанию.</string>
 </resources>

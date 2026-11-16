@@ -1257,7 +1257,13 @@ class FileAdapter(
         private fun bindSearch(node: PaneViewModel.SearchNode) {
             val ctx = b.root.context
             b.name.text = ctx.getString(R.string.search_result_title, node.matchedFiles + node.matchedDirs)
-            setMeta(node.pattern)
+            setMeta(buildList {
+                add(node.pattern)
+                node.filter.label(ctx).takeIf { it.isNotEmpty() }?.let(::add)
+                add(node.index?.label(ctx) ?: ctx.getString(R.string.index_scanned))
+                if (node.truncated) add(ctx.getString(R.string.index_truncated))
+                if (node.failed) add(ctx.getString(R.string.index_search_failed))
+            }.joinToString(" · "))
             b.icon.setImageResource(R.drawable.ic_search)
             setIndicator(true)
             if (node.scanning) b.progress.visibility = View.VISIBLE

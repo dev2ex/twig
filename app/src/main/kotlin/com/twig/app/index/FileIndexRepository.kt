@@ -51,7 +51,7 @@ class FileIndexRepository internal constructor(
     }
 
     /** null means another producer already owns this scope, or optional indexing is unavailable. */
-    fun begin(root: IndexEntry, trigger: String, policyVersion: Int = 1): FileIndexWriter? = synchronized(lock) {
+    fun begin(root: IndexEntry, trigger: String, policyVersion: Int = 2): FileIndexWriter? = synchronized(lock) {
         checkOpen()
         if (retired) return@synchronized null
         require(root.kind == IndexKind.DIRECTORY)
@@ -132,7 +132,7 @@ class FileIndexRepository internal constructor(
         db.rawQuery("""SELECT s.id,s.root_key,s.root_path,s.active_generation,e.depth,e.covered_ms,
             e.subtree_state,s.known_changed,s.attempt_state,s.attempt_finished_ms,s.active_generation
             FROM index_scopes s JOIN index_entries e ON e.scope_id=s.id AND e.generation=s.active_generation
-            WHERE e.entry_key=? AND e.kind=? AND s.policy_version=1""".trimIndent(),
+            WHERE e.entry_key=? AND e.kind=? AND s.policy_version=2""".trimIndent(),
             arrayOf(directoryKey, IndexKind.DIRECTORY.ordinal.toString())).use { c ->
             while (c.moveToNext()) if (c.getLong(0) !in removing) result += IndexCandidate(
                 c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), directoryKey,

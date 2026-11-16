@@ -186,7 +186,7 @@ object ConnectionStore {
 
     @Synchronized internal fun indexBinding(ctx: Context, conn: SavedConnection): String? {
         val current = all(ctx).firstOrNull { it.label() == conn.label() } ?: return null
-        if (indexAccess(current) != indexAccess(conn)) return null
+        if (indexAccess(current) != indexAccess(conn) || current.hostKey != conn.hostKey) return null
         val bindings = indexBindings(ctx)
         val existing = bindings.optString(conn.label())
         if (existing.isNotEmpty()) return existing

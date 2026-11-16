@@ -1209,23 +1209,82 @@ class PaneFragment : Fragment() {
     }
 
     /** Dialog inputs the glob (e.g. `*.jpg`; without wildcards it degrades to a substring search); on confirm, recursive search starts at [dir]. */
-    private fun promptSearch(dir: XFile) {
-        val input = EditText(requireContext()).apply {
+    private fun promptSearch(dir: XFile, initialPattern: String = lastSearchPattern, initialFilter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter()) {
+        val ctx = requireContext()
+        val input = EditText(ctx).apply {
             hint = getString(R.string.search_hint)
-            setText(lastSearchPattern)
+            setText(initialPattern)
             setSelection(text.length)
         }
-        AlertDialog.Builder(requireContext())
-            .setTitle(getString(R.string.strip_search))
-            .setView(input)
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                val pattern = input.text.toString().trim()
-                if (pattern.isEmpty()) return@setPositiveButton
+        val size = EditText(ctx).apply {
+            hint = getString(R.string.index_size_range)
+            setText(initialFilter.sizeInput())
+            setSingleLine()
+        }
+        val modified = EditText(ctx).apply {
+            hint = getString(R.string.index_date_range)
+            setText(initialFilter.dateInput())
+            setSingleLine()
+        }
+        val source = android.widget.Button(ctx).apply {
+            text = getString(R.string.index_live)
+            isEnabled = false
+        }
+        val fields = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(input); addView(size); addView(modified); addView(source)
+        }
+        var choices = emptyList<com.twig.app.index.IndexSelection>()
+        var selected: com.twig.app.index.IndexSelection? = null
+        var forceLive = true
+        var explicit = false
+        fun start(live: Boolean): Boolean {
+            val filter = try { searchFilters(size.text.toString(), modified.text.toString()) }
+            catch (_: Exception) { size.error = getString(R.string.index_filter_invalid); modified.error = getString(R.string.index_filter_invalid); return false }
+            val pattern = input.text.toString().trim()
+            if (pattern.isNotEmpty()) {
                 lastSearchPattern = pattern
-                viewModel.startSearch(dir, pattern)
+                viewModel.startSearch(dir, pattern, forceLive = live, selection = if (live || !explicit) null else selected, filter = filter)
+                return true
             }
+            input.error = getString(R.string.search_hint)
+            return false
+        }
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle(getString(R.string.strip_search))
+            .setView(android.widget.ScrollView(ctx).apply { addView(fields) })
+            .setNegativeButton(R.string.dialog_cancel, null)
+            .setNeutralButton(R.string.index_live, null)
+            .setPositiveButton(R.string.dialog_ok, null)
             .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (start(forceLive)) dialog.dismiss() }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if (start(true)) dialog.dismiss() }
+        val load = viewLifecycleOwner.lifecycleScope.launch {
+            choices = withContext(Dispatchers.IO) {
+                try { com.twig.app.index.FileIndexes.candidates(ctx, dir) }
+                catch (e: java.util.concurrent.CancellationException) { throw e }
+                catch (_: Exception) { emptyList() }
+            }
+            if (!dialog.isShowing) return@launch
+            selected = choices.firstOrNull { it.candidate.coverage == com.twig.app.index.IndexCoverage.COMPLETE && !it.candidate.knownChanged }
+            forceLive = selected == null
+            source.text = selected?.label(ctx) ?: getString(R.string.index_live)
+            source.isEnabled = choices.isNotEmpty()
+        }
+        dialog.setOnDismissListener { load.cancel() }
+        source.setOnClickListener {
+            val labels = listOf(getString(R.string.index_live)) + choices.map {
+                it.candidate.rootPath + "\n" + it.label(ctx)
+            }
+            AlertDialog.Builder(ctx).setTitle(R.string.index_choose)
+                .setSingleChoiceItems(labels.toTypedArray(), if (forceLive) 0 else choices.indexOf(selected) + 1) { chooser, which ->
+                    selected = choices.getOrNull(which - 1)
+                    forceLive = selected == null
+                    explicit = selected != null
+                    source.text = selected?.label(ctx) ?: getString(R.string.index_live)
+                    chooser.dismiss()
+                }.setNegativeButton(R.string.dialog_cancel, null).show()
+        }
     }
 
     private fun promptSqliteSql(node: PaneViewModel.FileNode, initial: String? = null, table: String? = null) {
@@ -1376,6 +1435,10 @@ class PaneFragment : Fragment() {
             revealInSibling(node.root)
         }
         actions.item(getString(R.string.file_info), R.drawable.ic_info) { showSearchStats(node) }
+        actions.item(getString(R.string.index_live), R.drawable.ic_refresh) {
+            viewModel.startSearch(node.root, node.pattern, forceLive = true, filter = node.filter)
+        }
+        actions.item(getString(R.string.index_choose), R.drawable.ic_search) { promptSearch(node.root, node.pattern, node.filter) }
         showActionMenu(
             requireContext(),
             getString(R.string.search_result_title, node.matchedFiles + node.matchedDirs),
@@ -1387,7 +1450,11 @@ class PaneFragment : Fragment() {
     private fun showSearchStats(node: PaneViewModel.SearchNode) {
         val msg = getString(
             R.string.search_stats, pathLabel(node.root), node.pattern, node.matchedFiles, node.matchedDirs,
-        ) + if (node.scanning) getString(R.string.search_scanning_suffix) else ""
+        ) + (if (node.scanning) getString(R.string.search_scanning_suffix) else "") + "\n" +
+            (node.index?.let { it.candidate.rootPath + "\n" + it.label(requireContext()) } ?: getString(R.string.index_scanned)) +
+            (if (node.truncated) "\n" + getString(R.string.index_truncated) else "") +
+            (if (node.failed) "\n" + getString(R.string.index_search_failed) else "") +
+            node.filter.label(requireContext()).let { if (it.isEmpty()) "" else "\n$it" }
         AlertDialog.Builder(requireContext())
             .setTitle(R.string.file_info)
             .setMessage(msg)

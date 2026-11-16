@@ -1277,4 +1277,20 @@
     <string name="transfer_keep_structure">Conserver la structure des dossiers</string>
     <string name="selection_clear_all">Tout désélectionner</string>
     <string name="transfer_duplicate_paths">Des chemins de sortie sont en double. Conservez la structure ou modifiez la sélection.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Indexé le %1$s</string>
+    <string name="index_complete">Complet</string>
+    <string name="index_partial">Partiel</string>
+    <string name="index_changed">Modifié depuis le scan</string>
+    <string name="index_live">Scanner / actualiser l’index</string>
+    <string name="index_choose">Choisir un index</string>
+    <string name="index_truncated">5 000 premiers résultats</string>
+    <string name="index_search_failed">Échec de recherche ou accès modifié. Relancez le scan.</string>
+    <string name="index_updating">Actualisation</string>
+    <string name="index_update_incomplete">Dernière actualisation incomplète</string>
+    <string name="index_scanned">Scan en direct</string>
+    <string name="index_size_range">Taille (octets) : min..max</string>
+    <string name="index_date_range">Modification (yyyy-MM-dd) : début..fin</string>
+    <string name="index_filter_invalid">Saisissez des limites valides dans l’ordre croissant.</string>
 </resources>

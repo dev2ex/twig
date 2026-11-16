@@ -6,6 +6,7 @@ import java.security.MessageDigest
 data class FileIndexSource private constructor(val id: String) {
     init { require(id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' }) }
     companion object {
+        internal fun stored(id: String) = FileIndexSource(id)
         /**
          * Include the persistent account, endpoint, logical root and access context.
          * Length framing preserves opaque identities (including delimiters and newlines).
@@ -25,7 +26,7 @@ data class FileIndexSource private constructor(val id: String) {
 }
 
 // Ordinals are part of schema version 1; reordering requires a schema migration.
-enum class IndexKind { FILE, DIRECTORY, SYMLINK, SPECIAL, UNSUPPORTED }
+enum class IndexKind { FILE, DIRECTORY, SYMLINK, SPECIAL, UNSUPPORTED, DIRECTORY_SYMLINK }
 enum class IndexCoverage { UNVISITED, COMPLETE, PARTIAL, UNREADABLE }
 enum class IndexAttempt { RUNNING, COMPLETE, PARTIAL, CANCELLED, FAILED, LIMITED, INTERRUPTED, STORAGE_LIMIT }
 
@@ -77,3 +78,6 @@ data class IndexFilter(
     val minMtimeMs: Long? = null,
     val maxMtimeMs: Long? = null,
 )
+
+/** A chooser hint tied to its authorized source, rechecked before a generation lease. */
+data class IndexSelection(val source: FileIndexSource, val candidate: IndexCandidate)

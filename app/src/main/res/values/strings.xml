@@ -1356,4 +1356,20 @@
     <string name="transfer_keep_structure">Keep directory structure</string>
     <string name="selection_clear_all">Clear all</string>
     <string name="transfer_duplicate_paths">Sources have duplicate output paths. Enable directory structure or change the selection.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Indexed %1$s</string>
+    <string name="index_complete">Complete</string>
+    <string name="index_partial">Partial</string>
+    <string name="index_changed">Changed since scan</string>
+    <string name="index_live">Scan now / update index</string>
+    <string name="index_choose">Choose index</string>
+    <string name="index_truncated">First 5,000 matches</string>
+    <string name="index_search_failed">Search failed or access changed. Scan again.</string>
+    <string name="index_updating">Updating</string>
+    <string name="index_update_incomplete">Last update incomplete</string>
+    <string name="index_scanned">Live scan</string>
+    <string name="index_size_range">Size (bytes): min..max</string>
+    <string name="index_date_range">Modified (yyyy-MM-dd): from..to</string>
+    <string name="index_filter_invalid">Enter valid bounds in ascending order.</string>
 </resources>

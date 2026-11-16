@@ -1281,4 +1281,20 @@
     <string name="transfer_keep_structure">الحفاظ على بنية المجلدات</string>
     <string name="selection_clear_all">إلغاء تحديد الكل</string>
     <string name="transfer_duplicate_paths">مسارات الإخراج مكررة. حافظ على بنية المجلدات أو غيّر التحديد.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">تمت الفهرسة: %1$s</string>
+    <string name="index_complete">كامل</string>
+    <string name="index_partial">جزئي</string>
+    <string name="index_changed">تغيّر منذ الفحص</string>
+    <string name="index_live">افحص الآن / حدّث الفهرس</string>
+    <string name="index_choose">اختر فهرسًا</string>
+    <string name="index_truncated">أول 5,000 نتيجة</string>
+    <string name="index_search_failed">فشل البحث أو تغيّر الوصول. أعد الفحص.</string>
+    <string name="index_updating">جارٍ التحديث</string>
+    <string name="index_update_incomplete">آخر تحديث غير مكتمل</string>
+    <string name="index_scanned">فحص مباشر</string>
+    <string name="index_size_range">الحجم (بايت): الأدنى..الأقصى</string>
+    <string name="index_date_range">التعديل (yyyy-MM-dd): من..إلى</string>
+    <string name="index_filter_invalid">أدخل حدودًا صالحة بترتيب تصاعدي.</string>
 </resources>

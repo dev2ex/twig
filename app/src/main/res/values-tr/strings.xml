@@ -1277,4 +1277,20 @@
     <string name="transfer_keep_structure">Klasör yapısını koru</string>
     <string name="selection_clear_all">Seçimi temizle</string>
     <string name="transfer_duplicate_paths">Yinelenen çıktı yolları var. Klasör yapısını koruyun veya seçimi değiştirin.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Dizinleme: %1$s</string>
+    <string name="index_complete">Tam</string>
+    <string name="index_partial">Kısmi</string>
+    <string name="index_changed">Taramadan sonra değişti</string>
+    <string name="index_live">Şimdi tara / dizini güncelle</string>
+    <string name="index_choose">Dizin seç</string>
+    <string name="index_truncated">İlk 5.000 eşleşme</string>
+    <string name="index_search_failed">Arama başarısız veya erişim değişti. Yeniden tarayın.</string>
+    <string name="index_updating">Güncelleniyor</string>
+    <string name="index_update_incomplete">Son güncelleme tamamlanmadı</string>
+    <string name="index_scanned">Canlı tarama</string>
+    <string name="index_size_range">Boyut (bayt): en az..en çok</string>
+    <string name="index_date_range">Değiştirilme (yyyy-MM-dd): başlangıç..bitiş</string>
+    <string name="index_filter_invalid">Geçerli sınırları artan sırada girin.</string>
 </resources>

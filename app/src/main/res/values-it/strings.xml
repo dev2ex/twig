@@ -1277,4 +1277,20 @@
     <string name="transfer_keep_structure">Mantieni la struttura delle cartelle</string>
     <string name="selection_clear_all">Deseleziona tutto</string>
     <string name="transfer_duplicate_paths">Percorsi di destinazione duplicati. Mantieni la struttura o modifica la selezione.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Indicizzato: %1$s</string>
+    <string name="index_complete">Completo</string>
+    <string name="index_partial">Parziale</string>
+    <string name="index_changed">Modificato dopo la scansione</string>
+    <string name="index_live">Scansiona / aggiorna indice</string>
+    <string name="index_choose">Scegli indice</string>
+    <string name="index_truncated">Prime 5.000 corrispondenze</string>
+    <string name="index_search_failed">Ricerca non riuscita o accesso modificato. Ripeti la scansione.</string>
+    <string name="index_updating">Aggiornamento</string>
+    <string name="index_update_incomplete">Ultimo aggiornamento incompleto</string>
+    <string name="index_scanned">Scansione in tempo reale</string>
+    <string name="index_size_range">Dimensione (byte): min..max</string>
+    <string name="index_date_range">Modifica (yyyy-MM-dd): da..a</string>
+    <string name="index_filter_invalid">Inserisci limiti validi in ordine crescente.</string>
 </resources>

@@ -1277,4 +1277,20 @@
     <string name="transfer_keep_structure">Pertahankan struktur folder</string>
     <string name="selection_clear_all">Hapus pilihan</string>
     <string name="transfer_duplicate_paths">Jalur keluaran duplikat. Pertahankan struktur folder atau ubah pilihan.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Diindeks: %1$s</string>
+    <string name="index_complete">Lengkap</string>
+    <string name="index_partial">Sebagian</string>
+    <string name="index_changed">Berubah sejak pemindaian</string>
+    <string name="index_live">Pindai / perbarui indeks</string>
+    <string name="index_choose">Pilih indeks</string>
+    <string name="index_truncated">5.000 kecocokan pertama</string>
+    <string name="index_search_failed">Pencarian gagal atau akses berubah. Pindai lagi.</string>
+    <string name="index_updating">Memperbarui</string>
+    <string name="index_update_incomplete">Pembaruan terakhir belum selesai</string>
+    <string name="index_scanned">Pemindaian langsung</string>
+    <string name="index_size_range">Ukuran (byte): min..maks</string>
+    <string name="index_date_range">Diubah (yyyy-MM-dd): dari..hingga</string>
+    <string name="index_filter_invalid">Masukkan batas yang valid dalam urutan menaik.</string>
 </resources>
