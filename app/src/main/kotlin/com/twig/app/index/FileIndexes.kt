@@ -47,6 +47,12 @@ object FileIndexes {
         }, 200, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
+    internal fun closeLater(resource: Closeable?) {
+        if (resource != null) maintenance.execute {
+            runCatching { resource.close() }.onFailure { android.util.Log.w("twig-index", "Could not close index reader", it) }
+        }
+    }
+
     fun observations(ctx: Context, trigger: String): ScanObservationFactory = { root ->
         runtime(ctx).observe(root, trigger)
     }
@@ -227,40 +233,51 @@ internal class FileIndexRuntime(
         return result
     }
 
-    fun search(root: XFile, selected: IndexSelection?, filter: IndexFilter,
-        matches: (String) -> Boolean, checkpoint: () -> Unit,
-        chosen: (IndexSelection) -> Unit, visit: (XFile) -> Unit,
-    ): Boolean? {
+    fun openRead(root: XFile, selected: IndexSelection? = null, exactSizes: Boolean = false): AuthorizedIndexRead? {
         flushChanges()
         val access = access(root) ?: return null
         val binding = access.binding
         val repository = store.openExisting(binding.source) ?: return null
         access.authorize()
         val options = repository.candidates(binding.key(root))
-        val candidate = if (selected != null) {
+        val candidates = if (selected != null) {
             if (selected.source != binding.source) return null
-            options.firstOrNull { it.scopeId == selected.candidate.scopeId && it.generation == selected.candidate.generation &&
+            options.filter { it.scopeId == selected.candidate.scopeId && it.generation == selected.candidate.generation &&
                 it.directoryKey == selected.candidate.directoryKey }
-        } else options.firstOrNull { it.coverage == IndexCoverage.COMPLETE && !it.knownChanged }
-        candidate ?: return null
-        val start = revision.get()
-        repository.acquire(candidate)?.use { reader ->
-            authorizeCondition(access.fullValid() && clean())
-            chosen(IndexSelection(binding.source, reader.candidate))
-            var entries = 0
-            val truncated = reader.forEach(filter, limit = 5000, matchesName = matches, checkpoint = {
-                checkpoint()
-                authorizeCondition(access.valid() && revision.get() == start)
-                if (++entries % 256 == 0) authorizeCondition(access.fullValid())
-            }) { entry, _, _, _ ->
-                visit(XFile(root.scheme, binding.path(entry), (entry.kind == IndexKind.DIRECTORY || entry.kind == IndexKind.DIRECTORY_SYMLINK),
-                    entry.sizeBytes ?: -1L, entry.mtimeMs ?: 0L, displayName = entry.name,
-                    isSymbolicLink = (entry.kind == IndexKind.SYMLINK || entry.kind == IndexKind.DIRECTORY_SYMLINK)))
-            }
-            authorizeCondition(access.fullValid() && revision.get() == start)
-            return truncated
+        } else options.filter { it.coverage == IndexCoverage.COMPLETE && !it.knownChanged }
+        for (candidate in candidates) {
+            val reader = repository.acquire(candidate) ?: continue
+            try {
+                val start = revision.get()
+                var entries = 0
+                val read = AuthorizedIndexRead(IndexSelection(binding.source, reader.candidate), reader, { entry ->
+                    XFile(root.scheme, binding.path(entry), entry.kind == IndexKind.DIRECTORY || entry.kind == IndexKind.DIRECTORY_SYMLINK,
+                        entry.sizeBytes ?: -1L, entry.mtimeMs ?: 0L, displayName = entry.name,
+                        isSymbolicLink = entry.kind == IndexKind.SYMLINK || entry.kind == IndexKind.DIRECTORY_SYMLINK)
+                }, { file ->
+                    try { access.fs.list(file) }
+                    catch (e: Exception) {
+                        if (e is java.util.concurrent.CancellationException) throw e
+                        throw IndexAccessException(e)
+                    }
+                }) { full ->
+                    authorizeCondition(access.valid() && revision.get() == start && clean())
+                    if (full || ++entries % 256 == 0) authorizeCondition(access.fullValid())
+                }
+                read.validate()
+                if (selected == null && exactSizes && !read.totals().exact) { read.close(); continue }
+                return read
+            } catch (e: Exception) { reader.close(); throw e }
         }
         return null
+    }
+
+    fun search(root: XFile, selected: IndexSelection?, filter: IndexFilter,
+        matches: (String) -> Boolean, checkpoint: () -> Unit,
+        chosen: (IndexSelection) -> Unit, visit: (XFile) -> Unit,
+    ): Boolean? = openRead(root, selected)?.use { read ->
+        chosen(read.selection)
+        read.forEach(filter, 5000, matches, checkpoint) { entry, _, _, _ -> visit(read.file(entry)) }
     }
 
     internal fun repository(source: FileIndexSource): FileIndexRepository {

@@ -17,6 +17,10 @@ class TreemapEntry(
     var size: Long,
     val children: MutableList<TreemapEntry>?,
     val parent: TreemapEntry?,
+    var unknownSizes: Int = 0,
+    var incomplete: Boolean = false,
+    var index: com.twig.app.index.IndexSelection? = null,
+    val aggregated: Int = 0,
 ) {
     val name: String get() = file.name
 }
@@ -58,6 +62,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         val root = TreemapEntry(rootFile, true, 0, ArrayList(), null)
         observedScan(rootFile, observations) { observation ->
             val result = scanTree(root, observation)
+            root.incomplete = root.incomplete || result.limited || result.failedListings || scanned >= MAX_ENTRIES
             if (stop) IndexAttempt.CANCELLED else result.attempt(scanned >= MAX_ENTRIES)
         }
         return root
@@ -69,19 +74,30 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         val dirs = HashMap<Pair<String, String>, TreemapEntry>()
         dirs[key(root.file)] = root
         val order = ArrayList<TreemapEntry>().apply { add(root) }
+        val coverage = object : TreeObservation {
+            override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
+            override fun listed(directory: XFile, state: com.twig.core.ListingState, completedAtMs: Long) {
+                observation?.listed(directory, state, completedAtMs)
+                if (state != com.twig.core.ListingState.COMPLETE) dirs[key(directory)]?.incomplete = true
+            }
+        }
         val result = walkTree(root.file, Int.MAX_VALUE, forSize = true,
-            stopped = { stop || scanned >= MAX_ENTRIES }, observation = observation,
+            stopped = { stop || scanned >= MAX_ENTRIES }, observation = coverage,
         ) { listingParent, file ->
             val parent = dirs[key(listingParent)] ?: return@walkTree
             scanned++
             val directory = file.isDir && !file.isSymbolicLink
             val size = if (directory || !file.isScanRegularFile()) 0L else file.size.coerceAtLeast(0)
             val child = TreemapEntry(file, directory, size, if (directory) ArrayList() else null, parent)
+            child.unknownSizes = if (file.isScanRegularFile() && file.observedSize() == null) 1 else 0
+            child.incomplete = !directory && !file.isSymbolicLink && !file.isScanRegularFile()
             parent.children!!.add(child)
             if (directory) {
                 dirs[key(file)] = child
                 order.add(child)
             } else {
+                parent.unknownSizes += child.unknownSizes
+                parent.incomplete = parent.incomplete || child.incomplete
                 parent.size += size
                 bytes += size
             }
@@ -90,7 +106,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         // directory totals upward once, rather than once per file per ancestor.
         for (dir in order.asReversed()) {
             dir.children!!.sortByDescending { it.size }
-            dir.parent?.let { it.size += dir.size }
+            dir.parent?.let { it.size += dir.size; it.unknownSizes += dir.unknownSizes; it.incomplete = it.incomplete || dir.incomplete }
         }
         return result
     }

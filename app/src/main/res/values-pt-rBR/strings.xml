@@ -1293,4 +1293,11 @@
     <string name="index_size_range">Tamanho (bytes): mín..máx</string>
     <string name="index_date_range">Modificado (yyyy-MM-dd): de..até</string>
     <string name="index_filter_invalid">Insira limites válidos em ordem crescente.</string>
+    <string name="index_unknown_sizes">%1$d arquivos com tamanho desconhecido</string>
+    <string name="index_mixed">%1$d pastas indexadas · %2$d varreduras ao vivo</string>
+    <string name="index_other_entries">Outros itens (%1$d)</string>
+    <string name="index_read_failed">Falha na leitura ou acesso alterado. Verifique novamente.</string>
+    <string name="index_known_bytes">Tamanho conhecido (incompleto)</string>
+    <string name="index_unscaled">Itens com tamanho desconhecido ou zero</string>
+    <string name="index_automatic">Automático</string>
 </resources>

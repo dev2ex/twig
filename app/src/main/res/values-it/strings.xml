@@ -1293,4 +1293,11 @@
     <string name="index_size_range">Dimensione (byte): min..max</string>
     <string name="index_date_range">Modifica (yyyy-MM-dd): da..a</string>
     <string name="index_filter_invalid">Inserisci limiti validi in ordine crescente.</string>
+    <string name="index_unknown_sizes">Dimensione sconosciuta per %1$d file</string>
+    <string name="index_mixed">%1$d cartelle indicizzate · %2$d scansioni dirette</string>
+    <string name="index_other_entries">Altri elementi (%1$d)</string>
+    <string name="index_read_failed">Lettura non riuscita o accesso modificato. Ripeti la scansione.</string>
+    <string name="index_known_bytes">Dimensione nota (incompleta)</string>
+    <string name="index_unscaled">Elementi di dimensione sconosciuta o zero</string>
+    <string name="index_automatic">Automatico</string>
 </resources>

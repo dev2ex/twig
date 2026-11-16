@@ -1293,4 +1293,11 @@
     <string name="index_size_range">サイズ（バイト）：最小..最大</string>
     <string name="index_date_range">更新日（yyyy-MM-dd）：開始..終了</string>
     <string name="index_filter_invalid">有効な範囲を昇順で入力してください。</string>
+    <string name="index_unknown_sizes">%1$d 個のファイルのサイズが不明</string>
+    <string name="index_mixed">索引 %1$d フォルダ · 実スキャン %2$d フォルダ</string>
+    <string name="index_other_entries">その他の項目（%1$d）</string>
+    <string name="index_read_failed">読込に失敗したかアクセス権が変わりました。再スキャンしてください。</string>
+    <string name="index_known_bytes">既知のサイズ（一部）</string>
+    <string name="index_unscaled">サイズ不明／ゼロの項目</string>
+    <string name="index_automatic">自動選択</string>
 </resources>

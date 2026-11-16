@@ -69,9 +69,15 @@ class SelectionInfoCardTest {
         assertEquals(2, rows.filterIsInstance<PaneViewModel.InfoNode>().map { it.key }.toSet().size)
 
         val adapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {})
+        var picked: PaneViewModel.InfoNode? = null
+        adapter.onInfoIndex = { picked = it }
         adapter.submitList(listOf(info))
         val holder = adapter.createViewHolder(FrameLayout(app), adapter.getItemViewType(0))
         adapter.bindViewHolder(holder, 0)
+        val provenance = holder.itemView.findViewById<TextView>(R.id.index_status)
+        assertEquals(android.view.View.VISIBLE, provenance.visibility)
+        provenance.performClick()
+        assertSame(info, picked)
         val tabs = holder.itemView.findViewById<LinearLayout>(R.id.tab_bar)
         val titles = (0 until tabs.childCount).mapNotNull { (tabs.getChildAt(it) as? TextView)?.text?.toString() }
         assertTrue(titles.contains(app.getString(R.string.info_section_basic)))

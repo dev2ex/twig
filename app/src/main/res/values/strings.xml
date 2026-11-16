@@ -1372,4 +1372,11 @@
     <string name="index_size_range">Size (bytes): min..max</string>
     <string name="index_date_range">Modified (yyyy-MM-dd): from..to</string>
     <string name="index_filter_invalid">Enter valid bounds in ascending order.</string>
+    <string name="index_unknown_sizes">%1$d files have unknown sizes</string>
+    <string name="index_mixed">%1$d indexed directories · %2$d live scans</string>
+    <string name="index_other_entries">Other entries (%1$d)</string>
+    <string name="index_read_failed">Read failed or access changed. Scan again.</string>
+    <string name="index_known_bytes">Known size (incomplete)</string>
+    <string name="index_unscaled">Unknown / zero-size entries</string>
+    <string name="index_automatic">Automatic</string>
 </resources>

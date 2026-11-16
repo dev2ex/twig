@@ -1293,4 +1293,11 @@
     <string name="index_size_range">크기(바이트): 최소..최대</string>
     <string name="index_date_range">수정일(yyyy-MM-dd): 시작..종료</string>
     <string name="index_filter_invalid">유효한 범위를 오름차순으로 입력하세요.</string>
+    <string name="index_unknown_sizes">파일 %1$d개의 크기를 알 수 없음</string>
+    <string name="index_mixed">색인 폴더 %1$d개 · 실시간 스캔 %2$d개</string>
+    <string name="index_other_entries">기타 항목(%1$d)</string>
+    <string name="index_read_failed">읽기 실패 또는 접근 권한 변경. 다시 스캔하세요.</string>
+    <string name="index_known_bytes">알려진 크기(일부)</string>
+    <string name="index_unscaled">크기를 알 수 없거나 0인 항목</string>
+    <string name="index_automatic">자동 선택</string>
 </resources>

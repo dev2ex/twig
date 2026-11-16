@@ -16,8 +16,8 @@ import kotlin.math.abs
 
 /**
  * SpaceSniffer-style rectangular treemap (squarified treemap): fills the entire
- * level with children sized in proportion, no aggregation (small files become
- * thin strips but are still tappable / long-pressable). Directories warm-toned,
+ * level with children sized in proportion, grouping entries beyond the tile budget.
+ * Small files become thin strips. Directories warm-toned,
  * files cool-toned (hue shifted slightly by a hash of the name); name/size are
  * only drawn when the block is large enough. Tap / long-press callbacks are
  * delegated to the host (drill-down / menu).
@@ -118,7 +118,18 @@ class TreemapView @JvmOverloads constructor(
     private fun relayout() {
         val n = node ?: return
         if (width == 0 || height == 0) return
-        val kids = (n.children ?: emptyList()).filter { it.size > 0 }
+        val positive = (n.children ?: emptyList()).filter { it.size > 0 }
+        // Bound rendering work independently of the scan/index entry budget.
+        // The summary retains every omitted byte instead of silently dropping tiles.
+        val kids = if (positive.size <= 2000) positive else {
+            val rest = positive.drop(2000)
+            val count = rest.sumOf { if (it.aggregated > 0) it.aggregated else 1 }
+            positive.take(2000) + TreemapEntry(
+                com.twig.core.XFile("twig-usage-summary", n.file.path, false, canWrite = false,
+                    displayName = context.getString(com.twig.app.R.string.index_other_entries, count)),
+                false, rest.sumOf { it.size }, null, n,
+                unknownSizes = rest.sumOf { it.unknownSizes }, aggregated = count)
+        }
         val total = kids.sumOf { it.size }.toDouble()
         if (total <= 0) { tiles = emptyList(); invalidate(); return }
 

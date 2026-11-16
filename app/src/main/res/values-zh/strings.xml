@@ -1323,4 +1323,11 @@
     <string name="index_size_range">大小（字节）：最小值..最大值</string>
     <string name="index_date_range">修改日期（yyyy-MM-dd）：起始..结束</string>
     <string name="index_filter_invalid">请输入有效范围，下限不能大于上限。</string>
+    <string name="index_unknown_sizes">%1$d 个文件大小未知</string>
+    <string name="index_mixed">%1$d 个目录使用索引 · %2$d 个目录实时扫描</string>
+    <string name="index_other_entries">其他项目（%1$d）</string>
+    <string name="index_read_failed">读取失败或访问权限已变化，请重新扫描。</string>
+    <string name="index_known_bytes">已知大小（不完整）</string>
+    <string name="index_unscaled">大小未知或为零的项目</string>
+    <string name="index_automatic">自动选择</string>
 </resources>

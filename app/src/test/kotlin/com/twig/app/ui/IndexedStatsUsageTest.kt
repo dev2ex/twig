@@ -1,0 +1,199 @@
+package com.twig.app.ui
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.twig.app.ConnectionStore
+import com.twig.app.Connections
+import com.twig.app.SavedConnection
+import com.twig.app.index.FileIndexes
+import com.twig.app.index.IndexAccessException
+import com.twig.app.index.IndexAttempt
+import com.twig.app.secure.Secrets
+import com.twig.core.FsRegistry
+import com.twig.core.ListingState
+import com.twig.core.XFile
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.CancellationException
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [24, 34])
+class IndexedStatsUsageTest {
+    private lateinit var ctx: Context
+    private lateinit var fs: FakeFileSystem
+    private lateinit var root: XFile
+    private val registered = ArrayList<String>()
+    private var serial = 0
+    private val files = mutableMapOf("/a" to "123", "/empty" to "", "/branch/x" to "12345", "/branch/deep/y" to "1234567")
+    private val dirs = mutableMapOf("/" to listOf("a", "empty", "branch", "empty-dir"),
+        "/branch" to listOf("x", "deep"), "/branch/deep" to listOf("y"), "/empty-dir" to emptyList())
+
+    @Before fun setup() {
+        ctx = ApplicationProvider.getApplicationContext()
+        FileIndexes.resetForTests(ctx)
+        File(ctx.noBackupFilesDir, "file-index").deleteRecursively()
+        ctx.getSharedPreferences(ConnectionStore.FILE, 0).edit().clear().commit()
+        Secrets.reset(ctx)
+        connect()
+    }
+
+    private fun connect(type: String = "smb") {
+        val conn = SavedConnection(type, "stats-usage-${serial++}", share = "public", user = "alice")
+        ConnectionStore.save(ctx, conn)
+        val scheme = Connections.schemeOf(conn)
+        fs = FakeFileSystem(scheme, dirs, files)
+        FsRegistry.register(fs)
+        registered += scheme
+        Connections.ensure(ctx, conn)
+        root = fs.root()
+    }
+    private fun seed() = runBlocking {
+        scanSearch(root, "no-matches", FileIndexes.observations(ctx, "test")).toList()
+        fs.listed.clear()
+    }
+    private fun usage(forceLive: Boolean = false) = readUsage(ctx, root, TreemapScanner(ctx.cacheDir), forceLive)
+
+    @After fun cleanup() {
+        FileIndexes.resetForTests(ctx)
+        registered.forEach(FsRegistry::unregister)
+        Secrets.reset(ctx)
+    }
+
+    @Test fun propertiesReuseExactMetadataWithOnlyTheRootAuthorizationListing() = runBlocking {
+        seed()
+        val saved = FileIndexes.candidates(ctx, root).single()
+        fs.listed.clear()
+        val stat = directoryStats(ctx, root).toList().last()
+        assertEquals(4, stat.files); assertEquals(3, stat.dirs); assertEquals(15L, stat.bytes)
+        assertEquals(listOf(saved), stat.indexes)
+        assertEquals(0, stat.unknownSizes); assertFalse(stat.incomplete)
+        assertEquals(listOf("/"), fs.listed)
+        assertEquals(saved, FileIndexes.candidates(ctx, root).single())
+    }
+
+    @Test fun subtreeUpdateCreatesItsOwnScopeAndSelectionTotalsDoNotDoubleCount() = runBlocking {
+        seed()
+        val branch = fs.resolve("/branch")
+        val aggregate = selectionStats(ctx, listOf(branch, fs.resolve("/branch/deep/y"), fs.resolve("/a"), fs.resolve("/empty"))).toList().last()
+        assertEquals(4, aggregate.files); assertEquals(2, aggregate.dirs); assertEquals(15L, aggregate.bytes)
+        assertEquals(1, aggregate.indexes.size)
+        val refreshed = directoryStats(ctx, branch, forceLive = true).toList().last()
+        assertTrue(refreshed.indexes.isEmpty()); assertEquals(1, refreshed.liveDirectories)
+        assertEquals(12L, refreshed.bytes)
+        assertEquals(setOf("/", "/branch"), FileIndexes.candidates(ctx, branch).map { it.candidate.rootPath }.toSet())
+    }
+
+    @Test fun unknownLengthsRequireExplicitReuseAndNeverClaimExactZero() = runBlocking {
+        connect("ftp")
+        seed()
+        val saved = FileIndexes.candidates(ctx, root).single()
+        val cached = directoryStats(ctx, root, selection = saved).toList().last()
+        assertEquals(1, cached.unknownSizes); assertTrue(cached.incomplete)
+        assertEquals(15L, cached.bytes)
+        assertEquals(listOf(saved), cached.indexes)
+        val automatic = directoryStats(ctx, root).toList().last()
+        assertEquals(1, automatic.liveDirectories); assertTrue(automatic.indexes.isEmpty())
+        assertEquals(1, automatic.unknownSizes)
+        val snapshot = readUsage(ctx, root, TreemapScanner(ctx.cacheDir), selected = FileIndexes.candidates(ctx, root).single())
+        try {
+            assertNotNull(snapshot.indexed)
+            assertEquals(1, snapshot.root.unknownSizes)
+            assertEquals(0L, snapshot.root.children!!.single { it.name == "empty" }.size)
+        } finally { snapshot.indexed?.close() }
+    }
+
+    @Test fun partialStatisticsAreExplicitAndFailedAccessDoesNotDisplayConfirmedZero() = runBlocking {
+        val observer = FileIndexes.observations(ctx, "limited")(root)!!
+        observer.entry(root, fs.resolve("/a"))
+        observer.listed(root, ListingState.PARTIAL, 100)
+        observer.finished(IndexAttempt.LIMITED)
+        val partial = FileIndexes.candidates(ctx, root).single()
+        val stat = directoryStats(ctx, root, selection = partial).toList().last()
+        assertEquals(3L, stat.bytes); assertTrue(stat.incomplete)
+        assertEquals(listOf(partial), stat.indexes)
+        val original = fs
+        FsRegistry.register(object : com.twig.core.FileSystem by original {
+            override fun list(dir: XFile): List<XFile> = error("Access revoked")
+        })
+        val failed = directoryStats(ctx, root).toList().last()
+        assertTrue(failed.failed); assertTrue(failed.incomplete)
+        assertFalse(com.twig.app.FileInfo.dirStatRows(ctx, failed).any { it.first == ctx.getString(com.twig.app.R.string.info_total_size) })
+    }
+
+    @Test fun usageLoadsOneVisibleDirectoryAtATimeAndKeepsDirectoryTotals() {
+        seed()
+        val result = usage()
+        try {
+            val session = result.indexed!!
+            assertEquals(15L, result.root.size)
+            val branch = result.root.children!!.single { it.name == "branch" }
+            assertEquals(12L, branch.size)
+            assertTrue(branch.children!!.all { it.isDir })
+            val details = session.prepare(branch)
+            assertTrue(branch.children!!.all { it.isDir }) // Worker preparation never mutates visible lists.
+            session.show(branch, details)
+            assertEquals(setOf("deep", "x"), branch.children!!.map { it.name }.toSet())
+            assertTrue(result.root.children!!.all { it.isDir }) // Previous file detail was released.
+            assertEquals(listOf("/", "/branch"), fs.listed)
+            session.show(result.root, session.prepare(result.root))
+            assertEquals(setOf("a", "empty", "branch", "empty-dir"), result.root.children!!.map { it.name }.toSet())
+        } finally { result.indexed?.close() }
+    }
+
+    @Test fun largeVisibleFileListsAreGroupedWithoutLosingBytesOrCreatingBackendTargets() {
+        val names = (1..2050).map { "item$it" }
+        dirs.clear(); dirs["/"] = names
+        files.clear(); names.forEachIndexed { index, name -> files["/$name"] = "x".repeat(index + 1) }
+        seed()
+        val result = usage()
+        try {
+            assertNotNull(result.indexed)
+            assertEquals(2001, result.root.children!!.size)
+            val group = result.root.children!!.single { it.aggregated > 0 }
+            assertEquals(50, group.aggregated)
+            assertEquals("twig-index-summary", group.file.scheme)
+            assertFalse(group.file.canWrite)
+            assertEquals(result.root.size, result.root.children!!.sumOf { it.size })
+        } finally { result.indexed?.close() }
+    }
+
+    @Test fun anOpenUsageGenerationSurvivesRefreshAndReleasesItsLeaseOnClose() = runBlocking {
+        seed()
+        val result = usage()
+        val old = result.root.index!!
+        try {
+            files["/branch/x"] = "changed-and-longer"
+            directoryStats(ctx, root, forceLive = true).toList()
+            assertNotEquals(old.candidate.generation, FileIndexes.candidates(ctx, root).single().candidate.generation)
+            val branch = result.root.children!!.single { it.name == "branch" }
+            val details = result.indexed!!.prepare(branch)
+            assertEquals(5L, details.single { it.name == "x" }.size)
+        } finally { result.indexed?.close() }
+    }
+
+    @Test fun mutationAndCancellationStopUsageReadsWithoutLeakingLeases() {
+        seed()
+        val result = usage()
+        try {
+            FileIndexes.mutated(ctx)
+            try { result.indexed!!.prepare(result.root); fail("A known mutation must stop this snapshot") }
+            catch (_: IndexAccessException) { }
+        } finally { result.indexed?.close() }
+        var count = 0
+        try {
+            readUsage(ctx, root, TreemapScanner(ctx.cacheDir), selected = FileIndexes.candidates(ctx, root).single()) {
+                if (++count > 2) throw CancellationException()
+            }
+            fail("Cancellation must propagate")
+        } catch (_: CancellationException) { }
+        FileIndexes.resetForTests(ctx)
+    }
+}

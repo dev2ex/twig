@@ -1292,4 +1292,11 @@
     <string name="index_size_range">大小（位元組）：最小值..最大值</string>
     <string name="index_date_range">修改日期（yyyy-MM-dd）：起始..結束</string>
     <string name="index_filter_invalid">請輸入有效範圍，下限不能大於上限。</string>
+    <string name="index_unknown_sizes">%1$d 個檔案大小未知</string>
+    <string name="index_mixed">%1$d 個目錄使用索引 · %2$d 個目錄即時掃描</string>
+    <string name="index_other_entries">其他項目（%1$d）</string>
+    <string name="index_read_failed">讀取失敗或存取權限已變更，請重新掃描。</string>
+    <string name="index_known_bytes">已知大小（不完整）</string>
+    <string name="index_unscaled">大小未知或為零的項目</string>
+    <string name="index_automatic">自動選擇</string>
 </resources>

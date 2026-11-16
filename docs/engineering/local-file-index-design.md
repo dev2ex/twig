@@ -6,8 +6,9 @@ now share traversal coverage handling and record eligible sources through produc
 observation factories. Stable local-volume and saved-account bindings enforce access
 changes while scans run. Filename search now reuses authorized complete, unchanged
 indexes, offers covering-scope selection and live refresh, and exposes inclusive size/date
-bounds. Recursive properties and usage still read the live filesystem; their indexed
-consumers and settings/storage management are pending. Recursive scans leave descendant
+bounds. Recursive properties and usage also reuse authorized complete indexes with
+known sizes, with explicit scope selection and live update controls. Settings/storage
+management remain pending. Recursive scans leave descendant
 symlinks untraversed and exclude their contents from byte totals.
 
 ## Scope
@@ -174,6 +175,24 @@ query per child and avoid constructing the entire index as UI objects. Query-sco
 in-memory totals are allowed; no persistent aggregate columns are required in v1.
 Unknown-size branches remain visible outside proportional size calculations. Expose
 partial known totals as partial, never as exact or confirmed zero.
+
+The shared `AuthorizedIndexRead` pins one generation and checks current source access,
+lock state and mutation revision before/after reads and in entry batches. Automatic
+properties/usage reuse requires exact totals; partial, changed or unknown-size snapshots
+require explicit selection. Selected-directory listing failures report a read failure;
+they never become a confirmed empty directory. Multi-selection removes overlapping roots
+and reports mixed indexed/live provenance.
+
+`IndexedUsage` folds one subtree traversal on a worker, retaining directory summaries
+and at most 2,000 direct leaves for the current directory. Navigating probes current
+access and loads that directory's details; the previous directory's leaf objects are
+released. Omitted leaves become one synthetic group preserving their known byte total
+and unknown-size count. The renderer also caps live/indexed positive tiles at 2,000 plus
+a remainder group. Groups offer parent reveal/live update rather than file operations.
+Zero/unknown-size entries remain available from the header menu outside proportional
+tiles. Updating scans the currently displayed directory. Cancellation and view teardown
+release the pinned reader off the main thread. Only exact, unchanged results supply
+pane usage overlays; indexed overlays include directory summaries and loaded leaf details.
 
 Display index provenance near the search controls, in recursive properties, and in the
 usage header, for example: `Indexed 2 hours ago · Complete · Update` or
@@ -389,7 +408,8 @@ their state can be described as known changed.
 1. Source identity, database schema, observation sink and generation lifecycle.
 2. Connect live search/properties/usage traversal to the sink, preserving error/limit states.
 3. Candidate selection, indexed name/size/time search, provenance and manual update.
-4. Database-backed properties and usage consumption, then storage management.
+4. Database-backed properties and usage consumption (implemented).
+5. Settings and storage management (pending).
 
 Keep `FileIndexRepository`, `FileIndexWriter`, and `FileIndexReader` outside UI rendering;
 inject source identity/parent mapping rather than adding mandatory methods to every

@@ -39,8 +39,7 @@ internal fun searchFilters(size: String, modified: String): IndexFilter {
 internal fun IndexFilter.accepts(file: XFile): Boolean {
     // Match the observation adapter's availability policy; zero from most remote
     // listings cannot distinguish an empty file from unavailable metadata.
-    val size = file.size.takeIf { it > 0 || (it == 0L &&
-        ((file.scheme == "file" && file.unixMode != null) || Connections.ofScheme(file.scheme)?.type == "smb")) }
+    val size = file.observedSize()
     val time = file.lastModified.takeIf { it > 0 }
     return (minBytes == null || (size != null && size >= minBytes)) &&
         (maxBytes == null || (size != null && size <= maxBytes)) &&
@@ -54,3 +53,6 @@ internal fun IndexFilter.dateInput(): String {
     val format = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
     return "${minMtimeMs?.let { format.format(java.util.Date(it)) } ?: ""}..${maxMtimeMs?.let { format.format(java.util.Date(it)) } ?: ""}"
 }
+
+internal fun XFile.observedSize(): Long? = size.takeIf { it > 0 || (it == 0L &&
+    ((scheme == "file" && unixMode != null) || Connections.ofScheme(scheme)?.type == "smb")) }

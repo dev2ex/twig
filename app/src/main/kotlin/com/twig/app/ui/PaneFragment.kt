@@ -64,6 +64,7 @@ import com.twig.core.SourceLayout
 import com.twig.core.XFile
 import com.twig.core.isMutable
 import com.twig.core.isWritableDir
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -299,6 +300,7 @@ class PaneFragment : Fragment() {
             onSqliteSort = { node, column -> viewModel.sqliteSort(node, column) },
             onSqliteCell = { node, row, column -> showSqliteCell(node, row, column) },
         )
+        adapter.onInfoIndex = ::chooseInfoIndex
         // One GridLayoutManager handles both: ordinary rows take a full row, thumbnail grid cells take 1 column;
         // the column count follows the pane's own width (dual-pane / portrait-vs-landscape widths differ) and is
         // decided inside the layout pass -- see AutoFitGrid for why that timing matters.
@@ -997,6 +999,9 @@ class PaneFragment : Fragment() {
     private var mapMode = false
     private var mapJob: kotlinx.coroutines.Job? = null
     private var mapScanner: TreemapScanner? = null
+    private var mapIndexed: IndexedUsage? = null
+    private var mapLoadJob: kotlinx.coroutines.Job? = null
+    private var mapTarget: XFile? = null
     private val mapStack = ArrayList<TreemapEntry>()
     /** Multi-selection inside the treemap (toggled via the menu's "Select"); side-bar copy/move/delete/rename prefer it. */
     private val mapSelected = LinkedHashSet<TreemapEntry>()
@@ -1012,24 +1017,30 @@ class PaneFragment : Fragment() {
         enterTreemap(t)
     }
 
-    private fun enterTreemap(target: XFile) {
+    private fun enterTreemap(target: XFile, forceLive: Boolean = false, selected: com.twig.app.index.IndexSelection? = null) {
+        stopMapWork()
+        mapStack.clear()
+        clearMapSelection()
+        mapTarget = target
         mapMode = true
         updateSelectionCount()
         b.list.visibility = View.GONE
         b.tvEmpty.visibility = View.GONE
         host?.onClipTargetChanged()
+        b.mapPanel.visibility = View.VISIBLE
         b.map.visibility = View.VISIBLE
         b.mapStatus.visibility = View.VISIBLE
         b.map.clear()
         setPathText(target)
         b.map.onTapTile = { e ->
             if (e.isDir) {
-                if (!e.children.isNullOrEmpty()) { mapStack.add(e); renderMap() }
-            } else {
+                navigateMap(e)
+            } else if (e.aggregated == 0) {
                 open(e.file)
-            }
+            } else showUsageGroup(e)
         }
-        b.map.onLongTile = { e -> treemapMenu(e) }
+        b.map.onLongTile = { e -> if (e.aggregated == 0) treemapMenu(e) else showUsageGroup(e) }
+        b.mapStatus.setOnClickListener { usageOptions() }
         val scanner = TreemapScanner(requireContext().cacheDir, com.twig.app.index.FileIndexes.observations(requireContext(), "usage"))
         mapScanner = scanner
         mapJob = viewLifecycleOwner.lifecycleScope.launch {
@@ -1041,46 +1052,132 @@ class PaneFragment : Fragment() {
                     kotlinx.coroutines.delay(200)
                 }
             }
-            val root = withContext(Dispatchers.IO) {
-                runCatching { scanner.scanRoot(target) }.getOrNull()
+            var prepared: UsageResult? = null
+            var delivered = false
+            try {
+                val context = coroutineContext
+                val app = requireContext().applicationContext
+                withContext(Dispatchers.IO) {
+                    prepared = readUsage(app, target, scanner, forceLive, selected) {
+                        context.ensureActive()
+                        if (scanner.stop) throw java.util.concurrent.CancellationException()
+                    }
+                }
+                ticker.cancel()
+                if (_b == null || !mapMode) return@launch
+                val result = prepared!!
+                mapIndexed = result.indexed
+                delivered = true
+                val root = result.root
+                if (!root.incomplete && root.unknownSizes == 0 && root.index?.candidate?.knownChanged != true)
+                    viewModel.retainUsage(target, root)
+                mapStack.clear()
+                mapStack.add(root)
+                renderMap()
+            } catch (e: java.util.concurrent.CancellationException) { throw e
+            } catch (_: Exception) {
+                coroutineContext.ensureActive()
+                if (_b != null && mapMode && scanner === mapScanner) { b.map.clear(); b.mapStatus.text = getString(R.string.index_read_failed) }
+            } finally {
+                ticker.cancel()
+                if (!delivered) com.twig.app.index.FileIndexes.closeLater(prepared?.indexed)
             }
-            ticker.cancel()
-            if (_b == null || !mapMode) return@launch
-            if (root != null) viewModel.retainUsage(target, root)
-            if (root == null || root.children.isNullOrEmpty()) {
-                b.mapStatus.text = getString(
-                    if (root == null) R.string.treemap_failed else R.string.treemap_empty,
-                )
-                return@launch
-            }
-            b.mapStatus.visibility = View.GONE
-            mapStack.clear()
-            mapStack.add(root)
-            renderMap()
         }
     }
 
+    private fun navigateMap(entry: TreemapEntry) {
+        mapLoadJob?.cancel()
+        val snapshot = mapIndexed
+        if (snapshot == null) {
+            if (!entry.children.isNullOrEmpty()) { mapStack.add(entry); renderMap() }
+            return
+        }
+        mapLoadJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val context = coroutineContext
+                val details = withContext(Dispatchers.IO) { snapshot.prepare(entry) { context.ensureActive() } }
+                if (snapshot !== mapIndexed || !mapMode) return@launch
+                snapshot.show(entry, details)
+                mapStack.add(entry)
+                renderMap()
+            } catch (e: java.util.concurrent.CancellationException) { throw e
+            } catch (_: Exception) {
+                coroutineContext.ensureActive()
+                if (_b != null && mapMode && snapshot === mapIndexed) {
+                    b.map.clear(); mapStack.clear(); clearMapSelection()
+                    b.mapStatus.text = getString(R.string.index_read_failed)
+                    com.twig.app.index.FileIndexes.closeLater(mapIndexed); mapIndexed = null
+                }
+            }
+        }
+    }
+
+    private fun showUsageGroup(entry: TreemapEntry) {
+        val parent = entry.parent?.file ?: mapTarget ?: return
+        AlertDialog.Builder(requireContext()).setTitle(entry.name)
+            .setItems(arrayOf(getString(R.string.treemap_reveal), getString(R.string.index_live))) { _, which ->
+                if (which == 0) revealInSibling(parent) else enterTreemap(parent, forceLive = true)
+            }.setNegativeButton(R.string.dialog_cancel, null).show()
+    }
+
+    private fun usageOptions() {
+        val cur = mapStack.lastOrNull()
+        val target = cur?.file ?: mapTarget ?: return
+        val unknown = cur?.children.orEmpty().filter { it.size == 0L || it.unknownSizes > 0 }
+        val labels = listOf(getString(R.string.index_choose), getString(R.string.index_live)) +
+            if (unknown.isEmpty()) emptyList() else listOf(getString(R.string.index_unscaled))
+        AlertDialog.Builder(requireContext()).setTitle(R.string.strip_map).setItems(labels.toTypedArray()) { _, which ->
+            when (which) {
+                0 -> chooseIndex(target) { selected, live -> enterTreemap(target, live, selected) }
+                1 -> enterTreemap(target, forceLive = true)
+                else -> AlertDialog.Builder(requireContext()).setTitle(R.string.index_unscaled)
+                    .setItems((unknown.take(2000).map { it.name } +
+                        if (unknown.size > 2000) listOf(getString(R.string.index_other_entries, unknown.size - 2000)) else emptyList()).toTypedArray()) { _, position ->
+                        if (position >= 2000) { revealInSibling(cur!!.file); return@setItems }
+                        val entry = unknown[position]
+                        if (entry.isDir) navigateMap(entry) else if (entry.aggregated == 0) open(entry.file) else showUsageGroup(entry)
+                    }.setNegativeButton(R.string.dialog_cancel, null).show()
+            }
+        }.setNegativeButton(R.string.dialog_cancel, null).show()
+    }
+
+    private fun stopMapWork() {
+        mapScanner?.stop = true
+        mapScanner = null
+        mapJob?.cancel(); mapJob = null
+        mapLoadJob?.cancel(); mapLoadJob = null
+        com.twig.app.index.FileIndexes.closeLater(mapIndexed)
+        mapIndexed = null
+    }
+
     private fun renderMap() {
-        val cur = mapStack.last()
+        val cur = mapStack.lastOrNull() ?: return
         b.map.show(cur)
+        b.mapStatus.visibility = View.VISIBLE
+        b.mapStatus.text = buildList {
+            add(cur.index?.label(requireContext()) ?: getString(R.string.index_scanned))
+            if (cur.incomplete) add(getString(R.string.index_partial))
+            if (cur.unknownSizes > 0) add(getString(R.string.index_unknown_sizes, cur.unknownSizes))
+            if (cur.children.isNullOrEmpty() && !cur.incomplete && cur.unknownSizes == 0) add(getString(R.string.treemap_empty))
+            add(getString(R.string.index_choose) + " / " + getString(R.string.index_live))
+        }.joinToString(" · ")
         b.tvPath.text =
             getString(
                 R.string.treemap_path_summary,
-                pathLabel(cur.file), Format.size(cur.size), cur.children?.size ?: 0,
+                pathLabel(cur.file), Format.size(cur.size), cur.children.orEmpty().sumOf { if (it.aggregated > 0) it.aggregated else 1 },
             )
     }
 
     private fun exitTreemap() {
         mapMode = false
-        mapScanner?.stop = true
-        mapScanner = null
-        mapJob?.cancel()
-        mapJob = null
+        stopMapWork()
+        mapTarget = null
         mapStack.clear()
         clearMapSelection()
         val bb = _b ?: return
         bb.map.clear()
         bb.map.visibility = View.GONE
+        bb.mapPanel.visibility = View.GONE
         bb.mapStatus.visibility = View.GONE
         bb.list.visibility = View.VISIBLE
         host?.onClipTargetChanged()
@@ -1120,8 +1217,10 @@ class PaneFragment : Fragment() {
         }
         if (!mapMode) return false
         if (mapStack.size > 1) {
+            val parent = mapStack[mapStack.size - 2]
             mapStack.removeAt(mapStack.size - 1)
-            renderMap()
+            mapStack.removeAt(mapStack.size - 1)
+            navigateMap(parent)
         } else {
             exitTreemap()
         }
@@ -1444,6 +1543,31 @@ class PaneFragment : Fragment() {
             getString(R.string.search_result_title, node.matchedFiles + node.matchedDirs),
             actions,
         )
+    }
+
+    private fun chooseInfoIndex(node: PaneViewModel.InfoNode) {
+        if (node.selection) {
+            AlertDialog.Builder(requireContext()).setItems(arrayOf(getString(R.string.index_automatic), getString(R.string.index_live))) { _, which ->
+                viewModel.updateInfoStats(node, forceLive = which == 1)
+            }.show()
+        } else chooseIndex(node.file) { selected, live -> viewModel.updateInfoStats(node, live, selected) }
+    }
+
+    /** Candidate discovery/authentication runs on a worker, never from a row binder. */
+    private fun chooseIndex(root: XFile, picked: (com.twig.app.index.IndexSelection?, Boolean) -> Unit) {
+        val ctx = requireContext()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val options = withContext(Dispatchers.IO) {
+                try { com.twig.app.index.FileIndexes.candidates(ctx, root) }
+                catch (e: java.util.concurrent.CancellationException) { throw e }
+                catch (_: Exception) { emptyList() }
+            }
+            val labels = listOf(getString(R.string.index_automatic), getString(R.string.index_live)) +
+                options.map { it.candidate.rootPath + "\n" + it.label(ctx) }
+            AlertDialog.Builder(ctx).setTitle(R.string.index_choose).setItems(labels.toTypedArray()) { _, which ->
+                picked(options.getOrNull(which - 2), which == 1)
+            }.setNegativeButton(R.string.dialog_cancel, null).show()
+        }
     }
 
     /** Stats dialog: matching files / directories are counted separately; an extra note is appended while the scan is still running. */
@@ -3532,6 +3656,11 @@ class PaneFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        stopMapWork()
+        mapMode = false
+        mapTarget = null
+        mapStack.clear()
+        mapSelected.clear()
         renderedPath = null
         pathSegmentTouch = null
         saveAsDialog.destroy()

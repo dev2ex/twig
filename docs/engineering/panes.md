@@ -87,7 +87,19 @@ Filename search reuses an authorized complete, unchanged covering index by defau
 The search dialog offers covering scopes, a live update and optional inclusive size
 (bytes) / modification-date ranges. Recorded time, coverage, known changes and hit
 truncation appear in result metadata and statistics; the result-row menu can select a
-scope or scan the requested directory again. Properties and usage still scan live.
+scope or scan the requested directory again. Recursive properties and usage also reuse
+complete, unchanged indexes when all regular-file sizes are known. Their provenance
+controls offer automatic selection, an explicit covering scope, or a live update of the
+requested directory. Multi-selection deduplicates nested roots and reports mixed sources.
+Partial/unknown totals are labeled as known bytes; read failures never show confirmed zero.
+
+Usage retains indexed directory summaries and loads up to 2,000 direct leaves for the
+current directory on a worker. Remaining leaves and excess rendered tiles become groups
+with preserved known bytes. The header menu lists zero/unknown-size entries and updates
+the current directory. Only exact unchanged snapshots produce pane overlays; unloaded
+indexed file details have no individual overlay. See the index reference for leases and
+access checks.
+
 Android/data authorization indicators use IO-free path/root hints while rendering;
 canonical identity and grant checks remain in the access layer. Streaming search starts
 its refresh interval after each rebuild so a slow rebuild cannot trigger a repaint

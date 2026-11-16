@@ -642,12 +642,14 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             ?: state.value.rows.firstOrNull(::matches) ?: return
         val prefix = (anchor as? FileNode)?.keyPrefix ?: ""
         val entries = LinkedHashMap<String, Usage>()
-        fun collect(entry: TreemapEntry, key: String, isTarget: Boolean = false) {
+        val pending = ArrayDeque<Pair<TreemapEntry, String>>().apply { add(root to anchor.key) }
+        while (pending.isNotEmpty()) {
+            val (entry, key) = pending.removeLast()
+            if (entry.aggregated > 0) continue
             entries[key] = Usage(entry.size,
-                if (!isTarget && root.size > 0) (entry.size.toDouble() / root.size).toFloat().coerceIn(0f, 1f) else 0f)
-            entry.children?.forEach { collect(it, prefix + fileKey(it.file)) }
+                if (entry !== root && root.size > 0) (entry.size.toDouble() / root.size).toFloat().coerceIn(0f, 1f) else 0f)
+            entry.children?.forEach { pending.add(it to (prefix + fileKey(it.file))) }
         }
-        collect(root, anchor.key, isTarget = true)
         // A new scan replaces overlapping totals.
         usageBranches.forEach { branch -> branch.entries.keys.removeAll(entries.keys) }
         usageBranches.removeAll { it.entries.isEmpty() }
@@ -2222,6 +2224,9 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun markSearchesChanged() {
+        fun changed(stat: DirStat) = stat.copy(indexes = stat.indexes.map { it.copy(candidate = it.candidate.copy(knownChanged = true)) })
+        dirScan.values.forEach { it.stat = changed(it.stat) }
+        selectionInfo?.scan?.let { it.stat = changed(it.stat) }
         searchState.values.forEach { state ->
             state.index = state.index?.let { it.copy(candidate = it.candidate.copy(knownChanged = true)) }
         }
@@ -2395,7 +2400,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
         scan.job = viewModelScope.launch {
             val start = android.os.SystemClock.elapsedRealtime()
-            scanSelectionStat(targets, io, com.twig.app.index.FileIndexes.observations(getApplication(), "properties")).collect {
+            selectionStats(getApplication(), targets, io).collect {
                 scan.stat = it
                 rebuild()
             }
@@ -2483,13 +2488,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * especially on network sources, is expensive and shouldn't keep running
      * when the card is no longer visible.
      */
-    private fun startDirScan(key: String, dir: XFile) {
+    private fun startDirScan(key: String, dir: XFile, forceLive: Boolean = false,
+        selection: com.twig.app.index.IndexSelection? = null,
+    ) {
         dirScan.remove(key)?.job?.cancel()
         val st = DirScanState()
         dirScan[key] = st
         st.job = viewModelScope.launch {
             val t0 = android.os.SystemClock.elapsedRealtime()
-            scanDirStat(dir, io, com.twig.app.index.FileIndexes.observations(getApplication(), "properties")).collect {
+            directoryStats(getApplication(), dir, io, forceLive, selection).collect {
                 st.stat = it
                 rebuild()
             }
@@ -2501,6 +2508,23 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             st.scanning = false
             rebuild()
         }
+    }
+
+    fun updateInfoStats(node: InfoNode, forceLive: Boolean = false, selected: com.twig.app.index.IndexSelection? = null) {
+        if (node.selection) {
+            val info = selectionInfo ?: return
+            info.scan.job?.cancel()
+            info.scan.stat = DirStat()
+            info.scan.scanning = true
+            info.scan.job = viewModelScope.launch {
+                selectionStats(getApplication(), info.targets, io, forceLive).collect { info.scan.stat = it; rebuild() }
+                info.scan.scanning = false
+                rebuild()
+            }
+        } else if (fileKey(node.file) in infoOpen) {
+            startDirScan(fileKey(node.file), node.file, forceLive, selected)
+        }
+        rebuild()
     }
 
     private fun stopDirScan(key: String) {
@@ -3612,7 +3636,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 val anchor = rows[index] as FileNode
                 rows.add(index, InfoNode(anchor.file, anchor.depth + 1,
                     com.twig.app.FileInfo.selection(getApplication(), info.targets, info.scan.stat),
-                    scanning = info.scan.scanning, selection = true))
+                    scanning = info.scan.scanning, selection = true, dirStat = info.scan.stat))
             }
         }
         // Auto-close and discard the cache of info cards whose containing directory was collapsed (so no card row was built).

@@ -1292,4 +1292,11 @@
     <string name="index_size_range">Kích thước (byte): nhỏ nhất..lớn nhất</string>
     <string name="index_date_range">Sửa đổi (yyyy-MM-dd): từ..đến</string>
     <string name="index_filter_invalid">Nhập giới hạn hợp lệ theo thứ tự tăng dần.</string>
+    <string name="index_unknown_sizes">Không rõ kích thước của %1$d tệp</string>
+    <string name="index_mixed">%1$d thư mục lập chỉ mục · %2$d lượt quét trực tiếp</string>
+    <string name="index_other_entries">Mục khác (%1$d)</string>
+    <string name="index_read_failed">Đọc thất bại hoặc quyền truy cập đã đổi. Hãy quét lại.</string>
+    <string name="index_known_bytes">Kích thước đã biết (chưa đủ)</string>
+    <string name="index_unscaled">Mục không rõ kích thước hoặc bằng không</string>
+    <string name="index_automatic">Tự động</string>
 </resources>

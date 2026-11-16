@@ -92,6 +92,8 @@ class FileAdapter(
     private val onIconClick: ((PaneViewModel.Node) -> Unit)? = null,
 ) : ListAdapter<PaneViewModel.Node, RecyclerView.ViewHolder>(DIFF) {
 
+    var onInfoIndex: (PaneViewModel.InfoNode) -> Unit = {}
+
     var onItemDrag: ((RecyclerView.ViewHolder) -> Unit)? = null
 
     private val rowH = intArrayOf(36, 44, 54)[density]
@@ -667,6 +669,7 @@ class FileAdapter(
             b.infoBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 1.5f)
             b.infoBody.visibility = View.VISIBLE
             b.btnHash.visibility = View.GONE
+            b.indexStatus.visibility = View.GONE
             b.appGroups.visibility = View.GONE
             b.appGroups.removeAllViews()
             // Persistent spinner for directory stats or the currently selected section's metadata.
@@ -707,7 +710,12 @@ class FileAdapter(
             } else {
                 // Directory's recursive stats are appended at the end of the "basic" section, updating in real time as scanning progresses
                 val stat = node.dirStat
-                val rows = if (sectionIndex == 0 && stat != null) {
+                if (sectionIndex == 0 && stat != null && (node.file.isDir || node.selection)) {
+                    b.indexStatus.visibility = View.VISIBLE
+                    b.indexStatus.text = stat.label(ctx) + "\n" + ctx.getString(R.string.index_choose) + " / " + ctx.getString(R.string.index_live)
+                    b.indexStatus.setOnClickListener { onInfoIndex(node) }
+                }
+                val rows = if (sectionIndex == 0 && stat != null && !node.selection) {
                     d.sections[0].rows + FileInfo.dirStatRows(ctx, stat)
                 } else {
                     d.sections[sectionIndex].rows
