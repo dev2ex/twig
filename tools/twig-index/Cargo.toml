@@ -1,0 +1,19 @@
+[package]
+name = "twig-index"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Generate a portable twig-index.db for a server directory"
+
+[dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

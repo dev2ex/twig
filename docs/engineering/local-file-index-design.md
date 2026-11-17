@@ -3,7 +3,10 @@
 Status: shared-tree storage, scan observations, filename search, recursive properties,
 and usage reuse are implemented. Management UI is deferred; a future dedicated root
 node can expose it. V1 stores metadata only: no content, hashes, archive members,
-server-side index generator, remote index download, or publication.
+remote index download, or publication in the app. The standalone Rust
+[server generator](../../tools/twig-index/README.md) creates a portable
+`twig-index.db` with relative paths and a separate format marker; importing these
+files into an authorized app source remains unimplemented.
 
 ## Source identity and access
 
