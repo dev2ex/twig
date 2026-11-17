@@ -1284,7 +1284,6 @@
     <string name="index_partial">Parziale</string>
     <string name="index_changed">Modificato dopo la scansione</string>
     <string name="index_live">Scansiona / aggiorna indice</string>
-    <string name="index_choose">Scegli indice</string>
     <string name="index_truncated">Prime 5.000 corrispondenze</string>
     <string name="index_search_failed">Ricerca non riuscita o accesso modificato. Ripeti la scansione.</string>
     <string name="index_updating">Aggiornamento</string>

@@ -1314,7 +1314,6 @@
     <string name="index_partial">部分</string>
     <string name="index_changed">扫描后有变更</string>
     <string name="index_live">立即扫描／更新索引</string>
-    <string name="index_choose">选择索引</string>
     <string name="index_truncated">仅显示前 5,000 个匹配项</string>
     <string name="index_search_failed">搜索失败或访问权限已变化，请重新扫描。</string>
     <string name="index_updating">更新中</string>

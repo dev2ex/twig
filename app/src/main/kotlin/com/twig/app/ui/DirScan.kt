@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.flow
 data class DirStat(val files: Int = 0, val dirs: Int = 0, val bytes: Long = 0,
     val unknownSizes: Int = 0, val incomplete: Boolean = false, val failed: Boolean = false,
     val indexes: List<com.twig.app.index.IndexSelection> = emptyList(), val liveDirectories: Int = 0,
+    val skippedDirectories: Int = 0,
 )
 
 private const val DIR_SCAN_MAX_DEPTH = 64
@@ -96,7 +97,8 @@ fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO, observati
         }
         context.ensureActive()
         send(DirStat(files, dirs, bytes, unknownSizes = unknown,
-            incomplete = unsupported || result.limited || result.failedListings || visited >= DIR_SCAN_MAX_ENTRIES))
+            incomplete = unsupported || result.limited || result.failedListings || visited >= DIR_SCAN_MAX_ENTRIES,
+            failed = result.failedListings, skippedDirectories = result.skippedDirectories))
         result.attempt(visited >= DIR_SCAN_MAX_ENTRIES)
     }
 }.flowOn(io)

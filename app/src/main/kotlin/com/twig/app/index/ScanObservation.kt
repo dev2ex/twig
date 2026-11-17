@@ -34,9 +34,9 @@ class FileIndexObservation private constructor(
 
     override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) = optional {
         val coverage = when (state) {
-            ListingState.COMPLETE -> IndexCoverage.COMPLETE
-            ListingState.PARTIAL -> IndexCoverage.PARTIAL
-            ListingState.UNREADABLE -> IndexCoverage.UNREADABLE
+            ListingState.COMPLETE -> IndexListing.COMPLETE
+            ListingState.PARTIAL -> IndexListing.PARTIAL
+            ListingState.UNREADABLE -> IndexListing.UNREADABLE
         }
         if (!writer.listed(key(directory), coverage, completedAtMs)) stopped = true
     }

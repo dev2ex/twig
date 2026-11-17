@@ -88,7 +88,29 @@ class IndexedStatsUsageTest {
         val refreshed = directoryStats(ctx, branch, forceLive = true).toList().last()
         assertTrue(refreshed.indexes.isEmpty()); assertEquals(1, refreshed.liveDirectories)
         assertEquals(12L, refreshed.bytes)
-        assertEquals(setOf("/", "/branch"), FileIndexes.candidates(ctx, branch).map { it.candidate.rootPath }.toSet())
+        assertEquals(listOf("/branch"), FileIndexes.candidates(ctx, branch).map { it.candidate.rootPath })
+    }
+
+    @Test fun childRefreshImmediatelyChangesAncestorStatisticsSearchAndUsage() = runBlocking {
+        seed()
+        val before = FileIndexes.candidates(ctx, root).single()
+        files.remove("/branch/x")
+        files["/branch/replacement"] = "123456789"
+        dirs["/branch"] = listOf("replacement", "deep")
+        val child = fs.resolve("/branch")
+        assertEquals(16L, directoryStats(ctx, child, forceLive = true).toList().last().bytes)
+        fs.listed.clear()
+        val parent = directoryStats(ctx, root).toList().last()
+        assertEquals(19L, parent.bytes)
+        assertEquals(before.candidate.coveredMs, parent.indexes.single().candidate.coveredMs)
+        val search = searchFiles(ctx, root, "replacement").toList()
+        assertEquals(listOf("replacement"), search.filterIsInstance<FileSearchEvent.Hit>().map { it.file.name })
+        val snapshot = usage()
+        try {
+            assertEquals(19L, snapshot.root.size)
+            assertEquals(16L, snapshot.root.children!!.single { it.name == "branch" }.size)
+        } finally { snapshot.indexed?.close() }
+        assertEquals(listOf("/", "/", "/"), fs.listed)
     }
 
     @Test fun unknownLengthsRequireExplicitReuseAndNeverClaimExactZero() = runBlocking {
@@ -128,6 +150,65 @@ class IndexedStatsUsageTest {
         assertFalse(com.twig.app.FileInfo.dirStatRows(ctx, failed).any { it.first == ctx.getString(com.twig.app.R.string.info_total_size) })
     }
 
+    @Test fun skippedUnreadableDirectoriesAreReusedAcrossConsumersWithoutRetryingTheSubtree() = runBlocking {
+        val original = fs
+        FsRegistry.register(object : com.twig.core.FileSystem by original {
+            override fun list(dir: XFile): List<XFile> {
+                if (dir.path == "/branch") throw com.twig.core.FsException("STATUS_OBJECT_NAME_INVALID")
+                return original.list(dir)
+            }
+        })
+        val live = directoryStats(ctx, root, forceLive = true).toList().last()
+        assertFalse(live.incomplete)
+        assertEquals(1, live.skippedDirectories)
+        assertEquals(3L, live.bytes)
+        val saved = FileIndexes.candidates(ctx, root).single()
+        assertEquals(com.twig.app.index.IndexScanState.COMPLETE, saved.candidate.scanState)
+        fs.listed.clear()
+        val reused = directoryStats(ctx, root).toList().last()
+        assertEquals(listOf(saved), reused.indexes)
+        assertFalse(reused.incomplete)
+        assertEquals(1, reused.skippedDirectories)
+        assertEquals(3L, reused.bytes)
+        assertEquals(listOf("/"), fs.listed)
+        fs.listed.clear()
+        val search = searchFiles(ctx, root, "*").toList()
+        assertEquals(saved, search.filterIsInstance<FileSearchEvent.Source>().single().selection)
+        assertEquals(4, search.filterIsInstance<FileSearchEvent.Hit>().size)
+        assertEquals(listOf("/"), fs.listed)
+        fs.listed.clear()
+        val snapshot = usage()
+        try {
+            assertNotNull(snapshot.indexed)
+            assertEquals(saved, snapshot.root.index)
+            assertFalse(snapshot.root.incomplete)
+            assertEquals(1, snapshot.root.skippedDirectories)
+            assertEquals(3L, snapshot.root.size)
+            assertEquals(listOf("/"), fs.listed)
+        } finally { snapshot.indexed?.close() }
+        val liveUsage = usage(forceLive = true)
+        assertFalse(liveUsage.root.incomplete)
+        assertEquals(1, liveUsage.root.skippedDirectories)
+        assertEquals(3L, liveUsage.root.size)
+        val refreshed = directoryStats(ctx, root, forceLive = true).toList().last()
+        assertTrue(refreshed.indexes.isEmpty())
+        assertFalse(refreshed.incomplete)
+        assertEquals(3L, refreshed.bytes)
+    }
+
+    @Test fun unreadableStartingDirectoryReportsFailureForEveryConsumer() = runBlocking {
+        val original = fs
+        FsRegistry.register(object : com.twig.core.FileSystem by original {
+            override fun list(dir: XFile): List<XFile> = throw com.twig.core.FsException("Access denied")
+        })
+        val stat = directoryStats(ctx, root, forceLive = true).toList().last()
+        assertTrue(stat.failed)
+        assertTrue(stat.incomplete)
+        assertEquals(0, stat.skippedDirectories)
+        assertTrue(searchFiles(ctx, root, "*", forceLive = true).toList().contains(FileSearchEvent.Failed))
+        assertTrue(runCatching { usage(forceLive = true) }.exceptionOrNull() is TreemapException)
+    }
+
     @Test fun usageLoadsOneVisibleDirectoryAtATimeAndKeepsDirectoryTotals() {
         seed()
         val result = usage()
@@ -165,6 +246,37 @@ class IndexedStatsUsageTest {
         } finally { result.indexed?.close() }
     }
 
+    @Test fun openingUsageReadsOnlyTheCurrentLayerRegardlessOfDescendantFileCount() {
+        val names = (1..6000).map { "photo$it.jpg" }
+        dirs["/branch/deep"] = names
+        files.remove("/branch/deep/y")
+        names.forEach { files["/branch/deep/$it"] = "x" }
+        seed()
+        var checkpoints = 0
+        val result = readUsage(ctx, root, TreemapScanner(ctx.cacheDir)) { checkpoints++ }
+        try {
+            assertNotNull(result.indexed)
+            assertTrue("Usage must not iterate the subtree: $checkpoints checkpoints", checkpoints < 30)
+            assertEquals(6008L, result.root.size)
+            assertTrue(result.root.children!!.single { it.name == "branch" }.children!!.isEmpty())
+        } finally { result.indexed?.close() }
+    }
+
+    @Test fun largeDirectDirectoryListsAreGroupedUsingStoredTotals() {
+        val names = (1..2100).map { "folder$it" }
+        dirs.clear(); files.clear(); dirs["/"] = names
+        names.forEach { dirs["/$it"] = listOf("leaf"); files["/$it/leaf"] = "x" }
+        seed()
+        val result = usage()
+        try {
+            assertNotNull(result.indexed)
+            assertEquals(2001, result.root.children!!.size)
+            assertEquals(2100L, result.root.size)
+            assertEquals(result.root.size, result.root.children!!.sumOf { it.size })
+            assertEquals(100, result.root.children!!.single { it.aggregated > 0 }.aggregated)
+        } finally { result.indexed?.close() }
+    }
+
     @Test fun anOpenUsageGenerationSurvivesRefreshAndReleasesItsLeaseOnClose() = runBlocking {
         seed()
         val result = usage()
@@ -172,7 +284,7 @@ class IndexedStatsUsageTest {
         try {
             files["/branch/x"] = "changed-and-longer"
             directoryStats(ctx, root, forceLive = true).toList()
-            assertNotEquals(old.candidate.generation, FileIndexes.candidates(ctx, root).single().candidate.generation)
+            assertNotEquals(old.candidate.revision, FileIndexes.candidates(ctx, root).single().candidate.revision)
             val branch = result.root.children!!.single { it.name == "branch" }
             val details = result.indexed!!.prepare(branch)
             assertEquals(5L, details.single { it.name == "x" }.size)

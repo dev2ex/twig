@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 
-/** Unknown or incomplete observations are available only through a deliberate scope selection. */
+/** Automatically reuse known sizes after finished scans, allowing skipped unreadable directories. */
 internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher = Dispatchers.IO,
     forceLive: Boolean = false, selection: IndexSelection? = null,
 ): Flow<DirStat> = flow {
@@ -27,7 +27,7 @@ internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher =
             currentCoroutineContext().ensureActive()
             DirStat(totals.files.toInt(), totals.directories.toInt(), totals.knownBytes,
                 unknownSizes = totals.unknownSizeFiles.toInt(), incomplete = !totals.exact,
-                indexes = listOf(read.selection))
+                indexes = listOf(read.selection), skippedDirectories = totals.skippedDirectories.toInt())
         }
     } catch (e: java.util.concurrent.CancellationException) { throw e
     } catch (e: SecurityException) { DirStat(failed = true, incomplete = true)
@@ -45,7 +45,7 @@ internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher =
 
 internal operator fun DirStat.plus(other: DirStat) = DirStat(files + other.files, dirs + other.dirs, bytes + other.bytes,
     unknownSizes + other.unknownSizes, incomplete || other.incomplete, failed || other.failed,
-    indexes + other.indexes, liveDirectories + other.liveDirectories)
+    indexes + other.indexes, liveDirectories + other.liveDirectories, skippedDirectories + other.skippedDirectories)
 
 /** Keep overlapping selected roots disjoint and report the provenance of each directory. */
 internal fun selectionStats(ctx: Context, targets: List<XFile>, io: CoroutineDispatcher = Dispatchers.IO,

@@ -3,7 +3,7 @@ package com.twig.app.index
 import com.twig.core.XFile
 import java.io.Closeable
 
-/** Request-scoped generation lease. All methods, including close, belong on workers. */
+/** Request-scoped revision lease. All methods, including close, belong on workers. */
 internal class AuthorizedIndexRead(
     val selection: IndexSelection,
     private val reader: FileIndexReader,
@@ -16,10 +16,19 @@ internal class AuthorizedIndexRead(
     fun totals(): IndexTotals { validate(); return reader.totals().also { validate() } }
     fun forEach(filter: IndexFilter = IndexFilter(), limit: Int = Int.MAX_VALUE,
         matches: (String) -> Boolean = { true }, checkpoint: () -> Unit = {},
-        visit: (IndexEntry, String, IndexCoverage, Long?) -> Unit,
+        visit: (IndexEntry, String, IndexScanState, Long?) -> Unit,
     ): Boolean {
         validate()
         return reader.forEach(filter, limit, { checkpoint(); checkAccess(false) }, matches, visit).also { validate() }
+    }
+    fun directory(key: String = selection.candidate.directoryKey): IndexDirectory {
+        validate()
+        return reader.directory(key).also { validate() }
+    }
+    fun directories(key: String, checkpoint: () -> Unit, visit: (IndexDirectory) -> Unit) {
+        validate()
+        reader.directories(key, { checkpoint(); checkAccess(false) }, visit)
+        validate()
     }
     fun children(key: String, limit: Int, checkpoint: () -> Unit, visit: (IndexEntry) -> Unit): Boolean {
         validate()

@@ -1284,7 +1284,6 @@
     <string name="index_partial">Parcial</string>
     <string name="index_changed">Cambios desde el análisis</string>
     <string name="index_live">Analizar / actualizar índice</string>
-    <string name="index_choose">Elegir índice</string>
     <string name="index_truncated">Primeras 5.000 coincidencias</string>
     <string name="index_search_failed">La búsqueda falló o cambió el acceso. Vuelve a analizar.</string>
     <string name="index_updating">Actualizando</string>

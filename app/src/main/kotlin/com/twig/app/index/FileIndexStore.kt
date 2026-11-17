@@ -27,7 +27,7 @@ class FileIndexStore(
         return repositories.getOrPut(source) {
             check(directory.isDirectory || directory.mkdirs()) { "Cannot create private file index directory" }
             val file = File(directory, "${source.id}.db")
-            // A second store must never mistake a live staging generation for
+            // A second store must never mistake a live staged task for
             // process-death debris. Enforce one owner even across store instances.
             synchronized(openFiles) { check(openFiles.add(file.absolutePath)) { "File index source is already open" } }
             try {
@@ -55,7 +55,7 @@ class FileIndexStore(
         }
     }
 
-    /** Hide immediately; deletion waits for producers/readers to release their generation. */
+    /** Hide immediately; deletion waits for producers/readers to release their revision. */
     @Synchronized fun remove(source: FileIndexSource) {
         check(!closed)
         val file = File(directory, "${source.id}.db")

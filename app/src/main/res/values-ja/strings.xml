@@ -1284,7 +1284,6 @@
     <string name="index_partial">一部</string>
     <string name="index_changed">スキャン後に変更あり</string>
     <string name="index_live">今すぐスキャン／索引を更新</string>
-    <string name="index_choose">索引を選択</string>
     <string name="index_truncated">先頭 5,000 件の一致</string>
     <string name="index_search_failed">検索に失敗したかアクセス権が変わりました。再スキャンしてください。</string>
     <string name="index_updating">更新中</string>

@@ -7,301 +7,360 @@ import android.database.sqlite.SQLiteDatabase
 import java.io.Closeable
 import java.io.File
 
-/**
- * One source's private observations. All methods perform blocking database I/O and
- * belong on workers. A store owns the sole repository for each source; its monitor
- * serializes short writes, never the filesystem traversal. No transaction spans a scan.
- */
-class FileIndexRepository internal constructor(
-    context: Context,
-    internal val file: File,
-    private val maxBytes: Long,
-    private val now: () -> Long,
+/** A source-wide tree. Only changed rows are versioned while readers pin an older revision. */
+class FileIndexRepository internal constructor(context: Context, internal val file: File,
+    private val maxBytes: Long, private val now: () -> Long,
 ) : Closeable {
     internal val lock = Any()
     private val helper = FileIndexDatabase(context, file).apply { setWriteAheadLoggingEnabled(true) }
     internal val db: SQLiteDatabase = helper.writableDatabase
+    private val writers = HashMap<Long, FileIndexWriter>()
+    private val leases = HashMap<Long, Int>()
     private var closed = false
     @Volatile internal var retired = false
         private set
     private var retirement: (() -> Unit)? = null
-    private var sequence = 0L
-    private val writers = HashMap<Long, FileIndexWriter>()
-    private val leases = HashMap<Pair<Long, Long>, Int>()
-    private val removing = HashSet<Long>()
 
     init {
         require(maxBytes > 0)
         try {
             db.setMaximumSize(maxBytes.coerceAtLeast(file.length()))
             db.transaction {
-                // Only open once per source/process. An interrupted staging generation
-                // never affects the previous active version.
-                db.execSQL("UPDATE index_scopes SET attempt_state=?, attempt_finished_ms=?, pending_generation=NULL WHERE pending_generation IS NOT NULL",
-                    arrayOf(IndexAttempt.INTERRUPTED.ordinal, now()))
-                db.execSQL("DELETE FROM index_entries WHERE NOT EXISTS (SELECT 1 FROM index_scopes s WHERE s.id=scope_id AND s.active_generation=generation)")
+                db.execSQL("UPDATE index_attempts SET state=?,finished_ms=? WHERE state=?",
+                    arrayOf(IndexAttempt.INTERRUPTED.ordinal, now(), IndexAttempt.RUNNING.ordinal))
+                db.delete("index_staging", null, null)
+                prune()
             }
-            db.rawQuery("SELECT COALESCE(MAX(MAX(mutation_seq,last_generation)),0) FROM index_scopes", null).use {
-                it.moveToFirst(); sequence = it.getLong(0)
-            }
-        } catch (e: Exception) {
-            helper.close()
-            throw e
-        }
+        } catch (error: Exception) { helper.close(); throw error }
     }
-
-    /** null means another producer already owns this scope, or optional indexing is unavailable. */
-    fun begin(root: IndexEntry, trigger: String, policyVersion: Int = 2): FileIndexWriter? = synchronized(lock) {
+    private fun state(column: String): Long = db.rawQuery("SELECT $column FROM index_state WHERE id=1", null).use {
+        it.moveToFirst(); it.getLong(0)
+    }
+    private fun nextRevision(): Long {
+        db.execSQL("UPDATE index_state SET revision=revision+1 WHERE id=1")
+        return state("revision")
+    }
+    fun begin(root: IndexEntry, trigger: String): FileIndexWriter? = synchronized(lock) {
         checkOpen()
-        if (retired) return@synchronized null
-        require(root.kind == IndexKind.DIRECTORY)
-        require(trigger.isNotBlank())
+        require(root.kind == IndexKind.DIRECTORY && trigger.isNotBlank())
+        if (retired || writers.values.any { it.rootKey == root.key } || !withinBudget()) return@synchronized null
         try {
-            val old = scope(root.key)
-            if (old != null && (old.first in writers || old.first in removing)) return@synchronized null
-            if (!withinBudget()) return@synchronized null
-            if (old != null) prune(old.first)
             lateinit var writer: FileIndexWriter
             db.transaction {
-                if (old == null) {
-                    db.insertOrThrow("index_scopes", null, ContentValues().apply {
-                        put("root_key", root.key); put("root_path", root.path)
-                        put("policy_version", policyVersion); put("attempt_started_ms", now())
-                        put("attempt_trigger", trigger); put("attempt_state", IndexAttempt.RUNNING.ordinal)
-                    })
-                }
-                val (scopeId, _) = scope(root.key)!!
-                val generation = ++sequence
-                db.execSQL("""UPDATE index_scopes SET root_path=?, last_generation=?, pending_generation=?,
-                    attempt_started_ms=?, attempt_finished_ms=NULL, attempt_trigger=?, attempt_state=?,
-                    start_mutation_seq=mutation_seq WHERE id=?""".trimIndent(),
-                    arrayOf(root.path, generation, generation, now(), trigger, IndexAttempt.RUNNING.ordinal, scopeId))
-                writer = FileIndexWriter(this, scopeId, generation, root.key, policyVersion)
-                insert(scopeId, generation, root, null, 0)
+                db.delete("index_attempts", "root_key=?", arrayOf(root.key))
+                val revision = state("revision")
+                val mutation = state("mutation_seq")
+                val id = db.insertOrThrow("index_attempts", null, ContentValues().apply {
+                    put("root_key", root.key); put("start_revision", revision); put("start_mutation", mutation)
+                    put("started_ms", now()); put("trigger", trigger); put("state", IndexAttempt.RUNNING.ordinal)
+                })
+                insertStage(id, root, null, 0)
+                writer = FileIndexWriter(this, id, root.key, revision, mutation)
             }
-            writers[writer.scopeId] = writer
+            writers[writer.jobId] = writer
             writer
-        } catch (e: android.database.sqlite.SQLiteException) {
-            null // Index storage is optional; the original operation must continue.
-        }
+        } catch (_: android.database.sqlite.SQLiteException) { null }
     }
-
-    private fun scope(key: String): Pair<Long, Long>? = db.rawQuery(
-        "SELECT id,last_generation FROM index_scopes WHERE root_key=?", arrayOf(key),
-    ).use { if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else null }
-
-    internal fun insert(scope: Long, generation: Long, entry: IndexEntry, parent: String?, depth: Int) {
-        db.insertOrThrow("index_entries", null, ContentValues().apply {
-            put("scope_id", scope); put("generation", generation); put("entry_key", entry.key)
-            if (parent == null) putNull("parent_key") else put("parent_key", parent)
-            put("path", entry.path); put("name", entry.name); put("kind", entry.kind.ordinal)
-            if (entry.sizeBytes == null) putNull("size_bytes") else put("size_bytes", entry.sizeBytes)
-            if (entry.mtimeMs == null) putNull("mtime_ms") else put("mtime_ms", entry.mtimeMs)
+    private fun metadata(entry: IndexEntry) = ContentValues().apply {
+        put("entry_key", entry.key); put("path", entry.path); put("name", entry.name); put("kind", entry.kind.ordinal)
+        if (entry.sizeBytes == null) putNull("size_bytes") else put("size_bytes", entry.sizeBytes)
+        if (entry.mtimeMs == null) putNull("mtime_ms") else put("mtime_ms", entry.mtimeMs)
+    }
+    private fun insertStage(job: Long, entry: IndexEntry, parent: String?, depth: Int) {
+        db.insertOrThrow("index_staging", null, metadata(entry).apply {
+            put("job_id", job); if (parent == null) putNull("parent_key") else put("parent_key", parent)
             put("depth", depth)
         })
     }
-
-    /**
-     * Supply the changed entry plus its learned ancestors. Membership also catches
-     * renamed/deleted indexed descendants. No lexical path ancestry is assumed.
-     * Directory moves/deletions must also include affected scope roots. When
-     * those relationships are unknown, invalidate the whole source.
-     */
-    fun markChanged(keys: Set<String>? = null) = synchronized(lock) {
-        checkOpen()
-        val seq = ++sequence
-        db.transaction {
-            if (keys == null) {
-                db.execSQL("UPDATE index_scopes SET known_changed=1, mutation_seq=?", arrayOf(seq))
-            } else {
-                for (key in keys) db.execSQL("""UPDATE index_scopes SET known_changed=1, mutation_seq=?
-                    WHERE root_key=? OR EXISTS (SELECT 1 FROM index_entries e
-                        WHERE e.scope_id=index_scopes.id AND e.generation=index_scopes.active_generation AND e.entry_key=?)
-                        OR EXISTS (SELECT 1 FROM index_entries e WHERE e.scope_id=index_scopes.id
-                            AND e.generation=index_scopes.pending_generation AND e.entry_key=?)""".trimIndent(),
-                    arrayOf(seq, key, key, key))
-            }
+    private fun stageDepth(job: Long, key: String): Int = db.rawQuery(
+        "SELECT depth,kind,listing_state FROM index_staging WHERE job_id=? AND entry_key=?", arrayOf(job.toString(), key),
+    ).use {
+        require(it.moveToFirst()) { "Listing parent was not observed" }
+        require(it.getInt(1) == IndexKind.DIRECTORY.ordinal && it.getInt(2) == IndexListing.UNVISITED.ordinal) {
+            "Directory already listed or is not traversable"
+        }
+        it.getInt(0)
+    }
+    internal fun stage(job: Long, entries: List<Pair<String, IndexEntry>>) = db.transaction {
+        val depths = HashMap<String, Int>()
+        for ((parent, entry) in entries) insertStage(job, entry, parent, depths.getOrPut(parent) { stageDepth(job, parent) } + 1)
+    }
+    internal fun stageListed(job: Long, key: String, listing: IndexListing, time: Long) {
+        require(listing != IndexListing.UNVISITED)
+        stageDepth(job, key)
+        db.execSQL("UPDATE index_staging SET listing_state=?,listed_ms=? WHERE job_id=? AND entry_key=?",
+            arrayOf(listing.ordinal, time, job, key))
+    }
+    private fun current(key: String): ContentValues? = db.rawQuery(
+        "SELECT * FROM index_entries WHERE entry_key=? AND dead_rev IS NULL", arrayOf(key),
+    ).use { if (it.moveToFirst()) it.values() else null }
+    private fun save(row: ContentValues, revision: Long) {
+        val key = row.getAsString("entry_key")
+        val old = current(key)
+        if (old?.getAsLong("born_rev") == revision) {
+            row.put("born_rev", revision); row.putNull("dead_rev")
+            db.update("index_entries", row, "entry_key=? AND born_rev=?", arrayOf(key, revision.toString()))
+        } else {
+            db.execSQL("UPDATE index_entries SET dead_rev=? WHERE entry_key=? AND dead_rev IS NULL", arrayOf(revision, key))
+            row.put("born_rev", revision); row.putNull("dead_rev")
+            db.insertOrThrow("index_entries", null, row)
         }
     }
-
-    /** Exact key lookup across stored scopes; no backend calls and no URI/path splitting. */
+    private fun tombstoned(key: String, start: Long): Boolean = db.rawQuery(
+        "SELECT revision FROM index_tombstones WHERE entry_key=?", arrayOf(key),
+    ).use { it.moveToFirst() && it.getLong(0) > start }
+    private fun putMetadata(entry: IndexEntry, parent: String?, writer: FileIndexWriter, revision: Long): Boolean {
+        if (tombstoned(entry.key, writer.startRevision)) return false
+        val old = current(entry.key)
+        if (old != null && old.getAsLong("metadata_rev") > writer.startRevision && old.getAsLong("born_rev") != revision) {
+            // An independently scanned root can learn its parent without regressing its newer contents.
+            if (old.getAsString("parent_key") == null && parent != null) {
+                old.put("parent_key", parent); save(old, revision)
+            }
+            return false
+        }
+        if (old != null && old.getAsInteger("kind") == IndexKind.DIRECTORY.ordinal && entry.kind != IndexKind.DIRECTORY) {
+            directKeys(entry.key).forEach { removeTree(it, revision) }
+        }
+        val row = if (old?.getAsInteger("kind") == entry.kind.ordinal) old else metadata(entry)
+        row.putAll(metadata(entry)); row.put("metadata_rev", revision)
+        if (entry.kind != IndexKind.DIRECTORY) row.put("known_changed", if (state("mutation_seq") == writer.startMutation) 0 else 1)
+        if (parent != null) row.put("parent_key", parent) else if (old == null) row.putNull("parent_key")
+        save(row, revision)
+        return true
+    }
+    private fun directKeys(key: String): List<String> = db.rawQuery(
+        "SELECT entry_key FROM index_entries WHERE parent_key=? AND dead_rev IS NULL", arrayOf(key),
+    ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+    private fun treeKeys(key: String): List<String> = db.rawQuery("""WITH RECURSIVE tree(entry_key) AS (
+        SELECT entry_key FROM index_entries WHERE entry_key=? AND dead_rev IS NULL
+        UNION SELECT e.entry_key FROM tree p CROSS JOIN index_entries e
+        WHERE e.parent_key=p.entry_key AND e.dead_rev IS NULL) SELECT entry_key FROM tree""", arrayOf(key),
+    ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+    private fun newerTree(key: String, start: Long, publishing: Long): Boolean = treeKeys(key).any {
+        val row = current(it)!!
+        row.getAsLong("born_rev") != publishing && maxOf(row.getAsLong("metadata_rev"), row.getAsLong("listing_rev")) > start
+    }
+    private fun removeTree(key: String, revision: Long) {
+        for (entry in treeKeys(key)) {
+            db.execSQL("UPDATE index_entries SET dead_rev=? WHERE entry_key=? AND dead_rev IS NULL", arrayOf(revision, entry))
+            db.execSQL("INSERT OR REPLACE INTO index_tombstones VALUES (?,?)", arrayOf(entry, revision))
+        }
+    }
+    internal fun finished(writer: FileIndexWriter, outcome: IndexAttempt) = synchronized(lock) {
+        if (writers[writer.jobId] !== writer) return@synchronized
+        db.transaction {
+            var actual = outcome
+            if (!retired && outcome in setOf(IndexAttempt.COMPLETE, IndexAttempt.LIMITED) &&
+                !tombstoned(writer.rootKey, writer.startRevision)) {
+                val root = db.rawQuery("SELECT * FROM index_staging WHERE job_id=? AND entry_key=?",
+                    arrayOf(writer.jobId.toString(), writer.rootKey)).use { check(it.moveToFirst()); it.values() }
+                if (root.getAsInteger("listing_state") == IndexListing.UNREADABLE.ordinal) actual = IndexAttempt.FAILED
+                else if (!(outcome == IndexAttempt.LIMITED && current(writer.rootKey)?.getAsInteger("scan_state") == IndexScanState.COMPLETE.ordinal)) {
+                    publish(writer, root, outcome)
+                    if (current(writer.rootKey)?.getAsInteger("scan_state") != IndexScanState.COMPLETE.ordinal) actual = IndexAttempt.LIMITED
+                }
+            }
+            db.execSQL("UPDATE index_attempts SET state=?,finished_ms=? WHERE id=?", arrayOf(actual.ordinal, now(), writer.jobId))
+            db.delete("index_staging", "job_id=?", arrayOf(writer.jobId.toString()))
+        }
+        writers.remove(writer.jobId)
+        prune(); finishRetirement()
+    }
+    private fun publish(writer: FileIndexWriter, root: ContentValues, outcome: IndexAttempt) {
+        if (!withinBudget()) throw IndexStorageLimitException()
+        val revision = nextRevision()
+        val dirty = HashSet<String>()
+        putMetadata(root.entry(), null, writer, revision)
+        db.rawQuery("SELECT * FROM index_staging WHERE job_id=? AND kind=? ORDER BY depth,entry_key",
+            arrayOf(writer.jobId.toString(), IndexKind.DIRECTORY.ordinal.toString())).use { dirs ->
+            while (dirs.moveToNext()) {
+                val staged = dirs.values()
+                val key = staged.getAsString("entry_key")
+                val row = current(key) ?: continue
+                if (row.getAsLong("listing_rev") > writer.startRevision) continue
+                val listing = IndexListing.entries[staged.getAsInteger("listing_state")]
+                if (listing == IndexListing.UNVISITED && row.getAsInteger("listing_state") != IndexListing.UNVISITED.ordinal) continue
+                val seen = HashSet<String>()
+                if (listing != IndexListing.UNREADABLE) db.rawQuery(
+                    "SELECT * FROM index_staging WHERE job_id=? AND parent_key=?", arrayOf(writer.jobId.toString(), key),
+                ).use { children ->
+                    while (children.moveToNext()) {
+                        val child = children.values().entry()
+                        seen += child.key
+                        val previousParent = current(child.key)?.getAsString("parent_key")
+                        putMetadata(child, key, writer, revision)
+                        if (previousParent != null) dirty += previousParent
+                    }
+                }
+                if (listing == IndexListing.COMPLETE) for (old in directKeys(key)) {
+                    if (old !in seen && !newerTree(old, writer.startRevision, revision)) removeTree(old, revision)
+                }
+                val updated = current(key) ?: continue
+                updated.put("listing_state", listing.ordinal); updated.put("listing_rev", revision)
+                if (staged.getAsLong("listed_ms") == null) updated.putNull("listed_ms") else updated.put("listed_ms", staged.getAsLong("listed_ms"))
+                updated.put("interrupted", if (key == writer.rootKey && outcome == IndexAttempt.LIMITED) 1 else 0)
+                updated.put("known_changed", if (state("mutation_seq") == writer.startMutation) 0 else 1)
+                save(updated, revision); dirty += key
+            }
+        }
+        recompute(dirty, revision)
+        if (!withinBudget()) throw IndexStorageLimitException()
+    }
+    private fun recompute(changed: Set<String>, revision: Long) {
+        val affected = HashSet<String>()
+        for (key in changed) {
+            var cursor: String? = key
+            val seen = HashSet<String>()
+            while (cursor != null) {
+                check(seen.add(cursor)) { "Cyclic index parent chain" }
+                if (!affected.add(cursor)) break
+                val row = current(cursor) ?: break
+                cursor = row.getAsString("parent_key")
+            }
+        }
+        val depths = HashMap<String, Int>()
+        fun depth(key: String): Int {
+            val chain = ArrayList<String>(); var cursor: String? = key
+            while (cursor != null && cursor !in depths) { val part = cursor!!; chain += part; cursor = current(part)?.getAsString("parent_key") }
+            var value = cursor?.let { depths[it] } ?: 0
+            for (part in chain.asReversed()) depths[part] = ++value
+            return depths.getValue(key)
+        }
+        for (key in affected.sortedByDescending(::depth)) {
+            val row = current(key) ?: continue
+            if (row.getAsInteger("kind") != IndexKind.DIRECTORY.ordinal) continue
+            val listing = IndexListing.entries[row.getAsInteger("listing_state")]
+            val unreadable = listing == IndexListing.UNREADABLE
+            val sums = db.rawQuery("""SELECT
+                COALESCE(SUM(CASE WHEN kind=${IndexKind.FILE.ordinal} THEN 1 WHEN kind=${IndexKind.DIRECTORY.ordinal} THEN total_files ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN kind=${IndexKind.DIRECTORY.ordinal} THEN 1+total_dirs ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN kind=${IndexKind.FILE.ordinal} THEN COALESCE(size_bytes,0) WHEN kind=${IndexKind.DIRECTORY.ordinal} THEN total_bytes ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN kind=${IndexKind.FILE.ordinal} AND size_bytes IS NULL THEN 1 WHEN kind=${IndexKind.DIRECTORY.ordinal} THEN unknown_sizes ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN kind IN (${IndexKind.SPECIAL.ordinal},${IndexKind.UNSUPPORTED.ordinal}) THEN 1 WHEN kind=${IndexKind.DIRECTORY.ordinal} THEN unsupported_entries ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN kind=${IndexKind.DIRECTORY.ordinal} THEN skipped_dirs ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN kind<>${IndexKind.DIRECTORY.ordinal} THEN 1 ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN kind=${IndexKind.FILE.ordinal} THEN COALESCE(size_bytes,0) ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN kind=${IndexKind.FILE.ordinal} AND size_bytes IS NULL THEN 1 ELSE 0 END),0),
+                COALESCE(MAX(CASE WHEN kind=${IndexKind.DIRECTORY.ordinal} AND scan_state NOT IN (${IndexScanState.COMPLETE.ordinal},${IndexScanState.FAILED.ordinal}) THEN 1 ELSE 0 END),0),
+                COALESCE(MAX(known_changed),0),
+                COALESCE(SUM(CASE WHEN kind=${IndexKind.DIRECTORY.ordinal} THEN 1 ELSE 0 END),0)
+                FROM index_entries WHERE parent_key=? AND dead_rev IS NULL""".trimIndent(), arrayOf(key)).use { c ->
+                c.moveToFirst(); LongArray(12) { c.getLong(it) }
+            }
+            val names = listOf("total_files", "total_dirs", "total_bytes", "unknown_sizes", "unsupported_entries", "skipped_dirs", "direct_leaves", "direct_bytes", "direct_unknown")
+            names.forEachIndexed { i, name -> row.put(name, if (unreadable) if (name == "skipped_dirs") 1L else 0L else sums[i]) }
+            row.put("direct_dirs", if (unreadable) 0L else sums[11])
+            row.put("scan_state", when {
+                unreadable -> IndexScanState.FAILED
+                row.getAsInteger("interrupted") != 0 -> IndexScanState.INTERRUPTED
+                listing == IndexListing.UNVISITED -> IndexScanState.UNVISITED
+                listing == IndexListing.PARTIAL || sums[9] > 0 -> IndexScanState.INTERRUPTED
+                else -> IndexScanState.COMPLETE
+            }.ordinal)
+            if (sums[10] > 0 && !unreadable) row.put("known_changed", 1)
+            save(row, revision)
+        }
+    }
     fun candidates(directoryKey: String, requireExactSizes: Boolean = false): List<IndexCandidate> = synchronized(lock) {
         checkOpen()
         if (retired) return@synchronized emptyList()
-        val result = ArrayList<IndexCandidate>()
-        db.rawQuery("""SELECT s.id,s.root_key,s.root_path,s.active_generation,e.depth,e.covered_ms,
-            e.subtree_state,s.known_changed,s.attempt_state,s.attempt_finished_ms,s.active_generation
-            FROM index_scopes s JOIN index_entries e ON e.scope_id=s.id AND e.generation=s.active_generation
-            WHERE e.entry_key=? AND e.kind=? AND s.policy_version=2""".trimIndent(),
-            arrayOf(directoryKey, IndexKind.DIRECTORY.ordinal.toString())).use { c ->
-            while (c.moveToNext()) if (c.getLong(0) !in removing) result += IndexCandidate(
-                c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), directoryKey,
-                c.getInt(4), c.nullableLong(5), IndexCoverage.entries[c.getInt(6)], c.getInt(7) != 0,
-                IndexAttempt.entries[c.getInt(8)], c.nullableLong(9), c.getLong(10),
-            )
+        val row = current(directoryKey) ?: return@synchronized emptyList()
+        if (row.getAsInteger("kind") != IndexKind.DIRECTORY.ordinal || row.getAsInteger("scan_state") == IndexScanState.FAILED.ordinal) return@synchronized emptyList()
+        val scan = IndexScanState.entries[row.getAsInteger("scan_state")]
+        var attempt = if (scan == IndexScanState.COMPLETE) IndexAttempt.COMPLETE else IndexAttempt.LIMITED
+        var finished: Long? = row.getAsLong("listed_ms")
+        db.rawQuery("SELECT state,finished_ms FROM index_attempts WHERE root_key=?", arrayOf(directoryKey)).use {
+            if (it.moveToFirst()) { attempt = IndexAttempt.entries[it.getInt(0)]; finished = it.nullableLong(1) }
         }
-        val adequate = result.associateWith { candidate ->
-            candidate.coverage == IndexCoverage.COMPLETE && (!requireExactSizes ||
-                totals(candidate).exact)
-        }
-        result.sortedWith(compareByDescending<IndexCandidate> { adequate[it] == true }
-            .thenBy { it.knownChanged }
-            .thenByDescending { it.coveredMs ?: Long.MIN_VALUE }
-            .thenByDescending { it.sequence }
-            // Greater depth means a more distant supplying scope.
-            .thenBy { it.distance }.thenBy { it.scopeId })
+        val candidate = IndexCandidate(directoryKey, row.getAsString("path"), state("revision"), row.getAsLong("listed_ms"),
+            scan, row.getAsInteger("known_changed") != 0, attempt, finished)
+        if (requireExactSizes && !row.directory(candidate.scanState).totals.exact) emptyList() else listOf(candidate)
     }
-
-    /** Candidates are short-lived hints; acquisition rechecks the active generation atomically. */
     fun acquire(candidate: IndexCandidate): FileIndexReader? = synchronized(lock) {
         checkOpen()
-        if (retired || candidate.scopeId in removing) return@synchronized null
-        val current = candidates(candidate.directoryKey).firstOrNull {
-            it.scopeId == candidate.scopeId && it.generation == candidate.generation
-        } ?: return@synchronized null
-        val key = current.scopeId to current.generation
-        leases[key] = (leases[key] ?: 0) + 1
-        FileIndexReader(this, current)
+        val fresh = candidates(candidate.directoryKey).singleOrNull() ?: return@synchronized null
+        if (fresh.revision != candidate.revision) return@synchronized null
+        leases[fresh.revision] = (leases[fresh.revision] ?: 0) + 1
+        FileIndexReader(this, fresh)
     }
-
     internal fun release(candidate: IndexCandidate) = synchronized(lock) {
-        val key = candidate.scopeId to candidate.generation
-        val count = leases.getValue(key) - 1
-        if (count == 0) leases.remove(key) else leases[key] = count
-        prune(candidate.scopeId)
+        val count = leases.getValue(candidate.revision) - 1
+        if (count == 0) leases.remove(candidate.revision) else leases[candidate.revision] = count
+        prune(); finishRetirement()
     }
-
-    internal fun finished(writer: FileIndexWriter, outcome: IndexAttempt) = synchronized(lock) {
-        if (writers[writer.scopeId] !== writer) return@synchronized
+    internal fun directory(key: String, revision: Long): IndexDirectory = db.rawQuery(
+        "SELECT * FROM index_entries WHERE entry_key=? AND ${visibleSql()}", arrayOf(key, revision.toString(), revision.toString()),
+    ).use { check(it.moveToFirst()) { "Indexed directory unavailable" }; it.values().directory() }
+    internal fun abandon(writer: FileIndexWriter) { writers.remove(writer.jobId); prune(); finishRetirement() }
+    private fun prune() {
+        val oldest = leases.keys.minOrNull()
+        if (oldest == null) db.delete("index_entries", "dead_rev IS NOT NULL", null)
+        else db.delete("index_entries", "dead_rev<=?", arrayOf(oldest.toString()))
+        val writerStart = writers.values.minOfOrNull { it.startRevision }
+        if (writerStart == null) db.delete("index_tombstones", null, null)
+        else db.delete("index_tombstones", "revision<=?", arrayOf(writerStart.toString()))
+    }
+    fun markChanged(keys: Set<String>? = null) = synchronized(lock) {
+        checkOpen()
         db.transaction {
-            val args = arrayOf(writer.scopeId.toString(), writer.generation.toString())
-            val coverage = db.rawQuery("SELECT subtree_state,covered_ms FROM index_entries WHERE scope_id=? AND generation=? AND parent_key IS NULL", args).use {
-                check(it.moveToFirst()); IndexCoverage.entries[it.getInt(0)] to it.nullableLong(1)
+            db.execSQL("UPDATE index_state SET mutation_seq=mutation_seq+1 WHERE id=1")
+            if (keys == null) db.execSQL("UPDATE index_entries SET known_changed=1 WHERE dead_rev IS NULL")
+            else {
+                val changed = HashSet<String>()
+                for (key in keys) {
+                    changed += treeKeys(key)
+                    var cursor = current(key)?.getAsString("parent_key")
+                    while (cursor != null && changed.add(cursor)) cursor = current(cursor)?.getAsString("parent_key")
+                }
+                for (key in changed) db.execSQL("UPDATE index_entries SET known_changed=1 WHERE entry_key=? AND dead_rev IS NULL", arrayOf(key))
             }
-            val oldComplete = db.rawQuery("SELECT coverage_state FROM index_scopes WHERE id=?", arrayOf(writer.scopeId.toString())).use {
-                it.moveToFirst(); it.getInt(0) == IndexCoverage.COMPLETE.ordinal
-            }
-            val successful = outcome == IndexAttempt.COMPLETE && coverage.first == IndexCoverage.COMPLETE
-            val activate = successful || (!oldComplete && outcome in setOf(IndexAttempt.PARTIAL, IndexAttempt.LIMITED, IndexAttempt.COMPLETE))
-            if (activate) {
-                db.execSQL("""UPDATE index_scopes SET active_generation=?, indexed_ms=?, coverage_state=?,
-                    policy_version=?, known_changed=(mutation_seq>start_mutation_seq) WHERE id=?""".trimIndent(),
-                    arrayOf(writer.generation, coverage.second, coverage.first.ordinal, writer.policyVersion, writer.scopeId))
-            }
-            val actual = if (outcome == IndexAttempt.COMPLETE && !successful) IndexAttempt.PARTIAL else outcome
-            db.execSQL("UPDATE index_scopes SET pending_generation=NULL, attempt_state=?, attempt_finished_ms=? WHERE id=?",
-                arrayOf(actual.ordinal, now(), writer.scopeId))
-        }
-        writers.remove(writer.scopeId)
-        prune(writer.scopeId)
-    }
-
-    internal fun abandon(writer: FileIndexWriter) {
-        writers.remove(writer.scopeId)
-        finishRetirement()
-    }
-
-    internal fun prune(scopeId: Long) {
-        if (scopeId in writers) return
-        if (scopeId in removing && leases.keys.none { it.first == scopeId }) {
-            db.delete("index_scopes", "id=?", arrayOf(scopeId.toString()))
-            removing.remove(scopeId)
-            finishRetirement()
-            return
-        }
-        val pinned = leases.keys.filter { it.first == scopeId }.map { it.second }
-        val clause = if (pinned.isEmpty()) "" else " AND generation NOT IN (${pinned.joinToString(",") { "?" }})"
-        db.execSQL("""DELETE FROM index_entries WHERE scope_id=? AND generation NOT IN
-            (SELECT active_generation FROM index_scopes WHERE id=? AND active_generation IS NOT NULL)$clause""".trimIndent(),
-            (listOf(scopeId, scopeId) + pinned).toTypedArray())
-        finishRetirement()
-    }
-
-    internal fun retire(onIdle: () -> Unit) = synchronized(lock) {
-        checkOpen()
-        if (retired) return@synchronized
-        retired = true
-        clear()
-        retirement = onIdle
-        finishRetirement()
-    }
-
-    private fun finishRetirement() {
-        if (writers.isEmpty() && leases.isEmpty()) {
-            val action = retirement ?: return
-            retirement = null
-            action()
         }
     }
-
-    /** Deferred until the producer and generation leases finish. Hidden from new readers immediately. */
-    fun removeScope(scopeId: Long) = synchronized(lock) {
-        checkOpen()
-        removing += scopeId
-        prune(scopeId)
-    }
-
     fun clear() = synchronized(lock) {
         checkOpen()
-        val scopes = db.rawQuery("SELECT id FROM index_scopes", null).use { c ->
-            buildList { while (c.moveToNext()) add(c.getLong(0)) }
+        db.transaction {
+            val revision = nextRevision()
+            db.execSQL("UPDATE index_entries SET dead_rev=? WHERE dead_rev IS NULL", arrayOf(revision))
+            for (writer in writers.values) db.execSQL("INSERT OR REPLACE INTO index_tombstones VALUES (?,?)", arrayOf(writer.rootKey, revision))
         }
-        scopes.forEach(::removeScope)
+        prune()
     }
-
+    internal fun retire(onIdle: () -> Unit) = synchronized(lock) {
+        retired = true; clear(); retirement = onIdle; finishRetirement()
+    }
+    private fun finishRetirement() { if (writers.isEmpty() && leases.isEmpty()) retirement?.let { retirement = null; it() } }
     internal fun withinBudget(): Boolean {
         fun pragma(name: String) = db.rawQuery("PRAGMA $name", null).use { it.moveToFirst(); it.getLong(0) }
-        // Freed pages can be reused even if the database's allocated file has
-        // reached its cap. Long readers may hold WAL pages; count those too.
-        val used = (pragma("page_count") - pragma("freelist_count")) * pragma("page_size")
-        return used + File(file.path + "-wal").length() < maxBytes
+        return (pragma("page_count")-pragma("freelist_count"))*pragma("page_size") + File(file.path+"-wal").length() < maxBytes
     }
-
-    fun storageBytes(): Long = synchronized(lock) {
-        listOf(file, File(file.path + "-journal"), File(file.path + "-wal"), File(file.path + "-shm"))
-            .sumOf { if (it.exists()) it.length() else 0L }
-    }
-
-    internal fun totals(candidate: IndexCandidate): IndexTotals {
-        val prefix = subtreeSql(candidate)
-        return db.rawQuery("""$prefix SELECT
-            COALESCE(SUM(CASE WHEN kind=${IndexKind.FILE.ordinal} THEN 1 ELSE 0 END),0),
-            COALESCE(SUM(CASE WHEN kind=${IndexKind.DIRECTORY.ordinal} THEN 1 ELSE 0 END),0),
-            COALESCE(SUM(CASE WHEN kind=${IndexKind.FILE.ordinal} THEN size_bytes ELSE 0 END),0),
-            COALESCE(SUM(CASE WHEN kind=${IndexKind.FILE.ordinal} AND size_bytes IS NULL THEN 1 ELSE 0 END),0),
-            COALESCE(SUM(CASE WHEN kind IN (${IndexKind.SPECIAL.ordinal},${IndexKind.UNSUPPORTED.ordinal}) THEN 1 ELSE 0 END),0)
-            FROM selected WHERE entry_key<>?""".trimIndent(),
-            subtreeArgs(candidate) + candidate.directoryKey).use {
-            it.moveToFirst()
-            IndexTotals(it.getLong(0), it.getLong(1), it.getLong(2), it.getLong(3), it.getLong(4), candidate.coverage)
-        }
-    }
-
-    internal fun checkOpen() = check(!closed) { "File index repository is closed" }
-
+    fun storageBytes(): Long = synchronized(lock) { listOf("", "-wal", "-shm", "-journal").sumOf { File(file.path+it).length() } }
+    internal fun checkOpen() = check(!closed) { "File index is closed" }
     override fun close() = synchronized(lock) {
-        if (closed) return@synchronized
-        check(writers.isEmpty() && leases.isEmpty()) { "File index repository still has producers or readers" }
-        helper.close()
-        closed = true
+        if (!closed) { check(writers.isEmpty() && leases.isEmpty()); helper.close(); closed = true }
     }
 }
 
 internal fun Cursor.nullableLong(column: Int): Long? = if (isNull(column)) null else getLong(column)
-
-/**
- * Generation-bound; UNION also protects against a damaged parent cycle.
- * CROSS JOIN keeps each queued parent outside the indexed child lookup. SQLite's
- * older planner otherwise scans the entire generation once per parent (quadratic).
- */
-internal fun subtreeSql(@Suppress("UNUSED_PARAMETER") candidate: IndexCandidate) = """WITH RECURSIVE selected AS (
-    SELECT * FROM index_entries WHERE scope_id=? AND generation=? AND entry_key=?
-    UNION
-    SELECT e.* FROM selected p CROSS JOIN index_entries e
-    WHERE e.scope_id=? AND e.generation=? AND e.parent_key=p.entry_key
+internal fun Cursor.values() = ContentValues().also { result ->
+    for (i in 0 until columnCount) when (getType(i)) {
+        Cursor.FIELD_TYPE_NULL -> result.putNull(getColumnName(i))
+        Cursor.FIELD_TYPE_INTEGER -> result.put(getColumnName(i), getLong(i))
+        else -> result.put(getColumnName(i), getString(i))
+    }
+}
+internal fun ContentValues.entry() = IndexEntry(getAsString("entry_key"), getAsString("path"), getAsString("name"),
+    IndexKind.entries[getAsInteger("kind")], getAsLong("size_bytes"), getAsLong("mtime_ms"))
+internal fun ContentValues.directory(scan: IndexScanState = IndexScanState.entries[getAsInteger("scan_state")]) = IndexDirectory(
+    entry(), scan, getAsLong("listed_ms"), IndexTotals(getAsLong("total_files"), getAsLong("total_dirs"), getAsLong("total_bytes"),
+        getAsLong("unknown_sizes"), getAsLong("unsupported_entries"), scan, getAsLong("skipped_dirs")),
+    getAsInteger("direct_leaves"), getAsLong("direct_bytes"), getAsInteger("direct_unknown"), getAsInteger("direct_dirs"))
+internal fun visibleSql(alias: String = "") = "${alias}born_rev<=? AND (${alias}dead_rev IS NULL OR ${alias}dead_rev>?)"
+internal fun subtreeSql() = """WITH RECURSIVE selected AS (
+    SELECT * FROM index_entries WHERE entry_key=? AND ${visibleSql()}
+    UNION SELECT e.* FROM selected p CROSS JOIN index_entries e
+    WHERE e.parent_key=p.entry_key AND ${visibleSql("e.")}
+        AND p.kind=${IndexKind.DIRECTORY.ordinal} AND p.listing_state<>${IndexListing.UNREADABLE.ordinal}
 )""".trimIndent()
-
-internal fun subtreeArgs(candidate: IndexCandidate) = arrayOf(
-    candidate.scopeId.toString(), candidate.generation.toString(), candidate.directoryKey,
-    candidate.scopeId.toString(), candidate.generation.toString(),
-)
+internal fun subtreeArgs(candidate: IndexCandidate) = arrayOf(candidate.directoryKey, candidate.revision.toString(),
+    candidate.revision.toString(), candidate.revision.toString(), candidate.revision.toString())

@@ -70,7 +70,7 @@ class SelectionInfoCardTest {
 
         val adapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {})
         var picked: PaneViewModel.InfoNode? = null
-        adapter.onInfoIndex = { picked = it }
+        adapter.onInfoRefresh = { picked = it }
         adapter.submitList(listOf(info))
         val holder = adapter.createViewHolder(FrameLayout(app), adapter.getItemViewType(0))
         adapter.bindViewHolder(holder, 0)

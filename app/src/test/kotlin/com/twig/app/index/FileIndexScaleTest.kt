@@ -16,11 +16,13 @@ import kotlin.system.measureTimeMillis
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FileIndexScaleTest {
-    @Test fun measureGenerationWritesSubtreeQueriesAndOverlappingScopes() {
+    @Test fun measureSharedWritesSummaryReadsAndSubtreeRefresh() {
         val requested = System.getenv("TWIG_INDEX_SCALE_ENTRIES")?.toIntOrNull()
         assumeTrue("Set TWIG_INDEX_SCALE_ENTRIES=100000 or 1000000", requested != null)
         val count = requested!!
         require(count >= 10 && count % 10 == 0)
+        val budgetMiB = System.getenv("TWIG_INDEX_SCALE_BUDGET_MIB")?.toLongOrNull() ?: 512L
+        val padding = "x".repeat(System.getenv("TWIG_INDEX_SCALE_PATH_PADDING")?.toIntOrNull() ?: 0)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = FileIndexSource.of("benchmark", "streamed-$count", "/", "host")
         val report = System.getenv("TWIG_INDEX_SCALE_REPORT")?.let(::File)
@@ -28,14 +30,14 @@ class FileIndexScaleTest {
         fun memory() = File("/proc/self/status").useLines { lines ->
             lines.firstOrNull { it.startsWith("VmHWM:") } ?: "peak_rss=unavailable"
         }
-        record("entries=$count baseline_${memory()}")
+        record("entries=$count budget_mib=$budgetMiB path_padding=${padding.length} baseline_${memory()}")
         val database = File(context.noBackupFilesDir, "file-index/${source.id}.db")
         database.delete()
-        FileIndexStore(context, 512L * 1024 * 1024).use { store ->
+        FileIndexStore(context, budgetMiB * 1024 * 1024).use { store ->
             val repo = store.open(source)
             fun directory(path: String) = IndexEntry(path, path, path.substringAfterLast('/'), IndexKind.DIRECTORY)
             fun entries(group: Int) = (0 until count / 10).asSequence().map { i ->
-                val path = "/g$group/条目-$i-file-$i.dat"
+                val path = "/g$group/${padding}条目-$i-file-$i.dat"
                 IndexEntry(path, path, path.substringAfterLast('/'), IndexKind.FILE,
                     if (i % 17 == 0) null else 128L, 1_700_000_000_000L + i)
             }.asIterable()
@@ -43,12 +45,13 @@ class FileIndexScaleTest {
                 repo.begin(directory("/"), "benchmark")!!.use { writer ->
                     assertTrue(writer.listing("/", (0..9).map { directory("/g$it") }, coveredMs = 100))
                     for (group in 0..9) assertTrue(writer.listing("/g$group", entries(group), coveredMs = 101L + group))
-                    assertTrue(writer.finish())
+                    val finished = writer.finish()
+                    assertTrue("Publication failed: ${writer.failure}", finished)
                 }
             }
             record("entries=$count write_ms=$write bytes=${repo.storageBytes()}")
             val root = repo.candidates("/").single()
-            repo.db.rawQuery("EXPLAIN QUERY PLAN ${subtreeSql(root)} SELECT * FROM selected", subtreeArgs(root)).use { c ->
+            repo.db.rawQuery("EXPLAIN QUERY PLAN ${subtreeSql()} SELECT * FROM selected", subtreeArgs(root)).use { c ->
                 while (c.moveToNext()) record("plan=${c.getString(3)}")
             }
             repo.acquire(root)!!.use { reader ->
@@ -75,10 +78,14 @@ class FileIndexScaleTest {
             val overlap = measureTimeMillis {
                 repo.begin(directory("/g3"), "overlap")!!.use { writer ->
                     assertTrue(writer.listing("/g3", entries(3), coveredMs = 1000))
-                    assertTrue(writer.finish())
+                    val finished = writer.finish()
+                    assertTrue("Publication failed: ${writer.failure}", finished)
                 }
             }
-            assertEquals(2, repo.candidates("/g3").size)
+            assertEquals(1, repo.candidates("/g3").size)
+            repo.db.rawQuery("SELECT COUNT(*) FROM index_entries", null).use {
+                it.moveToFirst(); assertEquals(count.toLong() + 11, it.getLong(0))
+            }
             record("entries=$count overlap_write_ms=$overlap bytes_with_overlap=${repo.storageBytes()}")
             var refreshPeak = 0L
             val refresh = measureTimeMillis {
@@ -88,7 +95,8 @@ class FileIndexScaleTest {
                         assertTrue(writer.listing("/g$group", entries(group), coveredMs = 2001L + group))
                         refreshPeak = maxOf(refreshPeak, repo.storageBytes())
                     }
-                    assertTrue(writer.finish())
+                    val finished = writer.finish()
+                    assertTrue("Publication failed: ${writer.failure}", finished)
                 }
             }
             record("entries=$count refresh_ms=$refresh refresh_peak_bytes=$refreshPeak final_${memory()}")

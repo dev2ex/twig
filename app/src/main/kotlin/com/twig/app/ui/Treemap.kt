@@ -8,7 +8,6 @@ import com.twig.fs.local.LocalFileSystem
 import com.twig.app.index.IndexAttempt
 import com.twig.app.index.ScanObservationFactory
 import com.twig.core.TreeObservation
-import com.twig.core.TreeWalkResult
 
 /** A treemap node: directories hold a child list and accumulate size, files are leaves. */
 class TreemapEntry(
@@ -21,6 +20,7 @@ class TreemapEntry(
     var incomplete: Boolean = false,
     var index: com.twig.app.index.IndexSelection? = null,
     val aggregated: Int = 0,
+    var skippedDirectories: Int = 0,
 ) {
     val name: String get() = file.name
 }
@@ -60,15 +60,19 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
             afs.rootOf(if (needLocal) localArchive(target) else target)
         }
         val root = TreemapEntry(rootFile, true, 0, ArrayList(), null)
+        var failed = false
         observedScan(rootFile, observations) { observation ->
             val result = scanTree(root, observation)
+            failed = result.failedListings
+            root.skippedDirectories = result.skippedDirectories
             root.incomplete = root.incomplete || result.limited || result.failedListings || scanned >= MAX_ENTRIES
             if (stop) IndexAttempt.CANCELLED else result.attempt(scanned >= MAX_ENTRIES)
         }
+        if (failed) throw TreemapException("Could not read the starting directory")
         return root
     }
 
-    private fun scanTree(root: TreemapEntry, observation: TreeObservation?): TreeWalkResult {
+    private fun scanTree(root: TreemapEntry, observation: TreeObservation?): ScanWalkResult {
         fun key(file: XFile) = file.scheme to
             if (file.scheme == LocalFileSystem.SCHEME) java.io.File(file.path).absolutePath else file.path
         val dirs = HashMap<Pair<String, String>, TreemapEntry>()
@@ -78,7 +82,10 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
             override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
             override fun listed(directory: XFile, state: com.twig.core.ListingState, completedAtMs: Long) {
                 observation?.listed(directory, state, completedAtMs)
-                if (state != com.twig.core.ListingState.COMPLETE) dirs[key(directory)]?.incomplete = true
+                if (state == com.twig.core.ListingState.UNREADABLE) dirs[key(directory)]?.skippedDirectories = 1
+                if (state != com.twig.core.ListingState.COMPLETE &&
+                    (state != com.twig.core.ListingState.UNREADABLE || key(directory) == key(root.file)))
+                    dirs[key(directory)]?.incomplete = true
             }
         }
         val result = walkTree(root.file, Int.MAX_VALUE, forSize = true,
@@ -106,7 +113,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         // directory totals upward once, rather than once per file per ancestor.
         for (dir in order.asReversed()) {
             dir.children!!.sortByDescending { it.size }
-            dir.parent?.let { it.size += dir.size; it.unknownSizes += dir.unknownSizes; it.incomplete = it.incomplete || dir.incomplete }
+            dir.parent?.let { it.size += dir.size; it.unknownSizes += dir.unknownSizes; it.incomplete = it.incomplete || dir.incomplete; it.skippedDirectories += dir.skippedDirectories }
         }
         return result
     }

@@ -87,7 +87,7 @@ internal class FileIndexRuntime(
     private val volumes: () -> List<IndexVolume> = { localVolumes(context) },
     private val permissions: () -> String = { permissionContext(context) },
     private val locked: () -> Boolean = { Secrets.locked(context) },
-    budgetBytes: Long = 64L * 1024 * 1024,
+    budgetBytes: Long = 256L * 1024 * 1024,
 ) : Closeable {
     private val storage = lazy { FileIndexStore(context, budgetBytes) }
     private val store get() = storage.value
@@ -242,9 +242,9 @@ internal class FileIndexRuntime(
         val options = repository.candidates(binding.key(root))
         val candidates = if (selected != null) {
             if (selected.source != binding.source) return null
-            options.filter { it.scopeId == selected.candidate.scopeId && it.generation == selected.candidate.generation &&
+            options.filter { it.revision == selected.candidate.revision &&
                 it.directoryKey == selected.candidate.directoryKey }
-        } else options.filter { it.coverage == IndexCoverage.COMPLETE && !it.knownChanged }
+        } else options.filter { it.scanState == IndexScanState.COMPLETE && !it.knownChanged }
         for (candidate in candidates) {
             val reader = repository.acquire(candidate) ?: continue
             try {

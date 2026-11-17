@@ -60,7 +60,7 @@ class SizeScanTest {
             assertEquals(DirStat(files = 2, dirs = 3, bytes = 10), scanDirStat(target).toList().last())
             assertEquals(2, launches)
             LocalFileSystem.withoutElevation {
-                assertTrue(TreemapScanner(temp.root).scanRoot(target).children!!.isEmpty())
+                assertTrue(runCatching { TreemapScanner(temp.root).scanRoot(target) }.exceptionOrNull() is TreemapException)
             }
             assertEquals("opt-out must not reach the shell", 2, launches)
         } finally {

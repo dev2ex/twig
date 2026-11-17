@@ -80,7 +80,7 @@ class ScanObservationTest {
             w.listing(key(root), emptyList(), coveredMs = 100)
             w.finish()
         }
-        return candidate(root).generation
+        return candidate(root).revision
     }
     private fun remote(failing: Set<String> = emptySet()) = FakeFileSystem("observed-remote",
         mapOf("/" to listOf("child", "empty", "root-file"), "/child" to listOf("deep-file"), "/empty" to emptyList()),
@@ -95,15 +95,15 @@ class ScanObservationTest {
                 1 -> assertEquals(DirStat(2, 2, 8), scanDirStat(fs.root(), observations = observations).toList().last())
                 2 -> assertEquals(8L, TreemapScanner(temp.root, observations).scanRoot(fs.root()).size)
             }
-            assertEquals(IndexCoverage.COMPLETE, candidate(fs.root()).coverage)
-            assertEquals(IndexTotals(2, 2, 8, 0, 0, IndexCoverage.COMPLETE), totals(fs.root()))
+            assertEquals(IndexScanState.COMPLETE, candidate(fs.root()).scanState)
+            assertEquals(IndexTotals(2, 2, 8, 0, 0, IndexScanState.COMPLETE), totals(fs.root()))
             assertEquals(listOf("/", "/child", "/empty"), fs.listed)
             assertTrue(fs.opened.isEmpty())
             assertTrue(totals(XFile(fs.scheme, "/empty", true)).exact)
         }
     }
 
-    @Test fun failedRefreshInEveryScannerKeepsThePreviousCompleteGeneration() = runBlocking {
+    @Test fun unreadableChildrenAreExcludedAndRefreshReplacesThePreviousGeneration() = runBlocking {
         for (operation in 0..2) {
             repo.clear()
             val fs = register(remote(setOf("/child"))) as FakeFileSystem
@@ -113,18 +113,18 @@ class ScanObservationTest {
                 1 -> assertEquals(3L, scanDirStat(fs.root(), observations = observations).toList().last().bytes)
                 2 -> assertEquals(3L, TreemapScanner(temp.root, observations).scanRoot(fs.root()).size)
             }
-            assertEquals(previous, candidate(fs.root()).generation)
-            assertEquals(IndexAttempt.PARTIAL, candidate(fs.root()).lastAttempt)
+            assertNotEquals(previous, candidate(fs.root()).revision)
+            assertEquals(IndexAttempt.COMPLETE, candidate(fs.root()).lastAttempt)
         }
     }
 
-    @Test fun initialPartialScanPreservesACompleteEmptyChildWithoutInventingEmptyFailedDirectories() = runBlocking {
+    @Test fun skippedChildrenDoNotInterruptScanningOrBecomeReusableEmptyDirectories() = runBlocking {
         val fs = register(remote(setOf("/child")))
         scanSearch(fs.root(), "no-hit", observations).toList()
-        assertEquals(IndexCoverage.PARTIAL, candidate(fs.root()).coverage)
-        assertEquals(IndexCoverage.UNREADABLE, candidate(XFile(fs.scheme, "/child", true)).coverage)
-        assertEquals(IndexCoverage.COMPLETE, candidate(XFile(fs.scheme, "/empty", true)).coverage)
-        assertFalse(totals(XFile(fs.scheme, "/child", true)).exact)
+        assertEquals(IndexScanState.COMPLETE, candidate(fs.root()).scanState)
+        assertTrue(repo.candidates(key(XFile(fs.scheme, "/child", true))).isEmpty())
+        assertEquals(1L, totals(fs.root()).skippedDirectories)
+        assertEquals(IndexScanState.COMPLETE, candidate(XFile(fs.scheme, "/empty", true)).scanState)
         assertTrue(totals(XFile(fs.scheme, "/empty", true)).exact)
     }
 
@@ -144,18 +144,21 @@ class ScanObservationTest {
         })
         assertEquals(listOf(leaf), scanSearch(root, "needle", observations).toList())
         assertEquals(7L, totals(child).knownBytes)
-        assertEquals(IndexCoverage.COMPLETE, candidate(child).coverage)
+        assertEquals(IndexScanState.COMPLETE, candidate(child).scanState)
     }
 
     @Test fun localEmptyAndUnreadableDirectoriesHaveDifferentCoverage() = runBlocking {
         val empty = XFile("file", temp.newFolder("empty").path, true)
         val missing = XFile("file", File(temp.root, "missing").path, true)
         scanSearch(empty, "", observations).toList()
-        scanSearch(missing, "", observations).toList()
-        assertEquals(IndexCoverage.COMPLETE, candidate(empty).coverage)
-        assertEquals(IndexCoverage.UNREADABLE, candidate(missing).coverage)
+        assertTrue(runCatching { scanSearch(missing, "", observations).toList() }.isFailure)
+        assertEquals(IndexScanState.COMPLETE, candidate(empty).scanState)
+        assertTrue(repo.candidates(missing.path).isEmpty())
         assertTrue(totals(empty).exact)
-        assertFalse(totals(missing).exact)
+        val outcome = repo.db.rawQuery("SELECT state FROM index_attempts WHERE root_key=?", arrayOf(key(missing))).use {
+            it.moveToFirst(); IndexAttempt.entries[it.getInt(0)]
+        }
+        assertEquals(IndexAttempt.FAILED, outcome)
     }
 
     @Test fun localScansRecordLinksButNeverFollowTheirContentsOrCycles() = runBlocking {
@@ -167,7 +170,7 @@ class ScanObservationTest {
         Files.createSymbolicLink(File(directory, "cycle-link").toPath(), directory.toPath())
         val root = XFile("file", directory.path, true)
         assertTrue(scanSearch(root, "escaped-needle", observations).toList().isEmpty())
-        assertEquals(IndexCoverage.COMPLETE, candidate(root).coverage)
+        assertEquals(IndexScanState.COMPLETE, candidate(root).scanState)
         assertEquals(1L, totals(root).files)
         assertEquals(DirStat(1, 0, 3), scanDirStat(root, observations = observations).toList().last())
         val tree = TreemapScanner(temp.root, observations).scanRoot(root)
@@ -181,7 +184,7 @@ class ScanObservationTest {
             (1..5020).associate { "/hit$it" to "x" }))
         assertEquals(5000, scanSearch(fs.root(), "hit", observations).toList().size)
         assertEquals(IndexAttempt.LIMITED, candidate(fs.root()).lastAttempt)
-        assertEquals(IndexCoverage.PARTIAL, candidate(fs.root()).coverage)
+        assertEquals(IndexScanState.INTERRUPTED, candidate(fs.root()).scanState)
         assertEquals(5000L, totals(fs.root()).files)
     }
 
@@ -197,7 +200,7 @@ class ScanObservationTest {
         scanSearch(fs.root(), "missing", observations).toList()
         assertEquals(65, fs.listed.size)
         assertEquals(IndexAttempt.LIMITED, candidate(fs.root()).lastAttempt)
-        assertEquals(IndexCoverage.PARTIAL, candidate(fs.root()).coverage)
+        assertEquals(IndexScanState.INTERRUPTED, candidate(fs.root()).scanState)
         fs.listed.clear()
         scanDirStat(fs.root(), observations = observations).toList()
         assertEquals(65, fs.listed.size)
@@ -209,7 +212,7 @@ class ScanObservationTest {
             (1..2000).associate { "/hit$it" to "x" }))
         val previous = prepare(fs.root())
         assertEquals(1, scanSearch(fs.root(), "hit", observations).take(1).toList().size)
-        assertEquals(previous, candidate(fs.root()).generation)
+        assertEquals(previous, candidate(fs.root()).revision)
         assertEquals(IndexAttempt.CANCELLED, candidate(fs.root()).lastAttempt)
         repo.begin(metadata(fs.root()), "next")!!.close()
     }
@@ -228,7 +231,7 @@ class ScanObservationTest {
         val previous = prepare(fs.root())
         scanner = TreemapScanner(temp.root, observations)
         assertEquals(0L, scanner.scanRoot(fs.root()).size)
-        assertEquals(previous, candidate(fs.root()).generation)
+        assertEquals(previous, candidate(fs.root()).revision)
         assertEquals(IndexAttempt.CANCELLED, candidate(fs.root()).lastAttempt)
     }
 
@@ -268,7 +271,7 @@ class ScanObservationTest {
             }
             try {
                 assertEquals(2, scanSearch(fs.root(), "file", factory).toList().size)
-                assertEquals(previous, candidate(fs.root()).generation)
+                assertEquals(previous, candidate(fs.root()).revision)
                 assertEquals(IndexAttempt.FAILED, candidate(fs.root()).lastAttempt)
             } finally {
                 if (storageFailure) repo.db.execSQL("DROP TRIGGER reject_observation")
@@ -300,13 +303,13 @@ class ScanObservationTest {
             LocalFileSystem.elevation = PrivilegedFs(shell)
             val root = XFile("file", path.path, true)
             assertEquals(1, scanSearch(root, "newline", observations).toList().size)
-            assertEquals(IndexCoverage.COMPLETE, candidate(root).coverage)
+            assertEquals(IndexScanState.COMPLETE, candidate(root).scanState)
             assertTrue(totals(XFile("file", "$path/empty", true)).exact)
-            val previous = candidate(root).generation
+            val previous = candidate(root).revision
             fail = true
-            assertEquals(1, scanSearch(root, "newline", observations).toList().size)
-            assertEquals(previous, candidate(root).generation)
-            assertEquals(IndexAttempt.PARTIAL, candidate(root).lastAttempt)
+            assertTrue(runCatching { scanSearch(root, "newline", observations).toList() }.isFailure)
+            assertEquals(previous, candidate(root).revision)
+            assertEquals(IndexAttempt.FAILED, candidate(root).lastAttempt)
             assertEquals(2, launches)
         } finally {
             LocalFileSystem.elevation = null
@@ -323,7 +326,7 @@ class ScanObservationTest {
             }
         }
         assertEquals(2, scanSearch(fs.root(), "file", factory).toList().size)
-        assertEquals(previous, candidate(fs.root()).generation)
+        assertEquals(previous, candidate(fs.root()).revision)
         assertEquals(IndexAttempt.FAILED, candidate(fs.root()).lastAttempt)
         repo.begin(metadata(fs.root()), "next")!!.close()
     }
@@ -337,7 +340,7 @@ class ScanObservationTest {
         assertTrue(root.isDir)
         assertTrue(root.isSymbolicLink)
         assertEquals(1, scanSearch(root, "data", observations).toList().size)
-        assertEquals(IndexCoverage.COMPLETE, candidate(root).coverage)
+        assertEquals(IndexScanState.COMPLETE, candidate(root).scanState)
         assertEquals(3L, totals(root).knownBytes)
     }
 

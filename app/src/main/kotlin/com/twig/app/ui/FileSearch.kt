@@ -79,6 +79,7 @@ internal fun scanSearchFiltered(root: XFile, pattern: String, observations: Scan
             }
         }
         context.ensureActive()
+        if (result.failedListings) throw com.twig.core.FsException("Could not read the starting directory")
         result.attempt(count >= SEARCH_MAX_RESULTS)
     }
 }.flowOn(Dispatchers.IO)

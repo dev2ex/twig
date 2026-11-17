@@ -1320,7 +1320,6 @@
     <string name="index_partial">Частичный</string>
     <string name="index_changed">Изменено после сканирования</string>
     <string name="index_live">Сканировать / обновить индекс</string>
-    <string name="index_choose">Выбрать индекс</string>
     <string name="index_truncated">Первые 5 000 совпадений</string>
     <string name="index_search_failed">Ошибка поиска или изменение доступа. Повторите сканирование.</string>
     <string name="index_updating">Обновление</string>

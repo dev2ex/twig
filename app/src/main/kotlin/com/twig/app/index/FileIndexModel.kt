@@ -25,10 +25,13 @@ data class FileIndexSource private constructor(val id: String) {
     }
 }
 
-// Ordinals are part of schema version 1; reordering requires a schema migration.
+// Ordinals belong to schema version 3; development databases are disposable.
 enum class IndexKind { FILE, DIRECTORY, SYMLINK, SPECIAL, UNSUPPORTED, DIRECTORY_SYMLINK }
-enum class IndexCoverage { UNVISITED, COMPLETE, PARTIAL, UNREADABLE }
-enum class IndexAttempt { RUNNING, COMPLETE, PARTIAL, CANCELLED, FAILED, LIMITED, INTERRUPTED, STORAGE_LIMIT }
+/** Direct listing facts are independent of recursive scan completion. */
+enum class IndexListing { UNVISITED, COMPLETE, PARTIAL, UNREADABLE }
+/** Unreadable children are skipped; an unreadable requested root fails its scan. */
+enum class IndexScanState { UNVISITED, COMPLETE, INTERRUPTED, FAILED }
+enum class IndexAttempt { RUNNING, COMPLETE, CANCELLED, FAILED, LIMITED, INTERRUPTED, STORAGE_LIMIT }
 
 /** Metadata from the existing listing; adapters explicitly map unknown values to null. */
 data class IndexEntry(
@@ -46,18 +49,26 @@ data class IndexEntry(
 }
 
 data class IndexCandidate(
-    val scopeId: Long,
-    val rootKey: String,
-    val rootPath: String,
-    val generation: Long,
     val directoryKey: String,
-    val distance: Int,
+    val rootPath: String,
+    val revision: Long,
     val coveredMs: Long?,
-    val coverage: IndexCoverage,
+    val scanState: IndexScanState,
     val knownChanged: Boolean,
     val lastAttempt: IndexAttempt,
     val attemptFinishedMs: Long?,
-    val sequence: Long,
+)
+
+/** Stored recursive and direct totals, read without enumerating the subtree. */
+data class IndexDirectory(
+    val entry: IndexEntry,
+    val scanState: IndexScanState,
+    val coveredMs: Long?,
+    val totals: IndexTotals,
+    val directLeaves: Int,
+    val directBytes: Long,
+    val directUnknown: Int,
+    val directDirectories: Int,
 )
 
 data class IndexTotals(
@@ -66,9 +77,10 @@ data class IndexTotals(
     val knownBytes: Long,
     val unknownSizeFiles: Long,
     val unsupportedEntries: Long,
-    val coverage: IndexCoverage,
+    val scanState: IndexScanState,
+    val skippedDirectories: Long = 0,
 ) {
-    val exact: Boolean get() = coverage == IndexCoverage.COMPLETE && unknownSizeFiles == 0L && unsupportedEntries == 0L
+    val exact: Boolean get() = scanState == IndexScanState.COMPLETE && unknownSizeFiles == 0L && unsupportedEntries == 0L
 }
 
 /** Optional size/time bounds are inclusive; null metadata never satisfies a bound. */
@@ -79,5 +91,5 @@ data class IndexFilter(
     val maxMtimeMs: Long? = null,
 )
 
-/** A chooser hint tied to its authorized source, rechecked before a generation lease. */
+/** A chooser hint tied to its authorized source, rechecked before a revision lease. */
 data class IndexSelection(val source: FileIndexSource, val candidate: IndexCandidate)

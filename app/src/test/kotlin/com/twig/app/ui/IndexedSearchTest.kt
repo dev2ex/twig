@@ -6,7 +6,7 @@ import com.twig.app.ConnectionStore
 import com.twig.app.Connections
 import com.twig.app.SavedConnection
 import com.twig.app.index.FileIndexes
-import com.twig.app.index.IndexCoverage
+import com.twig.app.index.IndexScanState
 import com.twig.app.secure.Secrets
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
@@ -66,17 +66,17 @@ class IndexedSearchTest {
         assertEquals(FileSearchEvent.Finished(false), indexed.last())
     }
 
-    @Test fun forcedUpdateScansTheRequestedChildInsteadOfItsSupplyingAncestor() = runBlocking {
+    @Test fun forcedChildUpdateKeepsOneSharedDirectoryRecord() = runBlocking {
         searchFiles(context, root, "条目").toList()
         val child = XFile(scheme, "/目录", true)
         val before = FileIndexes.candidates(context, child).single()
-        assertEquals("/", before.candidate.rootPath)
+        assertEquals("/目录", before.candidate.rootPath)
         assertNotNull(source(searchFiles(context, child, "条目").toList()))
         val refreshed = searchFiles(context, child, "条目", forceLive = true).toList()
         assertNull(source(refreshed))
         val choices = FileIndexes.candidates(context, child)
-        assertEquals(setOf("/", "/目录"), choices.map { it.candidate.rootPath }.toSet())
-        assertTrue(choices.all { it.candidate.coverage == IndexCoverage.COMPLETE })
+        assertEquals(listOf("/目录"), choices.map { it.candidate.rootPath })
+        assertTrue(choices.all { it.candidate.scanState == IndexScanState.COMPLETE })
     }
 
     @Test fun mutationsDisableAutomaticReuseButExplicitRecordedDataStaysAvailable() = runBlocking {
@@ -94,7 +94,7 @@ class IndexedSearchTest {
         assertEquals(setOf("/条目.TXT"), hits(live))
         val indexed = searchFiles(context, root, "条目", filter = filter).toList()
         assertEquals(hits(live), hits(indexed))
-        assertEquals(IndexCoverage.COMPLETE, source(indexed)!!.candidate.coverage)
+        assertEquals(IndexScanState.COMPLETE, source(indexed)!!.candidate.scanState)
     }
 
     @Test fun cancellingAnIndexedRequestReleasesItsGenerationLease() = runBlocking {

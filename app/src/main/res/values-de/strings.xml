@@ -1284,7 +1284,6 @@
     <string name="index_partial">Teilweise</string>
     <string name="index_changed">Seit Scan geändert</string>
     <string name="index_live">Jetzt scannen / Index aktualisieren</string>
-    <string name="index_choose">Index wählen</string>
     <string name="index_truncated">Erste 5.000 Treffer</string>
     <string name="index_search_failed">Suche fehlgeschlagen oder Zugriff geändert. Erneut scannen.</string>
     <string name="index_updating">Wird aktualisiert</string>

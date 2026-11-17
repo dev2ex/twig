@@ -1284,7 +1284,6 @@
     <string name="index_partial">आंशिक</string>
     <string name="index_changed">स्कैन के बाद बदलाव</string>
     <string name="index_live">अभी स्कैन / अनुक्रमणिका अपडेट करें</string>
-    <string name="index_choose">अनुक्रमणिका चुनें</string>
     <string name="index_truncated">पहले 5,000 मिलान</string>
     <string name="index_search_failed">खोज विफल या पहुँच बदली। फिर से स्कैन करें।</string>
     <string name="index_updating">अपडेट हो रहा है</string>

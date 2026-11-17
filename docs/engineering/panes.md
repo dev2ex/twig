@@ -83,22 +83,23 @@ traversable. Byte totals count regular-file contents; usage keeps links and spec
 entries as zero-size leaves. Traversal coverage and optional index observations are
 documented in the [local file index reference](local-file-index-design.md).
 
-Filename search reuses an authorized complete, unchanged covering index by default.
-The search dialog offers covering scopes, a live update and optional inclusive size
-(bytes) / modification-date ranges. Recorded time, coverage, known changes and hit
-truncation appear in result metadata and statistics; the result-row menu can select a
-scope or scan the requested directory again. Recursive properties and usage also reuse
-complete, unchanged indexes when all regular-file sizes are known. Their provenance
-controls offer automatic selection, an explicit covering scope, or a live update of the
-requested directory. Multi-selection deduplicates nested roots and reports mixed sources.
-Partial/unknown totals are labeled as known bytes; read failures never show confirmed zero.
+Filename search, recursive properties and usage reuse the source's shared directory
+record when its scan completed without known changes; properties/usage also require
+known sizes. Updating a child immediately changes ancestor search results and stored
+summaries, while retaining the ancestor's own listing time. Unscanned ancestors do not
+become indexed solely because a descendant was scanned. Recorded listing failures,
+recursive completion and metadata availability are independent; unreadable children are
+skipped, while an unreadable requested root fails. Interruptions and unknown sizes stay
+explicit. Multi-selection deduplicates nested roots and reports mixed indexed/live use.
 
-Usage retains indexed directory summaries and loads up to 2,000 direct leaves for the
-current directory on a worker. Remaining leaves and excess rendered tiles become groups
-with preserved known bytes. The header menu lists zero/unknown-size entries and updates
-the current directory. Only exact unchanged snapshots produce pane overlays; unloaded
-indexed file details have no individual overlay. See the index reference for leases and
-access checks.
+Search supports inclusive size/date bounds and keeps its independent result cap. Source
+status shows the automatic source; a live-update action rescans the requested directory.
+There is no index chooser. Property status offers the same live-update action. Properties
+read stored summaries. Indexed usage reads only the current layer's stored summaries and
+details, with bounds of 2,000 direct directories and 2,000 leaves, grouping the remainder
+without losing known bytes. The header menu lists zero/unknown-size entries. Only exact
+unchanged snapshots supply overlays, using loaded summaries/details. See the
+[shared index reference](local-file-index-design.md) for snapshots and access checks.
 
 Android/data authorization indicators use IO-free path/root hints while rendering;
 canonical identity and grant checks remain in the access layer. Streaming search starts

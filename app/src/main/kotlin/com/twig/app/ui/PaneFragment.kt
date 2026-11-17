@@ -300,7 +300,7 @@ class PaneFragment : Fragment() {
             onSqliteSort = { node, column -> viewModel.sqliteSort(node, column) },
             onSqliteCell = { node, row, column -> showSqliteCell(node, row, column) },
         )
-        adapter.onInfoIndex = ::chooseInfoIndex
+        adapter.onInfoRefresh = { viewModel.updateInfoStats(it, forceLive = true) }
         // One GridLayoutManager handles both: ordinary rows take a full row, thumbnail grid cells take 1 column;
         // the column count follows the pane's own width (dual-pane / portrait-vs-landscape widths differ) and is
         // decided inside the layout pass -- see AutoFitGrid for why that timing matters.
@@ -1017,7 +1017,7 @@ class PaneFragment : Fragment() {
         enterTreemap(t)
     }
 
-    private fun enterTreemap(target: XFile, forceLive: Boolean = false, selected: com.twig.app.index.IndexSelection? = null) {
+    private fun enterTreemap(target: XFile, forceLive: Boolean = false) {
         stopMapWork()
         mapStack.clear()
         clearMapSelection()
@@ -1058,7 +1058,7 @@ class PaneFragment : Fragment() {
                 val context = coroutineContext
                 val app = requireContext().applicationContext
                 withContext(Dispatchers.IO) {
-                    prepared = readUsage(app, target, scanner, forceLive, selected) {
+                    prepared = readUsage(app, target, scanner, forceLive) {
                         context.ensureActive()
                         if (scanner.stop) throw java.util.concurrent.CancellationException()
                     }
@@ -1124,12 +1124,11 @@ class PaneFragment : Fragment() {
         val cur = mapStack.lastOrNull()
         val target = cur?.file ?: mapTarget ?: return
         val unknown = cur?.children.orEmpty().filter { it.size == 0L || it.unknownSizes > 0 }
-        val labels = listOf(getString(R.string.index_choose), getString(R.string.index_live)) +
+        val labels = listOf(getString(R.string.index_live)) +
             if (unknown.isEmpty()) emptyList() else listOf(getString(R.string.index_unscaled))
         AlertDialog.Builder(requireContext()).setTitle(R.string.strip_map).setItems(labels.toTypedArray()) { _, which ->
             when (which) {
-                0 -> chooseIndex(target) { selected, live -> enterTreemap(target, live, selected) }
-                1 -> enterTreemap(target, forceLive = true)
+                0 -> enterTreemap(target, forceLive = true)
                 else -> AlertDialog.Builder(requireContext()).setTitle(R.string.index_unscaled)
                     .setItems((unknown.take(2000).map { it.name } +
                         if (unknown.size > 2000) listOf(getString(R.string.index_other_entries, unknown.size - 2000)) else emptyList()).toTypedArray()) { _, position ->
@@ -1159,7 +1158,7 @@ class PaneFragment : Fragment() {
             if (cur.incomplete) add(getString(R.string.index_partial))
             if (cur.unknownSizes > 0) add(getString(R.string.index_unknown_sizes, cur.unknownSizes))
             if (cur.children.isNullOrEmpty() && !cur.incomplete && cur.unknownSizes == 0) add(getString(R.string.treemap_empty))
-            add(getString(R.string.index_choose) + " / " + getString(R.string.index_live))
+            add(getString(R.string.index_live))
         }.joinToString(" · ")
         b.tvPath.text =
             getString(
@@ -1325,25 +1324,20 @@ class PaneFragment : Fragment() {
             setText(initialFilter.dateInput())
             setSingleLine()
         }
-        val source = android.widget.Button(ctx).apply {
-            text = getString(R.string.index_live)
-            isEnabled = false
+        val source = android.widget.TextView(ctx).apply {
+            text = getString(R.string.index_automatic)
         }
         val fields = android.widget.LinearLayout(ctx).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             addView(input); addView(size); addView(modified); addView(source)
         }
-        var choices = emptyList<com.twig.app.index.IndexSelection>()
-        var selected: com.twig.app.index.IndexSelection? = null
-        var forceLive = true
-        var explicit = false
         fun start(live: Boolean): Boolean {
             val filter = try { searchFilters(size.text.toString(), modified.text.toString()) }
             catch (_: Exception) { size.error = getString(R.string.index_filter_invalid); modified.error = getString(R.string.index_filter_invalid); return false }
             val pattern = input.text.toString().trim()
             if (pattern.isNotEmpty()) {
                 lastSearchPattern = pattern
-                viewModel.startSearch(dir, pattern, forceLive = live, selection = if (live || !explicit) null else selected, filter = filter)
+                viewModel.startSearch(dir, pattern, forceLive = live, filter = filter)
                 return true
             }
             input.error = getString(R.string.search_hint)
@@ -1356,34 +1350,21 @@ class PaneFragment : Fragment() {
             .setNeutralButton(R.string.index_live, null)
             .setPositiveButton(R.string.dialog_ok, null)
             .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (start(forceLive)) dialog.dismiss() }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (start(false)) dialog.dismiss() }
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if (start(true)) dialog.dismiss() }
         val load = viewLifecycleOwner.lifecycleScope.launch {
-            choices = withContext(Dispatchers.IO) {
+            val choices = withContext(Dispatchers.IO) {
                 try { com.twig.app.index.FileIndexes.candidates(ctx, dir) }
                 catch (e: java.util.concurrent.CancellationException) { throw e }
                 catch (_: Exception) { emptyList() }
             }
             if (!dialog.isShowing) return@launch
-            selected = choices.firstOrNull { it.candidate.coverage == com.twig.app.index.IndexCoverage.COMPLETE && !it.candidate.knownChanged }
-            forceLive = selected == null
-            source.text = selected?.label(ctx) ?: getString(R.string.index_live)
-            source.isEnabled = choices.isNotEmpty()
+            val current = choices.firstOrNull {
+                it.candidate.scanState == com.twig.app.index.IndexScanState.COMPLETE && !it.candidate.knownChanged
+            }
+            source.text = current?.label(ctx) ?: getString(R.string.index_live)
         }
         dialog.setOnDismissListener { load.cancel() }
-        source.setOnClickListener {
-            val labels = listOf(getString(R.string.index_live)) + choices.map {
-                it.candidate.rootPath + "\n" + it.label(ctx)
-            }
-            AlertDialog.Builder(ctx).setTitle(R.string.index_choose)
-                .setSingleChoiceItems(labels.toTypedArray(), if (forceLive) 0 else choices.indexOf(selected) + 1) { chooser, which ->
-                    selected = choices.getOrNull(which - 1)
-                    forceLive = selected == null
-                    explicit = selected != null
-                    source.text = selected?.label(ctx) ?: getString(R.string.index_live)
-                    chooser.dismiss()
-                }.setNegativeButton(R.string.dialog_cancel, null).show()
-        }
     }
 
     private fun promptSqliteSql(node: PaneViewModel.FileNode, initial: String? = null, table: String? = null) {
@@ -1537,37 +1518,12 @@ class PaneFragment : Fragment() {
         actions.item(getString(R.string.index_live), R.drawable.ic_refresh) {
             viewModel.startSearch(node.root, node.pattern, forceLive = true, filter = node.filter)
         }
-        actions.item(getString(R.string.index_choose), R.drawable.ic_search) { promptSearch(node.root, node.pattern, node.filter) }
+        actions.item(getString(R.string.strip_search), R.drawable.ic_search) { promptSearch(node.root, node.pattern, node.filter) }
         showActionMenu(
             requireContext(),
             getString(R.string.search_result_title, node.matchedFiles + node.matchedDirs),
             actions,
         )
-    }
-
-    private fun chooseInfoIndex(node: PaneViewModel.InfoNode) {
-        if (node.selection) {
-            AlertDialog.Builder(requireContext()).setItems(arrayOf(getString(R.string.index_automatic), getString(R.string.index_live))) { _, which ->
-                viewModel.updateInfoStats(node, forceLive = which == 1)
-            }.show()
-        } else chooseIndex(node.file) { selected, live -> viewModel.updateInfoStats(node, live, selected) }
-    }
-
-    /** Candidate discovery/authentication runs on a worker, never from a row binder. */
-    private fun chooseIndex(root: XFile, picked: (com.twig.app.index.IndexSelection?, Boolean) -> Unit) {
-        val ctx = requireContext()
-        viewLifecycleOwner.lifecycleScope.launch {
-            val options = withContext(Dispatchers.IO) {
-                try { com.twig.app.index.FileIndexes.candidates(ctx, root) }
-                catch (e: java.util.concurrent.CancellationException) { throw e }
-                catch (_: Exception) { emptyList() }
-            }
-            val labels = listOf(getString(R.string.index_automatic), getString(R.string.index_live)) +
-                options.map { it.candidate.rootPath + "\n" + it.label(ctx) }
-            AlertDialog.Builder(ctx).setTitle(R.string.index_choose).setItems(labels.toTypedArray()) { _, which ->
-                picked(options.getOrNull(which - 2), which == 1)
-            }.setNegativeButton(R.string.dialog_cancel, null).show()
-        }
     }
 
     /** Stats dialog: matching files / directories are counted separately; an extra note is appended while the scan is still running. */

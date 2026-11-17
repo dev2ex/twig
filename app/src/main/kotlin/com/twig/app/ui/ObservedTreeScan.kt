@@ -29,14 +29,43 @@ internal inline fun observedScan(
     }
 }
 
-internal fun TreeWalkResult.attempt(reachedLimit: Boolean = false): IndexAttempt = when {
+internal data class ScanWalkResult(val limited: Boolean, val failedListings: Boolean, val skippedDirectories: Int)
+
+internal fun ScanWalkResult.attempt(reachedLimit: Boolean = false): IndexAttempt = when {
+    failedListings -> IndexAttempt.FAILED
     limited || reachedLimit -> IndexAttempt.LIMITED
-    failedListings -> IndexAttempt.PARTIAL
     else -> IndexAttempt.COMPLETE
 }
 
-/** Shared listing policy for search, properties and usage; never follows child symlinks. */
+/** Completion policy is shared by local and remote scans, independently of index storage. */
 internal fun walkTree(
+    root: XFile,
+    maxDepth: Int,
+    forSize: Boolean,
+    stopped: () -> Boolean,
+    observation: TreeObservation?,
+    visit: (parent: XFile, file: XFile) -> Unit,
+): ScanWalkResult {
+    var rootFailed = false
+    var partialListing = false
+    var skipped = 0
+    val progress = object : TreeObservation {
+        override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
+        override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) {
+            if (state == ListingState.UNREADABLE) {
+                if (directory.scheme == root.scheme && directory.path == root.path) rootFailed = true else skipped++
+            }
+            if (state == ListingState.PARTIAL) partialListing = true
+            observation?.listed(directory, state, completedAtMs)
+        }
+    }
+    val result = walkTreeRaw(root, maxDepth, forSize, stopped, progress, visit)
+    return ScanWalkResult(result.limited || partialListing,
+        rootFailed || (result.failedListings && skipped == 0), skipped)
+}
+
+/** Shared listing policy for search, properties and usage; never follows child symlinks. */
+private fun walkTreeRaw(
     root: XFile,
     maxDepth: Int,
     forSize: Boolean,
@@ -74,7 +103,7 @@ internal fun walkTree(
             if (file.isDir && !file.isSymbolicLink) {
                 if (depth + 1 >= maxDepth) limited = true
                 else if (seen.add(file.scheme to file.path)) queue.addLast(file to depth + 1)
-                else failed = true
+                else limited = true
             }
         }
         observation?.listed(dir, ListingState.COMPLETE)
