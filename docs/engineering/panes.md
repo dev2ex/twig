@@ -78,7 +78,9 @@ Folding/reopening child directories, including accordion folding, retains the sc
 Folding the scan target or any ancestor discards that scan; Collapse All clears all scans.
 
 Recursive usage, properties and filename-search scans do not follow descendant
-symlinks. An explicitly selected starting directory alias such as `/sdcard` remains
+symlinks; the links themselves remain searchable/indexed entries. This also applies
+to remote backends that report link metadata, including SFTP and FTP. An explicitly
+selected starting directory alias such as `/sdcard` remains
 traversable. Byte totals count regular-file contents; usage keeps links and special
 entries as zero-size leaves. Traversal coverage and optional index observations are
 documented in the [local file index reference](local-file-index-design.md).

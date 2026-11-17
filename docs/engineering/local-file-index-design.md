@@ -103,8 +103,9 @@ Partial listings never delete missing children. Failed listings preserve cached 
 but exclude their contents from traversal and totals until a successful update.
 
 Search depth/result limits and usage entry limits are recorded as interruptions. Child
-symlinks are never followed; an explicitly selected starting alias such as `/sdcard`
-remains traversable. Symlinks and special-file contents do not contribute regular-file
+symlinks remain recorded entries but are never followed; an explicitly selected starting
+alias such as `/sdcard` remains traversable. FTP listings preserve reported link flags
+and targets, so the same policy applies to FTP and SFTP. Symlinks and special-file contents do not contribute regular-file
 byte totals. Local privileged scans retain cancellation checks and only confirm directory
 listings after the process succeeds.
 

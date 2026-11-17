@@ -294,6 +294,8 @@ class FtpFileSystem(
         isDir = f.isDirectory,
         size = if (f.isDirectory) 0L else f.size,
         lastModified = f.timestamp?.timeInMillis ?: 0L,
+        isSymbolicLink = f.isSymbolicLink,
+        linkTarget = f.link,
     )
 
     private fun dir(path: String) = XFile(scheme = scheme, path = path, isDir = true)

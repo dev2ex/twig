@@ -179,6 +179,49 @@ class ScanObservationTest {
         assertTrue(tree.children!!.filter { it.file.isSymbolicLink }.all { it.size == 0L && !it.isDir })
     }
 
+    @Test fun remoteLinksAreRecordedWithoutListingTheirTargetsAcrossAllThreeScanners() = runBlocking {
+        val root = XFile("observed-remote-links", "/", true)
+        val directoryLink = XFile(root.scheme, "/directory-link", true, isSymbolicLink = true, linkTarget = "/outside")
+        val fileLink = XFile(root.scheme, "/file-link", false, size = 100, isSymbolicLink = true, linkTarget = "/outside/data")
+        val cycle = XFile(root.scheme, "/cycle", true, isSymbolicLink = true, linkTarget = "/")
+        val broken = XFile(root.scheme, "/broken", false, size = -1, isSymbolicLink = true, linkTarget = "/missing")
+        val regular = XFile(root.scheme, "/data", false, size = 3)
+        val entries = listOf(directoryLink, fileLink, cycle, broken, regular)
+        val listed = ArrayList<String>()
+        val base = remote()
+        register(object : FileSystem by base {
+            override val scheme = root.scheme
+            override fun root() = root
+            override fun list(dir: XFile): List<XFile> {
+                listed += dir.path
+                check(dir.path == "/") { "A descendant link was traversed" }
+                return entries
+            }
+        })
+        for (operation in 0..2) {
+            repo.clear(); listed.clear()
+            when (operation) {
+                0 -> assertEquals(entries.toSet(), scanSearch(root, "", observations).toList().toSet())
+                1 -> assertEquals(DirStat(1, 0, 3), scanDirStat(root, observations = observations).toList().last())
+                2 -> {
+                    val tree = TreemapScanner(temp.root, observations).scanRoot(root)
+                    assertEquals(3L, tree.size)
+                    assertEquals(entries.size, tree.children!!.size)
+                    assertTrue(tree.children!!.filter { it.file.isSymbolicLink }.all { it.size == 0L && !it.isDir })
+                }
+            }
+            assertEquals(listOf("/"), listed)
+            assertEquals(IndexScanState.COMPLETE, candidate(root).scanState)
+            assertEquals(IndexTotals(1, 0, 3, 0, 0, IndexScanState.COMPLETE), totals(root))
+            repo.acquire(candidate(root))!!.use { reader ->
+                val stored = ArrayList<IndexEntry>()
+                reader.forEach { entry, _, _, _ -> stored += entry }
+                assertEquals(entries.map { it.path }.toSet(), stored.map { it.path }.toSet())
+                assertEquals(4, stored.count { it.kind == IndexKind.SYMLINK })
+            }
+        }
+    }
+
     @Test fun searchResultLimitIsPropagatedEvenWhenTheOnlyListingIsReadable() = runBlocking {
         val fs = register(FakeFileSystem("observed-limit", mapOf("/" to (1..5020).map { "hit$it" }),
             (1..5020).associate { "/hit$it" to "x" }))
