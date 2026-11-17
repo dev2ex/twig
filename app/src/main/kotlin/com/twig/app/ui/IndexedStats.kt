@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 
-/** Automatically reuse known sizes after finished scans, allowing skipped unreadable directories. */
+/** Reuse finished scans; missing sizes and skipped unreadable descendants contribute zero. */
 internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher = Dispatchers.IO,
     forceLive: Boolean = false, selection: IndexSelection? = null,
 ): Flow<DirStat> = flow {
@@ -26,7 +26,7 @@ internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher =
             val totals = read.totals()
             currentCoroutineContext().ensureActive()
             DirStat(totals.files.toInt(), totals.directories.toInt(), totals.knownBytes,
-                unknownSizes = totals.unknownSizeFiles.toInt(), incomplete = !totals.exact,
+                incomplete = !totals.exact,
                 indexes = listOf(read.selection), skippedDirectories = totals.skippedDirectories.toInt())
         }
     } catch (e: java.util.concurrent.CancellationException) { throw e
@@ -44,7 +44,7 @@ internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher =
 }.flowOn(io)
 
 internal operator fun DirStat.plus(other: DirStat) = DirStat(files + other.files, dirs + other.dirs, bytes + other.bytes,
-    unknownSizes + other.unknownSizes, incomplete || other.incomplete, failed || other.failed,
+    incomplete || other.incomplete, failed || other.failed,
     indexes + other.indexes, liveDirectories + other.liveDirectories, skippedDirectories + other.skippedDirectories)
 
 /** Keep overlapping selected roots disjoint and report the provenance of each directory. */
@@ -57,8 +57,7 @@ internal fun selectionStats(ctx: Context, targets: List<XFile>, io: CoroutineDis
         parent !== file && parent.isDir && parent.scheme == file.scheme && file.path.startsWith(parent.path.trimEnd('/') + "/")
     } }
     var total = DirStat(files = roots.count { !it.isDir }, dirs = roots.count { it.isDir },
-        bytes = roots.filter { !it.isDir }.sumOf { it.observedSize() ?: 0L },
-        unknownSizes = roots.count { !it.isDir && it.observedSize() == null })
+        bytes = roots.filter { !it.isDir }.sumOf { it.size.coerceAtLeast(0) })
     emit(total)
     for (root in roots.filter { it.isDir }) {
         var current = DirStat()

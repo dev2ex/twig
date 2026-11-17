@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.flow
 
 /** Realtime result of a recursive directory scan (displayed by the properties card as the scan progresses). */
 data class DirStat(val files: Int = 0, val dirs: Int = 0, val bytes: Long = 0,
-    val unknownSizes: Int = 0, val incomplete: Boolean = false, val failed: Boolean = false,
+    val incomplete: Boolean = false, val failed: Boolean = false,
     val indexes: List<com.twig.app.index.IndexSelection> = emptyList(), val liveDirectories: Int = 0,
     val skippedDirectories: Int = 0,
 )
@@ -78,8 +78,6 @@ fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO, observati
         var bytes = 0L
         var lastUi = 0L
         var visited = 0
-        var unknown = 0
-        var unsupported = false
         val context = coroutineContext
         val result = walkTree(root, DIR_SCAN_MAX_DEPTH + 1, forSize = true,
             stopped = { context.ensureActive(); visited >= DIR_SCAN_MAX_ENTRIES }, observation = observation,
@@ -87,17 +85,16 @@ fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO, observati
             visited++
             if (file.isDir && !file.isSymbolicLink) dirs++ else if (file.isScanRegularFile()) {
                 files++; bytes += file.size.coerceAtLeast(0)
-                if (file.observedSize() == null) unknown++
-            } else if (!file.isSymbolicLink) unsupported = true
+            }
             val now = android.os.SystemClock.elapsedRealtime()
             if (now - lastUi > DIR_SCAN_UI_MS) {
                 lastUi = now
-                trySend(DirStat(files, dirs, bytes, unknownSizes = unknown))
+                trySend(DirStat(files, dirs, bytes))
             }
         }
         context.ensureActive()
-        send(DirStat(files, dirs, bytes, unknownSizes = unknown,
-            incomplete = unsupported || result.limited || result.failedListings || visited >= DIR_SCAN_MAX_ENTRIES,
+        send(DirStat(files, dirs, bytes,
+            incomplete = result.limited || result.failedListings || visited >= DIR_SCAN_MAX_ENTRIES,
             failed = result.failedListings, skippedDirectories = result.skippedDirectories))
         result.attempt(visited >= DIR_SCAN_MAX_ENTRIES)
     }

@@ -227,7 +227,7 @@ class FileIndexBindingTest {
         assertTrue(private.deleteRecursively())
     }
 
-    @Test fun productionNetworkBindingUsesPersistentAccountIdentityAndKeepsZeroLengthsUnknown() = runBlocking {
+    @Test fun productionNetworkBindingUsesPersistentAccountIdentityAndAcceptsZeroLengths() = runBlocking {
         val conn = SavedConnection("webdav", "https://index.example/dav", user = "account", password = "secret")
         val fs = network(conn)
         val id = ConnectionStore.indexBinding(context, conn)!!
@@ -236,7 +236,7 @@ class FileIndexBindingTest {
         val repo = FileIndexes.runtime(context).repository(source)
         val candidate = repo.candidates("/").single()
         assertEquals(IndexScanState.COMPLETE, candidate.scanState)
-        repo.acquire(candidate)!!.use { assertEquals(1L, it.totals().unknownSizeFiles) }
+        repo.acquire(candidate)!!.use { assertEquals(0L, it.totals().unknownSizeFiles) }
         assertFalse(repo.file.name.contains("secret"))
         assertFalse(context.getSharedPreferences(ConnectionStore.FILE, 0).getString("index_bindings", "")!!.contains("secret"))
         val changed = conn.copy(name = "Renamed server")

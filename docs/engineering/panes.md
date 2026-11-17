@@ -84,20 +84,20 @@ entries as zero-size leaves. Traversal coverage and optional index observations 
 documented in the [local file index reference](local-file-index-design.md).
 
 Filename search, recursive properties and usage reuse the source's shared directory
-record when its scan completed without known changes; properties/usage also require
-known sizes. Updating a child immediately changes ancestor search results and stored
+record when its scan completed without known changes. Missing sizes contribute zero
+bytes without blocking reuse. Updating a child changes ancestor search results and stored
 summaries, while retaining the ancestor's own listing time. Unscanned ancestors do not
 become indexed solely because a descendant was scanned. Recorded listing failures,
 recursive completion and metadata availability are independent; unreadable children are
-skipped, while an unreadable requested root fails. Interruptions and unknown sizes stay
-explicit. Multi-selection deduplicates nested roots and reports mixed indexed/live use.
+skipped, while an unreadable requested root fails. Unavailable sizes and unsupported
+leaves do not produce partial or unknown-size warnings; scan interruptions stay explicit. Multi-selection deduplicates nested roots and reports mixed indexed/live use.
 
 Search supports inclusive size/date bounds and keeps its independent result cap. Source
 status shows the automatic source; a live-update action rescans the requested directory.
 There is no index chooser. Property status offers the same live-update action. Properties
 read stored summaries. Indexed usage reads only the current layer's stored summaries and
 details, with bounds of 2,000 direct directories and 2,000 leaves, grouping the remainder
-without losing known bytes. The header menu lists zero/unknown-size entries. Only exact
+without losing known bytes. The header menu lists zero-size entries. Completed
 unchanged snapshots supply overlays, using loaded summaries/details. See the
 [shared index reference](local-file-index-design.md) for snapshots and access checks.
 

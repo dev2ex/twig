@@ -62,7 +62,7 @@ object FileInfo {
             add(s(ctx, R.string.info_contains) to s(ctx, R.string.info_contains_value, dirs, files.size - dirs))
             if (dirs > 0 && !stat.failed) add(s(ctx, R.string.info_contains_all) to s(ctx, R.string.info_contains_value, stat.dirs, stat.files))
             if (stat.failed) add("" to s(ctx, R.string.index_read_failed))
-            else add(s(ctx, if (stat.incomplete || stat.unknownSizes > 0) R.string.index_known_bytes else R.string.info_total_size) to
+            else add(s(ctx, if (stat.incomplete) R.string.index_known_bytes else R.string.info_total_size) to
                 s(ctx, R.string.info_size_value, Format.size(stat.bytes), "%,d".format(stat.bytes)))
         }
         return Details(listOf(Section(s(ctx, R.string.info_section_basic), rows)))
@@ -209,7 +209,7 @@ object FileInfo {
         listOf("" to s(ctx, R.string.index_read_failed)) else listOf(
         s(ctx, R.string.info_contains_all) to
             s(ctx, R.string.info_contains_value, stat.dirs, stat.files),
-        s(ctx, if (stat.incomplete || stat.unknownSizes > 0) R.string.index_known_bytes else R.string.info_total_size) to
+        s(ctx, if (stat.incomplete) R.string.index_known_bytes else R.string.info_total_size) to
             s(ctx, R.string.info_size_value, Format.size(stat.bytes), "%,d".format(stat.bytes)),
     )
 

@@ -36,7 +36,7 @@ class SearchFiltersTest {
     }
 
     @Test fun unknownMetadataIsExcludedOnlyWhenTheCorrespondingBoundIsPresent() {
-        val unknown = XFile("file", "/unknown", false)
+        val unknown = XFile("file", "/unknown", false, size = -1)
         assertTrue(IndexFilter().accepts(unknown))
         assertFalse(IndexFilter(maxBytes = 0).accepts(unknown))
         assertFalse(IndexFilter(minMtimeMs = 0).accepts(unknown))

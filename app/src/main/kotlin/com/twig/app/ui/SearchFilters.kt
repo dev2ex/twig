@@ -1,6 +1,5 @@
 package com.twig.app.ui
 
-import com.twig.app.Connections
 import com.twig.app.index.IndexFilter
 import com.twig.core.XFile
 import java.text.ParsePosition
@@ -54,5 +53,4 @@ internal fun IndexFilter.dateInput(): String {
     return "${minMtimeMs?.let { format.format(java.util.Date(it)) } ?: ""}..${maxMtimeMs?.let { format.format(java.util.Date(it)) } ?: ""}"
 }
 
-internal fun XFile.observedSize(): Long? = size.takeIf { it > 0 || (it == 0L &&
-    ((scheme == "file" && unixMode != null) || Connections.ofScheme(scheme)?.type == "smb")) }
+internal fun XFile.observedSize(): Long? = size.takeIf { it >= 0 }

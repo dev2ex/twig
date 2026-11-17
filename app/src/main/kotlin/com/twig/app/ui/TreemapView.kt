@@ -128,7 +128,7 @@ class TreemapView @JvmOverloads constructor(
                 com.twig.core.XFile("twig-usage-summary", n.file.path, false, canWrite = false,
                     displayName = context.getString(com.twig.app.R.string.index_other_entries, count)),
                 false, rest.sumOf { it.size }, null, n,
-                unknownSizes = rest.sumOf { it.unknownSizes }, aggregated = count)
+                aggregated = count)
         }
         val total = kids.sumOf { it.size }.toDouble()
         if (total <= 0) { tiles = emptyList(); invalidate(); return }

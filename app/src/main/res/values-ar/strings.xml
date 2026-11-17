@@ -1296,11 +1296,10 @@
     <string name="index_size_range">الحجم (بايت): الأدنى..الأقصى</string>
     <string name="index_date_range">التعديل (yyyy-MM-dd): من..إلى</string>
     <string name="index_filter_invalid">أدخل حدودًا صالحة بترتيب تصاعدي.</string>
-    <string name="index_unknown_sizes">حجم %1$d ملفات غير معروف</string>
     <string name="index_mixed">%1$d مجلدات مفهرسة · %2$d عمليات فحص مباشر</string>
     <string name="index_other_entries">عناصر أخرى (%1$d)</string>
     <string name="index_read_failed">فشلت القراءة أو تغيّر الوصول. أعد الفحص.</string>
     <string name="index_known_bytes">الحجم المعروف (غير مكتمل)</string>
-    <string name="index_unscaled">عناصر بحجم غير معروف / صفري</string>
+    <string name="index_unscaled">عناصر بحجم صفري</string>
     <string name="index_automatic">تلقائي</string>
 </resources>

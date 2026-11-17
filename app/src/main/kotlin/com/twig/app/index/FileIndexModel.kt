@@ -80,7 +80,8 @@ data class IndexTotals(
     val scanState: IndexScanState,
     val skippedDirectories: Long = 0,
 ) {
-    val exact: Boolean get() = scanState == IndexScanState.COMPLETE && unknownSizeFiles == 0L && unsupportedEntries == 0L
+    // Missing sizes and unsupported leaves contribute zero without blocking reuse.
+    val exact: Boolean get() = scanState == IndexScanState.COMPLETE
 }
 
 /** Optional size/time bounds are inclusive; null metadata never satisfies a bound. */
@@ -91,5 +92,5 @@ data class IndexFilter(
     val maxMtimeMs: Long? = null,
 )
 
-/** A chooser hint tied to its authorized source, rechecked before a revision lease. */
+/** A read hint tied to its authorized source, rechecked before a revision lease. */
 data class IndexSelection(val source: FileIndexSource, val candidate: IndexCandidate)

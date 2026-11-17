@@ -1292,11 +1292,10 @@
     <string name="index_size_range">Taille (octets) : min..max</string>
     <string name="index_date_range">Modification (yyyy-MM-dd) : début..fin</string>
     <string name="index_filter_invalid">Saisissez des limites valides dans l’ordre croissant.</string>
-    <string name="index_unknown_sizes">Taille inconnue pour %1$d fichiers</string>
     <string name="index_mixed">%1$d dossiers indexés · %2$d scans directs</string>
     <string name="index_other_entries">Autres éléments (%1$d)</string>
     <string name="index_read_failed">Échec de lecture ou accès modifié. Relancez le scan.</string>
     <string name="index_known_bytes">Taille connue (incomplète)</string>
-    <string name="index_unscaled">Éléments de taille inconnue ou nulle</string>
+    <string name="index_unscaled">Éléments de taille nulle</string>
     <string name="index_automatic">Automatique</string>
 </resources>

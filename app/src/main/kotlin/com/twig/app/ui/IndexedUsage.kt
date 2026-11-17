@@ -22,8 +22,7 @@ internal class IndexedUsage(private val ctx: Context, private val read: Authoriz
         checkpoint()
         val summary = read.directory()
         root = TreemapEntry(target, true, summary.totals.knownBytes, ArrayList(), null,
-            unknownSizes = summary.totals.unknownSizeFiles.toInt(),
-            incomplete = summary.scanState != IndexScanState.COMPLETE || summary.totals.unsupportedEntries > 0,
+            incomplete = summary.scanState != IndexScanState.COMPLETE,
             index = read.selection, skippedDirectories = summary.totals.skippedDirectories.toInt())
         show(root, prepare(root, probe = false, checkpoint = checkpoint))
         return root
@@ -37,30 +36,27 @@ internal class IndexedUsage(private val ctx: Context, private val read: Authoriz
         val summary = read.directory(key)
         check(summary.scanState != IndexScanState.FAILED) { "Skipped directory requires a fresh scan" }
         val details = ArrayList<TreemapEntry>()
-        var directories = 0; var directoryBytes = 0L; var directoryUnknown = 0
+        var directories = 0; var directoryBytes = 0L
         read.directories(key, checkpoint) { child ->
             val totals = child.totals
-            directories++; directoryBytes += totals.knownBytes; directoryUnknown += totals.unknownSizeFiles.toInt()
+            directories++; directoryBytes += totals.knownBytes
             details += TreemapEntry(read.file(child.entry), true, totals.knownBytes, ArrayList(), node,
-                unknownSizes = totals.unknownSizeFiles.toInt(),
-                incomplete = child.scanState in setOf(IndexScanState.UNVISITED, IndexScanState.INTERRUPTED) || totals.unsupportedEntries > 0,
+                incomplete = child.scanState in setOf(IndexScanState.UNVISITED, IndexScanState.INTERRUPTED),
                 skippedDirectories = totals.skippedDirectories.toInt(),
                 index = read.selection.copy(candidate = read.selection.candidate.copy(directoryKey = child.entry.key,
                     rootPath = child.entry.path, scanState = child.scanState, coveredMs = child.coveredMs)))
         }
-        var leaves = 0; var known = 0L; var unknown = 0
+        var leaves = 0; var known = 0L
         read.children(key, 2000, checkpoint) { entry ->
             val size = if (entry.kind == IndexKind.FILE) entry.sizeBytes ?: 0L else 0L
-            val missing = if (entry.kind == IndexKind.FILE && entry.sizeBytes == null) 1 else 0
-            details += TreemapEntry(read.file(entry), false, size, null, node, unknownSizes = missing,
-                incomplete = entry.kind == IndexKind.SPECIAL || entry.kind == IndexKind.UNSUPPORTED)
-            leaves++; known += size; unknown += missing
+            details += TreemapEntry(read.file(entry), false, size, null, node)
+            leaves++; known += size
         }
         val omitted = summary.directLeaves - leaves + summary.directDirectories - directories
         if (omitted > 0) details += TreemapEntry(
             XFile("twig-index-summary", key, false, displayName = ctx.getString(R.string.index_other_entries, omitted), canWrite = false),
             false, (summary.totals.knownBytes - directoryBytes - known).coerceAtLeast(0), null, node,
-            unknownSizes = (summary.totals.unknownSizeFiles.toInt() - directoryUnknown - unknown).coerceAtLeast(0), aggregated = omitted)
+            aggregated = omitted)
         return details.sortedByDescending { it.size }
     }
     fun show(node: TreemapEntry, details: List<TreemapEntry>) {

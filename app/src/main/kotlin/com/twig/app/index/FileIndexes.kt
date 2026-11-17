@@ -305,10 +305,8 @@ internal class FileIndexRuntime(
                 backend == "file" && file.unixMode == null && !file.canRead -> IndexKind.UNSUPPORTED
                 else -> IndexKind.FILE
             }
-            // Several network listings use zero for both absent and empty lengths.
-            // Retain that ambiguity until the backend exposes availability explicitly.
-            val zeroKnown = backend == "smb" || (backend == "file" && file.unixMode != null)
-            val size = file.size.takeIf { it > 0 || (it == 0L && zeroKnown) }
+            // Every backend's zero lengths count as zero; absent lengths add no bytes.
+            val size = file.size.takeIf { it >= 0 }
             val path = key(file)
             return IndexEntry(path, path, file.name, kind, size, file.lastModified.takeIf { it > 0 })
         }

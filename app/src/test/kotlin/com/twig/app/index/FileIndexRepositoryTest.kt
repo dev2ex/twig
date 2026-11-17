@@ -51,7 +51,7 @@ class FileIndexRepositoryTest {
         assertNotEquals(source, FileIndexSource.of("test", "account", "opaque-root", "elevated"))
         assertNotEquals(FileIndexSource.of("a", "bc", "", "d"), FileIndexSource.of("ab", "c", "", "d"))
     }
-    @Test fun emptyAndUnknownSizesHaveIndependentCompletionAndMetadataStates() {
+    @Test fun missingSizesAndUnsupportedLeavesDoNotBlockCompletedTotals() {
         scan(entries = emptyList())
         assertEquals(IndexTotals(0,0,0,0,0,IndexScanState.COMPLETE), totals())
         scan(entries = listOf(file("zero", 0), file("unknown", null), file("known", 3),
@@ -59,8 +59,8 @@ class FileIndexRepositoryTest {
         assertEquals(IndexScanState.COMPLETE, repo.candidates("root").single().scanState)
         assertEquals(3L, totals().files); assertEquals(3L, totals().knownBytes)
         assertEquals(1L, totals().unknownSizeFiles); assertEquals(1L, totals().unsupportedEntries)
-        assertFalse(totals().exact)
-        assertTrue(repo.candidates("root", requireExactSizes = true).isEmpty())
+        assertTrue(totals().exact)
+        assertEquals(1, repo.candidates("root", requireExactSizes = true).size)
     }
     @Test fun subtreeUpdateChangesAncestorTotalsAndSearchWithoutDuplicatingCurrentRows() {
         tree()

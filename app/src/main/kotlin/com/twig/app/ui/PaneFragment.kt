@@ -1069,7 +1069,7 @@ class PaneFragment : Fragment() {
                 mapIndexed = result.indexed
                 delivered = true
                 val root = result.root
-                if (!root.incomplete && root.unknownSizes == 0 && root.index?.candidate?.knownChanged != true)
+                if (!root.incomplete && root.index?.candidate?.knownChanged != true)
                     viewModel.retainUsage(target, root)
                 mapStack.clear()
                 mapStack.add(root)
@@ -1123,7 +1123,7 @@ class PaneFragment : Fragment() {
     private fun usageOptions() {
         val cur = mapStack.lastOrNull()
         val target = cur?.file ?: mapTarget ?: return
-        val unknown = cur?.children.orEmpty().filter { it.size == 0L || it.unknownSizes > 0 }
+        val unknown = cur?.children.orEmpty().filter { it.size == 0L }
         val labels = listOf(getString(R.string.index_live)) +
             if (unknown.isEmpty()) emptyList() else listOf(getString(R.string.index_unscaled))
         AlertDialog.Builder(requireContext()).setTitle(R.string.strip_map).setItems(labels.toTypedArray()) { _, which ->
@@ -1156,8 +1156,7 @@ class PaneFragment : Fragment() {
         b.mapStatus.text = buildList {
             add(cur.index?.label(requireContext()) ?: getString(R.string.index_scanned))
             if (cur.incomplete) add(getString(R.string.index_partial))
-            if (cur.unknownSizes > 0) add(getString(R.string.index_unknown_sizes, cur.unknownSizes))
-            if (cur.children.isNullOrEmpty() && !cur.incomplete && cur.unknownSizes == 0) add(getString(R.string.treemap_empty))
+            if (cur.children.isNullOrEmpty() && !cur.incomplete) add(getString(R.string.treemap_empty))
             add(getString(R.string.index_live))
         }.joinToString(" · ")
         b.tvPath.text =

@@ -1292,11 +1292,10 @@
     <string name="index_size_range">आकार (बाइट): न्यूनतम..अधिकतम</string>
     <string name="index_date_range">संशोधित (yyyy-MM-dd): से..तक</string>
     <string name="index_filter_invalid">मान्य सीमाएँ आरोही क्रम में दर्ज करें।</string>
-    <string name="index_unknown_sizes">%1$d फ़ाइलों का आकार अज्ञात है</string>
     <string name="index_mixed">%1$d अनुक्रमित फ़ोल्डर · %2$d लाइव स्कैन</string>
     <string name="index_other_entries">अन्य प्रविष्टियाँ (%1$d)</string>
     <string name="index_read_failed">पढ़ना विफल या पहुँच बदली। फिर से स्कैन करें।</string>
     <string name="index_known_bytes">ज्ञात आकार (अधूरा)</string>
-    <string name="index_unscaled">अज्ञात / शून्य आकार की प्रविष्टियाँ</string>
+    <string name="index_unscaled">शून्य आकार की प्रविष्टियाँ</string>
     <string name="index_automatic">स्वचालित</string>
 </resources>

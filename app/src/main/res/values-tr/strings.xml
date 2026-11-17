@@ -1292,11 +1292,10 @@
     <string name="index_size_range">Boyut (bayt): en az..en çok</string>
     <string name="index_date_range">Değiştirilme (yyyy-MM-dd): başlangıç..bitiş</string>
     <string name="index_filter_invalid">Geçerli sınırları artan sırada girin.</string>
-    <string name="index_unknown_sizes">%1$d dosyanın boyutu bilinmiyor</string>
     <string name="index_mixed">%1$d dizinli klasör · %2$d canlı tarama</string>
     <string name="index_other_entries">Diğer öğeler (%1$d)</string>
     <string name="index_read_failed">Okuma başarısız veya erişim değişti. Yeniden tarayın.</string>
     <string name="index_known_bytes">Bilinen boyut (eksik)</string>
-    <string name="index_unscaled">Boyutu bilinmeyen / sıfır olan öğeler</string>
+    <string name="index_unscaled">Boyutu sıfır olan öğeler</string>
     <string name="index_automatic">Otomatik</string>
 </resources>

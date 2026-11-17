@@ -1292,11 +1292,10 @@
     <string name="index_size_range">Ukuran (byte): min..maks</string>
     <string name="index_date_range">Diubah (yyyy-MM-dd): dari..hingga</string>
     <string name="index_filter_invalid">Masukkan batas yang valid dalam urutan menaik.</string>
-    <string name="index_unknown_sizes">Ukuran %1$d file tidak diketahui</string>
     <string name="index_mixed">%1$d folder diindeks · %2$d pemindaian langsung</string>
     <string name="index_other_entries">Entri lain (%1$d)</string>
     <string name="index_read_failed">Gagal membaca atau akses berubah. Pindai lagi.</string>
     <string name="index_known_bytes">Ukuran diketahui (sebagian)</string>
-    <string name="index_unscaled">Entri berukuran tidak diketahui / nol</string>
+    <string name="index_unscaled">Entri berukuran nol</string>
     <string name="index_automatic">Otomatis</string>
 </resources>

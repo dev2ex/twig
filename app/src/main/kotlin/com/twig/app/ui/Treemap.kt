@@ -16,7 +16,6 @@ class TreemapEntry(
     var size: Long,
     val children: MutableList<TreemapEntry>?,
     val parent: TreemapEntry?,
-    var unknownSizes: Int = 0,
     var incomplete: Boolean = false,
     var index: com.twig.app.index.IndexSelection? = null,
     val aggregated: Int = 0,
@@ -96,14 +95,11 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
             val directory = file.isDir && !file.isSymbolicLink
             val size = if (directory || !file.isScanRegularFile()) 0L else file.size.coerceAtLeast(0)
             val child = TreemapEntry(file, directory, size, if (directory) ArrayList() else null, parent)
-            child.unknownSizes = if (file.isScanRegularFile() && file.observedSize() == null) 1 else 0
-            child.incomplete = !directory && !file.isSymbolicLink && !file.isScanRegularFile()
             parent.children!!.add(child)
             if (directory) {
                 dirs[key(file)] = child
                 order.add(child)
             } else {
-                parent.unknownSizes += child.unknownSizes
                 parent.incomplete = parent.incomplete || child.incomplete
                 parent.size += size
                 bytes += size
@@ -113,7 +109,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         // directory totals upward once, rather than once per file per ancestor.
         for (dir in order.asReversed()) {
             dir.children!!.sortByDescending { it.size }
-            dir.parent?.let { it.size += dir.size; it.unknownSizes += dir.unknownSizes; it.incomplete = it.incomplete || dir.incomplete; it.skippedDirectories += dir.skippedDirectories }
+            dir.parent?.let { it.size += dir.size; it.incomplete = it.incomplete || dir.incomplete; it.skippedDirectories += dir.skippedDirectories }
         }
         return result
     }

@@ -77,13 +77,15 @@ Three kinds of information remain separate:
 A directory whose own listing completed is complete when its children are complete or
 failed. Failed children are skipped and do not add partial/known-size warnings. An
 unvisited or interrupted child interrupts its ancestors. An unreadable requested root
-fails the task and never publishes a reusable empty result. Unknown sizes and unsupported
-file kinds affect size exactness independently from traversal completion.
+fails the task and never publishes a reusable empty result. Zero or unavailable lengths
+contribute zero bytes. Unsupported leaves and skipped unreadable descendants do not
+make a completed traversal partial, block reuse, or produce unknown-size warnings.
+Raw missing metadata remains nullable for search bounds and internal summary counters.
 
 `IndexAttempt` describes task termination: running, complete, cancelled, failed, limited,
 interrupted after process death, or stopped by the storage limit. Failed/cancelled tasks
 discard staging. A limited refresh preserves an existing completed root; without one,
-observed partial data can be published with interrupted state and offered explicitly.
+observed partial data can be published with interrupted state and is refreshed on reuse.
 Readers return stored states directly, without converting partial records to complete.
 
 ## Recording and publication
@@ -147,8 +149,8 @@ and wildcard behavior. Unknown metadata does not satisfy a bound. Results remain
 at 5,000, independently of the stored scan state. Queries stop on cancellation/access
 changes; partial indexed output is cleared after a read failure.
 
-Automatic reuse requires stored complete state without known changes. Properties and
-usage additionally require known regular-file sizes and supported entry metadata. The
+Automatic reuse requires stored complete state without known changes, including for
+properties and usage. Missing lengths and unsupported leaves never block reuse. The
 UI automatically reuses eligible records and shows their time/state, without an index
 chooser. Search retains a live-update button; property status updates directly, and
 usage offers live updates in its header menu. Interrupted/changed records trigger a live
@@ -158,13 +160,13 @@ Indexed usage opens with the root summary and direct children, without reading d
 files or building every directory as a UI object. Entering another directory loads its
 summary and direct children on a worker. Previous visible file details are released.
 At most 2,000 direct directory summaries and 2,000 direct leaves are loaded per level;
-remaining entries become one synthetic group conserving known bytes and unknown counts.
+remaining entries become one synthetic group conserving the recorded byte total.
 The renderer separately limits positive tiles to 2,000 plus a remainder group. Groups
 only offer parent reveal or a live update, never backend file operations.
 
-Unknown/zero-size entries remain available outside proportional tiles from the header
+Zero-size entries remain available outside proportional tiles from the header
 menu. Source time, state and known changes are shown in search, properties and usage.
-Only exact unchanged snapshots provide pane overlays; lazy indexed overlays cover loaded
+Completed unchanged snapshots provide pane overlays; lazy indexed overlays cover loaded
 directory summaries and file details. Reader closure belongs on workers, including
 cancellation, back navigation and view teardown.
 

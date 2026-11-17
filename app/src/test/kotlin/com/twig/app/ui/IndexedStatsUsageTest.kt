@@ -74,7 +74,7 @@ class IndexedStatsUsageTest {
         val stat = directoryStats(ctx, root).toList().last()
         assertEquals(4, stat.files); assertEquals(3, stat.dirs); assertEquals(15L, stat.bytes)
         assertEquals(listOf(saved), stat.indexes)
-        assertEquals(0, stat.unknownSizes); assertFalse(stat.incomplete)
+        assertFalse(stat.incomplete)
         assertEquals(listOf("/"), fs.listed)
         assertEquals(saved, FileIndexes.candidates(ctx, root).single())
     }
@@ -113,23 +113,47 @@ class IndexedStatsUsageTest {
         assertEquals(listOf("/", "/", "/"), fs.listed)
     }
 
-    @Test fun unknownLengthsRequireExplicitReuseAndNeverClaimExactZero() = runBlocking {
-        connect("ftp")
-        seed()
-        val saved = FileIndexes.candidates(ctx, root).single()
-        val cached = directoryStats(ctx, root, selection = saved).toList().last()
-        assertEquals(1, cached.unknownSizes); assertTrue(cached.incomplete)
-        assertEquals(15L, cached.bytes)
-        assertEquals(listOf(saved), cached.indexes)
-        val automatic = directoryStats(ctx, root).toList().last()
-        assertEquals(1, automatic.liveDirectories); assertTrue(automatic.indexes.isEmpty())
-        assertEquals(1, automatic.unknownSizes)
-        val snapshot = readUsage(ctx, root, TreemapScanner(ctx.cacheDir), selected = FileIndexes.candidates(ctx, root).single())
-        try {
-            assertNotNull(snapshot.indexed)
-            assertEquals(1, snapshot.root.unknownSizes)
-            assertEquals(0L, snapshot.root.children!!.single { it.name == "empty" }.size)
-        } finally { snapshot.indexed?.close() }
+    @Test fun zeroAndMissingLengthsReuseCompletedScansAcrossNetworkBackends() = runBlocking {
+        for (type in listOf("sftp", "ftp", "webdav")) {
+            connect(type)
+            seed()
+            val saved = FileIndexes.candidates(ctx, root).single()
+            fs.listed.clear()
+            val stat = directoryStats(ctx, root).toList().last()
+            assertEquals(15L, stat.bytes)
+            assertFalse(stat.incomplete)
+            assertEquals(listOf(saved), stat.indexes)
+            assertEquals(listOf("/"), fs.listed)
+            assertEquals(15L, directoryStats(ctx, root, forceLive = true).toList().last().bytes)
+
+            val original = fs
+            FsRegistry.register(object : com.twig.core.FileSystem by original {
+                override fun list(dir: XFile): List<XFile> = original.list(dir).map {
+                    when (it.path) {
+                        "/empty" -> it.copy(size = -1)
+                        "/a" -> it.copy(unixMode = 0x1000)
+                        else -> it
+                    }
+                }
+            })
+            val live = directoryStats(ctx, root, forceLive = true).toList().last()
+            assertEquals(12L, live.bytes)
+            assertFalse(live.incomplete)
+            val reused = directoryStats(ctx, root).toList().last()
+            assertEquals(12L, reused.bytes)
+            assertFalse(reused.incomplete)
+            assertEquals(1, reused.indexes.size)
+            for (forceLive in listOf(false, true)) {
+                val snapshot = usage(forceLive)
+                try {
+                    assertEquals(12L, snapshot.root.size)
+                    assertFalse(snapshot.root.incomplete)
+                    assertEquals(0L, snapshot.root.children!!.single { it.name == "empty" }.size)
+                    assertEquals(0L, snapshot.root.children!!.single { it.name == "a" }.size)
+                    if (!forceLive) assertNotNull(snapshot.indexed)
+                } finally { snapshot.indexed?.close() }
+            }
+        }
     }
 
     @Test fun partialStatisticsAreExplicitAndFailedAccessDoesNotDisplayConfirmedZero() = runBlocking {
