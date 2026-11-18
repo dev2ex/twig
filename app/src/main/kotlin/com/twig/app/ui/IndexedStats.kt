@@ -23,7 +23,7 @@ internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher =
 ): Flow<DirStat> = flow {
     val cached = try {
         if (Secrets.locked(ctx)) throw IndexAccessException()
-        if (forceLive) null else FileIndexes.runtime(ctx).openRead(root, selection, exactSizes = true)?.use { read ->
+        if (forceLive) null else FileIndexes.runtime(ctx).openRead(root, selection)?.use { read ->
             val totals = read.totals()
             currentCoroutineContext().ensureActive()
             DirStat(totals.files.toInt(), totals.directories.toInt(), totals.knownBytes,

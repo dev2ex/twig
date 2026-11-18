@@ -17,6 +17,7 @@ import java.io.InputStream
 import java.io.IOException
 import java.io.OutputStream
 
+
 /**
  * Local storage file system, based on java.io.File.
  *
@@ -110,6 +111,7 @@ class LocalFileSystem(
         pending.addLast(dir to 0)
         var limited = false
         var failed = false
+        val pruned = scanExclusions(dir)
         while (pending.isNotEmpty()) {
             if (stopped()) return TreeWalkResult(true, failed)
             val (parent, depth) = pending.removeFirst()
@@ -150,12 +152,21 @@ class LocalFileSystem(
                 observation?.entry(parent, file)
                 visit(parent, file)
                 if (file.isDir && (followLinks || !file.isSymbolicLink)) {
-                    if (depth + 1 < maxDepth) pending.addLast(file to (depth + 1)) else limited = true
+                    if (file.path in pruned) observation?.listed(file, ListingState.UNREADABLE)
+                    else if (depth + 1 < maxDepth) pending.addLast(file to (depth + 1)) else limited = true
                 }
             }
             observation?.listed(parent, ListingState.COMPLETE)
         }
         return TreeWalkResult(limited, failed)
+    }
+
+    /** Shared by fresh traversal and completed-child reuse decisions. */
+    fun scanExclusions(root: XFile): Set<String> {
+        if (root.path != "/") return emptySet()
+        return fallback?.scanSkips(root.path) ?: systemScanSkips(root.path, accessible = { paths ->
+            paths.filterTo(HashSet()) { File(it).let { file -> file.canRead() && file.canExecute() } }
+        }) { File("/proc/self/mountinfo").readLines() }
     }
 
     /** Directories first, then by name case-insensitively — the conventional file manager sort. */

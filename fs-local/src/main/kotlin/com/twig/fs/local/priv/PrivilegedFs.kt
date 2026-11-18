@@ -8,6 +8,8 @@ import com.twig.core.TreeObservation
 import com.twig.core.ListingState
 import com.twig.core.TreeWalkResult
 import com.twig.fs.local.LocalFileSystem
+import com.twig.fs.local.systemScanSkips
+import com.twig.fs.local.literalFindPath
 import com.twig.fs.local.priv.PrivilegedShell.Companion.quote
 import java.io.InputStream
 import java.io.IOException
@@ -62,6 +64,7 @@ class PrivilegedFs(val shell: PrivilegedShell) {
         pending.addLast(path to maxDepth)
         var limited = false
         var failed = false
+        val scanSkips = scanSkips(path)
         while (pending.isNotEmpty()) {
             if (stopped()) return TreeWalkResult(true, failed)
             val (root, depth) = pending.removeFirst()
@@ -78,9 +81,22 @@ class PrivilegedFs(val shell: PrivilegedShell) {
             }
             var incomplete = false
             var emitted = 0
-            val cmd = "exec find -H ${quote(root)} -mindepth 1 -maxdepth $depth -printf '%M|%s|%T@|%p\\0'"
+            val skipped = HashSet<String>()
+            val pruned = scanSkips
+            var unknownDiagnostic = false
+            // Print the directory itself before pruning; descendants of kernel
+            // virtual filesystems are not part of a whole-device file scan.
+            val prune = if (pruned.isEmpty()) "" else
+                " \\( " + pruned.joinToString(" -o ") { "-path ${quote(literalFindPath(it))}" } + " \\) -prune"
+            val cmd = "export LC_ALL=C; exec find -H ${quote(root)} -mindepth 1 -maxdepth $depth -printf '%M|%s|%T@|%p\\0'$prune"
             try {
-                shell.openInput(cmd).reader().buffered(1 shl 16).use { reader ->
+                shell.openInput(cmd) { line ->
+                    val skippedPath = skippedEntryPath(line)
+                    synchronized(skipped) {
+                        if (skippedPath != null && (skippedPath == root || skippedPath.startsWith(prefix))) skipped += skippedPath
+                        else unknownDiagnostic = true
+                    }
+                }.reader().buffered(1 shl 16).use { reader ->
                     val buffer = CharArray(1 shl 14)
                     val record = StringBuilder()
                     while (!stopped()) {
@@ -117,26 +133,67 @@ class PrivilegedFs(val shell: PrivilegedShell) {
                     }
                     if (record.isNotEmpty()) incomplete = true
                 }
-            } catch (_: IOException) {
+            } catch (error: IOException) {
                 // Non-zero EOF is not an empty or complete subtree. Readable
                 // siblings remain useful to the live task and partial index.
-                incomplete = true
+                val expectedSkips = synchronized(skipped) {
+                    error is PrivilegedReadException && error.exitCode == 1 && error.diagnosticsComplete &&
+                        skipped.isNotEmpty() && !unknownDiagnostic
+                }
+                if (!expectedSkips) incomplete = true
             }
             val halted = stopped()
             val finishedAtMs = System.currentTimeMillis()
             for (directory in directories.orEmpty()) observation?.listed(directory.file, when {
                 halted -> ListingState.PARTIAL
+                directory.file.path in pruned -> ListingState.UNREADABLE
+                synchronized(skipped) { directory.file.path in skipped } -> ListingState.UNREADABLE
                 incomplete && emitted == 0 -> ListingState.UNREADABLE
                 incomplete -> ListingState.PARTIAL
                 else -> ListingState.COMPLETE
             }, directory.completedAtMs ?: finishedAtMs)
-            failed = failed || incomplete
+            failed = failed || incomplete || synchronized(skipped) { root in skipped }
             if (halted) return TreeWalkResult(true, failed)
         }
         return TreeWalkResult(limited, failed)
     }
 
     private class WalkDirectory(val file: XFile, var completedAtMs: Long? = null)
+
+    internal fun scanSkips(path: String) = systemScanSkips(path, accessible = { paths ->
+        val targets = paths.toList()
+        if (targets.isEmpty()) emptySet() else {
+            val checks = targets.mapIndexed { index, target ->
+                "if [ -r ${quote(target)} ] && [ -x ${quote(target)} ]; then printf '$index\\n'; fi"
+            }.joinToString("\n")
+            val result = shell.exec(checks, quiet = true)
+            if (!result.ok) emptySet() else result.lines.mapNotNullTo(HashSet()) {
+                it.toIntOrNull()?.let(targets::getOrNull)
+            }
+        }
+    }) {
+        val result = shell.exec("cat /proc/self/mountinfo", quiet = true)
+        if (!result.ok) throw IOException("Cannot read scan mount table")
+        result.lines
+    }
+
+    /** Only known entry-local failures are skippable; command/protocol failures stay partial. */
+    private fun skippedEntryPath(line: String): String? {
+        val diagnostic = when {
+            line.startsWith("find: ") -> line.substring(6)
+            line.startsWith("stat: ") -> line.substring(6).removePrefix("cannot statx ").removePrefix("cannot stat ")
+            else -> return null
+        }
+        val separator = diagnostic.lastIndexOf(": ")
+        if (separator <= 0 || diagnostic.substring(separator + 2) !in setOf(
+                "Permission denied", "Operation not permitted", "No such file or directory",
+                "Stale file handle", "Not a directory")) return null
+        var path = diagnostic.substring(0, separator)
+        if ((path.startsWith("'") && path.endsWith("'")) || (path.startsWith("‘") && path.endsWith("’"))) {
+            path = path.substring(1, path.length - 1)
+        }
+        return path.takeIf { it.startsWith('/') }
+    }
 
     private fun walkByListing(
         path: String, maxDepth: Int, stopped: () -> Boolean,
@@ -145,13 +202,14 @@ class PrivilegedFs(val shell: PrivilegedShell) {
         val pending = ArrayDeque<Pair<String, Int>>().apply { addLast(path to 0) }
         var limited = false
         var failed = false
+        val pruned = scanSkips(path)
         while (pending.isNotEmpty()) {
             if (stopped()) return TreeWalkResult(true, failed)
             val (root, depth) = pending.removeFirst()
             if (depth >= maxDepth) { limited = true; continue }
             val directory = XFile(LocalFileSystem.SCHEME, root, true)
             var incomplete = false
-            val entries = list(root) { incomplete = true }
+            val entries = listEntries(root, { incomplete = true }, skipUnavailable = true)
             if (entries == null) {
                 observation?.listed(directory, ListingState.UNREADABLE)
                 failed = true
@@ -165,7 +223,8 @@ class PrivilegedFs(val shell: PrivilegedShell) {
                 observation?.entry(directory, file)
                 visit(file)
                 if (file.isDir && (followLinks || !file.isSymbolicLink)) {
-                    if (depth + 1 < maxDepth) pending.addLast(file.path to (depth + 1)) else limited = true
+                    if (file.path in pruned) observation?.listed(file, ListingState.UNREADABLE)
+                    else if (depth + 1 < maxDepth) pending.addLast(file.path to (depth + 1)) else limited = true
                 }
             }
             observation?.listed(directory, if (incomplete) ListingState.PARTIAL else ListingState.COMPLETE)
@@ -189,7 +248,35 @@ class PrivilegedFs(val shell: PrivilegedShell) {
      * one case this cannot represent, and is accepted as a known gap.
      */
     fun list(path: String, incomplete: (() -> Unit)? = null): List<XFile>? {
-        val r = shell.exec("find -H ${quote(path)} -maxdepth 1 -mindepth 1 -exec stat -c '%f|%s|%Y|%n' {} +")
+        return listEntries(path, incomplete, skipUnavailable = false)
+    }
+
+    private fun scanListing(command: String, root: String): PrivilegedShell.Result {
+        val lines = ArrayList<String>()
+        val skipped = HashSet<String>()
+        var unknown = false
+        try {
+            shell.openInput("export LC_ALL=C; $command") { line ->
+                val path = skippedEntryPath(line)
+                synchronized(skipped) {
+                    if (path != null && pathInsideScope(root, path)) skipped += path else unknown = true
+                }
+            }.bufferedReader().use { it.forEachLine(lines::add) }
+        } catch (error: IOException) {
+            val expectedSkips = synchronized(skipped) {
+                error is PrivilegedReadException && error.exitCode == 1 && error.diagnosticsComplete &&
+                    skipped.isNotEmpty() && root !in skipped && !unknown && lines.isNotEmpty()
+            }
+            if (!expectedSkips) return PrivilegedShell.Result(1, lines)
+        }
+        return PrivilegedShell.Result(0, lines)
+    }
+
+    private fun pathInsideScope(root: String, path: String) = path == root || path.startsWith(root.trimEnd('/') + "/")
+
+    private fun listEntries(path: String, incomplete: (() -> Unit)?, skipUnavailable: Boolean): List<XFile>? {
+        val command = "find -H ${quote(path)} -maxdepth 1 -mindepth 1 -exec stat -c '%f|%s|%Y|%n' {} +"
+        val r = if (skipUnavailable) scanListing(command, path) else shell.exec(command)
         if (!r.ok) incomplete?.invoke()
         if (!r.ok && r.lines.isEmpty()) return null
         val out = ArrayList<XFile>(r.lines.size)

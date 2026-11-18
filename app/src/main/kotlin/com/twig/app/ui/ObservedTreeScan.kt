@@ -88,6 +88,7 @@ private fun walkTreeRaw(
         return if (forSize) walkLocalForSize(root, maxDepth, stopped, observation, visit)
         else fs.walk(root, maxDepth, stopped = stopped, observation = observation, followLinks = false, visit = visit)
     }
+    val exclusions = (fs as? LocalFileSystem)?.scanExclusions(root).orEmpty()
     val queue = ArrayDeque<Pair<XFile, Int>>().apply { addLast(root to 0) }
     val seen = HashSet<Pair<String, String>>().apply { add(root.scheme to root.path) }
     var limited = false
@@ -129,7 +130,8 @@ private fun walkTreeRaw(
             observation?.entry(dir, file)
             visit(dir, file)
             if (file.isDir && !file.isSymbolicLink) {
-                if (depth + 1 >= maxDepth) limited = true
+                if (file.path in exclusions) observation?.listed(file, ListingState.UNREADABLE)
+                else if (depth + 1 >= maxDepth) limited = true
                 else if (seen.add(file.scheme to file.path)) queue.addLast(file to depth + 1)
                 else limited = true
             }

@@ -183,4 +183,118 @@ class TreeWalkObservationTest {
         }
     }
 
+    @Test fun privilegedExpectedEntryErrorsSkipOnlyAffectedDirectories() {
+        val root = temp.newFolder("skip-root")
+        val child = File(root, "denied")
+        val good = File(root, "good")
+        val records = listOf("drwxr-xr-x|0|1700000000|$child",
+            "drwxr-xr-x|0|1700000000|$good",
+            "-rw-r--r--|3|1700000000|$good/data").joinToString("\\0", postfix = "\\0")
+        val errors = listOf("find: '$child': Permission denied",
+            "find: $root/gone: No such file or directory", "find: $root/stale: Stale file handle")
+        syntheticWalk(root, records, errors, 1) { result, observation ->
+            assertFalse(result.failedListings)
+            assertFalse(result.limited)
+            assertEquals(mapOf(root.path to ListingState.COMPLETE, child.path to ListingState.UNREADABLE,
+                good.path to ListingState.COMPLETE), observation.listings)
+        }
+    }
+
+    @Test fun privilegedUnknownErrorsCannotHideBehindManyExpectedErrors() {
+        val root = temp.newFolder("error-root")
+        val records = "-rw-r--r--|3|1700000000|$root/data\\0"
+        val errors = listOf("find: $root/bad: Input/output error") +
+            List(100) { "find: $root/gone$it: No such file or directory" }
+        syntheticWalk(root, records, errors, 1) { result, observation ->
+            assertTrue(result.failedListings)
+            assertEquals(ListingState.PARTIAL, observation.listings[root.path])
+        }
+    }
+
+    @Test fun privilegedAbnormalExitAndMalformedRecordsRemainPartial() {
+        val root = temp.newFolder("broken-root")
+        for ((records, code) in listOf("-rw-r--r--|3|1700000000|$root/data\\0" to 137,
+            "invalid-record\\0" to 1)) {
+            syntheticWalk(root, records, listOf("find: $root/gone: No such file or directory"), code) { result, observation ->
+                assertTrue(result.failedListings)
+                assertEquals(if (code == 137) ListingState.PARTIAL else ListingState.UNREADABLE, observation.listings[root.path])
+            }
+        }
+    }
+
+    @Test fun legacyWalkSkipsUnavailableEntriesWithoutChangingNormalListingPolicy() {
+        val root = temp.newFolder("legacy-skips")
+        File(root, "data").writeText("x")
+        val bin = temp.newFolder("legacy-skip-bin")
+        File(bin, "find").apply {
+            writeText("""#!/bin/sh
+                for twig_find_arg do
+                    [ "${'$'}twig_find_arg" = '-printf' ] && exit 1
+                done
+                /usr/bin/find "${'$'}@"
+                printf '%s\n' ${PrivilegedShell.quote("stat: cannot stat '$root/gone': No such file or directory")} >&2
+                exit 1
+            """.trimIndent())
+            assertTrue(setExecutable(true))
+        }
+        val launcher = PrivilegedLauncher { command ->
+            val builder = if (command == null) ProcessBuilder("/bin/sh") else ProcessBuilder("/bin/sh", "-c", command)
+            builder.environment()["PATH"] = "${bin.path}:${System.getenv("PATH")}"
+            JvmPrivilegedProcess(builder.start())
+        }
+        PrivilegedShell(launcher).use { shell ->
+            val fs = PrivilegedFs(shell)
+            val observation = Observed()
+            val result = fs.walk(root.path, 64, { false }, observation, false) { }
+            assertFalse(result.failedListings)
+            assertEquals(ListingState.COMPLETE, observation.listings[root.path])
+            var incomplete = false
+            assertEquals(1, fs.list(root.path) { incomplete = true }!!.size)
+            assertTrue("Ordinary listings must still report omitted entries to callers", incomplete)
+        }
+    }
+
+    @Test fun wholeSystemScanPrunesKernelTreesButExplicitScopesStillScanThem() {
+        val wholeRecords = listOf("drwxr-xr-x|0|1700000000|/proc",
+            "drwxr-xr-x|0|1700000000|/sys", "drwxr-xr-x|0|1700000000|/dev",
+            "-rw-r--r--|3|1700000000|/data-file").joinToString("\\0", postfix = "\\0")
+        PrivilegedShell(PrivilegedLauncher { command ->
+            if (command == null) JvmPrivilegedProcess(ProcessBuilder("/bin/sh").start()) else {
+                val whole = "find -H '/' " in command
+                assertEquals(whole, "-prune" in command)
+                if (whole) SYSTEM_SCAN_SKIPS.forEach { assertTrue("-path '$it'" in command) }
+                val records = if (whole) wholeRecords else "-rw-r--r--|3|1700000000|/proc/item\\0"
+                JvmPrivilegedProcess(ProcessBuilder("/bin/sh", "-c", "printf '%b' ${PrivilegedShell.quote(records)}").start())
+            }
+        }).use { shell ->
+            val fs = PrivilegedFs(shell)
+            val whole = Observed()
+            val result = fs.walk("/", 64, { false }, whole, false) { }
+            assertFalse(result.limited)
+            assertFalse(result.failedListings)
+            assertEquals(ListingState.COMPLETE, whole.listings["/"])
+            SYSTEM_SCAN_SKIPS.forEach { assertEquals(ListingState.UNREADABLE, whole.listings[it]) }
+            assertEquals(4, whole.entries.size)
+            val explicit = Observed()
+            assertFalse(fs.walk("/proc", 64, { false }, explicit, false) { }.failedListings)
+            assertEquals(ListingState.COMPLETE, explicit.listings["/proc"])
+            assertEquals("/proc/item", explicit.entries.single().second.path)
+        }
+    }
+
+    private fun syntheticWalk(root: File, records: String, errors: List<String>, code: Int,
+        verify: (com.twig.core.TreeWalkResult, Observed) -> Unit,
+    ) {
+        val script = "printf '%b' ${PrivilegedShell.quote(records)}\n" +
+            errors.joinToString("\n") { "printf '%s\\n' ${PrivilegedShell.quote(it)} >&2" } + "\nexit $code"
+        val launcher = PrivilegedLauncher { command ->
+            JvmPrivilegedProcess(if (command == null) ProcessBuilder("/bin/sh").start()
+                else ProcessBuilder("/bin/sh", "-c", script).start())
+        }
+        PrivilegedShell(launcher).use { shell ->
+            val observation = Observed()
+            verify(PrivilegedFs(shell).walk(root.path, 64, { false }, observation, false) { }, observation)
+        }
+    }
+
 }

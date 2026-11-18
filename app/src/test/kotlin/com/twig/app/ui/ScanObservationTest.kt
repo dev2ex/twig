@@ -63,7 +63,7 @@ class ScanObservationTest {
     }
 
     private fun register(fs: FileSystem): FileSystem = fs.also { FsRegistry.register(it); registered += it.scheme }
-    private fun key(file: XFile) = "${file.scheme}\u0000${file.path}"
+    private fun key(file: XFile) = file.path
     private fun metadata(file: XFile) = IndexEntry(key(file), file.path, file.name, when {
         file.isSymbolicLink -> IndexKind.SYMLINK
         file.isDir -> IndexKind.DIRECTORY
@@ -128,7 +128,7 @@ class ScanObservationTest {
         assertTrue(totals(XFile(fs.scheme, "/empty", true)).exact)
     }
 
-    @Test fun opaqueListingParentsAreRecordedWithoutSplittingUris() = runBlocking {
+    @Test fun opaqueListingParentsRemainLiveWithoutInventingHierarchicalPaths() = runBlocking {
         val base = remote()
         val root = XFile("observed-opaque", "opaque-root", true)
         val child = XFile(root.scheme, "content://different-id", true, displayName = "folder")
@@ -143,8 +143,8 @@ class ScanObservationTest {
             }
         })
         assertEquals(listOf(leaf), scanSearch(root, "needle", observations).toList())
-        assertEquals(7L, totals(child).knownBytes)
-        assertEquals(IndexScanState.COMPLETE, candidate(child).scanState)
+        assertTrue(repo.candidates(child.path).isEmpty())
+        assertTrue(repo.candidates(root.path).isEmpty())
     }
 
     @Test fun localEmptyAndUnreadableDirectoriesHaveDifferentCoverage() = runBlocking {
@@ -155,7 +155,7 @@ class ScanObservationTest {
         assertEquals(IndexScanState.COMPLETE, candidate(empty).scanState)
         assertTrue(repo.candidates(missing.path).isEmpty())
         assertTrue(totals(empty).exact)
-        val outcome = repo.db.rawQuery("SELECT state FROM index_attempts WHERE root_key=?", arrayOf(key(missing))).use {
+        val outcome = repo.db.rawQuery("SELECT r.state FROM index_records r JOIN index_directories d ON d.id=r.directory_id WHERE d.path=?", arrayOf(key(missing))).use {
             it.moveToFirst(); IndexAttempt.entries[it.getInt(0)]
         }
         assertEquals(IndexAttempt.FAILED, outcome)
@@ -250,17 +250,17 @@ class ScanObservationTest {
         assertEquals(IndexAttempt.LIMITED, candidate(fs.root()).lastAttempt)
     }
 
-    @Test fun earlyCollectorCancellationDiscardsStagingAndPreservesCompleteData() = runBlocking {
+    @Test fun earlyCollectorCancellationLeavesAnInterruptedRecord() = runBlocking {
         val fs = register(FakeFileSystem("observed-cancel", mapOf("/" to (1..2000).map { "hit$it" }),
             (1..2000).associate { "/hit$it" to "x" }))
         val previous = prepare(fs.root())
         assertEquals(1, scanSearch(fs.root(), "hit", observations).take(1).toList().size)
-        assertEquals(previous, candidate(fs.root()).revision)
+        assertTrue(candidate(fs.root()).revision > previous)
         assertEquals(IndexAttempt.CANCELLED, candidate(fs.root()).lastAttempt)
         repo.begin(metadata(fs.root()), "next")!!.close()
     }
 
-    @Test fun cancelledTreemapDoesNotPublishARefresh() {
+    @Test fun cancelledTreemapDoesNotAdvertiseCompletedCoverage() {
         val base = remote()
         lateinit var scanner: TreemapScanner
         val fs = register(object : FileSystem by base {
@@ -274,7 +274,7 @@ class ScanObservationTest {
         val previous = prepare(fs.root())
         scanner = TreemapScanner(temp.root, observations)
         assertEquals(0L, scanner.scanRoot(fs.root()).size)
-        assertEquals(previous, candidate(fs.root()).revision)
+        assertTrue(candidate(fs.root()).revision > previous)
         assertEquals(IndexAttempt.CANCELLED, candidate(fs.root()).lastAttempt)
     }
 
@@ -314,7 +314,7 @@ class ScanObservationTest {
             }
             try {
                 assertEquals(2, scanSearch(fs.root(), "file", factory).toList().size)
-                assertEquals(previous, candidate(fs.root()).revision)
+                assertTrue(candidate(fs.root()).revision > previous)
                 assertEquals(IndexAttempt.FAILED, candidate(fs.root()).lastAttempt)
             } finally {
                 if (storageFailure) repo.db.execSQL("DROP TRIGGER reject_observation")
@@ -328,7 +328,7 @@ class ScanObservationTest {
         assertTrue(repo.candidates(key(fs.root())).isEmpty())
     }
 
-    @Test fun privilegedSingleProcessReportsPartialExitAndPreservesPreviousIndex() = runBlocking {
+    @Test fun privilegedSingleProcessReportsPartialExitAndMarksCoverageInterrupted() = runBlocking {
         val path = File(temp.root, "denied")
         var fail = false
         var launches = 0
@@ -337,7 +337,7 @@ class ScanObservationTest {
         val shell = PrivilegedShell(PrivilegedLauncher { command ->
             if (command == null) JvmPrivilegedProcess(ProcessBuilder("/bin/sh").start()) else {
                 launches++
-                assertTrue(command.startsWith("exec find -H "))
+                assertTrue(command.startsWith("export LC_ALL=C; exec find -H "))
                 JvmPrivilegedProcess(ProcessBuilder("/bin/sh", "-c",
                     "printf '%b' ${PrivilegedShell.quote(records)}\nexit ${if (fail) 1 else 0}").start())
             }
@@ -351,7 +351,7 @@ class ScanObservationTest {
             val previous = candidate(root).revision
             fail = true
             assertTrue(runCatching { scanSearch(root, "newline", observations).toList() }.isFailure)
-            assertEquals(previous, candidate(root).revision)
+            assertTrue(candidate(root).revision > previous)
             assertEquals(IndexAttempt.FAILED, candidate(root).lastAttempt)
             assertEquals(2, launches)
         } finally {
@@ -359,6 +359,28 @@ class ScanObservationTest {
             shell.close()
         }
     }
+    @Test fun privilegedExpectedSkipsLeaveReusableCompleteIndex() = runBlocking {
+        val path = File(temp.root, "system-root")
+        val records = listOf("drwxr-xr-x|0|1700000000|$path/denied",
+            "drwxr-xr-x|0|1700000000|$path/good",
+            "-rw-r--r--|4|1700000000|$path/good/data").joinToString("\\0", postfix = "\\0")
+        PrivilegedShell(PrivilegedLauncher { command ->
+            JvmPrivilegedProcess(if (command == null) ProcessBuilder("/bin/sh").start() else
+                ProcessBuilder("/bin/sh", "-c", "printf '%b' ${PrivilegedShell.quote(records)}\n" +
+                    "printf '%s\\n' ${PrivilegedShell.quote("find: $path/denied: Permission denied")} >&2\nexit 1").start())
+        }).use { shell ->
+            LocalFileSystem.elevation = PrivilegedFs(shell)
+            val root = XFile("file", path.path, true)
+            assertEquals(1, scanSearch(root, "data", observations).toList().size)
+            assertEquals(IndexScanState.COMPLETE, candidate(root).scanState)
+            assertEquals(IndexAttempt.COMPLETE, candidate(root).lastAttempt)
+            assertEquals(1L, totals(root).skippedDirectories)
+            assertEquals(1L, totals(root).files)
+            assertTrue(totals(root).exact)
+            assertTrue(root.path in repo.completedTaskRoots())
+        }
+    }
+
     @Test fun unexpectedObserverExceptionsDoNotInterruptResultsOrLeaveAScopeBusy() = runBlocking {
         val fs = register(remote())
         val previous = prepare(fs.root())
@@ -369,7 +391,7 @@ class ScanObservationTest {
             }
         }
         assertEquals(2, scanSearch(fs.root(), "file", factory).toList().size)
-        assertEquals(previous, candidate(fs.root()).revision)
+        assertTrue(candidate(fs.root()).revision > previous)
         assertEquals(IndexAttempt.FAILED, candidate(fs.root()).lastAttempt)
         repo.begin(metadata(fs.root()), "next")!!.close()
     }

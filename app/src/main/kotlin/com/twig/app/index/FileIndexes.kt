@@ -118,7 +118,13 @@ internal class FileIndexRuntime(
             if (elevation != null && (Privileged.active == Privileged.OFF || Privileged.uid < 0)) return null
             val selected = File(root.path).canonicalPath
             val reported = volumes().map { it.copy(directory = File(it.directory).canonicalPath) }
-            val volume = reported.filter { contains(it.directory, selected) }.maxByOrNull { it.directory.length } ?: return null
+            val storageVolume = reported.filter { contains(it.directory, selected) }.maxByOrNull { it.directory.length }
+            val system = storageVolume == null && (selected == "/" || elevation != null)
+            if (storageVolume == null && !system) return null
+            fun layout(items: List<IndexVolume>) = items.sortedWith(compareBy<IndexVolume> { it.directory }.thenBy { it.identity })
+                .joinToString("|") { "${it.identity.length}:${it.identity}${it.directory.length}:${it.directory}" }
+            val storageLayout = layout(reported)
+            val volume = storageVolume ?: IndexVolume("system:user=${android.os.Process.myUid() / 100000}:$storageLayout", "/")
             val original = File(root.path).absolutePath.trimEnd('/')
             val relative = selected.removePrefix(volume.directory.trimEnd('/')).ifEmpty { "/" }
             val source = FileIndexSource.of("file", volume.identity, "/",
@@ -134,14 +140,16 @@ internal class FileIndexRuntime(
                 requireCanonical(key)
                 // A reported nested mount must not inherit its containing volume's identity.
                 val canonical = selected.trimEnd('/') + suffix
-                require(reported.none { it.identity != volume.identity && contains(it.directory, canonical) })
+                if (!system) require(reported.none { it.identity != volume.identity && contains(it.directory, canonical) })
                 key
             }, { entry ->
                 require(contains(relative, entry.path)) { "Indexed path escaped the selected scope" }
                 val suffix = if (relative == "/") entry.path else entry.path.removePrefix(relative)
                 root.path.trimEnd('/') + suffix
             }, { LocalFileSystem.elevation === elevation && Privileged.active == mode && Privileged.uid == uid }, {
-                File(root.path).canonicalPath == selected && volumes().any {
+                File(root.path).canonicalPath == selected && if (system) {
+                    layout(volumes().map { it.copy(directory = File(it.directory).canonicalPath) }) == storageLayout
+                } else volumes().any {
                     it.identity == volume.identity && File(it.directory).canonicalPath == volume.directory
                 }
             })
@@ -187,16 +195,17 @@ internal class FileIndexRuntime(
         val startRevision = revision.get()
         if (binding.source in revoked) return null
         val repository = store.open(binding.source)
+        val excludedPaths = (access.fs as? LocalFileSystem)?.scanExclusions(root).orEmpty()
         if (options.skipScanned) access.authorize()
         val (observer, cached, completedTasks) = synchronized(repository.lock) {
             // Capture tasks before begin replaces this root's latest attempt with RUNNING.
             val rootKey = binding.key(root)
             val prefix = rootKey.trimEnd('/') + "/"
             val tasks = if (options.skipScanned) repository.completedTaskRoots().filterTo(HashSet()) {
-                it != rootKey && it.startsWith(prefix)
+                it != rootKey && it.startsWith(prefix) && excludedPaths.none { path -> contains(path, it) }
             } else emptySet()
             val observer = FileIndexObservation.begin(repository, root, trigger,
-                { file -> binding.metadata(file) }, binding.key) ?: return null
+                { file -> binding.metadata(file) }, binding.key, tasks) ?: return null
             val cached = try {
                 if (tasks.isNotEmpty()) repository.scanReader(binding.metadata(root)) else null
             } catch (e: Exception) { observer.finished(IndexAttempt.CANCELLED); throw e }
@@ -327,7 +336,9 @@ internal class FileIndexRuntime(
             if (selected.source != binding.source) return null
             options.filter { it.revision == selected.candidate.revision &&
                 it.directoryKey == selected.candidate.directoryKey }
-        } else options.filter { it.scanState == IndexScanState.COMPLETE && !it.knownChanged }
+        } else options.filter { (it.scanState == IndexScanState.COMPLETE ||
+            it.scanState == IndexScanState.INTERRUPTED && it.coveredMs != null) &&
+            !it.knownChanged && it.lastAttempt != IndexAttempt.RUNNING && !repository.scanning(it.directoryKey) }
         if (candidates.isEmpty()) return null
         // Inspect private coverage first; authorize before acquiring or exposing any recorded data.
         access.authorize()

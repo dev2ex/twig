@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 
-private const val SEARCH_MAX_DEPTH = 64
+private const val SEARCH_MAX_DEPTH = ScanLimits.MAX_DEPTH
 private const val SEARCH_MAX_RESULTS = 5000
 
 /** When `*`/`?` are present, match as wildcards against the full name; otherwise fall back to case-insensitive substring match (more natural for plain keywords). */

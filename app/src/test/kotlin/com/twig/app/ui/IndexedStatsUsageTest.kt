@@ -162,9 +162,24 @@ class IndexedStatsUsageTest {
         observer.listed(root, ListingState.PARTIAL, 100)
         observer.finished(IndexAttempt.LIMITED)
         val partial = FileIndexes.candidates(ctx, root).single()
-        val stat = directoryStats(ctx, root, selection = partial).toList().last()
+        fs.listed.clear()
+        val stat = directoryStats(ctx, root).toList().last()
+        assertEquals(listOf("/"), fs.listed)
         assertEquals(3L, stat.bytes); assertTrue(stat.incomplete)
         assertEquals(listOf(partial), stat.indexes)
+        fs.listed.clear()
+        val cachedUsage = usage()
+        try {
+            assertNotNull(cachedUsage.indexed)
+            assertEquals(3L, cachedUsage.root.size)
+            assertTrue(cachedUsage.root.incomplete)
+            assertEquals(listOf("/"), fs.listed)
+        } finally { cachedUsage.indexed?.close() }
+        fs.listed.clear()
+        val search = searchFiles(ctx, root, "*").toList()
+        assertEquals(partial, search.filterIsInstance<FileSearchEvent.Source>().single().selection)
+        assertEquals(1, search.filterIsInstance<FileSearchEvent.Hit>().size)
+        assertEquals(listOf("/"), fs.listed)
         val original = fs
         FsRegistry.register(object : com.twig.core.FileSystem by original {
             override fun list(dir: XFile): List<XFile> = error("Access revoked")
@@ -253,6 +268,19 @@ class IndexedStatsUsageTest {
         } finally { result.indexed?.close() }
     }
 
+    @Test fun freshUsageStreamsIntoTheIndexAndLoadsOnlyOneUiLayer() {
+        val scanner = TreemapScanner(ctx.cacheDir, FileIndexes.observations(ctx, "usage"))
+        val result = readUsage(ctx, root, scanner, forceLive = true)
+        try {
+            assertTrue(scanner.deferredDetails)
+            assertNotNull(result.indexed)
+            assertEquals(15L, result.root.size)
+            val branch = result.root.children!!.single { it.name == "branch" }
+            assertTrue(branch.children!!.isEmpty())
+            assertFalse(result.root.incomplete)
+        } finally { result.indexed?.close() }
+    }
+
     @Test fun largeVisibleFileListsAreGroupedWithoutLosingBytesOrCreatingBackendTargets() {
         val names = (1..2050).map { "item$it" }
         dirs.clear(); dirs["/"] = names
@@ -301,7 +329,7 @@ class IndexedStatsUsageTest {
         } finally { result.indexed?.close() }
     }
 
-    @Test fun anOpenUsageGenerationSurvivesRefreshAndReleasesItsLeaseOnClose() = runBlocking {
+    @Test fun anOpenUsageReaderInvalidatesOnRefreshWithoutRetainingOldData() = runBlocking {
         seed()
         val result = usage()
         val old = result.root.index!!
@@ -310,8 +338,12 @@ class IndexedStatsUsageTest {
             directoryStats(ctx, root, forceLive = true).toList()
             assertNotEquals(old.candidate.revision, FileIndexes.candidates(ctx, root).single().candidate.revision)
             val branch = result.root.children!!.single { it.name == "branch" }
-            val details = result.indexed!!.prepare(branch)
-            assertEquals(5L, details.single { it.name == "x" }.size)
+            assertTrue(runCatching { result.indexed!!.prepare(branch) }.isFailure)
+            val fresh = usage()
+            try {
+                val current = fresh.root.children!!.single { it.name == "branch" }
+                assertEquals(18L, fresh.indexed!!.prepare(current).single { it.name == "x" }.size)
+            } finally { fresh.indexed?.close() }
         } finally { result.indexed?.close() }
     }
 

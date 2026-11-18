@@ -51,7 +51,7 @@ class FileIndexScaleTest {
             }
             record("entries=$count write_ms=$write bytes=${repo.storageBytes()}")
             val root = repo.candidates("/").single()
-            repo.db.rawQuery("EXPLAIN QUERY PLAN ${searchChildrenSql()}", arrayOf(root.directoryKey, root.revision.toString(), root.revision.toString())).use { c ->
+            repo.db.rawQuery("EXPLAIN QUERY PLAN ${searchChildrenSql()}", arrayOf(root.directoryKey, root.directoryKey)).use { c ->
                 while (c.moveToNext()) record("plan=${c.getString(3)}")
             }
             repo.acquire(root)!!.use { reader ->
@@ -84,7 +84,7 @@ class FileIndexScaleTest {
             }
             assertEquals(1, repo.candidates("/g3").size)
             repo.db.rawQuery("SELECT COUNT(*) FROM index_entries", null).use {
-                it.moveToFirst(); assertEquals(count.toLong() + 11, it.getLong(0))
+                it.moveToFirst(); assertEquals(count.toLong(), it.getLong(0))
             }
             record("entries=$count overlap_write_ms=$overlap bytes_with_overlap=${repo.storageBytes()}")
             var refreshPeak = 0L

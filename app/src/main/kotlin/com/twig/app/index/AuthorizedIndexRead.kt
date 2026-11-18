@@ -3,7 +3,7 @@ package com.twig.app.index
 import com.twig.core.XFile
 import java.io.Closeable
 
-/** Request-scoped revision lease. All methods, including close, belong on workers. */
+/** Request-scoped authorized live reader. All methods, including close, belong on workers. */
 internal class AuthorizedIndexRead(
     val selection: IndexSelection,
     private val reader: FileIndexReader,
@@ -11,7 +11,7 @@ internal class AuthorizedIndexRead(
     private val probeDirectory: (XFile) -> Unit,
     private val checkAccess: (Boolean) -> Unit,
 ) : Closeable {
-    fun validate() = checkAccess(true)
+    fun validate() { checkAccess(true); reader.validate() }
     fun probe(file: XFile) { validate(); probeDirectory(file); validate() }
     fun totals(): IndexTotals { validate(); return reader.totals().also { validate() } }
     fun forEach(filter: IndexFilter = IndexFilter(), limit: Int = Int.MAX_VALUE,
@@ -19,7 +19,7 @@ internal class AuthorizedIndexRead(
         visit: (IndexEntry, String, IndexScanState, Long?) -> Unit,
     ): Boolean {
         validate()
-        return reader.forEach(filter, limit, { checkpoint(); checkAccess(false) }, matches, visit).also { validate() }
+        return reader.forEach(filter, limit, { checkpoint(); checkAccess(false); reader.validate() }, matches, visit).also { validate() }
     }
     fun directory(key: String = selection.candidate.directoryKey): IndexDirectory {
         validate()
@@ -27,12 +27,12 @@ internal class AuthorizedIndexRead(
     }
     fun directories(key: String, checkpoint: () -> Unit, visit: (IndexDirectory) -> Unit) {
         validate()
-        reader.directories(key, { checkpoint(); checkAccess(false) }, visit)
+        reader.directories(key, { checkpoint(); checkAccess(false); reader.validate() }, visit)
         validate()
     }
     fun children(key: String, limit: Int, checkpoint: () -> Unit, visit: (IndexEntry) -> Unit): Boolean {
         validate()
-        return reader.children(key, limit, { checkpoint(); checkAccess(false) }, visit).also { validate() }
+        return reader.children(key, limit, { checkpoint(); checkAccess(false); reader.validate() }, visit).also { validate() }
     }
     override fun close() = reader.close()
 }

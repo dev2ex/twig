@@ -204,7 +204,7 @@ class IncrementalIndexScanTest {
         searchFiles(ctx, fs.stat("/child")!!, "no-match", forceLive = true).toList()
         val source = FileIndexes.candidates(ctx, fs.stat("/child")!!).single().source
         val repo = FileIndexes.runtime(ctx).repository(source)
-        repo.db.execSQL("CREATE TEMP TRIGGER reject_child_staging BEFORE INSERT ON index_staging WHEN NEW.entry_key LIKE '/child/%' BEGIN SELECT RAISE(FAIL,'Completed child tasks must not stage descendants'); END")
+        repo.db.execSQL("CREATE TEMP TRIGGER reject_child_staging BEFORE INSERT ON index_entries WHEN (SELECT path FROM index_directories WHERE id=NEW.directory_id)='/child' BEGIN SELECT RAISE(FAIL,'Completed child tasks must not stage descendants'); END")
         onStat = { if (it.startsWith("/child")) throw AssertionError("Completed child task must not stat descendants") }
         fake.listed.clear()
         try {
@@ -290,7 +290,7 @@ class IncrementalIndexScanTest {
     @Test fun completedDirectoryStateWithoutACompletedTaskDoesNotQualifyForTaskSkipping() = runBlocking {
         scan(IndexScanOptions.FULL)
         val source = FileIndexes.candidates(ctx, root()).single().source
-        FileIndexes.runtime(ctx).repository(source).db.delete("index_attempts", null, null)
+        FileIndexes.runtime(ctx).repository(source).db.delete("index_records", null, null)
         dirs["/child"] = listOf("new.txt"); files["/child/new.txt"] = "new"
         val events = scan(IndexScanOptions())
         assertTrue("/child/new.txt" in hits(events))

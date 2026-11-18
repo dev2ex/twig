@@ -40,7 +40,7 @@ class SizeScanTest {
         var launches = 0
         val shell = PrivilegedShell(PrivilegedLauncher { cmd ->
             if (cmd == null) JvmPrivilegedProcess(ProcessBuilder("/bin/sh").start()) else {
-                assertTrue(cmd.startsWith("exec find -H "))
+                assertTrue(cmd.startsWith("export LC_ALL=C; exec find -H "))
                 launches++
                 JvmPrivilegedProcess(ProcessBuilder("/bin/sh", "-c",
                     "printf '%b' ${PrivilegedShell.quote(records)}").start())

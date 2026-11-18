@@ -25,7 +25,7 @@ data class FileIndexSource private constructor(val id: String) {
     }
 }
 
-// Ordinals belong to schema version 3; development databases are disposable.
+// Ordinals belong to schema version 5; development databases are disposable.
 enum class IndexKind { FILE, DIRECTORY, SYMLINK, SPECIAL, UNSUPPORTED, DIRECTORY_SYMLINK }
 /** Direct listing facts are independent of recursive scan completion. */
 enum class IndexListing { UNVISITED, COMPLETE, PARTIAL, UNREADABLE }
@@ -92,5 +92,5 @@ data class IndexFilter(
     val maxMtimeMs: Long? = null,
 )
 
-/** A read hint tied to its authorized source, rechecked before a revision lease. */
+/** A read hint tied to its authorized source, rechecked before opening a reader. */
 data class IndexSelection(val source: FileIndexSource, val candidate: IndexCandidate)

@@ -185,7 +185,8 @@ class FileIndexBindingTest {
         observer.listed(root(), ListingState.COMPLETE, 100)
         volumeId = "replacement-volume"
         observer.finished(IndexAttempt.COMPLETE)
-        assertEquals(previous, candidate(source).revision)
+        assertTrue(candidate(source).revision > previous)
+        assertEquals(IndexScanState.INTERRUPTED, candidate(source).scanState)
         assertEquals(IndexAttempt.CANCELLED, candidate(source).lastAttempt)
     }
 
@@ -199,13 +200,15 @@ class FileIndexBindingTest {
         observer.finished(IndexAttempt.COMPLETE)
         assertNull(runtime.observe(root(), "locked-new"))
         locked = false
-        assertEquals(previous, candidate(source).revision)
+        assertTrue(candidate(source).revision > previous)
+        assertEquals(IndexScanState.INTERRUPTED, candidate(source).scanState)
         observer = runtime.observe(root(), "grant-update")!!
         observer.entry(root(), storedFile())
         observer.listed(root(), ListingState.COMPLETE, 200)
         permission = "revoked-access"
         observer.finished(IndexAttempt.COMPLETE)
-        assertEquals(previous, candidate(source).revision)
+        assertTrue(candidate(source).revision > previous)
+        assertEquals(IndexScanState.INTERRUPTED, candidate(source).scanState)
         assertTrue(repo().candidates("/selected").isEmpty())
     }
 
@@ -230,7 +233,41 @@ class FileIndexBindingTest {
             observer.finished(IndexAttempt.COMPLETE)
             LocalFileSystem.elevation = null
         }
-        assertTrue(repo(source).candidates("/selected").isEmpty())
+        assertEquals(IndexScanState.INTERRUPTED, candidate(source).scanState)
+        assertNull(runtime.openRead(root()))
+    }
+
+    @Test fun systemRootPersistsAcrossReopeningAndSeparatesStorageLayouts() {
+        val system = XFile("file", "/", true)
+        val observer = runtime.observe(system, "system-root")!!
+        val directories = ArrayList<XFile>().apply { add(system) }
+        var path = ""
+        for (part in selected.path.trim('/').split('/')) {
+            path += "/$part"
+            val child = XFile("file", path, true)
+            observer.entry(directories.last(), child)
+            directories += child
+        }
+        observer.entry(directories.last(), storedFile())
+        for (directory in directories.asReversed()) observer.listed(directory, ListingState.COMPLETE, 100)
+        observer.finished(IndexAttempt.COMPLETE)
+        val saved = runtime.candidates(system).single()
+        assertTrue(saved.source != localSource())
+        runtime.openRead(system)!!.use { assertEquals(3L, it.totals().knownBytes) }
+        runtime.close()
+        runtime = FileIndexRuntime(context, volumes = { listOf(IndexVolume(volumeId, volume.path)) },
+            permissions = { permission }, locked = { false })
+        assertEquals(saved.source, runtime.candidates(system).single().source)
+        runtime.openRead(system)!!.use { assertEquals(1L, it.totals().files) }
+        runtime.repository(saved.source).begin(IndexEntry("/proc", "/proc", "proc", IndexKind.DIRECTORY), "explicit-kernel")!!.use {
+            it.listing("/proc", emptyList(), coveredMs = 110)
+            it.finish()
+        }
+        val refresh = runtime.observe(system, "root-update", IndexScanOptions(skipScanned = true))!!
+        assertFalse("Root exclusions must also suppress completed kernel-task reuse", refresh.reusesSubtrees)
+        refresh.finished(IndexAttempt.CANCELLED)
+        volumeId = "replacement-storage-layout"
+        assertTrue(runtime.candidates(system).isEmpty())
     }
 
     @Test fun unknownVolumesAndUnrecognizedPathsKeepUsingLiveTasksWithoutAnIndex() = runBlocking {
@@ -246,7 +283,8 @@ class FileIndexBindingTest {
         val observer = runtime.observe(root(), "provider-update")!!
         observer.entry(root(), XFile("saf", "content://provider/document/unrelated-id", false, size = 7, displayName = "file"))
         observer.finished(IndexAttempt.COMPLETE)
-        assertEquals(previous, candidate().revision)
+        assertTrue(candidate().revision > previous)
+        assertEquals(IndexScanState.INTERRUPTED, candidate().scanState)
         assertEquals(IndexAttempt.FAILED, candidate().lastAttempt)
     }
 
@@ -353,12 +391,12 @@ class FileIndexBindingTest {
         assertEquals(previous, candidate().revision)
     }
 
-    @Test fun partialAndKnownChangedIndexesRequireAnExplicitSelection() = runBlocking {
+    @Test fun partialIndexesAreAutomaticButKnownChangedIndexesRequireAnExplicitSelection() = runBlocking {
         val observer = runtime.observe(root(), "partial")!!
         observer.entry(root(), storedFile())
         observer.listed(root(), ListingState.COMPLETE, 100)
         observer.finished(IndexAttempt.LIMITED)
-        assertNull(indexed().first)
+        assertEquals(false, indexed().first)
         val partial = runtime.candidates(root()).single()
         assertEquals(false, indexed(selection = partial).first)
         scanSearch(root(), "", observations).toList()

@@ -18,8 +18,8 @@ data class DirStat(val files: Int = 0, val dirs: Int = 0, val bytes: Long = 0,
     val skippedDirectories: Int = 0,
 )
 
-private const val DIR_SCAN_MAX_DEPTH = 64
-private const val DIR_SCAN_MAX_ENTRIES = 1_000_000
+private const val DIR_SCAN_MAX_DEPTH = ScanLimits.MAX_DEPTH
+private const val DIR_SCAN_MAX_ENTRIES = ScanLimits.MAX_ENTRIES
 /** Maximum interval between UI refreshes after each directory level is listed: emitting per entry would rebuild the entire tree and overwhelm the UI. */
 private const val DIR_SCAN_UI_MS = 200L
 

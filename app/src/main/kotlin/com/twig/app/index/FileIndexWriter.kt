@@ -2,56 +2,56 @@ package com.twig.app.index
 
 import java.io.Closeable
 
-/** One bounded observation buffer. Staging never modifies the shared visible tree. */
+/** Bounded observations. Short batch transactions never hold a lock during filesystem I/O. */
 class FileIndexWriter internal constructor(
     private val repository: FileIndexRepository,
     val jobId: Long,
     internal val rootKey: String,
-    internal val startRevision: Long,
     internal val startMutation: Long,
+    internal val excludedRoots: Set<String>,
+    borrowedRoots: Set<String>,
 ) : Closeable {
     private var ended = false
+    internal val borrowedRoots = borrowedRoots.toMutableSet()
+    internal var disabled = false
+    internal var conflicted = false
     internal val reusedKeys = HashSet<String>()
+    internal val observedDirectories = hashSetOf(rootKey)
+    internal val openDirectories = HashSet<String>()
+    internal val completedDirectories = HashSet<String>()
     private val pending = ArrayList<Pair<String, IndexEntry>>(BATCH_SIZE)
     var failure: Exception? = null
         private set
-
-    fun listing(parentKey: String, entries: Iterable<IndexEntry>, state: IndexListing = IndexListing.COMPLETE,
-        coveredMs: Long,
-    ): Boolean = synchronized(repository.lock) {
-        if (ended) return@synchronized false
-        safely {
-            for (entry in entries) append(parentKey, entry)
-            flush(); repository.stageListed(jobId, parentKey, state, coveredMs)
+    internal fun owns(path: String) = !disabled && indexContains(rootKey, path) && excludedRoots.none { indexContains(it, path) }
+    fun listing(parentKey: String, entries: Iterable<IndexEntry>, state: IndexListing = IndexListing.COMPLETE, coveredMs: Long): Boolean =
+        synchronized(repository.lock) {
+            if (ended) return@synchronized false
+            safely { for (entry in entries) append(parentKey, entry); flush(); repository.listed(this, parentKey, state, coveredMs) }
         }
-    }
     fun observe(parentKey: String, entry: IndexEntry): Boolean = synchronized(repository.lock) {
-        if (ended) return@synchronized false
-        safely { append(parentKey, entry) }
+        if (ended) false else safely { append(parentKey, entry) }
     }
     fun listed(parentKey: String, state: IndexListing, coveredMs: Long): Boolean = synchronized(repository.lock) {
-        if (ended) return@synchronized false
-        safely { flush(); repository.stageListed(jobId, parentKey, state, coveredMs) }
+        if (ended) false else safely { flush(); repository.listed(this, parentKey, state, coveredMs) }
     }
     internal fun reused(key: String) = synchronized(repository.lock) { reusedKeys += key }
     private fun append(parentKey: String, entry: IndexEntry) {
         require(entry.key != rootKey) { "Listing escapes through the scan root" }
+        if (disabled) return
         pending += parentKey to entry
         if (pending.size == BATCH_SIZE) flush()
     }
     private fun flush() {
         if (pending.isEmpty()) return
         if (!repository.withinBudget()) throw IndexStorageLimitException()
-        repository.stage(jobId, pending)
-        pending.clear()
+        repository.observe(this, pending); pending.clear()
     }
     fun finish(outcome: IndexAttempt = IndexAttempt.COMPLETE): Boolean = synchronized(repository.lock) {
         if (ended) return@synchronized false
         require(outcome !in setOf(IndexAttempt.RUNNING, IndexAttempt.INTERRUPTED))
         safely {
             if (outcome in setOf(IndexAttempt.COMPLETE, IndexAttempt.LIMITED)) flush()
-            repository.finished(this, outcome)
-            ended = true; pending.clear()
+            repository.finished(this, outcome); ended = true; pending.clear()
         }
     }
     private inline fun safely(action: () -> Unit): Boolean = try { action(); true } catch (error: Exception) {
@@ -68,3 +68,5 @@ class FileIndexWriter internal constructor(
     companion object { internal const val BATCH_SIZE = 256 }
 }
 class IndexStorageLimitException : java.io.IOException("File index storage limit reached")
+internal fun indexContains(root: String, path: String) = path == root || path.startsWith(root.trimEnd('/') + "/")
+internal fun parentPath(path: String) = path.substringBeforeLast('/', "").ifEmpty { "/" }

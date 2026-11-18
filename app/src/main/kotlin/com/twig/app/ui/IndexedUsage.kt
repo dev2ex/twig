@@ -78,7 +78,7 @@ internal fun readUsage(ctx: Context, target: XFile, scanner: TreemapScanner, for
     if (target.isDir && !forceLive) {
         var session: IndexedUsage? = null
         try {
-            val read = FileIndexes.runtime(ctx).openRead(target, selected, exactSizes = true)
+            val read = FileIndexes.runtime(ctx).openRead(target, selected)
             if (read != null) {
                 session = IndexedUsage(LanguagePref.appContext(ctx), read)
                 val root = session.build(target, checkpoint)
@@ -94,15 +94,15 @@ internal fun readUsage(ctx: Context, target: XFile, scanner: TreemapScanner, for
     } catch (e: CancellationException) { throw e
     } catch (e: SecurityException) { throw e
     } catch (_: Exception) { -1L } else -1L
-    var root = scanner.scanRoot(target, reuseCompletedSummaries = scanOptions.skipScanned)
+    var root = scanner.scanRoot(target, reuseCompletedSummaries = scanOptions.skipScanned, preferIndexedDetails = true)
     checkpoint()
     if (Secrets.locked(ctx)) throw IndexAccessException()
-    if (scanner.reusedSummaries) {
+    if (scanner.reusedSummaries || scanner.deferredDetails) {
         var session: IndexedUsage? = null
         try {
             val latest = FileIndexes.runtime(ctx).candidates(target).singleOrNull()
             if (latest != null && latest.candidate.revision > before &&
-                latest.candidate.lastAttempt == com.twig.app.index.IndexAttempt.COMPLETE) {
+                latest.candidate.lastAttempt != com.twig.app.index.IndexAttempt.RUNNING) {
                 val read = FileIndexes.runtime(ctx).openRead(target, latest)
                 if (read != null) {
                     session = IndexedUsage(LanguagePref.appContext(ctx), read)

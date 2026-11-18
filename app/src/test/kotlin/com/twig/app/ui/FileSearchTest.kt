@@ -101,7 +101,7 @@ class FileSearchTest {
         var closed = 0
         val shell = PrivilegedShell(PrivilegedLauncher { command ->
             if (command == null) JvmPrivilegedProcess(ProcessBuilder("/bin/sh").start()) else {
-                assertTrue(command.startsWith("exec find -H "))
+                assertTrue(command.startsWith("export LC_ALL=C; exec find -H "))
                 launches++
                 val process = JvmPrivilegedProcess(ProcessBuilder("/bin/sh", "-c",
                     "printf '%b' ${PrivilegedShell.quote(records)}").start())
