@@ -59,19 +59,20 @@ internal fun systemScanSkips(root: String,
 
 private val KERNEL_FILE_SYSTEMS = setOf("proc", "sysfs", "devpts", "selinuxfs", "debugfs", "tracefs",
     "securityfs", "configfs", "bpf", "pstore", "fusectl", "cgroup", "cgroup2", "mqueue", "binder", "functionfs")
-private fun mountContains(root: String, path: String) = path == root || path.startsWith(root.trimEnd('/') + "/")
-private fun mountJoin(root: String, suffix: String) = (root.trimEnd('/') + "/" + suffix.trimStart('/')).trimEnd('/').ifEmpty { "/" }
+internal fun mountContains(root: String, path: String) = path == root || path.startsWith(root.trimEnd('/') + "/")
+internal fun mountJoin(root: String, suffix: String) = (root.trimEnd('/') + "/" + suffix.trimStart('/')).trimEnd('/').ifEmpty { "/" }
 
-private data class ScanMount(val device: String, val root: String, val path: String, val type: String) {
+internal data class ScanMount(val device: String, val root: String, val path: String, val type: String, val source: String) {
     companion object {
         fun parse(line: String): ScanMount? {
             val split = line.indexOf(" - ").takeIf { it > 0 } ?: return null
             val fields = line.substring(0, split).split(' ')
-            val type = line.substring(split + 3).substringBefore(' ')
+            val tail = line.substring(split + 3).split(' ')
+            val type = tail.firstOrNull().orEmpty()
             if (fields.size < 6 || type.isEmpty()) return null
             val root = decode(fields[3]); val path = decode(fields[4])
             if (!root.startsWith('/') || !path.startsWith('/')) return null
-            return ScanMount(fields[2], root, path, type)
+            return ScanMount(fields[2], root, path, type, tail.getOrNull(1)?.let(::decode).orEmpty())
         }
         private fun decode(value: String) = Regex("""\\(040|011|012|134)""").replace(value) {
             it.groupValues[1].toInt(8).toChar().toString()

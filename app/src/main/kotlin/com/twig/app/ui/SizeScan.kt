@@ -22,12 +22,15 @@ internal fun walkLocalForSize(
     maxDepth: Int,
     stopped: () -> Boolean,
     observation: TreeObservation? = null,
+    excludedPaths: Set<String> = emptySet(),
+    policy: com.twig.fs.local.LocalScanPolicy? = null,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): TreeWalkResult = (FsRegistry.of(dir) as LocalFileSystem).walk(
-    dir, maxDepth, ::localSizeEntry, stopped, observation, followLinks = false, visit = visit,
+    dir, maxDepth, ::localSizeEntry, stopped, observation, followLinks = false, excludedPaths = excludedPaths,
+    policy = policy, visit = visit,
 )
 
-private fun localSizeEntry(file: File): XFile = try {
+internal fun localSizeEntry(file: File): XFile = try {
     // Descendant links are observations, not recursive work or file contents.
     // lstat also supplies type and size in a single syscall.
     val stat = Os.lstat(file.path)

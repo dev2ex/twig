@@ -1283,7 +1283,6 @@
     <string name="index_complete">Completo</string>
     <string name="index_partial">Parziale</string>
     <string name="index_changed">Modificato dopo la scansione</string>
-    <string name="index_live">Scansiona / aggiorna indice</string>
     <string name="index_truncated">Prime 5.000 corrispondenze</string>
     <string name="index_search_failed">Ricerca non riuscita o accesso modificato. Ripeti la scansione.</string>
     <string name="index_updating">Aggiornamento</string>
@@ -1297,9 +1296,26 @@
     <string name="index_read_failed">Lettura non riuscita o accesso modificato. Ripeti la scansione.</string>
     <string name="index_known_bytes">Dimensione nota (incompleta)</string>
     <string name="index_unscaled">Elementi di dimensione zero</string>
-    <string name="index_automatic">Automatico</string>
-    <string name="index_scan_options">Opzioni di scansione</string>
 
-    <string name="index_skip_scanned">Salta le sottocartelle con indicizzazione completata</string>
-    <string name="index_scan_reuse_note">Le sottocartelle con indicizzazione completata e tutti i loro discendenti vengono riutilizzati. La cartella selezionata viene analizzata. Deseleziona questa opzione per una scansione completa.</string>
+    <string name="scan_exclusions">Esclusioni di cartelle</string>
+    <string name="scan_exclusions_common">Regole generali</string>
+    <string name="scan_exclusions_root">Preimpostazione della radice di sistema (solo scansione di /)</string>
+    <string name="scan_exclusions_help">Un modello di cartella per riga. Supporta *, **, ?, [a-z], commenti # ed eccezioni !. / ancora alla radice della sorgente o alla cartella del file di regole. Le cartelle escluse non vengono aperte; i file normali non vengono filtrati.</string>
+    <string name="scan_exclusions_mounts">La preimpostazione salta anche i percorsi rilevati di memoria condivisa, USB e SD. Le viste di montaggio duplicate vengono sempre deduplicate.</string>
+    <string name="scan_exclusions_files">.twigignore viene ereditato dalle sottocartelle. Le regole facoltative di .gitignore si applicano per prime; .twigignore può sovrascriverle. Le regole nelle cartelle escluse non vengono lette.</string>
+    <string name="scan_gitignore">Leggi .gitignore per escludere cartelle</string>
+    <string name="scan_exclusions_settings_desc">Regole globali e preimpostazione per la radice del sistema locale.</string>
+    <string name="scan_rules_error">Impossibile leggere o salvare le regole: %1$s</string>
+    <string name="index_generate">Genera indice</string>
+    <string name="index_use">Usa indice</string>
+    <string name="index_properties_use">Usa gli indici per le proprietà</string>
+    <string name="index_usage_use">Usa gli indici per lo spazio occupato</string>
+    <string name="index_use_complete">Riutilizza solo indici completi. Le cartelle senza indice completo vengono scansionate direttamente.</string>
+    <string name="index_generated">Indice generato.</string>
+    <string name="index_generation_progress">%1$d cartelle · %2$d file · %3$s</string>
+    <string name="index_rules_current">Regole di questa cartella</string>
+    <string name="index_rules_inherited">Regole ereditate (sola lettura)</string>
+    <string name="index_rules_descendants">Sottocartelle configurate</string>
+    <string name="index_rules_add">Aggiungi cartella dal selettore</string>
+    <string name="index_rule_pick_scope">Scegli una sottocartella di questa cartella nella stessa sorgente.</string>
 </resources>

@@ -70,8 +70,6 @@ class SelectionInfoCardTest {
         assertEquals(2, rows.filterIsInstance<PaneViewModel.InfoNode>().map { it.key }.toSet().size)
 
         val adapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {})
-        var picked: PaneViewModel.InfoNode? = null
-        adapter.onInfoRefresh = { picked = it }
         adapter.submitList(listOf(info))
         val holder = adapter.createViewHolder(FrameLayout(app), adapter.getItemViewType(0))
         adapter.bindViewHolder(holder, 0)
@@ -81,14 +79,12 @@ class SelectionInfoCardTest {
             IndexCandidate("/", "/", 1, 1000, IndexScanState.COMPLETE, false, IndexAttempt.COMPLETE, 1000))
         val indexedInfo = info.copy(dirStat = info.dirStat!!.copy(indexes = listOf(saved), liveDirectories = 0))
         val indexedAdapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {}).apply {
-            onInfoRefresh = { picked = it }
             submitList(listOf(indexedInfo))
         }
         indexedAdapter.bindViewHolder(holder, 0)
         assertEquals(android.view.View.VISIBLE, provenance.visibility)
-        assertTrue(provenance.text.contains(app.getString(R.string.index_live)))
-        provenance.performClick()
-        assertSame(indexedInfo, picked)
+        assertFalse(provenance.hasOnClickListeners())
+        assertFalse(provenance.performClick())
         adapter.bindViewHolder(holder, 0)
         assertEquals(android.view.View.GONE, provenance.visibility)
         val tabs = holder.itemView.findViewById<LinearLayout>(R.id.tab_bar)

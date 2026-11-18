@@ -1283,7 +1283,6 @@
     <string name="index_complete">Lengkap</string>
     <string name="index_partial">Sebagian</string>
     <string name="index_changed">Berubah sejak pemindaian</string>
-    <string name="index_live">Pindai / perbarui indeks</string>
     <string name="index_truncated">5.000 kecocokan pertama</string>
     <string name="index_search_failed">Pencarian gagal atau akses berubah. Pindai lagi.</string>
     <string name="index_updating">Memperbarui</string>
@@ -1297,9 +1296,26 @@
     <string name="index_read_failed">Gagal membaca atau akses berubah. Pindai lagi.</string>
     <string name="index_known_bytes">Ukuran diketahui (sebagian)</string>
     <string name="index_unscaled">Entri berukuran nol</string>
-    <string name="index_automatic">Otomatis</string>
-    <string name="index_scan_options">Opsi pemindaian</string>
 
-    <string name="index_skip_scanned">Lewati subdirektori dengan tugas pengindeksan selesai</string>
-    <string name="index_scan_reuse_note">Subdirektori dengan tugas pengindeksan selesai beserta seluruh turunannya digunakan kembali. Direktori yang dipilih sendiri tetap dipindai. Hapus centang opsi ini untuk pemindaian penuh.</string>
+    <string name="scan_exclusions">Pengecualian direktori</string>
+    <string name="scan_exclusions_common">Aturan umum</string>
+    <string name="scan_exclusions_root">Prasetel akar sistem (hanya saat memindai /)</string>
+    <string name="scan_exclusions_help">Satu pola direktori per baris. Mendukung *, **, ?, [a-z], komentar # dan pengecualian !. / mengacu ke akar sumber atau direktori berkas aturan. Direktori yang dikecualikan tidak dimasuki; berkas biasa tidak disaring.</string>
+    <string name="scan_exclusions_mounts">Prasetel akar juga melewati jalur penyimpanan bersama, USB dan SD yang terdeteksi. Tampilan titik pemasangan yang duplikat selalu dihapus.</string>
+    <string name="scan_exclusions_files">.twigignore diwariskan ke subdirektori. Aturan opsional .gitignore diterapkan dahulu; .twigignore dapat menimpanya. Aturan di dalam direktori yang dikecualikan tidak dibaca.</string>
+    <string name="scan_gitignore">Baca .gitignore untuk pengecualian direktori</string>
+    <string name="scan_exclusions_settings_desc">Aturan umum global dan prasetel pemindaian akar sistem lokal.</string>
+    <string name="scan_rules_error">Tidak dapat membaca atau menyimpan aturan pemindaian: %1$s</string>
+    <string name="index_generate">Buat indeks</string>
+    <string name="index_use">Gunakan indeks</string>
+    <string name="index_properties_use">Gunakan indeks untuk properti</string>
+    <string name="index_usage_use">Gunakan indeks untuk analisis penyimpanan</string>
+    <string name="index_use_complete">Hanya indeks lengkap yang digunakan kembali. Direktori tanpa indeks lengkap dipindai langsung.</string>
+    <string name="index_generated">Indeks dibuat.</string>
+    <string name="index_generation_progress">%1$d direktori · %2$d berkas · %3$s</string>
+    <string name="index_rules_current">Aturan direktori ini</string>
+    <string name="index_rules_inherited">Aturan warisan (hanya baca)</string>
+    <string name="index_rules_descendants">Subdirektori yang dikonfigurasi</string>
+    <string name="index_rules_add">Tambah direktori dengan pemilih</string>
+    <string name="index_rule_pick_scope">Pilih subdirektori dari direktori ini pada sumber yang sama.</string>
 </resources>

@@ -1282,7 +1282,6 @@
     <string name="index_complete">Đầy đủ</string>
     <string name="index_partial">Một phần</string>
     <string name="index_changed">Đã đổi sau khi quét</string>
-    <string name="index_live">Quét ngay / cập nhật chỉ mục</string>
     <string name="index_truncated">5.000 kết quả đầu tiên</string>
     <string name="index_search_failed">Tìm kiếm thất bại hoặc quyền truy cập đã đổi. Hãy quét lại.</string>
     <string name="index_updating">Đang cập nhật</string>
@@ -1296,9 +1295,26 @@
     <string name="index_read_failed">Đọc thất bại hoặc quyền truy cập đã đổi. Hãy quét lại.</string>
     <string name="index_known_bytes">Kích thước đã biết (chưa đủ)</string>
     <string name="index_unscaled">Mục có kích thước bằng không</string>
-    <string name="index_automatic">Tự động</string>
-    <string name="index_scan_options">Tùy chọn quét</string>
 
-    <string name="index_skip_scanned">Bỏ qua thư mục con có tác vụ lập chỉ mục đã hoàn tất</string>
-    <string name="index_scan_reuse_note">Dùng lại các thư mục con có tác vụ lập chỉ mục đã hoàn tất và toàn bộ nội dung bên dưới. Thư mục được chọn vẫn được quét. Bỏ chọn tùy chọn này để quét toàn bộ.</string>
+    <string name="scan_exclusions">Loại trừ thư mục</string>
+    <string name="scan_exclusions_common">Quy tắc chung</string>
+    <string name="scan_exclusions_root">Thiết lập gốc hệ thống (chỉ khi quét /)</string>
+    <string name="scan_exclusions_help">Mỗi dòng một mẫu thư mục. Hỗ trợ *, **, ?, [a-z], chú thích # và ngoại lệ !. / neo vào gốc nguồn hoặc thư mục chứa tệp quy tắc. Không đi vào thư mục bị loại trừ; tệp thông thường không bị lọc.</string>
+    <string name="scan_exclusions_mounts">Thiết lập gốc cũng bỏ qua đường dẫn bộ nhớ dùng chung, USB và SD được phát hiện. Các dạng xem gắn kết trùng lặp luôn được loại bỏ.</string>
+    <string name="scan_exclusions_files">.twigignore được kế thừa xuống thư mục con. Quy tắc .gitignore tùy chọn được áp dụng trước; .twigignore có thể ghi đè. Không đọc quy tắc trong thư mục bị loại trừ.</string>
+    <string name="scan_gitignore">Đọc .gitignore để loại trừ thư mục</string>
+    <string name="scan_exclusions_settings_desc">Quy tắc chung toàn cục và thiết lập quét gốc hệ thống cục bộ.</string>
+    <string name="scan_rules_error">Không thể đọc hoặc lưu quy tắc quét: %1$s</string>
+    <string name="index_generate">Tạo chỉ mục</string>
+    <string name="index_use">Dùng chỉ mục</string>
+    <string name="index_properties_use">Dùng chỉ mục cho thuộc tính</string>
+    <string name="index_usage_use">Dùng chỉ mục cho phân tích bộ nhớ</string>
+    <string name="index_use_complete">Chỉ dùng lại chỉ mục hoàn chỉnh. Thư mục chưa có chỉ mục hoàn chỉnh được quét trực tiếp.</string>
+    <string name="index_generated">Đã tạo chỉ mục.</string>
+    <string name="index_generation_progress">%1$d thư mục · %2$d tệp · %3$s</string>
+    <string name="index_rules_current">Quy tắc của thư mục này</string>
+    <string name="index_rules_inherited">Quy tắc kế thừa (chỉ đọc)</string>
+    <string name="index_rules_descendants">Thư mục con đã cấu hình</string>
+    <string name="index_rules_add">Thêm thư mục bằng trình chọn</string>
+    <string name="index_rule_pick_scope">Chọn thư mục con của thư mục này trong cùng nguồn.</string>
 </resources>

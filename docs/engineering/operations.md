@@ -165,3 +165,11 @@ Completion vibration uses alarm alert attributes, so silent ringer mode does not
 suppress it and background completion is allowed. Do not substitute touch usage:
 Android restricts that usage for background processes. See the
 [Android haptics guide](https://developer.android.com/develop/ui/views/haptics/haptics-apis).
+
+## Directory index generation
+
+Local and saved hierarchical source/directory menus expose Generate index. Generation
+always traverses the scope fresh with directory exclusions. Properties and usage have
+separate index-use preferences; search offers index use in its own dialog. These consumers
+never expose a rebuild command. See [the index reference](local-file-index-design.md)
+for stored rules, completeness requirements and mixed live/indexed traversal.

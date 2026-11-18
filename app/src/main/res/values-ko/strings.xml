@@ -1283,7 +1283,6 @@
     <string name="index_complete">완료</string>
     <string name="index_partial">일부</string>
     <string name="index_changed">스캔 후 변경됨</string>
-    <string name="index_live">지금 스캔 / 색인 업데이트</string>
     <string name="index_truncated">처음 5,000개 일치 항목</string>
     <string name="index_search_failed">검색 실패 또는 접근 권한 변경. 다시 스캔하세요.</string>
     <string name="index_updating">업데이트 중</string>
@@ -1297,9 +1296,26 @@
     <string name="index_read_failed">읽기 실패 또는 접근 권한 변경. 다시 스캔하세요.</string>
     <string name="index_known_bytes">알려진 크기(일부)</string>
     <string name="index_unscaled">크기가 0인 항목</string>
-    <string name="index_automatic">자동 선택</string>
-    <string name="index_scan_options">검색 옵션</string>
 
-    <string name="index_skip_scanned">색인 작업이 완료된 하위 폴더 건너뛰기</string>
-    <string name="index_scan_reuse_note">색인 작업이 완료된 하위 폴더와 그 아래의 모든 항목을 재사용합니다. 선택한 폴더 자체는 검색합니다. 전체 검색을 하려면 이 옵션을 해제하세요.</string>
+    <string name="scan_exclusions">디렉터리 제외</string>
+    <string name="scan_exclusions_common">공통 규칙</string>
+    <string name="scan_exclusions_root">시스템 루트 사전 설정 (/ 스캔 시에만)</string>
+    <string name="scan_exclusions_help">한 줄에 디렉터리 패턴 하나를 입력합니다. *, **, ?, [a-z], # 주석, ! 예외를 지원합니다. /는 소스 루트 또는 규칙 파일이 있는 디렉터리를 기준으로 합니다. 제외된 디렉터리에는 들어가지 않으며 일반 파일은 필터링하지 않습니다.</string>
+    <string name="scan_exclusions_mounts">루트 사전 설정은 감지된 공유 저장소, USB 및 SD 마운트 경로도 건너뜁니다. 중복 마운트 보기는 항상 제거됩니다.</string>
+    <string name="scan_exclusions_files">.twigignore는 하위 디렉터리에 상속됩니다. 선택적인 .gitignore 규칙이 먼저 적용되며 .twigignore가 이를 덮어쓸 수 있습니다. 제외된 디렉터리 내부 규칙은 읽지 않습니다.</string>
+    <string name="scan_gitignore">디렉터리 제외에 .gitignore 사용</string>
+    <string name="scan_exclusions_settings_desc">전역 공통 규칙과 로컬 시스템 루트 스캔 사전 설정입니다.</string>
+    <string name="scan_rules_error">스캔 규칙을 읽거나 저장할 수 없습니다: %1$s</string>
+    <string name="index_generate">색인 생성</string>
+    <string name="index_use">색인 사용</string>
+    <string name="index_properties_use">속성에 색인 사용</string>
+    <string name="index_usage_use">저장 공간 분석에 색인 사용</string>
+    <string name="index_use_complete">완전한 색인만 재사용합니다. 완전한 색인이 없는 디렉터리는 직접 스캔합니다.</string>
+    <string name="index_generated">색인이 생성되었습니다.</string>
+    <string name="index_generation_progress">디렉터리 %1$d개 · 파일 %2$d개 · %3$s</string>
+    <string name="index_rules_current">현재 디렉터리 규칙</string>
+    <string name="index_rules_inherited">상속된 규칙 (읽기 전용)</string>
+    <string name="index_rules_descendants">설정된 하위 디렉터리</string>
+    <string name="index_rules_add">선택기로 디렉터리 추가</string>
+    <string name="index_rule_pick_scope">같은 소스에서 현재 디렉터리의 하위 디렉터리를 선택하세요.</string>
 </resources>

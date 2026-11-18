@@ -59,23 +59,10 @@ class SizeScanTest {
             assertEquals(1, launches)
             assertEquals(DirStat(files = 2, dirs = 3, bytes = 10), scanDirStat(target).toList().last())
             assertEquals(2, launches)
-            val incremental = object : com.twig.app.index.ScanObservation {
-                override val reusesSubtrees = true
-                override fun preferFreshSubtree(directory: XFile) = true
-                override fun finished(outcome: com.twig.app.index.IndexAttempt) = Unit
-                override fun entry(parent: XFile, file: XFile) = Unit
-                override fun listed(directory: XFile, state: com.twig.core.ListingState, completedAtMs: Long) = Unit
-            }
-            assertEquals(DirStat(files = 2, dirs = 3, bytes = 10),
-                scanDirStat(target, observations = { incremental }).toList().last())
-            assertEquals("A reuse cache miss must preserve the single-command fallback", 3, launches)
-            val reusedTree = TreemapScanner(temp.root) { incremental }.scanRoot(target)
-            assertEquals(10L, reusedTree.size)
-            assertEquals("Usage must forward the same bulk fallback policy", 4, launches)
             LocalFileSystem.withoutElevation {
                 assertTrue(runCatching { TreemapScanner(temp.root).scanRoot(target) }.exceptionOrNull() is TreemapException)
             }
-            assertEquals("opt-out must not reach the shell", 4, launches)
+            assertEquals("opt-out must not reach the shell", 2, launches)
         } finally {
             LocalFileSystem.elevation = null
             shell.close()

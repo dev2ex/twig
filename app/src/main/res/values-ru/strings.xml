@@ -1319,7 +1319,6 @@
     <string name="index_complete">Полный</string>
     <string name="index_partial">Частичный</string>
     <string name="index_changed">Изменено после сканирования</string>
-    <string name="index_live">Сканировать / обновить индекс</string>
     <string name="index_truncated">Первые 5 000 совпадений</string>
     <string name="index_search_failed">Ошибка поиска или изменение доступа. Повторите сканирование.</string>
     <string name="index_updating">Обновление</string>
@@ -1333,9 +1332,26 @@
     <string name="index_read_failed">Ошибка чтения или изменение доступа. Повторите сканирование.</string>
     <string name="index_known_bytes">Известный размер (неполный)</string>
     <string name="index_unscaled">Элементы с нулевым размером</string>
-    <string name="index_automatic">Автоматически</string>
-    <string name="index_scan_options">Параметры сканирования</string>
 
-    <string name="index_skip_scanned">Пропускать подкаталоги с завершённой индексацией</string>
-    <string name="index_scan_reuse_note">Подкаталоги с завершённой индексацией и все их потомки используются повторно. Сам выбранный каталог сканируется. Снимите этот флажок для полного сканирования.</string>
+    <string name="scan_exclusions">Исключение каталогов</string>
+    <string name="scan_exclusions_common">Общие правила</string>
+    <string name="scan_exclusions_root">Набор для корня системы (только при сканировании /)</string>
+    <string name="scan_exclusions_help">Один шаблон каталога в строке. Поддерживаются *, **, ?, [a-z], комментарии # и исключения !. / задаёт привязку к корню источника или каталогу файла правил. Исключённые каталоги не открываются; обычные файлы не фильтруются.</string>
+    <string name="scan_exclusions_mounts">Набор также пропускает обнаруженные пути общего хранилища, USB и SD. Повторные представления точек монтирования всегда устраняются.</string>
+    <string name="scan_exclusions_files">.twigignore наследуется подкаталогами. Необязательные правила .gitignore применяются первыми; .twigignore может их переопределить. Правила внутри исключённых каталогов не читаются.</string>
+    <string name="scan_gitignore">Читать .gitignore для исключения каталогов</string>
+    <string name="scan_exclusions_settings_desc">Общие глобальные правила и набор для корня локальной системы.</string>
+    <string name="scan_rules_error">Не удалось прочитать или сохранить правила: %1$s</string>
+    <string name="index_generate">Создать индекс</string>
+    <string name="index_use">Использовать индекс</string>
+    <string name="index_properties_use">Индексы для свойств</string>
+    <string name="index_usage_use">Индексы для анализа хранилища</string>
+    <string name="index_use_complete">Используются только полные индексы. Каталоги без полного индекса сканируются напрямую.</string>
+    <string name="index_generated">Индекс создан.</string>
+    <string name="index_generation_progress">%1$d каталогов · %2$d файлов · %3$s</string>
+    <string name="index_rules_current">Правила этого каталога</string>
+    <string name="index_rules_inherited">Унаследованные правила (только чтение)</string>
+    <string name="index_rules_descendants">Настроенные подкаталоги</string>
+    <string name="index_rules_add">Добавить каталог через выбор</string>
+    <string name="index_rule_pick_scope">Выберите подкаталог этого каталога в том же источнике.</string>
 </resources>

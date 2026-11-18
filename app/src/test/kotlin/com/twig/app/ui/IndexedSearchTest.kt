@@ -79,12 +79,12 @@ class IndexedSearchTest {
         assertTrue(choices.all { it.candidate.scanState == IndexScanState.COMPLETE })
     }
 
-    @Test fun mutationsDisableAutomaticReuseButExplicitRecordedDataStaysAvailable() = runBlocking {
+    @Test fun mutationsDisableBothAutomaticAndExplicitReuse() = runBlocking {
         searchFiles(context, root, "条目").toList()
         FileIndexes.mutated(context)
         val changed = FileIndexes.candidates(context, root).single()
         assertTrue(changed.candidate.knownChanged)
-        assertEquals(changed, source(searchFiles(context, root, "条目", selection = changed).toList()))
+        assertEquals(listOf(FileSearchEvent.Failed), searchFiles(context, root, "条目", selection = changed).toList())
         assertNull(source(searchFiles(context, root, "条目").toList()))
     }
 

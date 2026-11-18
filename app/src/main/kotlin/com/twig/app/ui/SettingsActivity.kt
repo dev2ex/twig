@@ -411,6 +411,21 @@ class SettingsActivity : TwigActivity() {
             },
         )
 
+        section(getString(R.string.index_generate))
+        switchRow(getString(R.string.index_properties_use), getString(R.string.index_use_complete),
+            get = { com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(this) },
+            set = { com.twig.app.index.ScanExclusionSettings.setPropertiesUseIndex(this, it) })
+        switchRow(getString(R.string.index_usage_use), getString(R.string.index_use_complete),
+            get = { com.twig.app.index.ScanExclusionSettings.usageUseIndex(this) },
+            set = { com.twig.app.index.ScanExclusionSettings.setUsageUseIndex(this, it) })
+        section(getString(R.string.scan_exclusions))
+        actionRow(getString(R.string.scan_exclusions_common), getString(R.string.scan_exclusions_settings_desc)) { _ ->
+            showScanExclusions(this, this, listOf(com.twig.core.XFile("file", "/", true)), commonOnly = true)
+        }
+        switchRow(getString(R.string.scan_gitignore), getString(R.string.scan_exclusions_files),
+            get = { com.twig.app.index.ScanExclusionSettings.gitignore(this) },
+            set = { com.twig.app.index.ScanExclusionSettings.setGitignore(this, it) })
+
         section(getString(R.string.trash_title))
         switchRow(getString(R.string.settings_trash_enabled), getString(R.string.settings_trash_enabled_desc),
             get = { Prefs.trashEnabled(this) }, set = { Prefs.setTrashEnabled(this, it) })

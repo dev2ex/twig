@@ -16,10 +16,13 @@ internal class AuthorizedIndexRead(
     fun totals(): IndexTotals { validate(); return reader.totals().also { validate() } }
     fun forEach(filter: IndexFilter = IndexFilter(), limit: Int = Int.MAX_VALUE,
         matches: (String) -> Boolean = { true }, checkpoint: () -> Unit = {},
+        rulesListed: ((IndexEntry, List<IndexEntry>) -> Unit)? = null,
+        excludeDirectory: (IndexEntry) -> Boolean = { false }, maxDepth: Int = Int.MAX_VALUE,
         visit: (IndexEntry, String, IndexScanState, Long?) -> Unit,
     ): Boolean {
         validate()
-        return reader.forEach(filter, limit, { checkpoint(); checkAccess(false); reader.validate() }, matches, visit).also { validate() }
+        return reader.forEach(filter, limit, { checkpoint(); checkAccess(false); reader.validate() }, matches,
+            rulesListed, excludeDirectory, maxDepth, visit).also { validate() }
     }
     fun directory(key: String = selection.candidate.directoryKey): IndexDirectory {
         validate()

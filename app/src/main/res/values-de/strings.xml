@@ -1283,7 +1283,6 @@
     <string name="index_complete">Vollständig</string>
     <string name="index_partial">Teilweise</string>
     <string name="index_changed">Seit Scan geändert</string>
-    <string name="index_live">Jetzt scannen / Index aktualisieren</string>
     <string name="index_truncated">Erste 5.000 Treffer</string>
     <string name="index_search_failed">Suche fehlgeschlagen oder Zugriff geändert. Erneut scannen.</string>
     <string name="index_updating">Wird aktualisiert</string>
@@ -1297,9 +1296,26 @@
     <string name="index_read_failed">Lesefehler oder Zugriff geändert. Erneut scannen.</string>
     <string name="index_known_bytes">Bekannte Größe (unvollständig)</string>
     <string name="index_unscaled">Einträge mit Größe null</string>
-    <string name="index_automatic">Automatisch</string>
-    <string name="index_scan_options">Scanoptionen</string>
 
-    <string name="index_skip_scanned">Unterverzeichnisse mit abgeschlossener Indexierung überspringen</string>
-    <string name="index_scan_reuse_note">Unterverzeichnisse mit abgeschlossener Indexierung und alle ihre Nachkommen werden wiederverwendet. Das gewählte Verzeichnis selbst wird gescannt. Für einen vollständigen Scan diese Option deaktivieren.</string>
+    <string name="scan_exclusions">Verzeichnisausschlüsse</string>
+    <string name="scan_exclusions_common">Allgemeine Regeln</string>
+    <string name="scan_exclusions_root">Systemwurzel-Vorgabe (nur beim Scan von /)</string>
+    <string name="scan_exclusions_help">Ein Verzeichnismuster pro Zeile. Unterstützt *, **, ?, [a-z], #-Kommentare und !-Ausnahmen. / verankert am Quellstamm bzw. am Ordner der Regeldatei. Ausgeschlossene Ordner werden nicht betreten; normale Dateien werden nicht gefiltert.</string>
+    <string name="scan_exclusions_mounts">Die Wurzel-Vorgabe überspringt auch erkannte gemeinsame Speicher-, USB- und SD-Einhängepfade. Doppelte Einhängeansichten werden immer dedupliziert.</string>
+    <string name="scan_exclusions_files">.twigignore wird an Unterordner vererbt. Optionale .gitignore-Regeln gelten zuerst, .twigignore kann sie überschreiben. Regeln in ausgeschlossenen Ordnern werden nicht gelesen.</string>
+    <string name="scan_gitignore">.gitignore für Verzeichnisausschlüsse lesen</string>
+    <string name="scan_exclusions_settings_desc">Globale Regeln und Vorgaben für Scans der lokalen Systemwurzel.</string>
+    <string name="scan_rules_error">Scan-Regeln konnten nicht gelesen oder gespeichert werden: %1$s</string>
+    <string name="index_generate">Index erstellen</string>
+    <string name="index_use">Index verwenden</string>
+    <string name="index_properties_use">Index für Eigenschaften verwenden</string>
+    <string name="index_usage_use">Index für Speicheranalyse verwenden</string>
+    <string name="index_use_complete">Nur vollständige Indizes verwenden. Nicht indexierte Verzeichnisse werden direkt gescannt.</string>
+    <string name="index_generated">Index erstellt.</string>
+    <string name="index_generation_progress">%1$d Verzeichnisse · %2$d Dateien · %3$s</string>
+    <string name="index_rules_current">Regeln für dieses Verzeichnis</string>
+    <string name="index_rules_inherited">Geerbte Regeln (schreibgeschützt)</string>
+    <string name="index_rules_descendants">Konfigurierte Unterverzeichnisse</string>
+    <string name="index_rules_add">Verzeichnis auswählen und hinzufügen</string>
+    <string name="index_rule_pick_scope">Wählen Sie ein Unterverzeichnis dieses Verzeichnisses in derselben Quelle.</string>
 </resources>

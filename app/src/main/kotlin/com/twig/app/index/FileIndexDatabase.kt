@@ -6,11 +6,15 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.io.File
 
 /** Three persistent tables. Paths live only on directories; leaves reference stable directory IDs. */
-internal class FileIndexDatabase(context: Context, file: File) : SQLiteOpenHelper(context, file.absolutePath, null, 5) {
+internal class FileIndexDatabase(context: Context, file: File) : SQLiteOpenHelper(context, file.absolutePath, null, 9) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE index_directories (
             id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, parent_id INTEGER REFERENCES index_directories(id),
+            target_id INTEGER REFERENCES index_directories(id),
+            is_link INTEGER NOT NULL DEFAULT 0,
+            excluded_from_parent INTEGER NOT NULL DEFAULT 0,
+            rules_excluded INTEGER NOT NULL DEFAULT 0,
             name TEXT NOT NULL, size_bytes INTEGER, mtime_ms INTEGER, present INTEGER NOT NULL DEFAULT 1,
             seen_run INTEGER NOT NULL DEFAULT 0, refresh_run INTEGER,
             listing_state INTEGER NOT NULL DEFAULT 0, scan_state INTEGER NOT NULL DEFAULT 0, listed_ms INTEGER,
@@ -19,8 +23,10 @@ internal class FileIndexDatabase(context: Context, file: File) : SQLiteOpenHelpe
             total_bytes INTEGER NOT NULL DEFAULT 0, unknown_sizes INTEGER NOT NULL DEFAULT 0,
             unsupported_entries INTEGER NOT NULL DEFAULT 0, skipped_dirs INTEGER NOT NULL DEFAULT 0,
             direct_leaves INTEGER NOT NULL DEFAULT 0, direct_bytes INTEGER NOT NULL DEFAULT 0,
-            direct_unknown INTEGER NOT NULL DEFAULT 0, direct_dirs INTEGER NOT NULL DEFAULT 0)""")
+            direct_unknown INTEGER NOT NULL DEFAULT 0, direct_dirs INTEGER NOT NULL DEFAULT 0,
+            direct_files INTEGER NOT NULL DEFAULT 0, direct_unsupported INTEGER NOT NULL DEFAULT 0)""")
         db.execSQL("CREATE INDEX index_directory_parent ON index_directories(parent_id,present)")
+        db.execSQL("CREATE INDEX index_directory_target ON index_directories(target_id)")
         db.execSQL("""CREATE TABLE index_entries (
             directory_id INTEGER NOT NULL REFERENCES index_directories(id) ON DELETE CASCADE,
             name TEXT NOT NULL, display_name TEXT, kind INTEGER NOT NULL CHECK(kind<>${IndexKind.DIRECTORY.ordinal}),
@@ -32,31 +38,30 @@ internal class FileIndexDatabase(context: Context, file: File) : SQLiteOpenHelpe
             traversal_done INTEGER NOT NULL DEFAULT 0)""")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Disposable caches are rebuilt, never migrated.
-        for (view in listOf("index_nodes", "index_staged_nodes")) db.execSQL("DROP VIEW IF EXISTS $view")
-        for (table in listOf("index_staging_entries", "index_staging_directories", "index_staging", "index_entries",
-            "index_records", "index_directory_versions", "index_directories", "index_attempts", "index_tombstones", "index_state")) {
-            db.execSQL("DROP TABLE IF EXISTS $table")
-        }
+        // This is a disposable cache; no records are migrated.
+        for (table in listOf("index_entries", "index_records", "index_directories")) db.execSQL("DROP TABLE IF EXISTS $table")
         onCreate(db)
     }
 }
 
 /** Projections reconstruct transient API paths; they are not stored views or extra tables. */
 internal fun directoryRowsSql(where: String = "1") = """SELECT d.path AS entry_key,d.path AS path,d.name,
-    ${IndexKind.DIRECTORY.ordinal} AS kind,d.size_bytes,d.mtime_ms,p.path AS parent_key,d.listing_state,
-    d.scan_state,d.listed_ms,d.interrupted,d.known_changed,d.total_files,d.total_dirs,d.total_bytes,
-    d.unknown_sizes,d.unsupported_entries,d.skipped_dirs,d.direct_leaves,d.direct_bytes,d.direct_unknown,d.direct_dirs
-    FROM index_directories d LEFT JOIN index_directories p ON p.id=d.parent_id WHERE d.present=1 AND ($where)""".trimIndent()
+    CASE WHEN d.is_link=1 THEN ${IndexKind.DIRECTORY_SYMLINK.ordinal} ELSE ${IndexKind.DIRECTORY.ordinal} END AS kind,
+    d.size_bytes,d.mtime_ms,p.path AS parent_key,
+    c.listing_state,c.scan_state,c.listed_ms,c.interrupted,c.known_changed,c.total_files,c.total_dirs,c.total_bytes,
+    c.unknown_sizes,c.unsupported_entries,c.skipped_dirs,c.direct_leaves,c.direct_bytes,c.direct_unknown,c.direct_dirs,
+    c.path AS content_path
+    FROM index_directories d LEFT JOIN index_directories p ON p.id=d.parent_id
+    JOIN index_directories c ON c.id=COALESCE(d.target_id,d.id) WHERE d.present=1 AND ($where)""".trimIndent()
 internal fun entryRowsSql(where: String = "1") = """SELECT rtrim(d.path,'/') || '/' || e.name AS entry_key,
     rtrim(d.path,'/') || '/' || e.name AS path,COALESCE(e.display_name,e.name) AS name,e.kind,e.size_bytes,e.mtime_ms,
     d.path AS parent_key,0 AS listing_state,0 AS scan_state,NULL AS listed_ms,0 AS interrupted,e.known_changed,
     0 AS total_files,0 AS total_dirs,0 AS total_bytes,0 AS unknown_sizes,0 AS unsupported_entries,0 AS skipped_dirs,
-    0 AS direct_leaves,0 AS direct_bytes,0 AS direct_unknown,0 AS direct_dirs
+    0 AS direct_leaves,0 AS direct_bytes,0 AS direct_unknown,0 AS direct_dirs,d.path AS content_path
     FROM index_entries e JOIN index_directories d ON d.id=e.directory_id WHERE d.present=1 AND ($where)""".trimIndent()
-internal fun searchChildrenSql(accepted: String = "1") = """SELECT e.entry_key,e.path,e.name,e.kind,e.size_bytes,e.mtime_ms,
-    e.parent_key,e.scan_state,e.listed_ms,e.listing_state,($accepted) AS accepted FROM (
-    ${directoryRowsSql("d.parent_id=(SELECT id FROM index_directories WHERE path=?)")}
+internal fun searchChildrenSql(accepted: String = "1", excludeStorage: Boolean = false) = """SELECT e.entry_key,e.path,e.name,e.kind,e.size_bytes,e.mtime_ms,
+    e.parent_key,e.scan_state,e.listed_ms,e.listing_state,($accepted) AS accepted,e.content_path FROM (
+    ${directoryRowsSql("d.parent_id=(SELECT id FROM index_directories WHERE path=?) AND d.rules_excluded=0${if (excludeStorage) " AND d.excluded_from_parent=0" else ""}")}
     UNION ALL ${entryRowsSql("e.directory_id=(SELECT id FROM index_directories WHERE path=?)")}
     ) e WHERE e.kind=${IndexKind.DIRECTORY.ordinal} OR ($accepted)""".trimIndent()
 

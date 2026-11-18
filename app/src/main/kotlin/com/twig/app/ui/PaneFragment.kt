@@ -300,10 +300,6 @@ class PaneFragment : Fragment() {
             onSqliteSort = { node, column -> viewModel.sqliteSort(node, column) },
             onSqliteCell = { node, row, column -> showSqliteCell(node, row, column) },
         )
-        val scanContext = requireContext()
-        val scanOwner = viewLifecycleOwner
-        viewModel.requestIndexScan = { roots -> chooseIndexScanOptions(scanContext, scanOwner, roots) }
-        adapter.onInfoRefresh = { viewModel.updateInfoStats(it, forceLive = true) }
         // One GridLayoutManager handles both: ordinary rows take a full row, thumbnail grid cells take 1 column;
         // the column count follows the pane's own width (dual-pane / portrait-vs-landscape widths differ) and is
         // decided inside the layout pass -- see AutoFitGrid for why that timing matters.
@@ -485,6 +481,9 @@ class PaneFragment : Fragment() {
         }
         // Re-read the current directory on every backend, plus watched local ancestors.
         viewModel.refreshOnResume()
+        if (mapMode && mapIndexPolicy != com.twig.app.index.ScanExclusionSettings.usageUseIndex(requireContext())) {
+            (mapStack.lastOrNull()?.file ?: mapTarget)?.let { enterTreemap(it) }
+        }
         syncObservers(viewModel.state.value.rows)
     }
 
@@ -1000,11 +999,11 @@ class PaneFragment : Fragment() {
     // ---- Space-usage treemap (replaces the tree view in place) ----
 
     private var mapMode = false
+    private var mapIndexPolicy = true
     private var mapJob: kotlinx.coroutines.Job? = null
     private var mapScanner: TreemapScanner? = null
     private var mapIndexed: IndexedUsage? = null
     private var mapLoadJob: kotlinx.coroutines.Job? = null
-    private var mapOptionsJob: kotlinx.coroutines.Job? = null
     private var mapTarget: XFile? = null
     private val mapStack = ArrayList<TreemapEntry>()
     /** Multi-selection inside the treemap (toggled via the menu's "Select"); side-bar copy/move/delete/rename prefer it. */
@@ -1022,19 +1021,11 @@ class PaneFragment : Fragment() {
     }
 
     private fun enterTreemap(target: XFile, forceLive: Boolean = false) {
-        mapOptionsJob?.cancel()
-        mapOptionsJob = viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val options = if (target.isDir) chooseIndexScanOptions(requireContext(), viewLifecycleOwner, listOf(target), automatic = !forceLive)
-                    else com.twig.app.index.IndexScanOptions.FULL
-                mapOptionsJob = null
-                startTreemap(target, forceLive, options)
-            } catch (e: java.util.concurrent.CancellationException) { throw e
-            } catch (_: Exception) { toast(getString(R.string.index_read_failed)) }
-        }
+        startTreemap(target, forceLive)
     }
 
-    private fun startTreemap(target: XFile, forceLive: Boolean, options: com.twig.app.index.IndexScanOptions) {
+    private fun startTreemap(target: XFile, forceLive: Boolean) {
+        mapIndexPolicy = com.twig.app.index.ScanExclusionSettings.usageUseIndex(requireContext())
         stopMapWork()
         mapStack.clear()
         clearMapSelection()
@@ -1059,7 +1050,7 @@ class PaneFragment : Fragment() {
         b.map.onLongTile = { e -> if (e.aggregated == 0) treemapMenu(e) else showUsageGroup(e) }
         b.mapStatus.setOnClickListener { usageOptions() }
         mapJob = viewLifecycleOwner.lifecycleScope.launch {
-            val scanner = TreemapScanner(requireContext().cacheDir, com.twig.app.index.FileIndexes.observations(requireContext(), "usage", options))
+            val scanner = TreemapScanner(requireContext().cacheDir, com.twig.app.index.FileIndexes.observations(requireContext(), "usage", useIndex = !forceLive && com.twig.app.index.ScanExclusionSettings.usageUseIndex(requireContext())))
             mapScanner = scanner
             val ticker = launch {
                 while (true) {
@@ -1075,7 +1066,7 @@ class PaneFragment : Fragment() {
                 val context = coroutineContext
                 val app = requireContext().applicationContext
                 withContext(Dispatchers.IO) {
-                    prepared = readUsage(app, target, scanner, forceLive, scanOptions = options) {
+                    prepared = readUsage(app, target, scanner, forceLive) {
                         context.ensureActive()
                         if (scanner.stop) throw java.util.concurrent.CancellationException()
                     }
@@ -1131,25 +1122,18 @@ class PaneFragment : Fragment() {
 
     private fun showUsageGroup(entry: TreemapEntry) {
         val parent = entry.parent?.file ?: mapTarget ?: return
-        val labels = listOf(getString(R.string.treemap_reveal)) +
-            if (entry.parent?.index == null) emptyList() else listOf(getString(R.string.index_live))
         AlertDialog.Builder(requireContext()).setTitle(entry.name)
-            .setItems(labels.toTypedArray()) { _, which ->
-                if (which == 0) revealInSibling(parent) else enterTreemap(parent, forceLive = true)
-            }.setNegativeButton(R.string.dialog_cancel, null).show()
+            .setItems(arrayOf(getString(R.string.treemap_reveal))) { _, _ -> revealInSibling(parent) }
+            .setNegativeButton(R.string.dialog_cancel, null).show()
     }
 
     private fun usageOptions() {
         val cur = mapStack.lastOrNull()
-        val target = cur?.file ?: mapTarget ?: return
         val unknown = cur?.children.orEmpty().filter { it.size == 0L }
-        val indexed = cur?.index != null
-        val labels = (if (indexed) listOf(getString(R.string.index_live)) else emptyList()) +
-            if (unknown.isEmpty()) emptyList() else listOf(getString(R.string.index_unscaled))
+        val labels = if (unknown.isEmpty()) emptyList() else listOf(getString(R.string.index_unscaled))
         if (labels.isEmpty()) return
-        AlertDialog.Builder(requireContext()).setTitle(R.string.strip_map).setItems(labels.toTypedArray()) { _, which ->
+        AlertDialog.Builder(requireContext()).setTitle(R.string.strip_map).setItems(labels.toTypedArray()) { _, _ ->
             when {
-                indexed && which == 0 -> enterTreemap(target, forceLive = true)
                 else -> AlertDialog.Builder(requireContext()).setTitle(R.string.index_unscaled)
                     .setItems((unknown.take(2000).map { it.name } +
                         if (unknown.size > 2000) listOf(getString(R.string.index_other_entries, unknown.size - 2000)) else emptyList()).toTypedArray()) { _, position ->
@@ -1162,7 +1146,6 @@ class PaneFragment : Fragment() {
     }
 
     private fun stopMapWork() {
-        mapOptionsJob?.cancel(); mapOptionsJob = null
         mapScanner?.stop = true
         mapScanner = null
         mapJob?.cancel(); mapJob = null
@@ -1179,11 +1162,10 @@ class PaneFragment : Fragment() {
             cur.index?.label(requireContext())?.let(::add)
             if (cur.incomplete) add(getString(R.string.index_partial))
             if (cur.children.isNullOrEmpty() && !cur.incomplete) add(getString(R.string.treemap_empty))
-            if (cur.index != null) add(getString(R.string.index_live))
-            else if (hasZeroEntries) add(getString(R.string.index_unscaled))
+            if (hasZeroEntries) add(getString(R.string.index_unscaled))
         }.joinToString(" · ")
         b.mapStatus.visibility = if (b.mapStatus.text.isEmpty()) View.GONE else View.VISIBLE
-        b.mapStatus.isClickable = cur.index != null || hasZeroEntries
+        b.mapStatus.isClickable = hasZeroEntries
         b.tvPath.text =
             getString(
                 R.string.treemap_path_summary,
@@ -1348,7 +1330,9 @@ class PaneFragment : Fragment() {
             setText(initialFilter.dateInput())
             setSingleLine()
         }
-        val source = android.widget.TextView(ctx).apply {
+        val source = android.widget.CheckBox(ctx).apply {
+            setText(R.string.index_use)
+            isChecked = true
             visibility = View.GONE
         }
         val fields = android.widget.LinearLayout(ctx).apply {
@@ -1371,25 +1355,16 @@ class PaneFragment : Fragment() {
             .setTitle(getString(R.string.strip_search))
             .setView(android.widget.ScrollView(ctx).apply { addView(fields) })
             .setNegativeButton(R.string.dialog_cancel, null)
-            .setNeutralButton(R.string.index_live, null)
             .setPositiveButton(R.string.dialog_ok, null)
             .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (start(false)) dialog.dismiss() }
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
-            visibility = View.GONE
-            setOnClickListener { if (start(true)) dialog.dismiss() }
-        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (start(source.visibility != View.VISIBLE || !source.isChecked)) dialog.dismiss() }
         val load = viewLifecycleOwner.lifecycleScope.launch {
-            val choices = withContext(Dispatchers.IO) {
-                try { com.twig.app.index.FileIndexes.candidates(ctx, dir) }
+            val available = withContext(Dispatchers.IO) {
+                try { com.twig.app.index.FileIndexes.hasCompleteWithin(ctx, dir) }
                 catch (e: java.util.concurrent.CancellationException) { throw e }
-                catch (_: Exception) { emptyList() }
+                catch (_: Exception) { false }
             }
-            if (!dialog.isShowing) return@launch
-            val current = choices.firstOrNull()
-            source.text = current?.label(ctx).orEmpty()
-            source.visibility = if (current == null) View.GONE else View.VISIBLE
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).visibility = if (current == null) View.GONE else View.VISIBLE
+            if (dialog.isShowing) source.visibility = if (available) View.VISIBLE else View.GONE
         }
         dialog.setOnDismissListener { load.cancel() }
     }
@@ -1542,9 +1517,6 @@ class PaneFragment : Fragment() {
             revealInSibling(node.root)
         }
         actions.item(getString(R.string.file_info), R.drawable.ic_info) { showSearchStats(node) }
-        if (node.index != null) actions.item(getString(R.string.index_live), R.drawable.ic_refresh) {
-            viewModel.startSearch(node.root, node.pattern, forceLive = true, filter = node.filter)
-        }
         actions.item(getString(R.string.strip_search), R.drawable.ic_search) { promptSearch(node.root, node.pattern, node.filter) }
         showActionMenu(
             requireContext(),
@@ -2744,6 +2716,9 @@ class PaneFragment : Fragment() {
         val actions = ArrayList<MenuAct>()
         addSelectionReview(actions)
         if (file.isDir) {
+            if (com.twig.app.index.FileIndexes.supports(file)) {
+                actions.item(getString(R.string.index_generate), R.drawable.ic_refresh) { showGenerateIndex(requireContext(), viewLifecycleOwner, file) }
+            }
             if (file.scheme == "file" || viewModel.isConnScheme(file.scheme)) {
                 actions.item(getString(R.string.treemap_reveal), R.drawable.ic_pane_to_right) {
                     revealInSibling(file)
@@ -3339,6 +3314,15 @@ class PaneFragment : Fragment() {
                 includeShell = false,
             )
         } else if (!conn.isMediaServer()) {
+            if (conn.type in com.twig.app.index.FileIndexes.hierarchicalTypes) actions.item(getString(R.string.index_generate), R.drawable.ic_refresh) {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        val root = withContext(Dispatchers.IO) { FsRegistry.of(Connections.ensure(requireContext().applicationContext, conn)).root() }
+                        showGenerateIndex(requireContext(), viewLifecycleOwner, root)
+                    } catch (e: java.util.concurrent.CancellationException) { throw e }
+                    catch (_: Exception) { toast(getString(R.string.index_read_failed)) }
+                }
+            }
             // Never connected in this session, so there is no root XFile yet — but the
             // jump still holds: revealUnder connects the server on its way down.
             actions.item(getString(R.string.action_goto_path), R.drawable.ic_goto) {
@@ -3639,7 +3623,6 @@ class PaneFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        viewModel.requestIndexScan = null
         stopMapWork()
         mapMode = false
         mapTarget = null

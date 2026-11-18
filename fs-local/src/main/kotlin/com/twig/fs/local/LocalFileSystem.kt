@@ -105,13 +105,18 @@ class LocalFileSystem(
         stopped: () -> Boolean,
         observation: TreeObservation? = null,
         followLinks: Boolean = true,
+        excludedPaths: Set<String> = emptySet(),
+        policy: LocalScanPolicy? = null,
         visit: (parent: XFile, file: XFile) -> Unit,
     ): TreeWalkResult {
         val pending = ArrayDeque<Pair<XFile, Int>>()
         pending.addLast(dir to 0)
         var limited = false
         var failed = false
-        val pruned = scanExclusions(dir)
+        val snapshot = policy ?: scanPolicy(dir)
+        val pruned = snapshot.excludedPaths + excludedPaths
+        val identities = snapshot.identities
+        val seen = hashSetOf(identities.resolve(dir.path))
         while (pending.isNotEmpty()) {
             if (stopped()) return TreeWalkResult(true, failed)
             val (parent, depth) = pending.removeFirst()
@@ -125,7 +130,7 @@ class LocalFileSystem(
                     failed = true
                 } else {
                     val result = privileged.walk(File(parent.path).absolutePath, maxDepth - depth, stopped,
-                        observation = observation, followLinks = followLinks) { file ->
+                        observation = observation, followLinks = followLinks, excludedPaths = pruned, policy = snapshot) { file ->
                         visit(XFile(scheme, file.parentPath, true), file)
                     }
                     limited = limited || result.limited
@@ -153,7 +158,8 @@ class LocalFileSystem(
                 visit(parent, file)
                 if (file.isDir && (followLinks || !file.isSymbolicLink)) {
                     if (file.path in pruned) observation?.listed(file, ListingState.UNREADABLE)
-                    else if (depth + 1 < maxDepth) pending.addLast(file to (depth + 1)) else limited = true
+                    else if (depth + 1 >= maxDepth) limited = true
+                    else if (seen.add(identities.resolve(file.path))) pending.addLast(file to (depth + 1))
                 }
             }
             observation?.listed(parent, ListingState.COMPLETE)
@@ -161,13 +167,59 @@ class LocalFileSystem(
         return TreeWalkResult(limited, failed)
     }
 
-    /** Shared by fresh traversal and completed-child reuse decisions. */
-    fun scanExclusions(root: XFile): Set<String> {
-        if (root.path != "/") return emptySet()
-        return fallback?.scanSkips(root.path) ?: systemScanSkips(root.path, accessible = { paths ->
-            paths.filterTo(HashSet()) { File(it).let { file -> file.canRead() && file.canExecute() } }
-        }) { File("/proc/self/mountinfo").readLines() }
+    /** Batch only the next directory frontier; rules can prune children before the next request. */
+    fun scanListings(directories: List<XFile>, stopped: () -> Boolean,
+        readEntry: (File) -> XFile = ::toXFile,
+    ): Map<String, ScanDirectoryListing> {
+        val result = LinkedHashMap<String, ScanDirectoryListing>()
+        val elevated = ArrayList<String>()
+        for (directory in directories) {
+            if (stopped()) throw java.util.concurrent.CancellationException()
+            val provider = documents(directory)
+            try {
+                if (provider != null) result[directory.path] = ScanDirectoryListing(provider.list(directory))
+                else {
+                    val children = File(directory.path).listFiles()
+                    if (children == null) elevated += directory.path
+                    else result[directory.path] = ScanDirectoryListing(children.map(readEntry))
+                }
+            } catch (e: Exception) {
+                if (e is java.util.concurrent.CancellationException) throw e
+                result[directory.path] = ScanDirectoryListing(emptyList(), ListingState.UNREADABLE)
+            }
+        }
+        val privileged = fallback
+        if (privileged != null && elevated.isNotEmpty()) {
+            val batch = ArrayList<String>()
+            var bytes = 0
+            for (path in elevated) {
+                val length = path.toByteArray(Charsets.UTF_8).size + 8
+                if (batch.isNotEmpty() && (batch.size >= 128 || bytes + length > 24000)) {
+                    result.putAll(privileged.scanListings(batch, stopped)); batch.clear(); bytes = 0
+                }
+                batch += path; bytes += length
+            }
+            if (batch.isNotEmpty()) result.putAll(privileged.scanListings(batch, stopped))
+        }
+        else elevated.forEach { result[it] = ScanDirectoryListing(emptyList(), ListingState.UNREADABLE) }
+        return result
     }
+
+    /** Shared by fresh traversal and completed-child reuse decisions. */
+    fun scanExclusions(root: XFile): Set<String> = scanPolicy(root).excludedPaths
+
+    fun scanPolicy(root: XFile): LocalScanPolicy {
+        fallback?.let { return it.scanPolicy(root.path) }
+        val lines = runCatching { File("/proc/self/mountinfo").readLines() }.getOrDefault(emptyList())
+        val identities = DirectoryIdentity.fromMountInfo(lines)
+        fun readable(paths: Set<String>) = paths.filterTo(HashSet()) { File(it).let { file -> file.canRead() && file.canExecute() } }
+        return LocalScanPolicy(identities, systemScanSkips(root.path, ::readable) { lines } + identities.exclusions(root.path, ::readable) +
+            identities.storageExclusions(root.path))
+    }
+
+    fun directoryIdentity(): DirectoryIdentity = fallback?.directoryIdentity() ?: runCatching {
+        DirectoryIdentity.fromMountInfo(File("/proc/self/mountinfo").readLines())
+    }.getOrDefault(DirectoryIdentity.EMPTY)
 
     /** Directories first, then by name case-insensitively — the conventional file manager sort. */
     private fun sorted(items: List<XFile>): List<XFile> = items
@@ -399,6 +451,13 @@ class LocalFileSystem(
     fun linkTarget(file: XFile): String? =
         file.linkTarget ?: readLink(file.path) ?: fallback?.readLink(file.path)
 
+    /** Only an explicitly selected, unresolved link needs a privileged round trip. */
+    fun canonicalDirectoryPath(file: XFile): String {
+        val ordinary = File(file.path).canonicalPath
+        return if (file.isSymbolicLink && ordinary == File(file.path).absolutePath) fallback?.canonicalPath(file.path) ?: ordinary
+        else ordinary
+    }
+
     companion object {
         const val SCHEME = "file"
 
@@ -489,3 +548,6 @@ class LocalFileSystem(
         }
     }
 }
+
+/** A failed batch listing retains observations without claiming empty coverage. */
+data class ScanDirectoryListing(val entries: List<XFile>, val state: ListingState = ListingState.COMPLETE)

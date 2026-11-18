@@ -1283,7 +1283,6 @@
     <string name="index_complete">Tam</string>
     <string name="index_partial">Kısmi</string>
     <string name="index_changed">Taramadan sonra değişti</string>
-    <string name="index_live">Şimdi tara / dizini güncelle</string>
     <string name="index_truncated">İlk 5.000 eşleşme</string>
     <string name="index_search_failed">Arama başarısız veya erişim değişti. Yeniden tarayın.</string>
     <string name="index_updating">Güncelleniyor</string>
@@ -1297,9 +1296,26 @@
     <string name="index_read_failed">Okuma başarısız veya erişim değişti. Yeniden tarayın.</string>
     <string name="index_known_bytes">Bilinen boyut (eksik)</string>
     <string name="index_unscaled">Boyutu sıfır olan öğeler</string>
-    <string name="index_automatic">Otomatik</string>
-    <string name="index_scan_options">Tarama seçenekleri</string>
 
-    <string name="index_skip_scanned">Dizin oluşturma görevi tamamlanmış alt dizinleri atla</string>
-    <string name="index_scan_reuse_note">Dizin oluşturma görevi tamamlanmış alt dizinler ve tüm alt öğeleri yeniden kullanılır. Seçilen dizinin kendisi taranır. Tam tarama için bu seçeneğin işaretini kaldırın.</string>
+    <string name="scan_exclusions">Dizin dışlamaları</string>
+    <string name="scan_exclusions_common">Genel kurallar</string>
+    <string name="scan_exclusions_root">Sistem kökü ön ayarı (yalnızca / taranırken)</string>
+    <string name="scan_exclusions_help">Her satıra bir dizin deseni girin. *, **, ?, [a-z], # yorumları ve ! istisnaları desteklenir. /, kaynak köküne veya kural dosyasının dizinine sabitler. Dışlanan dizinlere girilmez; normal dosyalar filtrelenmez.</string>
+    <string name="scan_exclusions_mounts">Kök ön ayarı, algılanan paylaşılan depolama, USB ve SD bağlama yollarını da atlar. Yinelenen bağlama görünümleri her zaman ayıklanır.</string>
+    <string name="scan_exclusions_files">.twigignore alt dizinlere aktarılır. İsteğe bağlı .gitignore kuralları önce uygulanır; .twigignore bunları geçersiz kılabilir. Dışlanan dizinlerdeki kurallar okunmaz.</string>
+    <string name="scan_gitignore">Dizin dışlamaları için .gitignore oku</string>
+    <string name="scan_exclusions_settings_desc">Genel kurallar ve yerel sistem kökü tarama ön ayarı.</string>
+    <string name="scan_rules_error">Tarama kuralları okunamadı veya kaydedilemedi: %1$s</string>
+    <string name="index_generate">Dizin oluştur</string>
+    <string name="index_use">Dizini kullan</string>
+    <string name="index_properties_use">Özelliklerde dizin kullan</string>
+    <string name="index_usage_use">Depolama analizinde dizin kullan</string>
+    <string name="index_use_complete">Yalnızca tamamlanmış dizinler kullanılır. Tam dizini olmayan klasörler doğrudan taranır.</string>
+    <string name="index_generated">Dizin oluşturuldu.</string>
+    <string name="index_generation_progress">%1$d klasör · %2$d dosya · %3$s</string>
+    <string name="index_rules_current">Bu klasörün kuralları</string>
+    <string name="index_rules_inherited">Devralınan kurallar (salt okunur)</string>
+    <string name="index_rules_descendants">Yapılandırılmış alt klasörler</string>
+    <string name="index_rules_add">Seçici ile klasör ekle</string>
+    <string name="index_rule_pick_scope">Aynı kaynakta bu klasörün bir alt klasörünü seçin.</string>
 </resources>

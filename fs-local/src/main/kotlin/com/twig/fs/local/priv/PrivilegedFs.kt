@@ -10,6 +10,8 @@ import com.twig.core.TreeWalkResult
 import com.twig.fs.local.LocalFileSystem
 import com.twig.fs.local.systemScanSkips
 import com.twig.fs.local.literalFindPath
+import com.twig.fs.local.DirectoryIdentity
+import com.twig.fs.local.LocalScanPolicy
 import com.twig.fs.local.priv.PrivilegedShell.Companion.quote
 import java.io.InputStream
 import java.io.IOException
@@ -56,15 +58,19 @@ class PrivilegedFs(val shell: PrivilegedShell) {
         stopped: () -> Boolean,
         observation: TreeObservation? = null,
         followLinks: Boolean = true,
+        excludedPaths: Set<String> = emptySet(),
+        policy: LocalScanPolicy? = null,
         visit: (XFile) -> Unit,
     ): TreeWalkResult {
         if (stopped()) return TreeWalkResult(limited = true)
-        if (!supportsFindPrintf()) return walkByListing(path, maxDepth, stopped, observation, followLinks, visit)
+        val snapshot = policy ?: scanPolicy(path)
+        if (!supportsFindPrintf()) return walkByListing(path, maxDepth, stopped, observation, followLinks,
+            snapshot.excludedPaths + excludedPaths, visit)
         val pending = ArrayDeque<Pair<String, Int>>()
         pending.addLast(path to maxDepth)
         var limited = false
         var failed = false
-        val scanSkips = scanSkips(path)
+        val scanSkips = snapshot.excludedPaths + excludedPaths
         while (pending.isNotEmpty()) {
             if (stopped()) return TreeWalkResult(true, failed)
             val (root, depth) = pending.removeFirst()
@@ -160,9 +166,9 @@ class PrivilegedFs(val shell: PrivilegedShell) {
 
     private class WalkDirectory(val file: XFile, var completedAtMs: Long? = null)
 
-    internal fun scanSkips(path: String) = systemScanSkips(path, accessible = { paths ->
+    private fun readableDirectories(paths: Set<String>): Set<String> {
         val targets = paths.toList()
-        if (targets.isEmpty()) emptySet() else {
+        return if (targets.isEmpty()) emptySet() else {
             val checks = targets.mapIndexed { index, target ->
                 "if [ -r ${quote(target)} ] && [ -x ${quote(target)} ]; then printf '$index\\n'; fi"
             }.joinToString("\n")
@@ -171,10 +177,42 @@ class PrivilegedFs(val shell: PrivilegedShell) {
                 it.toIntOrNull()?.let(targets::getOrNull)
             }
         }
-    }) {
+    }
+
+    private fun mountLines(): List<String> {
         val result = shell.exec("cat /proc/self/mountinfo", quiet = true)
         if (!result.ok) throw IOException("Cannot read scan mount table")
-        result.lines
+        return result.lines
+    }
+
+    private fun directoryIdentity(lines: List<String>): DirectoryIdentity {
+        if (lines.none { it.contains(" /storage/emulated ") && it.contains(" - fuse ") }) return DirectoryIdentity.fromMountInfo(lines)
+        // This is an Android FUSE/backing-store relationship, not an inode-only
+        // comparison across arbitrary devices. Verify both the root and user 0.
+        val result = try { shell.exec("stat -L -c '%i|%f' /storage/emulated /data/media /storage/emulated/0 /data/media/0", quiet = true) }
+        catch (error: Exception) {
+            if (error is java.util.concurrent.CancellationException) throw error
+            return DirectoryIdentity.fromMountInfo(lines)
+        }
+        val fields = result.lines
+        val same = result.ok && fields.size == 4 && fields[0].substringBefore('|') == fields[1].substringBefore('|') &&
+            fields[2].substringBefore('|') == fields[3].substringBefore('|') &&
+            fields.all { it.substringAfter('|', "").toIntOrNull(16)?.and(S_IFMT) == S_IFDIR }
+        return DirectoryIdentity.fromMountInfo(lines, same)
+    }
+
+    fun directoryIdentity(): DirectoryIdentity = directoryIdentity(scanMountLines())
+
+    private fun scanMountLines(): List<String> = try { mountLines() } catch (error: Exception) {
+        if (error is java.util.concurrent.CancellationException) throw error
+        emptyList()
+    }
+
+    fun scanPolicy(path: String): LocalScanPolicy {
+        val lines = scanMountLines()
+        val identities = directoryIdentity(lines)
+        val fixed = systemScanSkips(path, ::readableDirectories) { lines }
+        return LocalScanPolicy(identities, fixed + identities.exclusions(path, ::readableDirectories) + identities.storageExclusions(path))
     }
 
     /** Only known entry-local failures are skippable; command/protocol failures stay partial. */
@@ -197,12 +235,12 @@ class PrivilegedFs(val shell: PrivilegedShell) {
 
     private fun walkByListing(
         path: String, maxDepth: Int, stopped: () -> Boolean,
-        observation: TreeObservation?, followLinks: Boolean, visit: (XFile) -> Unit,
+        observation: TreeObservation?, followLinks: Boolean, excludedPaths: Set<String>, visit: (XFile) -> Unit,
     ): TreeWalkResult {
         val pending = ArrayDeque<Pair<String, Int>>().apply { addLast(path to 0) }
         var limited = false
         var failed = false
-        val pruned = scanSkips(path)
+        val pruned = excludedPaths
         while (pending.isNotEmpty()) {
             if (stopped()) return TreeWalkResult(true, failed)
             val (root, depth) = pending.removeFirst()
@@ -249,6 +287,61 @@ class PrivilegedFs(val shell: PrivilegedShell) {
      */
     fun list(path: String, incomplete: (() -> Unit)? = null): List<XFile>? {
         return listEntries(path, incomplete, skipUnavailable = false)
+    }
+
+    /** One process per bounded frontier, without entering any descendant directory. */
+    fun scanListings(paths: List<String>, stopped: () -> Boolean): Map<String, com.twig.fs.local.ScanDirectoryListing> {
+        require(paths.size <= 128)
+        if (!supportsFindPrintf()) return paths.associateWith { path ->
+            var partial = false
+            val entries = list(path) { partial = true }
+            com.twig.fs.local.ScanDirectoryListing(entries.orEmpty(),
+                if (entries == null) ListingState.UNREADABLE else if (partial) ListingState.PARTIAL else ListingState.COMPLETE)
+        }
+        val entries = paths.associateWith { ArrayList<XFile>() }
+        val diagnostics = HashSet<String>()
+        var unknown = false
+        var malformed = false
+        val command = "export LC_ALL=C; exec find -H " + paths.joinToString(" ", transform = ::quote) +
+            " -mindepth 1 -maxdepth 1 -printf '%M|%s|%T@|%p\\0'"
+        try {
+            shell.openInput(command) { line ->
+                val path = skippedEntryPath(line)
+                synchronized(diagnostics) {
+                    if (path != null && paths.any { pathInsideScope(it, path) }) diagnostics += path else unknown = true
+                }
+            }.reader().buffered(1 shl 16).use { reader ->
+                val buffer = CharArray(16384)
+                val record = StringBuilder()
+                while (true) {
+                    if (stopped()) throw java.util.concurrent.CancellationException()
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    for (i in 0 until count) {
+                        if (buffer[i] != '\u0000') { record.append(buffer[i]); continue }
+                        val entry = parseFind(record.toString())?.toXFile()
+                        record.setLength(0)
+                        val parent = entry?.let { entries[it.parentPath] }
+                        if (parent == null) malformed = true else parent += entry
+                    }
+                }
+                if (record.isNotEmpty()) malformed = true
+            }
+        } catch (error: IOException) {
+            val expected = synchronized(diagnostics) {
+                error is PrivilegedReadException && error.exitCode == 1 && error.diagnosticsComplete &&
+                    diagnostics.isNotEmpty() && !unknown
+            }
+            if (!expected) malformed = true
+        }
+        return paths.associateWith { path ->
+            val state = when {
+                synchronized(diagnostics) { path in diagnostics } -> ListingState.UNREADABLE
+                malformed || unknown -> ListingState.PARTIAL
+                else -> ListingState.COMPLETE
+            }
+            com.twig.fs.local.ScanDirectoryListing(entries.getValue(path), state)
+        }
     }
 
     private fun scanListing(command: String, root: String): PrivilegedShell.Result {
@@ -341,6 +434,11 @@ class PrivilegedFs(val shell: PrivilegedShell) {
     fun readLink(path: String): String? {
         val result = shell.exec("readlink -n ${quote(path)}; echo", quiet = true)
         return result.lines.joinToString("\n").takeIf { it.isNotEmpty() }
+    }
+
+    fun canonicalPath(path: String): String? {
+        val result = shell.exec("readlink -f ${quote(path)}", quiet = true)
+        return result.text.takeIf { result.ok && it.startsWith('/') }
     }
 
     fun exists(path: String): Boolean = shell.exec("[ -e ${quote(path)} ]", quiet = true).ok

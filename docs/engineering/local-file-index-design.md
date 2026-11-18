@@ -1,8 +1,8 @@
 # On-device filesystem index
 
 Status: shared-tree storage, scan observations, filename search, recursive properties,
-and usage reuse are implemented. Management UI is deferred; a future dedicated root
-node can expose it. V1 stores metadata only: no content, hashes, archive members,
+and usage reuse are implemented. Explicit generation is available on source/directory menus, with directory rules in Twig settings.
+A dedicated index-management root node remains deferred. V1 stores metadata only: no content, hashes, archive members,
 remote index download, or publication in the app. The standalone Rust
 [server generator](../../tools/twig-index/README.md) creates a portable
 `twig-index.db` with relative paths and a separate format marker; importing these
@@ -18,12 +18,11 @@ manually deleted while the app is running, the next store lookup retires its cac
 connection. Existing readers/writers drain before its sidecars are removed and a new
 scan can recreate it; existence checks alone do not recreate a missing database.
 
-Local bindings include volume identity, profile and permission/elevation context.
-Reported volumes and private space retain separate sources. The system `/` scope has
-a separate persistent source keyed by Android profile, permission/elevation context and
-the reported volume identity/path layout. It can include nested volumes; changing that
-layout makes the previous system source ineligible. Elevated paths outside reported
-volumes use this system binding as well. A known volume's own index remains independent.
+Local paths share one source per Android profile, permission/elevation context and
+reported volume identity/path layout. System `/`, individual volumes and private-space
+paths use absolute normalized directory identities in this same source. A volume or
+access-context change selects a different source. This lets a scan through a storage
+alias reuse the same records as its backing directory, including after process restart.
 Saved network accounts use persistent random binding IDs; endpoint/account/root edits rotate
 those IDs, while display-name edits retain them. SFTP host-key verification must still
 match the saved connection snapshot. Removing a connection retires its source immediately;
@@ -58,21 +57,25 @@ represent those unscanned ancestors without claiming indexed coverage.
 
 ## Three-table storage
 
-Schema version 5 is a disposable cache format. Opening an older format discards its
+Schema version 9 is a disposable cache format. Opening an earlier three-table format discards its
 index tables and creates an empty current layout; no old records are migrated.
 Files on the indexed filesystem are never affected.
 
 | Table | Responsibility |
 |---|---|
-| `index_directories` | Stable integer ID, source-relative path, learned parent ID, metadata, listing state and summaries |
+| `index_directories` | Stable integer ID, path, learned parent ID, nullable canonical target ID, metadata, listing state and summaries |
 | `index_entries` | Current leaves only: directory ID, filename, optional display name, kind, size and time |
-| `index_records` | One updatable record per explicit scan root: run ID, trigger, times and outcome |
+| `index_records` | One updatable record per scan root or maximal completed live branch: run ID, trigger, times and outcome |
 
 A directory path is stored once. Its ID survives rescans and is never rebound to a
 different path. A file's identity is `(directory_id, name)`; its source path is built
 only when returning results. The file table uses `WITHOUT ROWID` and has no full paths,
-parent path strings, directory summary columns or historical row versions. Directory
-symlinks are leaf records and are not traversed. Hierarchical source adapters preserve
+parent path strings, directory summary columns or historical row versions. Known
+directory aliases retain their placement path/name and reference a canonical
+row through `target_id`. Files and explicit scan records belong only to that target.
+Known directory symlinks use these directory rows with `is_link`; links whose target
+type is unavailable remain leaf observations. Descendant symlinks are not traversed.
+Hierarchical source adapters preserve
 real filename components separately from optional display names. Opaque document routes
 stay on live traversal until an explicit identity adapter exists.
 
@@ -119,7 +122,7 @@ receive the current `seen_run`. These are current-row scan markers, not row vers
 Only a complete listing deletes children not seen in that run. Partial, failed and
 cancelled listings never infer deletion from missing observations. Completed directory
 updates survive later task failure; uncompleted directories remain explicitly interrupted.
-A finished partial result can be reused without changing that state. A failed batch rolls
+Incomplete observations remain stored for diagnostics and later refresh, but readers never reuse them. A failed batch rolls
 back that batch only. Startup marks
 unfinished refreshes and running records interrupted. There is no whole-scan rollback.
 
@@ -136,35 +139,107 @@ non-directory path. Known unreadable directories are skipped; readable siblings 
 complete and reusable. Unknown diagnostics, malformed records, abnormal exits and
 unfinished diagnostic streams remain incomplete. This scan policy does not weaken
 ordinary directory listing or copy/move error handling.
-Whole-system local scans starting at `/` retain skipped mount entries but omit their
-contents. `/proc`, `/sys`, `/dev` and kernel filesystems reported by mountinfo are skipped.
-Device/root pairs identify bind-mount aliases such as `/data/user/0`, data mirrors,
-repeated emulated-storage views and versioned APEX mounts. A duplicate is pruned only
-when its preferred directory is accessible to the scan identity, not hidden by another
-mount, and no unique nested mount would be lost. Temporary filesystems and real disks
-are not excluded merely by name or filesystem type. Mount-table failure keeps the three
-fixed kernel exclusions. Checks are limited to scan startup, with privileged access
-tests batched in one shell command. The same exclusions apply to completed-child task
-reuse, so a previous explicit kernel scan cannot reintroduce it into a system scan.
-These skips do not make the scan incomplete. Selecting
-an excluded directory explicitly still scans it normally. Search-result, depth and
-entry limits still report incomplete work.
+Whole-system scans starting at `/` also exclude shared internal storage, USB and SD
+volumes: `/data/media`, `/storage`, the storage routes below `/mnt`, detected vold
+mounts and their canonical/alias views. Explicit volume scans retain normal traversal.
+An `excluded_from_parent` directory-edge flag keeps these scopes out of root search
+and usage without failing or clearing their independent saved indexes. Child summaries
+remain full; readers opened at `/` apply exclusions to nested search and usage queries,
+while readers opened at `/data` or a volume retain the full subtree. Generation always refreshes the selected scope; it never borrows an older completed task.
+Root reads retain their recorded exclusions and do not fill excluded storage with live data.
+These exclusions do not make root coverage incomplete. Application/system data below
+`/data` remains included.
+
+The enabled, editable system-root preset omits `/proc`, `/sys` and `/dev`.
+Additional kernel filesystem mounts and duplicate views from mountinfo remain traversal
+policy; explicitly selecting such directories still permits a live scan. Bind mounts
+are normalized using device plus filesystem root, preserving unique nested mounts and
+locations hidden by overmounts. Stable APEX paths are preferred over versioned aliases.
+Android emulated-storage FUSE views map to `/data/media` only when the mount type and
+matching backing-directory identities for both the emulated root and user 0 confirm
+that relationship. Inaccessible or unverified backing stores are not guessed from names.
+In particular, an arbitrary inode number match across devices is not sufficient.
+
+The scan-start mount snapshot supplies alias edges without per-entry shell commands
+and is shared by all fresh/native/privileged subtrees within the task.
+Directory symlinks use available ordinary metadata/canonical paths; only an explicitly
+selected unresolved link can require one privileged canonical-path query. Publication
+rechecks the selected root and mount mapping. Directory identity is checked once per
+route in each observation, so duplicate callbacks cannot replace a completed listing.
+Static exclusions prune duplicate views before enumeration, retaining an accessible view
+inside the selected scope even when its physical backing path lies outside that scope.
+Access probes are batched. Native, privileged and completed-task traversal share these
+exclusions, including when a remaining subtree starts a fresh streaming walk. Visited
+canonical identities prevent repeat traversal; child symbolic links remain leaves for
+traversal. Temporary filesystems and real disks are not excluded merely by type or name.
+Mount-table failure retains the three fixed kernel exclusions. Explicitly selecting a
+kernel directory still scans it normally. Expected skips do not make a scan incomplete;
+result, depth and entry limits still report incomplete work.
+
+### Generation and directory exclusion configuration
+
+Source and directory menus expose Generate index. It performs a fresh traversal of the
+selected scope, applies exclusions and publishes its current observations. There is no
+mtime shortcut, incremental-generation choice or completed-child skip option. Cancelling
+leaves incomplete observations unavailable for reuse. Progress and completion/storage
+failure are shown by the generation dialog.
+
+All rule text uses directory-only gitignore-style matching: `*`, `?`, component-aware
+`**`, bracket ranges, backslash escapes, blank lines, `#` comments, trailing slashes,
+escaped trailing spaces and `!` exceptions. A leading/internal slash anchors a pattern
+to its layer; slashless patterns match names at every depth. Excluded parents are not
+entered, so their internal exceptions cannot restore descendants. Ordinary files are
+never filtered merely because their names match a directory pattern.
+
+Inputs share one evaluator:
+
+- Common text and enable state are global Twig preferences. Defaults are `.Trash*/`
+  and `lost+found/`. The optional local-system `/` preset supplies virtual trees and
+  detected shared-storage, USB/SD routes. It applies only when starting at system `/`.
+- Each source owns a map from normalized directory path to text in `twig_prefs`.
+  Local paths share one map; saved connections use their stable binding IDs. `/` is
+  the source rule layer; descendants have independent layers. These settings are backed
+  up with the existing preference file and add no SQLite tables.
+- `.twigignore` files found in actual listings are inherited from their containing
+  directory. This replaces `twig-excludes`; the old filename is not recognized by the app.
+- Optional `.gitignore` recognition is global and off by default. It only influences
+  directory traversal, with no repository discovery or tracked-file semantics.
+
+Layer order is common/root preset, ancestor layers, then the current directory:
+`.gitignore`, `.twigignore`, and finally Twig-saved text for that directory. Saved ancestor
+rules also apply when selecting a child directly. External file rules are read in directories
+encountered during that traversal. Rules use actual listing parents, including opaque document
+routes, rather than deriving parent URIs. Rule files are UTF-8, bounded to 1 MiB and opened
+only when present in a live/indexed listing. Failures log a warning and retain inherited rules.
+
+The source/directory editor shows inherited rules read-only, edits only the current layer,
+and lists configured descendant layers as editable entries. The Twig directory picker adds
+anchored, escaped relative patterns within the same source/scope. These controls only change
+Twig settings; they never create/edit files on the indexed filesystem. Reset affects the
+draft; OK saves, Cancel retains preferences. Settings edits global common/root groups and
+Git recognition. Loosening rules does not restore contents absent from an old index: generate
+again, or use live search. Editing rules alone does not mutate stored index observations.
+
+Generation and filename search apply exclusions before entering directories. Indexed search
+also evaluates current rules using indexed parent/listing relationships, reading only indexed
+rule-file entries and pruning directories before walking their contents. Actual properties
+and usage scans do not apply configurable exclusions; their optional recording sink still
+omits excluded subtrees. Source alias/virtual-tree traversal policy remains independent.
 
 ### Overlapping tasks and ownership
 
 Each open source repository coordinates write scopes in memory. Different sources have
-independent coordinators. Same-source writers share only short batch/listing transactions:
+independent coordinators. Alias targets participate in ownership: an external target
+claimed through an alias is protected from overlapping writers, and a parent waits for
+an already-running target task before settling its own record. Same-source writers share only short batch/listing transactions:
 
 - An existing writer owns its selected root and descendants except excluded subtrees.
   A later observer inside its owned scope receives no database sink; its UI scan remains live.
 - A parent starting after a child excludes the child's entire subtree for its lifetime,
   including after that child finishes. It may attach the child's stable directory ID,
   but cannot overwrite its metadata, contents or completion state.
-- An earlier parent that deliberately skips a completed child does not own that child.
-  A later explicit child refresh can write there. The parent protects this new work from
-  older missing-entry observations as well.
 - Unrelated scopes can interleave commits on separate workers. Database write ownership
-  is distinct from scanning, result display and completed-child cache reuse.
+  is distinct from scanning, result display and read-only index reuse.
 
 A parent that finishes while a borrowed child is running remains pending. Child completion
 recomputes learned ancestors and settles pending records. Failed/cancelled child coverage
@@ -180,9 +255,12 @@ Each directory stores recursive regular-file count, directory count, known bytes
 unknown-size count, unsupported-entry count and skipped-directory count. It also stores
 direct leaf/directory counts and direct known/unknown bytes for bounded usage grouping.
 Publication computes children before affected ancestors using indexed direct-parent
-lookups. It does not recursively query each child subtree.
+lookups. When aliases exist, a compact directory-only graph recomputes alias ancestors,
+visiting each canonical directory once per summary; file rows are not reread. Aliases
+whose targets are already reachable cannot multiply totals, and cycles terminate.
+Removing an alias removes its placement rather than the target contents.
 
-Properties read one stored summary. An unreadable directory's summary excludes its
+Properties read one stored summary through the selected directory target. An unreadable directory's summary excludes its
 cached descendants, while its parent still records the observed directory and skipped
 count. Complete empty directories are distinct from unvisited, interrupted or failed
 ones. Multi-selection removes nested/duplicate selected roots and adds their summaries.
@@ -198,73 +276,76 @@ not pin old generations; an update invalidates existing normal read handles.
 
 Filename search streams indexed direct-child queries with a queue of directory keys.
 Parent indexes bound each lookup, avoiding recursive tree materialization when Android
-refills a cursor window. A visited-directory set prevents cycles. SQL applies inclusive
+refills a cursor window. A visited canonical-directory set prevents cycles and duplicate alias contents. Returned
+paths remain under the authorized logical entry, including lazy drill-down through aliases. SQL applies inclusive
 size/time bounds while retaining directories needed to reach matching descendants;
 Twig's existing matcher preserves Unicode, case and wildcard behavior. Unknown metadata
 does not satisfy a bound. Results remain capped at 5,000, independently of the stored
 scan state. Queries stop on cancellation/access changes; partial indexed output is
 cleared after a read failure.
 
-Automatic reuse accepts complete or interrupted records without known changes, including
-for properties, search and usage. Interrupted records need a recorded listing time;
-unvisited/failed roots and active/pending scopes do not qualify. Partial results retain
-their recorded incomplete status and do not automatically trigger another scan. Missing
-lengths and unsupported leaves never block reuse. The
-UI automatically reuses eligible records and shows their time/state, without an index
-chooser. Indexed results expose a live-update action in search, property status and
-the usage header menu. Without an index, source labels and index-update actions are
-hidden; ordinary scan progress, errors and zero-size entry access remain available.
-Known-changed records trigger a live scan; partial records offer an explicit live update.
-A live update covers only the requested directory subtree. When that scope
-already contains indexed directory records, search, recursive properties (including
-multi-selection) and usage ask for scan options before traversal. The option starts
-checked: skip completed child indexing tasks. This uses exact completed
-`index_records` root records, not merely directory completion state. A matching child
-task reuses its entire subtree without probing or enumerating descendant directories.
-The selected root itself is never skipped by this option. The checkbox remains enabled
-and checked by default even when the selected root has a completed task. Each selected
-root has its own scope. Clearing the option requests a full scan. Cancel starts no
-traversal. Choices apply to one request.
+Only complete directory coverage belonging to a successfully completed task is reusable.
+Interrupted, failed, partial, known-changed and active/pending scopes never qualify, even
+through an explicit selection. A completed listing alone is insufficient: its entire
+subtree must be finished. Automatic search/property/usage observations promote fully
+visited subtrees into independent completed records when the enclosing operation is
+cancelled, limited or fails. Only the highest completed directories are recorded;
+redundant completed descendant records are removed. Queued children with old coverage
+are marked interrupted rather than mistaken for visited results. Explicit generation
+retains its whole-task completion policy.
+Skipped unreadable descendants and unsupported leaves do not make an otherwise successful
+task incomplete. Current root authorization, source identity and access checks still apply.
 
-Properties add a completed child task's stored summary directly. Search streams its
-recorded names without per-directory scan decisions, retaining the remaining traversal
-depth and result limits. Usage adds stored child summaries,
-then opens the newly published root through the bounded lazy reader instead of building
-all cached file nodes. If optional publication/read fails, usage falls back to building
-usable live/cached details. The selected root is still refreshed.
+Properties and usage have independent Use index preferences (default on). Filename search
+shows a checked Use index option when complete coverage exists at/below the selected scope;
+there is no search preference. No consumer exposes a rebuild/live-update action. Generate
+index belongs solely to source/directory menus.
 
-Properties and usage share a 10,000,000-entry bound and a 64-level traversal depth.
-Search shares the depth and traversal policy but stops after 5,000 matched results.
-Fresh indexable usage scans stream metadata and byte totals into SQLite without building
-a UI node for every file. After publication, even for a partial result, usage loads the
-visible layer through the bounded index reader. If recording or opening those details
-fails, the ordinary tree-building scan remains the fallback. Non-indexable scopes and
-archives retain that ordinary path. Rendering bounds and zero-size menu entries do not
-reduce the stored recursive totals.
+With index use enabled, an eligible directory returns its recorded subtree without further
+filesystem traversal. Its intentionally excluded contents are not filled with live data.
+If the selected directory lacks complete coverage, traversal continues live and independently
+reuses eligible child scopes. Properties consume cached byte/count summaries directly;
+search and mixed usage stream recorded entries. Root authorization can still list the reused
+scope before returning data; it never recursively refreshes its descendants.
+Mixed scans snapshot completed task paths once and compare canonical directory identities
+in memory before attempting reuse. Unindexed directories do not rebuild local access,
+volume and mount bindings. Positive hints still require current authorization and complete
+coverage through the normal reader gate; hints never authorize cached data.
 
-Directory timestamps never qualify for Android scan reuse. Direct listings and file
-metadata are refreshed unless covered by a completed child task. Reused tasks retain
-recorded names, metadata, listing time and known-change flags; edits inside skipped
-tasks remain absent from size/time filters and totals until a full scan. Reused
-subtrees are neither staged nor rewritten. Live descendants update ancestor summaries.
-The task set and excluded write scopes are captured before starting the new record,
-under the same source lock. Internal scan readers may read these explicitly reused
-current subtrees while their own writer updates other directories. Current root access and binding/permission checks still
-apply. Cheap lock, source, filesystem and mutation checks remain immediate; expensive
-volume and permission/grant checks run at bounded checkpoints (256 checks or 100 ms),
-on cached-entry batches and before publication. Task eligibility is checked in memory
-before reading a summary. Only proper descendant task roots are eligible; without any
-such tasks, the original walker is retained. Local fresh subtrees without descendant
-tasks retain their streaming walker and single-command privileged fallback. There is
-no per-directory cached-listing replay or mtime probe.
+Pure live operations may record exclusion-aware observations while returning unfiltered
+property/usage results. Whole-system live properties/usage still prune kernel virtual trees
+(`/proc`, `/sys`, `/dev` and kernel mounts) and duplicate mount views; this structural scan
+policy is independent of configured exclusions. Explicitly selected virtual trees remain
+traversable. Mixed operations write only the highest live branches whose canonical/mount
+scopes neither contain nor belong to a cached scope. Cached branches and their ancestors
+receive no scan writer or new completion record. A completed record represents one fully
+live-scanned subtree; it must not combine older reused coverage under a new scan timestamp.
+Writers share one source/access/mount
+binding; final ancestor recounting is batched across branches. Cached entry callbacks do
+not write observations, so reuse leases close before traversal resumes live writes, retaining
+the normal repository revision checks without invalidating the operation's own reader. Explicit
+generation always writes fresh observations. Reuse leases close on completion, early limits,
+cancellation and failure; changing source/access or data revision invalidates open readers.
+Source notifications update search provenance without discarding earlier live hits.
+
+Properties and usage retain the 10,000,000-entry and 64-level bounds; search stops after
+5,000 matching results. Actual usage builds its visible tree from live/cached entries.
+When the selected scope already has complete coverage, usage uses bounded lazy details.
+Rule-aware local traversals enumerate at most 128 frontier directories per batch, with
+privileged shallow find commands also bounded by argument bytes. Children excluded by
+rules are never submitted to the next generation/search batch. Directory timestamps do
+not qualify any Android scope for reuse. Legacy find without printf retains listing fallback.
 
 Indexed usage opens with the root summary and direct children, without reading descendant
 files or building every directory as a UI object. Entering another directory loads its
 summary and direct children on a worker. Previous visible file details are released.
-At most 2,000 direct directory summaries and 2,000 direct leaves are loaded per level;
+For scopes containing aliases, usage allocates shared contents to one direct child using
+the directory-only graph, preserving the parent's unique byte total. Opening that child
+independently still reads its full target summary. Ordinary scopes retain bounded direct
+SQL lookups. At most 2,000 direct directory summaries and 2,000 direct leaves are loaded per level;
 remaining entries become one synthetic group conserving the recorded byte total.
 The renderer separately limits positive tiles to 2,000 plus a remainder group. Groups
-only offer parent reveal or a live update, never backend file operations.
+only offer parent reveal, never backend file operations.
 
 Zero-size entries remain available outside proportional tiles from the header
 menu. Source time, state and known changes are shown in search, properties and usage.
@@ -284,17 +365,19 @@ The current per-source budget is 256 MiB, including relevant SQLite/WAL space.
 The budget covers the current tree and SQLite journal/WAL overhead. There is no staged
 copy or application-maintained historical tree. Optional storage failure must not
 interrupt the original filesystem task; the limit must not be bypassed. Configurable
-budgets, user-facing cleaning/exclusions and the separate management root are deferred.
+budgets, user-facing cache cleaning and the separate management root are deferred.
 
-`IncrementalIndexScanTest` additionally checks completed child-task pruning, absence of
-descendant stats/writes, selected-root rescans and bounded usage details after publication.
-Its optional `TWIG_INDEX_REUSE_BENCH_ENTRIES` comparison seeds 100 completed child tasks
-and compares completed child-task summary reuse against a fresh full scan after
-the selected parent task completes. `TWIG_INDEX_REUSE_BENCH_REPORT`
-selects an optional report path. Clear the unit-test task and use `--no-build-cache` when
-changing these experiment inputs, as with the scale test below.
+`IncrementalIndexScanTest` covers full generation, rejection of partial task coverage,
+complete-child read reuse under unindexed parents, highest live-branch recording in all
+three consumers, completed-branch retention on cancellation/search limits, rejection of
+unvisited old coverage, independent consumer preferences, current-rule filtering of
+indexed/live search and unfiltered property recording. Rule tests
+cover saved scopes, file inheritance, escapes, opacity and optional sink failure. Dialog
+checks verify the absence of generation reuse controls and read-only inherited rules.
 
-JVM tests cover stable directory IDs, the three-table layout, unscanned ancestors,
+JVM tests cover canonical target IDs, alias-first/target-first scans, external-target
+ownership, alias removal, cycles, path restoration and unique usage allocation, as well as
+stable directory IDs, the three-table layout, unscanned ancestors,
 integer parent indexes, same/parent/child ownership, parallel unrelated workers, missing
 entry protection, pending parent completion, partial batches, failed listings, reader
 invalidation, database deletion, access changes and bounded lazy usage.

@@ -1283,7 +1283,6 @@
     <string name="index_complete">Complet</string>
     <string name="index_partial">Partiel</string>
     <string name="index_changed">Modifié depuis le scan</string>
-    <string name="index_live">Scanner / actualiser l’index</string>
     <string name="index_truncated">5 000 premiers résultats</string>
     <string name="index_search_failed">Échec de recherche ou accès modifié. Relancez le scan.</string>
     <string name="index_updating">Actualisation</string>
@@ -1297,9 +1296,26 @@
     <string name="index_read_failed">Échec de lecture ou accès modifié. Relancez le scan.</string>
     <string name="index_known_bytes">Taille connue (incomplète)</string>
     <string name="index_unscaled">Éléments de taille nulle</string>
-    <string name="index_automatic">Automatique</string>
-    <string name="index_scan_options">Options d’analyse</string>
 
-    <string name="index_skip_scanned">Ignorer les sous-dossiers dont l’indexation est terminée</string>
-    <string name="index_scan_reuse_note">Les sous-dossiers dont l’indexation est terminée et tous leurs descendants sont réutilisés. Le dossier sélectionné est analysé. Décochez cette option pour une analyse complète.</string>
+    <string name="scan_exclusions">Exclusions de dossiers</string>
+    <string name="scan_exclusions_common">Règles générales</string>
+    <string name="scan_exclusions_root">Préréglage de la racine système (analyse de / uniquement)</string>
+    <string name="scan_exclusions_help">Un motif de dossier par ligne. Accepte *, **, ?, [a-z], les commentaires # et les exceptions !. / ancre à la racine de la source ou au dossier du fichier de règles. Les dossiers exclus ne sont pas parcourus ; les fichiers ordinaires ne sont pas filtrés.</string>
+    <string name="scan_exclusions_mounts">Le préréglage ignore aussi les chemins détectés du stockage partagé, USB et SD. Les vues de montage en double sont toujours dédupliquées.</string>
+    <string name="scan_exclusions_files">.twigignore est hérité par les sous-dossiers. Les règles facultatives de .gitignore sont appliquées en premier ; .twigignore peut les remplacer. Les règles des dossiers exclus ne sont pas lues.</string>
+    <string name="scan_gitignore">Lire .gitignore pour exclure des dossiers</string>
+    <string name="scan_exclusions_settings_desc">Règles globales et préréglage pour la racine du système local.</string>
+    <string name="scan_rules_error">Impossible de lire ou enregistrer les règles : %1$s</string>
+    <string name="index_generate">Générer un index</string>
+    <string name="index_use">Utiliser un index</string>
+    <string name="index_properties_use">Utiliser les index pour les propriétés</string>
+    <string name="index_usage_use">Utiliser les index pour l’analyse du stockage</string>
+    <string name="index_use_complete">Seuls les index complets sont réutilisés. Les dossiers sans index complet sont analysés directement.</string>
+    <string name="index_generated">Index généré.</string>
+    <string name="index_generation_progress">%1$d dossiers · %2$d fichiers · %3$s</string>
+    <string name="index_rules_current">Règles de ce dossier</string>
+    <string name="index_rules_inherited">Règles héritées (lecture seule)</string>
+    <string name="index_rules_descendants">Sous-dossiers configurés</string>
+    <string name="index_rules_add">Ajouter un dossier avec le sélecteur</string>
+    <string name="index_rule_pick_scope">Choisissez un sous-dossier de ce dossier dans la même source.</string>
 </resources>

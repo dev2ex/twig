@@ -226,6 +226,8 @@
   hitting the properties entry limit even when all permission errors were classified.
   Explicitly selected virtual directories remain traversable; enforce the same policy
   in native, bulk privileged and legacy privileged walkers.
+  Rule-aware live properties/usage must retain this protection when configurable
+  exclusion filtering is disabled; bypassing user rules must not enter kernel trees.
   The fixed kernel exclusions alone are insufficient: `/data` still exceeded a million
   entries because `/data/user/0` repeats `/data/data`; data mirrors, storage views and
   versioned APEX mounts add more duplicates. Use mountinfo device/root identities rather

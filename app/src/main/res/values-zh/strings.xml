@@ -1313,7 +1313,6 @@
     <string name="index_complete">完整</string>
     <string name="index_partial">部分</string>
     <string name="index_changed">扫描后有变更</string>
-    <string name="index_live">立即扫描／更新索引</string>
     <string name="index_truncated">仅显示前 5,000 个匹配项</string>
     <string name="index_search_failed">搜索失败或访问权限已变化，请重新扫描。</string>
     <string name="index_updating">更新中</string>
@@ -1327,9 +1326,26 @@
     <string name="index_read_failed">读取失败或访问权限已变化，请重新扫描。</string>
     <string name="index_known_bytes">已知大小（不完整）</string>
     <string name="index_unscaled">大小为零的项目</string>
-    <string name="index_automatic">自动选择</string>
-    <string name="index_scan_options">扫描选项</string>
 
-    <string name="index_skip_scanned">跳过已有完成索引任务的子目录</string>
-    <string name="index_scan_reuse_note">直接复用已有完成索引任务的子目录及其所有下级目录。本次选中的目录仍会扫描。取消此项可全量扫描。</string>
+    <string name="scan_exclusions">目录排除</string>
+    <string name="scan_exclusions_common">常规规则</string>
+    <string name="scan_exclusions_root">系统根目录预设（仅扫描 / 时生效）</string>
+    <string name="scan_exclusions_help">每行一个目录规则。支持 *、**、?、[a-z]、# 注释和 ! 例外。/ 相对源根目录；规则文件中的 / 相对文件所在目录。排除的目录不会进入，普通文件不受过滤。</string>
+    <string name="scan_exclusions_mounts">根目录预设还会跳过识别到的内部共享存储、USB 和 SD 挂载路径。重复挂载视图始终去重。</string>
+    <string name="scan_exclusions_files">.twigignore 向子目录继承。可选的 .gitignore 先应用，.twigignore 可覆盖它。排除目录内部的规则文件不会读取。</string>
+    <string name="scan_gitignore">读取 .gitignore 的目录排除规则</string>
+    <string name="scan_exclusions_settings_desc">全局通用规则，以及本地系统根目录扫描预设。</string>
+    <string name="scan_rules_error">无法读取或保存扫描规则：%1$s</string>
+    <string name="index_generate">生成索引</string>
+    <string name="index_use">使用索引</string>
+    <string name="index_properties_use">属性使用索引</string>
+    <string name="index_usage_use">用量分析使用索引</string>
+    <string name="index_use_complete">只复用完整索引，没有完整索引的目录实际扫描。</string>
+    <string name="index_generated">索引生成完成。</string>
+    <string name="index_generation_progress">%1$d 个目录 · %2$d 个文件 · %3$s</string>
+    <string name="index_rules_current">当前目录规则</string>
+    <string name="index_rules_inherited">继承的规则（只读）</string>
+    <string name="index_rules_descendants">已配置规则的子目录</string>
+    <string name="index_rules_add">通过选择器添加目录</string>
+    <string name="index_rule_pick_scope">请选择同一来源中当前目录下的子目录。</string>
 </resources>

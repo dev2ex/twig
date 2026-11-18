@@ -1282,7 +1282,6 @@
     <string name="index_complete">完整</string>
     <string name="index_partial">部分</string>
     <string name="index_changed">掃描後有變更</string>
-    <string name="index_live">立即掃描／更新索引</string>
     <string name="index_truncated">僅顯示前 5,000 個符合項目</string>
     <string name="index_search_failed">搜尋失敗或存取權限已變更，請重新掃描。</string>
     <string name="index_updating">更新中</string>
@@ -1296,9 +1295,26 @@
     <string name="index_read_failed">讀取失敗或存取權限已變更，請重新掃描。</string>
     <string name="index_known_bytes">已知大小（不完整）</string>
     <string name="index_unscaled">大小為零的項目</string>
-    <string name="index_automatic">自動選擇</string>
-    <string name="index_scan_options">掃描選項</string>
 
-    <string name="index_skip_scanned">略過已有完成索引工作的子目錄</string>
-    <string name="index_scan_reuse_note">直接重用已有完成索引工作的子目錄及其所有下層目錄。本次選取的目錄仍會掃描。取消此項可完整掃描。</string>
+    <string name="scan_exclusions">目錄排除</string>
+    <string name="scan_exclusions_common">一般規則</string>
+    <string name="scan_exclusions_root">系統根目錄預設（僅掃描 / 時生效）</string>
+    <string name="scan_exclusions_help">每行一個目錄規則。支援 *、**、?、[a-z]、# 註解和 ! 例外。/ 相對來源根目錄；規則檔案中的 / 相對檔案所在目錄。排除的目錄不會進入，一般檔案不受篩選。</string>
+    <string name="scan_exclusions_mounts">根目錄預設還會略過識別到的內部共用儲存空間、USB 和 SD 掛載路徑。重複掛載檢視一律去重。</string>
+    <string name="scan_exclusions_files">.twigignore 向子目錄繼承。選用的 .gitignore 先套用，.twigignore 可覆寫它。排除目錄內的規則檔案不會讀取。</string>
+    <string name="scan_gitignore">讀取 .gitignore 的目錄排除規則</string>
+    <string name="scan_exclusions_settings_desc">全域一般規則，以及本機系統根目錄掃描預設。</string>
+    <string name="scan_rules_error">無法讀取或儲存掃描規則：%1$s</string>
+    <string name="index_generate">產生索引</string>
+    <string name="index_use">使用索引</string>
+    <string name="index_properties_use">內容資訊使用索引</string>
+    <string name="index_usage_use">用量分析使用索引</string>
+    <string name="index_use_complete">只重用完整索引，沒有完整索引的目錄會實際掃描。</string>
+    <string name="index_generated">索引產生完成。</string>
+    <string name="index_generation_progress">%1$d 個目錄 · %2$d 個檔案 · %3$s</string>
+    <string name="index_rules_current">目前目錄規則</string>
+    <string name="index_rules_inherited">繼承的規則（唯讀）</string>
+    <string name="index_rules_descendants">已設定規則的子目錄</string>
+    <string name="index_rules_add">透過選擇器新增目錄</string>
+    <string name="index_rule_pick_scope">請選擇同一來源中目前目錄下的子目錄。</string>
 </resources>

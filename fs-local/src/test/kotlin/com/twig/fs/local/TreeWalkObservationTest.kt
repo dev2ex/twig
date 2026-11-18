@@ -34,6 +34,68 @@ class TreeWalkObservationTest {
     }
     private fun dir(file: File) = XFile("file", file.path, true)
 
+    @Test fun subtreeWalksRetainTheWholeTaskExclusionsInNativeAndPrivilegedScans() {
+        val root=temp.newFolder("inherited-exclusions")
+        val alias=File(root,"alias").apply { mkdir() }
+        File(alias,"duplicate-content").writeText("x")
+        File(root,"visible").writeText("x")
+        val native=Observed()
+        fs.walk(dir(root),64,stopped={false},observation=native,followLinks=false,excludedPaths=setOf(alias.path)) { _,_ -> }
+        assertEquals(setOf("alias","visible"),native.entries.map { it.second.name }.toSet())
+        assertEquals(ListingState.UNREADABLE,native.listings[alias.path])
+        PrivilegedShell(SuLauncher("/bin/sh")).use { shell ->
+            val privileged=Observed()
+            val result=PrivilegedFs(shell).walk(root.path,64,{false},privileged,false,excludedPaths=setOf(alias.path)) { }
+            assertFalse(result.limited)
+            assertEquals(setOf("alias","visible"),privileged.entries.map { it.second.name }.toSet())
+            assertEquals(ListingState.UNREADABLE,privileged.listings[alias.path])
+        }
+    }
+
+    @Test fun freshSubtreesShareOneMountSnapshotInsteadOfQueryingTheShellPerDirectory() {
+        val root=temp.newFolder("shared-policy")
+        val tools=temp.newFolder("policy-tools")
+        val counter=File(temp.root,"mount-queries")
+        File(tools,"cat").apply {
+            writeText("#!/bin/sh\nif [ \"\$1\" = /proc/self/mountinfo ]; then printf x >> ${PrivilegedShell.quote(counter.path)}; fi\nexec /bin/cat \"\$@\"\n")
+            assertTrue(setExecutable(true))
+        }
+        val launcher=PrivilegedLauncher { command ->
+            val builder=if(command==null) ProcessBuilder("/bin/sh") else ProcessBuilder("/bin/sh","-c",command)
+            builder.environment()["PATH"]=tools.path+":"+System.getenv("PATH")
+            JvmPrivilegedProcess(builder.start())
+        }
+        PrivilegedShell(launcher).use { shell ->
+            val privileged=PrivilegedFs(shell)
+            val snapshot=privileged.scanPolicy(root.path)
+            repeat(3) { index ->
+                val child=File(root,"child-$index").apply { mkdir() }
+                File(child,"data").writeText("x")
+                val files=ArrayList<XFile>()
+                assertFalse(privileged.walk(child.path,64,{false},followLinks=false,policy=snapshot,visit=files::add).failedListings)
+                assertEquals(listOf("data"),files.map { it.name })
+            }
+            assertEquals("A shared scan must read mountinfo once",1L,counter.length())
+        }
+    }
+
+    @Test fun batchListingsNeverEnterDescendantsAndPreserveNewlineNamesAndFailures() {
+        val first = temp.newFolder("batch-first")
+        val second = temp.newFolder("batch-second")
+        File(first, "line\nbreak").writeText("abc")
+        File(first, "sub").mkdir()
+        File(first, "sub/deep").writeText("hidden")
+        val missing = File(temp.root, "missing")
+        PrivilegedShell(SuLauncher("/bin/sh")).use { shell ->
+            val listings = PrivilegedFs(shell).scanListings(listOf(first.path, second.path, missing.path)) { false }
+            assertEquals(setOf("line\nbreak", "sub"), listings.getValue(first.path).entries.map { it.name }.toSet())
+            assertEquals(ListingState.COMPLETE, listings.getValue(first.path).state)
+            assertEquals(ListingState.COMPLETE, listings.getValue(second.path).state)
+            assertTrue(listings.getValue(second.path).entries.isEmpty())
+            assertEquals(ListingState.UNREADABLE, listings.getValue(missing.path).state)
+        }
+    }
+
     @Test fun emptyAndUnreadableNativeListingsAreDifferentEvents() {
         LocalFileSystem.elevation = null
         val empty = temp.newFolder("empty")
@@ -96,7 +158,7 @@ class TreeWalkObservationTest {
         PrivilegedShell(SuLauncher("/bin/sh")).use { shell ->
             val observation = Observed()
             val visited = ArrayList<XFile>()
-            val result = PrivilegedFs(shell).walk(root.path, 64, { false }, observation, false, visited::add)
+            val result = PrivilegedFs(shell).walk(root.path, 64, { false }, observation, false, visit = visited::add)
             assertFalse(result.limited)
             assertFalse(result.failedListings)
             assertEquals(2, visited.size)
@@ -176,7 +238,7 @@ class TreeWalkObservationTest {
         PrivilegedShell(launcher).use { shell ->
             val observation = Observed()
             val visited = ArrayList<XFile>()
-            val result = PrivilegedFs(shell).walk(root.path, 64, { false }, observation, false, visited::add)
+            val result = PrivilegedFs(shell).walk(root.path, 64, { false }, observation, false, visit = visited::add)
             assertTrue(result.failedListings)
             assertEquals(listOf(file.path), visited.map { it.path })
             assertEquals(ListingState.PARTIAL, observation.listings[root.path])

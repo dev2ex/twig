@@ -15,7 +15,7 @@ data class FileIndexSource private constructor(val id: String) {
         fun of(backend: String, identity: String, root: String, accessContext: String): FileIndexSource {
             require(backend.isNotEmpty() && identity.isNotEmpty() && accessContext.isNotEmpty())
             val hash = MessageDigest.getInstance("SHA-256")
-            for (part in listOf("twig-file-index-v1", backend, identity, root, accessContext)) {
+            for (part in listOf("twig-file-index-v2", backend, identity, root, accessContext)) {
                 val bytes = part.toByteArray(Charsets.UTF_8)
                 hash.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.size).array())
                 hash.update(bytes)
@@ -25,7 +25,7 @@ data class FileIndexSource private constructor(val id: String) {
     }
 }
 
-// Ordinals belong to schema version 5; development databases are disposable.
+// Ordinals belong to schema version 9; development databases are disposable.
 enum class IndexKind { FILE, DIRECTORY, SYMLINK, SPECIAL, UNSUPPORTED, DIRECTORY_SYMLINK }
 /** Direct listing facts are independent of recursive scan completion. */
 enum class IndexListing { UNVISITED, COMPLETE, PARTIAL, UNREADABLE }
@@ -41,6 +41,11 @@ data class IndexEntry(
     val kind: IndexKind,
     val sizeBytes: Long? = null,
     val mtimeMs: Long? = null,
+    /** Directory placement may point at contents stored under a different identity. */
+    val targetPath: String? = null,
+    /** Excludes this edge from system-root reads; null preserves its previous policy. */
+    val excludedFromParent: Boolean? = null,
+    val excludedByRules: Boolean? = null,
 ) {
     init {
         require(sizeBytes == null || sizeBytes >= 0)

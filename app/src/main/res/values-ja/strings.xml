@@ -1283,7 +1283,6 @@
     <string name="index_complete">完全</string>
     <string name="index_partial">一部</string>
     <string name="index_changed">スキャン後に変更あり</string>
-    <string name="index_live">今すぐスキャン／索引を更新</string>
     <string name="index_truncated">先頭 5,000 件の一致</string>
     <string name="index_search_failed">検索に失敗したかアクセス権が変わりました。再スキャンしてください。</string>
     <string name="index_updating">更新中</string>
@@ -1297,9 +1296,26 @@
     <string name="index_read_failed">読込に失敗したかアクセス権が変わりました。再スキャンしてください。</string>
     <string name="index_known_bytes">既知のサイズ（一部）</string>
     <string name="index_unscaled">サイズがゼロの項目</string>
-    <string name="index_automatic">自動選択</string>
-    <string name="index_scan_options">スキャン設定</string>
 
-    <string name="index_skip_scanned">インデックス作成が完了したサブフォルダーをスキップ</string>
-    <string name="index_scan_reuse_note">インデックス作成が完了したサブフォルダーとその配下全体を再利用します。選択したフォルダー自体はスキャンします。全体をスキャンするにはこのチェックを外してください。</string>
+    <string name="scan_exclusions">ディレクトリの除外</string>
+    <string name="scan_exclusions_common">共通ルール</string>
+    <string name="scan_exclusions_root">システムルートのプリセット（/ のスキャン時のみ）</string>
+    <string name="scan_exclusions_help">1 行に 1 つのディレクトリパターンを指定します。*、**、?、[a-z]、# コメント、! 例外に対応します。/ はソースのルート、ルールファイル内ではそのファイルのあるディレクトリを基準にします。除外したディレクトリには入らず、通常のファイルはフィルタリングしません。</string>
+    <string name="scan_exclusions_mounts">ルートのプリセットでは、検出した共有ストレージ、USB、SD のマウントパスも除外します。重複するマウント表示は常に除去します。</string>
+    <string name="scan_exclusions_files">.twigignore はサブディレクトリに継承されます。任意の .gitignore ルールが先に適用され、.twigignore で上書きできます。除外したディレクトリ内のルールは読みません。</string>
+    <string name="scan_gitignore">.gitignore をディレクトリの除外に使用</string>
+    <string name="scan_exclusions_settings_desc">全体の共通ルールとローカルシステムルートのスキャン設定。</string>
+    <string name="scan_rules_error">スキャンルールを読み込みまたは保存できませんでした: %1$s</string>
+    <string name="index_generate">インデックスを生成</string>
+    <string name="index_use">インデックスを使用</string>
+    <string name="index_properties_use">プロパティでインデックスを使用</string>
+    <string name="index_usage_use">使用量分析でインデックスを使用</string>
+    <string name="index_use_complete">完全なインデックスのみ再利用します。完全なインデックスのないディレクトリは実際にスキャンします。</string>
+    <string name="index_generated">インデックスを生成しました。</string>
+    <string name="index_generation_progress">%1$d ディレクトリ · %2$d ファイル · %3$s</string>
+    <string name="index_rules_current">このディレクトリのルール</string>
+    <string name="index_rules_inherited">継承したルール（読み取り専用）</string>
+    <string name="index_rules_descendants">設定済みのサブディレクトリ</string>
+    <string name="index_rules_add">選択画面からディレクトリを追加</string>
+    <string name="index_rule_pick_scope">同じソース内で、このディレクトリのサブディレクトリを選んでください。</string>
 </resources>

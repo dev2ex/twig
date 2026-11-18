@@ -1362,7 +1362,6 @@
     <string name="index_complete">Complete</string>
     <string name="index_partial">Partial</string>
     <string name="index_changed">Changed since scan</string>
-    <string name="index_live">Scan now / update index</string>
     <string name="index_truncated">First 5,000 matches</string>
     <string name="index_search_failed">Search failed or access changed. Scan again.</string>
     <string name="index_updating">Updating</string>
@@ -1376,9 +1375,26 @@
     <string name="index_read_failed">Read failed or access changed. Scan again.</string>
     <string name="index_known_bytes">Known size (incomplete)</string>
     <string name="index_unscaled">Zero-size entries</string>
-    <string name="index_automatic">Automatic</string>
-    <string name="index_scan_options">Scan options</string>
 
-    <string name="index_skip_scanned">Skip subdirectories with completed indexing tasks</string>
-    <string name="index_scan_reuse_note">Reuse subdirectories with completed indexing tasks and all their descendants. The selected directory itself is scanned. Clear this option for a full scan.</string>
+    <string name="scan_exclusions">Directory exclusions</string>
+    <string name="scan_exclusions_common">Common rules</string>
+    <string name="scan_exclusions_root">System root preset (only scanning /)</string>
+    <string name="scan_exclusions_help">One directory pattern per line. Supports *, **, ?, [a-z], # comments and ! exceptions. / anchors to the source root; file rules anchor to their containing directory. Excluded directories are not entered. Ordinary files are never filtered.</string>
+    <string name="scan_exclusions_mounts">The root preset also skips detected shared storage, USB and SD mount paths. Duplicate mount views are always deduplicated.</string>
+    <string name="scan_exclusions_files">.twigignore is inherited by child directories. Optional .gitignore rules apply first; .twigignore overrides them. Files inside excluded directories are not read.</string>
+    <string name="scan_gitignore">Read .gitignore for directory exclusions</string>
+    <string name="scan_exclusions_settings_desc">Global common rules and the preset for local system-root scans.</string>
+    <string name="scan_rules_error">Could not read or save scan rules: %1$s</string>
+    <string name="index_generate">Generate index</string>
+    <string name="index_use">Use index</string>
+    <string name="index_properties_use">Use indexes for properties</string>
+    <string name="index_usage_use">Use indexes for storage usage</string>
+    <string name="index_use_complete">Reuse complete indexes only. Directories without a complete index are scanned live.</string>
+    <string name="index_generated">Index generated.</string>
+    <string name="index_generation_progress">%1$d directories · %2$d files · %3$s</string>
+    <string name="index_rules_current">Rules for this directory</string>
+    <string name="index_rules_inherited">Inherited rules (read-only)</string>
+    <string name="index_rules_descendants">Configured subdirectories</string>
+    <string name="index_rules_add">Add directory with picker</string>
+    <string name="index_rule_pick_scope">Choose a subdirectory of this directory in the same source.</string>
 </resources>

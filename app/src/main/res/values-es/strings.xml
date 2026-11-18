@@ -1283,7 +1283,6 @@
     <string name="index_complete">Completo</string>
     <string name="index_partial">Parcial</string>
     <string name="index_changed">Cambios desde el análisis</string>
-    <string name="index_live">Analizar / actualizar índice</string>
     <string name="index_truncated">Primeras 5.000 coincidencias</string>
     <string name="index_search_failed">La búsqueda falló o cambió el acceso. Vuelve a analizar.</string>
     <string name="index_updating">Actualizando</string>
@@ -1297,9 +1296,26 @@
     <string name="index_read_failed">Error de lectura o acceso modificado. Vuelve a analizar.</string>
     <string name="index_known_bytes">Tamaño conocido (incompleto)</string>
     <string name="index_unscaled">Elementos de tamaño cero</string>
-    <string name="index_automatic">Automático</string>
-    <string name="index_scan_options">Opciones de análisis</string>
 
-    <string name="index_skip_scanned">Omitir subdirectorios con tareas de indexación completadas</string>
-    <string name="index_scan_reuse_note">Se reutilizan los subdirectorios con tareas de indexación completadas y todos sus descendientes. Se analiza el directorio seleccionado. Desmarca esta opción para un análisis completo.</string>
+    <string name="scan_exclusions">Exclusiones de carpetas</string>
+    <string name="scan_exclusions_common">Reglas generales</string>
+    <string name="scan_exclusions_root">Preajuste de raíz del sistema (solo al explorar /)</string>
+    <string name="scan_exclusions_help">Un patrón de carpeta por línea. Admite *, **, ?, [a-z], comentarios # y excepciones !. / ancla a la raíz del origen o a la carpeta del archivo de reglas. No se entra en carpetas excluidas; los archivos normales no se filtran.</string>
+    <string name="scan_exclusions_mounts">El preajuste también omite rutas detectadas de almacenamiento compartido, USB y SD. Las vistas de montaje duplicadas siempre se deduplican.</string>
+    <string name="scan_exclusions_files">.twigignore se hereda en subcarpetas. Las reglas opcionales de .gitignore se aplican primero y .twigignore puede anularlas. No se leen reglas dentro de carpetas excluidas.</string>
+    <string name="scan_gitignore">Leer .gitignore para excluir carpetas</string>
+    <string name="scan_exclusions_settings_desc">Reglas globales y preajuste para explorar la raíz del sistema local.</string>
+    <string name="scan_rules_error">No se pudieron leer o guardar las reglas: %1$s</string>
+    <string name="index_generate">Generar índice</string>
+    <string name="index_use">Usar índice</string>
+    <string name="index_properties_use">Usar índices en propiedades</string>
+    <string name="index_usage_use">Usar índices en análisis de espacio</string>
+    <string name="index_use_complete">Solo se reutilizan índices completos. Las carpetas sin índice completo se exploran directamente.</string>
+    <string name="index_generated">Índice generado.</string>
+    <string name="index_generation_progress">%1$d carpetas · %2$d archivos · %3$s</string>
+    <string name="index_rules_current">Reglas de esta carpeta</string>
+    <string name="index_rules_inherited">Reglas heredadas (solo lectura)</string>
+    <string name="index_rules_descendants">Subcarpetas configuradas</string>
+    <string name="index_rules_add">Añadir carpeta con el selector</string>
+    <string name="index_rule_pick_scope">Elija una subcarpeta de esta carpeta en el mismo origen.</string>
 </resources>

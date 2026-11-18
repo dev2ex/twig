@@ -44,6 +44,143 @@ class FileIndexRepositoryTest {
             assertTrue(w.finish())
         }
     }
+    private fun alias(path: String, target: String) = dir(path).copy(targetPath=target)
+
+    @Test fun aliasesStoreOneCopyAndResolveSearchThroughTheSelectedEntry() {
+        repo.begin(dir("/"),"aliases")!!.use { w ->
+            assertTrue(w.listing("/",listOf(dir("/actual"),alias("/view","/actual")),coveredMs=100))
+            assertTrue(w.listing("/actual",listOf(file("/actual/item",7)),coveredMs=100))
+            assertTrue("${w.failure}",w.finish())
+        }
+        assertEquals(1L,count("SELECT COUNT(*) FROM index_entries"))
+        assertEquals(directoryId("/actual"),count("SELECT target_id FROM index_directories WHERE path='/view'"))
+        assertEquals(7L,totals().knownBytes)
+        assertEquals(1L,totals().files)
+        assertEquals(7L,totals("/view").knownBytes)
+        val names=ArrayList<String>()
+        reader("/view").use { it.forEach { e,_,_,_ -> names+=e.path } }
+        assertEquals(listOf("/view/item"),names)
+        names.clear()
+        reader().use { it.forEach { e,_,_,_ -> if(e.kind==IndexKind.FILE) names+=e.path } }
+        assertEquals(1,names.size)
+        reader().use { r ->
+            var bytes=0L
+            r.directories("/",{}) { bytes+=it.totals.knownBytes }
+            assertEquals(r.totals().knownBytes,bytes)
+        }
+    }
+
+    @Test fun aliasFirstAndTargetFirstUseTheSameScanRecordAndWriterScope() {
+        repo.begin(alias("/view","/actual"),"alias-first")!!.use { w ->
+            assertNull(repo.begin(dir("/actual"),"duplicate"))
+            assertTrue(w.listing("/actual",listOf(file("/actual/item",7)),coveredMs=100))
+            assertTrue(w.finish())
+        }
+        val record=directoryId("/actual")
+        assertEquals(record,count("SELECT directory_id FROM index_records"))
+        scan("/actual",listOf(file("/actual/item",9)))
+        assertEquals(1L,count("SELECT COUNT(*) FROM index_records"))
+        assertEquals(9L,totals("/view").knownBytes)
+        assertEquals(1L,count("SELECT COUNT(*) FROM index_entries"))
+    }
+
+    @Test fun externalAliasTargetsContributeToParentTotalsAndKeepLogicalChildPaths() {
+        repo.begin(dir("/storage"),"external")!!.use { w ->
+            assertTrue(w.listing("/storage",listOf(alias("/storage/emulated","/data/media")),coveredMs=100))
+            assertNull(repo.begin(dir("/data/media"),"already-owned"))
+            assertTrue(w.listing("/data/media",listOf(dir("/data/media/0")),coveredMs=100))
+            assertTrue(w.listing("/data/media/0",listOf(file("/data/media/0/item",11)),coveredMs=100))
+            assertTrue("${w.failure}",w.finish())
+        }
+        assertEquals(11L,totals("/storage").knownBytes)
+        val paths=ArrayList<String>()
+        reader("/storage").use { it.forEach { e,_,_,_ -> paths+=e.path } }
+        assertEquals(setOf("/storage/emulated","/storage/emulated/0","/storage/emulated/0/item"),paths.toSet())
+        assertEquals(11L,totals("/storage/emulated/0").knownBytes)
+    }
+
+    @Test fun removingAnAliasNeverDeletesItsTargetAndCyclesDoNotMultiplyTotals() {
+        scan("/actual",listOf(file("/actual/item",7)))
+        repo.begin(dir("/"),"aliases",setOf("/actual"))!!.use { w ->
+            w.listing("/",listOf(dir("/actual"),alias("/view","/actual")),coveredMs=100)
+            w.finish()
+        }
+        repo.begin(dir("/"),"remove-alias",setOf("/actual"))!!.use { w ->
+            w.listing("/",listOf(dir("/actual")),coveredMs=200); w.finish()
+        }
+        assertEquals(7L,totals("/actual").knownBytes)
+        repo.begin(dir("/actual"),"cycle")!!.use { w ->
+            assertTrue(w.listing("/actual",listOf(file("/actual/item",7),alias("/actual/back","/actual")),coveredMs=300))
+            assertTrue(w.finish())
+        }
+        assertEquals(7L,totals("/actual").knownBytes)
+        assertEquals(1L,totals("/actual").files)
+    }
+
+    @Test fun aParentWaitsForAnAlreadyRunningExternalAliasTarget() {
+        val target=repo.begin(dir("/data/media"),"target")!!
+        val parent=repo.begin(dir("/storage"),"parent")!!
+        try {
+            assertTrue(parent.listing("/storage",listOf(alias("/storage/emulated","/data/media")),coveredMs=100))
+            assertTrue(parent.listing("/data/media",listOf(file("/data/media/stale",99)),coveredMs=100))
+            assertTrue(parent.finish())
+            assertEquals(IndexAttempt.RUNNING,repo.candidates("/storage").single().lastAttempt)
+            assertTrue(repo.scanning("/storage"))
+            assertTrue(target.listing("/data/media",listOf(file("/data/media/fresh",7)),coveredMs=200))
+            assertTrue(target.finish())
+            assertEquals(IndexAttempt.COMPLETE,repo.candidates("/storage").single().lastAttempt)
+            assertEquals(7L,totals("/storage").knownBytes)
+            assertEquals(0L,count("SELECT COUNT(*) FROM index_entries WHERE name='stale'"))
+        } finally { parent.close(); target.close() }
+    }
+
+    @Test fun aLaterParentBorrowsTargetsClaimedThroughAnExternalAlias() {
+        val aliasWriter=repo.begin(dir("/storage"),"view")!!
+        assertTrue(aliasWriter.listing("/storage",listOf(alias("/storage/emulated","/data/media")),coveredMs=100))
+        val parent=repo.begin(dir("/data"),"parent")!!
+        try {
+            assertTrue(parent.listing("/data",listOf(dir("/data/media")),coveredMs=100))
+            assertTrue(parent.listing("/data/media",listOf(file("/data/media/stale",99)),coveredMs=100))
+            assertTrue(parent.finish())
+            assertEquals(IndexAttempt.RUNNING,repo.candidates("/data").single().lastAttempt)
+            assertTrue(aliasWriter.listing("/data/media",listOf(file("/data/media/fresh",7)),coveredMs=200))
+            assertTrue(aliasWriter.finish())
+            assertEquals(7L,totals("/data").knownBytes)
+            assertEquals(7L,totals("/storage").knownBytes)
+        } finally { parent.close(); aliasWriter.close() }
+    }
+
+    @Test fun changedExternalTargetsKeepTheirContainingAliasScopeKnownChanged() {
+        scan("/target",listOf(file("/target/item",7)))
+        repo.markChanged()
+        repo.begin(dir("/views"),"reuse-changed",setOf("/target"))!!.use { w ->
+            assertTrue(w.listing("/views",listOf(alias("/views/alias","/target")),coveredMs=200))
+            assertTrue(w.finish())
+        }
+        assertTrue(repo.candidates("/views").single().knownChanged)
+    }
+
+    @Test fun parentExclusionsKeepIndependentVolumeIndexesReusableAndOutOfRootQueries() {
+        scan("/media",listOf(file("/media/private-item",7)))
+        repo.begin(dir("/"),"root")!!.use { w ->
+            assertTrue(w.listing("/",listOf(dir("/media").copy(excludedFromParent=true),
+                alias("/view","/media").copy(excludedFromParent=true),file("/system-file",3)),coveredMs=200))
+            assertTrue(w.finish())
+        }
+        assertEquals(IndexScanState.COMPLETE,repo.candidates("/").single().scanState)
+        assertEquals(3L,totals().knownBytes)
+        assertEquals(7L,totals("/media").knownBytes)
+        val paths=ArrayList<String>()
+        reader().use { r ->
+            r.forEach { entry,_,_,_ -> paths+=entry.path }
+            r.directories("/",{}) { fail("Excluded volume must not be a root usage tile") }
+        }
+        assertEquals(listOf("/system-file"),paths)
+        scan("/media",listOf(file("/media/new-item",11)))
+        assertEquals(11L,totals("/media").knownBytes)
+        assertEquals(3L,totals().knownBytes)
+    }
+
     @Test fun schemaStoresOnlyThreeTablesAndNoFilePathsOrVersions() {
         tree()
         repo.db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'index_%'", null).use {
@@ -69,7 +206,7 @@ class FileIndexRepositoryTest {
         val id = directoryId("/child")
         assertTrue(repo.candidates("/").isEmpty())
         repo.begin(dir("/"), "parent", setOf("/child"))!!.use {
-            it.listing("/", listOf(dir("/child")), coveredMs = 200); it.reused("/child"); it.finish()
+            it.listing("/", listOf(dir("/child")), coveredMs = 200); it.finish()
         }
         assertEquals(id, directoryId("/child")); assertEquals(7L, totals().knownBytes)
         assertEquals(IndexScanState.COMPLETE, repo.candidates("/").single().scanState)
@@ -119,7 +256,7 @@ class FileIndexRepositoryTest {
         scan("/child", listOf(file("/child/old", 2)))
         repo.begin(dir("/"), "skip-child", setOf("/child"))!!.use { parent ->
             scan("/child", listOf(file("/child/new", 8)))
-            parent.listing("/", listOf(dir("/child")), coveredMs = 200); parent.reused("/child"); parent.finish()
+            parent.listing("/", listOf(dir("/child")), coveredMs = 200); parent.finish()
         }
         assertEquals(8L, totals().knownBytes)
     }

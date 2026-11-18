@@ -1287,7 +1287,6 @@
     <string name="index_complete">كامل</string>
     <string name="index_partial">جزئي</string>
     <string name="index_changed">تغيّر منذ الفحص</string>
-    <string name="index_live">افحص الآن / حدّث الفهرس</string>
     <string name="index_truncated">أول 5,000 نتيجة</string>
     <string name="index_search_failed">فشل البحث أو تغيّر الوصول. أعد الفحص.</string>
     <string name="index_updating">جارٍ التحديث</string>
@@ -1301,9 +1300,26 @@
     <string name="index_read_failed">فشلت القراءة أو تغيّر الوصول. أعد الفحص.</string>
     <string name="index_known_bytes">الحجم المعروف (غير مكتمل)</string>
     <string name="index_unscaled">عناصر بحجم صفري</string>
-    <string name="index_automatic">تلقائي</string>
-    <string name="index_scan_options">خيارات الفحص</string>
 
-    <string name="index_skip_scanned">تخطي المجلدات الفرعية ذات مهام الفهرسة المكتملة</string>
-    <string name="index_scan_reuse_note">تُعاد الاستفادة من المجلدات الفرعية ذات مهام الفهرسة المكتملة وجميع محتوياتها. يُفحص المجلد المحدد نفسه. ألغِ تحديد هذا الخيار لإجراء فحص كامل.</string>
+    <string name="scan_exclusions">استثناء المجلدات</string>
+    <string name="scan_exclusions_common">القواعد العامة</string>
+    <string name="scan_exclusions_root">إعداد جذر النظام (عند فحص / فقط)</string>
+    <string name="scan_exclusions_help">نمط مجلد واحد في كل سطر. يدعم * و ** و ? و [a-z] وتعليقات # واستثناءات !. تشير / إلى جذر المصدر أو مجلد ملف القواعد. لا يتم الدخول إلى المجلدات المستثناة، ولا تتم تصفية الملفات العادية.</string>
+    <string name="scan_exclusions_mounts">يتخطى إعداد الجذر أيضًا مسارات التخزين المشترك وUSB وSD المكتشفة. تتم إزالة طرق عرض التركيب المكررة دائمًا.</string>
+    <string name="scan_exclusions_files">ترث المجلدات الفرعية قواعد .twigignore. تُطبّق قواعد .gitignore الاختيارية أولًا، ويمكن أن يتجاوزها .twigignore. لا تُقرأ القواعد داخل المجلدات المستثناة.</string>
+    <string name="scan_gitignore">قراءة .gitignore لاستثناء المجلدات</string>
+    <string name="scan_exclusions_settings_desc">القواعد العامة وإعدادات فحص جذر النظام المحلي.</string>
+    <string name="scan_rules_error">تعذرت قراءة قواعد الفحص أو حفظها: %1$s</string>
+    <string name="index_generate">إنشاء فهرس</string>
+    <string name="index_use">استخدام الفهرس</string>
+    <string name="index_properties_use">استخدام الفهارس للخصائص</string>
+    <string name="index_usage_use">استخدام الفهارس لتحليل التخزين</string>
+    <string name="index_use_complete">إعادة استخدام الفهارس المكتملة فقط. تُفحص المجلدات التي لا تملك فهرسًا مكتملًا مباشرة.</string>
+    <string name="index_generated">تم إنشاء الفهرس.</string>
+    <string name="index_generation_progress">%1$d مجلدات · %2$d ملفات · %3$s</string>
+    <string name="index_rules_current">قواعد هذا المجلد</string>
+    <string name="index_rules_inherited">القواعد الموروثة (للقراءة فقط)</string>
+    <string name="index_rules_descendants">المجلدات الفرعية المُعدّة</string>
+    <string name="index_rules_add">إضافة مجلد عبر المنتقي</string>
+    <string name="index_rule_pick_scope">اختر مجلدًا فرعيًا لهذا المجلد في المصدر نفسه.</string>
 </resources>

@@ -2104,7 +2104,14 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** onResume also checks the current directory on any backend, including server/favorite roots. */
+    private var propertiesIndexPolicy = com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(getApplication())
     fun refreshOnResume() {
+        val policy = com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(getApplication())
+        if (policy != propertiesIndexPolicy) {
+            propertiesIndexPolicy = policy
+            _state.value.rows.filterIsInstance<InfoNode>().filter { it.selection || it.file.isDir }
+                .distinctBy { if (it.selection) "selection" else fileKey(it.file) }.forEach { updateInfoStats(it) }
+        }
         refreshTrashRoot()
         val targets = localRefreshTargets().toMap(LinkedHashMap())
         expandedSnapshot().forEach { key ->
@@ -2401,7 +2408,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         scan.job = viewModelScope.launch {
             val start = android.os.SystemClock.elapsedRealtime()
             try {
-                selectionStats(getApplication(), targets, io, requestScan = requestIndexScan).collect {
+                selectionStats(getApplication(), targets, io).collect {
                     scan.stat = it
                     rebuild()
                 }
@@ -2491,7 +2498,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * especially on network sources, is expensive and shouldn't keep running
      * when the card is no longer visible.
      */
-    internal var requestIndexScan: com.twig.app.index.IndexScanRequest? = null
 
     private fun startDirScan(key: String, dir: XFile, forceLive: Boolean = false,
         selection: com.twig.app.index.IndexSelection? = null,
@@ -2502,7 +2508,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         st.job = viewModelScope.launch {
             val t0 = android.os.SystemClock.elapsedRealtime()
             try {
-                directoryStats(getApplication(), dir, io, forceLive, selection, requestIndexScan).collect {
+                directoryStats(getApplication(), dir, io, forceLive, selection).collect {
                     st.stat = it
                     rebuild()
                 }
@@ -2526,7 +2532,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             info.scan.scanning = true
             info.scan.job = viewModelScope.launch {
                 try {
-                    selectionStats(getApplication(), info.targets, io, forceLive, requestIndexScan).collect { info.scan.stat = it; rebuild() }
+                    selectionStats(getApplication(), info.targets, io, forceLive).collect { info.scan.stat = it; rebuild() }
                 } finally {
                     info.scan.scanning = false
                     rebuild()
@@ -2621,9 +2627,9 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         var lastUi = 0L
         st.job = viewModelScope.launch {
             try {
-                searchFiles(getApplication(), root, pattern, forceLive, selection, filter, requestIndexScan).collect { event ->
+                searchFiles(getApplication(), root, pattern, forceLive, selection, filter).collect { event ->
                     when (event) {
-                        is FileSearchEvent.Source -> { st.results.clear(); st.index = event.selection }
+                        is FileSearchEvent.Source -> { st.index = event.selection }
                         is FileSearchEvent.Hit -> st.results.add(event.file)
                         is FileSearchEvent.Finished -> st.truncated = event.truncated
                         FileSearchEvent.Failed -> { st.results.clear(); st.index = null; st.failed = true }

@@ -19,6 +19,7 @@ internal inline fun observedScan(
 ) {
     val observation = try { factory?.invoke(root)?.let(::OptionalObservation) } catch (e: CancellationException) {
         throw e
+    } catch (e: SecurityException) { throw e
     } catch (_: Exception) { null }
     try {
         val outcome = scan(observation)
@@ -51,8 +52,9 @@ internal fun walkTree(
     var partialListing = false
     var skipped = 0
     val progress = object : ScanObservation {
+        override val exclusions get() = (observation as? ScanObservation)?.exclusions
         override val reusesSubtrees: Boolean get() = (observation as? ScanObservation)?.reusesSubtrees == true
-        override fun preferFreshSubtree(directory: XFile) = (observation as? ScanObservation)?.preferFreshSubtree(directory) == true
+        override val appliesExclusions get() = (observation as? ScanObservation)?.appliesExclusions != false
         override fun completedSubtree(directory: XFile): com.twig.app.index.CachedScanSubtree? {
             val subtree = (observation as? ScanObservation)?.completedSubtree(directory)
             if (subtree != null) skipped += subtree.totals.skippedDirectories.toInt()
@@ -84,59 +86,81 @@ private fun walkTreeRaw(
     visit: (parent: XFile, file: XFile) -> Unit,
 ): TreeWalkResult {
     val fs = FsRegistry.of(root)
-    if (fs is LocalFileSystem && (observation as? ScanObservation)?.reusesSubtrees != true) {
-        return if (forSize) walkLocalForSize(root, maxDepth, stopped, observation, visit)
+    val rules = (observation as? ScanObservation)?.exclusions
+    val applyRules = (observation as? ScanObservation)?.appliesExclusions != false
+    if (rules == null && fs is LocalFileSystem && (observation as? ScanObservation)?.reusesSubtrees != true) {
+        return if (forSize) walkLocalForSize(root, maxDepth, stopped, observation, visit = visit)
         else fs.walk(root, maxDepth, stopped = stopped, observation = observation, followLinks = false, visit = visit)
     }
-    val exclusions = (fs as? LocalFileSystem)?.scanExclusions(root).orEmpty()
+    val policy = rules?.localPolicy ?: (fs as? LocalFileSystem)?.scanPolicy(root)
+    rules?.rootPaths(policy?.identities?.storageExclusions(root.path).orEmpty())
+    val exclusions = if (rules != null) policy?.let {
+        // Live properties/usage ignore configured rules, but still prune kernel trees.
+        // Search/generation expose those paths through the configurable root preset.
+        val configurableKernelPaths = if (applyRules) setOf("/proc", "/sys", "/dev") else emptySet()
+        it.excludedPaths - it.identities.storageExclusions(root.path) - configurableKernelPaths
+    }.orEmpty() else policy?.excludedPaths.orEmpty()
+    val identities = policy?.identities
     val queue = ArrayDeque<Pair<XFile, Int>>().apply { addLast(root to 0) }
-    val seen = HashSet<Pair<String, String>>().apply { add(root.scheme to root.path) }
+    fun identity(file: XFile) = file.scheme to (identities?.resolve(file.path) ?: file.path)
+    val seen = HashSet<Pair<String, String>>().apply { add(identity(root)) }
     var limited = false
     var failed = false
     while (queue.isNotEmpty()) {
         if (stopped()) return TreeWalkResult(true, failed)
-        val (dir, depth) = queue.removeFirst()
-        if (depth >= maxDepth) { limited = true; continue }
-        val subtree = (observation as? ScanObservation)?.completedSubtree(dir)
-        if (subtree != null) {
-            if (reuseTotals != null) reuseTotals(dir, subtree.totals)
-            else if (subtree.forEach(maxDepth - depth, stopped, visit)) {
-                limited = true
-                if (stopped()) return TreeWalkResult(true, failed)
+        val frontier = ArrayList<Pair<XFile, Int>>()
+        repeat(if (fs is LocalFileSystem && rules != null) 128 else 1) {
+            val next = queue.removeFirstOrNull() ?: return@repeat
+            val (dir, depth) = next
+            if (depth >= maxDepth) { limited = true; return@repeat }
+            if (dir.path in exclusions) { observation?.listed(dir, ListingState.UNREADABLE); return@repeat }
+            val subtree = (observation as? ScanObservation)?.completedSubtree(dir)
+            if (subtree != null) {
+                subtree.use {
+                    if (reuseTotals != null) reuseTotals(dir, subtree.totals)
+                    else if (subtree.forEach(maxDepth - depth, stopped, visit)) limited = true
+                }
+            } else frontier += next
+        }
+        if (stopped()) return TreeWalkResult(true, failed)
+        if (frontier.isEmpty()) continue
+        val batch = if (fs is LocalFileSystem && rules != null) {
+            if (forSize) fs.scanListings(frontier.map { it.first }, stopped, ::localSizeEntry)
+            else fs.scanListings(frontier.map { it.first }, stopped)
+        } else emptyMap()
+        for ((dir, depth) in frontier) {
+            var state = ListingState.COMPLETE
+            val entries = try {
+                if (batch.isNotEmpty()) batch.getValue(dir.path).let { state = it.state; it.entries }
+                else if (forSize) listForSize(dir) else FsRegistry.of(dir).list(dir)
+            } catch (e: CancellationException) { throw e
+            } catch (_: Exception) {
+                observation?.listed(dir, ListingState.UNREADABLE)
+                failed = true
+                continue
             }
-            observation.listed(dir, ListingState.COMPLETE, subtree.coveredMs)
-            continue
-        }
-        if (fs is LocalFileSystem &&
-            (observation as? ScanObservation)?.preferFreshSubtree(dir) == true) {
-            val result = if (forSize) walkLocalForSize(dir, maxDepth - depth, stopped, observation, visit)
-            else fs.walk(dir, maxDepth - depth, stopped = stopped, observation = observation, followLinks = false, visit = visit)
-            limited = limited || result.limited
-            failed = failed || result.failedListings
-            continue
-        }
-        val entries = try { if (forSize) listForSize(dir) else FsRegistry.of(dir).list(dir) } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            observation?.listed(dir, ListingState.UNREADABLE)
-            failed = true
-            continue
-        }
-        for (file in entries) {
-            if (stopped()) {
-                observation?.listed(dir, ListingState.PARTIAL)
-                return TreeWalkResult(true, failed)
+            if (state == ListingState.UNREADABLE) {
+                observation?.listed(dir, state); failed = true; continue
             }
-            observation?.entry(dir, file)
-            visit(dir, file)
-            if (file.isDir && !file.isSymbolicLink) {
-                if (file.path in exclusions) observation?.listed(file, ListingState.UNREADABLE)
-                else if (depth + 1 >= maxDepth) limited = true
-                else if (seen.add(file.scheme to file.path)) queue.addLast(file to depth + 1)
-                else limited = true
+            rules?.listed(dir, entries)
+            for (file in entries) {
+                if (stopped()) {
+                    observation?.listed(dir, ListingState.PARTIAL)
+                    return TreeWalkResult(true, failed)
+                }
+                val excludedByRule = applyRules && file.isDir && rules?.omitted(file) == true
+                observation?.entry(dir, file)
+                if (excludedByRule) continue
+                visit(dir, file)
+                if (file.isDir && !file.isSymbolicLink) {
+                    if (file.path in exclusions) observation?.listed(file, ListingState.UNREADABLE)
+                    else if (depth + 1 >= maxDepth) limited = true
+                    else if (seen.add(identity(file))) queue.addLast(file to depth + 1)
+                }
             }
+            if (state == ListingState.PARTIAL) limited = true
+            observation?.listed(dir, state, System.currentTimeMillis())
         }
-        observation?.listed(dir, ListingState.COMPLETE, System.currentTimeMillis())
     }
     return TreeWalkResult(limited, failed)
 }
@@ -145,23 +169,12 @@ private fun walkTreeRaw(
 @PublishedApi
 internal class OptionalObservation(private val delegate: ScanObservation) : ScanObservation {
     private var enabled = true
+    override val exclusions get() = delegate.exclusions
+    override val appliesExclusions get() = delegate.appliesExclusions
     override val reusesSubtrees: Boolean get() = enabled && delegate.reusesSubtrees
-    override fun preferFreshSubtree(directory: XFile): Boolean {
-        if (!enabled) return false
-        return try { delegate.preferFreshSubtree(directory) } catch (e: Exception) {
-            if (e is CancellationException || e is SecurityException) throw e
-            record { throw e }
-            false
-        }
-    }
-
     override fun completedSubtree(directory: XFile): com.twig.app.index.CachedScanSubtree? {
         if (!enabled) return null
-        return try { delegate.completedSubtree(directory) } catch (e: Exception) {
-            if (e is CancellationException || e is SecurityException) throw e
-            record { throw e }
-            null
-        }
+        return delegate.completedSubtree(directory)
     }
 
     override fun entry(parent: XFile, file: XFile) = record { delegate.entry(parent, file) }
@@ -182,7 +195,7 @@ internal class OptionalObservation(private val delegate: ScanObservation) : Scan
             try {
                 delegate.finished(if (e is CancellationException) IndexAttempt.CANCELLED else IndexAttempt.FAILED)
             } catch (_: Exception) { /* Recovery will discard any remaining staging rows. */ }
-            if (e is CancellationException) throw e
+            if (e is CancellationException || e is SecurityException) throw e
         }
     }
 }

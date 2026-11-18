@@ -37,7 +37,11 @@ class TreemapException(message: String) : RuntimeException(message)
  * by the UI for progress; set [stop] to wind down (e.g. when leaving the occupying
  * view). Blocking IO — must be called from a worker thread.
  */
-class TreemapScanner(private val cacheDir: java.io.File, private val observations: ScanObservationFactory? = null) {
+class TreemapScanner(private val cacheDir: java.io.File, private var observations: ScanObservationFactory? = null) {
+
+    internal fun defaultObservations(factory: ScanObservationFactory) { if (observations == null) observations = factory }
+
+    internal var checkpoint: () -> Unit = {}
 
     @Volatile var scanned = 0
         private set
@@ -46,14 +50,10 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         private set
 
     @Volatile var stop = false
-    internal var reusedSummaries = false
-        private set
-    internal var deferredDetails = false
-        private set
 
     /** Directory scopes use the shared walker; archives are mounted first, sharing the pane's cache. */
-    fun scanRoot(target: XFile, reuseCompletedSummaries: Boolean = false, preferIndexedDetails: Boolean = false): TreemapEntry {
-        scanned = 0; bytes = 0L; reusedSummaries = false; deferredDetails = false
+    fun scanRoot(target: XFile): TreemapEntry {
+        scanned = 0; bytes = 0L
         val rootFile = if (target.isDir) {
             target
         } else {
@@ -66,8 +66,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         val root = TreemapEntry(rootFile, true, 0, ArrayList(), null)
         var failed = false
         observedScan(rootFile, observations) { observation ->
-            deferredDetails = preferIndexedDetails && observation != null
-            val result = scanTree(root, observation, reuseCompletedSummaries)
+            val result = scanTree(root, observation)
             failed = result.failedListings
             root.skippedDirectories = result.skippedDirectories
             root.incomplete = root.incomplete || result.limited || result.failedListings || scanned >= MAX_ENTRIES
@@ -77,7 +76,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         return root
     }
 
-    private fun scanTree(root: TreemapEntry, observation: TreeObservation?, reuseCompletedSummaries: Boolean): ScanWalkResult {
+    private fun scanTree(root: TreemapEntry, observation: TreeObservation?): ScanWalkResult {
         fun key(file: XFile) = file.scheme to
             if (file.scheme == LocalFileSystem.SCHEME) java.io.File(file.path).absolutePath else file.path
         val dirs = HashMap<Pair<String, String>, TreemapEntry>()
@@ -85,7 +84,8 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         val order = ArrayList<TreemapEntry>().apply { add(root) }
         val coverage = object : com.twig.app.index.ScanObservation {
             override val reusesSubtrees: Boolean get() = (observation as? com.twig.app.index.ScanObservation)?.reusesSubtrees == true
-            override fun preferFreshSubtree(directory: XFile) = (observation as? com.twig.app.index.ScanObservation)?.preferFreshSubtree(directory) == true
+            override val exclusions get() = (observation as? com.twig.app.index.ScanObservation)?.exclusions
+            override val appliesExclusions get() = (observation as? com.twig.app.index.ScanObservation)?.appliesExclusions != false
             override fun completedSubtree(directory: XFile) = (observation as? com.twig.app.index.ScanObservation)?.completedSubtree(directory)
             override fun finished(outcome: IndexAttempt) = Unit
             override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
@@ -98,22 +98,8 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
             }
         }
         val result = walkTree(root.file, ScanLimits.MAX_DEPTH + 1, forSize = true,
-            stopped = { stop || scanned >= MAX_ENTRIES }, observation = coverage,
-            reuseTotals = if (!reuseCompletedSummaries) null else { directory, totals ->
-                if (!deferredDetails) {
-                    val cached = dirs.getValue(key(directory))
-                    cached.size = totals.knownBytes
-                    cached.skippedDirectories = totals.skippedDirectories.toInt()
-                }
-                bytes += totals.knownBytes
-                reusedSummaries = true
-            },
+            stopped = { checkpoint(); stop || scanned >= MAX_ENTRIES }, observation = coverage,
         ) { listingParent, file ->
-            if (deferredDetails) {
-                scanned++
-                if (file.isScanRegularFile()) bytes += file.size.coerceAtLeast(0)
-                return@walkTree
-            }
             val parent = dirs[key(listingParent)] ?: return@walkTree
             scanned++
             val directory = file.isDir && !file.isSymbolicLink
@@ -129,7 +115,6 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
                 bytes += size
             }
         }
-        if (deferredDetails) root.size = bytes
         // Both walkers deliver parents before descendants. Reverse order folds
         // directory totals upward once, rather than once per file per ancestor.
         for (dir in order.asReversed()) {

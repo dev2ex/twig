@@ -8,21 +8,25 @@ class FileIndexWriter internal constructor(
     val jobId: Long,
     internal val rootKey: String,
     internal val startMutation: Long,
-    internal val excludedRoots: Set<String>,
+    excludedRoots: Set<String>,
     borrowedRoots: Set<String>,
 ) : Closeable {
+    internal val excludedRoots = excludedRoots.toMutableSet()
     private var ended = false
     internal val borrowedRoots = borrowedRoots.toMutableSet()
     internal var disabled = false
     internal var conflicted = false
-    internal val reusedKeys = HashSet<String>()
+    internal var retainCompletedBranches = false
     internal val observedDirectories = hashSetOf(rootKey)
     internal val openDirectories = HashSet<String>()
     internal val completedDirectories = HashSet<String>()
+    internal val additionalRoots = HashSet<String>()
+    internal val scopeRoots: Set<String> get() = additionalRoots + rootKey
     private val pending = ArrayList<Pair<String, IndexEntry>>(BATCH_SIZE)
     var failure: Exception? = null
         private set
-    internal fun owns(path: String) = !disabled && indexContains(rootKey, path) && excludedRoots.none { indexContains(it, path) }
+    internal fun owns(path: String) = !disabled && (indexContains(rootKey, path) || additionalRoots.any { indexContains(it, path) }) &&
+        excludedRoots.none { indexContains(it, path) } && borrowedRoots.none { indexContains(it, path) }
     fun listing(parentKey: String, entries: Iterable<IndexEntry>, state: IndexListing = IndexListing.COMPLETE, coveredMs: Long): Boolean =
         synchronized(repository.lock) {
             if (ended) return@synchronized false
@@ -34,7 +38,6 @@ class FileIndexWriter internal constructor(
     fun listed(parentKey: String, state: IndexListing, coveredMs: Long): Boolean = synchronized(repository.lock) {
         if (ended) false else safely { flush(); repository.listed(this, parentKey, state, coveredMs) }
     }
-    internal fun reused(key: String) = synchronized(repository.lock) { reusedKeys += key }
     private fun append(parentKey: String, entry: IndexEntry) {
         require(entry.key != rootKey) { "Listing escapes through the scan root" }
         if (disabled) return
@@ -46,9 +49,10 @@ class FileIndexWriter internal constructor(
         if (!repository.withinBudget()) throw IndexStorageLimitException()
         repository.observe(this, pending); pending.clear()
     }
-    fun finish(outcome: IndexAttempt = IndexAttempt.COMPLETE): Boolean = synchronized(repository.lock) {
+    fun finish(outcome: IndexAttempt = IndexAttempt.COMPLETE, publishCompleted: Boolean = true): Boolean = synchronized(repository.lock) {
         if (ended) return@synchronized false
         require(outcome !in setOf(IndexAttempt.RUNNING, IndexAttempt.INTERRUPTED))
+        if (!publishCompleted) retainCompletedBranches = false
         safely {
             if (outcome in setOf(IndexAttempt.COMPLETE, IndexAttempt.LIMITED)) flush()
             repository.finished(this, outcome); ended = true; pending.clear()

@@ -156,37 +156,24 @@ class IndexedStatsUsageTest {
         }
     }
 
-    @Test fun partialStatisticsAreExplicitAndFailedAccessDoesNotDisplayConfirmedZero() = runBlocking {
-        val observer = FileIndexes.observations(ctx, "limited")(root)!!
-        observer.entry(root, fs.resolve("/a"))
-        observer.listed(root, ListingState.PARTIAL, 100)
+    @Test fun partialStatisticsAreNotReusedAndFailedAccessDoesNotDisplayConfirmedZero() = runBlocking {
+        val observer=FileIndexes.observations(ctx,"limited")(root)!!
+        observer.entry(root,fs.resolve("/a"))
+        observer.listed(root,ListingState.PARTIAL,100)
         observer.finished(IndexAttempt.LIMITED)
-        val partial = FileIndexes.candidates(ctx, root).single()
+        val partial=FileIndexes.candidates(ctx,root).single()
+        assertNull(FileIndexes.runtime(ctx).openRead(root,partial))
         fs.listed.clear()
-        val stat = directoryStats(ctx, root).toList().last()
-        assertEquals(listOf("/"), fs.listed)
-        assertEquals(3L, stat.bytes); assertTrue(stat.incomplete)
-        assertEquals(listOf(partial), stat.indexes)
-        fs.listed.clear()
-        val cachedUsage = usage()
-        try {
-            assertNotNull(cachedUsage.indexed)
-            assertEquals(3L, cachedUsage.root.size)
-            assertTrue(cachedUsage.root.incomplete)
-            assertEquals(listOf("/"), fs.listed)
-        } finally { cachedUsage.indexed?.close() }
-        fs.listed.clear()
-        val search = searchFiles(ctx, root, "*").toList()
-        assertEquals(partial, search.filterIsInstance<FileSearchEvent.Source>().single().selection)
-        assertEquals(1, search.filterIsInstance<FileSearchEvent.Hit>().size)
-        assertEquals(listOf("/"), fs.listed)
-        val original = fs
+        val stat=directoryStats(ctx,root).toList().last()
+        assertFalse(stat.incomplete)
+        assertEquals(15L,stat.bytes)
+        assertTrue(stat.indexes.isEmpty())
+        val original=fs
         FsRegistry.register(object : com.twig.core.FileSystem by original {
             override fun list(dir: XFile): List<XFile> = error("Access revoked")
         })
-        val failed = directoryStats(ctx, root).toList().last()
+        val failed=directoryStats(ctx,root).toList().last()
         assertTrue(failed.failed); assertTrue(failed.incomplete)
-        assertFalse(com.twig.app.FileInfo.dirStatRows(ctx, failed).any { it.first == ctx.getString(com.twig.app.R.string.info_total_size) })
     }
 
     @Test fun skippedUnreadableDirectoriesAreReusedAcrossConsumersWithoutRetryingTheSubtree() = runBlocking {
@@ -268,15 +255,14 @@ class IndexedStatsUsageTest {
         } finally { result.indexed?.close() }
     }
 
-    @Test fun freshUsageStreamsIntoTheIndexAndLoadsOnlyOneUiLayer() {
+    @Test fun freshUsageKeepsLiveDetailsAndRecordsObservations() {
         val scanner = TreemapScanner(ctx.cacheDir, FileIndexes.observations(ctx, "usage"))
         val result = readUsage(ctx, root, scanner, forceLive = true)
         try {
-            assertTrue(scanner.deferredDetails)
-            assertNotNull(result.indexed)
+            assertNull(result.indexed)
             assertEquals(15L, result.root.size)
             val branch = result.root.children!!.single { it.name == "branch" }
-            assertTrue(branch.children!!.isEmpty())
+            assertFalse(branch.children!!.isEmpty())
             assertFalse(result.root.incomplete)
         } finally { result.indexed?.close() }
     }

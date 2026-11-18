@@ -7,8 +7,9 @@ import java.util.concurrent.CancellationException
 
 /** One live task owns this sink's completion; native searches do not create a sink. */
 interface ScanObservation : TreeObservation {
+    val exclusions: ScanExclusions? get() = null
+    val appliesExclusions: Boolean get() = true
     val reusesSubtrees: Boolean get() = false
-    fun preferFreshSubtree(directory: XFile): Boolean = false
     fun completedSubtree(directory: XFile): CachedScanSubtree? = null
     fun finished(outcome: IndexAttempt)
 }
@@ -24,29 +25,41 @@ class FileIndexObservation private constructor(
     private val writer: FileIndexWriter,
     private val metadata: (XFile) -> IndexEntry,
     private val key: (XFile) -> String,
+    root: XFile,
 ) : ScanObservation {
     private var stopped = false
     private var adapterFailure: Exception? = null
     val failure: Exception? get() = adapterFailure ?: writer.failure
+    private val routes = hashMapOf(key(root) to root.path)
+    private val listed = HashSet<String>()
+
+    private fun firstRoute(directory: XFile): Boolean {
+        val identity = key(directory)
+        return routes.getOrPut(identity) { directory.path } == directory.path && identity !in listed
+    }
 
     override fun entry(parent: XFile, file: XFile) = optional {
+        if (!firstRoute(parent)) return@optional
         val entry = metadata(file)
-        require(entry.key == key(file)) { "Observation identity differs from its metadata key" }
+        require((entry.targetPath ?: entry.key) == key(file)) { "Observation identity differs from its metadata key" }
         if (!writer.observe(key(parent), entry)) stopped = true
     }
 
     override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) = optional {
+        if (!firstRoute(directory)) return@optional
         val coverage = when (state) {
             ListingState.COMPLETE -> IndexListing.COMPLETE
             ListingState.PARTIAL -> IndexListing.PARTIAL
             ListingState.UNREADABLE -> IndexListing.UNREADABLE
         }
         if (!writer.listed(key(directory), coverage, completedAtMs)) stopped = true
+        listed += key(directory)
     }
 
-    internal fun reused(directory: XFile) = optional { writer.reused(key(directory)) }
-    override fun finished(outcome: IndexAttempt) = optional {
-        writer.finish(outcome)
+    override fun finished(outcome: IndexAttempt) = finish(outcome, true)
+
+    internal fun finish(outcome: IndexAttempt, publishCompleted: Boolean) = optional {
+        writer.finish(outcome, publishCompleted)
         stopped = true
     }
 
@@ -71,13 +84,17 @@ class FileIndexObservation private constructor(
             metadata: (XFile) -> IndexEntry,
             key: (XFile) -> String,
             excludedRoots: Set<String> = emptySet(),
+            retainCompletedBranches: Boolean = false,
         ): FileIndexObservation? = try {
             val mapped = metadata(root)
             // The user explicitly selected this directory alias as the scope;
             // only descendant links remain leaves (e.g. /sdcard as a start).
-            val entry = if (root.isDir && mapped.kind in setOf(IndexKind.SYMLINK, IndexKind.DIRECTORY_SYMLINK)) mapped.copy(kind = IndexKind.DIRECTORY) else mapped
-            require(entry.key == key(root))
-            repository.begin(entry, trigger, excludedRoots)?.let { FileIndexObservation(it, metadata, key) }
+            val entry = if (root.isDir && mapped.targetPath == null && mapped.kind in setOf(IndexKind.SYMLINK, IndexKind.DIRECTORY_SYMLINK)) mapped.copy(kind = IndexKind.DIRECTORY) else mapped
+            require((entry.targetPath ?: entry.key) == key(root))
+            repository.begin(entry, trigger, excludedRoots)?.let {
+                it.retainCompletedBranches = retainCompletedBranches
+                FileIndexObservation(it, metadata, key, root)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

@@ -92,7 +92,6 @@ class FileAdapter(
     private val onIconClick: ((PaneViewModel.Node) -> Unit)? = null,
 ) : ListAdapter<PaneViewModel.Node, RecyclerView.ViewHolder>(DIFF) {
 
-    var onInfoRefresh: (PaneViewModel.InfoNode) -> Unit = {}
 
     var onItemDrag: ((RecyclerView.ViewHolder) -> Unit)? = null
 
@@ -713,8 +712,8 @@ class FileAdapter(
                 if (sectionIndex == 0 && stat != null && (node.file.isDir || node.selection)) {
                     val status = stat.label(ctx)
                     b.indexStatus.visibility = if (status.isEmpty()) View.GONE else View.VISIBLE
-                    b.indexStatus.text = status + if (stat.indexes.isNotEmpty()) "\n" + ctx.getString(R.string.index_live) else ""
-                    b.indexStatus.setOnClickListener(if (stat.indexes.isNotEmpty()) View.OnClickListener { onInfoRefresh(node) } else null)
+                    b.indexStatus.text = status
+                    b.indexStatus.setOnClickListener(null)
                 }
                 val rows = if (sectionIndex == 0 && stat != null && !node.selection) {
                     d.sections[0].rows + FileInfo.dirStatRows(ctx, stat)

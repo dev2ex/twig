@@ -7,6 +7,8 @@ import com.twig.app.Connections
 import com.twig.app.SavedConnection
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -122,4 +124,17 @@ class SearchCollapseTest {
         assertTrue("should only close the search", searchRows().isEmpty())
         assertTrue("should not also expand the server", !row().expanded)
     }
+    @Test fun mixedSearchProvenanceDoesNotDiscardEarlierLiveHits() = runTest(dispatcher) {
+        val (_,root)=server("mixed-index.test")
+        vm.revealPath(root)
+        advanceUntilIdle()
+        scanDirStat(XFile(root.scheme,"/dir1",true),dispatcher,
+            com.twig.app.index.FileIndexes.observations(app,"generate")).toList()
+        vm.startSearch(root,"*.txt")
+        val completed=vm.state.first { state -> state.rows.filterIsInstance<PaneViewModel.SearchNode>().any { !it.scanning } }
+        val search=completed.rows.filterIsInstance<PaneViewModel.SearchNode>().single()
+        assertEquals(2,search.matchedFiles)
+        assertTrue(search.index!=null)
+    }
+
 }

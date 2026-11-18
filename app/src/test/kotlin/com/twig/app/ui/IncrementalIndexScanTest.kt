@@ -7,7 +7,6 @@ import com.twig.app.Connections
 import com.twig.app.SavedConnection
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexAttempt
-import com.twig.app.index.IndexScanOptions
 import com.twig.app.index.IndexScanState
 import com.twig.app.secure.Secrets
 import com.twig.core.FileSystem
@@ -39,11 +38,17 @@ class IncrementalIndexScanTest {
     private fun root() = fs.root()
     private fun hits(events: List<FileSearchEvent>) = events.filterIsInstance<FileSearchEvent.Hit>().map { it.file.path }.toSet()
     private fun candidate(path: String = "/") = FileIndexes.candidates(ctx, XFile(scheme, path, true)).single().candidate
-    private suspend fun scan(options: IndexScanOptions) = searchFiles(ctx, root(), "*", forceLive = true,
-        requestScan = { options }).toList().also { assertFalse(it.contains(FileSearchEvent.Failed)) }
+    private suspend fun generate(path: String = "/") = scanDirStat(XFile(scheme,path,true),
+        observations=FileIndexes.observations(ctx,"generate")).toList().last()
+    private suspend fun search(live: Boolean = false) = searchFiles(ctx,root(),"*",forceLive=live).toList()
+    private fun completedTasks(path: String = "/") = FileIndexes.runtime(ctx).let { runtime ->
+        val selection = FileIndexes.candidates(ctx, XFile(scheme, path, true)).single()
+        runtime.repository(selection.source).completedTaskRoots()
+    }
 
     @Before fun setup() {
         ctx = ApplicationProvider.getApplicationContext()
+        ctx.getSharedPreferences("twig_prefs",0).edit().clear().commit()
         FileIndexes.resetForTests(ctx)
         File(ctx.noBackupFilesDir, "file-index").deleteRecursively()
         Secrets.reset(ctx)
@@ -68,291 +73,172 @@ class IncrementalIndexScanTest {
         Secrets.reset(ctx)
     }
 
-    @Test fun aPreviouslyCompletedSelectedRootCannotSkipItsOwnTask() = runBlocking {
-        val before = scan(IndexScanOptions(skipScanned = false))
-        val saved = candidate()
-        val recorded = saved.coveredMs
-        dirs["/child"] = listOf("new.txt")
-        files["/child/new.txt"] = "new contents"
-        times["/"] = 2000; times["/child"] = 2000
+    @Test fun generationAlwaysRefreshesPreviouslyCompletedChildren() = runBlocking {
+        generate("/child")
+        files["/child/old.txt"]="changed contents"
         fake.listed.clear()
-        val reused = scan(IndexScanOptions())
-        assertNotEquals(hits(before), hits(reused))
-        assertTrue("/child/new.txt" in hits(reused))
-        assertFalse("/child/old.txt" in hits(reused))
-        assertNull(reused.filterIsInstance<FileSearchEvent.Source>().single().selection)
-        assertEquals(listOf("/", "/", "/child"), fake.listed)
-        assertTrue(candidate().coveredMs!! >= recorded!!)
-        assertTrue(candidate().revision > saved.revision)
+        generate()
+        assertTrue("/child" in fake.listed)
+        assertEquals(17L,FileIndexes.runtime(ctx).openRead(root())!!.use { it.totals().knownBytes })
     }
 
-    @Test fun unchangedDirectoryTimesDoNotHideChangesWithoutCompletedChildTasks() = runBlocking {
-        scan(IndexScanOptions())
-        files["/child/old.txt"] = "longer contents"
-        dirs["/child"] = listOf("old.txt", "new.txt"); files["/child/new.txt"] = "new"
-        fake.listed.clear()
-        val found = hits(scan(IndexScanOptions()))
-        assertTrue("/child/new.txt" in found)
-        assertEquals(listOf("/", "/", "/child"), fake.listed)
-        assertEquals(19L, directoryStats(ctx, root()).toList().last().bytes)
-    }
-
-    @Test fun unvisitedChildrenAreScannedUnderAnIndexedParent() = runBlocking {
-        val source = FileIndexes.candidates(ctx, root())
-        assertTrue(source.isEmpty())
-        val observer = FileIndexes.observations(ctx, "limited")(root())!!
-        observer.entry(root(), fs.stat("/child")!!)
-        observer.entry(root(), fs.stat("/root.txt")!!)
-        observer.listed(root(), com.twig.core.ListingState.COMPLETE)
-        observer.finished(IndexAttempt.LIMITED)
-        fake.listed.clear()
-        assertTrue("/child/old.txt" in hits(scan(IndexScanOptions())))
-        assertEquals(listOf("/", "/", "/child"), fake.listed)
-        assertEquals(IndexScanState.COMPLETE, candidate().scanState)
-    }
-
-    @Test fun clearingTheOptionRefreshesNamesSizesAndDirectoryCoverage() = runBlocking {
-        scan(IndexScanOptions())
-        dirs["/child"] = listOf("new.txt"); files["/child/new.txt"] = "new contents"
-        fake.listed.clear()
-        val events = scan(IndexScanOptions.FULL)
-        assertEquals(setOf("/child", "/root.txt", "/child/new.txt"), hits(events))
-        assertEquals(listOf("/", "/child"), fake.listed)
-        assertEquals(13L, directoryStats(ctx, root()).toList().last().bytes)
-    }
-
-    @Test fun reusingKnownChangedRecordsDoesNotAdvertiseThemAsFresh() = runBlocking {
-        searchFiles(ctx, fs.stat("/child")!!, "no-match", forceLive = true).toList()
-        scan(IndexScanOptions())
-        FileIndexes.mutated(ctx)
-        assertTrue(candidate().knownChanged)
-        scan(IndexScanOptions())
-        assertTrue(candidate().knownChanged)
-    }
-
-    @Test fun statisticsAndUsageFollowTheChosenReusePolicy() = runBlocking {
-        searchFiles(ctx, fs.stat("/child")!!, "no-match", forceLive = true).toList()
-        scan(IndexScanOptions())
-        files["/child/old.txt"] = "longer contents"
-        val cachedStats = directoryStats(ctx, root(), forceLive = true, requestScan = { IndexScanOptions() }).toList().last()
-        assertEquals(3L, cachedStats.bytes)
-        assertEquals(1, cachedStats.liveDirectories)
-        assertTrue(cachedStats.indexes.isEmpty())
-        val scanner = TreemapScanner(ctx.cacheDir, FileIndexes.observations(ctx, "usage", IndexScanOptions()))
-        val usage = readUsage(ctx, root(), scanner, forceLive = true, scanOptions = IndexScanOptions())
-        usage.indexed!!.use {
-            assertEquals(3L, usage.root.size)
-            assertEquals(2, scanner.scanned)
-        }
-        assertEquals(16L, directoryStats(ctx, root(), forceLive = true, requestScan = { IndexScanOptions.FULL }).toList().last().bytes)
-    }
-
-    @Test fun independentlyScannedChildAttachesWithoutReplacingItsRecordedTime() = runBlocking {
-        val child = fs.stat("/child")!!
-        searchFiles(ctx, child, "*", forceLive = true).toList()
-        val recorded = candidate("/child").coveredMs
-        times["/child"] = 2000
-        fake.listed.clear()
-        assertTrue("/child/old.txt" in hits(scan(IndexScanOptions())))
-        assertFalse("/child" in fake.listed)
-        assertEquals(recorded, candidate("/child").coveredMs)
-        assertEquals(3L, directoryStats(ctx, root()).toList().last().bytes)
-        // Disabling task skipping must refresh the recorded child contents.
-        dirs["/child"] = listOf("new.txt"); files["/child/new.txt"] = "new"
-        assertTrue("/child/new.txt" in hits(scan(IndexScanOptions(skipScanned = false))))
-    }
-
-    @Test fun directorySymlinksRemainLeavesWhenSkippingCompletedTasks() = runBlocking {
-        dirs["/"] = listOf("alias", "child", "root.txt")
-        dirs["/alias"] = listOf("hidden.txt"); files["/alias/hidden.txt"] = "hidden"
-        links += "/alias"
-        scan(IndexScanOptions.FULL)
-        fake.listed.clear()
-        val events = scan(IndexScanOptions())
-        assertFalse("/alias" in fake.listed)
-        assertFalse("/alias/hidden.txt" in hits(events))
-        val alias = events.filterIsInstance<FileSearchEvent.Hit>().single { it.file.path == "/alias" }.file
-        assertTrue(alias.isSymbolicLink)
-    }
-
-    @Test fun mutationBeforeCompletedSubtreeReuseAbortsAndReleasesTheReadLease() = runBlocking {
-        searchFiles(ctx, fs.stat("/child")!!, "no-match", forceLive = true).toList()
-        val observations: com.twig.app.index.ScanObservationFactory = { selected ->
-            val delegate = FileIndexes.observations(ctx, "mutation-test", IndexScanOptions())(selected)!!
-            object : com.twig.app.index.ScanObservation by delegate {
-                override fun completedSubtree(directory: XFile): com.twig.app.index.CachedScanSubtree? {
-                    if (directory.path == "/child") FileIndexes.mutated(ctx)
-                    return delegate.completedSubtree(directory)
-                }
-            }
-        }
-        assertTrue(runCatching { scanSearch(root(), "*", observations).toList() }.isFailure)
-        assertTrue(candidate("/child").knownChanged)
-    }
-
-    @Test fun propertiesReportAChangedAccessContextWhileChoosingOptions() = runBlocking {
-        scan(IndexScanOptions())
-        val result = directoryStats(ctx, root(), forceLive = true,
-            requestScan = { throw SecurityException("Access changed before the dialog") }).toList().last()
-        assertTrue(result.failed)
-    }
-
-    @Test fun aCompletedChildTaskSkipsAllDescendantMetadataAndStaging() = runBlocking {
-        dirs["/child"] = listOf("deep")
-        dirs["/child/deep"] = listOf("old.txt")
-        files["/child/deep/old.txt"] = "bb"
-        searchFiles(ctx, fs.stat("/child")!!, "no-match", forceLive = true).toList()
-        val source = FileIndexes.candidates(ctx, fs.stat("/child")!!).single().source
-        val repo = FileIndexes.runtime(ctx).repository(source)
-        repo.db.execSQL("CREATE TEMP TRIGGER reject_child_staging BEFORE INSERT ON index_entries WHEN (SELECT path FROM index_directories WHERE id=NEW.directory_id)='/child' BEGIN SELECT RAISE(FAIL,'Completed child tasks must not stage descendants'); END")
-        onStat = { if (it.startsWith("/child")) throw AssertionError("Completed child task must not stat descendants") }
-        fake.listed.clear()
-        try {
-            val result = directoryStats(ctx, root(), forceLive = true, requestScan = { IndexScanOptions() }).toList().last()
-            assertFalse(result.failed)
-            assertEquals(2, result.files)
-            assertEquals(2, result.dirs)
-            assertEquals(3L, result.bytes)
-            assertEquals(listOf("/", "/"), fake.listed)
-            assertEquals(IndexScanState.COMPLETE, candidate().scanState)
-        } finally { repo.db.execSQL("DROP TRIGGER reject_child_staging") }
-    }
-
-    @Test fun completedTaskSearchRespectsTheRemainingTraversalDepth() = runBlocking {
-        dirs["/child"] = listOf("deep")
-        dirs["/child/deep"] = listOf("old.txt")
-        files["/child/deep/old.txt"] = "bb"
-        searchFiles(ctx, fs.stat("/child")!!, "no-match", forceLive = true).toList()
-        dirs["/"] = dirs.getValue("/") + "other"
-        dirs["/other"] = listOf("inside.txt"); files["/other/inside.txt"] = "x"
-        searchFiles(ctx, fs.stat("/other")!!, "no-match", forceLive = true).toList()
-        onStat = { throw AssertionError("Cached depth limits must not probe the filesystem") }
-        val visited = ArrayList<String>()
-        observedScan(root(), FileIndexes.observations(ctx, "depth-limited", IndexScanOptions())) { observation ->
-            val result = walkTree(root(), maxDepth = 2, forSize = false, stopped = { false }, observation = observation) { _, file ->
-                visited += file.path
-            }
-            assertTrue(result.limited)
-            result.attempt()
-        }
-        assertEquals(setOf("/child", "/root.txt", "/child/deep", "/other", "/other/inside.txt"), visited.toSet())
-        assertEquals(IndexAttempt.LIMITED, candidate().lastAttempt)
-        assertEquals(IndexScanState.COMPLETE, candidate("/child").scanState)
-    }
-
-    @Test fun completedTaskOnlyScanningNeverProbesDirectoryTimesOrReplaysListings() = runBlocking {
-        searchFiles(ctx, fs.stat("/child")!!, "no-match", forceLive = true).toList()
-        onStat = { throw AssertionError("Completed-task-only scanning must not stat any directory") }
-        val observer = FileIndexes.observations(ctx, "task-only", IndexScanOptions())(root())!!
-        try {
-            assertTrue(observer.reusesSubtrees)
-            assertNull(observer.completedSubtree(root()))
-        } finally { observer.finished(com.twig.app.index.IndexAttempt.CANCELLED) }
-        fake.listed.clear()
-        val events = scan(IndexScanOptions())
-        assertTrue("/child/old.txt" in hits(events))
-        assertEquals(listOf("/", "/"), fake.listed)
-    }
-
-    @Test fun completedTaskOnlyScanningWithoutProperChildTasksKeepsTheOriginalWalker() = runBlocking {
-        scan(IndexScanOptions.FULL)
-        val observer = FileIndexes.observations(ctx, "task-only", IndexScanOptions())(root())!!
-        try { assertFalse(observer.reusesSubtrees) }
-        finally { observer.finished(com.twig.app.index.IndexAttempt.CANCELLED) }
-        dirs["/other"] = emptyList()
-        searchFiles(ctx, fs.stat("/other")!!, "no-match", forceLive = true).toList()
-        val next = FileIndexes.observations(ctx, "task-only", IndexScanOptions())(root())!!
-        try { assertTrue(next.reusesSubtrees) }
-        finally { next.finished(com.twig.app.index.IndexAttempt.CANCELLED) }
-        val child = FileIndexes.observations(ctx, "task-only", IndexScanOptions())(fs.stat("/child")!!)!!
-        try { assertFalse("Unrelated completed tasks must not change the selected subtree walker", child.reusesSubtrees) }
-        finally { child.finished(com.twig.app.index.IndexAttempt.CANCELLED) }
-    }
-
-    @Test fun aCompletedSelectedRootStillSkipsItsCompletedChildTasks() = runBlocking {
-        searchFiles(ctx, fs.stat("/child")!!, "no-match", forceLive = true).toList()
-        scan(IndexScanOptions.FULL)
-        val source = FileIndexes.candidates(ctx, root()).single().source
-        val tasks = FileIndexes.runtime(ctx).repository(source).completedTaskRoots()
-        assertTrue("/" in tasks && "/child" in tasks)
-        dirs["/child"] = listOf("new.txt"); files["/child/new.txt"] = "new"
-        dirs["/"] = dirs.getValue("/") + "new-root.txt"; files["/new-root.txt"] = "new"
-        times["/"] = 2000; times["/child"] = 2000
-        fake.listed.clear()
-        onStat = { if (it.startsWith("/child")) throw AssertionError("A completed selected root must not prevent child-task reuse") }
-        val events = scan(IndexScanOptions())
-        assertTrue("/new-root.txt" in hits(events))
-        assertTrue("/child/old.txt" in hits(events))
-        assertFalse("/child/new.txt" in hits(events))
-        assertEquals(listOf("/", "/"), fake.listed)
-    }
-
-    @Test fun completedDirectoryStateWithoutACompletedTaskDoesNotQualifyForTaskSkipping() = runBlocking {
-        scan(IndexScanOptions.FULL)
-        val source = FileIndexes.candidates(ctx, root()).single().source
-        FileIndexes.runtime(ctx).repository(source).db.delete("index_records", null, null)
-        dirs["/child"] = listOf("new.txt"); files["/child/new.txt"] = "new"
-        val events = scan(IndexScanOptions())
-        assertTrue("/child/new.txt" in hits(events))
-        assertFalse("/child/old.txt" in hits(events))
-    }
-
-    @Test fun usageReusesCompletedChildSummariesAndOpensDetailsLazilyAfterPublication() = runBlocking {
-        dirs["/child"] = listOf("deep")
-        dirs["/child/deep"] = listOf("old.txt")
-        files["/child/deep/old.txt"] = "bb"
-        searchFiles(ctx, fs.stat("/child")!!, "no-match", forceLive = true).toList()
-        onStat = { if (it.startsWith("/child")) throw AssertionError("Usage must not stat a completed child task") }
-        val scanner = TreemapScanner(ctx.cacheDir, FileIndexes.observations(ctx, "usage", IndexScanOptions()))
-        val result = readUsage(ctx, root(), scanner, forceLive = true, scanOptions = IndexScanOptions())
-        result.indexed!!.use { indexed ->
-            assertEquals(3L, result.root.size)
-            assertEquals(2, scanner.scanned) // Only the selected directory's direct entries.
-            val child = result.root.children!!.single { it.isDir }
-            assertTrue(child.children!!.isEmpty())
-            indexed.show(child, indexed.prepare(child, probe = false))
-            assertEquals(listOf("deep"), child.children!!.map { it.name })
-        }
-    }
-
-    @Test
-    @Config(sdk = [34])
-    fun benchmarkCompletedChildTasksVersusFullScan() = runBlocking {
-        val count = System.getenv("TWIG_INDEX_REUSE_BENCH_ENTRIES")?.toIntOrNull()
-        org.junit.Assume.assumeTrue("Set TWIG_INDEX_REUSE_BENCH_ENTRIES to run the comparison", count != null)
-        require(count!! >= 1000 && count % 100 == 0)
+    private suspend fun verifyMixedScanRecordsOnlyHighestLiveBranches(operation: String) {
         dirs.clear(); files.clear()
-        dirs["/"] = (0 until 100).map { "g$it" }
-        repeat(100) { group ->
-            val children = (0 until count / 100).map { "file-$it.dat" }
-            dirs["/g$group"] = children
-            for (name in children) files["/g$group/$name"] = "x"
+        dirs.putAll(mapOf("/" to listOf("group", "sibling", "top.txt"),
+            "/group" to listOf("cached", "live"), "/group/cached" to listOf("deep"),
+            "/group/cached/deep" to listOf("saved.txt"), "/group/live" to listOf("nested"),
+            "/group/live/nested" to listOf("fresh.txt"), "/sibling" to listOf("nested"),
+            "/sibling/nested" to listOf("other.txt")))
+        files.putAll(mapOf("/top.txt" to "a", "/group/cached/deep/saved.txt" to "bb",
+            "/group/live/nested/fresh.txt" to "ccc", "/sibling/nested/other.txt" to "dddd"))
+        generate("/group/cached")
+        fake.listed.clear()
+        when (operation) {
+            "properties" -> assertEquals(10L, directoryStats(ctx, root()).toList().last().bytes)
+            "usage" -> assertEquals(10L, readUsage(ctx, root(), TreemapScanner(ctx.cacheDir)).also { it.indexed?.close() }.root.size)
+            "search" -> {
+                val events = search()
+                assertFalse(events.contains(FileSearchEvent.Failed))
+                assertTrue(hits(events).containsAll(files.keys))
+            }
         }
-        repeat(100) { group -> searchFiles(ctx, fs.stat("/g$group")!!, "no-match", forceLive = true).toList() }
-        val tasks = kotlin.system.measureTimeMillis {
-            val result = directoryStats(ctx, root(), forceLive = true, requestScan = { IndexScanOptions() }).toList().last()
-            assertEquals(count, result.files)
-            assertEquals(1, result.liveDirectories)
-        }
-        val full = kotlin.system.measureTimeMillis {
-            val result = directoryStats(ctx, root(), forceLive = true, requestScan = { IndexScanOptions.FULL }).toList().last()
-            assertEquals(count, result.files)
-        }
-        val report = "entries=$count stats_tasks_ms=$tasks stats_full_ms=$full"
-        println(report)
-        System.getenv("TWIG_INDEX_REUSE_BENCH_REPORT")?.let { File(it).appendText(report + "\n") }
-        Unit
+        assertFalse("Cached descendants must remain unvisited", "/group/cached/deep" in fake.listed)
+        assertEquals(setOf("/group/cached", "/group/live", "/sibling"), completedTasks("/group/cached"))
+        assertNull(FileIndexes.runtime(ctx).openRead(root()))
+        assertNull(FileIndexes.runtime(ctx).openRead(XFile(scheme, "/group", true)))
+        assertEquals(3L, checkNotNull(FileIndexes.runtime(ctx).openRead(XFile(scheme, "/group/live", true))).use { it.totals().knownBytes })
     }
 
-    @Test fun cancelledScanChoiceDoesNotStartTraversal() = runBlocking {
-        scan(IndexScanOptions())
-        val revision = candidate().revision
-        fake.listed.clear()
-        try {
-            searchFiles(ctx, root(), "*", forceLive = true, requestScan = { throw java.util.concurrent.CancellationException() }).toList()
-            fail("The cancelled choice must cancel its request")
-        } catch (_: java.util.concurrent.CancellationException) { }
-        assertTrue(fake.listed.isEmpty())
-        assertEquals(revision, candidate().revision)
+    @Test fun mixedPropertiesRecordsOnlyHighestLiveBranches() = runBlocking { verifyMixedScanRecordsOnlyHighestLiveBranches("properties") }
+    @Test fun mixedUsageRecordsOnlyHighestLiveBranches() = runBlocking { verifyMixedScanRecordsOnlyHighestLiveBranches("usage") }
+    @Test fun mixedSearchRecordsOnlyHighestLiveBranches() = runBlocking { verifyMixedScanRecordsOnlyHighestLiveBranches("search") }
+
+    private suspend fun verifyStoppedScanPreservesCompletedBranches(outcome: IndexAttempt) {
+        dirs["/"] = listOf("done", "unfinished")
+        dirs["/done"] = listOf("nested")
+        dirs["/done/nested"] = listOf("saved.txt")
+        dirs["/unfinished"] = listOf("old.txt")
+        files["/done/nested/saved.txt"] = "saved"
+        files["/unfinished/old.txt"] = "old"
+        generate()
+        val observer = checkNotNull(FileIndexes.observations(ctx, "properties")(root()))
+        val done = fs.resolve("/done"); val nested = fs.resolve("/done/nested")
+        observer.entry(root(), done)
+        observer.entry(root(), fs.resolve("/unfinished"))
+        observer.listed(root(), com.twig.core.ListingState.COMPLETE, 100)
+        observer.entry(done, nested)
+        observer.listed(done, com.twig.core.ListingState.COMPLETE, 100)
+        observer.entry(nested, fs.resolve("/done/nested/saved.txt"))
+        observer.listed(nested, com.twig.core.ListingState.COMPLETE, 100)
+        observer.finished(outcome)
+        assertEquals(setOf("/done"), completedTasks())
+        assertNull(FileIndexes.runtime(ctx).openRead(root()))
+        assertNull(FileIndexes.runtime(ctx).openRead(XFile(scheme, "/unfinished", true)))
+        assertEquals(5L, checkNotNull(FileIndexes.runtime(ctx).openRead(done)).use { it.totals().knownBytes })
     }
+
+    @Test fun cancelledScanRecordsCompletedBranchesWithoutReusingUnvisitedOldChildren() = runBlocking {
+        verifyStoppedScanPreservesCompletedBranches(IndexAttempt.CANCELLED)
+    }
+    @Test fun limitedScanRecordsCompletedBranchesWithoutReusingUnvisitedOldChildren() = runBlocking {
+        verifyStoppedScanPreservesCompletedBranches(IndexAttempt.LIMITED)
+    }
+
+    @Test fun successfulLiveScanRecordsOnlyItsRoot() = runBlocking {
+        directoryStats(ctx, root(), forceLive = true).toList()
+        assertEquals(setOf("/"), completedTasks())
+    }
+
+    @Test fun completedRootRemainsReusableWhenCancellationArrivesAfterItsLastListing() {
+        val observer = checkNotNull(FileIndexes.observations(ctx, "search")(root()))
+        observer.entry(root(), fs.resolve("/root.txt"))
+        observer.listed(root(), com.twig.core.ListingState.COMPLETE, 100)
+        observer.finished(IndexAttempt.CANCELLED)
+        assertEquals(setOf("/"), completedTasks())
+    }
+
+    @Test fun searchResultLimitKeepsAlreadyCompletedBranches() = runBlocking {
+        dirs["/"] = listOf("done", "flood")
+        dirs["/done"] = listOf("saved.txt")
+        files["/done/saved.txt"] = "saved"
+        dirs["/flood"] = (0..5100).map { "file-$it.txt" }
+        dirs.getValue("/flood").forEach { files["/flood/$it"] = "x" }
+        val events = search()
+        assertFalse(events.contains(FileSearchEvent.Failed))
+        assertEquals(5000, events.filterIsInstance<FileSearchEvent.Hit>().size)
+        assertTrue(events.filterIsInstance<FileSearchEvent.Finished>().single().truncated)
+        assertEquals(setOf("/done"), completedTasks())
+        assertNull(FileIndexes.runtime(ctx).openRead(XFile(scheme, "/flood", true)))
+    }
+    @Test fun partialTasksAreNeverReusedEvenWhenExplicitlySelected() = runBlocking {
+        val observer=FileIndexes.observations(ctx,"generate")(root())!!
+        val child=fs.resolve("/child")
+        observer.entry(root(),child)
+        observer.listed(root(),com.twig.core.ListingState.PARTIAL,100)
+        observer.finished(IndexAttempt.LIMITED)
+        val partial=FileIndexes.candidates(ctx,root()).single()
+        assertNull(FileIndexes.runtime(ctx).openRead(root(),partial))
+        val events=search()
+        assertTrue("/child/old.txt" in hits(events))
+        assertTrue(events.filterIsInstance<FileSearchEvent.Source>().all { it.selection==null })
+    }
+    @Test fun searchReusesCompleteIndexesWithoutListingDescendants() = runBlocking {
+        generate()
+        fake.listed.clear()
+        val events=search()
+        assertEquals(setOf("/child","/child/old.txt","/root.txt"),hits(events))
+        assertFalse("/child" in fake.listed)
+        assertTrue(events.filterIsInstance<FileSearchEvent.Source>().any { it.selection!=null })
+    }
+    @Test fun unindexedParentsReuseCompleteChildIndexes() = runBlocking {
+        generate("/child")
+        files["/child/old.txt"]="external change"
+        val stat=directoryStats(ctx,root()).toList().last()
+        assertEquals(3L,stat.bytes)
+        val events=search()
+        assertTrue("/child/old.txt" in hits(events))
+        assertTrue(events.filterIsInstance<FileSearchEvent.Source>().any { it.selection!=null })
+    }
+    @Test fun disablingPropertiesIndexDoesNotDisableUsageIndex() = runBlocking {
+        generate()
+        files["/child/old.txt"]="external change"
+        com.twig.app.index.ScanExclusionSettings.setPropertiesUseIndex(ctx,false)
+        assertTrue(com.twig.app.index.ScanExclusionSettings.usageUseIndex(ctx))
+        assertEquals(16L,directoryStats(ctx,root()).toList().last().bytes)
+    }
+    @Test fun searchExcludesDirectoriesInBothLiveAndIndexedReads() = runBlocking {
+        generate()
+        com.twig.app.index.ScanExclusionSettings.saveDirectory(ctx,root(),"/","child")
+        assertFalse(hits(search()).any { it.startsWith("/child") })
+        assertFalse(hits(search(live=true)).any { it.startsWith("/child") })
+    }
+    @Test fun actualPropertiesIgnoreExclusionsButRecordingRespectsThem() = runBlocking {
+        com.twig.app.index.ScanExclusionSettings.saveDirectory(ctx,root(),"/","child")
+        assertEquals(3L,directoryStats(ctx,root(),forceLive=true).toList().last().bytes)
+        assertEquals(1L,FileIndexes.runtime(ctx).openRead(root())!!.use { it.totals().knownBytes })
+    }
+    @Test fun inheritedDirectorySettingsApplyWhenScanningAChildDirectly() = runBlocking {
+        com.twig.app.index.ScanExclusionSettings.saveDirectory(ctx,root(),"/","old*")
+        assertEquals(2L,generate("/child").bytes) // Ordinary files are never filtered.
+        val config=com.twig.app.index.ScanExclusionSettings.load(ctx,root())
+        assertEquals("old*",config.directories["/"])
+    }
+    @Test fun aCompletedDirectoryInsideAnUnfinishedTaskIsNotReusable() = runBlocking {
+        val observer=FileIndexes.observations(ctx,"generate")(root())!!
+        val child=fs.resolve("/child")
+        observer.entry(root(),child)
+        observer.entry(child,fs.resolve("/child/old.txt"))
+        observer.listed(child,com.twig.core.ListingState.COMPLETE,100)
+        observer.listed(root(),com.twig.core.ListingState.PARTIAL,100)
+        observer.finished(IndexAttempt.LIMITED)
+        assertNull(FileIndexes.runtime(ctx).openRead(child))
+    }
+    @Test fun actualUsageIgnoresExclusionsWhileItsIndexRespectsThem() {
+        com.twig.app.index.ScanExclusionSettings.saveDirectory(ctx,root(),"/","child")
+        val result=readUsage(ctx,root(),TreemapScanner(ctx.cacheDir),forceLive=true)
+        assertEquals(3L,result.root.size)
+        assertTrue(result.root.children!!.any { it.name=="child" })
+        assertEquals(1L,FileIndexes.runtime(ctx).openRead(root())!!.use { it.totals().knownBytes })
+    }
+
 }

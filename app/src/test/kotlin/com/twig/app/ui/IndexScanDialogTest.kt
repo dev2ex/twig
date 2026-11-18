@@ -4,16 +4,11 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
+import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import com.twig.app.R
-import com.twig.app.index.IndexScanOptions
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
+import com.twig.app.index.ScanExclusionSettings
+import com.twig.core.XFile
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -28,52 +23,45 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
 class IndexScanDialogTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller = Robolectric.buildActivity(AppCompatActivity::class.java)
     private lateinit var activity: AppCompatActivity
+    private val root = XFile("file", "/parent", true)
     @Before fun setup() {
-        activity = controller.get()
-        activity.setTheme(androidx.appcompat.R.style.Theme_AppCompat)
-        controller.setup()
+        activity = controller.get(); activity.setTheme(androidx.appcompat.R.style.Theme_AppCompat); controller.setup()
+        activity.getSharedPreferences("twig_prefs",0).edit().clear().commit()
     }
-    @After fun cleanup() { scope.cancel(); controller.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idle() }
-    private fun open(): Pair<kotlinx.coroutines.Deferred<IndexScanOptions>, AlertDialog> {
-        val result = scope.async { showIndexScanOptions(activity, activity) }
-        shadowOf(Looper.getMainLooper()).idle()
-        return result to (ShadowDialog.getLatestDialog() as AlertDialog)
-    }
-    private fun boxes(dialog: AlertDialog): List<CheckBox> = buildList {
+    @After fun cleanup() { controller.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idle() }
+    private fun <T : View> views(dialog: AlertDialog, type: Class<T>): List<T> = buildList {
         fun visit(view: View) {
-            if (view is CheckBox) add(view)
+            if (type.isInstance(view)) add(type.cast(view)!!)
             if (view is ViewGroup) repeat(view.childCount) { visit(view.getChildAt(it)) }
         }
         visit(dialog.window!!.decorView)
     }
-    @Test fun completedChildTaskSkippingIsTheOnlyOptionAndIsCheckedByDefault() = runBlocking {
-        val (result, dialog) = open()
-        assertEquals(listOf(activity.getString(R.string.index_skip_scanned)), boxes(dialog).map { it.text.toString() })
-        assertTrue(boxes(dialog).all { it.isChecked && it.isEnabled })
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(IndexScanOptions(), result.await())
+    @Test fun generationOffersNoSubdirectoryReuseOption() {
+        showGenerateIndex(activity, activity, root)
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(views(dialog, CheckBox::class.java).isEmpty())
+        dialog.dismiss()
     }
-    @Test fun clearingTheOptionRequestsAFullScan() = runBlocking {
-        val (result, dialog) = open()
-        boxes(dialog).forEach { it.isChecked = false }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(IndexScanOptions.FULL, result.await())
+    @Test fun directoryDraftsPersistOnlyOnConfirmation() {
+        showScanExclusions(activity, activity, listOf(root))
+        var dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        views(dialog, EditText::class.java).single().setText("cache")
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick(); shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(ScanExclusionSettings.load(activity,root).directories.isEmpty())
+        showScanExclusions(activity, activity, listOf(root))
+        dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        views(dialog, EditText::class.java).single().setText("cache")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("cache", ScanExclusionSettings.load(activity,root).directories[root.path])
     }
-    @Test fun cancellingTheDialogCancelsItsScanRequest() {
-        val (result, dialog) = open()
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(result.isCancelled)
-    }
-    @Test fun cancellingTheRequestClosesItsDialog() {
-        val (result, dialog) = open()
-        result.cancel()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(dialog.isShowing)
+    @Test fun inheritedRulesAreNotEditableInTheChildEditor() {
+        ScanExclusionSettings.saveDirectory(activity,root,"/", "log")
+        showScanExclusions(activity, activity, listOf(root))
+        val dialog=ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals(1,views(dialog, EditText::class.java).size)
+        assertTrue(views(dialog, EditText::class.java).single().text.isEmpty())
+        dialog.dismiss()
     }
 }

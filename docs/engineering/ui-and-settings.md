@@ -77,6 +77,24 @@ VM already has rows, only call `resortAll()` and do not bootstrap again** (after
 recreate the VM survives, and a second bootstrap is either skipped by an internal guard
 or breaks position restoration).
 
+## Index generation and read preferences
+
+Source/directory menus expose Generate index, with progress, cancellation and a link to
+the directory rule editor. Generation always scans fresh and has no child-reuse option.
+Settings exposes independent Use index toggles for properties and storage usage, both on
+by default. Open property cards/usage views refresh when these preferences change. Search
+instead offers a checked Use index checkbox when complete coverage exists at/below its scope.
+Consumers have no index-rebuild action, and incomplete indexes are never reused.
+
+Global common/root preset text and optional `.gitignore` recognition (default off) are
+configured in Settings. Directory editors show inherited text read-only, edit only the
+current source/path layer and expose editable configured descendants. A directory picker
+adds escaped anchored patterns within the selected scope; no filesystem files are written.
+`.twigignore` is recognized when encountered, replacing `twig-excludes`. All settings live
+in `twig_prefs` and participate in configuration backups. They do not change layout or
+`uiSignature`. See the [local index reference](local-file-index-design.md#generation-and-directory-exclusion-configuration)
+for precedence, snapshot boundaries and traversal behavior.
+
 ## Navigation bar tint
 
 **Navigation bar tinted to match the page** (`ui/NavBarTint`, 2026-08-21): the default

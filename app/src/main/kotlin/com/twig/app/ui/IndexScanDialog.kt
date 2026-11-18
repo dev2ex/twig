@@ -1,73 +1,56 @@
 package com.twig.app.ui
 
 import android.content.Context
-import android.widget.CheckBox
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.index.FileIndexes
-import com.twig.app.index.IndexScanOptions
-import com.twig.app.index.IndexScanState
 import com.twig.core.XFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
 
-/** The choice belongs to this scan, not global settings. Cancelling starts no traversal. */
-internal suspend fun chooseIndexScanOptions(ctx: Context, owner: LifecycleOwner, roots: List<XFile>,
-    automatic: Boolean = false,
-): IndexScanOptions {
-    val needsChoice = withContext(Dispatchers.IO) {
-        roots.any { root ->
-            try {
-                if (automatic && FileIndexes.candidates(ctx, root).any {
-                    it.candidate.scanState == IndexScanState.COMPLETE && !it.candidate.knownChanged
-                }) false else FileIndexes.hasScanRecords(ctx, root)
-            } catch (e: java.util.concurrent.CancellationException) { throw e
-            } catch (e: SecurityException) { throw e
-            } catch (_: Exception) { false }
-        }
-    }
-    if (!needsChoice) return IndexScanOptions.FULL
-    return showIndexScanOptions(ctx, owner)
+/** Generation has one policy: a fresh, exclusion-aware traversal of the selected scope. */
+internal fun showGenerateIndex(ctx: Context, owner: LifecycleOwner, root: XFile) {
+    val dialog = AlertDialog.Builder(ctx).setTitle(R.string.index_generate).setMessage(root.path)
+        .setNeutralButton(R.string.scan_exclusions) { _, _ ->
+            showScanExclusions(ctx, owner, listOf(root), onSaved = { showGenerateIndex(ctx, owner, root) })
+        }.setNegativeButton(R.string.dialog_cancel, null)
+        .setPositiveButton(R.string.index_generate) { _, _ -> generateIndex(ctx, owner, root) }.create()
+    val observer = object : DefaultLifecycleObserver { override fun onDestroy(owner: LifecycleOwner) { dialog.dismiss() } }
+    owner.lifecycle.addObserver(observer)
+    dialog.setOnDismissListener { owner.lifecycle.removeObserver(observer) }
+    dialog.show()
 }
 
-internal suspend fun showIndexScanOptions(ctx: Context, owner: LifecycleOwner): IndexScanOptions =
-    withContext(Dispatchers.Main.immediate) {
-        if (owner.lifecycle.currentState == Lifecycle.State.DESTROYED) throw java.util.concurrent.CancellationException()
-        suspendCancellableCoroutine { continuation ->
-            val scanned = CheckBox(ctx).apply {
-                setText(R.string.index_skip_scanned)
-                isChecked = true
+private fun generateIndex(ctx: Context, owner: LifecycleOwner, root: XFile) {
+    val dialog = AlertDialog.Builder(ctx).setTitle(R.string.index_generate).setMessage(root.path)
+        .setNegativeButton(R.string.dialog_cancel, null).create()
+    val job = owner.lifecycleScope.launch {
+        try {
+            val before = withContext(Dispatchers.IO) { FileIndexes.candidates(ctx, root).firstOrNull()?.candidate?.revision ?: -1 }
+            scanDirStat(root, observations = FileIndexes.observations(ctx, "generate")).collect { stats ->
+                dialog.setMessage(ctx.getString(R.string.index_generation_progress, stats.dirs, stats.files, Format.size(stats.bytes)))
+                if (stats.failed) throw java.io.IOException(ctx.getString(R.string.index_read_failed))
             }
-            val fields = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                val padding = (20 * resources.displayMetrics.density).toInt()
-                setPadding(padding, 0, padding, 0)
-                addView(TextView(ctx).apply { setText(R.string.index_scan_reuse_note) })
-                addView(scanned)
+            val complete = withContext(Dispatchers.IO) {
+                FileIndexes.runtime(ctx).openRead(root)?.use { it.selection.candidate.revision > before } == true
             }
-            val dialog = AlertDialog.Builder(ctx).setTitle(R.string.index_scan_options)
-                .setView(ScrollView(ctx).apply { addView(fields) })
-                .setNegativeButton(R.string.dialog_cancel, null)
-                .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                    if (continuation.isActive) continuation.resume(IndexScanOptions(scanned.isChecked))
-                }.create()
-            val observer = object : DefaultLifecycleObserver {
-                override fun onDestroy(owner: LifecycleOwner) { dialog.dismiss() }
-            }
-            owner.lifecycle.addObserver(observer)
-            dialog.setOnDismissListener {
-                owner.lifecycle.removeObserver(observer)
-                if (continuation.isActive) continuation.cancel()
-            }
-            continuation.invokeOnCancellation { android.os.Handler(android.os.Looper.getMainLooper()).post { dialog.dismiss() } }
-            if (continuation.isActive) dialog.show()
+            dialog.setMessage(ctx.getString(if (complete) R.string.index_generated else R.string.index_update_incomplete))
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply { setText(R.string.dialog_ok); setOnClickListener { dialog.dismiss() } }
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) {
+            dialog.dismiss()
+            Toast.makeText(ctx, ctx.getString(R.string.scan_rules_error, e.message.orEmpty()), Toast.LENGTH_LONG).show()
         }
     }
+    val observer = object : DefaultLifecycleObserver { override fun onDestroy(owner: LifecycleOwner) { dialog.dismiss() } }
+    owner.lifecycle.addObserver(observer)
+    dialog.setOnDismissListener { job.cancel(); owner.lifecycle.removeObserver(observer) }
+    dialog.show()
+}

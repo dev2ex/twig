@@ -1283,7 +1283,6 @@
     <string name="index_complete">Completo</string>
     <string name="index_partial">Parcial</string>
     <string name="index_changed">Alterado após a varredura</string>
-    <string name="index_live">Verificar / atualizar índice</string>
     <string name="index_truncated">Primeiras 5.000 correspondências</string>
     <string name="index_search_failed">Falha na busca ou acesso alterado. Verifique novamente.</string>
     <string name="index_updating">Atualizando</string>
@@ -1297,9 +1296,26 @@
     <string name="index_read_failed">Falha na leitura ou acesso alterado. Verifique novamente.</string>
     <string name="index_known_bytes">Tamanho conhecido (incompleto)</string>
     <string name="index_unscaled">Itens com tamanho zero</string>
-    <string name="index_automatic">Automático</string>
-    <string name="index_scan_options">Opções de varredura</string>
 
-    <string name="index_skip_scanned">Ignorar subpastas com tarefas de indexação concluídas</string>
-    <string name="index_scan_reuse_note">As subpastas com tarefas de indexação concluídas e todos os seus descendentes são reutilizados. A pasta selecionada é verificada. Desmarque esta opção para uma varredura completa.</string>
+    <string name="scan_exclusions">Exclusões de pastas</string>
+    <string name="scan_exclusions_common">Regras gerais</string>
+    <string name="scan_exclusions_root">Predefinição da raiz do sistema (somente ao verificar /)</string>
+    <string name="scan_exclusions_help">Um padrão de pasta por linha. Aceita *, **, ?, [a-z], comentários # e exceções !. / ancora na raiz da origem ou na pasta do arquivo de regras. Pastas excluídas não são acessadas; arquivos comuns não são filtrados.</string>
+    <string name="scan_exclusions_mounts">A predefinição também ignora caminhos detectados de armazenamento compartilhado, USB e SD. Visualizações de montagem duplicadas são sempre deduplicadas.</string>
+    <string name="scan_exclusions_files">.twigignore é herdado pelas subpastas. Regras opcionais de .gitignore são aplicadas primeiro; .twigignore pode substituí-las. Regras dentro de pastas excluídas não são lidas.</string>
+    <string name="scan_gitignore">Ler .gitignore para excluir pastas</string>
+    <string name="scan_exclusions_settings_desc">Regras globais e predefinição para a raiz do sistema local.</string>
+    <string name="scan_rules_error">Não foi possível ler ou salvar as regras: %1$s</string>
+    <string name="index_generate">Gerar índice</string>
+    <string name="index_use">Usar índice</string>
+    <string name="index_properties_use">Usar índices nas propriedades</string>
+    <string name="index_usage_use">Usar índices na análise de espaço</string>
+    <string name="index_use_complete">Reutiliza apenas índices completos. Pastas sem índice completo são verificadas diretamente.</string>
+    <string name="index_generated">Índice gerado.</string>
+    <string name="index_generation_progress">%1$d pastas · %2$d arquivos · %3$s</string>
+    <string name="index_rules_current">Regras desta pasta</string>
+    <string name="index_rules_inherited">Regras herdadas (somente leitura)</string>
+    <string name="index_rules_descendants">Subpastas configuradas</string>
+    <string name="index_rules_add">Adicionar pasta pelo seletor</string>
+    <string name="index_rule_pick_scope">Escolha uma subpasta desta pasta na mesma origem.</string>
 </resources>
