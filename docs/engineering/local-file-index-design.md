@@ -165,8 +165,9 @@ cleared after a read failure.
 Automatic reuse requires stored complete state without known changes, including for
 properties and usage. Missing lengths and unsupported leaves never block reuse. The
 UI automatically reuses eligible records and shows their time/state, without an index
-chooser. Search retains a live-update button; property status updates directly, and
-usage offers live updates in its header menu. Interrupted/changed records trigger a live
+chooser. Indexed results expose a live-update action in search, property status and
+the usage header menu. Without an index, source labels and index-update actions are
+hidden; ordinary scan progress, errors and zero-size entry access remain available. Interrupted/changed records trigger a live
 scan. A live update covers only the requested directory subtree. When that scope
 already contains indexed directory records, search, recursive properties (including
 multi-selection) and usage ask for scan options before traversal. The option starts

@@ -97,7 +97,9 @@ leaves do not produce partial or unknown-size warnings; scan interruptions stay 
 Search supports inclusive size/date bounds and keeps its independent result cap. Source
 status shows the automatic source; a live-update action updates the requested directory
 using the scan options described in the shared index reference when records already exist.
-There is no index chooser. Property status offers the same live-update action. Properties
+There is no index chooser. Results without an index hide source labels and index-update
+actions; scan progress/errors and zero-size usage entries remain visible. Property status
+offers the live-update action only for indexed results. Properties
 read stored summaries. Indexed usage reads only the current layer's stored summaries and
 details, with bounds of 2,000 direct directories and 2,000 leaves, grouping the remainder
 without losing known bytes. The header menu lists zero-size entries. Completed

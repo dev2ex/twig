@@ -26,6 +26,5 @@ internal fun DirStat.label(ctx: Context): String = buildList {
     if (failed) { add(ctx.getString(R.string.index_read_failed)); return@buildList }
     if (indexes.size == 1 && liveDirectories == 0) add(indexes.single().label(ctx))
     else if (indexes.isNotEmpty()) add(ctx.getString(R.string.index_mixed, indexes.size, liveDirectories))
-    else add(ctx.getString(R.string.index_scanned))
     if (incomplete) add(ctx.getString(R.string.index_partial))
 }.joinToString(" · ")

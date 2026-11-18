@@ -1131,8 +1131,10 @@ class PaneFragment : Fragment() {
 
     private fun showUsageGroup(entry: TreemapEntry) {
         val parent = entry.parent?.file ?: mapTarget ?: return
+        val labels = listOf(getString(R.string.treemap_reveal)) +
+            if (entry.parent?.index == null) emptyList() else listOf(getString(R.string.index_live))
         AlertDialog.Builder(requireContext()).setTitle(entry.name)
-            .setItems(arrayOf(getString(R.string.treemap_reveal), getString(R.string.index_live))) { _, which ->
+            .setItems(labels.toTypedArray()) { _, which ->
                 if (which == 0) revealInSibling(parent) else enterTreemap(parent, forceLive = true)
             }.setNegativeButton(R.string.dialog_cancel, null).show()
     }
@@ -1141,11 +1143,13 @@ class PaneFragment : Fragment() {
         val cur = mapStack.lastOrNull()
         val target = cur?.file ?: mapTarget ?: return
         val unknown = cur?.children.orEmpty().filter { it.size == 0L }
-        val labels = listOf(getString(R.string.index_live)) +
+        val indexed = cur?.index != null
+        val labels = (if (indexed) listOf(getString(R.string.index_live)) else emptyList()) +
             if (unknown.isEmpty()) emptyList() else listOf(getString(R.string.index_unscaled))
+        if (labels.isEmpty()) return
         AlertDialog.Builder(requireContext()).setTitle(R.string.strip_map).setItems(labels.toTypedArray()) { _, which ->
-            when (which) {
-                0 -> enterTreemap(target, forceLive = true)
+            when {
+                indexed && which == 0 -> enterTreemap(target, forceLive = true)
                 else -> AlertDialog.Builder(requireContext()).setTitle(R.string.index_unscaled)
                     .setItems((unknown.take(2000).map { it.name } +
                         if (unknown.size > 2000) listOf(getString(R.string.index_other_entries, unknown.size - 2000)) else emptyList()).toTypedArray()) { _, position ->
@@ -1170,13 +1174,16 @@ class PaneFragment : Fragment() {
     private fun renderMap() {
         val cur = mapStack.lastOrNull() ?: return
         b.map.show(cur)
-        b.mapStatus.visibility = View.VISIBLE
+        val hasZeroEntries = cur.children.orEmpty().any { it.size == 0L }
         b.mapStatus.text = buildList {
-            add(cur.index?.label(requireContext()) ?: getString(R.string.index_scanned))
+            cur.index?.label(requireContext())?.let(::add)
             if (cur.incomplete) add(getString(R.string.index_partial))
             if (cur.children.isNullOrEmpty() && !cur.incomplete) add(getString(R.string.treemap_empty))
-            add(getString(R.string.index_live))
+            if (cur.index != null) add(getString(R.string.index_live))
+            else if (hasZeroEntries) add(getString(R.string.index_unscaled))
         }.joinToString(" · ")
+        b.mapStatus.visibility = if (b.mapStatus.text.isEmpty()) View.GONE else View.VISIBLE
+        b.mapStatus.isClickable = cur.index != null || hasZeroEntries
         b.tvPath.text =
             getString(
                 R.string.treemap_path_summary,
@@ -1342,7 +1349,7 @@ class PaneFragment : Fragment() {
             setSingleLine()
         }
         val source = android.widget.TextView(ctx).apply {
-            text = getString(R.string.index_automatic)
+            visibility = View.GONE
         }
         val fields = android.widget.LinearLayout(ctx).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -1368,7 +1375,10 @@ class PaneFragment : Fragment() {
             .setPositiveButton(R.string.dialog_ok, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (start(false)) dialog.dismiss() }
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if (start(true)) dialog.dismiss() }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
+            visibility = View.GONE
+            setOnClickListener { if (start(true)) dialog.dismiss() }
+        }
         val load = viewLifecycleOwner.lifecycleScope.launch {
             val choices = withContext(Dispatchers.IO) {
                 try { com.twig.app.index.FileIndexes.candidates(ctx, dir) }
@@ -1376,10 +1386,10 @@ class PaneFragment : Fragment() {
                 catch (_: Exception) { emptyList() }
             }
             if (!dialog.isShowing) return@launch
-            val current = choices.firstOrNull {
-                it.candidate.scanState == com.twig.app.index.IndexScanState.COMPLETE && !it.candidate.knownChanged
-            }
-            source.text = current?.label(ctx) ?: getString(R.string.index_live)
+            val current = choices.firstOrNull()
+            source.text = current?.label(ctx).orEmpty()
+            source.visibility = if (current == null) View.GONE else View.VISIBLE
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).visibility = if (current == null) View.GONE else View.VISIBLE
         }
         dialog.setOnDismissListener { load.cancel() }
     }
@@ -1532,7 +1542,7 @@ class PaneFragment : Fragment() {
             revealInSibling(node.root)
         }
         actions.item(getString(R.string.file_info), R.drawable.ic_info) { showSearchStats(node) }
-        actions.item(getString(R.string.index_live), R.drawable.ic_refresh) {
+        if (node.index != null) actions.item(getString(R.string.index_live), R.drawable.ic_refresh) {
             viewModel.startSearch(node.root, node.pattern, forceLive = true, filter = node.filter)
         }
         actions.item(getString(R.string.strip_search), R.drawable.ic_search) { promptSearch(node.root, node.pattern, node.filter) }
@@ -1547,8 +1557,8 @@ class PaneFragment : Fragment() {
     private fun showSearchStats(node: PaneViewModel.SearchNode) {
         val msg = getString(
             R.string.search_stats, pathLabel(node.root), node.pattern, node.matchedFiles, node.matchedDirs,
-        ) + (if (node.scanning) getString(R.string.search_scanning_suffix) else "") + "\n" +
-            (node.index?.let { it.candidate.rootPath + "\n" + it.label(requireContext()) } ?: getString(R.string.index_scanned)) +
+        ) + (if (node.scanning) getString(R.string.search_scanning_suffix) else "") +
+            node.index?.let { "\n" + it.candidate.rootPath + "\n" + it.label(requireContext()) }.orEmpty() +
             (if (node.truncated) "\n" + getString(R.string.index_truncated) else "") +
             (if (node.failed) "\n" + getString(R.string.index_search_failed) else "") +
             node.filter.label(requireContext()).let { if (it.isEmpty()) "" else "\n$it" }

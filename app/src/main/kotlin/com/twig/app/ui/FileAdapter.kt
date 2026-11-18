@@ -711,9 +711,10 @@ class FileAdapter(
                 // Directory's recursive stats are appended at the end of the "basic" section, updating in real time as scanning progresses
                 val stat = node.dirStat
                 if (sectionIndex == 0 && stat != null && (node.file.isDir || node.selection)) {
-                    b.indexStatus.visibility = View.VISIBLE
-                    b.indexStatus.text = stat.label(ctx) + "\n" + ctx.getString(R.string.index_live)
-                    b.indexStatus.setOnClickListener { onInfoRefresh(node) }
+                    val status = stat.label(ctx)
+                    b.indexStatus.visibility = if (status.isEmpty()) View.GONE else View.VISIBLE
+                    b.indexStatus.text = status + if (stat.indexes.isNotEmpty()) "\n" + ctx.getString(R.string.index_live) else ""
+                    b.indexStatus.setOnClickListener(if (stat.indexes.isNotEmpty()) View.OnClickListener { onInfoRefresh(node) } else null)
                 }
                 val rows = if (sectionIndex == 0 && stat != null && !node.selection) {
                     d.sections[0].rows + FileInfo.dirStatRows(ctx, stat)
@@ -1268,7 +1269,7 @@ class FileAdapter(
             setMeta(buildList {
                 add(node.pattern)
                 node.filter.label(ctx).takeIf { it.isNotEmpty() }?.let(::add)
-                add(node.index?.label(ctx) ?: ctx.getString(R.string.index_scanned))
+                node.index?.label(ctx)?.let(::add)
                 if (node.truncated) add(ctx.getString(R.string.index_truncated))
                 if (node.failed) add(ctx.getString(R.string.index_search_failed))
             }.joinToString(" · "))

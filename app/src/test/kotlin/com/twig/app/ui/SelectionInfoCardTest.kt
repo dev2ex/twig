@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.R
+import com.twig.app.index.*
 import com.twig.core.XFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -75,9 +76,21 @@ class SelectionInfoCardTest {
         val holder = adapter.createViewHolder(FrameLayout(app), adapter.getItemViewType(0))
         adapter.bindViewHolder(holder, 0)
         val provenance = holder.itemView.findViewById<TextView>(R.id.index_status)
+        assertEquals(android.view.View.GONE, provenance.visibility)
+        val saved = IndexSelection(FileIndexSource.of("test", "card", "/", "test"),
+            IndexCandidate("/", "/", 1, 1000, IndexScanState.COMPLETE, false, IndexAttempt.COMPLETE, 1000))
+        val indexedInfo = info.copy(dirStat = info.dirStat!!.copy(indexes = listOf(saved), liveDirectories = 0))
+        val indexedAdapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {}).apply {
+            onInfoRefresh = { picked = it }
+            submitList(listOf(indexedInfo))
+        }
+        indexedAdapter.bindViewHolder(holder, 0)
         assertEquals(android.view.View.VISIBLE, provenance.visibility)
+        assertTrue(provenance.text.contains(app.getString(R.string.index_live)))
         provenance.performClick()
-        assertSame(info, picked)
+        assertSame(indexedInfo, picked)
+        adapter.bindViewHolder(holder, 0)
+        assertEquals(android.view.View.GONE, provenance.visibility)
         val tabs = holder.itemView.findViewById<LinearLayout>(R.id.tab_bar)
         val titles = (0 until tabs.childCount).mapNotNull { (tabs.getChildAt(it) as? TextView)?.text?.toString() }
         assertTrue(titles.contains(app.getString(R.string.info_section_basic)))
