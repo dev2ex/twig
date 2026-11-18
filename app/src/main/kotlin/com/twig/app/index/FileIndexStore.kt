@@ -23,6 +23,7 @@ class FileIndexStore(
 
     @Synchronized fun open(source: FileIndexSource): FileIndexRepository {
         check(!closed)
+        discardMissing(source)
         repositories[source]?.let { check(!it.retired) { "File index source is being removed" }; return it }
         return repositories.getOrPut(source) {
             check(directory.isDirectory || directory.mkdirs()) { "Cannot create private file index directory" }
@@ -40,9 +41,17 @@ class FileIndexStore(
     }
 
     @Synchronized internal fun openExisting(source: FileIndexSource): FileIndexRepository? {
+        check(!closed)
+        discardMissing(source)
         if (repositories[source]?.retired == true) return null
         if (!File(directory, "${source.id}.db").exists()) return null
         return open(source)
+    }
+
+    /** A manually deleted database must not leave future scans writing to an unlinked handle. */
+    private fun discardMissing(source: FileIndexSource) {
+        val repository = repositories[source] ?: return
+        if (!repository.retired && !repository.file.exists()) remove(source)
     }
 
     /** Conservative invalidation also covers databases not opened in this process. */

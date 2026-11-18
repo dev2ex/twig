@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">Tamaño conocido (incompleto)</string>
     <string name="index_unscaled">Elementos de tamaño cero</string>
     <string name="index_automatic">Automático</string>
+    <string name="index_scan_options">Opciones de análisis</string>
+
+    <string name="index_skip_scanned">Omitir subdirectorios con tareas de indexación completadas</string>
+    <string name="index_scan_reuse_note">Se reutilizan los subdirectorios con tareas de indexación completadas y todos sus descendientes. Se analiza el directorio seleccionado. Desmarca esta opción para un análisis completo.</string>
 </resources>

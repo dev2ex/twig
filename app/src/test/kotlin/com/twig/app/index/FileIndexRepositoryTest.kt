@@ -169,6 +169,30 @@ class FileIndexRepositoryTest {
         assertTrue(repo.acquire(snapshot.candidate) == null)
         assertTrue(repo.candidates("root").single().revision > revision)
     }
+    @Test fun entryKindChangesPreservePinnedRowsAndReplaceCurrentSummaries() {
+        tree()
+        reader().use { before ->
+            scan(entries = listOf(file("child", 23)))
+            assertEquals(IndexTotals(1,0,23,0,0,IndexScanState.COMPLETE), totals())
+            assertEquals(15L, before.totals().knownBytes)
+            val oldChildren = ArrayList<String>()
+            before.children("child", 2000, {}) { oldChildren += it.key }
+            assertEquals(listOf("inside"), oldChildren)
+            reader().use { fileVersion ->
+                repo.begin(dir("root"), "restore-directory")!!.use { writer ->
+                    assertTrue(writer.listing("root", listOf(dir("child")), coveredMs = 600))
+                    assertTrue(writer.listing("child", listOf(file("fresh", 31)), coveredMs = 601))
+                    assertTrue(writer.finish())
+                }
+                assertEquals(IndexTotals(1,1,31,0,0,IndexScanState.COMPLETE), totals())
+                val entries = ArrayList<IndexEntry>()
+                fileVersion.forEach { entry, _, _, _ -> entries += entry }
+                assertEquals(listOf(file("child", 23)), entries)
+            }
+        }
+        assertEquals(3L, count("SELECT COUNT(*) FROM index_entries"))
+        assertEquals(0L, count("SELECT COUNT(*) FROM index_entries WHERE dead_rev IS NOT NULL"))
+    }
     @Test fun directSummaryQueriesDoNotEnumerateTheSubtreeAndNameQueriesUseParentIndexes() {
         tree()
         reader().use { r ->
@@ -176,7 +200,7 @@ class FileIndexRepositoryTest {
             r.directories("root", {}) { dirs += it }
             assertEquals(1, dirs.size)
             assertEquals(12L, dirs.single().totals.knownBytes)
-            val plan = repo.db.rawQuery("EXPLAIN QUERY PLAN ${subtreeSql()} SELECT * FROM selected", subtreeArgs(r.candidate)).use { c ->
+            val plan = repo.db.rawQuery("EXPLAIN QUERY PLAN ${searchChildrenSql()}", arrayOf(r.candidate.directoryKey, r.candidate.revision.toString(), r.candidate.revision.toString())).use { c ->
                 buildList { while(c.moveToNext()) add(c.getString(3)) }
             }
             assertTrue(plan.toString(), plan.any { it.contains("parent_key=?") })
@@ -212,6 +236,53 @@ class FileIndexRepositoryTest {
         assertEquals(15L,snapshot.totals().knownBytes)
         snapshot.close()
         assertFalse(repo.file.exists())
+    }
+    @Test fun deletingAnOpenDatabaseAllowsTheNextScanToCreateAFreshIndex() {
+        tree()
+        val previous = repo
+        assertTrue(repo.file.delete())
+        repo = store.open(source)
+        assertNotSame(previous, repo)
+        assertTrue(previous.retired)
+        assertTrue(repo.candidates("root").isEmpty())
+        scan(entries = listOf(file("replacement", 23)))
+        assertEquals(23L, totals().knownBytes)
+        assertTrue(repo.file.exists())
+    }
+    @Test fun checkingForDeletedRecordsDiscardsTheConnectionWithoutCreatingADatabase() {
+        tree()
+        assertTrue(repo.file.delete())
+        assertNull(store.openExisting(source))
+        assertFalse(repo.file.exists())
+        repo = store.open(source)
+        scan()
+        assertEquals(10L, totals().knownBytes)
+    }
+    @Test fun deletedDatabaseRecoveryWaitsForExistingReadersToClose() {
+        tree()
+        val snapshot = reader()
+        try {
+            assertTrue(repo.file.delete())
+            assertNull(store.openExisting(source))
+            assertTrue(repo.retired)
+            try { store.open(source); fail("A retired reader must drain before recreating the database") }
+            catch (_: IllegalStateException) { }
+        } finally { snapshot.close() }
+        repo = store.open(source)
+        scan(entries = listOf(file("replacement", 31)))
+        assertEquals(31L, totals().knownBytes)
+    }
+    @Test fun deletedDatabaseRecoveryCannotPublishAnOldProducerIntoTheNewIndex() {
+        tree()
+        val pending = repo.begin(dir("root"), "old")!!
+        try {
+            assertTrue(repo.file.delete())
+            assertNull(store.openExisting(source))
+            assertTrue(repo.retired)
+        } finally { pending.close() }
+        repo = store.open(source)
+        scan(entries = listOf(file("replacement", 41)))
+        assertEquals(41L, totals().knownBytes)
     }
     @Test fun clearingDuringAProducerCannotRepublishTheClearedTree() {
         tree()

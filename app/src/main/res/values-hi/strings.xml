@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">ज्ञात आकार (अधूरा)</string>
     <string name="index_unscaled">शून्य आकार की प्रविष्टियाँ</string>
     <string name="index_automatic">स्वचालित</string>
+    <string name="index_scan_options">स्कैन विकल्प</string>
+
+    <string name="index_skip_scanned">पूर्ण अनुक्रमण कार्य वाले उपफ़ोल्डर छोड़ें</string>
+    <string name="index_scan_reuse_note">पूर्ण अनुक्रमण कार्य वाले उपफ़ोल्डर और उनके सभी वंशज दोबारा उपयोग होते हैं। चुना गया फ़ोल्डर स्वयं स्कैन होता है। पूरे स्कैन के लिए यह विकल्प हटाएँ।</string>
 </resources>

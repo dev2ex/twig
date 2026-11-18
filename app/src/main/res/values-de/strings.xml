@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">Bekannte Größe (unvollständig)</string>
     <string name="index_unscaled">Einträge mit Größe null</string>
     <string name="index_automatic">Automatisch</string>
+    <string name="index_scan_options">Scanoptionen</string>
+
+    <string name="index_skip_scanned">Unterverzeichnisse mit abgeschlossener Indexierung überspringen</string>
+    <string name="index_scan_reuse_note">Unterverzeichnisse mit abgeschlossener Indexierung und alle ihre Nachkommen werden wiederverwendet. Das gewählte Verzeichnis selbst wird gescannt. Für einen vollständigen Scan diese Option deaktivieren.</string>
 </resources>

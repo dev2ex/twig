@@ -1302,4 +1302,8 @@
     <string name="index_known_bytes">الحجم المعروف (غير مكتمل)</string>
     <string name="index_unscaled">عناصر بحجم صفري</string>
     <string name="index_automatic">تلقائي</string>
+    <string name="index_scan_options">خيارات الفحص</string>
+
+    <string name="index_skip_scanned">تخطي المجلدات الفرعية ذات مهام الفهرسة المكتملة</string>
+    <string name="index_scan_reuse_note">تُعاد الاستفادة من المجلدات الفرعية ذات مهام الفهرسة المكتملة وجميع محتوياتها. يُفحص المجلد المحدد نفسه. ألغِ تحديد هذا الخيار لإجراء فحص كامل.</string>
 </resources>

@@ -11,6 +11,7 @@ class FileIndexWriter internal constructor(
     internal val startMutation: Long,
 ) : Closeable {
     private var ended = false
+    internal val reusedKeys = HashSet<String>()
     private val pending = ArrayList<Pair<String, IndexEntry>>(BATCH_SIZE)
     var failure: Exception? = null
         private set
@@ -32,6 +33,7 @@ class FileIndexWriter internal constructor(
         if (ended) return@synchronized false
         safely { flush(); repository.stageListed(jobId, parentKey, state, coveredMs) }
     }
+    internal fun reused(key: String) = synchronized(repository.lock) { reusedKeys += key }
     private fun append(parentKey: String, entry: IndexEntry) {
         require(entry.key != rootKey) { "Listing escapes through the scan root" }
         pending += parentKey to entry

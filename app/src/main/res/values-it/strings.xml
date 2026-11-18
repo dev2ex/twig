@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">Dimensione nota (incompleta)</string>
     <string name="index_unscaled">Elementi di dimensione zero</string>
     <string name="index_automatic">Automatico</string>
+    <string name="index_scan_options">Opzioni di scansione</string>
+
+    <string name="index_skip_scanned">Salta le sottocartelle con indicizzazione completata</string>
+    <string name="index_scan_reuse_note">Le sottocartelle con indicizzazione completata e tutti i loro discendenti vengono riutilizzati. La cartella selezionata viene analizzata. Deseleziona questa opzione per una scansione completa.</string>
 </resources>

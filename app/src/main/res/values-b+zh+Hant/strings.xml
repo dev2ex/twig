@@ -1297,4 +1297,8 @@
     <string name="index_known_bytes">已知大小（不完整）</string>
     <string name="index_unscaled">大小為零的項目</string>
     <string name="index_automatic">自動選擇</string>
+    <string name="index_scan_options">掃描選項</string>
+
+    <string name="index_skip_scanned">略過已有完成索引工作的子目錄</string>
+    <string name="index_scan_reuse_note">直接重用已有完成索引工作的子目錄及其所有下層目錄。本次選取的目錄仍會掃描。取消此項可完整掃描。</string>
 </resources>

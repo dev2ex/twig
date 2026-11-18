@@ -42,6 +42,7 @@ class FileIndexBindingTest {
     private var permission = "ordinary-access"
     private var locked = false
     private var reportVolumes = true
+    private var volumeChecks = 0
     private var oldLocal: FileSystem? = null
     private var oldElevation: PrivilegedFs? = null
     private val registered = ArrayList<String>()
@@ -65,7 +66,7 @@ class FileIndexBindingTest {
         selected = File(volume, "selected").apply { mkdir() }
         File(selected, "data").writeText("123")
         runtime = FileIndexRuntime(context,
-            volumes = { if (reportVolumes) listOf(IndexVolume(volumeId, volume.path)) else emptyList() },
+            volumes = { volumeChecks++; if (reportVolumes) listOf(IndexVolume(volumeId, volume.path)) else emptyList() },
             permissions = { permission }, locked = { locked })
         FsRegistry.register(LocalFileSystem())
     }
@@ -115,6 +116,43 @@ class FileIndexBindingTest {
                 assertEquals(setOf("/selected/data", "/selected/zero", "/selected/${empty.name}"), paths.toSet())
             }
         }
+    }
+
+    @Test fun unchangedDirectoryTimesDoNotHideInPlaceFileChanges() = runBlocking {
+        val child = File(selected, "child").apply { mkdir() }
+        val file = File(child, "data").apply { writeText("old") }
+        assertTrue(child.setLastModified(10_000))
+        assertTrue(selected.setLastModified(10_000))
+        val observations: ScanObservationFactory = { runtime.observe(it, "task-skip", IndexScanOptions()) }
+        scanDirStat(root(), observations = observations).toList()
+        file.writeText("longer contents")
+        assertEquals(10_000L, child.lastModified())
+        val result = scanDirStat(root(), observations = observations).toList().last()
+        assertEquals(18L, result.bytes)
+        repo().acquire(candidate())!!.use { assertEquals(18L, it.totals().knownBytes) }
+    }
+
+    @Test fun completedTaskOnlyScanningWithoutChildTasksAvoidsPerDirectoryVolumeChecks() = runBlocking {
+        repeat(300) { File(selected, "empty-$it").mkdir() }
+        val observations: ScanObservationFactory = { runtime.observe(it, "task-skip", IndexScanOptions()) }
+        scanDirStat(root(), observations = observations).toList()
+        volumeChecks = 0
+        val result = scanDirStat(root(), observations = observations).toList().last()
+        assertEquals(300, result.dirs)
+        assertEquals(1, result.files)
+        assertEquals(3L, result.bytes)
+        assertTrue("A fresh subtree must not recheck volumes per directory: $volumeChecks", volumeChecks < 20)
+    }
+
+    @Test fun localCompletedTaskDoesNotSkipTheSelectedRoot() = runBlocking {
+        scanSearch(root(), "*", observations).toList()
+        File(selected, "data").appendText("more")
+        File(selected, "new").writeText("new")
+        val cached: ScanObservationFactory = { runtime.observe(it, "cached", IndexScanOptions()) }
+        assertEquals(setOf("data", "new"), scanSearch(root(), "*", cached).toList().map { it.name }.toSet())
+        repo().acquire(candidate())!!.use { assertEquals(10L, it.totals().knownBytes) }
+        assertEquals(setOf("data", "new"), scanSearch(root(), "*", observations).toList().map { it.name }.toSet())
+        repo().acquire(candidate())!!.use { assertEquals(10L, it.totals().knownBytes) }
     }
 
     @Test fun directoryAliasesReuseTheVolumeAndScopeIdentity() = runBlocking {

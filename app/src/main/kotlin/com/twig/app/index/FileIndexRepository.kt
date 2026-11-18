@@ -91,13 +91,30 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         db.execSQL("UPDATE index_staging SET listing_state=?,listed_ms=? WHERE job_id=? AND entry_key=?",
             arrayOf(listing.ordinal, time, job, key))
     }
+    internal fun hasScanRecords(root: String): Boolean = synchronized(lock) {
+        checkOpen()
+        if (retired) return@synchronized false
+        val prefix = root.trimEnd('/') + "/"
+        db.rawQuery("SELECT 1 FROM index_entries WHERE dead_rev IS NULL AND kind=? AND (entry_key=? OR substr(entry_key,1,?)=?) LIMIT 1",
+            arrayOf(IndexKind.DIRECTORY.ordinal.toString(), root, prefix.length.toString(), prefix)).use { it.moveToFirst() }
+    }
+    internal fun completedTaskRoots(): Set<String> = db.rawQuery(
+        "SELECT root_key FROM index_attempts WHERE state=?", arrayOf(IndexAttempt.COMPLETE.ordinal.toString()),
+    ).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+    internal fun scanReader(root: IndexEntry): FileIndexReader = synchronized(lock) {
+        checkOpen(); check(!retired)
+        val revision = state("revision")
+        leases[revision] = (leases[revision] ?: 0) + 1
+        FileIndexReader(this, IndexCandidate(root.key, root.path, revision, null, IndexScanState.UNVISITED,
+            false, IndexAttempt.RUNNING, null))
+    }
     private fun current(key: String): ContentValues? = db.rawQuery(
         "SELECT * FROM index_entries WHERE entry_key=? AND dead_rev IS NULL", arrayOf(key),
     ).use { if (it.moveToFirst()) it.values() else null }
-    private fun save(row: ContentValues, revision: Long) {
+    private fun save(row: ContentValues, revision: Long, previousRevision: Long? = row.getAsLong("born_rev")) {
         val key = row.getAsString("entry_key")
-        val old = current(key)
-        if (old?.getAsLong("born_rev") == revision) {
+        // Reuse the version already read by the caller instead of querying it again.
+        if (previousRevision == revision) {
             row.put("born_rev", revision); row.putNull("dead_rev")
             db.update("index_entries", row, "entry_key=? AND born_rev=?", arrayOf(key, revision.toString()))
         } else {
@@ -109,9 +126,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     private fun tombstoned(key: String, start: Long): Boolean = db.rawQuery(
         "SELECT revision FROM index_tombstones WHERE entry_key=?", arrayOf(key),
     ).use { it.moveToFirst() && it.getLong(0) > start }
-    private fun putMetadata(entry: IndexEntry, parent: String?, writer: FileIndexWriter, revision: Long): Boolean {
+    private fun putMetadata(entry: IndexEntry, parent: String?, writer: FileIndexWriter, revision: Long,
+        knownChanged: Int, old: ContentValues? = current(entry.key),
+    ): Boolean {
         if (tombstoned(entry.key, writer.startRevision)) return false
-        val old = current(entry.key)
         if (old != null && old.getAsLong("metadata_rev") > writer.startRevision && old.getAsLong("born_rev") != revision) {
             // An independently scanned root can learn its parent without regressing its newer contents.
             if (old.getAsString("parent_key") == null && parent != null) {
@@ -124,9 +142,9 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         }
         val row = if (old?.getAsInteger("kind") == entry.kind.ordinal) old else metadata(entry)
         row.putAll(metadata(entry)); row.put("metadata_rev", revision)
-        if (entry.kind != IndexKind.DIRECTORY) row.put("known_changed", if (state("mutation_seq") == writer.startMutation) 0 else 1)
+        if (entry.kind != IndexKind.DIRECTORY) row.put("known_changed", knownChanged)
         if (parent != null) row.put("parent_key", parent) else if (old == null) row.putNull("parent_key")
-        save(row, revision)
+        save(row, revision, old?.getAsLong("born_rev"))
         return true
     }
     private fun directKeys(key: String): List<String> = db.rawQuery(
@@ -170,13 +188,29 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     private fun publish(writer: FileIndexWriter, root: ContentValues, outcome: IndexAttempt) {
         if (!withinBudget()) throw IndexStorageLimitException()
         val revision = nextRevision()
+        // Publication holds the source lock and one transaction, so this cannot change mid-publish.
+        val knownChanged = if (state("mutation_seq") == writer.startMutation) 0 else 1
         val dirty = HashSet<String>()
-        putMetadata(root.entry(), null, writer, revision)
+        if (writer.rootKey !in writer.reusedKeys) putMetadata(root.entry(), null, writer, revision, knownChanged)
         db.rawQuery("SELECT * FROM index_staging WHERE job_id=? AND kind=? ORDER BY depth,entry_key",
             arrayOf(writer.jobId.toString(), IndexKind.DIRECTORY.ordinal.toString())).use { dirs ->
             while (dirs.moveToNext()) {
                 val staged = dirs.values()
                 val key = staged.getAsString("entry_key")
+                // Reused subtrees preserve metadata, coverage and known-change flags.
+                // Live descendants still recompute these ancestors through the dirty set.
+                if (key in writer.reusedKeys) {
+                    val row = current(key) ?: continue
+                    if (row.getAsLong("listing_rev") <= writer.startRevision) {
+                        val interrupted = if (key == writer.rootKey && outcome == IndexAttempt.LIMITED) 1 else 0
+                        if (row.getAsInteger("interrupted") != interrupted) {
+                            row.put("interrupted", interrupted)
+                            save(row, revision)
+                            dirty += key
+                        }
+                    }
+                    continue
+                }
                 val row = current(key) ?: continue
                 if (row.getAsLong("listing_rev") > writer.startRevision) continue
                 val listing = IndexListing.entries[staged.getAsInteger("listing_state")]
@@ -188,8 +222,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                     while (children.moveToNext()) {
                         val child = children.values().entry()
                         seen += child.key
-                        val previousParent = current(child.key)?.getAsString("parent_key")
-                        putMetadata(child, key, writer, revision)
+                        val previous = current(child.key)
+                        val previousParent = previous?.getAsString("parent_key")
+                        val metadata = if (child.key in writer.reusedKeys && previous != null) previous.entry() else child
+                        putMetadata(metadata, key, writer, revision, knownChanged, previous)
                         if (previousParent != null) dirty += previousParent
                     }
                 }
@@ -200,7 +236,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 updated.put("listing_state", listing.ordinal); updated.put("listing_rev", revision)
                 if (staged.getAsLong("listed_ms") == null) updated.putNull("listed_ms") else updated.put("listed_ms", staged.getAsLong("listed_ms"))
                 updated.put("interrupted", if (key == writer.rootKey && outcome == IndexAttempt.LIMITED) 1 else 0)
-                updated.put("known_changed", if (state("mutation_seq") == writer.startMutation) 0 else 1)
+                updated.put("known_changed", knownChanged)
                 save(updated, revision); dirty += key
             }
         }
@@ -327,7 +363,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         prune()
     }
     internal fun retire(onIdle: () -> Unit) = synchronized(lock) {
-        retired = true; clear(); retirement = onIdle; finishRetirement()
+        retired = true
+        // An unlinked database can reject writes; only drain existing owners in that case.
+        if (file.exists()) clear()
+        retirement = onIdle; finishRetirement()
     }
     private fun finishRetirement() { if (writers.isEmpty() && leases.isEmpty()) retirement?.let { retirement = null; it() } }
     internal fun withinBudget(): Boolean {
@@ -356,11 +395,9 @@ internal fun ContentValues.directory(scan: IndexScanState = IndexScanState.entri
         getAsLong("unknown_sizes"), getAsLong("unsupported_entries"), scan, getAsLong("skipped_dirs")),
     getAsInteger("direct_leaves"), getAsLong("direct_bytes"), getAsInteger("direct_unknown"), getAsInteger("direct_dirs"))
 internal fun visibleSql(alias: String = "") = "${alias}born_rev<=? AND (${alias}dead_rev IS NULL OR ${alias}dead_rev>?)"
-internal fun subtreeSql() = """WITH RECURSIVE selected AS (
-    SELECT * FROM index_entries WHERE entry_key=? AND ${visibleSql()}
-    UNION SELECT e.* FROM selected p CROSS JOIN index_entries e
-    WHERE e.parent_key=p.entry_key AND ${visibleSql("e.")}
-        AND p.kind=${IndexKind.DIRECTORY.ordinal} AND p.listing_state<>${IndexListing.UNREADABLE.ordinal}
-)""".trimIndent()
-internal fun subtreeArgs(candidate: IndexCandidate) = arrayOf(candidate.directoryKey, candidate.revision.toString(),
-    candidate.revision.toString(), candidate.revision.toString(), candidate.revision.toString())
+/** Bound each query to direct children so Android cursor windows never rerun a recursive tree query. */
+internal fun searchChildrenSql(accepted: String = "1") = """SELECT
+    e.entry_key,e.path,e.name,e.kind,e.size_bytes,e.mtime_ms,e.parent_key,e.scan_state,e.listed_ms,e.listing_state,
+    ($accepted) AS accepted
+    FROM index_entries e WHERE e.parent_key=? AND ${visibleSql("e.")}
+        AND (e.kind=${IndexKind.DIRECTORY.ordinal} OR ($accepted))""".trimIndent()

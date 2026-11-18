@@ -26,34 +26,57 @@ class FileIndexReader internal constructor(
         checkpoint: () -> Unit = {},
         matchesName: (String) -> Boolean = { true },
         visit: (entry: IndexEntry, parentKey: String, coverage: IndexScanState, coveredMs: Long?) -> Unit,
+    ): Boolean = walk(candidate.directoryKey, filter, limit, checkpoint, matchesName, visit)
+
+    internal fun scanTree(key: String, maxDepth: Int, checkpoint: () -> Unit,
+        visit: (IndexEntry, String, IndexScanState, Long?) -> Unit,
+    ): Boolean = walk(key, IndexFilter(), Int.MAX_VALUE, checkpoint, { true }, visit, maxDepth)
+
+    private fun walk(directoryKey: String, filter: IndexFilter, limit: Int, checkpoint: () -> Unit,
+        matchesName: (String) -> Boolean, visit: (IndexEntry, String, IndexScanState, Long?) -> Unit,
+        maxDepth: Int = Int.MAX_VALUE,
     ): Boolean = synchronized(this) {
         check(!closed)
         require(limit >= 0)
         val conditions = ArrayList<String>()
         val bounds = ArrayList<String>()
         fun bound(column: String, operator: String, value: Long?) {
-            if (value != null) { conditions += "$column$operator?"; bounds += value.toString() }
+            if (value != null) { conditions += "e.$column$operator?"; bounds += value.toString() }
         }
         bound("size_bytes", ">=", filter.minBytes)
         bound("size_bytes", "<=", filter.maxBytes)
         bound("mtime_ms", ">=", filter.minMtimeMs)
         bound("mtime_ms", "<=", filter.maxMtimeMs)
-        val where = if (conditions.isEmpty()) "" else " AND " + conditions.joinToString(" AND ")
+        val accepted = if (conditions.isEmpty()) "1" else conditions.joinToString(" AND ")
+        val root = scanDirectory(directoryKey) ?: return@synchronized false
+        if (root.second == IndexListing.UNREADABLE) return@synchronized false
+        val pending = ArrayDeque<Pair<String, Int>>().apply { addLast(directoryKey to 0) }
+        val seen = HashSet<String>().apply { add(directoryKey) }
         var count = 0
-        repository.db.rawQuery("""${subtreeSql()}
-            SELECT entry_key,path,name,kind,size_bytes,mtime_ms,parent_key,scan_state,listed_ms
-            FROM selected WHERE entry_key<>?$where""".trimIndent(),
-            subtreeArgs(candidate) + candidate.directoryKey + bounds).use { c ->
-            while (c.moveToNext()) {
-                checkpoint()
-                if (!matchesName(c.getString(2))) continue
-                if (count >= limit) return@synchronized true
-                visit(IndexEntry(c.getString(0), c.getString(1), c.getString(2), IndexKind.entries[c.getInt(3)],
-                    c.nullableLong(4), c.nullableLong(5)), c.getString(6), IndexScanState.entries[c.getInt(7)], c.nullableLong(8))
-                count++
+        var depthLimited = false
+        while (pending.isNotEmpty()) {
+            checkpoint()
+            val (parent, depth) = pending.removeFirst()
+            if (depth >= maxDepth) { depthLimited = true; continue }
+            repository.db.rawQuery(searchChildrenSql(accepted),
+                (bounds + arrayOf(parent, candidate.revision.toString(), candidate.revision.toString()) + bounds).toTypedArray()).use { c ->
+                while (c.moveToNext()) {
+                    checkpoint()
+                    val key = c.getString(0)
+                    val kind = IndexKind.entries[c.getInt(3)]
+                    if (kind == IndexKind.DIRECTORY && seen.add(key)) {
+                        if (depth + 1 >= maxDepth) depthLimited = true
+                        else if (c.getInt(9) != IndexListing.UNREADABLE.ordinal) pending.addLast(key to depth + 1)
+                    }
+                    if (key == directoryKey || c.getInt(10) == 0 || !matchesName(c.getString(2))) continue
+                    if (count >= limit) return@synchronized true
+                    visit(IndexEntry(key, c.getString(1), c.getString(2), kind, c.nullableLong(4), c.nullableLong(5)),
+                        c.getString(6), IndexScanState.entries[c.getInt(7)], c.nullableLong(8))
+                    count++
+                }
             }
         }
-        false
+        depthLimited
     }
 
     internal fun directory(key: String = candidate.directoryKey): IndexDirectory = synchronized(this) {
@@ -72,6 +95,14 @@ class FileIndexReader internal constructor(
                 if (count++ >= 2000) break
                 visit(cursor.values().directory())
             }
+        }
+    }
+
+    internal fun scanDirectory(key: String): Pair<IndexDirectory, IndexListing>? = synchronized(this) {
+        check(!closed)
+        repository.db.rawQuery("SELECT * FROM index_entries WHERE entry_key=? AND kind=? AND ${visibleSql()}",
+            arrayOf(key, IndexKind.DIRECTORY.ordinal.toString(), candidate.revision.toString(), candidate.revision.toString())).use {
+            if (!it.moveToFirst()) null else it.values().directory() to IndexListing.entries[it.getInt(it.getColumnIndexOrThrow("listing_state"))]
         }
     }
 

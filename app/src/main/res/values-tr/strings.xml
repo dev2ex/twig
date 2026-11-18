@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">Bilinen boyut (eksik)</string>
     <string name="index_unscaled">Boyutu sıfır olan öğeler</string>
     <string name="index_automatic">Otomatik</string>
+    <string name="index_scan_options">Tarama seçenekleri</string>
+
+    <string name="index_skip_scanned">Dizin oluşturma görevi tamamlanmış alt dizinleri atla</string>
+    <string name="index_scan_reuse_note">Dizin oluşturma görevi tamamlanmış alt dizinler ve tüm alt öğeleri yeniden kullanılır. Seçilen dizinin kendisi taranır. Tam tarama için bu seçeneğin işaretini kaldırın.</string>
 </resources>

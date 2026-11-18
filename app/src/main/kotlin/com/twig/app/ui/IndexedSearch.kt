@@ -21,9 +21,10 @@ sealed class FileSearchEvent {
     data object Failed : FileSearchEvent()
 }
 
-/** One request uses one generation. Refresh always scans the requested directory. */
+/** One request uses one generation. Live updates apply the explicitly selected scan policy. */
 fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean = false,
     selection: IndexSelection? = null, filter: IndexFilter = IndexFilter(),
+    requestScan: (suspend (List<XFile>) -> com.twig.app.index.IndexScanOptions)? = null,
 ): Flow<FileSearchEvent> = channelFlow {
     val context = coroutineContext
     var indexed = false
@@ -47,10 +48,11 @@ fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean =
         }
         // Optional storage failure before any indexed result: preserve live search.
     }
-    send(FileSearchEvent.Source(null))
     var hits = 0
     try {
-        scanSearchFiltered(root, pattern, FileIndexes.observations(ctx, "search"), filter::accepts).collect {
+        val options = requestScan?.invoke(listOf(root)) ?: com.twig.app.index.IndexScanOptions.FULL
+        send(FileSearchEvent.Source(null))
+        scanSearchFiltered(root, pattern, FileIndexes.observations(ctx, "search", options), filter::accepts).collect {
             context.ensureActive()
             if (Secrets.locked(ctx)) throw IndexAccessException()
             send(FileSearchEvent.Hit(it)); hits++

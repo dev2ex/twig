@@ -13,7 +13,10 @@ files into an authorized app source remains unimplemented.
 Each persistent source owns one private SQLite database under
 `noBackupFilesDir/file-index/<source-id>.db`. It survives process restarts and is excluded
 from configuration/system backups. Indexing never writes to the indexed filesystem.
-Different accounts, volumes and access contexts do not share records.
+Different accounts, volumes and access contexts do not share records. If a database is
+manually deleted while the app is running, the next store lookup retires its cached
+connection. Existing readers/writers drain before its sidecars are removed and a new
+scan can recreate it; existence checks alone do not recreate a missing database.
 
 Local bindings include volume identity, profile and permission/elevation context. Saved
 network accounts use persistent random binding IDs; endpoint/account/root edits rotate
@@ -102,6 +105,10 @@ optional indexing while the live operation continues.
 Each scan stages parent identities, metadata and terminal listing outcomes. Publication
 is one source transaction: replace only successfully enumerated direct listings, install
 observed metadata, and recompute affected directory summaries and their recorded ancestors.
+Publication reads the source mutation sequence once under the source lock and reuses
+already loaded current rows and their revisions for metadata/version writes. It does
+not query those same facts again for every file. This retains overlap guards and pinned
+reader versions while reducing per-entry SQL work.
 Partial listings never delete missing children. Failed listings preserve cached children
 but exclude their contents from traversal and totals until a successful update.
 
@@ -146,19 +153,52 @@ entry/summary transaction rolls back.
 
 ## Search and usage readers
 
-Filename search streams the selected subtree through a recursive parent query. A CROSS
-JOIN keeps the queued parent outside its indexed child lookup on older SQLite planners.
-SQL applies inclusive size/time bounds; Twig's existing matcher preserves Unicode, case
-and wildcard behavior. Unknown metadata does not satisfy a bound. Results remain capped
-at 5,000, independently of the stored scan state. Queries stop on cancellation/access
-changes; partial indexed output is cleared after a read failure.
+Filename search streams indexed direct-child queries with a queue of directory keys.
+Parent indexes bound each lookup, avoiding recursive tree materialization when Android
+refills a cursor window. A visited-directory set prevents cycles. SQL applies inclusive
+size/time bounds while retaining directories needed to reach matching descendants;
+Twig's existing matcher preserves Unicode, case and wildcard behavior. Unknown metadata
+does not satisfy a bound. Results remain capped at 5,000, independently of the stored
+scan state. Queries stop on cancellation/access changes; partial indexed output is
+cleared after a read failure.
 
 Automatic reuse requires stored complete state without known changes, including for
 properties and usage. Missing lengths and unsupported leaves never block reuse. The
 UI automatically reuses eligible records and shows their time/state, without an index
 chooser. Search retains a live-update button; property status updates directly, and
 usage offers live updates in its header menu. Interrupted/changed records trigger a live
-scan. A live update scans only the requested directory subtree.
+scan. A live update covers only the requested directory subtree. When that scope
+already contains indexed directory records, search, recursive properties (including
+multi-selection) and usage ask for scan options before traversal. The option starts
+checked: skip completed child indexing tasks. This uses exact completed
+`index_attempts` root records, not merely `index_entries.scan_state`. A matching child
+task reuses its entire subtree without probing or enumerating descendant directories.
+The selected root itself is never skipped by this option. The checkbox remains enabled
+and checked by default even when the selected root has a completed task. Each selected
+root has its own scope. Clearing the option requests a full scan. Cancel starts no
+traversal. Choices apply to one request.
+
+Properties add a completed child task's stored summary directly. Search streams its
+recorded names without per-directory scan decisions, retaining the remaining traversal
+depth and result limits. Usage adds stored child summaries,
+then opens the newly published root through the bounded lazy reader instead of building
+all cached file nodes. If optional publication/read fails, usage falls back to building
+usable live/cached details. The selected root is still refreshed.
+
+Directory timestamps never qualify for Android scan reuse. Direct listings and file
+metadata are refreshed unless covered by a completed child task. Reused tasks retain
+recorded names, metadata, listing time and known-change flags; edits inside skipped
+tasks remain absent from size/time filters and totals until a full scan. Reused
+subtrees are neither staged nor rewritten. Live descendants update ancestor summaries.
+The task set is captured before starting the new attempt, under the same source lock
+as the cached revision lease. Current root access and binding/permission checks still
+apply. Cheap lock, source, filesystem and mutation checks remain immediate; expensive
+volume and permission/grant checks run at bounded checkpoints (256 checks or 100 ms),
+on cached-entry batches and before publication. Task eligibility is checked in memory
+before reading a summary. Only proper descendant task roots are eligible; without any
+such tasks, the original walker is retained. Local fresh subtrees without descendant
+tasks retain their streaming walker and single-command privileged fallback. There is
+no per-directory cached-listing replay or mtime probe.
 
 Indexed usage opens with the root summary and direct children, without reading descendant
 files or building every directory as a UI object. Entering another directory loads its
@@ -188,6 +228,14 @@ paths can require substantially more temporary space than their final index. Opt
 storage failure must not interrupt the original filesystem task. Active readers can
 retain old row versions; the limit must not be bypassed or their data evicted. Configurable
 budgets, user-facing cleaning/exclusions and the separate management root are deferred.
+
+`IncrementalIndexScanTest` additionally checks completed child-task pruning, absence of
+descendant stats/staging, selected-root rescans and bounded usage details after publication.
+Its optional `TWIG_INDEX_REUSE_BENCH_ENTRIES` comparison seeds 100 completed child tasks
+and compares completed child-task summary reuse against a fresh full scan after
+the selected parent task completes. `TWIG_INDEX_REUSE_BENCH_REPORT`
+selects an optional report path. Clear the unit-test task and use `--no-build-cache` when
+changing these experiment inputs, as with the scale test below.
 
 JVM tests cover shared child/ancestor updates, deduplication, unscanned ancestors,
 overlapping scans, deletion guards, nullable metadata, skipped/failed roots, atomic

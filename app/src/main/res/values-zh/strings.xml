@@ -1328,4 +1328,8 @@
     <string name="index_known_bytes">已知大小（不完整）</string>
     <string name="index_unscaled">大小为零的项目</string>
     <string name="index_automatic">自动选择</string>
+    <string name="index_scan_options">扫描选项</string>
+
+    <string name="index_skip_scanned">跳过已有完成索引任务的子目录</string>
+    <string name="index_scan_reuse_note">直接复用已有完成索引任务的子目录及其所有下级目录。本次选中的目录仍会扫描。取消此项可全量扫描。</string>
 </resources>

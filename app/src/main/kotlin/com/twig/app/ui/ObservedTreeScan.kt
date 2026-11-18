@@ -44,12 +44,21 @@ internal fun walkTree(
     forSize: Boolean,
     stopped: () -> Boolean,
     observation: TreeObservation?,
+    reuseTotals: ((XFile, com.twig.app.index.IndexTotals) -> Unit)? = null,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): ScanWalkResult {
     var rootFailed = false
     var partialListing = false
     var skipped = 0
-    val progress = object : TreeObservation {
+    val progress = object : ScanObservation {
+        override val reusesSubtrees: Boolean get() = (observation as? ScanObservation)?.reusesSubtrees == true
+        override fun preferFreshSubtree(directory: XFile) = (observation as? ScanObservation)?.preferFreshSubtree(directory) == true
+        override fun completedSubtree(directory: XFile): com.twig.app.index.CachedScanSubtree? {
+            val subtree = (observation as? ScanObservation)?.completedSubtree(directory)
+            if (subtree != null) skipped += subtree.totals.skippedDirectories.toInt()
+            return subtree
+        }
+        override fun finished(outcome: IndexAttempt) = Unit
         override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
         override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) {
             if (state == ListingState.UNREADABLE) {
@@ -59,7 +68,7 @@ internal fun walkTree(
             observation?.listed(directory, state, completedAtMs)
         }
     }
-    val result = walkTreeRaw(root, maxDepth, forSize, stopped, progress, visit)
+    val result = walkTreeRaw(root, maxDepth, forSize, stopped, progress, reuseTotals, visit)
     return ScanWalkResult(result.limited || partialListing,
         rootFailed || (result.failedListings && skipped == 0), skipped)
 }
@@ -71,10 +80,11 @@ private fun walkTreeRaw(
     forSize: Boolean,
     stopped: () -> Boolean,
     observation: TreeObservation?,
+    reuseTotals: ((XFile, com.twig.app.index.IndexTotals) -> Unit)?,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): TreeWalkResult {
     val fs = FsRegistry.of(root)
-    if (fs is LocalFileSystem) {
+    if (fs is LocalFileSystem && (observation as? ScanObservation)?.reusesSubtrees != true) {
         return if (forSize) walkLocalForSize(root, maxDepth, stopped, observation, visit)
         else fs.walk(root, maxDepth, stopped = stopped, observation = observation, followLinks = false, visit = visit)
     }
@@ -86,7 +96,25 @@ private fun walkTreeRaw(
         if (stopped()) return TreeWalkResult(true, failed)
         val (dir, depth) = queue.removeFirst()
         if (depth >= maxDepth) { limited = true; continue }
-        val entries = try { FsRegistry.of(dir).list(dir) } catch (e: CancellationException) {
+        val subtree = (observation as? ScanObservation)?.completedSubtree(dir)
+        if (subtree != null) {
+            if (reuseTotals != null) reuseTotals(dir, subtree.totals)
+            else if (subtree.forEach(maxDepth - depth, stopped, visit)) {
+                limited = true
+                if (stopped()) return TreeWalkResult(true, failed)
+            }
+            observation.listed(dir, ListingState.COMPLETE, subtree.coveredMs)
+            continue
+        }
+        if (fs is LocalFileSystem &&
+            (observation as? ScanObservation)?.preferFreshSubtree(dir) == true) {
+            val result = if (forSize) walkLocalForSize(dir, maxDepth - depth, stopped, observation, visit)
+            else fs.walk(dir, maxDepth - depth, stopped = stopped, observation = observation, followLinks = false, visit = visit)
+            limited = limited || result.limited
+            failed = failed || result.failedListings
+            continue
+        }
+        val entries = try { if (forSize) listForSize(dir) else FsRegistry.of(dir).list(dir) } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             observation?.listed(dir, ListingState.UNREADABLE)
@@ -106,7 +134,7 @@ private fun walkTreeRaw(
                 else limited = true
             }
         }
-        observation?.listed(dir, ListingState.COMPLETE)
+        observation?.listed(dir, ListingState.COMPLETE, System.currentTimeMillis())
     }
     return TreeWalkResult(limited, failed)
 }
@@ -115,6 +143,24 @@ private fun walkTreeRaw(
 @PublishedApi
 internal class OptionalObservation(private val delegate: ScanObservation) : ScanObservation {
     private var enabled = true
+    override val reusesSubtrees: Boolean get() = enabled && delegate.reusesSubtrees
+    override fun preferFreshSubtree(directory: XFile): Boolean {
+        if (!enabled) return false
+        return try { delegate.preferFreshSubtree(directory) } catch (e: Exception) {
+            if (e is CancellationException || e is SecurityException) throw e
+            record { throw e }
+            false
+        }
+    }
+
+    override fun completedSubtree(directory: XFile): com.twig.app.index.CachedScanSubtree? {
+        if (!enabled) return null
+        return try { delegate.completedSubtree(directory) } catch (e: Exception) {
+            if (e is CancellationException || e is SecurityException) throw e
+            record { throw e }
+            null
+        }
+    }
 
     override fun entry(parent: XFile, file: XFile) = record { delegate.entry(parent, file) }
     override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) = record {

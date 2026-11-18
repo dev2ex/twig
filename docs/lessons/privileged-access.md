@@ -13,6 +13,12 @@
   thumbnails and search all benefit with zero changes. **Elevation happens only at the step
   where the ordinary API failed** — anything readable normally never goes through it, since
   every command forks a process and listing `/sdcard` that way is dozens of times slower.
+  Recursive index reuse must preserve the bulk `walk` fallback: switching to per-directory
+  `list` plus privileged mtime probes made incremental scans slower than full scans.
+  Android indexing now prunes completed child tasks only; fresh subtrees retain the
+  original walker. Test with a path the ordinary File API cannot list and assert the
+  privileged stream invocation count.
+
 - **root and Shizuku converge at `PrivilegedLauncher`**: both provide "a privileged process with
   stdin/stdout", and below that they share the same `PrivilegedShell` + `PrivilegedFs`. The only
   difference is the uid (su = 0; Shizuku is usually shell = 2000, **but if Shizuku itself was

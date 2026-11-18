@@ -46,9 +46,12 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         private set
 
     @Volatile var stop = false
+    internal var reusedSummaries = false
+        private set
 
     /** Directory scopes use the shared walker; archives are mounted first, sharing the pane's cache. */
-    fun scanRoot(target: XFile): TreemapEntry {
+    fun scanRoot(target: XFile, reuseCompletedSummaries: Boolean = false): TreemapEntry {
+        scanned = 0; bytes = 0L; reusedSummaries = false
         val rootFile = if (target.isDir) {
             target
         } else {
@@ -61,7 +64,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         val root = TreemapEntry(rootFile, true, 0, ArrayList(), null)
         var failed = false
         observedScan(rootFile, observations) { observation ->
-            val result = scanTree(root, observation)
+            val result = scanTree(root, observation, reuseCompletedSummaries)
             failed = result.failedListings
             root.skippedDirectories = result.skippedDirectories
             root.incomplete = root.incomplete || result.limited || result.failedListings || scanned >= MAX_ENTRIES
@@ -71,13 +74,17 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         return root
     }
 
-    private fun scanTree(root: TreemapEntry, observation: TreeObservation?): ScanWalkResult {
+    private fun scanTree(root: TreemapEntry, observation: TreeObservation?, reuseCompletedSummaries: Boolean): ScanWalkResult {
         fun key(file: XFile) = file.scheme to
             if (file.scheme == LocalFileSystem.SCHEME) java.io.File(file.path).absolutePath else file.path
         val dirs = HashMap<Pair<String, String>, TreemapEntry>()
         dirs[key(root.file)] = root
         val order = ArrayList<TreemapEntry>().apply { add(root) }
-        val coverage = object : TreeObservation {
+        val coverage = object : com.twig.app.index.ScanObservation {
+            override val reusesSubtrees: Boolean get() = (observation as? com.twig.app.index.ScanObservation)?.reusesSubtrees == true
+            override fun preferFreshSubtree(directory: XFile) = (observation as? com.twig.app.index.ScanObservation)?.preferFreshSubtree(directory) == true
+            override fun completedSubtree(directory: XFile) = (observation as? com.twig.app.index.ScanObservation)?.completedSubtree(directory)
+            override fun finished(outcome: IndexAttempt) = Unit
             override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
             override fun listed(directory: XFile, state: com.twig.core.ListingState, completedAtMs: Long) {
                 observation?.listed(directory, state, completedAtMs)
@@ -89,6 +96,13 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         }
         val result = walkTree(root.file, Int.MAX_VALUE, forSize = true,
             stopped = { stop || scanned >= MAX_ENTRIES }, observation = coverage,
+            reuseTotals = if (!reuseCompletedSummaries) null else { directory, totals ->
+                val cached = dirs.getValue(key(directory))
+                cached.size = totals.knownBytes
+                cached.skippedDirectories = totals.skippedDirectories.toInt()
+                bytes += totals.knownBytes
+                reusedSummaries = true
+            },
         ) { listingParent, file ->
             val parent = dirs[key(listingParent)] ?: return@walkTree
             scanned++

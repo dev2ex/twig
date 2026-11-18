@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">알려진 크기(일부)</string>
     <string name="index_unscaled">크기가 0인 항목</string>
     <string name="index_automatic">자동 선택</string>
+    <string name="index_scan_options">검색 옵션</string>
+
+    <string name="index_skip_scanned">색인 작업이 완료된 하위 폴더 건너뛰기</string>
+    <string name="index_scan_reuse_note">색인 작업이 완료된 하위 폴더와 그 아래의 모든 항목을 재사용합니다. 선택한 폴더 자체는 검색합니다. 전체 검색을 하려면 이 옵션을 해제하세요.</string>
 </resources>

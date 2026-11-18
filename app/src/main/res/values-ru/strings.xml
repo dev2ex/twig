@@ -1334,4 +1334,8 @@
     <string name="index_known_bytes">Известный размер (неполный)</string>
     <string name="index_unscaled">Элементы с нулевым размером</string>
     <string name="index_automatic">Автоматически</string>
+    <string name="index_scan_options">Параметры сканирования</string>
+
+    <string name="index_skip_scanned">Пропускать подкаталоги с завершённой индексацией</string>
+    <string name="index_scan_reuse_note">Подкаталоги с завершённой индексацией и все их потомки используются повторно. Сам выбранный каталог сканируется. Снимите этот флажок для полного сканирования.</string>
 </resources>

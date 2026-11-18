@@ -69,7 +69,9 @@ internal class IndexedUsage(private val ctx: Context, private val read: Authoriz
 internal data class UsageResult(val root: TreemapEntry, val indexed: IndexedUsage? = null)
 
 internal fun readUsage(ctx: Context, target: XFile, scanner: TreemapScanner, forceLive: Boolean = false,
-    selected: com.twig.app.index.IndexSelection? = null, checkpoint: () -> Unit = {},
+    selected: com.twig.app.index.IndexSelection? = null,
+    scanOptions: com.twig.app.index.IndexScanOptions = com.twig.app.index.IndexScanOptions.FULL,
+    checkpoint: () -> Unit = {},
 ): UsageResult {
     checkpoint()
     if (Secrets.locked(ctx)) throw IndexAccessException()
@@ -87,8 +89,34 @@ internal fun readUsage(ctx: Context, target: XFile, scanner: TreemapScanner, for
         } catch (e: SecurityException) { session?.close(); throw e
         } catch (_: Exception) { session?.close() /* Optional index failure: scan live. */ }
     }
-    val root = scanner.scanRoot(target)
+    val before = if (scanOptions.skipScanned) try {
+        FileIndexes.runtime(ctx).candidates(target).firstOrNull()?.candidate?.revision ?: -1L
+    } catch (e: CancellationException) { throw e
+    } catch (e: SecurityException) { throw e
+    } catch (_: Exception) { -1L } else -1L
+    var root = scanner.scanRoot(target, reuseCompletedSummaries = scanOptions.skipScanned)
     checkpoint()
     if (Secrets.locked(ctx)) throw IndexAccessException()
+    if (scanner.reusedSummaries) {
+        var session: IndexedUsage? = null
+        try {
+            val latest = FileIndexes.runtime(ctx).candidates(target).singleOrNull()
+            if (latest != null && latest.candidate.revision > before &&
+                latest.candidate.lastAttempt == com.twig.app.index.IndexAttempt.COMPLETE) {
+                val read = FileIndexes.runtime(ctx).openRead(target, latest)
+                if (read != null) {
+                    session = IndexedUsage(LanguagePref.appContext(ctx), read)
+                    val loaded = session.build(target, checkpoint)
+                    return UsageResult(loaded, session)
+                }
+            }
+        } catch (e: CancellationException) { session?.close(); throw e
+        } catch (e: SecurityException) { session?.close(); throw e
+        } catch (_: Exception) { session?.close() }
+        // Optional publication/read failure: build usable details through the ordinary walker.
+        root = scanner.scanRoot(target)
+        checkpoint()
+        if (Secrets.locked(ctx)) throw IndexAccessException()
+    }
     return UsageResult(root)
 }

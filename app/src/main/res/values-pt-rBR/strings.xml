@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">Tamanho conhecido (incompleto)</string>
     <string name="index_unscaled">Itens com tamanho zero</string>
     <string name="index_automatic">Automático</string>
+    <string name="index_scan_options">Opções de varredura</string>
+
+    <string name="index_skip_scanned">Ignorar subpastas com tarefas de indexação concluídas</string>
+    <string name="index_scan_reuse_note">As subpastas com tarefas de indexação concluídas e todos os seus descendentes são reutilizados. A pasta selecionada é verificada. Desmarque esta opção para uma varredura completa.</string>
 </resources>

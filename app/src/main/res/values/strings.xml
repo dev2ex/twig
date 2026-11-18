@@ -1377,4 +1377,8 @@
     <string name="index_known_bytes">Known size (incomplete)</string>
     <string name="index_unscaled">Zero-size entries</string>
     <string name="index_automatic">Automatic</string>
+    <string name="index_scan_options">Scan options</string>
+
+    <string name="index_skip_scanned">Skip subdirectories with completed indexing tasks</string>
+    <string name="index_scan_reuse_note">Reuse subdirectories with completed indexing tasks and all their descendants. The selected directory itself is scanned. Clear this option for a full scan.</string>
 </resources>

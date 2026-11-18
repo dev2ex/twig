@@ -81,6 +81,9 @@ fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO, observati
         val context = coroutineContext
         val result = walkTree(root, DIR_SCAN_MAX_DEPTH + 1, forSize = true,
             stopped = { context.ensureActive(); visited >= DIR_SCAN_MAX_ENTRIES }, observation = observation,
+            reuseTotals = { _, totals ->
+                files += totals.files.toInt(); dirs += totals.directories.toInt(); bytes += totals.knownBytes
+            },
         ) { _, file ->
             visited++
             if (file.isDir && !file.isSymbolicLink) dirs++ else if (file.isScanRegularFile()) {

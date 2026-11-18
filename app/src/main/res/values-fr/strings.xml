@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">Taille connue (incomplète)</string>
     <string name="index_unscaled">Éléments de taille nulle</string>
     <string name="index_automatic">Automatique</string>
+    <string name="index_scan_options">Options d’analyse</string>
+
+    <string name="index_skip_scanned">Ignorer les sous-dossiers dont l’indexation est terminée</string>
+    <string name="index_scan_reuse_note">Les sous-dossiers dont l’indexation est terminée et tous leurs descendants sont réutilisés. Le dossier sélectionné est analysé. Décochez cette option pour une analyse complète.</string>
 </resources>

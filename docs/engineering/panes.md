@@ -95,7 +95,8 @@ skipped, while an unreadable requested root fails. Unavailable sizes and unsuppo
 leaves do not produce partial or unknown-size warnings; scan interruptions stay explicit. Multi-selection deduplicates nested roots and reports mixed indexed/live use.
 
 Search supports inclusive size/date bounds and keeps its independent result cap. Source
-status shows the automatic source; a live-update action rescans the requested directory.
+status shows the automatic source; a live-update action updates the requested directory
+using the scan options described in the shared index reference when records already exist.
 There is no index chooser. Property status offers the same live-update action. Properties
 read stored summaries. Indexed usage reads only the current layer's stored summaries and
 details, with bounds of 2,000 direct directories and 2,000 leaves, grouping the remainder

@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">既知のサイズ（一部）</string>
     <string name="index_unscaled">サイズがゼロの項目</string>
     <string name="index_automatic">自動選択</string>
+    <string name="index_scan_options">スキャン設定</string>
+
+    <string name="index_skip_scanned">インデックス作成が完了したサブフォルダーをスキップ</string>
+    <string name="index_scan_reuse_note">インデックス作成が完了したサブフォルダーとその配下全体を再利用します。選択したフォルダー自体はスキャンします。全体をスキャンするにはこのチェックを外してください。</string>
 </resources>

@@ -7,6 +7,9 @@ import java.util.concurrent.CancellationException
 
 /** One live task owns this sink's completion; native searches do not create a sink. */
 interface ScanObservation : TreeObservation {
+    val reusesSubtrees: Boolean get() = false
+    fun preferFreshSubtree(directory: XFile): Boolean = false
+    fun completedSubtree(directory: XFile): CachedScanSubtree? = null
     fun finished(outcome: IndexAttempt)
 }
 
@@ -41,6 +44,7 @@ class FileIndexObservation private constructor(
         if (!writer.listed(key(directory), coverage, completedAtMs)) stopped = true
     }
 
+    internal fun reused(directory: XFile) = optional { writer.reused(key(directory)) }
     override fun finished(outcome: IndexAttempt) = optional {
         writer.finish(outcome)
         stopped = true

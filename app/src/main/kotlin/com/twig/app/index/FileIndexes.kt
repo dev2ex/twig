@@ -35,6 +35,7 @@ object FileIndexes {
     private val pendingFlush = ConcurrentHashMap.newKeySet<FileIndexRuntime>()
 
     fun candidates(ctx: Context, root: XFile) = runtime(ctx).candidates(root)
+    fun hasScanRecords(ctx: Context, root: XFile) = runtime(ctx).hasScanRecords(root)
 
     /** Called at mutation boundaries, including partial/failed operations. */
     fun mutated(ctx: Context) {
@@ -53,8 +54,8 @@ object FileIndexes {
         }
     }
 
-    fun observations(ctx: Context, trigger: String): ScanObservationFactory = { root ->
-        runtime(ctx).observe(root, trigger)
+    fun observations(ctx: Context, trigger: String, options: IndexScanOptions = IndexScanOptions.FULL): ScanObservationFactory = { root ->
+        runtime(ctx).observe(root, trigger, options)
     }
 
     /** Revoke immediately on the caller; SQLite and deletion always run on a worker. */
@@ -180,30 +181,103 @@ internal class FileIndexRuntime(
     }
 
     /** Called only by recursive-task workers, never by rendering or ordinary tree expansion. */
-    fun observe(root: XFile, trigger: String): ScanObservation? {
+    fun observe(root: XFile, trigger: String, options: IndexScanOptions = IndexScanOptions.FULL): ScanObservation? {
         val access = access(root) ?: return null
         val binding = access.binding
         val startRevision = revision.get()
         if (binding.source in revoked) return null
-        val observer = FileIndexObservation.begin(store.open(binding.source), root, trigger,
-            { file -> binding.metadata(file) }, binding.key) ?: return null
+        val repository = store.open(binding.source)
+        if (options.skipScanned) access.authorize()
+        val (observer, cached, completedTasks) = synchronized(repository.lock) {
+            // Capture tasks before begin replaces this root's latest attempt with RUNNING.
+            val rootKey = binding.key(root)
+            val prefix = rootKey.trimEnd('/') + "/"
+            val tasks = if (options.skipScanned) repository.completedTaskRoots().filterTo(HashSet()) {
+                it != rootKey && it.startsWith(prefix)
+            } else emptySet()
+            val observer = FileIndexObservation.begin(repository, root, trigger,
+                { file -> binding.metadata(file) }, binding.key) ?: return null
+            val cached = try {
+                if (tasks.isNotEmpty()) repository.scanReader(binding.metadata(root)) else null
+            } catch (e: Exception) { observer.finished(IndexAttempt.CANCELLED); throw e }
+            Triple(observer, cached, tasks)
+        }
         return object : ScanObservation {
             private var ended = false
+            private val reused = HashSet<String>()
+            private fun completedTask(key: String) = key != binding.key(root) && key in completedTasks
+            private fun recordedFile(entry: IndexEntry) = XFile(root.scheme, binding.path(entry),
+                entry.kind in setOf(IndexKind.DIRECTORY, IndexKind.DIRECTORY_SYMLINK),
+                entry.sizeBytes ?: -1L, entry.mtimeMs ?: 0L, displayName = entry.name,
+                isSymbolicLink = entry.kind in setOf(IndexKind.SYMLINK, IndexKind.DIRECTORY_SYMLINK),
+                unixMode = if (entry.kind in setOf(IndexKind.SPECIAL, IndexKind.UNSUPPORTED)) 0 else null)
+            override val reusesSubtrees: Boolean get() = cached != null
+            private var nextFullCheckNs = 0L
+            private var checksSinceFull = 0
+            private fun checked(full: Boolean = false) {
+                authorizeCondition(access.valid() && revision.get() == startRevision)
+                val now = System.nanoTime()
+                // Volume enumeration and permission/grant IPC belong at bounded checkpoints,
+                // not at every directory lookup. Cheap revocation checks remain immediate.
+                if (full || ++checksSinceFull >= 256 || now >= nextFullCheckNs) {
+                    authorizeCondition(access.fullValid())
+                    checksSinceFull = 0
+                    nextFullCheckNs = now + 100_000_000L
+                }
+            }
+            override fun preferFreshSubtree(directory: XFile): Boolean {
+                if (access.fs !is LocalFileSystem) return false
+                val prefix = binding.key(directory).trimEnd('/') + "/"
+                // Preserve exact completed-task pruning. Where no child task can be
+                // skipped, retain the original single-command fallback.
+                return completedTasks.none { it.startsWith(prefix) }
+            }
+            override fun completedSubtree(directory: XFile): CachedScanSubtree? {
+                if (!options.skipScanned || cached == null || completedTasks.isEmpty()) return null
+                val key = binding.key(directory)
+                if (!completedTask(key)) return null
+                checked()
+                val previous = cached.scanDirectory(key) ?: return null
+                if (previous.first.scanState != IndexScanState.COMPLETE || previous.second != IndexListing.COMPLETE) return null
+                reused += key
+                observer.reused(directory)
+                return CachedScanSubtree(previous.first.totals, previous.first.coveredMs ?: 0L) { maxDepth, stopped, visit ->
+                    val directories = HashMap<String, XFile>().apply { put(key, directory) }
+                    var count = 0
+                    try {
+                        val limited = cached.scanTree(key, maxDepth, checkpoint = {
+                            if (stopped()) throw CompletedTreeStopped()
+                            authorizeCondition(access.valid() && revision.get() == startRevision)
+                            if (++count % 256 == 0) checked(full = true)
+                        }) { entry, parent, _, _ ->
+                            val file = recordedFile(entry)
+                            if (entry.kind == IndexKind.DIRECTORY) directories[entry.key] = file
+                            visit(directories.getValue(parent), file)
+                        }
+                        checked()
+                        limited
+                    } catch (_: CompletedTreeStopped) { true }
+                }
+            }
             private fun valid() = access.valid()
             private fun ready(): Boolean {
                 if (ended) return false
                 val allowed = try { valid() } catch (e: Exception) {
                     ended = true
-                    observer.finished(IndexAttempt.CANCELLED)
+                    try { observer.finished(IndexAttempt.CANCELLED) }
+                    finally { cached?.close() }
                     if (e is java.util.concurrent.CancellationException) throw e
                     return false
                 }
                 if (allowed) return true
                 ended = true
-                observer.finished(IndexAttempt.CANCELLED)
+                try { observer.finished(IndexAttempt.CANCELLED) }
+                finally { cached?.close() }
                 return false
             }
-            override fun entry(parent: XFile, file: XFile) { if (ready()) observer.entry(parent, file) }
+            override fun entry(parent: XFile, file: XFile) {
+                if (ready() && (binding.key(parent) !in reused || file.isDir && !file.isSymbolicLink)) observer.entry(parent, file)
+            }
             override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) {
                 if (ready()) observer.listed(directory, state, completedAtMs)
             }
@@ -212,14 +286,24 @@ internal class FileIndexRuntime(
                 ended = true
                 // Permission/grant changes during traversal cannot activate this binding.
                 val allowed = try { access.fullValid() } catch (e: Exception) {
-                    observer.finished(IndexAttempt.CANCELLED)
+                    try { observer.finished(IndexAttempt.CANCELLED) }
+                    finally { cached?.close() }
                     if (e is java.util.concurrent.CancellationException) throw e
                     return
                 }
                 if (revision.get() != startRevision) runCatching { store.open(binding.source).markChanged() }
-                observer.finished(if (allowed) outcome else IndexAttempt.CANCELLED)
+                try { observer.finished(if (allowed) outcome else IndexAttempt.CANCELLED) }
+                finally { cached?.close() }
             }
         }
+    }
+
+    fun hasScanRecords(root: XFile): Boolean {
+        flushChanges()
+        val access = access(root) ?: return false
+        val repository = store.openExisting(access.binding.source) ?: return false
+        access.authorize()
+        return repository.hasScanRecords(access.binding.key(root)).also { authorizeCondition(access.fullValid()) }
     }
 
     /** No cached names leave this gate without a current backend listing. */
@@ -238,13 +322,15 @@ internal class FileIndexRuntime(
         val access = access(root) ?: return null
         val binding = access.binding
         val repository = store.openExisting(binding.source) ?: return null
-        access.authorize()
         val options = repository.candidates(binding.key(root))
         val candidates = if (selected != null) {
             if (selected.source != binding.source) return null
             options.filter { it.revision == selected.candidate.revision &&
                 it.directoryKey == selected.candidate.directoryKey }
         } else options.filter { it.scanState == IndexScanState.COMPLETE && !it.knownChanged }
+        if (candidates.isEmpty()) return null
+        // Inspect private coverage first; authorize before acquiring or exposing any recorded data.
+        access.authorize()
         for (candidate in candidates) {
             val reader = repository.acquire(candidate) ?: continue
             try {
@@ -351,6 +437,8 @@ internal class FileIndexRuntime(
         }
     }
 }
+
+private class CompletedTreeStopped : RuntimeException(null, null, false, false)
 
 internal class IndexAccessException(cause: Throwable? = null) : SecurityException("Index access changed", cause)
 private fun authorizeCondition(allowed: Boolean) { if (!allowed) throw IndexAccessException() }

@@ -1298,4 +1298,8 @@
     <string name="index_known_bytes">Ukuran diketahui (sebagian)</string>
     <string name="index_unscaled">Entri berukuran nol</string>
     <string name="index_automatic">Otomatis</string>
+    <string name="index_scan_options">Opsi pemindaian</string>
+
+    <string name="index_skip_scanned">Lewati subdirektori dengan tugas pengindeksan selesai</string>
+    <string name="index_scan_reuse_note">Subdirektori dengan tugas pengindeksan selesai beserta seluruh turunannya digunakan kembali. Direktori yang dipilih sendiri tetap dipindai. Hapus centang opsi ini untuk pemindaian penuh.</string>
 </resources>

@@ -300,6 +300,9 @@ class PaneFragment : Fragment() {
             onSqliteSort = { node, column -> viewModel.sqliteSort(node, column) },
             onSqliteCell = { node, row, column -> showSqliteCell(node, row, column) },
         )
+        val scanContext = requireContext()
+        val scanOwner = viewLifecycleOwner
+        viewModel.requestIndexScan = { roots -> chooseIndexScanOptions(scanContext, scanOwner, roots) }
         adapter.onInfoRefresh = { viewModel.updateInfoStats(it, forceLive = true) }
         // One GridLayoutManager handles both: ordinary rows take a full row, thumbnail grid cells take 1 column;
         // the column count follows the pane's own width (dual-pane / portrait-vs-landscape widths differ) and is
@@ -1001,6 +1004,7 @@ class PaneFragment : Fragment() {
     private var mapScanner: TreemapScanner? = null
     private var mapIndexed: IndexedUsage? = null
     private var mapLoadJob: kotlinx.coroutines.Job? = null
+    private var mapOptionsJob: kotlinx.coroutines.Job? = null
     private var mapTarget: XFile? = null
     private val mapStack = ArrayList<TreemapEntry>()
     /** Multi-selection inside the treemap (toggled via the menu's "Select"); side-bar copy/move/delete/rename prefer it. */
@@ -1018,6 +1022,19 @@ class PaneFragment : Fragment() {
     }
 
     private fun enterTreemap(target: XFile, forceLive: Boolean = false) {
+        mapOptionsJob?.cancel()
+        mapOptionsJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val options = if (target.isDir) chooseIndexScanOptions(requireContext(), viewLifecycleOwner, listOf(target), automatic = !forceLive)
+                    else com.twig.app.index.IndexScanOptions.FULL
+                mapOptionsJob = null
+                startTreemap(target, forceLive, options)
+            } catch (e: java.util.concurrent.CancellationException) { throw e
+            } catch (_: Exception) { toast(getString(R.string.index_read_failed)) }
+        }
+    }
+
+    private fun startTreemap(target: XFile, forceLive: Boolean, options: com.twig.app.index.IndexScanOptions) {
         stopMapWork()
         mapStack.clear()
         clearMapSelection()
@@ -1041,9 +1058,9 @@ class PaneFragment : Fragment() {
         }
         b.map.onLongTile = { e -> if (e.aggregated == 0) treemapMenu(e) else showUsageGroup(e) }
         b.mapStatus.setOnClickListener { usageOptions() }
-        val scanner = TreemapScanner(requireContext().cacheDir, com.twig.app.index.FileIndexes.observations(requireContext(), "usage"))
-        mapScanner = scanner
         mapJob = viewLifecycleOwner.lifecycleScope.launch {
+            val scanner = TreemapScanner(requireContext().cacheDir, com.twig.app.index.FileIndexes.observations(requireContext(), "usage", options))
+            mapScanner = scanner
             val ticker = launch {
                 while (true) {
                     b.mapStatus.text = getString(
@@ -1058,7 +1075,7 @@ class PaneFragment : Fragment() {
                 val context = coroutineContext
                 val app = requireContext().applicationContext
                 withContext(Dispatchers.IO) {
-                    prepared = readUsage(app, target, scanner, forceLive) {
+                    prepared = readUsage(app, target, scanner, forceLive, scanOptions = options) {
                         context.ensureActive()
                         if (scanner.stop) throw java.util.concurrent.CancellationException()
                     }
@@ -1141,6 +1158,7 @@ class PaneFragment : Fragment() {
     }
 
     private fun stopMapWork() {
+        mapOptionsJob?.cancel(); mapOptionsJob = null
         mapScanner?.stop = true
         mapScanner = null
         mapJob?.cancel(); mapJob = null
@@ -3611,6 +3629,7 @@ class PaneFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        viewModel.requestIndexScan = null
         stopMapWork()
         mapMode = false
         mapTarget = null

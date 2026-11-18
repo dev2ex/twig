@@ -1297,4 +1297,8 @@
     <string name="index_known_bytes">Kích thước đã biết (chưa đủ)</string>
     <string name="index_unscaled">Mục có kích thước bằng không</string>
     <string name="index_automatic">Tự động</string>
+    <string name="index_scan_options">Tùy chọn quét</string>
+
+    <string name="index_skip_scanned">Bỏ qua thư mục con có tác vụ lập chỉ mục đã hoàn tất</string>
+    <string name="index_scan_reuse_note">Dùng lại các thư mục con có tác vụ lập chỉ mục đã hoàn tất và toàn bộ nội dung bên dưới. Thư mục được chọn vẫn được quét. Bỏ chọn tùy chọn này để quét toàn bộ.</string>
 </resources>

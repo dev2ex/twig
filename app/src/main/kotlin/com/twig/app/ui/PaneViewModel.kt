@@ -2400,14 +2400,17 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
         scan.job = viewModelScope.launch {
             val start = android.os.SystemClock.elapsedRealtime()
-            selectionStats(getApplication(), targets, io).collect {
-                scan.stat = it
+            try {
+                selectionStats(getApplication(), targets, io, requestScan = requestIndexScan).collect {
+                    scan.stat = it
+                    rebuild()
+                }
+                val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - start)
+                if (left > 0) kotlinx.coroutines.delay(left)
+            } finally {
+                scan.scanning = false
                 rebuild()
             }
-            val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - start)
-            if (left > 0) kotlinx.coroutines.delay(left)
-            scan.scanning = false
-            rebuild()
         }
     }
 
@@ -2488,6 +2491,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * especially on network sources, is expensive and shouldn't keep running
      * when the card is no longer visible.
      */
+    internal var requestIndexScan: com.twig.app.index.IndexScanRequest? = null
+
     private fun startDirScan(key: String, dir: XFile, forceLive: Boolean = false,
         selection: com.twig.app.index.IndexSelection? = null,
     ) {
@@ -2496,17 +2501,20 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         dirScan[key] = st
         st.job = viewModelScope.launch {
             val t0 = android.os.SystemClock.elapsedRealtime()
-            directoryStats(getApplication(), dir, io, forceLive, selection).collect {
-                st.stat = it
+            try {
+                directoryStats(getApplication(), dir, io, forceLive, selection, requestIndexScan).collect {
+                    st.stat = it
+                    rebuild()
+                }
+                // If the scan finishes too quickly, keep the spinner a bit longer (see
+                // DIR_SCAN_MIN_SPIN_MS): the numbers are already final, this half-second
+                // only affects when the spinner stops.
+                val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - t0)
+                if (left > 0) kotlinx.coroutines.delay(left)
+            } finally {
+                st.scanning = false
                 rebuild()
             }
-            // If the scan finishes too quickly, keep the spinner a bit longer (see
-            // DIR_SCAN_MIN_SPIN_MS): the numbers are already final, this half-second
-            // only affects when the spinner stops.
-            val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - t0)
-            if (left > 0) kotlinx.coroutines.delay(left)
-            st.scanning = false
-            rebuild()
         }
     }
 
@@ -2517,9 +2525,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             info.scan.stat = DirStat()
             info.scan.scanning = true
             info.scan.job = viewModelScope.launch {
-                selectionStats(getApplication(), info.targets, io, forceLive).collect { info.scan.stat = it; rebuild() }
-                info.scan.scanning = false
-                rebuild()
+                try {
+                    selectionStats(getApplication(), info.targets, io, forceLive, requestIndexScan).collect { info.scan.stat = it; rebuild() }
+                } finally {
+                    info.scan.scanning = false
+                    rebuild()
+                }
             }
         } else if (fileKey(node.file) in infoOpen) {
             startDirScan(fileKey(node.file), node.file, forceLive, selected)
@@ -2609,22 +2620,25 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
         var lastUi = 0L
         st.job = viewModelScope.launch {
-            searchFiles(getApplication(), root, pattern, forceLive, selection, filter).collect { event ->
-                when (event) {
-                    is FileSearchEvent.Source -> { st.results.clear(); st.index = event.selection }
-                    is FileSearchEvent.Hit -> st.results.add(event.file)
-                    is FileSearchEvent.Finished -> st.truncated = event.truncated
-                    FileSearchEvent.Failed -> { st.results.clear(); st.index = null; st.failed = true }
+            try {
+                searchFiles(getApplication(), root, pattern, forceLive, selection, filter, requestIndexScan).collect { event ->
+                    when (event) {
+                        is FileSearchEvent.Source -> { st.results.clear(); st.index = event.selection }
+                        is FileSearchEvent.Hit -> st.results.add(event.file)
+                        is FileSearchEvent.Finished -> st.truncated = event.truncated
+                        FileSearchEvent.Failed -> { st.results.clear(); st.index = null; st.failed = true }
+                    }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastUi > 250 || event is FileSearchEvent.Source) {
+                        rebuild()
+                        // A slow render must not make the very next hit trigger another render.
+                        lastUi = android.os.SystemClock.elapsedRealtime()
+                    }
                 }
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastUi > 250 || event is FileSearchEvent.Source) {
-                    rebuild()
-                    // A slow render must not make the very next hit trigger another render.
-                    lastUi = android.os.SystemClock.elapsedRealtime()
-                }
+            } finally {
+                st.scanning = false
+                rebuild()
             }
-            st.scanning = false
-            rebuild()
         }
     }
 

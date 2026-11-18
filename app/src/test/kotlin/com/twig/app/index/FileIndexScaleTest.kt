@@ -51,7 +51,7 @@ class FileIndexScaleTest {
             }
             record("entries=$count write_ms=$write bytes=${repo.storageBytes()}")
             val root = repo.candidates("/").single()
-            repo.db.rawQuery("EXPLAIN QUERY PLAN ${subtreeSql()} SELECT * FROM selected", subtreeArgs(root)).use { c ->
+            repo.db.rawQuery("EXPLAIN QUERY PLAN ${searchChildrenSql()}", arrayOf(root.directoryKey, root.revision.toString(), root.revision.toString())).use { c ->
                 while (c.moveToNext()) record("plan=${c.getString(3)}")
             }
             repo.acquire(root)!!.use { reader ->
