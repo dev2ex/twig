@@ -306,7 +306,8 @@ not pin old generations; an update invalidates existing normal read handles.
 
 Filename search streams indexed direct-child queries with a queue of directory keys.
 Parent indexes bound each lookup, avoiding recursive tree materialization when Android
-refills a cursor window. A visited canonical-directory set prevents cycles and duplicate alias contents. Returned
+refills a cursor window. Leaf metadata is decoded directly from cursor columns, and each
+search row shares one entry object between exclusion checks and result delivery. A visited canonical-directory set prevents cycles and duplicate alias contents. Returned
 paths remain under the authorized logical entry, including lazy drill-down through aliases. SQL applies inclusive
 size/time bounds while retaining directories needed to reach matching descendants;
 Twig's existing matcher preserves Unicode, case and wildcard behavior. Unknown metadata

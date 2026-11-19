@@ -1,5 +1,6 @@
 package com.twig.app.index
 
+import android.database.Cursor
 import java.io.Closeable
 
 /** Worker-owned live reader. Directory identity is stable; old data versions are not retained. */
@@ -68,9 +69,7 @@ class FileIndexReader internal constructor(
             if (rulesListed != null) {
                 val rules = repository.db.rawQuery(entryRowsSql("e.directory_id=(SELECT id FROM index_directories WHERE path=?) AND e.name IN ('.twigignore','.gitignore')"), arrayOf(actual)).use { c ->
                     buildList { while (c.moveToNext()) {
-                        val entry = c.values().entry()
-                        val path = relocate(entry.path, actual, parent)
-                        add(entry.copy(key = path, path = path))
+                        add(c.entry(relocate(c.getString(1), actual, parent)))
                     } }
                 }
                 rulesListed(repository.directory(parent, candidate.revision).entry.copy(key=parent,path=parent), rules)
@@ -81,16 +80,15 @@ class FileIndexReader internal constructor(
                     checkpoint()
                     val key = relocate(c.getString(0), actual, parent)
                     val kind = IndexKind.entries[c.getInt(3)]
-                    val observed = IndexEntry(key, key, c.getString(2), kind, c.nullableLong(4), c.nullableLong(5))
-                    if (kind in setOf(IndexKind.DIRECTORY, IndexKind.DIRECTORY_SYMLINK) && excludeDirectory(observed)) continue
+                    val observed = c.entry(key)
+                    if ((kind == IndexKind.DIRECTORY || kind == IndexKind.DIRECTORY_SYMLINK) && excludeDirectory(observed)) continue
                     if (kind == IndexKind.DIRECTORY && seen.add(c.getString(11))) {
                         if (depth + 1 >= maxDepth) depthLimited = true
                         else if (c.getInt(9) != IndexListing.UNREADABLE.ordinal) pending.addLast(key to depth + 1)
                     }
                     if (key == directoryKey || c.getInt(10) == 0 || !matchesName(c.getString(2))) continue
                     if (count >= limit) { validate(); return@synchronized true }
-                    visit(IndexEntry(key, key, c.getString(2), kind, c.nullableLong(4), c.nullableLong(5)),
-                        parent, IndexScanState.entries[c.getInt(7)], c.nullableLong(8))
+                    visit(observed, parent, IndexScanState.entries[c.getInt(7)], c.nullableLong(8))
                     count++
                 }
             }
@@ -142,17 +140,19 @@ class FileIndexReader internal constructor(
             while (cursor.moveToNext()) {
                 checkpoint()
                 if (count++ >= limit) { validate(); return@synchronized true }
-                val entry=cursor.values().entry()
-                val path=relocate(entry.path,actual,key)
-                visit(entry.copy(key=path,path=path))
+                visit(cursor.entry(relocate(cursor.getString(1), actual, key)))
             }
         }
         validate()
         false
     }
 
+    // Entry and directory projections share these six metadata columns.
+    private fun Cursor.entry(path: String) = IndexEntry(path, path, getString(2),
+        IndexKind.entries[getInt(3)], nullableLong(4), nullableLong(5))
+
     private fun relocate(path: String, actual: String, logical: String) =
-        logical.trimEnd('/') + path.removePrefix(actual.trimEnd('/'))
+        if (actual == logical) path else logical.trimEnd('/') + path.removePrefix(actual.trimEnd('/'))
 
     override fun close() = synchronized(this) {
         if (!closed) { closed = true; repository.release(candidate) }
