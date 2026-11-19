@@ -330,6 +330,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 val missing = db.rawQuery("SELECT path FROM index_directories WHERE parent_id=? AND present=1 AND seen_run<>?",
                     arrayOf(directoryId.toString(), writer.jobId.toString())).use { c -> buildList { while(c.moveToNext()) add(c.getString(0)) } }
                 for (child in missing) if (!removeTree(writer, child)) writer.conflicted = true
+                val excluded = db.rawQuery("""SELECT path FROM index_directories WHERE parent_id=? AND present=1
+                    AND (rules_excluded=1${if (writer.rootKey == "/") " OR excluded_from_parent=1" else ""})""",
+                    arrayOf(directoryId.toString())).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+                for (child in excluded) pruneUnrecordedExcluded(writer, child)
             }
             db.execSQL("UPDATE index_directories SET refresh_run=NULL,listing_state=?,listed_ms=?,interrupted=?,known_changed=? WHERE id=?",
                 arrayOf(listing.ordinal, time, if (listing == IndexListing.PARTIAL) 1 else 0,
@@ -337,6 +341,55 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             writer.openDirectories.remove(directoryId); writer.completedDirectories.add(directoryId)
             recompute(directoryId)
         }
+    }
+
+    /** Keep independently recorded scopes, their path spines and externally referenced alias targets. */
+    private fun pruneUnrecordedExcluded(writer: FileIndexWriter, path: String) {
+        if (hasActiveBelow(path, writer) || writer.borrowedRoots.any { indexContains(path, it) || indexContains(it, path) }) return
+        // An exact independent record protects the entire subtree, regardless of its outcome.
+        if (db.rawQuery("SELECT 1 FROM index_records WHERE directory_id=(SELECT id FROM index_directories WHERE path=?)",
+                arrayOf(path)).use { it.moveToFirst() }) return
+        val prefix = path + "/"
+        val bounds = arrayOf<Any>(path, prefix, path + "0", writer.jobId)
+        // Path ranges include independently scanned descendants whose parent links are not learned yet.
+        val scope = """WITH RECURSIVE scope(id) AS (
+            SELECT id FROM index_directories WHERE path=?1 OR (path>=?2 AND path<?3)
+            ), referenced(path) AS (
+                SELECT t.path FROM index_directories a JOIN index_directories t ON t.id=a.target_id
+                    JOIN scope s ON s.id=t.id WHERE a.id NOT IN (SELECT id FROM scope)
+            ), alias_owners(target,node,storage_excluded) AS (
+                SELECT t.path,a.id,0 FROM index_directories a JOIN index_directories t ON t.id=a.target_id
+                    JOIN scope s ON s.id=t.id WHERE a.present=1 AND a.is_link=0 AND a.id NOT IN (SELECT id FROM scope)
+                UNION SELECT o.target,d.parent_id,MAX(o.storage_excluded,d.excluded_from_parent)
+                    FROM alias_owners o JOIN index_directories d ON d.id=o.node
+                    WHERE d.rules_excluded=0 AND d.parent_id IS NOT NULL
+            ), roots(path) AS (
+                SELECT d.path FROM index_records r JOIN index_directories d ON d.id=r.directory_id
+                    JOIN scope s ON s.id=d.id
+                UNION SELECT o.target FROM alias_owners o JOIN index_records r ON r.directory_id=o.node
+                    JOIN index_directories d ON d.id=o.node WHERE r.run_id<>?4 AND
+                    (d.path<>'/' OR o.storage_excluded=0)
+            ), covered(id) AS (
+                SELECT d.id FROM roots r JOIN index_directories d ON d.path=r.path
+                UNION SELECT d.id FROM roots r JOIN index_directories d ON d.path>=r.path||'/' AND d.path<r.path||'0'
+            ), spine(path) AS (
+                SELECT path FROM roots UNION SELECT path FROM referenced
+                UNION SELECT COALESCE(NULLIF(rtrim(rtrim(path,replace(path,'/','')),'/'),''),'/')
+                    FROM spine WHERE path<>?1 AND path<>'/'
+            ), kept(id) AS (
+                SELECT id FROM covered UNION SELECT d.id FROM spine s JOIN index_directories d ON d.path=s.path
+                UNION SELECT id FROM index_directories WHERE path=?1
+                UNION SELECT ref.id FROM kept k JOIN index_directories d ON d.id=k.id
+                    JOIN index_directories ref ON ref.id=d.parent_id OR ref.id=d.target_id
+            )"""
+        db.execSQL("$scope DELETE FROM index_entries WHERE directory_id IN (SELECT id FROM scope EXCEPT SELECT id FROM covered)", bounds)
+        db.execSQL("""$scope UPDATE index_directories SET listing_state=${IndexListing.UNVISITED.ordinal},
+            scan_state=${IndexScanState.UNVISITED.ordinal},listed_ms=NULL,refresh_run=NULL,interrupted=0,known_changed=0,
+            total_files=0,total_dirs=0,total_bytes=0,unknown_sizes=0,unsupported_entries=0,skipped_dirs=0,
+            direct_leaves=0,direct_bytes=0,direct_unknown=0,direct_dirs=0,direct_files=0,direct_unsupported=0
+            WHERE id IN (SELECT id FROM scope EXCEPT SELECT id FROM covered)""", bounds)
+        db.execSQL("$scope DELETE FROM index_directories WHERE id IN (SELECT id FROM scope EXCEPT SELECT id FROM kept)", bounds)
+        ids.clear()
     }
     internal fun finished(writer: FileIndexWriter, outcome: IndexAttempt) = synchronized(lock) {
         if (writers[writer.jobId] !== writer) return@synchronized
@@ -626,17 +679,26 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         buildSet { while(it.moveToNext()) { val path = it.getString(0); if (!scanning(path)) add(path) } }
     }
     internal fun hasCompletedTaskCovering(path: String): Boolean = synchronized(lock) {
-        var parent = contentPath(path)
-        while (true) {
-            val complete = db.rawQuery("""SELECT 1 FROM index_directories d JOIN index_records r ON r.directory_id=d.id
-                WHERE d.path=? AND d.present=1 AND d.known_changed=0 AND d.scan_state=? AND r.state=?""",
-                arrayOf(parent, IndexScanState.COMPLETE.ordinal.toString(), IndexAttempt.COMPLETE.ordinal.toString())).use { it.moveToFirst() }
-            if (complete && !scanning(parent)) return@synchronized true
-            if (parent == "/") return@synchronized false
-            parent = parentPath(parent)
+        var next = id(contentPath(path))
+        var storageExcluded = false
+        val seen = HashSet<Long>()
+        while (next != null && seen.add(next)) {
+            val node = db.rawQuery("""SELECT d.path,d.parent_id,d.rules_excluded,d.excluded_from_parent,
+                (d.known_changed=0 AND d.scan_state=${IndexScanState.COMPLETE.ordinal} AND r.state=${IndexAttempt.COMPLETE.ordinal})
+                FROM index_directories d LEFT JOIN index_records r ON r.directory_id=d.id
+                WHERE d.id=? AND d.present=1""", arrayOf(next.toString())).use { c ->
+                if (!c.moveToFirst()) null else CoverageNode(c.getString(0), c.nullableLong(1), c.getInt(2)!=0, c.getInt(3)!=0, c.getInt(4)!=0)
+            } ?: return@synchronized false
+            if (node.path == "/" && storageExcluded) return@synchronized false
+            if (node.complete && !scanning(node.path)) return@synchronized true
+            if (node.rulesExcluded) return@synchronized false
+            storageExcluded = storageExcluded || node.storageExcluded
+            next = node.parent
         }
-        @Suppress("UNREACHABLE_CODE") false
+        false
     }
+    private data class CoverageNode(val path: String, val parent: Long?, val rulesExcluded: Boolean,
+        val storageExcluded: Boolean, val complete: Boolean)
     internal fun scanning(path: String): Boolean = synchronized(lock) {
         val actual = contentPath(path)
         hasActiveBelow(actual)

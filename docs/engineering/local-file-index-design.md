@@ -307,6 +307,10 @@ scan state. Queries stop on cancellation/access changes; partial indexed output 
 cleared after a read failure.
 
 Only complete directory coverage belonging to a successfully completed task is reusable.
+Task coverage follows learned parent edges rather than path prefixes. A rule-excluded
+edge blocks ancestor tasks; a storage-excluded edge blocks a system-root task. An
+independent task at or below that edge remains eligible. Scan-start hints apply the
+same check to selected scopes so excluded scopes can acquire a fresh observation writer.
 Interrupted, failed, partial, known-changed and active/pending scopes never qualify, even
 through an explicit selection. A completed listing alone is insufficient: its entire
 subtree must be finished. Automatic search/property/usage observations choose the highest writable live roots
@@ -364,6 +368,16 @@ edges, and at storage-excluded edges for a `/` rebuild, preserving those directo
 independent records and all records below them. Directory/file data and external
 alias-target records remain. Incomplete, changed or borrowed-child rebuilds do not
 perform this consolidation.
+
+After a successful direct parent listing confirms an excluded directory, its obsolete
+observations are pruned when no independent record owns them. Any descendant task record,
+including failed/cancelled tasks, protects its subtree; this retention does not make an
+incomplete task reusable. Unrecorded sibling contents and old files on ancestor spines
+are removed, retaining unvisited directory stubs, necessary path/foreign-key ancestors
+and alias targets. External independently recorded alias views also protect their
+canonical contents. Active or borrowed scopes are left untouched. Partial/unreadable
+parent listings do not perform this cleanup. Cleanup changes only private index data,
+within the listing transaction; later cancellation retains these committed observations.
 
 Properties and usage retain the 10,000,000-entry and 64-level bounds; search stops after
 5,000 matching results. Actual usage builds its visible tree from live/cached entries.
@@ -424,7 +438,9 @@ writes, summary reads, recursive name queries and subtree refresh. The method
 completed tasks and measures publication, indexed coverage probes and alias usage summaries.
 `measureSmallDirectoryWriteBatches` compares the immediate and buffered writer paths
 with up to 10,000 small directories containing three files each, reporting elapsed time
-and actual write-transaction revisions. Set `TWIG_INDEX_SCALE_REPORT` to retain
+and actual write-transaction revisions. `measureExcludedCleanupWithIndependentRecordsAndAliasStubs`
+measures pruning a large excluded subtree while retaining an independent child task
+and unvisited alias/path stubs. Set `TWIG_INDEX_SCALE_REPORT` to retain
 measurements outside the repository. Optional
 `TWIG_INDEX_SCALE_BUDGET_MIB` and `TWIG_INDEX_SCALE_PATH_PADDING` reproduce space
 pressure from long paths. When changing these environment inputs, run

@@ -359,8 +359,17 @@ internal class FileIndexRuntime(
         val access = access(root) ?: return null
         val repository = store.openExisting(access.binding.source) ?: return null
         val scopes = access.binding.scopes(root)
-        val tasks = synchronized(repository.lock) { repository.completedTaskRoots() }
-        if (tasks.none { task -> scopes.any { contains(it, task) || contains(task, it) } } || !access.fullValid()) return null
+        val tasks = synchronized(repository.lock) {
+            val covered = scopes.filterTo(HashSet()) { scope ->
+                repository.candidates(scope).singleOrNull()?.let {
+                    it.scanState == IndexScanState.COMPLETE && !it.knownChanged && repository.hasCompletedTaskCovering(scope)
+                } == true
+            }
+            repository.completedTaskRoots().filterTo(HashSet()) { task ->
+                scopes.any { contains(it, task) || it in covered && contains(task, it) }
+            }
+        }
+        if (tasks.isEmpty() || !access.fullValid()) return null
         return CompletedScanScopes(tasks, access.binding.key, access.binding::scopes)
     }
 

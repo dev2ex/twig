@@ -114,6 +114,26 @@ class FileIndexBindingTest {
         assertNull(runtime.openRead(root()))
     }
 
+    @Test fun excludedSelectedScopesCanStartIndependentObservationTasks() = runBlocking {
+        val excluded = File(selected, "skip").apply { mkdir() }
+        File(excluded, "inside").writeText("12345")
+        scanDirStat(root(), observations = observations).toList()
+        val rules = ScanExclusions(root(), ScanExclusionConfig(directories = mapOf(selected.path to "/skip/")))
+        val sink = checkNotNull(runtime.observe(root(), "generate", rules))
+        val children = FsRegistry.of(root()).list(root())
+        rules.listed(root(), children)
+        children.forEach { sink.entry(root(), it) }
+        sink.listed(root(), ListingState.COMPLETE, 200)
+        sink.finished(IndexAttempt.COMPLETE)
+        val scope = XFile("file", excluded.path, true)
+        assertNull("An excluded scope cannot borrow the parent task", runtime.completedScopes(scope))
+        assertNull(runtime.openRead(scope))
+        scanDirStat(scope, observations = { runtime.observe(it, "properties", coverage = runtime.completedScopes(it)) }).toList()
+        runtime.openRead(scope)!!.use { assertEquals(5L, it.totals().knownBytes) }
+        assertEquals("properties", repo().db.rawQuery("SELECT trigger FROM index_records WHERE directory_id=(SELECT id FROM index_directories WHERE path=?)",
+            arrayOf(excluded.path)).use { assertTrue(it.moveToFirst()); it.getString(0) })
+    }
+
     @Test fun mixedScanReadsShareMountBindingsAndStillValidateCurrentPermissions() = runBlocking {
         repeat(32) { File(selected, "child-$it").mkdir() }
         var snapshots = 0
@@ -368,11 +388,13 @@ class FileIndexBindingTest {
             assertFalse(paths.any { it.startsWith("/data/media") })
         }
         repo.acquire(repo.candidates("/data").single())!!.use { read ->
-            assertEquals(10L,read.totals().knownBytes)
+            assertEquals(3L,read.totals().knownBytes)
+            assertEquals(IndexScanState.INTERRUPTED, read.totals().scanState)
             val paths=ArrayList<String>()
             read.forEach { entry,_,_,_ -> paths+=entry.path }
-            assertTrue("/data/media/item" in paths)
+            assertFalse("Unrecorded excluded contents must be purged", "/data/media/item" in paths)
         }
+        assertFalse(repo.hasCompletedTaskCovering("/data/media"))
         repo.begin(dir("/data"),"explicit-refresh")!!.use { w ->
             w.listing("/data",listOf(dir("/data/media")),coveredMs=300)
             w.listing("/data/media",listOf(IndexEntry("/data/media/new","/data/media/new","new",IndexKind.FILE,11)),coveredMs=300)

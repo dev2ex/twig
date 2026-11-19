@@ -340,6 +340,88 @@ class FileIndexRepositoryTest {
         assertEquals(11L, totals("/a/skip/deep").knownBytes)
     }
 
+    @Test fun taskCoverageStopsAtExcludedEdgesAndUnknownParentRelationships() {
+        tree()
+        scan("/detached", listOf(file("/detached/old", 3)))
+        // A directory can remain complete from an older task, without its own task record.
+        repo.db.execSQL("DELETE FROM index_records WHERE directory_id=?", arrayOf(directoryId("/detached")))
+        assertFalse(repo.hasCompletedTaskCovering("/detached"))
+        assertTrue(repo.hasCompletedTaskCovering("/child/deep"))
+        repo.db.execSQL("UPDATE index_directories SET rules_excluded=1 WHERE path='/child'")
+        assertFalse(repo.hasCompletedTaskCovering("/child/deep"))
+        repo.db.execSQL("UPDATE index_directories SET rules_excluded=0,excluded_from_parent=1 WHERE path='/child'")
+        assertFalse(repo.hasCompletedTaskCovering("/child/deep"))
+        scan("/child", listOf(dir("/child/deep")))
+        scan("/child/deep", listOf(file("/child/deep/new", 5)))
+        assertTrue("A selected independent scope ignores its incoming exclusion edge", repo.hasCompletedTaskCovering("/child/deep"))
+    }
+
+    @Test fun rootRefreshDeletesUnrecordedExcludedContentsAndRetainsOnlyTheDirectoryStub() {
+        tree()
+        repo.begin(dir("/"), "generate")!!.use { w ->
+            assertTrue(w.listing("/", listOf(dir("/child").copy(excludedFromParent = true), file("/outside", 9)), coveredMs = 200))
+            assertTrue(w.finish())
+        }
+        assertEquals(1L, count("SELECT COUNT(*) FROM index_entries"))
+        assertEquals(0L, count("SELECT COUNT(*) FROM index_directories WHERE path='/child/deep'"))
+        assertEquals(IndexScanState.UNVISITED, repo.candidates("/child").single().scanState)
+        assertFalse(repo.hasCompletedTaskCovering("/child"))
+        assertEquals(9L, totals().knownBytes)
+        assertTrue(repo.hasCompletedTaskCovering("/"))
+    }
+
+    @Test fun excludedCleanupKeepsRecordedDescendantsAndClearsUnrecordedSpinesAndSiblings() {
+        tree()
+        scan("/child/deep/kept", listOf(file("/child/deep/kept/inside", 11)))
+        repo.begin(dir("/child/deep/failed"), "failed")!!.use { w ->
+            w.listing("/child/deep/failed", listOf(file("/child/deep/failed/partial", 13)), coveredMs = 100)
+            assertTrue(w.finish(IndexAttempt.FAILED))
+        }
+        repo.begin(dir("/"), "generate")!!.use { w ->
+            w.listing("/", listOf(dir("/child").copy(excludedByRules = true)), coveredMs = 200)
+            assertTrue(w.finish())
+        }
+        assertEquals(2L, count("SELECT COUNT(*) FROM index_entries"))
+        assertEquals(11L, totals("/child/deep/kept").knownBytes)
+        assertEquals(IndexAttempt.FAILED, repo.candidates("/child/deep/failed").single().lastAttempt)
+        assertEquals(IndexScanState.UNVISITED, repo.candidates("/child/deep").single().scanState)
+        assertTrue(repo.hasCompletedTaskCovering("/child/deep/kept"))
+        assertFalse(repo.hasCompletedTaskCovering("/child/deep"))
+        assertEquals(3L, count("SELECT COUNT(*) FROM index_records"))
+        assertEquals(0L, totals().knownBytes)
+    }
+
+    @Test fun partialParentListingsDoNotPurgeExcludedContents() {
+        tree()
+        repo.begin(dir("/"), "generate")!!.use { w ->
+            w.listing("/", listOf(dir("/child").copy(excludedByRules = true)), IndexListing.PARTIAL, coveredMs = 200)
+            assertTrue(w.finish(IndexAttempt.CANCELLED))
+        }
+        assertEquals(3L, count("SELECT COUNT(*) FROM index_entries"))
+    }
+
+    @Test fun excludedCleanupKeepsExternalRecordedAliasContentsButNotUnrecordedAliasContents() {
+        tree()
+        repo.begin(dir("/view"), "independent")!!.use { w ->
+            w.listing("/view", listOf(alias("/view/child", "/child")), coveredMs = 100)
+            w.listing("/child", listOf(file("/child/inside", 17)), coveredMs = 100)
+            assertTrue(w.finish())
+        }
+        repo.begin(dir("/"), "generate", setOf("/view"))!!.use { w ->
+            w.listing("/", listOf(dir("/child").copy(excludedByRules = true), dir("/view").copy(excludedByRules = true)), coveredMs = 200)
+            assertTrue(w.finish())
+        }
+        assertEquals(17L, totals("/child").knownBytes)
+        assertEquals(17L, totals("/view").knownBytes)
+        repo.db.execSQL("DELETE FROM index_records WHERE directory_id=?", arrayOf(directoryId("/view")))
+        repo.begin(dir("/"), "generate")!!.use { w ->
+            w.listing("/", listOf(dir("/child").copy(excludedByRules = true), dir("/view").copy(excludedByRules = true)), coveredMs = 300)
+            assertTrue(w.finish())
+        }
+        assertEquals(0L, count("SELECT COUNT(*) FROM index_entries"))
+        assertFalse(repo.hasCompletedTaskCovering("/child"))
+    }
+
     @Test fun refreshingRootDoesNotInheritDirtyExcludedStorageThroughItsAncestors() {
         repo.begin(dir("/"), "old")!!.use { w ->
             w.listing("/", listOf(dir("/data")), coveredMs = 100)

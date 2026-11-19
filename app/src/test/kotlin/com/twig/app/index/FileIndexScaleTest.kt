@@ -16,6 +16,47 @@ import kotlin.system.measureTimeMillis
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FileIndexScaleTest {
+    @Test fun measureExcludedCleanupWithIndependentRecordsAndAliasStubs() {
+        val requested = System.getenv("TWIG_INDEX_SCALE_ENTRIES")?.toIntOrNull()
+        assumeTrue("Set TWIG_INDEX_SCALE_ENTRIES for excluded cleanup measurements", requested != null)
+        val count = checkNotNull(requested)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val source = FileIndexSource.of("benchmark", "excluded-cleanup-$count", "/", "host")
+        File(context.noBackupFilesDir, "file-index/${source.id}.db").delete()
+        FileIndexStore(context, 512L * 1024 * 1024).use { store ->
+            val repo = store.open(source)
+            repo.db.transaction {
+                repo.db.execSQL("""INSERT INTO index_directories(id,path,name,present,listing_state,scan_state)
+                    VALUES(1,'/','/',1,1,1),(2,'/skip','skip',1,1,1)""")
+                repo.db.execSQL("UPDATE index_directories SET parent_id=1 WHERE id=2")
+                repo.db.execSQL("""WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<?)
+                    INSERT INTO index_directories(id,path,name,parent_id,present,listing_state,scan_state,direct_files,direct_bytes,total_files,total_bytes)
+                    SELECT x+2,'/skip/d-'||x,'d-'||x,2,1,1,1,1,10,1,10 FROM n""", arrayOf(count))
+                repo.db.execSQL("""INSERT INTO index_entries(directory_id,name,kind,size_bytes,seen_run)
+                    SELECT id,'item',0,10,0 FROM index_directories WHERE id>2""")
+                repo.db.execSQL("""INSERT INTO index_directories(id,path,name,parent_id,target_id,present,listing_state,scan_state)
+                    VALUES(?,'/view','view',1,2,1,1,1)""", arrayOf(count+3))
+                repo.db.execSQL("""INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state,traversal_done)
+                    VALUES(1,0,100,200,'generate',1,1),(3,0,100,200,'properties',1,1)""")
+            }
+            fun dir(path: String) = IndexEntry(path,path,path.substringAfterLast('/'),IndexKind.DIRECTORY)
+            val elapsed = measureTimeMillis {
+                repo.begin(dir("/"), "generate")!!.use { writer ->
+                    assertTrue(writer.listing("/", listOf(dir("/skip").copy(excludedByRules=true),
+                        dir("/view").copy(targetPath="/skip",excludedByRules=true)), coveredMs=300))
+                    assertTrue("${writer.failure}", writer.finish())
+                }
+            }
+            repo.db.rawQuery("SELECT COUNT(*) FROM index_entries",null).use { assertTrue(it.moveToFirst()); assertEquals(1,it.getInt(0)) }
+            repo.db.rawQuery("SELECT COUNT(*) FROM index_directories",null).use { assertTrue(it.moveToFirst()); assertEquals(4,it.getInt(0)) }
+            assertTrue(repo.hasCompletedTaskCovering("/skip/d-1"))
+            assertFalse(repo.hasCompletedTaskCovering("/skip"))
+            val result = "excluded_directories=$count cleanup_ms=$elapsed retained_files=1 retained_directories=4"
+            println(result)
+            System.getenv("TWIG_INDEX_SCALE_REPORT")?.let { File(it).appendText(result+"\n") }
+        }
+    }
+
     @Test fun measureSmallDirectoryWriteBatches() {
         val requested = System.getenv("TWIG_INDEX_SCALE_ENTRIES")?.toIntOrNull()
         assumeTrue("Set TWIG_INDEX_SCALE_ENTRIES for small-directory measurements", requested != null)
