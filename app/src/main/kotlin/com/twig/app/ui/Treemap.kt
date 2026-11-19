@@ -15,7 +15,7 @@ class TreemapEntry(
     val isDir: Boolean,
     var size: Long,
     val children: MutableList<TreemapEntry>?,
-    val parent: TreemapEntry?,
+    var parent: TreemapEntry?,
     var incomplete: Boolean = false,
     var index: com.twig.app.index.IndexSelection? = null,
     val aggregated: Int = 0,
@@ -52,7 +52,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private var observation
     @Volatile var stop = false
 
     /** Directory scopes use the shared walker; archives are mounted first, sharing the pane's cache. */
-    fun scanRoot(target: XFile): TreemapEntry {
+    fun scanRoot(target: XFile, visibleLayer: Boolean = false): TreemapEntry {
         scanned = 0; bytes = 0L
         val rootFile = if (target.isDir) {
             target
@@ -66,7 +66,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private var observation
         val root = TreemapEntry(rootFile, true, 0, ArrayList(), null)
         var failed = false
         observedScan(rootFile, observations) { observation ->
-            val result = scanTree(root, observation)
+            val result = if (visibleLayer) scanLayer(root, observation) else scanTree(root, observation)
             failed = result.failedListings
             root.skippedDirectories = result.skippedDirectories
             root.incomplete = root.incomplete || result.limited || result.failedListings || scanned >= MAX_ENTRIES
@@ -74,6 +74,70 @@ class TreemapScanner(private val cacheDir: java.io.File, private var observation
         }
         if (failed) throw TreemapException("Could not read the starting directory")
         return root
+    }
+
+    /** Retain only bounded direct children; deeper entries contribute bytes without UI nodes. */
+    private fun scanLayer(root: TreemapEntry, observation: TreeObservation?): ScanWalkResult {
+        val directories = HashMap<String, TreemapEntry>()
+        val prefix = root.file.path.trimEnd('/') + "/"
+        var leaves = 0
+        var omitted = 0
+        var lastParent: XFile? = null
+        var lastOwner: TreemapEntry? = null
+        fun owner(directory: XFile): TreemapEntry? {
+            if (directory.path == root.file.path) return root
+            if (!directory.path.startsWith(prefix)) return null
+            val end = directory.path.indexOf('/', prefix.length).let { if (it < 0) directory.path.length else it }
+            return directories[directory.path.substring(0, end)]
+        }
+        fun addBytes(node: TreemapEntry?, size: Long) {
+            root.size += size; bytes += size
+            if (node !== root) node?.let { it.size += size }
+        }
+        val coverage = object : com.twig.app.index.ScanObservation {
+            private val delegate = observation as? com.twig.app.index.ScanObservation
+            override fun finished(outcome: IndexAttempt) = Unit
+            override val exclusions get() = delegate?.exclusions
+            override val appliesExclusions get() = delegate?.appliesExclusions != false
+            override val reusesSubtrees get() = delegate?.reusesSubtrees == true
+            override fun completedSubtree(directory: XFile) = delegate?.completedSubtree(directory)
+            override fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) {
+                delegate?.prepareSubtrees(directories, stopped)
+            }
+            override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
+            override fun listed(directory: XFile, state: com.twig.core.ListingState, completedAtMs: Long) {
+                observation?.listed(directory, state, completedAtMs)
+                if (state == com.twig.core.ListingState.UNREADABLE) owner(directory)?.let { it.skippedDirectories++ }
+                if (state == com.twig.core.ListingState.PARTIAL) owner(directory)?.let { it.incomplete = true }
+            }
+        }
+        val result = walkTree(root.file, ScanLimits.MAX_DEPTH + 1, forSize = true,
+            stopped = { checkpoint(); stop || scanned >= MAX_ENTRIES }, observation = coverage,
+            reuseTotals = { directory, totals ->
+                addBytes(owner(directory), totals.knownBytes)
+                scanned = (scanned.toLong() + totals.files + totals.directories).coerceAtMost(MAX_ENTRIES.toLong()).toInt()
+                owner(directory)?.let { it.skippedDirectories += totals.skippedDirectories.toInt() }
+                if (directory.path == root.file.path) omitted += (totals.files + totals.directories).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            },
+        ) { parent, file ->
+            scanned++
+            if (lastParent !== parent) { lastParent = parent; lastOwner = owner(parent) }
+            val directory = file.isDir && !file.isSymbolicLink
+            val size = if (directory || !file.isScanRegularFile()) 0L else file.size.coerceAtLeast(0)
+            addBytes(lastOwner, size)
+            if (parent.path == root.file.path) {
+                if (if (directory) directories.size < 2000 else leaves < 2000) {
+                    val child = TreemapEntry(file, directory, size, if (directory) ArrayList() else null, root)
+                    root.children!!.add(child)
+                    if (directory) directories[file.path] = child else leaves++
+                } else omitted++
+            }
+        }
+        if (omitted > 0) root.children!!.add(TreemapEntry(
+            XFile("twig-index-summary", root.file.path, false, canWrite = false), false,
+            (root.size - root.children.sumOf { it.size }).coerceAtLeast(0), null, root, aggregated = omitted))
+        root.children!!.sortByDescending { it.size }
+        return result
     }
 
     private fun scanTree(root: TreemapEntry, observation: TreeObservation?): ScanWalkResult {

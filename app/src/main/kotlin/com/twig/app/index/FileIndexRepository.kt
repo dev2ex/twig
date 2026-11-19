@@ -155,14 +155,26 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             }
             aliasRevision = revision
         }
-        var parent = path
-        while (true) {
-            aliasTargets[parent]?.let { return@synchronized (it.trimEnd('/') + path.removePrefix(parent)).ifEmpty { "/" } }
-            if (parent == "/") return@synchronized path
-            parent = parentPath(parent)
+        var resolved = path
+        var seen: HashSet<String>? = null
+        repeat(aliasTargets.size + 1) { hop ->
+            var parent = resolved
+            var target: String? = null
+            while (true) {
+                target = aliasTargets[parent]
+                if (target != null || parent == "/") break
+                parent = parentPath(parent)
+            }
+            val replacement = target ?: return@synchronized resolved
+            if (hop > 0) {
+                val visited = seen ?: hashSetOf(path).also { seen = it }
+                if (!visited.add(resolved)) return@synchronized path
+            }
+            resolved = (replacement.trimEnd('/') + resolved.removePrefix(parent)).ifEmpty { "/" }
         }
-        @Suppress("UNREACHABLE_CODE") path
+        path
     }
+
     private fun relatedScopes(path: String): Set<String> {
         contentPath(path) // Refresh the current alias map before walking its edges.
         val scopes = linkedSetOf(path)

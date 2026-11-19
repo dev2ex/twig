@@ -630,7 +630,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     )
     private val usageBranches = ArrayList<UsageBranch>()
 
-    fun retainUsage(target: XFile, root: TreemapEntry) {
+    fun retainUsage(target: XFile, root: TreemapEntry, page: TreemapEntry? = null) {
         fun matches(row: Node): Boolean =
             when (row) {
                 is FileNode -> row.file.scheme == target.scheme && row.file.path == target.path
@@ -641,18 +641,30 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val anchor = state.value.rows.firstOrNull { it.key == currentKey && matches(it) }
             ?: state.value.rows.firstOrNull(::matches) ?: return
         val prefix = (anchor as? FileNode)?.keyPrefix ?: ""
-        val entries = LinkedHashMap<String, Usage>()
-        val pending = ArrayDeque<Pair<TreemapEntry, String>>().apply { add(root to anchor.key) }
+        val existing = usageBranches.firstOrNull { it.anchor == anchor.key }
+        val entries = if (page != null && existing != null) existing.entries else
+            object : LinkedHashMap<String, Usage>(256, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Usage>?) = size > 8192
+            }
+        val updated = HashSet<String>()
+        val layer = page ?: root
+        val pending = ArrayDeque<Pair<TreemapEntry, String>>().apply {
+            add(layer to if (layer === root) anchor.key else prefix + fileKey(layer.file))
+        }
         while (pending.isNotEmpty()) {
             val (entry, key) = pending.removeLast()
             if (entry.aggregated > 0) continue
+            updated += key
             entries[key] = Usage(entry.size,
-                if (entry !== root && root.size > 0) (entry.size.toDouble() / root.size).toFloat().coerceIn(0f, 1f) else 0f)
+                if (entry.file.scheme != target.scheme || entry.file.path != target.path) {
+                    if (root.size > 0) (entry.size.toDouble() / root.size).toFloat().coerceIn(0f, 1f) else 0f
+                } else 0f)
             entry.children?.forEach { pending.add(it to (prefix + fileKey(it.file))) }
         }
-        // A new scan replaces overlapping totals.
-        usageBranches.forEach { branch -> branch.entries.keys.removeAll(entries.keys) }
-        usageBranches.removeAll { it.entries.isEmpty() }
+        // New pages extend this analysis, retaining its original denominator and siblings.
+        entries[anchor.key] = Usage(root.size, 0f)
+        usageBranches.forEach { branch -> if (branch !== existing) branch.entries.keys.removeAll(updated) }
+        usageBranches.removeAll { it.anchor == anchor.key || it.entries.isEmpty() }
         usageBranches.add(UsageBranch(anchor.key, ancestorKeysOf(anchor.key), entries))
         rebuild()
     }

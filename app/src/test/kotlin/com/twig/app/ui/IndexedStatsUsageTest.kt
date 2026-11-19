@@ -278,9 +278,83 @@ class IndexedStatsUsageTest {
             assertNull(result.indexed)
             assertEquals(15L, result.root.size)
             val branch = result.root.children!!.single { it.name == "branch" }
-            assertFalse(branch.children!!.isEmpty())
+            assertTrue(branch.children!!.isEmpty())
+            assertTrue(result.layered)
             assertFalse(result.root.incomplete)
         } finally { result.indexed?.close() }
+    }
+
+    @Test fun mixedUsageAddsCachedSubtreeTotalsWithoutEnumeratingItsFiles() = runBlocking {
+        val names = (1..6000).map { "photo$it.jpg" }
+        dirs["/branch/deep"] = names
+        files.remove("/branch/deep/y")
+        names.forEach { files["/branch/deep/$it"] = "x" }
+        directoryStats(ctx, fs.resolve("/branch"), forceLive = true).toList()
+        fs.listed.clear()
+        var checkpoints = 0
+        val scanner = TreemapScanner(ctx.cacheDir)
+        val result = readUsage(ctx, root, scanner) { checkpoints++ }
+        assertTrue(result.layered)
+        assertNull(result.indexed)
+        assertEquals(6008L, result.root.size)
+        assertEquals(6005L, result.root.children!!.single { it.name == "branch" }.size)
+        assertTrue(result.root.children!!.filter { it.isDir }.all { it.children!!.isEmpty() })
+        assertTrue("Cached files must not be streamed into UI nodes: $checkpoints", checkpoints < 100)
+        assertFalse("/branch/deep" in fs.listed)
+        assertNull(FileIndexes.runtime(ctx).openRead(root)) // Mixed attempt provenance is unchanged.
+    }
+
+    @Test fun freshUsageNavigatesNewlyRecordedLayersAndReleasesPreviousDetails() {
+        val initial = usage()
+        assertTrue(initial.layered)
+        assertEquals(15L, initial.root.size)
+        val branch = initial.root.children!!.single { it.name == "branch" }
+        assertTrue(branch.children!!.isEmpty())
+        UsageNavigation(ctx, false, initial).use { navigation ->
+            fs.listed.clear()
+            val page = navigation.prepare(branch) {}
+            assertNotNull(page.indexed)
+            navigation.show(branch, page)
+            assertEquals(listOf("/branch"), fs.listed)
+            assertEquals(setOf("deep", "x"), branch.children!!.map { it.name }.toSet())
+            assertTrue(branch.children!!.all { it.parent === branch })
+            assertTrue(initial.root.children!!.isEmpty())
+            val deep = branch.children!!.single { it.name == "deep" }
+            navigation.show(deep, navigation.prepare(deep) {})
+            assertEquals(listOf("/branch", "/branch/deep"), fs.listed)
+            assertEquals(listOf("y"), deep.children!!.map { it.name })
+            assertTrue(branch.children!!.isEmpty())
+            navigation.show(initial.root, navigation.prepare(initial.root) {})
+            assertEquals(setOf("a", "empty", "branch", "empty-dir"), initial.root.children!!.map { it.name }.toSet())
+            assertEquals(15L, initial.root.size)
+        }
+    }
+
+    @Test fun liveUsageBoundsDirectDetailsAndConservesAllOmittedBytes() {
+        val names = (1..2100).map { "folder$it" }
+        dirs.clear(); files.clear(); dirs["/"] = names + "top"
+        files["/top"] = "abc"
+        names.forEach { dirs["/$it"] = listOf("leaf"); files["/$it/leaf"] = "x" }
+        val result = usage(forceLive = true)
+        assertTrue(result.layered)
+        assertEquals(2103L, result.root.size)
+        assertEquals(2002, result.root.children!!.size)
+        assertTrue(result.root.children!!.filter { it.isDir }.all { it.children!!.isEmpty() })
+        val group = result.root.children!!.single { it.aggregated > 0 }
+        assertEquals(100, group.aggregated)
+        assertEquals(100L, group.size)
+        assertFalse(group.file.canWrite)
+        assertEquals(result.root.size, result.root.children!!.sumOf { it.size })
+    }
+
+    @Test fun indexedNavigationRetainsRevisionChecksInsteadOfOpeningANewerSnapshot() = runBlocking {
+        seed()
+        val initial = usage()
+        val branch = initial.root.children!!.single { it.name == "branch" }
+        UsageNavigation(ctx, false, initial).use { navigation ->
+            directoryStats(ctx, root, forceLive = true).toList()
+            assertTrue(runCatching { navigation.prepare(branch) {} }.isFailure)
+        }
     }
 
     @Test fun largeVisibleFileListsAreGroupedWithoutLosingBytesOrCreatingBackendTargets() {

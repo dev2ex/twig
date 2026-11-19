@@ -80,7 +80,10 @@ different path. A file's identity is `(directory_id, name)`; its source path is 
 only when returning results. The file table uses `WITHOUT ROWID` and has no full paths,
 parent path strings, directory summary columns or historical row versions. Known
 directory aliases retain their placement path/name and reference a canonical
-row through `target_id`. Files and explicit scan records belong only to that target.
+row through `target_id`. Files and explicit scan records belong only to that target. Content lookups repeatedly
+resolve matching alias prefixes: an alias's child can itself be another mounted alias.
+Summaries, direct entries and traversal use the same final target while returning logical
+paths under the selected directory. Cyclic mappings stop without unbounded rewrites.
 Known directory symlinks use these directory rows with `is_link`; links whose target
 type is unavailable remain leaf observations. Descendant symlinks are not traversed.
 Hierarchical source adapters preserve
@@ -390,8 +393,14 @@ parent listings do not perform this cleanup. Cleanup changes only private index 
 within the listing transaction; later cancellation retains these committed observations.
 
 Properties and usage retain the 10,000,000-entry and 64-level bounds; search stops after
-5,000 matching results. Actual usage builds its visible tree from live/cached entries.
-When the selected scope already has complete coverage, usage uses bounded lazy details.
+5,000 matching results. Usage retains only the visible layer for local and saved hierarchical sources, including
+fresh and mixed scans. Live descendant entries contribute totals without creating UI nodes;
+reused branches add stored totals directly without enumerating their files. Each layer holds
+at most 2,000 direct directories and 2,000 leaves plus an aggregate remainder. Entering a
+child uses its complete index when available or scans that child live. Previous layer
+details are released; back navigation reloads them. An indexed reader keeps its revision
+checks while navigating within its coverage and is closed before observing an outside
+branch. Non-indexable sources/archives retain ordinary tree construction.
 Rule-aware local traversals enumerate at most 128 frontier directories per batch, with
 privileged shallow find commands also bounded by argument bytes. Children excluded by
 rules are never submitted to the next generation/search batch. Directory timestamps do
@@ -399,7 +408,7 @@ not qualify any Android scope for reuse. Legacy find without printf retains list
 
 Indexed usage opens with the root summary and direct children, without reading descendant
 files or building every directory as a UI object. Entering another directory loads its
-summary and direct children on a worker. Previous visible file details are released.
+summary and direct children on a worker. Previous visible directory and file details are released.
 For scopes containing aliases, usage allocates shared contents to one direct child using
 the directory-only graph, preserving the parent's unique byte total. Opening that child
 independently still reads its full target summary. Ordinary scopes retain bounded direct

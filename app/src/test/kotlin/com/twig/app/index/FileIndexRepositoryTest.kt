@@ -210,6 +210,34 @@ class FileIndexRepositoryTest {
         }
     }
 
+    @Test fun nestedMountAliasesResolveThroughTheFinalTargetForDetailsAndSearch() {
+        repo.begin(dir("/"), "nested-aliases")!!.use { w ->
+            w.listing("/", listOf(dir("/data"), dir("/data_mirror")), coveredMs = 100)
+            w.listing("/data", listOf(dir("/data/user"), dir("/data/data")), coveredMs = 100)
+            w.listing("/data/data", listOf(dir("/data/data/app")), coveredMs = 100)
+            w.listing("/data/data/app", listOf(file("/data/data/app/item", 51)), coveredMs = 100)
+            w.listing("/data/user", listOf(alias("/data/user/0", "/data/data")), coveredMs = 100)
+            w.listing("/data_mirror", listOf(alias("/data_mirror/null", "/data/user")), coveredMs = 100)
+            assertTrue("${w.failure}", w.finish())
+        }
+        val logical = "/data_mirror/null/0"
+        assertEquals("/data/data", repo.contentPath(logical))
+        assertEquals("/data/data/app", repo.contentPath("$logical/app"))
+        reader("/data_mirror").use { read ->
+            assertEquals(51L, read.directory(logical).totals.knownBytes)
+            val children = ArrayList<IndexDirectory>()
+            read.directories(logical, {}) { children += it }
+            assertEquals(listOf("$logical/app"), children.map { it.entry.path })
+            assertEquals(51L, children.single().totals.knownBytes)
+            val leaves = ArrayList<IndexEntry>()
+            read.children("$logical/app", 2000, {}) { leaves += it }
+            assertEquals(listOf("$logical/app/item"), leaves.map { it.path })
+            val hits = ArrayList<String>()
+            read.forEach { entry, _, _, _ -> hits += entry.path }
+            assertTrue("$logical/app/item" in hits)
+        }
+    }
+
     @Test fun aliasFirstAndTargetFirstUseTheSameScanRecordAndWriterScope() {
         repo.begin(alias("/view","/actual"),"alias-first")!!.use { w ->
             assertNull(repo.begin(dir("/actual"),"duplicate"))

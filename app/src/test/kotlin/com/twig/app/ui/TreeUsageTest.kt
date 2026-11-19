@@ -81,6 +81,33 @@ class TreeUsageTest {
         assertEquals(listOf("large", "middle.txt", "small"), rows().filter { it.depth == 1 }.map { it.file.name })
     }
 
+    @Test fun `loaded treemap layers merge into tree totals using the original denominator`() = runTest(dispatcher) {
+        open()
+        val large = scan.children!!.single { it.name == "large" }
+        val leaf = large.children!!.single()
+        large.children!!.clear()
+        vm.retainUsage(scan.file, scan)
+        assertNull(row(leaf.file.path).usage)
+        // Navigation releases the previous visible layer before publishing the next one.
+        scan.children!!.clear()
+        large.children!!.add(leaf)
+        vm.retainUsage(scan.file, scan, large)
+        assertEquals(8L, row(leaf.file.path).usage!!.bytes)
+        assertEquals(8f / 14f, row(leaf.file.path).usage!!.fraction, 0.0001f)
+        assertEquals(2L, row(File(dir, "small").path).usage!!.bytes)
+        assertEquals(4L, row(File(dir, "middle.txt").path).usage!!.bytes)
+        assertEquals(0f, row(dir.path).usage!!.fraction, 0f)
+        // Returning to the analysis root is another loaded page, not a new analysis.
+        vm.retainUsage(scan.file, scan, scan)
+        assertEquals(8f / 14f, row(leaf.file.path).usage!!.fraction, 0.0001f)
+        assertEquals(2L, row(File(dir, "small").path).usage!!.bytes)
+        vm.toggle(row(large.file.path)); advanceUntilIdle()
+        vm.toggle(row(large.file.path)); advanceUntilIdle()
+        assertEquals(8f / 14f, row(leaf.file.path).usage!!.fraction, 0.0001f)
+        vm.collapseAll()
+        assertTrue(rows().all { it.usage == null })
+    }
+
     @Test fun `folding child preserves scan until the scan target folds`() = runTest(dispatcher) {
         open()
         vm.retainUsage(scan.file, scan)

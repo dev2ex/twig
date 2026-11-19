@@ -26,6 +26,14 @@ per-directory transactions when every listing flushes it. Buffer ordered listing
 as well, with bounded queues and atomic state/content application; never hold a database
 transaction across filesystem reads or UI callbacks.
 
+Sharing a walker does not bound its consumers: properties added cached subtree totals,
+but the mixed usage fallback streamed every cached file into a retained treemap node and
+exhausted the 256 MiB heap. Fresh and mixed usage must aggregate reused totals directly
+and retain only bounded current-layer details, just like the fully indexed path. Release
+previous directory details as well as file details when navigating. Close an old reader
+before a live branch starts observing the same source; preserve revision checks when
+continuing within that reader's coverage.
+
 Keep coverage membership proportional to path depth/logarithmic lookup, and use indexed
 ancestor queries to authorize task coverage. Index active writer scopes as well: thousands
 of disjoint branches must not scan all existing writers when claiming ownership. Share
@@ -62,3 +70,13 @@ than flags derived for a different coverage scope. A transient snapshot alone is
 reopening or a later recount would reinterpret saved derived flags as intrinsic changes.
 Keep excluded volume invalidations intact and test both the reusable root and the
 independently dirty volume after reopening.
+
+## Nested mount aliases must resolve before direct-child queries
+
+On Android, `/data_mirror/data_ce/null` can map to `/data/user` while
+`/data/user/0` maps to `/data/data`. Resolving only the first prefix let the summary
+join read the final target's bytes but queried children under the intermediate alias.
+Usage consequently showed the entire 51 GiB subtree as an aggregate remainder despite
+344 indexed child directories. Resolve alias prefixes repeatedly, with cycle/expansion
+bounds, for both summaries and direct-child reads. Test logical child paths across two
+successive alias mappings, not only a single alias selected as the root.

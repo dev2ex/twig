@@ -74,6 +74,9 @@ live only in `PaneViewModel`, survive view recreation and never rewrite saved so
 Analyzed directories temporarily render all entries as list rows, overriding global and
 directory grid choices without saving changes; clearing the scan restores those choices.
 Every descendant's proportion uses the scan target's total as its denominator.
+Each subsequently loaded treemap layer merges its directory/file totals into the same
+pane analysis, preserving earlier sibling totals. The pane retains at most 8,192 usage
+values per analysis rather than holding the treemap's full object tree.
 Folding/reopening child directories, including accordion folding, retains the scan.
 Folding the scan target or any ancestor discards that scan; Collapse All clears all scans.
 
@@ -85,28 +88,13 @@ traversable. Byte totals count regular-file contents; usage keeps links and spec
 entries as zero-size leaves. Traversal coverage and optional index observations are
 documented in the [local file index reference](local-file-index-design.md).
 
-Filename search, recursive properties and usage reuse the source's shared directory
-record when it has complete or explicitly partial observations without known changes.
-Partial results retain their status and offer a manual update instead of rescanning on
-every open. Active scans and unvisited/failed roots do not qualify. Missing sizes contribute zero
-bytes without blocking reuse. Updating a child changes ancestor search results and stored
-summaries, while retaining the ancestor's own listing time. Unscanned ancestors do not
-become indexed solely because a descendant was scanned. Recorded listing failures,
-recursive completion and metadata availability are independent; unreadable children are
-skipped, while an unreadable requested root fails. Unavailable sizes and unsupported
-leaves do not produce partial or unknown-size warnings; scan interruptions stay explicit. Multi-selection deduplicates nested roots and reports mixed indexed/live use.
-
-Search supports inclusive size/date bounds and keeps its independent result cap. Source
-status shows the automatic source; a live-update action updates the requested directory
-using the scan options described in the shared index reference when records already exist.
-There is no index chooser. Results without an index hide source labels and index-update
-actions; scan progress/errors and zero-size usage entries remain visible. Property status
-offers the live-update action only for indexed results. Properties
-read stored summaries. Indexed usage reads only the current layer's stored summaries and
-details, with bounds of 2,000 direct directories and 2,000 leaves, grouping the remainder
-without losing known bytes. The header menu lists zero-size entries. Completed
-unchanged indexes supply overlays, using loaded summaries/details. See the
-[shared index reference](local-file-index-design.md) for storage, reader invalidation and access checks.
+Filename search, recursive properties and usage reuse only complete, unchanged coverage
+from completed index tasks. Partial/failed/unvisited or active scopes stay live. Properties
+and usage have separate Use index settings; search offers a checked option when coverage
+exists. Only source/directory menus generate indexes. Properties read stored summaries;
+usage loads bounded current-layer summaries/details. Neither consumer exposes an index
+rebuild action. See the [shared index reference](local-file-index-design.md) for exclusions,
+scan provenance, storage, reader invalidation and access checks.
 
 Android/data authorization indicators use IO-free path/root hints while rendering;
 canonical identity and grant checks remain in the access layer. Streaming search starts
@@ -220,9 +208,12 @@ it via `selectionOrCurrent()`; "Show on the other side" is
 schemes only).
 
 Usage and recursive properties share the 10,000,000-entry and 64-level traversal limits.
-Indexable usage scans stream observations and totals first, then load the current UI
-layer from SQLite; they do not retain a UI object per scanned file. Non-indexable
-scopes retain ordinary tree construction. Search separately caps matched results at 5,000.
+Local and saved hierarchical usage scans retain only the current layer: at most 2,000
+direct directories and 2,000 leaves plus a remainder group. Fresh descendants contribute
+bytes without UI nodes; reused branches contribute stored totals without per-file reads.
+Entering a directory loads that layer from a complete index or scans it live. Navigation
+releases previous details and reloads them on back. Non-indexable scopes and archives
+retain ordinary tree construction. Search separately caps matched results at 5,000.
 
 ## Storage capacity labels
 

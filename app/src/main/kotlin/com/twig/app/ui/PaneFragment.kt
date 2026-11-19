@@ -1002,7 +1002,7 @@ class PaneFragment : Fragment() {
     private var mapIndexPolicy = true
     private var mapJob: kotlinx.coroutines.Job? = null
     private var mapScanner: TreemapScanner? = null
-    private var mapIndexed: IndexedUsage? = null
+    private var mapIndexed: UsageNavigation? = null
     private var mapLoadJob: kotlinx.coroutines.Job? = null
     private var mapTarget: XFile? = null
     private val mapStack = ArrayList<TreemapEntry>()
@@ -1074,7 +1074,7 @@ class PaneFragment : Fragment() {
                 ticker.cancel()
                 if (_b == null || !mapMode) return@launch
                 val result = prepared!!
-                mapIndexed = result.indexed
+                mapIndexed = if (result.indexed != null || result.layered) UsageNavigation(app, forceLive, result) else null
                 delivered = true
                 val root = result.root
                 if (!root.incomplete && root.index?.candidate?.knownChanged != true)
@@ -1101,11 +1101,17 @@ class PaneFragment : Fragment() {
             return
         }
         mapLoadJob = viewLifecycleOwner.lifecycleScope.launch {
+            var prepared: UsageResult? = null
+            var delivered = false
             try {
                 val context = coroutineContext
-                val details = withContext(Dispatchers.IO) { snapshot.prepare(entry) { context.ensureActive() } }
+                withContext(Dispatchers.IO) { prepared = snapshot.prepare(entry) { context.ensureActive() } }
                 if (snapshot !== mapIndexed || !mapMode) return@launch
-                snapshot.show(entry, details)
+                snapshot.show(entry, prepared!!)
+                delivered = true
+                val root = mapStack.firstOrNull() ?: entry
+                if (!root.incomplete && !entry.incomplete && entry.index?.candidate?.knownChanged != true)
+                    mapTarget?.let { viewModel.retainUsage(it, root, entry) }
                 mapStack.add(entry)
                 renderMap()
             } catch (e: java.util.concurrent.CancellationException) { throw e
@@ -1116,6 +1122,8 @@ class PaneFragment : Fragment() {
                     b.mapStatus.text = getString(R.string.index_read_failed)
                     com.twig.app.index.FileIndexes.closeLater(mapIndexed); mapIndexed = null
                 }
+            } finally {
+                if (!delivered) com.twig.app.index.FileIndexes.closeLater(prepared?.indexed)
             }
         }
     }
