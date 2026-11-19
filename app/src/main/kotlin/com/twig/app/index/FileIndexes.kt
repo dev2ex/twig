@@ -93,7 +93,9 @@ object FileIndexes {
                     val totals = read.totals()
                     reused(read.selection)
                     return CachedScanSubtree(totals, read.selection.candidate.coveredMs ?: 0L, { depth, stopped, visit ->
-                        val parents = hashMapOf(read.selection.candidate.directoryKey to directory)
+                        val parents = object : LinkedHashMap<String, XFile>(256, 0.75f, true) {
+                            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, XFile>?) = size > 512
+                        }.apply { put(read.selection.candidate.directoryKey, directory) }
                         try {
                             read.forEach(checkpoint = { if (stopped()) throw CompletedTreeStopped() },
                                 rulesListed = if (!filterTraversal) null else { parent, entries -> rules.listed(read.file(parent), entries.map(read.file)) },
@@ -101,7 +103,9 @@ object FileIndexes {
                                 maxDepth = depth,
                             ) { entry, parent, _, _ ->
                                 val file = read.file(entry)
-                                val owner = parents[parent] ?: XFile(directory.scheme, parent, true)
+                                val owner = parents.getOrPut(parent) {
+                                    read.file(IndexEntry(parent, parent, parent.substringAfterLast('/'), IndexKind.DIRECTORY))
+                                }
                                 if (file.isDir) parents[entry.key] = file
                                 visit(owner, file)
                             }

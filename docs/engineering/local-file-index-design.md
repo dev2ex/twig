@@ -347,7 +347,8 @@ LRU caches fixed mount-scope overlap decisions for shared ancestors within that 
 it does not cache reader authorization or grow with the full source tree. Reader coverage
 checks query indexed ancestor paths instead of rereading all task records. Active writer
 scopes use an ordered path index as well. Unindexed directories do not rebuild local access,
-volume and mount bindings. Reused directories share these bindings for the scan; local
+volume and mount bindings. Reused traversal retains at most 512 parent routes; evicted parents are reconstructed from
+recorded paths without filesystem calls. Reused directories share these bindings for the scan; local
 listing authorization is batched with each frontier while permission/revision checks remain
 active on every read. Properties retain one provenance sample and an exact reused-scope
 count rather than copying thousands of selections into every UI update. Recording route

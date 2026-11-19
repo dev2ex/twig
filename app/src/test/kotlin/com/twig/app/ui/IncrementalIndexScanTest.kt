@@ -73,6 +73,33 @@ class IncrementalIndexScanTest {
         Secrets.reset(ctx)
     }
 
+    @Test fun wideCachedTraversalKeepsParentRoutesAfterEviction() = runBlocking {
+        dirs.clear(); files.clear()
+        dirs["/"] = listOf("cached")
+        val children = (0 until 600).map { "child$it" }
+        dirs["/cached"] = children
+        for (name in children) {
+            dirs["/cached/$name"] = listOf("saved.txt")
+            files["/cached/$name/saved.txt"] = "saved"
+        }
+        generate("/cached")
+        fake.listed.clear()
+        val observer = checkNotNull(FileIndexes.observations(ctx, "usage", useIndex = true)(root()))
+        try {
+            observer.completedSubtree(fs.resolve("/cached"))!!.use { subtree ->
+                var count = 0
+                assertFalse(subtree.forEach(64, { false }) { parent, file ->
+                    assertEquals(scheme, parent.scheme)
+                    assertEquals(file.parentPath, parent.path)
+                    assertTrue(parent.isDir)
+                    count++
+                })
+                assertEquals(1200, count)
+            }
+            assertFalse(fake.listed.any { it.startsWith("/cached/") })
+        } finally { observer.finished(IndexAttempt.COMPLETE) }
+    }
+
     @Test fun generationAlwaysRefreshesPreviouslyCompletedChildren() = runBlocking {
         generate("/child")
         files["/child/old.txt"]="changed contents"
