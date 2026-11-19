@@ -417,7 +417,10 @@ cancellation, back navigation and view teardown.
 ## Invalidation, space and verification
 
 Local write notifications, transfer start/end, text saves and pane mutation hooks
-conservatively mark persistent sources changed. A 200 ms worker coalesces writes;
+conservatively mark persistent sources changed. Repeated invalidation updates only clean
+file rows and directories missing their intrinsic invalidation bit; existing dirty rows
+are not rewritten. Every mutation still advances reader/writer invalidation revisions,
+even when no SQL row changes. A 200 ms worker coalesces writes;
 read/candidate requests flush pending invalidations first. Connection removal retires
 its source immediately. Unknown external remote mutations remain observations until
 explicitly refreshed, not a freshness guarantee.

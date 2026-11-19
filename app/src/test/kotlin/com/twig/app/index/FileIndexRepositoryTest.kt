@@ -702,6 +702,31 @@ class FileIndexRepositoryTest {
         assertEquals(1L,count("SELECT COUNT(*) FROM index_entries WHERE name='one'"))
         assertNotEquals(IndexScanState.COMPLETE,repo.candidates("/").single().scanState)
     }
+    @Test fun repeatedInvalidationsSkipDirtyRowsButStillInvalidateReadersAndWriters() {
+        tree()
+        repo.markChanged()
+        repo.begin(dir("/"), "refresh")!!.use { writer ->
+            reader().use { stale ->
+                // Pin the primary SQLite connection so total_changes measures the writes below.
+                repo.db.transaction {
+                    val before = count("SELECT total_changes()")
+                    repo.markChanged()
+                    assertEquals(before, count("SELECT total_changes()"))
+                }
+                try { stale.totals(); fail("Every mutation must invalidate an existing reader") }
+                catch (_: IndexChangedException) { }
+            }
+            assertTrue(writer.listing("/", listOf(file("/fresh", 5)), coveredMs = 200))
+            assertTrue(writer.finish())
+        }
+        assertTrue("Mutation during a writer must survive publication", repo.candidates("/").single().knownChanged)
+        scan()
+        assertFalse(repo.candidates("/").single().knownChanged)
+        repo.markChanged()
+        assertTrue("Freshly scanned rows must be invalidated again", repo.candidates("/").single().knownChanged)
+        assertEquals(1L, count("SELECT COUNT(*) FROM index_entries WHERE known_changed=1"))
+    }
+
     @Test fun mutationsRemainKnownUntilAFullSuccessfulRefresh() {
         scan(); repo.markChanged(); assertTrue(repo.candidates("/").single().knownChanged)
         scan(); assertFalse(repo.candidates("/").single().knownChanged)

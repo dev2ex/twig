@@ -746,8 +746,8 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         checkOpen(); mutation++
         write {
             // Source invalidation is deliberately conservative; no path/version bookkeeping is needed.
-            db.execSQL("UPDATE index_entries SET known_changed=1")
-            db.execSQL("UPDATE index_directories SET known_changed=1 WHERE present=1")
+            db.execSQL("UPDATE index_entries SET known_changed=1 WHERE known_changed=0")
+            db.execSQL("UPDATE index_directories SET known_changed=known_changed|$CHANGE_SELF WHERE present=1 AND (known_changed&$CHANGE_SELF)=0")
         }
     }
     fun clear() = synchronized(lock) {
