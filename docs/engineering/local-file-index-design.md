@@ -5,7 +5,8 @@ and usage reuse are implemented. Explicit generation is available on source/dire
 A dedicated index-management root node remains deferred. V1 stores metadata only: no content, hashes, archive members,
 remote index download, or publication in the app. The standalone Rust
 [server generator](../../tools/twig-index/README.md) creates a portable
-`twig-index.db` with relative paths and a separate format marker; importing these
+`.twigindex.db` with the shared schema-9 three-table core, virtual-root paths and
+a server-only reuse-signature column/format marker; importing these
 files into an authorized app source remains unimplemented.
 
 ## Source identity and access

@@ -5,39 +5,66 @@ use std::{
     sync::Arc,
 };
 
-pub(super) const FILE_NAME: &str = "twig-excludes";
+pub(super) const FILE_NAME: &str = ".twigignore";
 
 #[derive(Default)]
 pub(super) struct Rules {
-    patterns: Vec<Vec<char>>,
-    local_patterns: Vec<Vec<char>>,
+    parent: Option<Arc<Self>>,
+    base: String,
+    patterns: Vec<Rule>,
     context: String,
-    descendants: Option<Arc<Self>>,
+}
+struct Rule {
+    anchored: bool,
+    exclude: bool,
+    tokens: Vec<Token>,
+}
+enum Token {
+    Literal(char),
+    Any,
+    Star,
+    Tree,
+    Directories,
+    Class(bool, Vec<(char, char)>),
 }
 
 impl Rules {
     pub fn context(&self) -> &str {
         &self.context
     }
-
-    pub fn matches(&self, name: &str) -> bool {
-        if self.patterns.is_empty() && self.local_patterns.is_empty() {
-            return false;
-        }
-        let name: Vec<char> = name.chars().collect();
-        self.patterns
-            .iter()
-            .chain(&self.local_patterns)
-            .any(|pattern| wildcard(pattern, &name))
+    pub fn matches(&self, key: &str) -> bool {
+        self.decision(key).unwrap_or(false)
     }
-
-    pub fn read(parent: &Arc<Self>, directory: &File, path: &Path) -> io::Result<Arc<Self>> {
-        // Anchored rules apply only to their defining directory's immediate children.
-        let parent = parent.descendants.as_ref().unwrap_or(parent);
+    fn decision(&self, key: &str) -> Option<bool> {
+        let relative = if self.base == "." {
+            Some(key)
+        } else {
+            key.strip_prefix(&format!("{}/", self.base))
+        };
+        if let Some(relative) = relative {
+            for rule in self.patterns.iter().rev() {
+                let name = if rule.anchored {
+                    relative
+                } else {
+                    relative.rsplit('/').next().unwrap_or(relative)
+                };
+                if wildcard(&rule.tokens, name) {
+                    return Some(rule.exclude);
+                }
+            }
+        }
+        self.parent.as_ref().and_then(|parent| parent.decision(key))
+    }
+    pub fn read(
+        parent: &Arc<Self>,
+        directory: &File,
+        path: &Path,
+        key: &str,
+    ) -> io::Result<Arc<Self>> {
         let mut file = match open(directory, path) {
             Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Arc::clone(parent)),
-            Err(error) => return Err(error),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Arc::clone(parent)),
+            Err(e) => return Err(e),
         };
         if !file.metadata()?.is_file() {
             return Err(io::Error::new(
@@ -46,113 +73,210 @@ impl Rules {
             ));
         }
         let mut text = String::new();
-        file.read_to_string(&mut text)?;
-        let mut additions = Vec::new();
-        for (line, value) in text.trim_start_matches('\u{feff}').lines().enumerate() {
-            let value = value.trim();
-            if value.is_empty() || value.starts_with('#') {
-                continue;
-            }
-            let value = value.strip_suffix('/').unwrap_or(value);
-            let (anchored, value) = match value.strip_prefix('/') {
-                Some(value) => (true, value),
-                None => (false, value),
-            };
-            if value.is_empty() || value.contains('/') || value.contains('\0') {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!(
-                        "Line {}: expected a directory name pattern without a path",
-                        line + 1
-                    ),
-                ));
-            }
-            additions.push((anchored, value));
+        file.by_ref()
+            .take(1024 * 1024 + 1)
+            .read_to_string(&mut text)?;
+        if text.len() > 1024 * 1024 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Rule file exceeds 1 MiB",
+            ));
         }
-        if additions.is_empty() {
+        let patterns = parse(&text)?;
+        if patterns.is_empty() {
             return Ok(Arc::clone(parent));
         }
-        let mut rules = Self {
-            patterns: parent.patterns.clone(),
-            context: parent.context.clone(),
-            ..Self::default()
-        };
-        for (_, value) in additions.iter().filter(|(anchored, _)| !anchored) {
-            if rules.context.is_empty() {
-                rules.context.push_str("|excludes-v1:");
-            }
-            // Length-prefixed text is exact and stable, with no hash collision or schema change.
-            rules.context.push_str(&format!("{}:{value}", value.len()));
-            rules.patterns.push(value.chars().collect());
-        }
-        let inherited = if rules.patterns.len() == parent.patterns.len() {
-            Arc::clone(parent)
-        } else {
-            Arc::new(rules)
-        };
-        let local_patterns: Vec<Vec<char>> = additions
-            .iter()
-            .filter(|(anchored, _)| *anchored)
-            .map(|(_, value)| value.chars().collect())
-            .collect();
-        if local_patterns.is_empty() {
-            return Ok(inherited);
-        }
-        let mut context = inherited.context.clone();
-        context.push_str("|local-excludes-v1:");
-        for (_, value) in additions.iter().filter(|(anchored, _)| *anchored) {
-            context.push_str(&format!("{}:{value}", value.len()));
-        }
+        let context = format!(
+            "{}|twigignore-v2:{}:{key}{}:{text}",
+            parent.context,
+            key.len(),
+            text.len()
+        );
         Ok(Arc::new(Self {
-            patterns: inherited.patterns.clone(),
-            local_patterns,
+            parent: Some(Arc::clone(parent)),
+            base: key.into(),
+            patterns,
             context,
-            descendants: Some(inherited),
         }))
     }
 }
-
-fn wildcard(pattern: &[char], name: &[char]) -> bool {
-    let (mut p, mut n, mut star) = (0, 0, None);
-    while n < name.len() {
-        if p < pattern.len() && pattern[p] == '*' {
-            star = Some((p, n));
-            p += 1;
-        } else if p < pattern.len() && (pattern[p] == '?' || pattern[p] == name[n]) {
-            p += 1;
-            n += 1;
-        } else if let Some((at, matched)) = star {
-            let next = matched + 1;
-            star = Some((at, next));
-            p = at + 1;
-            n = next;
-        } else {
-            return false;
+fn parse(text: &str) -> io::Result<Vec<Rule>> {
+    let mut rules = Vec::new();
+    for (number, raw) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+        let mut line = raw.trim_end_matches('\r');
+        while line.ends_with(' ') {
+            if line[..line.len() - 1]
+                .chars()
+                .rev()
+                .take_while(|c| *c == '\\')
+                .count()
+                % 2
+                == 1
+            {
+                break;
+            }
+            line = &line[..line.len() - 1];
         }
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.contains('\0') {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Line {}: NUL in directory pattern", number + 1),
+            ));
+        }
+        let exclude = !line.starts_with('!');
+        if !exclude {
+            line = &line[1..];
+        }
+        line = line.strip_suffix('/').unwrap_or(line);
+        if line.is_empty() {
+            continue;
+        }
+        let anchored = line.contains('/');
+        line = line.strip_prefix('/').unwrap_or(line);
+        let tokens = compile(line).map_err(|e| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Line {}: {e}", number + 1),
+            )
+        })?;
+        rules.push(Rule {
+            anchored,
+            exclude,
+            tokens,
+        });
     }
-    while p < pattern.len() && pattern[p] == '*' {
-        p += 1;
-    }
-    p == pattern.len()
+    Ok(rules)
 }
-
+fn compile(pattern: &str) -> Result<Vec<Token>, &'static str> {
+    let p: Vec<char> = pattern.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    while i < p.len() {
+        tokens.push(match p[i] {
+            '\\' => {
+                i += 1;
+                Token::Literal(*p.get(i).ok_or("Trailing escape")?)
+            }
+            '?' => Token::Any,
+            '*' => {
+                let start = i;
+                while i + 1 < p.len() && p[i + 1] == '*' {
+                    i += 1;
+                }
+                let tree = i > start
+                    && (start == 0 || p[start - 1] == '/')
+                    && (i + 1 == p.len() || p[i + 1] == '/');
+                if tree && i + 1 < p.len() {
+                    i += 1;
+                    Token::Directories
+                } else if tree {
+                    Token::Tree
+                } else {
+                    Token::Star
+                }
+            }
+            '[' => {
+                let mut end = i + 1;
+                if p.get(end) == Some(&'!') || p.get(end) == Some(&'^') {
+                    end += 1;
+                }
+                if p.get(end) == Some(&']') {
+                    end += 1;
+                }
+                while end < p.len() && p[end] != ']' {
+                    end += 1;
+                }
+                if end == p.len() {
+                    Token::Literal('[')
+                } else {
+                    let negate = p[i + 1] == '!';
+                    let mut at = i + 1 + usize::from(negate);
+                    let mut ranges = Vec::new();
+                    while at < end {
+                        if at + 2 < end && p[at + 1] == '-' {
+                            ranges.push((p[at], p[at + 2]));
+                            at += 3;
+                        } else {
+                            ranges.push((p[at], p[at]));
+                            at += 1;
+                        }
+                    }
+                    i = end;
+                    Token::Class(negate, ranges)
+                }
+            }
+            c => Token::Literal(c),
+        });
+        i += 1;
+    }
+    Ok(tokens)
+}
+fn wildcard(tokens: &[Token], name: &str) -> bool {
+    let name: Vec<char> = name.chars().collect();
+    let mut matched = vec![false; name.len() + 1];
+    matched[0] = true;
+    for token in tokens {
+        let mut next = vec![false; name.len() + 1];
+        match token {
+            Token::Star | Token::Tree => {
+                for i in 0..=name.len() {
+                    next[i] |= matched[i];
+                    if i < name.len() && next[i] && (matches!(token, Token::Tree) || name[i] != '/')
+                    {
+                        next[i + 1] = true;
+                    }
+                }
+            }
+            Token::Directories => {
+                let mut reachable = false;
+                for i in 0..=name.len() {
+                    next[i] |= matched[i];
+                    reachable |= matched[i];
+                    if i < name.len() && reachable && name[i] == '/' {
+                        next[i + 1] = true;
+                    }
+                }
+            }
+            _ => {
+                for i in 0..name.len() {
+                    let accept = match token {
+                        Token::Literal(c) => *c == name[i],
+                        Token::Any => name[i] != '/',
+                        Token::Class(negate, ranges) => {
+                            name[i] != '/'
+                                && (ranges.iter().any(|(a, b)| *a <= name[i] && name[i] <= *b)
+                                    != *negate)
+                        }
+                        _ => false,
+                    };
+                    next[i + 1] = matched[i] && accept;
+                }
+            }
+        }
+        matched = next;
+    }
+    matched[name.len()]
+}
 fn open(directory: &File, path: &Path) -> io::Result<File> {
     #[cfg(unix)]
     {
         use std::os::fd::{AsRawFd, FromRawFd};
         let _ = path;
-        // SAFETY: the directory remains open and the literal is NUL-terminated.
+        // SAFETY: the parent descriptor remains open; the name is a literal C string.
         let fd = unsafe {
             libc::openat(
                 directory.as_raw_fd(),
-                c"twig-excludes".as_ptr(),
+                c".twigignore".as_ptr(),
                 libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK,
             )
         };
         if fd < 0 {
             return Err(io::Error::last_os_error());
         }
-        // SAFETY: this File takes sole ownership of the newly opened descriptor.
+        // SAFETY: this File takes sole ownership of the new descriptor.
         Ok(unsafe { File::from_raw_fd(fd) })
     }
     #[cfg(not(unix))]
@@ -162,43 +286,29 @@ fn open(directory: &File, path: &Path) -> io::Result<File> {
         if std::fs::symlink_metadata(&path)?.is_symlink() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "Exclusion files must not be symbolic links",
+                "Rule files must not be symlinks",
             ));
         }
         File::open(path)
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
-    fn wildcard_matches_complete_case_sensitive_unicode_names() {
-        for (pattern, name, expected) in [
-            ("log", "log", true),
-            ("log", "logs", false),
-            ("log*", "log", true),
-            ("log*", "logs", true),
-            ("*log*", "mylogs", true),
-            ("*log*", "LOG", false),
-            ("*", "anything", true),
-            ("日志?", "日志一", true),
-            ("日志?", "日志一二", false),
-            ("*a?b*", "xxa中byy", true),
-            ("*ab", "abab", true),
-            ("*ab", "aba", false),
-            ("a**b", "axxb", true),
-            ("a?", "a", false),
+    fn gitignore_directory_globs_and_escapes() {
+        for (pattern, yes, no) in [
+            ("log*", "logs", "a/logs"),
+            ("cache/**/tmp", "cache/tmp", "a/cache/tmp"),
+            ("cache/**/tmp", "cache/a/b/tmp", "cache/atmp"),
+            ("**/log?", "a/log1", "a/log12"),
+            ("[a-c]og", "bog", "dog"),
+            ("[!a-c]og", "dog", "bog"),
+            (r"\!keep", "!keep", "keep"),
         ] {
-            assert_eq!(
-                wildcard(
-                    &pattern.chars().collect::<Vec<_>>(),
-                    &name.chars().collect::<Vec<_>>()
-                ),
-                expected,
-                "{pattern} against {name}"
-            );
+            let p = compile(pattern).unwrap();
+            assert!(wildcard(&p, yes), "{pattern} {yes}");
+            assert!(!wildcard(&p, no), "{pattern} {no}");
         }
     }
 }

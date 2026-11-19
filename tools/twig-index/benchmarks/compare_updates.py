@@ -39,7 +39,7 @@ def main():
                 (folder / f"Show.S02E{j:02}.Feel.Her.Love.2160p.Max.WEB-DL.DDP.5.1.Atmos.DoVi.HDR.H.265-CHDWEB.mkv").touch()
         # Let fresh directory stamps become eligible for the production reuse guard.
         time.sleep(3.2)
-        output = root / "twig-index.db"
+        output = root / ".twigindex.db"
 
         expected_schema = None
         expected_rows = None
@@ -52,18 +52,13 @@ def main():
             elapsed = time.perf_counter() - started
             with sqlite3.connect(output) as db:
                 assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-                assert db.execute("SELECT total_dirs,total_files,total_bytes FROM index_entries WHERE entry_key='.'").fetchone() == (args.directories, args.files, 0)
+                assert db.execute("SELECT total_dirs,total_files,total_bytes FROM index_directories WHERE path='/'").fetchone() == (args.directories, args.files, 0)
                 schema = db.execute("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name").fetchall()
-                columns = [row[1] for row in db.execute("PRAGMA table_info(index_entries)")]
-                projection = ','.join(
-                    "CASE WHEN entry_key='.' THEN NULL ELSE mtime_ms END" if col == 'mtime_ms' else col
-                    for col in columns if col != 'listed_ms'
-                )
                 digest = hashlib.sha256()
-                for row in db.execute(f"SELECT {projection} FROM index_entries ORDER BY entry_key,born_rev"):
+                for row in db.execute("SELECT path,total_files,total_dirs,total_bytes,direct_files,direct_bytes,direct_dirs,portable_signature FROM index_directories ORDER BY path"):
                     digest.update(json.dumps(row, ensure_ascii=False).encode())
-                for row in db.execute("SELECT * FROM portable_directories ORDER BY entry_key"):
-                    digest.update(json.dumps(row).encode())
+                for row in db.execute("SELECT d.path,e.name,e.kind,e.size_bytes,e.mtime_ms FROM index_entries e JOIN index_directories d ON d.id=e.directory_id ORDER BY d.path,e.name"):
+                    digest.update(json.dumps(row, ensure_ascii=False).encode())
                 row_hash = digest.hexdigest()
                 if expected_schema is None:
                     expected_schema, expected_rows = schema, row_hash
@@ -73,9 +68,11 @@ def main():
             phases = {name: float(value) for name, value in re.findall(r"([a-z+]+) (\d+\.\d+)s", result.stdout)}
             return {"wall": elapsed, **phases}
 
-        run(before, "before seed", full=True)
-        old_seed = base / "old-seed.db"
-        shutil.copy2(output, old_seed)
+        seeds = {}
+        for label, binary in [("before", before), ("after", after)]:
+            run(binary, f"{label} seed", full=True)
+            seeds[label] = base / f"{label}-seed.db"
+            shutil.copy2(output, seeds[label])
         full_times = {"before": [], "after": []}
         update_times = {"before": [], "after": []}
         for i in range(args.runs):
@@ -87,7 +84,7 @@ def main():
                 output.unlink()
                 full_times[label].append(run(binary, f"{label} full", full=True))
             for label, binary in variants:
-                shutil.copy2(old_seed, output)
+                shutil.copy2(seeds[label], output)
                 update_times[label].append(run(binary, f"{label} update"))
 
         def medians(times):

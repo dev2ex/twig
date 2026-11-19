@@ -84,7 +84,7 @@ fn main() -> ExitCode {
                 continue;
             }
             if arg == "--help" || arg == "-h" {
-                println!("Usage: twig-index [--full] [DIRECTORY]\n\nRecursively index DIRECTORY (default: current directory).\nUpdate DIRECTORY/twig-index.db in one transaction after a successful scan.\nInternal symlinks are ignored; other symlinks are never followed.\nInaccessible, missing and stale descendants are skipped with a warning.\nShow counts, size and current directory every 2 seconds on stderr.\nReuse unchanged directory listings and stored file metadata by default.\nRead twig-excludes files for directory name patterns (* and ?).\n\nOptions:\n  --full         Refresh all file metadata without reuse\n  -h, --help     Show help\n  -V, --version  Show version\n  --             Treat remaining arguments as a directory");
+                println!("Usage: twig-index [--full] [DIRECTORY]\n\nRecursively index DIRECTORY (default: current directory).\nUpdate DIRECTORY/.twigindex.db in one transaction after a successful scan.\nInternal symlinks are ignored; other symlinks are never followed.\nInaccessible, missing and stale descendants are skipped with a warning.\nShow counts, size and current directory every 2 seconds on stderr.\nReuse unchanged directory listings and stored file metadata by default.\nRead .twigignore files for gitignore-style directory rules.\n\nOptions:\n  --full         Refresh all file metadata without reuse\n  -h, --help     Show help\n  -V, --version  Show version\n  --             Treat remaining arguments as a directory");
                 return ExitCode::SUCCESS;
             }
             if arg == "--version" || arg == "-V" {

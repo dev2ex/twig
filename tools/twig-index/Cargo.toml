@@ -1,9 +1,9 @@
 [package]
 name = "twig-index"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "Generate a portable twig-index.db for a server directory"
+description = "Generate a portable .twigindex.db for a server directory"
 
 [dependencies]
 rusqlite = { version = "0.32", features = ["bundled"] }

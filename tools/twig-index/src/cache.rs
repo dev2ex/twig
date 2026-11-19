@@ -56,7 +56,7 @@ impl Children {
                         .prepare_cached(
                             "SELECT entry_key,name,kind,mtime_ms
                             FROM previous_entries WHERE parent_key=?1 AND entry_key>?2
-                            AND kind IN (1,2) AND dead_rev IS NULL ORDER BY entry_key LIMIT 256",
+                            AND kind IN (1,2) ORDER BY entry_key LIMIT 256",
                         )?;
                     let rows = stmt.query_map(params![parent, after.as_str()], |row| {
                         Ok(CachedEntry {
@@ -69,7 +69,11 @@ impl Children {
                     for row in rows {
                         let entry = row?;
                         // Never turn malformed cached names into filesystem traversal.
-                        let expected = format!("{parent}/{}", entry.name);
+                        let expected = if parent == "." {
+                            entry.name.clone()
+                        } else {
+                            format!("{parent}/{}", entry.name)
+                        };
                         if entry.name.is_empty()
                             || entry.name.contains('/')
                             || entry.name == "."
@@ -102,12 +106,7 @@ pub(super) struct DirectCounts {
 pub(super) fn direct_counts(previous: &Connection, key: &str) -> Result<DirectCounts> {
     let counts = previous
         .prepare_cached(
-            "SELECT total_files - COALESCE((SELECT SUM(total_files) FROM previous_entries
-             WHERE parent_key=?1 AND kind IN (1,2)),0), direct_bytes,
-             unsupported_entries - COALESCE((SELECT SUM(unsupported_entries) FROM previous_entries
-             WHERE parent_key=?1 AND kind IN (1,2)),0)
-         FROM previous_entries WHERE entry_key=?1 AND dead_rev IS NULL",
-        )?
+            "SELECT direct_files,direct_bytes,direct_unsupported FROM previous_entries WHERE entry_key=?1"        )?
         .query_row([key], |row| {
             Ok(DirectCounts {
                 files: row.get(0)?,
@@ -168,18 +167,12 @@ pub(super) fn open_previous(path: &Path) -> Option<Connection> {
     let open = || -> Result<Option<Connection>> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         db.execute_batch("BEGIN")?;
-        let compatible: bool = db.query_row(
-            "SELECT
-            (SELECT value FROM portable_metadata WHERE key='format')='twig-portable-index'
-            AND (SELECT value FROM portable_metadata WHERE key='format_version')='1'
-            AND (SELECT value FROM portable_metadata WHERE key='incremental_version')='1'",
-            [],
-            |row| Ok(row.get::<_, Option<bool>>(0)?.unwrap_or(false)),
-        )?;
-        if !compatible {
+        let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let format: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+        if version != 9 || format != 1415006535 {
             return Ok(None);
         }
-        db.prepare("SELECT entry_key,signature FROM portable_directories LIMIT 0")?;
+        db.prepare("SELECT portable_signature FROM index_directories LIMIT 0")?;
         Ok(Some(db))
     };
     match open() {
@@ -199,13 +192,15 @@ pub(super) fn open_previous(path: &Path) -> Option<Connection> {
 pub(super) fn snapshot(db: &Connection) -> Result<()> {
     db.execute_batch(
         "CREATE TEMP TABLE previous_entries AS
-         SELECT e.entry_key,e.parent_key,e.name,e.kind,e.mtime_ms,e.total_files,
-                e.direct_bytes,e.unsupported_entries,e.dead_rev,e.listing_state,
-                e.known_changed,
-                CASE WHEN (SELECT value FROM portable_metadata WHERE key='excludes_version')='1'
-                     THEN d.signature ELSE NULL END AS signature
-         FROM index_entries e LEFT JOIN portable_directories d ON d.entry_key=e.entry_key
-         WHERE e.kind IN (1,2) AND e.dead_rev IS NULL;
+         SELECT CASE WHEN d.path='/' THEN '.' ELSE substr(d.path,2) END AS entry_key,
+            CASE WHEN p.path='/' THEN '.' ELSE substr(p.path,2) END AS parent_key,
+            d.name,1 AS kind,d.mtime_ms,d.direct_files,d.direct_bytes,d.direct_unsupported,
+            d.listing_state,d.known_changed,d.portable_signature AS signature
+         FROM index_directories d LEFT JOIN index_directories p ON p.id=d.parent_id
+         UNION ALL SELECT CASE WHEN p.path='/' THEN e.name ELSE substr(p.path,2)||'/'||e.name END,
+            CASE WHEN p.path='/' THEN '.' ELSE substr(p.path,2) END,e.name,e.kind,e.mtime_ms,
+            0,0,0,0,e.known_changed,NULL
+         FROM index_entries e JOIN index_directories p ON p.id=e.directory_id WHERE e.kind=2;
          CREATE UNIQUE INDEX temp.previous_entry_key ON previous_entries(entry_key);
          CREATE INDEX temp.previous_entry_parent ON previous_entries(parent_key,entry_key);",
     )?;
@@ -227,7 +222,7 @@ pub(super) fn reusable(
     let saved: Option<String> = previous
         .prepare_cached(
             "SELECT signature FROM previous_entries
-         WHERE entry_key=?1 AND dead_rev IS NULL
+         WHERE entry_key=?1
          AND kind=1 AND listing_state=1 AND known_changed=0",
         )?
         .query_row([key], |row| row.get::<_, Option<String>>(0))
@@ -238,10 +233,9 @@ pub(super) fn reusable(
 
 pub(super) fn save_signature(db: &Connection, key: &str, signature: &Signature) -> Result<()> {
     db.prepare_cached(
-        "INSERT INTO portable_directories VALUES (?1,?2)
-         ON CONFLICT(entry_key) DO UPDATE SET signature=excluded.signature
-         WHERE signature!=excluded.signature",
+        "UPDATE index_directories SET portable_signature=?2 WHERE path=?1
+         AND (portable_signature IS NULL OR portable_signature!=?2)",
     )?
-    .execute(params![key, signature.fingerprint])?;
+    .execute(params![crate::stored_path(key), signature.fingerprint])?;
     Ok(())
 }

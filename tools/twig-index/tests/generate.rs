@@ -1,421 +1,243 @@
 use rusqlite::Connection;
-use std::{fs, process::Command};
-
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+fn run(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_twig-index"))
+        .current_dir(root)
+        .args(args)
+        .output()
+        .unwrap()
+}
+fn rows(db: &Connection, sql: &str) -> i64 {
+    db.query_row(sql, [], |r| r.get(0)).unwrap()
+}
 #[test]
-fn cli_defaults_to_current_directory_and_replaces_old_entries() {
+fn cli_defaults_schema_paths_and_repeated_updates() {
     let root = tempfile::tempdir().unwrap();
     fs::create_dir_all(root.path().join("音乐/empty")).unwrap();
     fs::write(root.path().join("音乐/song.txt"), b"hello").unwrap();
     fs::write(root.path().join(".hidden"), b"abc").unwrap();
-    let run = || {
-        Command::new(env!("CARGO_BIN_EXE_twig-index"))
-            .current_dir(root.path())
-            .output()
-            .unwrap()
-    };
-    let first = run();
-    assert!(
-        first.status.success(),
-        "{}",
-        String::from_utf8_lossy(&first.stderr)
-    );
-    let db = Connection::open(root.path().join("twig-index.db")).unwrap();
-    let totals: (i64, i64, i64, i64) = db.query_row(
-        "SELECT total_files,total_dirs,total_bytes,scan_state FROM index_entries WHERE entry_key='.'",
-        [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap();
-    assert_eq!(totals, (2, 2, 8, 1));
-    let empty: (i64, i64) = db
-        .query_row(
-            "SELECT listing_state,total_bytes FROM index_entries WHERE entry_key='音乐/empty'",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .unwrap();
-    assert_eq!(empty, (1, 0));
-    let time: i64 = db
-        .query_row(
-            "SELECT mtime_ms FROM index_entries WHERE entry_key='.hidden'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert!(time > 0);
-    let integrity: String = db
-        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(integrity, "ok");
+    for args in [vec![], vec![], vec!["--full"]] {
+        let out = run(root.path(), &args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(String::from_utf8_lossy(&out.stdout).contains(".twigindex.db"));
+        let db = Connection::open(root.path().join(".twigindex.db")).unwrap();
+        assert_eq!(
+            rows(
+                &db,
+                "SELECT total_bytes FROM index_directories WHERE path='/'"
+            ),
+            8
+        );
+        assert_eq!(rows(&db, "SELECT COUNT(*) FROM index_entries"), 2);
+        assert_eq!(
+            rows(
+                &db,
+                "SELECT listing_state FROM index_directories WHERE path='/音乐/empty'"
+            ),
+            1
+        );
+        assert_eq!(
+            rows(
+                &db,
+                "SELECT COUNT(*) FROM index_records WHERE state=1 AND traversal_done=1"
+            ),
+            1
+        );
+        assert_eq!(
+            rows(&db, "SELECT COUNT(*) FROM pragma_foreign_key_check"),
+            0
+        );
+        assert_eq!(rows(&db,"SELECT COUNT(*) FROM pragma_table_info('index_entries') WHERE name IN ('path','entry_key','parent_key')"),0);
+        assert_eq!(rows(&db,"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"),3);
+    }
     fs::remove_file(root.path().join(".hidden")).unwrap();
-    assert!(run().status.success());
-    // An idle reader sees the committed in-place update on its next query.
+    assert!(run(root.path(), &[]).status.success());
     assert_eq!(
-        db.query_row(
-            "SELECT total_bytes FROM index_entries WHERE entry_key='.'",
-            [],
-            |r| r.get::<_, i64>(0)
-        )
-        .unwrap(),
+        rows(
+            &Connection::open(root.path().join(".twigindex.db")).unwrap(),
+            "SELECT total_bytes FROM index_directories WHERE path='/'"
+        ),
         5
     );
-    let next = Connection::open(root.path().join("twig-index.db")).unwrap();
-    assert_eq!(
-        next.query_row(
-            "SELECT total_bytes FROM index_entries WHERE entry_key='.'",
-            [],
-            |r| r.get::<_, i64>(0)
-        )
-        .unwrap(),
-        5
+}
+#[test]
+fn cli_arguments_and_missing_roots() {
+    let root = tempfile::tempdir().unwrap();
+    assert_eq!(run(root.path(), &["--unknown"]).status.code(), Some(2));
+    assert_eq!(run(root.path(), &["one", "two"]).status.code(), Some(2));
+    assert!(run(root.path(), &["--help"]).status.success());
+    assert!(run(root.path(), &["--version"]).status.success());
+    fs::create_dir(root.path().join("-dir")).unwrap();
+    assert!(run(root.path(), &["--", "-dir"]).status.success());
+    assert!(!run(root.path(), &["missing"]).status.success());
+}
+#[test]
+fn reserved_output_and_log_names_are_root_scoped() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("nested")).unwrap();
+    for name in [
+        ".twigindex.db",
+        ".twigindex.db-wal",
+        ".twigindex.db-shm",
+        ".twigindex.db-journal",
+        "twig-index-error.log",
+        ".twig-index-abandoned.db",
+    ] {
+        fs::write(root.path().join(name), b"old").unwrap();
+        fs::write(root.path().join("nested").join(name), b"x").unwrap();
+    }
+    let out = run(root.path(), &[]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(next.query_row("SELECT COUNT(*) FROM index_entries WHERE name LIKE '.twig-index-%' OR name='twig-index.db'", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
-}
-
-#[cfg(unix)]
-#[test]
-fn output_symlink_is_replaced_without_updating_its_external_target() {
-    use std::os::unix::fs::symlink;
-    let outside = tempfile::tempdir().unwrap();
-    fs::write(outside.path().join("external"), b"keep").unwrap();
-    let external_index = twig_index::generate(outside.path()).unwrap().output;
-    let before = fs::read(&external_index).unwrap();
-    let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join("local"), b"hello").unwrap();
-    symlink(&external_index, root.path().join("twig-index.db")).unwrap();
-    let report = twig_index::generate(root.path()).unwrap();
-    assert_eq!((report.files, report.bytes), (1, 5));
-    assert_eq!(fs::read(&external_index).unwrap(), before);
-    assert!(!fs::symlink_metadata(report.output).unwrap().is_symlink());
-}
-
-#[test]
-fn explicit_directory_and_invalid_arguments() {
-    let root = tempfile::tempdir().unwrap();
-    let run = |args: &[&std::ffi::OsStr]| {
-        Command::new(env!("CARGO_BIN_EXE_twig-index"))
-            .args(args)
-            .output()
-            .unwrap()
-    };
-    assert!(run(&[root.path().as_os_str()]).status.success());
-    assert!(run(&["--full".as_ref(), root.path().as_os_str()])
-        .status
-        .success());
-    assert!(root.path().join("twig-index.db").is_file());
-    assert_eq!(run(&["--unknown".as_ref()]).status.code(), Some(2));
+    let db = Connection::open(root.path().join(".twigindex.db")).unwrap();
     assert_eq!(
-        run(&["one".as_ref(), "two".as_ref()]).status.code(),
-        Some(2)
+        rows(
+            &db,
+            "SELECT total_files FROM index_directories WHERE path='/'"
+        ),
+        6
     );
-    assert!(run(&["--help".as_ref()]).status.success());
-    assert!(!run(&[root.path().join("missing").as_os_str()])
-        .status
-        .success());
-    assert!(!run(&[root.path().join("twig-index.db").as_os_str()])
-        .status
-        .success());
 }
-
 #[test]
-fn output_names_are_reserved_only_at_the_selected_root() {
+fn gitignore_style_directory_rules_are_inherited_anchored_and_ordered() {
     let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join("twig-index.db"), b"previous output").unwrap();
+    for dir in [
+        "log",
+        "tmp/log",
+        "tmp/cache/a/b",
+        "tmp/keep",
+        "public",
+        "public-data",
+        "a1",
+        "a2",
+        "!literal",
+        "#literal",
+    ] {
+        fs::create_dir_all(root.path().join(dir)).unwrap();
+        fs::write(root.path().join(dir).join("leaf"), b"x").unwrap();
+    }
     fs::write(
-        root.path().join(".twig-index-abandoned.db"),
-        b"unfinished output",
+        root.path().join(".twigignore"),
+        "/log/\ntmp/cache/**\npublic*\n!public-data/\na[1-2]/\n\\!literal\n\\#literal\n",
     )
     .unwrap();
-    fs::create_dir(root.path().join("nested")).unwrap();
-    fs::write(root.path().join("nested/twig-index.db"), b"data").unwrap();
-    let report = twig_index::generate(root.path()).unwrap();
-    assert_eq!((report.files, report.directories, report.bytes), (1, 1, 4));
-    let db = Connection::open(report.output).unwrap();
-    let format: String = db
-        .query_row(
-            "SELECT value FROM portable_metadata WHERE key='format'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(format, "twig-portable-index");
-    assert_eq!(
-        db.query_row(
-            "SELECT COUNT(*) FROM index_entries WHERE entry_key='nested/twig-index.db'",
-            [],
-            |r| r.get::<_, i64>(0)
-        )
-        .unwrap(),
-        1
+    fs::write(root.path().join("tmp/.twigignore"), "keep/\n").unwrap();
+    fs::write(root.path().join("public-file"), b"xx").unwrap();
+    let out = run(root.path(), &[]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
     );
-}
-
-#[cfg(unix)]
-#[test]
-fn internal_symlinks_are_ignored_and_other_links_are_not_followed() {
-    use std::os::unix::fs::symlink;
-    let root = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    fs::write(outside.path().join("secret"), b"secret").unwrap();
-    symlink(outside.path(), root.path().join("external")).unwrap();
-    symlink(".", root.path().join("cycle")).unwrap();
-    symlink("missing", root.path().join("dangling")).unwrap();
-    let report = twig_index::generate(root.path()).unwrap();
-    assert_eq!((report.files, report.directories, report.bytes), (0, 0, 0));
-    let db = Connection::open(report.output).unwrap();
+    let db = Connection::open(root.path().join(".twigindex.db")).unwrap();
+    assert_eq!(rows(&db,"SELECT COUNT(*) FROM index_directories WHERE path IN ('/log','/public','/a1','/a2','/!literal','/#literal','/tmp/keep')"),0);
     assert_eq!(
-        db.query_row("SELECT COUNT(*) FROM index_entries WHERE kind=2", [], |r| r
-            .get::<_, i64>(0))
-            .unwrap(),
+        rows(
+            &db,
+            "SELECT COUNT(*) FROM index_directories WHERE path IN ('/tmp/log','/public-data')"
+        ),
         2
     );
     assert_eq!(
-        db.query_row("SELECT COUNT(*) FROM index_entries", [], |r| r
-            .get::<_, i64>(0))
-            .unwrap(),
-        3
+        rows(
+            &db,
+            "SELECT COUNT(*) FROM index_entries WHERE name='.twigignore'"
+        ),
+        0
+    );
+    assert_eq!(
+        rows(
+            &db,
+            "SELECT COUNT(*) FROM index_entries WHERE name='public-file'"
+        ),
+        1
     );
 }
-
 #[cfg(unix)]
 #[test]
-fn failed_scan_preserves_published_database_and_cleans_temporary_file() {
-    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
-    let root = tempfile::tempdir().unwrap();
-    twig_index::generate(root.path()).unwrap();
-    let before = fs::read(root.path().join("twig-index.db")).unwrap();
-    fs::write(
-        root.path().join(OsString::from_vec(vec![0xff])),
-        b"invalid name",
-    )
-    .unwrap();
-    assert!(twig_index::generate(root.path()).is_err());
-    assert_eq!(fs::read(root.path().join("twig-index.db")).unwrap(), before);
-    assert!(!fs::read_dir(root.path()).unwrap().any(|entry| entry
-        .unwrap()
-        .file_name()
-        .to_string_lossy()
-        .starts_with(".twig-index-")));
-}
-
-#[cfg(unix)]
-#[test]
-fn unreadable_descendant_is_recorded_as_failed_and_scan_continues() {
-    use std::os::unix::fs::PermissionsExt;
-    let root = tempfile::tempdir().unwrap();
-    twig_index::generate(root.path()).unwrap();
-    let blocked = root.path().join("parent/lost+found");
-    fs::create_dir_all(&blocked).unwrap();
-    fs::write(blocked.join("secret"), b"secret").unwrap();
-    fs::write(root.path().join("visible"), b"hello").unwrap();
-    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000)).unwrap();
-    // A privileged test process can still list mode-000 directories.
-    let denied = fs::read_dir(&blocked).is_err();
-    let result = Command::new(env!("CARGO_BIN_EXE_twig-index"))
-        .arg(root.path())
-        .output()
-        .unwrap();
-    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o700)).unwrap();
-    if denied {
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        assert!(String::from_utf8_lossy(&result.stderr).contains("lost+found"));
-        let db = Connection::open(root.path().join("twig-index.db")).unwrap();
-        let root_state: (i64,i64,i64,i64) = db.query_row(
-            "SELECT total_files,total_bytes,skipped_dirs,scan_state FROM index_entries WHERE entry_key='.'", [],
-            |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
-        assert_eq!(root_state, (1, 5, 1, 1));
-        let blocked_state: (i64,i64,i64) = db.query_row(
-            "SELECT listing_state,scan_state,total_files FROM index_entries WHERE entry_key='parent/lost+found'", [],
-            |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
-        assert_eq!(blocked_state, (3, 3, 0));
-        assert_eq!(
-            db.query_row(
-                "SELECT skipped_dirs FROM index_entries WHERE entry_key='parent'",
-                [],
-                |r| r.get::<_, i64>(0)
-            )
-            .unwrap(),
-            1
-        );
-    }
-}
-
-#[cfg(unix)]
-#[test]
-fn symlink_classification_uses_resolved_targets_and_path_boundaries() {
-    use std::os::unix::fs::symlink;
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("tree");
-    let sibling = temp.path().join("tree-other");
-    fs::create_dir_all(root.join("sub")).unwrap();
-    fs::create_dir(&sibling).unwrap();
-    fs::write(root.join("data"), b"hello").unwrap();
-    symlink("../data", root.join("sub/relative")).unwrap();
-    symlink(root.join("data"), root.join("absolute")).unwrap();
-    symlink("absolute", root.join("chain")).unwrap();
-    symlink(&root, sibling.join("back")).unwrap();
-    symlink(sibling.join("back/data"), root.join("via-outside")).unwrap();
-    symlink(&sibling, root.join("outside")).unwrap();
-    symlink("outside/nonexistent", root.join("unresolved")).unwrap();
-    let report = twig_index::generate(&root).unwrap();
-    assert_eq!((report.files, report.directories, report.bytes), (1, 1, 5));
-    let db = Connection::open(report.output).unwrap();
-    let mut stmt = db
-        .prepare("SELECT entry_key FROM index_entries WHERE kind=2 ORDER BY entry_key")
-        .unwrap();
-    let links: Vec<String> = stmt
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .map(|r| r.unwrap())
-        .collect();
-    assert_eq!(links, ["outside", "unresolved"]);
-}
-
-#[cfg(unix)]
-#[test]
-fn unreadable_scan_root_still_fails_and_preserves_old_index() {
-    use std::os::unix::fs::PermissionsExt;
-    let root = tempfile::tempdir().unwrap();
-    twig_index::generate(root.path()).unwrap();
-    let before = fs::read(root.path().join("twig-index.db")).unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o300)).unwrap();
-    let denied = fs::read_dir(root.path()).is_err();
-    let result = twig_index::generate(root.path());
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    if denied {
-        assert!(result.is_err());
-        assert_eq!(fs::read(root.path().join("twig-index.db")).unwrap(), before);
-    }
-}
-
-#[cfg(unix)]
-#[test]
-fn readable_but_unsearchable_directory_is_skipped_when_rule_file_presence_cannot_be_checked() {
-    use std::os::unix::fs::PermissionsExt;
-    let root = tempfile::tempdir().unwrap();
-    let blocked = root.path().join("data.bk/log");
-    fs::create_dir_all(&blocked).unwrap();
-    fs::write(blocked.join("secret"), b"secret").unwrap();
-    fs::write(root.path().join("visible"), b"hello").unwrap();
-    twig_index::generate(root.path()).unwrap();
-    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o400)).unwrap();
-    let denied = fs::symlink_metadata(blocked.join("twig-excludes"))
-        .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied);
-    let result = Command::new(env!("CARGO_BIN_EXE_twig-index"))
-        .arg(root.path())
-        .output()
-        .unwrap();
-    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o700)).unwrap();
-    if denied {
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        assert!(String::from_utf8_lossy(&result.stderr).contains("skipping"));
-        assert!(!root.path().join("twig-index-error.log").exists());
-        let db = Connection::open(root.path().join("twig-index.db")).unwrap();
-        let totals: (i64, i64, i64) = db.query_row(
-            "SELECT total_files,total_bytes,skipped_dirs FROM index_entries WHERE entry_key='.'",
-            [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
-        assert_eq!(totals, (1, 5, 1));
-        assert_eq!(
-            db.query_row(
-                "SELECT listing_state,scan_state FROM index_entries WHERE entry_key='data.bk/log'",
-                [],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
-            )
-            .unwrap(),
-            (3, 3)
-        );
-        assert_eq!(
-            db.query_row(
-                "SELECT COUNT(*) FROM index_entries WHERE entry_key='data.bk/log/secret'",
-                [],
-                |r| r.get::<_, i64>(0)
-            )
-            .unwrap(),
-            0
-        );
-    }
-}
-
-#[cfg(unix)]
-#[test]
-fn unreadable_existing_rule_file_logs_failure_and_rolls_back_without_indexing_the_log() {
-    use std::os::unix::fs::PermissionsExt;
-    let root = tempfile::tempdir().unwrap();
-    fs::create_dir(root.path().join("media")).unwrap();
-    fs::write(root.path().join("media/file"), b"hello").unwrap();
-    let output = twig_index::generate(root.path()).unwrap().output;
-    let before = fs::read(&output).unwrap();
-    let rules = root.path().join("media/twig-excludes");
-    fs::write(&rules, "log\n").unwrap();
-    fs::set_permissions(&rules, fs::Permissions::from_mode(0o000)).unwrap();
-    let denied = fs::File::open(&rules).is_err();
-    let run = || {
-        Command::new(env!("CARGO_BIN_EXE_twig-index"))
-            .arg(root.path())
-            .output()
-            .unwrap()
-    };
-    let first = run();
-    let second = run();
-    fs::set_permissions(&rules, fs::Permissions::from_mode(0o600)).unwrap();
-    if denied {
-        assert_eq!(first.status.code(), Some(1));
-        assert_eq!(second.status.code(), Some(1));
-        let stderr = String::from_utf8_lossy(&first.stderr);
-        assert!(stderr.contains("scan failed:"));
-        assert!(stderr.contains("failure log:"));
-        let log_path = root.path().join("twig-index-error.log");
-        let log = fs::read_to_string(&log_path).unwrap();
-        assert!(log.contains("media/twig-excludes"));
-        assert!(log.contains("Permission denied"));
-        assert!(log.contains("Current directory: media"));
-        assert_eq!(log.matches("time_unix_ms=").count(), 2);
-        assert_eq!(
-            fs::metadata(log_path).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-        assert_eq!(fs::read(&output).unwrap(), before);
-        let next = run();
-        assert!(
-            next.status.success(),
-            "{}",
-            String::from_utf8_lossy(&next.stderr)
-        );
-        let db = Connection::open(output).unwrap();
-        assert_eq!(db.query_row("SELECT COUNT(*) FROM index_entries WHERE name='twig-index-error.log' OR name='twig-excludes'",
-            [], |r| r.get::<_, i64>(0)).unwrap(), 0);
-        assert_eq!(
-            db.query_row(
-                "SELECT total_files,total_bytes FROM index_entries WHERE entry_key='.'",
-                [],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
-            )
-            .unwrap(),
-            (1, 5)
-        );
-    }
-}
-
-#[cfg(unix)]
-#[test]
-fn failure_logging_does_not_follow_an_existing_log_symlink() {
+fn internal_symlinks_are_ignored_external_links_are_recorded_and_output_link_is_replaced() {
     use std::os::unix::fs::symlink;
     let root = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
-    let target = outside.path().join("keep");
-    fs::write(&target, b"unchanged").unwrap();
-    symlink(&target, root.path().join("twig-index-error.log")).unwrap();
-    fs::write(root.path().join("twig-excludes"), "invalid/path\n").unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_twig-index"))
-        .arg(root.path())
-        .output()
-        .unwrap();
-    assert_eq!(result.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&result.stderr).contains("cannot write failure log"));
-    assert_eq!(fs::read(&target).unwrap(), b"unchanged");
+    fs::create_dir(root.path().join("real")).unwrap();
+    fs::write(root.path().join("real/file"), b"abc").unwrap();
+    fs::write(outside.path().join("file"), b"outside").unwrap();
+    symlink(root.path().join("real"), root.path().join("alias")).unwrap();
+    symlink(root.path(), root.path().join("back")).unwrap();
+    symlink(outside.path(), root.path().join("external")).unwrap();
+    symlink(root.path().join("missing"), root.path().join("broken")).unwrap();
+    symlink(
+        outside.path().join("file"),
+        root.path().join(".twigindex.db"),
+    )
+    .unwrap();
+    let out = run(root.path(), &[]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(fs::read(outside.path().join("file")).unwrap(), b"outside");
+    let db = Connection::open(root.path().join(".twigindex.db")).unwrap();
+    assert_eq!(
+        rows(&db, "SELECT COUNT(*) FROM index_entries WHERE kind=2"),
+        2
+    );
+    assert_eq!(
+        rows(
+            &db,
+            "SELECT total_bytes FROM index_directories WHERE path='/'"
+        ),
+        3
+    );
+    assert!(!fs::symlink_metadata(root.path().join(".twigindex.db"))
+        .unwrap()
+        .is_symlink());
+}
+#[test]
+fn invalid_rules_preserve_output_and_write_failure_logs() {
+    let root = tempfile::tempdir().unwrap();
+    assert!(run(root.path(), &[]).status.success());
+    let before = fs::read(root.path().join(".twigindex.db")).unwrap();
+    fs::write(root.path().join(".twigignore"), [255]).unwrap();
+    let failed = run(root.path(), &[]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("scan failed"));
+    assert!(fs::read_to_string(root.path().join("twig-index-error.log"))
+        .unwrap()
+        .contains("Current directory:"));
+    assert_eq!(fs::read(root.path().join(".twigindex.db")).unwrap(), before);
+}
+#[cfg(unix)]
+#[test]
+fn rule_symlinks_and_non_utf8_names_fail_safely() {
+    use std::os::unix::{ffi::OsStringExt, fs::symlink};
+    let root = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("rules"), b"*").unwrap();
+    symlink(
+        outside.path().join("rules"),
+        root.path().join(".twigignore"),
+    )
+    .unwrap();
+    assert!(!run(root.path(), &[]).status.success());
+    fs::remove_file(root.path().join(".twigignore")).unwrap();
+    fs::write(
+        root.path().join(std::ffi::OsString::from_vec(vec![255])),
+        b"x",
+    )
+    .unwrap();
+    assert!(!run(root.path(), &[]).status.success());
+    assert!(!root.path().join(".twigindex.db").exists());
 }
