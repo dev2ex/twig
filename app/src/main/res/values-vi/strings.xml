@@ -1317,4 +1317,13 @@
     <string name="index_rules_descendants">Thư mục con đã cấu hình</string>
     <string name="index_rules_add">Thêm thư mục bằng trình chọn</string>
     <string name="index_rule_pick_scope">Chọn thư mục con của thư mục này trong cùng nguồn.</string>
+    <string name="index_import">Nhập chỉ mục</string>
+    <string name="index_import_dated">Nhập chỉ mục (%1$s)</string>
+    <string name="index_import_replace">Thay thế chỉ mục hiện có của thư mục này và các thư mục con?\n%1$s</string>
+    <string name="index_importing">Đang nhập chỉ mục…</string>
+    <string name="index_imported">Đã nhập chỉ mục.</string>
+    <string name="index_import_failed">Không thể nhập chỉ mục: %1$s</string>
+    <string name="index_import_busy">Đang quét chỉ mục trong phạm vi này. Hãy thử lại sau khi hoàn tất.</string>
+    <string name="index_import_invalid">Cơ sở dữ liệu chỉ mục không hợp lệ hoặc không được hỗ trợ.</string>
+    <string name="index_import_limit">Chỉ mục vượt giới hạn lưu trữ.</string>
 </resources>

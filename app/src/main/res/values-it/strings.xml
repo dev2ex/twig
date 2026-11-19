@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">Sottocartelle configurate</string>
     <string name="index_rules_add">Aggiungi cartella dal selettore</string>
     <string name="index_rule_pick_scope">Scegli una sottocartella di questa cartella nella stessa sorgente.</string>
+    <string name="index_import">Importa indice</string>
+    <string name="index_import_dated">Importa indice (%1$s)</string>
+    <string name="index_import_replace">Sostituire l’indice esistente di questa cartella e delle sottocartelle?\n%1$s</string>
+    <string name="index_importing">Importazione indice…</string>
+    <string name="index_imported">Indice importato.</string>
+    <string name="index_import_failed">Impossibile importare l’indice: %1$s</string>
+    <string name="index_import_busy">È in corso una scansione di questa area. Riprova al termine.</string>
+    <string name="index_import_invalid">Database indice non valido o non supportato.</string>
+    <string name="index_import_limit">L’indice supera il limite di archiviazione.</string>
 </resources>

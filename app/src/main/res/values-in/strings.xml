@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">Subdirektori yang dikonfigurasi</string>
     <string name="index_rules_add">Tambah direktori dengan pemilih</string>
     <string name="index_rule_pick_scope">Pilih subdirektori dari direktori ini pada sumber yang sama.</string>
+    <string name="index_import">Impor indeks</string>
+    <string name="index_import_dated">Impor indeks (%1$s)</string>
+    <string name="index_import_replace">Ganti indeks yang ada untuk folder ini dan subfoldernya?\n%1$s</string>
+    <string name="index_importing">Mengimpor indeks…</string>
+    <string name="index_imported">Indeks diimpor.</string>
+    <string name="index_import_failed">Tidak dapat mengimpor indeks: %1$s</string>
+    <string name="index_import_busy">Pemindaian indeks sedang berjalan di area ini. Coba lagi setelah selesai.</string>
+    <string name="index_import_invalid">Basis data indeks tidak valid atau tidak didukung.</string>
+    <string name="index_import_limit">Indeks melebihi batas penyimpanan.</string>
 </resources>

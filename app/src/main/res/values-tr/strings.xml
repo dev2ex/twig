@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">Yapılandırılmış alt klasörler</string>
     <string name="index_rules_add">Seçici ile klasör ekle</string>
     <string name="index_rule_pick_scope">Aynı kaynakta bu klasörün bir alt klasörünü seçin.</string>
+    <string name="index_import">Dizini içe aktar</string>
+    <string name="index_import_dated">Dizini içe aktar (%1$s)</string>
+    <string name="index_import_replace">Bu klasör ve alt klasörlerinin mevcut dizini değiştirilsin mi?\n%1$s</string>
+    <string name="index_importing">Dizin içe aktarılıyor…</string>
+    <string name="index_imported">Dizin içe aktarıldı.</string>
+    <string name="index_import_failed">Dizin içe aktarılamadı: %1$s</string>
+    <string name="index_import_busy">Bu alanda dizin taraması sürüyor. Bittikten sonra tekrar deneyin.</string>
+    <string name="index_import_invalid">Geçersiz veya desteklenmeyen dizin veritabanı.</string>
+    <string name="index_import_limit">Dizin depolama sınırını aşıyor.</string>
 </resources>

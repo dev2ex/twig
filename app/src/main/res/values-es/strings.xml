@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">Subcarpetas configuradas</string>
     <string name="index_rules_add">Añadir carpeta con el selector</string>
     <string name="index_rule_pick_scope">Elija una subcarpeta de esta carpeta en el mismo origen.</string>
+    <string name="index_import">Importar índice</string>
+    <string name="index_import_dated">Importar índice (%1$s)</string>
+    <string name="index_import_replace">¿Reemplazar el índice existente de esta carpeta y sus subcarpetas?\n%1$s</string>
+    <string name="index_importing">Importando índice…</string>
+    <string name="index_imported">Índice importado.</string>
+    <string name="index_import_failed">No se pudo importar el índice: %1$s</string>
+    <string name="index_import_busy">Hay un análisis de índice en esta zona. Inténtalo cuando termine.</string>
+    <string name="index_import_invalid">Base de índice no válida o no compatible.</string>
+    <string name="index_import_limit">El índice supera el límite de almacenamiento.</string>
 </resources>

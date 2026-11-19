@@ -1104,6 +1104,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }?.key ?: fk
     }
 
+    /** Full cached listing, independent of hidden-file display and row placement. */
+    internal fun portableIndexFile(directory: XFile): XFile? {
+        if (Connections.ofScheme(directory.scheme)?.type !in com.twig.app.index.FileIndexes.hierarchicalTypes ||
+            directory.isSymbolicLink) return null
+        val path = directory.path.trimEnd('/') + "/.twigindex.db"
+        val direct = children[fileKey(directory)]
+        val listing = direct ?: keyFile.entries.firstNotNullOfOrNull { (key, file) ->
+            if (file.scheme == directory.scheme && file.path.trimEnd('/') == directory.path.trimEnd('/')) children[key] else null
+        } ?: return null
+        return listing.firstOrNull { it.path == path && !it.isDir && !it.isSymbolicLink }
+    }
+
     /** One pass over cached listings for an operation's ancestry, including hidden and mounted rows. */
     fun sourceParents(): Map<String, XFile> {
         val result = HashMap<String, XFile>()

@@ -2726,6 +2726,11 @@ class PaneFragment : Fragment() {
         if (file.isDir) {
             if (com.twig.app.index.FileIndexes.supports(file)) {
                 actions.item(getString(R.string.index_generate), R.drawable.ic_refresh) { showGenerateIndex(requireContext(), viewLifecycleOwner, file) }
+                viewModel.portableIndexFile(file)?.let { index ->
+                    val label = if (index.lastModified > 0) getString(R.string.index_import_dated, Format.time(index.lastModified, requireContext()))
+                        else getString(R.string.index_import)
+                    actions.item(label, R.drawable.ic_refresh) { showImportIndex(requireContext(), viewLifecycleOwner, file, index) }
+                }
             }
             if (file.scheme == "file" || viewModel.isConnScheme(file.scheme)) {
                 actions.item(getString(R.string.treemap_reveal), R.drawable.ic_pane_to_right) {

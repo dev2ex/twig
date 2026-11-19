@@ -151,7 +151,7 @@ internal class FileIndexRuntime(
     private val permissions: () -> String = { permissionContext(context) },
     private val locked: () -> Boolean = { Secrets.locked(context) },
     private val directoryIdentities: (LocalFileSystem) -> com.twig.fs.local.DirectoryIdentity = { it.directoryIdentity() },
-    budgetBytes: Long = 256L * 1024 * 1024,
+    private val budgetBytes: Long = 256L * 1024 * 1024,
 ) : Closeable {
     private val storage = lazy { FileIndexStore(context, budgetBytes) }
     private val store get() = storage.value
@@ -278,15 +278,16 @@ internal class FileIndexRuntime(
         fun valid() = !locked() && binding.source !in revoked && binding.valid() &&
             runCatching { FsRegistry.of(root) === fs }.getOrDefault(false)
         fun fullValid() = valid() && (permissionState == null || permissions() == permissionState) && binding.finishValid()
-        fun authorize() {
+        fun authorize(): List<XFile> {
             authorizeCondition(fullValid())
             // One real listing validates current grants/login; cached XFile flags
             // and optimistic resolve/stat implementations cannot authorize a read.
-            try { fs.list(root) } catch (e: Exception) {
+            val listing = try { fs.list(root) } catch (e: Exception) {
                 if (e is java.util.concurrent.CancellationException) throw e
                 throw IndexAccessException(e)
             }
             authorizeCondition(fullValid())
+            return listing
         }
     }
 
@@ -364,6 +365,60 @@ internal class FileIndexRuntime(
                     android.util.Log.w("twig-index", "Index authorization check failed", e)
                 }
             }
+        }
+    }
+
+    internal fun hasImportOverlap(root: XFile): Boolean {
+        require(root.scheme != "file")
+        flushChanges()
+        val access = access(root) ?: throw IndexAccessException()
+        access.authorize()
+        return store.openExisting(access.binding.source)?.hasIndexWithin(access.binding.key(root)) == true
+    }
+
+    internal fun importIndex(root: XFile, input: XFile, replace: Boolean, checkCancelled: () -> Unit) {
+        require(root.scheme != "file" && root.isDir && !root.isSymbolicLink)
+        require(input.scheme == root.scheme && !input.isDir && !input.isSymbolicLink &&
+            input.path == root.path.trimEnd('/') + "/.twigindex.db")
+        flushChanges()
+        val access = access(root) ?: throw IndexAccessException()
+        val sidecars = setOf(input.path + "-journal", input.path + "-wal", input.path + "-shm")
+        fun checkPublication(listing: List<XFile>) {
+            if (listing.any { it.path in sidecars })
+                throw IndexImportException(com.twig.app.R.string.index_import_invalid)
+            val current = listing.firstOrNull { it.path == input.path && !it.isDir && !it.isSymbolicLink }
+                ?: throw IndexImportException(com.twig.app.R.string.index_import_invalid)
+            if (current.size != input.size || current.lastModified != input.lastModified)
+                throw IndexImportException(com.twig.app.R.string.index_import_invalid)
+        }
+        checkPublication(access.authorize())
+        val startRevision = revision.get()
+        fun validate() {
+            checkCancelled()
+            authorizeCondition(access.fullValid() && revision.get() == startRevision && clean())
+        }
+        val temporary = File.createTempFile("twig-index-import-", ".db", context.cacheDir)
+        try {
+            if (input.size > budgetBytes) throw IndexImportException(com.twig.app.R.string.index_import_limit)
+            access.fs.openInput(input).use { source -> temporary.outputStream().use { target ->
+                val buffer = ByteArray(64 * 1024)
+                var bytes = 0L
+                while (true) {
+                    validate()
+                    val count = source.read(buffer)
+                    if (count < 0) break
+                    bytes += count
+                    if (bytes > budgetBytes) throw IndexImportException(com.twig.app.R.string.index_import_limit)
+                    target.write(buffer, 0, count)
+                }
+                if (input.size >= 0 && bytes != input.size) throw IndexImportException(com.twig.app.R.string.index_import_invalid)
+            } }
+            // Recheck access and publication after the download, outside the SQLite transaction.
+            checkPublication(access.authorize())
+            validate()
+            store.open(access.binding.source).importPortable(temporary, access.binding.key(root), replace, ::validate)
+        } finally {
+            for (suffix in listOf("", "-journal", "-wal", "-shm")) File(temporary.path + suffix).delete()
         }
     }
 

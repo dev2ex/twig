@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">कॉन्फ़िगर की गई उपडायरेक्टरी</string>
     <string name="index_rules_add">चयनकर्ता से डायरेक्टरी जोड़ें</string>
     <string name="index_rule_pick_scope">इसी स्रोत में इस डायरेक्टरी की उपडायरेक्टरी चुनें।</string>
+    <string name="index_import">अनुक्रमणिका आयात करें</string>
+    <string name="index_import_dated">अनुक्रमणिका आयात करें (%1$s)</string>
+    <string name="index_import_replace">इस फ़ोल्डर और इसके उपफ़ोल्डरों की मौजूदा अनुक्रमणिका बदलें?\n%1$s</string>
+    <string name="index_importing">अनुक्रमणिका आयात हो रही है…</string>
+    <string name="index_imported">अनुक्रमणिका आयात हो गई।</string>
+    <string name="index_import_failed">अनुक्रमणिका आयात नहीं हो सकी: %1$s</string>
+    <string name="index_import_busy">इस क्षेत्र में अनुक्रमणिका स्कैन चल रहा है। पूरा होने पर फिर प्रयास करें।</string>
+    <string name="index_import_invalid">अनुक्रमणिका डेटाबेस अमान्य है या समर्थित नहीं है।</string>
+    <string name="index_import_limit">अनुक्रमणिका संग्रहण सीमा से अधिक है।</string>
 </resources>

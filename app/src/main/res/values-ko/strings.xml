@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">설정된 하위 디렉터리</string>
     <string name="index_rules_add">선택기로 디렉터리 추가</string>
     <string name="index_rule_pick_scope">같은 소스에서 현재 디렉터리의 하위 디렉터리를 선택하세요.</string>
+    <string name="index_import">색인 가져오기</string>
+    <string name="index_import_dated">색인 가져오기 (%1$s)</string>
+    <string name="index_import_replace">이 폴더와 하위 폴더의 기존 색인을 바꾸시겠습니까?\n%1$s</string>
+    <string name="index_importing">색인 가져오는 중…</string>
+    <string name="index_imported">색인을 가져왔습니다.</string>
+    <string name="index_import_failed">색인을 가져올 수 없습니다: %1$s</string>
+    <string name="index_import_busy">이 범위에서 색인을 검색 중입니다. 완료 후 다시 시도하세요.</string>
+    <string name="index_import_invalid">유효하지 않거나 지원하지 않는 색인 데이터베이스입니다.</string>
+    <string name="index_import_limit">색인이 저장 공간 한도를 초과합니다.</string>
 </resources>

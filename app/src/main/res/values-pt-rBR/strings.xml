@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">Subpastas configuradas</string>
     <string name="index_rules_add">Adicionar pasta pelo seletor</string>
     <string name="index_rule_pick_scope">Escolha uma subpasta desta pasta na mesma origem.</string>
+    <string name="index_import">Importar índice</string>
+    <string name="index_import_dated">Importar índice (%1$s)</string>
+    <string name="index_import_replace">Substituir o índice existente desta pasta e suas subpastas?\n%1$s</string>
+    <string name="index_importing">Importando índice…</string>
+    <string name="index_imported">Índice importado.</string>
+    <string name="index_import_failed">Não foi possível importar o índice: %1$s</string>
+    <string name="index_import_busy">Há uma verificação de índice nesta área. Tente após a conclusão.</string>
+    <string name="index_import_invalid">Banco de índice inválido ou não compatível.</string>
+    <string name="index_import_limit">O índice excede o limite de armazenamento.</string>
 </resources>

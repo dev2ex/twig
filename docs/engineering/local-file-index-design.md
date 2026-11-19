@@ -3,11 +3,11 @@
 Status: shared-tree storage, scan observations, filename search, recursive properties,
 and usage reuse are implemented. Explicit generation is available on source/directory menus, with directory rules in Twig settings.
 A dedicated index-management root node remains deferred. V1 stores metadata only: no content, hashes, archive members,
-remote index download, or publication in the app. The standalone Rust
+publication in the app. The standalone Rust
 [server generator](../../tools/twig-index/README.md) creates a portable
 `.twigindex.db` with the shared schema-9 three-table core, virtual-root paths and
-a server-only reuse-signature column/format marker; importing these
-files into an authorized app source remains unimplemented.
+a server-only reuse-signature column/format marker. Authorized hierarchical network
+sources can import these files from source/directory menus.
 
 ## Source identity and access
 
@@ -248,6 +248,39 @@ also evaluates current rules using indexed parent/listing relationships, reading
 rule-file entries and pruning directories before walking their contents. Actual properties
 and usage scans do not apply configurable exclusions; their optional recording sink still
 omits excluded subtrees. Source alias/virtual-tree traversal policy remains independent.
+
+### Importing a server index
+
+FTP, SFTP, SMB, WebDAV, S3 and NFS source/directory menus expose Import index when the
+full cached listing contains a regular `.twigindex.db` in that directory, even when
+hidden files are not displayed. The label includes its modification time when known.
+Detection never lists/stat-checks a directory or searches descendants. Local storage,
+opaque/virtual sources and directory symlinks do not expose this action. Unopened
+sources/directories need an ordinary listing before the action becomes available.
+
+The selected directory is the portable database's virtual `/`. Importing at `/Media`
+therefore maps `/Series/file.mkv` to `/Media/Series/file.mkv`. Existing observations or
+scan records anywhere within the selected subtree require replacement confirmation.
+Other subtrees are retained. Source-root imports use the same operation.
+
+A worker downloads through the current backend to a private temporary file, bounded by
+the per-source budget (256 MiB by default). This download temporarily requires space in
+addition to the persistent database. Real listings authorize access before and after
+download; changed size/time, SQLite journal/WAL companions, cancellation or revoked access
+prevent publication. Format/application IDs, SQLite integrity, foreign keys, normalized
+paths, direct parent relationships and scan-record structure are validated before deletion.
+Current portable files have no directory alias targets. Remote content is never opened
+using the app's cache-migration helper.
+
+SQLite attaches the private download, preserves existing directory IDs by mapped path,
+removes unreferenced old paths, and remaps parent/leaf/record IDs. Leaves are inserted with
+one SQL bulk operation; directory metadata streams through a cursor and temporary SQL
+maps keep memory bounded. Clearing old observations/records, insertion, ancestor recount,
+budget checks and publication share one transaction. Failure or cancellation rolls it
+back. Overlapping index writers block import; unrelated scopes continue afterwards.
+Successful import advances the repository revision so old readers become stale. Recorded
+scan times and incomplete states are preserved rather than replaced by the import time.
+Temporary downloads and attachments are released on both success and failure.
 
 ### Overlapping tasks and ownership
 

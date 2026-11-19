@@ -1348,4 +1348,13 @@
     <string name="index_rules_descendants">已配置规则的子目录</string>
     <string name="index_rules_add">通过选择器添加目录</string>
     <string name="index_rule_pick_scope">请选择同一来源中当前目录下的子目录。</string>
+    <string name="index_import">导入索引</string>
+    <string name="index_import_dated">导入索引（%1$s）</string>
+    <string name="index_import_replace">替换当前目录及其子目录的已有索引？\n%1$s</string>
+    <string name="index_importing">正在导入索引…</string>
+    <string name="index_imported">索引导入完成。</string>
+    <string name="index_import_failed">无法导入索引：%1$s</string>
+    <string name="index_import_busy">此范围内有索引扫描正在运行，请完成后重试。</string>
+    <string name="index_import_invalid">索引数据库无效或格式不受支持。</string>
+    <string name="index_import_limit">索引超过存储空间限制。</string>
 </resources>

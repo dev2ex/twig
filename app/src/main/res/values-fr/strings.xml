@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">Sous-dossiers configurés</string>
     <string name="index_rules_add">Ajouter un dossier avec le sélecteur</string>
     <string name="index_rule_pick_scope">Choisissez un sous-dossier de ce dossier dans la même source.</string>
+    <string name="index_import">Importer un index</string>
+    <string name="index_import_dated">Importer un index (%1$s)</string>
+    <string name="index_import_replace">Remplacer l’index existant de ce dossier et de ses sous-dossiers ?\n%1$s</string>
+    <string name="index_importing">Importation de l’index…</string>
+    <string name="index_imported">Index importé.</string>
+    <string name="index_import_failed">Impossible d’importer l’index : %1$s</string>
+    <string name="index_import_busy">Une analyse de cette zone est en cours. Réessayez après sa fin.</string>
+    <string name="index_import_invalid">Base d’index invalide ou non prise en charge.</string>
+    <string name="index_import_limit">L’index dépasse la limite de stockage.</string>
 </resources>

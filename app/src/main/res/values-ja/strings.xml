@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">設定済みのサブディレクトリ</string>
     <string name="index_rules_add">選択画面からディレクトリを追加</string>
     <string name="index_rule_pick_scope">同じソース内で、このディレクトリのサブディレクトリを選んでください。</string>
+    <string name="index_import">インデックスをインポート</string>
+    <string name="index_import_dated">インデックスをインポート（%1$s）</string>
+    <string name="index_import_replace">このフォルダとサブフォルダの既存インデックスを置き換えますか？\n%1$s</string>
+    <string name="index_importing">インデックスをインポート中…</string>
+    <string name="index_imported">インデックスをインポートしました。</string>
+    <string name="index_import_failed">インデックスをインポートできません：%1$s</string>
+    <string name="index_import_busy">この範囲でインデックスのスキャン中です。完了後に再試行してください。</string>
+    <string name="index_import_invalid">無効または未対応のインデックスデータベースです。</string>
+    <string name="index_import_limit">インデックスが保存容量の上限を超えています。</string>
 </resources>

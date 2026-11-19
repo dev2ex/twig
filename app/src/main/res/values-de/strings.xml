@@ -1318,4 +1318,13 @@
     <string name="index_rules_descendants">Konfigurierte Unterverzeichnisse</string>
     <string name="index_rules_add">Verzeichnis auswählen und hinzufügen</string>
     <string name="index_rule_pick_scope">Wählen Sie ein Unterverzeichnis dieses Verzeichnisses in derselben Quelle.</string>
+    <string name="index_import">Index importieren</string>
+    <string name="index_import_dated">Index importieren (%1$s)</string>
+    <string name="index_import_replace">Vorhandenen Index dieses Verzeichnisses und seiner Unterverzeichnisse ersetzen?\n%1$s</string>
+    <string name="index_importing">Index wird importiert…</string>
+    <string name="index_imported">Index importiert.</string>
+    <string name="index_import_failed">Index konnte nicht importiert werden: %1$s</string>
+    <string name="index_import_busy">Ein überlappender Indexscan läuft. Nach dessen Abschluss erneut versuchen.</string>
+    <string name="index_import_invalid">Ungültige oder nicht unterstützte Indexdatenbank.</string>
+    <string name="index_import_limit">Der Index überschreitet das Speicherlimit.</string>
 </resources>

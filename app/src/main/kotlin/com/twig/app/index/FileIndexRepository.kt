@@ -120,6 +120,39 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         } finally { writing = false }
     }
 
+    internal fun hasIndexWithin(path: String): Boolean = synchronized(lock) {
+        checkOpen()
+        db.rawQuery("""SELECT 1 FROM index_directories WHERE present=1 AND
+            (path=? OR substr(path,1,length(?))=?) AND
+            (listing_state<>0 OR EXISTS(SELECT 1 FROM index_records WHERE directory_id=index_directories.id)) LIMIT 1""",
+            arrayOf(path, path.trimEnd('/') + "/", path.trimEnd('/') + "/")).use { it.moveToFirst() }
+    }
+
+    /** Import owns the scope only during local SQLite work; network I/O has already finished. */
+    internal fun importPortable(input: File, root: String, replace: Boolean, validate: () -> Unit = {}) = synchronized(lock) {
+        checkOpen()
+        check(!retired)
+        if (hasActiveBelow(root) || overlappingWriters(root).any { !it.disabled })
+            throw IndexImportException(com.twig.app.R.string.index_import_busy)
+        if (!replace && hasIndexWithin(root)) throw IndexImportExistsException()
+        PortableIndexImport(db, input).use { portable ->
+            portable.validate(validate)
+            try {
+                write {
+                    validate()
+                    val rootId = intern(root)
+                    portable.copy(root, rootId, ++nextRun, validate)
+                    ids.clear()
+                    recomputeAffected(listOf(rootId))
+                    if (!withinBudget()) throw IndexImportException(com.twig.app.R.string.index_import_limit)
+                    validate()
+                }
+            } catch (_: android.database.sqlite.SQLiteFullException) {
+                throw IndexImportException(com.twig.app.R.string.index_import_limit)
+            }
+        }
+    }
+
     internal fun apply(writer: FileIndexWriter, events: List<IndexWriteEvent>) = write {
         val entries = ArrayList<Pair<String, IndexEntry>>()
         for (event in events) when (event) {
@@ -773,7 +806,8 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     private fun finishRetirement() { if (writers.isEmpty() && readers == 0) retirement?.let { retirement = null; it() } }
     internal fun withinBudget(): Boolean {
         fun pragma(name: String) = db.rawQuery("PRAGMA $name", null).use { it.moveToFirst(); it.getLong(0) }
-        return (pragma("page_count")-pragma("freelist_count"))*pragma("page_size") + File(file.path+"-wal").length() < maxBytes
+        return (pragma("page_count")-pragma("freelist_count"))*pragma("page_size") +
+            File(file.path+"-wal").length() + File(file.path+"-journal").length() < maxBytes
     }
     internal fun checkOpen() = check(!closed) { "File index is closed" }
     override fun close() = synchronized(lock) { if (!closed) { check(writers.isEmpty() && readers == 0); helper.close(); closed = true } }

@@ -50,8 +50,15 @@ Paths use a virtual `/` root and slash-separated children such as `/Movies/Serie
 They are relative to the chosen server directory, not absolute server paths.
 The root row's name is `/` and its parent is NULL. Leaf paths are reconstructed by
 joining the parent directory path and filename. Kinds and states use the same
-ordinals as Android. Hard links count per path. This format change does not add
-remote-index download or import to the Android app.
+ordinals as Android. Hard links count per path.
+
+In the Android app, open the corresponding network directory and use **Import index**
+from its source/directory menu. The menu appears when its cached listing contains
+`.twigindex.db`, including when hidden files are hidden. The containing directory
+becomes the virtual `/`; importing into a subdirectory replaces only that subtree,
+with confirmation when an index already exists. The app validates and downloads the
+file before an atomic replacement. Wait for the server generator to finish first;
+files with SQLite journal/WAL companions are rejected.
 
 ## Directory exclusions
 

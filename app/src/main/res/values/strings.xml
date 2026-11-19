@@ -1397,4 +1397,13 @@
     <string name="index_rules_descendants">Configured subdirectories</string>
     <string name="index_rules_add">Add directory with picker</string>
     <string name="index_rule_pick_scope">Choose a subdirectory of this directory in the same source.</string>
+    <string name="index_import">Import index</string>
+    <string name="index_import_dated">Import index (%1$s)</string>
+    <string name="index_import_replace">Replace the existing index for this directory and its subdirectories?\n%1$s</string>
+    <string name="index_importing">Importing index…</string>
+    <string name="index_imported">Index imported.</string>
+    <string name="index_import_failed">Could not import index: %1$s</string>
+    <string name="index_import_busy">An overlapping index scan is running. Try again after it finishes.</string>
+    <string name="index_import_invalid">Invalid or unsupported index database.</string>
+    <string name="index_import_limit">The index exceeds the storage limit.</string>
 </resources>

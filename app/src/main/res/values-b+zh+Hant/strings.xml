@@ -1317,4 +1317,13 @@
     <string name="index_rules_descendants">已設定規則的子目錄</string>
     <string name="index_rules_add">透過選擇器新增目錄</string>
     <string name="index_rule_pick_scope">請選擇同一來源中目前目錄下的子目錄。</string>
+    <string name="index_import">匯入索引</string>
+    <string name="index_import_dated">匯入索引（%1$s）</string>
+    <string name="index_import_replace">取代目前目錄及其子目錄的現有索引？\n%1$s</string>
+    <string name="index_importing">正在匯入索引…</string>
+    <string name="index_imported">索引匯入完成。</string>
+    <string name="index_import_failed">無法匯入索引：%1$s</string>
+    <string name="index_import_busy">此範圍內有索引掃描正在執行，請完成後重試。</string>
+    <string name="index_import_invalid">索引資料庫無效或格式不受支援。</string>
+    <string name="index_import_limit">索引超過儲存空間限制。</string>
 </resources>

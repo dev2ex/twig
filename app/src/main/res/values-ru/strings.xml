@@ -1354,4 +1354,13 @@
     <string name="index_rules_descendants">Настроенные подкаталоги</string>
     <string name="index_rules_add">Добавить каталог через выбор</string>
     <string name="index_rule_pick_scope">Выберите подкаталог этого каталога в том же источнике.</string>
+    <string name="index_import">Импортировать индекс</string>
+    <string name="index_import_dated">Импортировать индекс (%1$s)</string>
+    <string name="index_import_replace">Заменить существующий индекс этой папки и её подпапок?\n%1$s</string>
+    <string name="index_importing">Импорт индекса…</string>
+    <string name="index_imported">Индекс импортирован.</string>
+    <string name="index_import_failed">Не удалось импортировать индекс: %1$s</string>
+    <string name="index_import_busy">В этой области идёт сканирование индекса. Повторите после завершения.</string>
+    <string name="index_import_invalid">Недопустимая или неподдерживаемая база индекса.</string>
+    <string name="index_import_limit">Индекс превышает лимит хранилища.</string>
 </resources>
