@@ -14,6 +14,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
@@ -56,10 +59,11 @@ class SafSiblingsTest {
         child("a.jpg"), child("b.jpg"), child("c.mp3"), child("d.mp3"),
     )
 
-    private class SafLikeFs(private val dir: String, private val kids: List<XFile>) :
+    private class SafLikeFs(private val dir: String, private val kids: List<XFile>,
+        private val nested: Map<String, List<XFile>> = emptyMap()) :
         FileSystem by FakeFileSystem("saf", emptyMap()) {
         override val scheme = "saf"
-        override fun list(d: XFile): List<XFile> = if (d.path == dir) kids else emptyList()
+        override fun list(d: XFile): List<XFile> = if (d.path == dir) kids else nested[d.path].orEmpty()
         /** ★ The real SafFileSystem also returns null -- there is no general API for getting a document URI's parent directory. */
         override fun parentOf(file: XFile): XFile? = null
     }
@@ -107,6 +111,39 @@ class SafSiblingsTest {
         assertEquals("f:saf:$dirUri", vm.state.value.currentKey)
         assertEquals(PaneViewModel.fileKey(image), vm.state.value.scrollKey)
         assertEquals(before, vm.state.value.rows.map { it.key })
+    }
+
+    @Test fun `search images page across opaque directories and return to the search after refresh`() = runTest(dispatcher) {
+        val deep = XFile("saf","$subUri%2Fdeep.jpg",false,size=10,displayName="deep.jpg")
+        FsRegistry.register(SafLikeFs(dirUri,kids,mapOf(subUri to listOf(deep))))
+        expandRoot()
+        val root = vm.lockRoot!!
+        vm.startSearch(root,"*.jpg",forceLive=true)
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+        do {
+            advanceUntilIdle()
+            if (vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single().scanning) Thread.sleep(5)
+            else break
+        } while (System.nanoTime() < deadline)
+        val search = vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single()
+        assertFalse("Search must finish before capturing its image list",search.scanning)
+        assertEquals(3,search.matchedFiles)
+        val node = vm.state.value.rows.dropWhile { it.key != search.key }.filterIsInstance<PaneViewModel.FileNode>().first()
+        val origin = vm.imageOrigin(node)!!
+        assertFalse(origin.indexed)
+        assertEquals(setOf("a.jpg","b.jpg","deep.jpg"),origin.images.map { it.name }.toSet())
+        assertEquals(node.file.path,origin.images[origin.startIndex].path)
+        vm.refreshOnResume()
+        assertTrue(vm.revealTreeImage(deep,origin))
+        advanceUntilIdle()
+        assertEquals(search.key,vm.state.value.currentKey)
+        assertEquals(dirUri,vm.state.value.currentDir?.path)
+        assertEquals(PaneViewModel.fileKey(deep),vm.state.value.scrollKey)
+        assertTrue(vm.state.value.rows.any { it.key==search.key })
+        vm.toggle(search)
+        assertFalse(vm.revealTreeImage(child("a.jpg"),origin))
+        val ordinary = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.name=="a.jpg" }
+        assertNull(vm.imageOrigin(ordinary))
     }
 
     @Test

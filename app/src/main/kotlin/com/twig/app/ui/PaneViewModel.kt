@@ -635,10 +635,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val anchor: String,
         val ancestors: Set<String>,
         val entries: MutableMap<String, Usage>,
+        val indexLibrary: com.twig.app.index.FileIndexSource? = null,
+        val indexPrefix: String? = null,
     )
     private val usageBranches = ArrayList<UsageBranch>()
 
-    fun retainUsage(target: XFile, root: TreemapEntry, page: TreemapEntry? = null) {
+    fun retainUsage(target: XFile, root: TreemapEntry, page: TreemapEntry? = null, anchorKey: String? = null) {
         fun matches(row: Node): Boolean =
             when (row) {
                 is FileNode -> row.file.scheme == target.scheme && row.file.path == target.path
@@ -646,8 +648,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     it.scheme == target.scheme && it.path == target.path
                 } == true
             }
-        val anchor = state.value.rows.firstOrNull { it.key == currentKey && matches(it) }
-            ?: state.value.rows.firstOrNull(::matches) ?: return
+        val anchor = state.value.rows.firstOrNull { it.key == (anchorKey ?: currentKey) && matches(it) }
+            ?: if (anchorKey == null) state.value.rows.firstOrNull(::matches) else null
+        if (anchor == null) return
+        val indexed = (anchor as? FileNode)?.takeIf { it.indexBrowse }
+        val library = indexed?.indexLibrary
+        val indexPrefix = indexed?.let { if (it.indexRecords) "index:scope:${library?.id}:" else it.keyPrefix }
         val prefix = (anchor as? FileNode)?.keyPrefix ?: ""
         val existing = usageBranches.firstOrNull { it.anchor == anchor.key }
         val entries = if (page != null && existing != null) existing.entries else
@@ -657,7 +663,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val updated = HashSet<String>()
         val layer = page ?: root
         val pending = ArrayDeque<Pair<TreemapEntry, String>>().apply {
-            add(layer to if (layer === root) anchor.key else prefix + fileKey(layer.file))
+            add(layer to if (layer === root) anchor.key else (if (indexed != null) "" else prefix) + fileKey(layer.file))
         }
         while (pending.isNotEmpty()) {
             val (entry, key) = pending.removeLast()
@@ -667,18 +673,27 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 if (entry.file.scheme != target.scheme || entry.file.path != target.path) {
                     if (root.size > 0) (entry.size.toDouble() / root.size).toFloat().coerceIn(0f, 1f) else 0f
                 } else 0f)
-            entry.children?.forEach { pending.add(it to (prefix + fileKey(it.file))) }
+            entry.children?.forEach { pending.add(it to ((if (indexed != null) "" else prefix) + fileKey(it.file))) }
         }
         // New pages extend this analysis, retaining its original denominator and siblings.
         entries[anchor.key] = Usage(root.size, 0f)
-        usageBranches.forEach { branch -> if (branch !== existing) branch.entries.keys.removeAll(updated) }
+        usageBranches.forEach { branch -> if (branch !== existing && branch.indexLibrary == library) branch.entries.keys.removeAll(updated) }
         usageBranches.removeAll { it.anchor == anchor.key || it.entries.isEmpty() }
-        usageBranches.add(UsageBranch(anchor.key, ancestorKeysOf(anchor.key), entries))
+        usageBranches.add(UsageBranch(anchor.key, ancestorKeysOf(anchor.key), entries, library, indexPrefix))
         rebuild()
     }
 
     private fun usageOf(key: String): Usage? =
-        usageBranches.firstNotNullOfOrNull { it.entries[key] }
+        usageBranches.firstNotNullOfOrNull { if (it.indexLibrary == null) it.entries[key] else null }
+
+    private fun indexedUsage(node: FileNode): Usage? = usageBranches.firstNotNullOfOrNull { branch ->
+        when {
+            branch.indexLibrary == null || branch.indexLibrary != node.indexLibrary -> null
+            branch.anchor == node.key -> branch.entries[branch.anchor]
+            branch.indexPrefix != null && node.key.startsWith(branch.indexPrefix) -> branch.entries[fileKey(node.file)]
+            else -> null
+        }
+    }
 
     private fun pruneUsage() {
         if (usageBranches.isEmpty()) return
@@ -1167,30 +1182,41 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         return images to idx
     }
 
-    /** Keep viewer paging and return navigation tied to the exact index occurrence. */
-    internal data class IndexImages(val images: List<XFile>, val startIndex: Int,
-        val owner: String?, val rowKeys: Map<String, String>)
+    /** Keep viewer paging and return navigation tied to the exact tree occurrence, including search results. */
+    internal data class TreeImages(val images: List<XFile>, val startIndex: Int,
+        val owner: String?, val rowKeys: Map<String, String>, val indexed: Boolean = true)
 
-    internal fun indexImages(node: FileNode): IndexImages {
+    internal fun treeImages(node: FileNode): TreeImages {
         val rows = state.value.rows
-        val position = rows.indexOfFirst { it.key == node.key }
+        val position = rows.indexOfFirst { it === node }.takeIf { it >= 0 }
+            ?: rows.indexOfFirst { it.key == node.key && it.depth == node.depth }
         val parent = if (position >= 0) (position - 1 downTo 0).firstOrNull { rows[it].depth < node.depth } else null
         val end = if (parent != null) (parent + 1 until rows.size).firstOrNull { rows[it].depth <= rows[parent].depth } ?: rows.size else 0
         val siblings = if (parent != null) rows.subList(parent + 1, end).filterIsInstance<FileNode>()
-            .filter { it.indexBrowse && it.depth == node.depth && !it.file.isDir && OpenFiles.isImage(it.file) } else emptyList()
+            .filter { it.indexBrowse == node.indexBrowse && it.depth == node.depth && !it.file.isDir && OpenFiles.isImage(it.file) } else emptyList()
         val images = siblings.takeIf { list -> list.any { it.key == node.key } } ?: listOf(node)
-        return IndexImages(images.map { it.file }, images.indexOfFirst { it.key == node.key }.coerceAtLeast(0),
-            parent?.let { rows[it].key }, images.associate { fileKey(it.file) to it.key })
+        return TreeImages(images.map { it.file }, images.indexOfFirst { it.key == node.key }.coerceAtLeast(0),
+            parent?.let { rows[it].key }, images.associate { fileKey(it.file) to it.key }, node.indexBrowse)
     }
 
-    internal fun revealIndexedImage(file: XFile?, origin: IndexImages): Boolean {
+    internal fun imageOrigin(node: FileNode): TreeImages? {
+        val origin = treeImages(node)
+        return origin.takeIf { node.indexBrowse || state.value.rows.any { it.key == origin.owner && it is SearchNode } }
+    }
+
+    internal fun revealTreeImage(file: XFile?, origin: TreeImages): Boolean {
         val rows = state.value.rows
         val key = file?.let { origin.rowKeys[fileKey(it)] }
-        val row = rows.filterIsInstance<FileNode>().firstOrNull { it.key == key && it.indexBrowse }
+        val row = rows.filterIsInstance<FileNode>().firstOrNull { it.key == key && it.indexBrowse == origin.indexed }
         val owner = rows.firstOrNull { it.key == origin.owner }
-        if (row == null && owner == null && !indexReloading) return false
+        if (!origin.indexed && owner !is SearchNode) return false
+        if (row == null && owner == null && !(origin.indexed && indexReloading)) return false
         currentKey = owner?.key ?: origin.owner ?: row?.key
-        if (owner != null) currentDir = (owner as? FileNode)?.file?.copy(canWrite=false)
+        if (owner != null) currentDir = when (owner) {
+            is FileNode -> if (origin.indexed) owner.file.copy(canWrite=false) else owner.file
+            is SearchNode -> owner.root.takeUnless { origin.indexed }
+            else -> null
+        }
         scrollKey = key ?: owner?.key ?: origin.owner
         rebuild()
         return true
@@ -2995,14 +3021,22 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val key = node.key
         val readOnlyFile = if (node.file.canWrite) node.file.copy(canWrite = false) else node.file
         keyFile[key] = readOnlyFile
-        rows += node.copy(file=readOnlyFile,expanded=key in expanded,loading=key in loadingKeys)
+        val usage = indexedUsage(node)
+        rows += node.copy(file=readOnlyFile,expanded=key in expanded,loading=key in loadingKeys,
+            usage=usage,gridMode=if (usage != null) 0 else node.gridMode)
         addAttachments(rows,indexAnchor(node),node.depth)
-        if(key in expanded) indexChildren[key]?.forEach { row ->
-            val file = indexedFile(node.file.scheme, row.entry)
-            addIndexedFile(rows,FileNode(file,node.depth+1,file.isDir && !file.isSymbolicLink,false,
-                label=if(node.indexRecords) file.path else null,
-                keyPrefix=if(node.indexRecords) "index:scope:${node.indexLibrary?.id}:${fileKey(file)}:" else node.keyPrefix,
-                indexLibrary=node.indexLibrary,sourceConnection=node.sourceConnection,indexBrowse=true,indexEntry=row))
+        if(key in expanded) {
+            val children = indexChildren[key].orEmpty().map { row ->
+                val file = indexedFile(node.file.scheme, row.entry)
+                FileNode(file,node.depth+1,file.isDir && !file.isSymbolicLink,false,
+                    label=if(node.indexRecords) file.path else null,
+                    keyPrefix=if(node.indexRecords) "index:scope:${node.indexLibrary?.id}:${fileKey(file)}:" else node.keyPrefix,
+                    indexLibrary=node.indexLibrary,sourceConnection=node.sourceConnection,indexBrowse=true,indexEntry=row)
+            }
+            val ordered = if (usage != null) children.sortedByDescending {
+                indexedUsage(it)?.bytes ?: it.indexEntry?.totals?.knownBytes ?: it.file.size
+            } else children
+            ordered.forEach { addIndexedFile(rows,it) }
         }
     }
 
@@ -4080,7 +4114,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             abandoned.addAll(loadingKeys.filter { it !in liveKeys })
             abandoned.addAll(connecting.filter { it !in liveKeys })
         }
-        usageBranches.removeAll { it.anchor !in liveKeys }
+        usageBranches.removeAll { it.anchor !in liveKeys &&
+            !(indexReloading && it.indexLibrary != null && "g:index" in expanded) }
         val databases = rows.filterIsInstance<FileNode>().filter { isSqlite(it.file, it.key) }
         sqliteTree.retain(databases.filter { it.expanded }.mapTo(HashSet()) { it.key }, databases.mapTo(HashSet()) { it.key })
         _state.value = State(rows, currentDir, currentKey, _state.value.error, null, null,

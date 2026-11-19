@@ -9,9 +9,11 @@ Update this reference in place when behavior changes.
 Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 `MediaPlayerActivity` (ExoPlayer + ffmpeg software audio decoding).
 Images opened from the Index tree page through the displayed images in that directory;
-indexed search results page through their result images, including different directories.
-The pane retains the exact index row keys and owner heading for viewer return, keeping
-navigation in that index occurrence even when the same file also exists in the live tree.
+both ordinary and indexed search results page through their result images, including
+different directories. The pane retains the exact row keys and owner heading for viewer
+return, keeping navigation in that occurrence even when the same file also exists in
+the live tree. Search return scrolls within its original result branch; closing that
+search never redirects viewer return to a real directory.
 Foreground index reauthorization marks the pane as restoring until its rows return;
 viewer scroll requests are applied after that reload begins and remain pending through
 its intermediate lists, locating the last viewed image rather than the parent heading.

@@ -123,6 +123,27 @@ class IndexSearchUiTest {
         assertFalse(ReflectionHelpers.getField<Boolean>(pane,"pendingScrollToCurrent"))
     }
 
+    @Test fun ordinarySearchReturnLocatesTheSearchOccurrenceOfADuplicateFile() {
+        val adapter = ReflectionHelpers.getField<FileAdapter>(pane,"adapter")
+        val list = pane.requireView().findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+        var position = -1
+        list.layoutManager = object : androidx.recyclerview.widget.LinearLayoutManager(activity) {
+            override fun scrollToPositionWithOffset(target: Int, offset: Int) { position = target }
+        }
+        val file = XFile("file","/pictures/last.jpg",false,canWrite=false)
+        val directory = PaneViewModel.FileNode(XFile("file","/pictures",true,canWrite=false),0,true,true)
+        val search = PaneViewModel.SearchNode(directory.file,1,"*.jpg",false,1,0)
+        val rows = listOf(directory,PaneViewModel.FileNode(file,1,false,false),directory.copy(keyPrefix="pinned:"),
+            search,PaneViewModel.FileNode(file,2,false,false))
+        adapter.submitList(null)
+        ReflectionHelpers.setField(pane,"pendingScrollToCurrent",true)
+        ReflectionHelpers.callInstanceMethod<Unit>(pane,"render",ReflectionHelpers.ClassParameter.from(
+            PaneViewModel.State::class.java,PaneViewModel.State(rows=rows,currentKey=search.key,
+                scrollKey=PaneViewModel.fileKey(file))))
+        assertEquals(4,position)
+        assertFalse(ReflectionHelpers.getField<Boolean>(pane,"pendingScrollToCurrent"))
+    }
+
     @Test fun actionStripSearchIsEnabledOnTheIndexHeadingAndOpensTheIndexDialog() {
         val root = pane.viewModel.state.value.rows.single { it.key == "g:index" }
         pane.viewModel.highlightNode(root)
