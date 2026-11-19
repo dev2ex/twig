@@ -69,6 +69,7 @@ object FileIndexes {
             android.util.Log.w("twig-index", "Could not inspect cached coverage", e); null
         }
         val reuse = coverage != null
+        val scanReads by lazy { runtime.scanReads(root) }
         val delegate = try { runtime.observe(root, trigger, rules, coverage) }
         catch (e: Exception) {
             if (e is java.util.concurrent.CancellationException || e is SecurityException) throw e
@@ -78,9 +79,12 @@ object FileIndexes {
             override val exclusions = rules
             override val appliesExclusions = filterTraversal
             override val reusesSubtrees = reuse
+            override fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) {
+                if (coverage != null) scanReads?.prepare(directories.filter(coverage::reuses), stopped)
+            }
             override fun completedSubtree(directory: XFile): CachedScanSubtree? {
                 if (coverage?.reuses(directory) != true) return null
-                val read = runtime.openRead(directory) ?: return null
+                val read = scanReads?.open(directory) ?: return null
                 try {
                     val totals = read.totals()
                     reused(read.selection)
@@ -177,11 +181,17 @@ internal class FileIndexRuntime(
             val storageLayout = layout(reported)
             val identities = directoryIdentities(fs)
             val actualRoot = identities.resolve(selected)
+            val aliasTargets = identities.aliases.map { (alias, target) -> alias to identities.resolve(target) }
             val original = File(root.path).absolutePath.trimEnd('/').ifEmpty { "/" }
             val source = localSource(reported, permissionState!!)
             val mode = Privileged.active
             val uid = Privileged.uid
-            val key: (XFile) -> String = { file ->
+            val directoryKeys = object : LinkedHashMap<String, String>(256, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 512
+            }
+            var recentFile: XFile? = null
+            var recentKey = ""
+            fun resolveKey(file: XFile): String {
                 require(file.scheme == root.scheme) { "Source changed through a document route" }
                 val path = File(file.path).absolutePath.trimEnd('/').ifEmpty { "/" }
                 require(contains(original,path)) { "Observation escaped the selected scope" }
@@ -189,7 +199,21 @@ internal class FileIndexRuntime(
                 val logical = if (path == original) selected else if (file.isDir && file.isSymbolicLink) {
                     File(file.path).canonicalPath.takeIf { it != path } ?: (selected.trimEnd('/') + suffix)
                 } else selected.trimEnd('/') + suffix
-                identities.resolve(logical).also(::requireCanonical)
+                if (!file.isDir && path != original) {
+                    val parentFile = XFile(file.scheme, file.parentPath, true)
+                    val parent = directoryKeys.getOrPut(parentFile.path) { resolveKey(parentFile) }
+                    val child = parent.trimEnd('/') + "/" + path.substringAfterLast('/')
+                    // A bind mount may name a leaf on either the logical or canonical route.
+                    if (logical !in identities.aliases && child !in identities.aliases)
+                        return child.also(::requireCanonical)
+                }
+                return identities.resolve(logical).also(::requireCanonical)
+            }
+            val key: (XFile) -> String = { file ->
+                require(file.scheme == root.scheme) { "Source changed through a document route" }
+                if (file.isDir && !file.isSymbolicLink) directoryKeys.getOrPut(file.path) { resolveKey(file) }
+                else if (file === recentFile) recentKey
+                else resolveKey(file).also { recentFile = file; recentKey = it }
             }
             Binding(source, "file", key, { entry ->
                 require(contains(actualRoot,entry.path)) { "Indexed path escaped the selected scope" }
@@ -207,8 +231,11 @@ internal class FileIndexRuntime(
             }, { fs.canonicalDirectoryPath(root) == selected && directoryIdentities(fs).aliases == identities.aliases }, { directory ->
                 val actual = key(directory)
                 val logical = selected.trimEnd('/') + directory.path.removePrefix(original.trimEnd('/'))
-                identities.aliases.filterKeys { contains(logical,it) || contains(actual,it) }.values
-                    .mapTo(hashSetOf(actual), identities::resolve)
+                buildSet {
+                    add(actual)
+                    for ((alias, target) in aliasTargets)
+                        if (contains(logical, alias) || contains(actual, alias)) add(target)
+                }
             }, identities.storageExclusions(root.path))
         } else {
             val connection = Connections.ofScheme(root.scheme) ?: return null
@@ -269,10 +296,13 @@ internal class FileIndexRuntime(
                 return null
             }
             val sink = if (observers.containsKey(branch.path)) observers[branch.path] else synchronized(repository.lock) {
-                FileIndexObservation.begin(repository, branch, trigger, { file -> binding.metadata(file).copy(
-                    excludedFromParent = if (rules.isSystemRoot) rules.rootExcluded(file) else null,
-                    excludedByRules = rules.excluded(file)) }, binding.key,
-                    retainCompletedBranches = trigger in setOf("search", "properties", "usage"))
+                FileIndexObservation.begin(repository, branch, trigger, { file ->
+                    val metadata = binding.metadata(file)
+                    if (!file.isDir) metadata else metadata.copy(
+                        excludedFromParent = if (rules.isSystemRoot) rules.rootExcluded(file) else null,
+                        excludedByRules = rules.excluded(file))
+                }, binding.key,
+                    retainCompletedRoot = trigger in setOf("search", "properties", "usage"))
             }.also { observers[branch.path] = it }
             routes[directory.path] = sink
             return sink
@@ -282,17 +312,27 @@ internal class FileIndexRuntime(
             override val exclusions = rules
             override val appliesExclusions = trigger in setOf("generate", "search")
             private var ended = false
+            private var currentParent: XFile? = null
+            private var parentAllowed = false
             private fun ready() = !ended && access.valid()
             override fun entry(parent: XFile, file: XFile) {
-                if (ready() && !rules.omitted(parent)) observer(parent)?.entry(parent, file)
+                if (!ready()) return
+                if (currentParent !== parent) {
+                    currentParent = parent
+                    parentAllowed = !rules.omitted(parent)
+                }
+                if (parentAllowed) observer(parent)?.entry(parent, file)
             }
             override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) {
-                if (ready() && !rules.omitted(directory) &&
-                    (directory.path !in excludedPaths || binding.metadata(directory).targetPath == null)) observer(directory)?.listed(directory, state, completedAtMs)
+                try {
+                    if (ready() && !rules.omitted(directory) &&
+                        (directory.path !in excludedPaths || binding.metadata(directory).targetPath == null)) observer(directory)?.listed(directory, state, completedAtMs)
+                } finally { routes.remove(directory.path); currentParent = null }
             }
             override fun finished(outcome: IndexAttempt) {
                 if (ended) return
                 ended = true
+                routes.clear(); currentParent = null
                 try {
                     val allowed = access.fullValid() && binding.publishValid()
                     if (!allowed || revision.get() != startRevision) runCatching { repository.markChanged() }
@@ -346,24 +386,67 @@ internal class FileIndexRuntime(
     fun openRead(root: XFile, selected: IndexSelection? = null, exactSizes: Boolean = false): AuthorizedIndexRead? {
         flushChanges()
         val access = access(root) ?: return null
+        return openRead(root, selected, exactSizes, access, access::authorize, access.binding.path)
+    }
+
+    /** A worker scan shares source/mount bindings and batches actual local listing authorization. */
+    internal fun scanReads(root: XFile): ScanIndexReads? {
+        flushChanges()
+        val access = access(root) ?: return null
+        val binding = access.binding
+        val local = access.fs as? LocalFileSystem
+        val authorized = HashSet<String>()
+        return object : ScanIndexReads {
+            override fun prepare(directories: List<XFile>, stopped: () -> Boolean) {
+                authorized.clear()
+                if (directories.isEmpty()) return
+                authorizeCondition(access.fullValid() && binding.publishValid())
+                if (local != null) {
+                    local.scanListings(directories, stopped).filterValues { it.state == ListingState.COMPLETE }.keys.let(authorized::addAll)
+                    authorizeCondition(access.fullValid())
+                }
+            }
+            override fun open(directory: XFile): AuthorizedIndexRead? {
+                val canonical = binding.key(directory)
+                return openRead(directory, null, false, access, {
+                    authorizeCondition(access.fullValid())
+                    if (local != null) authorizeCondition(directory.path in authorized)
+                    else {
+                        try { access.fs.list(directory) } catch (e: Exception) {
+                            if (e is java.util.concurrent.CancellationException) throw e
+                            throw IndexAccessException(e)
+                        }
+                    }
+                    authorizeCondition(access.fullValid())
+                }, { entry ->
+                    require(contains(canonical, entry.path)) { "Indexed path escaped the selected scope" }
+                    directory.path.trimEnd('/') + entry.path.removePrefix(canonical.trimEnd('/'))
+                })
+            }
+        }
+    }
+
+    private fun openRead(root: XFile, selected: IndexSelection?, exactSizes: Boolean, access: Access,
+        authorize: () -> Unit, path: (IndexEntry) -> String,
+    ): AuthorizedIndexRead? {
         val binding = access.binding
         val repository = store.openExisting(binding.source) ?: return null
         val options = repository.candidates(binding.key(root))
         val candidates = options.filter { it.scanState == IndexScanState.COMPLETE && !it.knownChanged &&
             it.lastAttempt == IndexAttempt.COMPLETE && !repository.scanning(it.directoryKey) &&
-            repository.completedTaskRoots().any { task -> contains(task, repository.contentPath(it.directoryKey)) } &&
+            repository.hasCompletedTaskCovering(it.directoryKey) &&
             (selected == null || selected.source == binding.source && it.revision == selected.candidate.revision &&
                 it.directoryKey == selected.candidate.directoryKey) }
         if (candidates.isEmpty()) return null
         // Inspect private coverage first; authorize before acquiring or exposing any recorded data.
-        access.authorize()
+        authorize()
         for (candidate in candidates) {
             val reader = repository.acquire(candidate) ?: continue
             try {
                 val start = revision.get()
                 var entries = 0
                 val read = AuthorizedIndexRead(IndexSelection(binding.source, reader.candidate), reader, { entry ->
-                    XFile(root.scheme, binding.path(entry), entry.kind == IndexKind.DIRECTORY || entry.kind == IndexKind.DIRECTORY_SYMLINK,
+                    XFile(root.scheme, path(entry), entry.kind == IndexKind.DIRECTORY || entry.kind == IndexKind.DIRECTORY_SYMLINK,
                         entry.sizeBytes ?: -1L, entry.mtimeMs ?: 0L, displayName = entry.name,
                         isSymbolicLink = entry.kind == IndexKind.SYMLINK || entry.kind == IndexKind.DIRECTORY_SYMLINK)
                 }, { file ->
@@ -436,9 +519,10 @@ internal class FileIndexRuntime(
             return FileIndexSource.of("file", "local:user=${android.os.Process.myUid()/100000}:$layout", "/",
                 "$permission|mode=${Privileged.active}|uid=${Privileged.uid}")
         }
-        private fun contains(root: String, path: String) = path == root || path.startsWith(root.trimEnd('/') + "/")
+        private fun contains(root: String, path: String) = indexContains(root, path)
         private fun requireCanonical(path: String) {
-            require(path.startsWith('/') && path.split('/').none { it == "." || it == ".." }) { "Unsupported source path" }
+            require(path.startsWith('/') && !path.contains("/./") && !path.contains("/../") &&
+                !path.endsWith("/.") && !path.endsWith("/..")) { "Unsupported source path" }
         }
 
         private fun localVolumes(ctx: Context): List<IndexVolume> = buildList {
@@ -476,6 +560,11 @@ internal class FileIndexRuntime(
 }
 
 private class CompletedTreeStopped : RuntimeException(null, null, false, false)
+
+internal interface ScanIndexReads {
+    fun prepare(directories: List<XFile>, stopped: () -> Boolean)
+    fun open(directory: XFile): AuthorizedIndexRead?
+}
 
 internal class IndexAccessException(cause: Throwable? = null) : SecurityException("Index access changed", cause)
 private fun authorizeCondition(allowed: Boolean) { if (!allowed) throw IndexAccessException() }

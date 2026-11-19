@@ -86,6 +86,20 @@ class ScanObservationTest {
         mapOf("/" to listOf("child", "empty", "root-file"), "/child" to listOf("deep-file"), "/empty" to emptyList()),
         mapOf("/root-file" to "123", "/child/deep-file" to "12345"), failing = failing)
 
+    @Test fun fileEntriesReuseTheirCurrentParentIdentity() {
+        val root = XFile("test", "/", true)
+        var parentKeys = 0
+        val observer = checkNotNull(FileIndexObservation.begin(repo, root, "generate", ::metadata, {
+            if (it.path == "/") parentKeys++
+            it.path
+        }))
+        repeat(500) { observer.entry(root, XFile("test", "/f$it", false, size = 1)) }
+        observer.listed(root, com.twig.core.ListingState.COMPLETE, 100)
+        observer.finished(IndexAttempt.COMPLETE)
+        assertTrue("Parent identity must not be recomputed per file: $parentKeys", parentKeys <= 4)
+        assertEquals(500L, totals(root).files)
+    }
+
     @Test fun allThreeScannersBuildCompleteObservationsWithoutExtraBackendWork() = runBlocking {
         for (operation in 0..2) {
             repo.clear()

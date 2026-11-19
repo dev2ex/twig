@@ -5,7 +5,14 @@ data class LocalScanPolicy(val identities: DirectoryIdentity, val excludedPaths:
 
 /** A scan-start mount snapshot. Rewrites identities without per-entry filesystem calls. */
 class DirectoryIdentity private constructor(val aliases: Map<String, String>, private val storageViews: Set<String> = emptySet()) {
-    private val ordered = aliases.entries.sortedByDescending { it.key.length }
+    private fun alias(path: String): Pair<String, String>? {
+        var parent = path
+        while (true) {
+            aliases[parent]?.let { return parent to it }
+            if (parent == "/") return null
+            parent = parent.substringBeforeLast('/', "").ifEmpty { "/" }
+        }
+    }
 
     /** Whole-device scans leave shared, USB and SD storage to explicit volume scans. */
     fun storageExclusions(root: String): Set<String> {
@@ -15,12 +22,15 @@ class DirectoryIdentity private constructor(val aliases: Map<String, String>, pr
     }
 
     fun resolve(path: String): String {
-        var result = path.trimEnd('/').ifEmpty { "/" }
+        val original = path.trimEnd('/').ifEmpty { "/" }
+        if (aliases.isEmpty()) return original
+        var rewrite = alias(original) ?: return original
+        var result = original
         val seen = HashSet<String>()
-        repeat(ordered.size + 1) {
+        repeat(aliases.size + 1) {
             if (!seen.add(result)) return path
-            val alias = ordered.firstOrNull { mountContains(it.key, result) } ?: return result
-            result = mountJoin(alias.value, result.removePrefix(alias.key))
+            result = mountJoin(rewrite.second, result.removePrefix(rewrite.first))
+            rewrite = alias(result) ?: return result
         }
         return path
     }

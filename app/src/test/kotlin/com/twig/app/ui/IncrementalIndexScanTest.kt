@@ -113,7 +113,7 @@ class IncrementalIndexScanTest {
     @Test fun mixedUsageRecordsOnlyHighestLiveBranches() = runBlocking { verifyMixedScanRecordsOnlyHighestLiveBranches("usage") }
     @Test fun mixedSearchRecordsOnlyHighestLiveBranches() = runBlocking { verifyMixedScanRecordsOnlyHighestLiveBranches("search") }
 
-    private suspend fun verifyStoppedScanPreservesCompletedBranches(outcome: IndexAttempt) {
+    private suspend fun verifyStoppedScanDoesNotPromoteDescendants(outcome: IndexAttempt) {
         dirs["/"] = listOf("done", "unfinished")
         dirs["/done"] = listOf("nested")
         dirs["/done/nested"] = listOf("saved.txt")
@@ -131,17 +131,41 @@ class IncrementalIndexScanTest {
         observer.entry(nested, fs.resolve("/done/nested/saved.txt"))
         observer.listed(nested, com.twig.core.ListingState.COMPLETE, 100)
         observer.finished(outcome)
-        assertEquals(setOf("/done"), completedTasks())
+        assertTrue(completedTasks().isEmpty())
         assertNull(FileIndexes.runtime(ctx).openRead(root()))
         assertNull(FileIndexes.runtime(ctx).openRead(XFile(scheme, "/unfinished", true)))
-        assertEquals(5L, checkNotNull(FileIndexes.runtime(ctx).openRead(done)).use { it.totals().knownBytes })
+        assertNull(FileIndexes.runtime(ctx).openRead(done))
     }
 
-    @Test fun cancelledScanRecordsCompletedBranchesWithoutReusingUnvisitedOldChildren() = runBlocking {
-        verifyStoppedScanPreservesCompletedBranches(IndexAttempt.CANCELLED)
+    @Test fun cancelledScanDoesNotPromoteCompletedDescendants() = runBlocking {
+        verifyStoppedScanDoesNotPromoteDescendants(IndexAttempt.CANCELLED)
     }
-    @Test fun limitedScanRecordsCompletedBranchesWithoutReusingUnvisitedOldChildren() = runBlocking {
-        verifyStoppedScanPreservesCompletedBranches(IndexAttempt.LIMITED)
+    @Test fun limitedScanDoesNotPromoteCompletedDescendants() = runBlocking {
+        verifyStoppedScanDoesNotPromoteDescendants(IndexAttempt.LIMITED)
+    }
+
+    @Test fun cancelledMixedScanKeepsOnlyFinishedTopLevelWriters() = runBlocking {
+        dirs.clear(); files.clear()
+        dirs.putAll(mapOf("/" to listOf("cached", "finished", "unfinished"),
+            "/cached" to emptyList(), "/finished" to listOf("saved.txt"),
+            "/unfinished" to listOf("done", "queued"),
+            "/unfinished/done" to emptyList(), "/unfinished/queued" to emptyList()))
+        files["/finished/saved.txt"] = "saved"
+        generate("/cached")
+        val observer = checkNotNull(FileIndexes.observations(ctx, "properties", useIndex = true)(root()))
+        fun listed(path: String) {
+            val directory = fs.resolve(path)
+            fs.list(directory).forEach { observer.entry(directory, it) }
+            observer.listed(directory, com.twig.core.ListingState.COMPLETE, 100)
+        }
+        listed("/")
+        listed("/finished")
+        listed("/unfinished")
+        listed("/unfinished/done")
+        observer.finished(IndexAttempt.CANCELLED)
+        assertEquals(setOf("/cached", "/finished"), completedTasks("/cached"))
+        assertEquals(5L, checkNotNull(FileIndexes.runtime(ctx).openRead(fs.resolve("/finished"))).use { it.totals().knownBytes })
+        assertNull(FileIndexes.runtime(ctx).openRead(fs.resolve("/unfinished/done")))
     }
 
     @Test fun successfulLiveScanRecordsOnlyItsRoot() = runBlocking {
@@ -157,7 +181,7 @@ class IncrementalIndexScanTest {
         assertEquals(setOf("/"), completedTasks())
     }
 
-    @Test fun searchResultLimitKeepsAlreadyCompletedBranches() = runBlocking {
+    @Test fun searchResultLimitDoesNotPromoteCompletedDescendants() = runBlocking {
         dirs["/"] = listOf("done", "flood")
         dirs["/done"] = listOf("saved.txt")
         files["/done/saved.txt"] = "saved"
@@ -167,7 +191,7 @@ class IncrementalIndexScanTest {
         assertFalse(events.contains(FileSearchEvent.Failed))
         assertEquals(5000, events.filterIsInstance<FileSearchEvent.Hit>().size)
         assertTrue(events.filterIsInstance<FileSearchEvent.Finished>().single().truncated)
-        assertEquals(setOf("/done"), completedTasks())
+        assertTrue(completedTasks().isEmpty())
         assertNull(FileIndexes.runtime(ctx).openRead(XFile(scheme, "/flood", true)))
     }
     @Test fun partialTasksAreNeverReusedEvenWhenExplicitlySelected() = runBlocking {

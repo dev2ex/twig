@@ -114,6 +114,43 @@ class FileIndexBindingTest {
         assertNull(runtime.openRead(root()))
     }
 
+    @Test fun mixedScanReadsShareMountBindingsAndStillValidateCurrentPermissions() = runBlocking {
+        repeat(32) { File(selected, "child-$it").mkdir() }
+        var snapshots = 0
+        FileIndexRuntime(context, volumes = { listOf(IndexVolume(volumeId, volume.path)) }, permissions = { permission },
+            directoryIdentities = { snapshots++; com.twig.fs.local.DirectoryIdentity.EMPTY }).use { shared ->
+            scanDirStat(root(), observations = { shared.observe(it, "seed") }).toList()
+            snapshots = 0
+            val reads = checkNotNull(shared.scanReads(root()))
+            val directories = (0 until 32).map { XFile("file", File(selected, "child-$it").path, true) }
+            reads.prepare(directories) { false }
+            for (directory in directories) checkNotNull(reads.open(directory)).use { assertEquals(0L, it.totals().knownBytes) }
+            assertTrue("Mount snapshots must be shared across a frontier: $snapshots", snapshots <= 2)
+            permission = "revoked-access"
+            try { reads.open(directories.first()); fail("Revoked permissions must block reuse") }
+            catch (_: IndexAccessException) { }
+        }
+    }
+
+    @Test fun ordinaryFilesInheritCanonicalParentPathsAcrossNestedDirectories() = runBlocking {
+        val nested = File(selected, "nested").apply { mkdir() }
+        File(nested, "item").writeText("four")
+        val identity = com.twig.fs.local.DirectoryIdentity.fromMountInfo(listOf(
+            "10 1 8:1 / ${volume.path} rw - ext4 /dev/test rw",
+            "11 1 8:1 /canonical ${selected.path} rw - ext4 /dev/test rw"))
+        assertNotEquals(selected.path, identity.resolve(selected.path))
+        runtime.close()
+        runtime = FileIndexRuntime(context, volumes = { listOf(IndexVolume(volumeId, volume.path)) },
+            permissions = { permission }, directoryIdentities = { identity })
+        scanDirStat(root(), observations = { runtime.observe(it, "generate") }).toList()
+        checkNotNull(runtime.openRead(root())).use { read ->
+            assertEquals(7L, read.totals().knownBytes)
+            val paths = HashSet<String>()
+            read.forEach { entry, _, _, _ -> paths += read.file(entry).path }
+            assertEquals(setOf("${selected.path}/data", nested.path, "${nested.path}/item"), paths)
+        }
+    }
+
     @Test fun localScansPersistSourceRelativeMetadataAcrossAllThreeProducers() = runBlocking {
         File(selected, "zero").writeText("")
         val empty = File(selected, "empty").apply { mkdir() }

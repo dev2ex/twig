@@ -24,7 +24,8 @@ internal fun com.twig.app.index.IndexFilter.label(ctx: Context) = buildList {
 
 internal fun DirStat.label(ctx: Context): String = buildList {
     if (failed) { add(ctx.getString(R.string.index_read_failed)); return@buildList }
-    if (indexes.size == 1 && liveDirectories == 0) add(indexes.single().label(ctx))
-    else if (indexes.isNotEmpty()) add(ctx.getString(R.string.index_mixed, indexes.size, liveDirectories))
+    val count = maxOf(indexedDirectories, indexes.size)
+    if (count == 1 && liveDirectories == 0) add(indexes.single().label(ctx))
+    else if (count > 0) add(ctx.getString(R.string.index_mixed, count, liveDirectories))
     if (incomplete) add(ctx.getString(R.string.index_partial))
 }.joinToString(" · ")

@@ -46,11 +46,151 @@ class FileIndexRepositoryTest {
     }
     private fun alias(path: String, target: String) = dir(path).copy(targetPath=target)
 
+    @Test fun bufferedSmallDirectoriesCommitTogetherAndPublishExactTotals() {
+        repo.begin(dir("/"), "generate")!!.use { w ->
+            w.bufferedListings = true; w.clockNanos = { 0L }
+            val before = repo.candidates("/").single().revision
+            assertTrue(w.listing("/", (0 until 100).map { dir("/d$it") }, coveredMs = 100))
+            repeat(100) { assertTrue(w.listing("/d$it", listOf(file("/d$it/item", 2)), coveredMs = 100)) }
+            assertEquals("Buffered traversal must not hold a database transaction", false, repo.db.inTransaction())
+            assertEquals(0L, count("SELECT COUNT(*) FROM index_entries"))
+            assertTrue("${w.failure}", w.finish())
+            assertEquals(100L, totals().files)
+            assertEquals(200L, totals().knownBytes)
+            assertTrue("Small directories must share transactions", repo.candidates("/").single().revision - before < 10)
+        }
+    }
+
+    @Test fun bufferedEventsFlushWhenTheirAgeReachesTheTimeBound() {
+        repo.begin(dir("/"), "generate")!!.use { w ->
+            var nanos = 0L
+            w.bufferedListings = true; w.clockNanos = { nanos }
+            assertTrue(w.observe("/", file("/one")))
+            assertEquals(0L, count("SELECT COUNT(*) FROM index_entries"))
+            nanos = 60_000_000L
+            assertTrue(w.observe("/", file("/two")))
+            assertEquals(2L, count("SELECT COUNT(*) FROM index_entries"))
+            assertFalse(repo.db.inTransaction())
+            assertTrue(w.finish(IndexAttempt.CANCELLED))
+            assertEquals(IndexScanState.INTERRUPTED, repo.candidates("/").single().scanState)
+        }
+    }
+
+    @Test fun bufferedCancellationPreservesCompletedListingsWithoutPromotingDescendants() {
+        repo.begin(dir("/"), "properties")!!.use { w ->
+            w.bufferedListings = true; w.retainCompletedRoot = true; w.clockNanos = { 0L }
+            assertTrue(w.listing("/", listOf(dir("/done"), dir("/unfinished")), coveredMs = 100))
+            assertTrue(w.listing("/done", listOf(file("/done/item", 2)), coveredMs = 100))
+            assertTrue(w.observe("/unfinished", file("/unfinished/partial", 3)))
+            assertTrue(w.finish(IndexAttempt.CANCELLED))
+        }
+        assertEquals(2L, count("SELECT COUNT(*) FROM index_entries"))
+        assertEquals(IndexScanState.COMPLETE, repo.candidates("/done").single().scanState)
+        assertEquals(IndexScanState.INTERRUPTED, repo.candidates("/unfinished").single().scanState)
+        assertTrue(repo.completedTaskRoots().isEmpty())
+    }
+
+    @Test fun failedBufferedBatchRollsBackItsEntriesAndNeverPublishesOldCoverage() {
+        scan()
+        repo.begin(dir("/"), "properties")!!.use { w ->
+            w.bufferedListings = true; w.retainCompletedRoot = true; w.clockNanos = { 0L }
+            assertTrue(w.observe("/", file("/new")))
+            assertTrue(w.observe("/", file("/wrong/parent")))
+            assertFalse(w.finish())
+        }
+        assertEquals(0L, count("SELECT COUNT(*) FROM index_entries WHERE name='new'"))
+        assertEquals(IndexScanState.INTERRUPTED, repo.candidates("/").single().scanState)
+        assertTrue(repo.completedTaskRoots().isEmpty())
+    }
+
+    @Test fun completeParentRebuildRemovesAllDescendantRecordsButKeepsIndexedData() {
+        val children = listOf("/a/complete", "/a/cancelled", "/a/failed", "/a/deep/nested")
+        for ((index, path) in children.withIndex()) repo.begin(dir(path), "old")!!.use { w ->
+            assertTrue(w.listing(path, listOf(file("$path/item", 1)), coveredMs = 100))
+            assertTrue(w.finish(when (index) { 1 -> IndexAttempt.CANCELLED; 2 -> IndexAttempt.FAILED; else -> IndexAttempt.COMPLETE }))
+        }
+        scan("/ab/child", listOf(file("/ab/child/item", 1)))
+        scan("/outside", listOf(file("/outside/item", 1)))
+        repo.begin(dir("/a"), "generate")!!.use { w ->
+            assertTrue(w.listing("/a", listOf(dir("/a/complete"), dir("/a/cancelled"), dir("/a/failed"),
+                dir("/a/deep"), alias("/a/view", "/outside")), coveredMs = 200))
+            assertTrue(w.listing("/a/deep", listOf(dir("/a/deep/nested")), coveredMs = 200))
+            for (path in children + "/outside") assertTrue(w.listing(path, listOf(file("$path/item", 2)), coveredMs = 200))
+            assertTrue("${w.failure}", w.finish())
+        }
+        val records = repo.db.rawQuery("SELECT d.path FROM index_records r JOIN index_directories d ON d.id=r.directory_id", null).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(0)) }
+        }
+        assertEquals(setOf("/a", "/ab/child", "/outside"), records)
+        assertEquals(6L, count("SELECT COUNT(*) FROM index_entries"))
+        assertEquals(2L, totals("/a/deep/nested").knownBytes)
+        assertEquals(2L, totals("/a/view").knownBytes)
+    }
+
+    @Test fun incompleteParentRebuildsKeepDescendantRecords() {
+        for (outcome in listOf(IndexAttempt.CANCELLED, IndexAttempt.FAILED, IndexAttempt.LIMITED)) {
+            val parent = "/case-${outcome.name}"
+            val child = "$parent/child"
+            scan(child, listOf(file("$child/item", 1)))
+            repo.begin(dir(parent), "generate")!!.use { w ->
+                assertTrue(w.listing(parent, listOf(dir(child)), coveredMs = 200))
+                assertTrue(w.listing(child, listOf(file("$child/item", 2)), coveredMs = 200))
+                assertTrue(w.finish(outcome))
+            }
+            assertEquals(1L, count("SELECT COUNT(*) FROM index_records WHERE directory_id=${directoryId(child)}"))
+        }
+    }
+
+    @Test fun wholeSystemRebuildKeepsOnlyItsOwnTaskRecord() {
+        scan("/child/deep", listOf(file("/child/deep/nested", 1)))
+        tree()
+        assertEquals(1L, count("SELECT COUNT(*) FROM index_records"))
+        assertEquals(directoryId("/"), count("SELECT directory_id FROM index_records"))
+        assertEquals(3L, count("SELECT COUNT(*) FROM index_entries"))
+    }
+
+    @Test fun parentThatBorrowsAnActiveChildDoesNotConsolidateItsTaskRecords() {
+        repo.begin(dir("/a/child"), "child")!!.use { child ->
+            repo.begin(dir("/a"), "generate")!!.use { parent ->
+                assertTrue(parent.listing("/a", listOf(dir("/a/child")), coveredMs = 100))
+                assertTrue(parent.finish())
+                assertTrue(child.listing("/a/child", listOf(file("/a/child/item")), coveredMs = 100))
+                assertTrue(child.finish())
+            }
+        }
+        assertEquals(2L, count("SELECT COUNT(*) FROM index_records"))
+    }
+
+    @Test fun freshParentScanClearsInheritedInvalidationsAndConsolidatesRecords() {
+        tree()
+        scan("/child/deep", listOf(file("/child/deep/nested", 7)))
+        scan("/untouched", listOf(file("/untouched/item", 3)))
+        repo.markChanged()
+        tree()
+        for (path in listOf("/", "/child", "/child/deep")) {
+            assertFalse("Fresh coverage must clear old descendant invalidation: $path", repo.candidates(path).single().knownChanged)
+        }
+        assertTrue("Unvisited detached coverage must retain its invalidation", repo.candidates("/untouched").single().knownChanged)
+        assertEquals(1L, count("SELECT COUNT(*) FROM index_records"))
+    }
+
+    @Test fun sourceChangesDuringTraversalStillInvalidateFreshListings() {
+        repo.begin(dir("/fresh"), "generate")!!.use { w ->
+            assertTrue(w.listing("/fresh", listOf(dir("/fresh/child")), coveredMs = 100))
+            repo.markChanged()
+            assertTrue(w.listing("/fresh/child", listOf(file("/fresh/child/item")), coveredMs = 101))
+            assertTrue(w.finish())
+        }
+        assertTrue(repo.candidates("/fresh").single().knownChanged)
+        assertTrue(repo.candidates("/fresh/child").single().knownChanged)
+    }
+
     @Test fun aliasesStoreOneCopyAndResolveSearchThroughTheSelectedEntry() {
         repo.begin(dir("/"),"aliases")!!.use { w ->
             assertTrue(w.listing("/",listOf(dir("/actual"),alias("/view","/actual")),coveredMs=100))
             assertTrue(w.listing("/actual",listOf(file("/actual/item",7)),coveredMs=100))
-            assertTrue("${w.failure}",w.finish())
+            val finished = w.finish()
+            assertTrue("${w.failure}", finished)
         }
         assertEquals(1L,count("SELECT COUNT(*) FROM index_entries"))
         assertEquals(directoryId("/actual"),count("SELECT target_id FROM index_directories WHERE path='/view'"))
@@ -169,6 +309,7 @@ class FileIndexRepositoryTest {
         }
         assertEquals(IndexScanState.COMPLETE,repo.candidates("/").single().scanState)
         assertEquals(3L,totals().knownBytes)
+        assertEquals(1L, count("SELECT COUNT(*) FROM index_records WHERE directory_id=${directoryId("/media")}"))
         assertEquals(7L,totals("/media").knownBytes)
         val paths=ArrayList<String>()
         reader().use { r ->
@@ -179,6 +320,50 @@ class FileIndexRepositoryTest {
         scan("/media",listOf(file("/media/new-item",11)))
         assertEquals(11L,totals("/media").knownBytes)
         assertEquals(3L,totals().knownBytes)
+    }
+
+    @Test fun parentRebuildPreservesRuleExcludedTasksAndTheirDescendants() {
+        scan("/a/skip", listOf(file("/a/skip/old", 7)))
+        scan("/a/skip/deep", listOf(file("/a/skip/deep/old", 11)))
+        scan("/a/skip-more", listOf(file("/a/skip-more/old", 13)))
+        scan("/a/keep", listOf(file("/a/keep/old", 3)))
+        repo.begin(dir("/a"), "generate")!!.use { w ->
+            w.listing("/a", listOf(dir("/a/skip").copy(excludedByRules = true), dir("/a/keep")), coveredMs = 200)
+            w.listing("/a/keep", listOf(file("/a/keep/new", 5)), coveredMs = 200)
+            assertTrue(w.finish())
+        }
+        val records = repo.db.rawQuery("SELECT d.path FROM index_records r JOIN index_directories d ON d.id=r.directory_id", null).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(0)) }
+        }
+        assertEquals(setOf("/a", "/a/skip", "/a/skip/deep"), records)
+        assertEquals(5L, totals("/a").knownBytes)
+        assertEquals(11L, totals("/a/skip/deep").knownBytes)
+    }
+
+    @Test fun refreshingRootDoesNotInheritDirtyExcludedStorageThroughItsAncestors() {
+        repo.begin(dir("/"), "old")!!.use { w ->
+            w.listing("/", listOf(dir("/data")), coveredMs = 100)
+            w.listing("/data", listOf(dir("/data/media"), file("/data/item", 3)), coveredMs = 100)
+            w.listing("/data/media", listOf(file("/data/media/private", 7)), coveredMs = 100)
+            assertTrue(w.finish())
+        }
+        scan("/data/media", listOf(file("/data/media/private", 7)))
+        scan("/data/media/deep", listOf(file("/data/media/deep/private", 11)))
+        repo.markChanged()
+        repo.begin(dir("/"), "generate")!!.use { w ->
+            w.listing("/", listOf(dir("/data")), coveredMs = 200)
+            w.listing("/data", listOf(dir("/data/media").copy(excludedFromParent = true),
+                file("/data/item", 5)), coveredMs = 200)
+            assertTrue(w.finish())
+        }
+        assertFalse(repo.candidates("/").single().knownChanged)
+        assertEquals(5L, totals().knownBytes)
+        assertTrue("Excluded storage still requires a fresh independent scan", repo.candidates("/data/media").single().knownChanged)
+        assertTrue("Full data scope still includes its dirty storage", repo.candidates("/data").single().knownChanged)
+        assertEquals(3L, count("SELECT COUNT(*) FROM index_records"))
+        store.close(); store = FileIndexStore(context, 64L * 1024 * 1024) { clock++ }; repo = store.open(source)
+        assertFalse(repo.candidates("/").single().knownChanged)
+        assertEquals(5L, totals().knownBytes)
     }
 
     @Test fun schemaStoresOnlyThreeTablesAndNoFilePathsOrVersions() {

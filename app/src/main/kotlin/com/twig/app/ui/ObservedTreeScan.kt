@@ -55,6 +55,9 @@ internal fun walkTree(
         override val exclusions get() = (observation as? ScanObservation)?.exclusions
         override val reusesSubtrees: Boolean get() = (observation as? ScanObservation)?.reusesSubtrees == true
         override val appliesExclusions get() = (observation as? ScanObservation)?.appliesExclusions != false
+        override fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) {
+            (observation as? ScanObservation)?.prepareSubtrees(directories, stopped)
+        }
         override fun completedSubtree(directory: XFile): com.twig.app.index.CachedScanSubtree? {
             val subtree = (observation as? ScanObservation)?.completedSubtree(directory)
             if (subtree != null) skipped += subtree.totals.skippedDirectories.toInt()
@@ -109,11 +112,17 @@ private fun walkTreeRaw(
     while (queue.isNotEmpty()) {
         if (stopped()) return TreeWalkResult(true, failed)
         val frontier = ArrayList<Pair<XFile, Int>>()
+        val candidates = ArrayList<Pair<XFile, Int>>()
         repeat(if (fs is LocalFileSystem && rules != null) 128 else 1) {
             val next = queue.removeFirstOrNull() ?: return@repeat
             val (dir, depth) = next
             if (depth >= maxDepth) { limited = true; return@repeat }
             if (dir.path in exclusions) { observation?.listed(dir, ListingState.UNREADABLE); return@repeat }
+            candidates += next
+        }
+        (observation as? ScanObservation)?.prepareSubtrees(candidates.map { it.first }, stopped)
+        for (next in candidates) {
+            val (dir, depth) = next
             val subtree = (observation as? ScanObservation)?.completedSubtree(dir)
             if (subtree != null) {
                 subtree.use {
@@ -172,6 +181,9 @@ internal class OptionalObservation(private val delegate: ScanObservation) : Scan
     override val exclusions get() = delegate.exclusions
     override val appliesExclusions get() = delegate.appliesExclusions
     override val reusesSubtrees: Boolean get() = enabled && delegate.reusesSubtrees
+    override fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) {
+        if (enabled) delegate.prepareSubtrees(directories, stopped)
+    }
     override fun completedSubtree(directory: XFile): com.twig.app.index.CachedScanSubtree? {
         if (!enabled) return null
         return delegate.completedSubtree(directory)

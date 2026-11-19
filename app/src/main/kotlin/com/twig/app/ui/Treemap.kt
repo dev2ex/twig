@@ -87,6 +87,9 @@ class TreemapScanner(private val cacheDir: java.io.File, private var observation
             override val exclusions get() = (observation as? com.twig.app.index.ScanObservation)?.exclusions
             override val appliesExclusions get() = (observation as? com.twig.app.index.ScanObservation)?.appliesExclusions != false
             override fun completedSubtree(directory: XFile) = (observation as? com.twig.app.index.ScanObservation)?.completedSubtree(directory)
+            override fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) {
+                (observation as? com.twig.app.index.ScanObservation)?.prepareSubtrees(directories, stopped)
+            }
             override fun finished(outcome: IndexAttempt) = Unit
             override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
             override fun listed(directory: XFile, state: com.twig.core.ListingState, completedAtMs: Long) {

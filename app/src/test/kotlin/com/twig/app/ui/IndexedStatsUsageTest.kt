@@ -61,6 +61,22 @@ class IndexedStatsUsageTest {
     }
     private fun usage(forceLive: Boolean = false) = readUsage(ctx, root, TreemapScanner(ctx.cacheDir), forceLive)
 
+    @Test fun manyReusedBranchesKeepAnExactCountWithoutRetainingEverySelection() = runBlocking {
+        dirs["/"] = (0 until 64).map { "cached-$it" }
+        for (name in dirs.getValue("/")) {
+            val directory = XFile(root.scheme, "/$name", true)
+            dirs[directory.path] = emptyList()
+            val observer = checkNotNull(FileIndexes.runtime(ctx).observe(directory, "seed"))
+            observer.listed(directory, ListingState.COMPLETE, 100)
+            observer.finished(IndexAttempt.COMPLETE)
+        }
+        val stat = directoryStats(ctx, root).toList().last()
+        assertFalse(stat.failed)
+        assertEquals(64, stat.dirs)
+        assertEquals(64, stat.indexedDirectories)
+        assertEquals(1, stat.indexes.size)
+    }
+
     @After fun cleanup() {
         FileIndexes.resetForTests(ctx)
         registered.forEach(FsRegistry::unregister)

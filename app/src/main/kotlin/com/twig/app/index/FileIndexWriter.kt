@@ -2,6 +2,11 @@ package com.twig.app.index
 
 import java.io.Closeable
 
+internal sealed interface IndexWriteEvent {
+    data class Entry(val parent: String, val entry: IndexEntry) : IndexWriteEvent
+    data class Listed(val parent: String, val state: IndexListing, val time: Long) : IndexWriteEvent
+}
+
 /** Bounded observations. Short batch transactions never hold a lock during filesystem I/O. */
 class FileIndexWriter internal constructor(
     private val repository: FileIndexRepository,
@@ -16,13 +21,17 @@ class FileIndexWriter internal constructor(
     internal val borrowedRoots = borrowedRoots.toMutableSet()
     internal var disabled = false
     internal var conflicted = false
-    internal var retainCompletedBranches = false
-    internal val observedDirectories = hashSetOf(rootKey)
-    internal val openDirectories = HashSet<String>()
-    internal val completedDirectories = HashSet<String>()
+    internal var retainCompletedRoot = false
+    internal val observedDirectories = DirectoryIds()
+    internal val openDirectories = DirectoryIds()
+    internal val completedDirectories = DirectoryIds()
     internal val additionalRoots = HashSet<String>()
     internal val scopeRoots: Set<String> get() = additionalRoots + rootKey
     private val pending = ArrayList<Pair<String, IndexEntry>>(BATCH_SIZE)
+    private val events = ArrayList<IndexWriteEvent>()
+    internal var bufferedListings = false
+    internal var clockNanos: () -> Long = System::nanoTime
+    private var batchStarted = 0L
     var failure: Exception? = null
         private set
     internal fun owns(path: String) = !disabled && (indexContains(rootKey, path) || additionalRoots.any { indexContains(it, path) }) &&
@@ -30,36 +39,50 @@ class FileIndexWriter internal constructor(
     fun listing(parentKey: String, entries: Iterable<IndexEntry>, state: IndexListing = IndexListing.COMPLETE, coveredMs: Long): Boolean =
         synchronized(repository.lock) {
             if (ended) return@synchronized false
-            safely { for (entry in entries) append(parentKey, entry); flush(); repository.listed(this, parentKey, state, coveredMs) }
+            safely { for (entry in entries) append(parentKey, entry); completeListing(parentKey, state, coveredMs) }
         }
     fun observe(parentKey: String, entry: IndexEntry): Boolean = synchronized(repository.lock) {
         if (ended) false else safely { append(parentKey, entry) }
     }
     fun listed(parentKey: String, state: IndexListing, coveredMs: Long): Boolean = synchronized(repository.lock) {
-        if (ended) false else safely { flush(); repository.listed(this, parentKey, state, coveredMs) }
+        if (ended) false else safely { completeListing(parentKey, state, coveredMs) }
     }
     private fun append(parentKey: String, entry: IndexEntry) {
         require(entry.key != rootKey) { "Listing escapes through the scan root" }
         if (disabled) return
-        pending += parentKey to entry
-        if (pending.size == BATCH_SIZE) flush()
+        if (bufferedListings) enqueue(IndexWriteEvent.Entry(parentKey, entry)) else {
+            pending += parentKey to entry
+            if (pending.size == BATCH_SIZE) flush()
+        }
+    }
+    private fun completeListing(parent: String, state: IndexListing, time: Long) {
+        if (bufferedListings) enqueue(IndexWriteEvent.Listed(parent, state, time))
+        else { flush(); repository.listed(this, parent, state, time) }
+    }
+    private fun enqueue(event: IndexWriteEvent) {
+        if (disabled) return
+        val now = clockNanos()
+        if (events.isEmpty()) batchStarted = now
+        events += event
+        if (events.size >= 1024 || now - batchStarted >= 50_000_000L) flush()
     }
     private fun flush() {
-        if (pending.isEmpty()) return
+        if (pending.isEmpty() && events.isEmpty()) return
         if (!repository.withinBudget()) throw IndexStorageLimitException()
-        repository.observe(this, pending); pending.clear()
+        if (events.isNotEmpty()) { repository.apply(this, events); events.clear() }
+        if (pending.isNotEmpty()) { repository.observe(this, pending); pending.clear() }
     }
     fun finish(outcome: IndexAttempt = IndexAttempt.COMPLETE, publishCompleted: Boolean = true): Boolean = synchronized(repository.lock) {
         if (ended) return@synchronized false
         require(outcome !in setOf(IndexAttempt.RUNNING, IndexAttempt.INTERRUPTED))
-        if (!publishCompleted) retainCompletedBranches = false
+        if (!publishCompleted) retainCompletedRoot = false
         safely {
-            if (outcome in setOf(IndexAttempt.COMPLETE, IndexAttempt.LIMITED)) flush()
-            repository.finished(this, outcome); ended = true; pending.clear()
+            if (bufferedListings || outcome in setOf(IndexAttempt.COMPLETE, IndexAttempt.LIMITED)) flush()
+            repository.finished(this, outcome); ended = true; pending.clear(); events.clear()
         }
     }
     private inline fun safely(action: () -> Unit): Boolean = try { action(); true } catch (error: Exception) {
-        failure = error; pending.clear(); ended = true
+        failure = error; pending.clear(); events.clear(); ended = true; conflicted = true
         try { repository.finished(this, when (error) {
             is java.util.concurrent.CancellationException -> IndexAttempt.CANCELLED
             is IndexStorageLimitException, is android.database.sqlite.SQLiteFullException -> IndexAttempt.STORAGE_LIMIT
@@ -72,5 +95,10 @@ class FileIndexWriter internal constructor(
     companion object { internal const val BATCH_SIZE = 256 }
 }
 class IndexStorageLimitException : java.io.IOException("File index storage limit reached")
-internal fun indexContains(root: String, path: String) = path == root || path.startsWith(root.trimEnd('/') + "/")
+internal fun indexContains(root: String, path: String): Boolean {
+    if (path == root) return true
+    var end = root.length
+    while (end > 0 && root[end - 1] == '/') end--
+    return path.length > end && path[end] == '/' && path.regionMatches(0, root, 0, end)
+}
 internal fun parentPath(path: String) = path.substringBeforeLast('/', "").ifEmpty { "/" }

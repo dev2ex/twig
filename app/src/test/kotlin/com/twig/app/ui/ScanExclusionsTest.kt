@@ -71,6 +71,16 @@ class ScanExclusionsTest {
         ctx.getSharedPreferences("twig_prefs", 0).edit().clear().commit()
         Secrets.reset(ctx)
     }
+    @Test fun ordinaryDirectoriesDoNotAccumulateParentPathsOrIdenticalRuleLayers() {
+        val rules = ScanExclusions(root(), ScanExclusionConfig())
+        rules.listed(root(), emptyList())
+        repeat(5000) { rules.listed(root("/d$it"), listOf(root("/d$it/child"))) }
+        fun size(name: String) = (rules.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(rules) as Map<*, *>).size
+        assertEquals(0, size("parents"))
+        assertEquals(0, size("paths"))
+        assertEquals(1, size("layers"))
+    }
+
     @Test fun inheritedRulesAnchorsAndNestedExceptionsMatchAcrossLiveAndStoredQueries() = runBlocking {
         addRule("/.twigignore", "/cache\n*.txt\n")
         addRule("/child/.twigignore", "cache\n!cache\n")
@@ -209,13 +219,15 @@ class ScanExclusionsTest {
         FsRegistry.register(backend)
         try {
             val top = XFile(opaque, "document:root", true, displayName = "root")
-            val child = XFile(opaque, "unrelated:child-id", true, displayName = "one")
-            val cache = XFile(opaque, "unrelated:cache-id", true, displayName = "cache")
-            val file = XFile(opaque, "unrelated:rule-id", false, displayName = ".twigignore")
-            val rules = ScanExclusions(top, ScanExclusionConfig(commonRules = ""))
-            rules.listed(top, listOf(child, file))
-            rules.listed(child, listOf(cache))
-            assertTrue(rules.excluded(cache))
+            for ((childPath, cachePath) in listOf("unrelated:child-id" to "unrelated:cache-id", "/actual/one" to "/actual/one/cache")) {
+                val child = XFile(opaque, childPath, true, displayName = "one")
+                val cache = XFile(opaque, cachePath, true, displayName = "cache")
+                val file = XFile(opaque, "unrelated:rule-id", false, displayName = ".twigignore")
+                val rules = ScanExclusions(top, ScanExclusionConfig(commonRules = ""))
+                rules.listed(top, listOf(child, file))
+                rules.listed(child, listOf(cache))
+                assertTrue("Actual listing parents must preserve inherited rules: $childPath", rules.excluded(cache))
+            }
         } finally { FsRegistry.unregister(opaque) }
     }
 

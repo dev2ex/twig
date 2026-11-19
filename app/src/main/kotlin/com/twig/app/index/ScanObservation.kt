@@ -10,6 +10,7 @@ interface ScanObservation : TreeObservation {
     val exclusions: ScanExclusions? get() = null
     val appliesExclusions: Boolean get() = true
     val reusesSubtrees: Boolean get() = false
+    fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) = Unit
     fun completedSubtree(directory: XFile): CachedScanSubtree? = null
     fun finished(outcome: IndexAttempt)
 }
@@ -30,19 +31,29 @@ class FileIndexObservation private constructor(
     private var stopped = false
     private var adapterFailure: Exception? = null
     val failure: Exception? get() = adapterFailure ?: writer.failure
-    private val routes = hashMapOf(key(root) to root.path)
-    private val listed = HashSet<String>()
+    private val routes = hashMapOf<String, String?>(key(root) to root.path)
+
+    private var currentDirectory: XFile? = null
+    private var currentKey = ""
+    private fun directoryKey(directory: XFile): String {
+        if (directory !== currentDirectory) {
+            currentKey = key(directory)
+            currentDirectory = directory
+        }
+        return currentKey
+    }
 
     private fun firstRoute(directory: XFile): Boolean {
-        val identity = key(directory)
-        return routes.getOrPut(identity) { directory.path } == directory.path && identity !in listed
+        val identity = directoryKey(directory)
+        if (!routes.containsKey(identity)) routes[identity] = directory.path
+        return routes[identity] == directory.path
     }
 
     override fun entry(parent: XFile, file: XFile) = optional {
         if (!firstRoute(parent)) return@optional
         val entry = metadata(file)
         require((entry.targetPath ?: entry.key) == key(file)) { "Observation identity differs from its metadata key" }
-        if (!writer.observe(key(parent), entry)) stopped = true
+        if (!writer.observe(directoryKey(parent), entry)) stopped = true
     }
 
     override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) = optional {
@@ -52,15 +63,18 @@ class FileIndexObservation private constructor(
             ListingState.PARTIAL -> IndexListing.PARTIAL
             ListingState.UNREADABLE -> IndexListing.UNREADABLE
         }
-        if (!writer.listed(key(directory), coverage, completedAtMs)) stopped = true
-        listed += key(directory)
+        if (!writer.listed(directoryKey(directory), coverage, completedAtMs)) stopped = true
+        routes[directoryKey(directory)] = null
     }
 
     override fun finished(outcome: IndexAttempt) = finish(outcome, true)
 
-    internal fun finish(outcome: IndexAttempt, publishCompleted: Boolean) = optional {
-        writer.finish(outcome, publishCompleted)
-        stopped = true
+    internal fun finish(outcome: IndexAttempt, publishCompleted: Boolean) {
+        routes.clear(); currentDirectory = null
+        optional {
+            writer.finish(outcome, publishCompleted)
+            stopped = true
+        }
     }
 
     private inline fun optional(action: () -> Unit) {
@@ -84,7 +98,7 @@ class FileIndexObservation private constructor(
             metadata: (XFile) -> IndexEntry,
             key: (XFile) -> String,
             excludedRoots: Set<String> = emptySet(),
-            retainCompletedBranches: Boolean = false,
+            retainCompletedRoot: Boolean = false,
         ): FileIndexObservation? = try {
             val mapped = metadata(root)
             // The user explicitly selected this directory alias as the scope;
@@ -92,7 +106,8 @@ class FileIndexObservation private constructor(
             val entry = if (root.isDir && mapped.targetPath == null && mapped.kind in setOf(IndexKind.SYMLINK, IndexKind.DIRECTORY_SYMLINK)) mapped.copy(kind = IndexKind.DIRECTORY) else mapped
             require((entry.targetPath ?: entry.key) == key(root))
             repository.begin(entry, trigger, excludedRoots)?.let {
-                it.retainCompletedBranches = retainCompletedBranches
+                it.retainCompletedRoot = retainCompletedRoot
+                it.bufferedListings = true
                 FileIndexObservation(it, metadata, key, root)
             }
         } catch (e: CancellationException) {

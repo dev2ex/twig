@@ -16,6 +16,95 @@ import kotlin.system.measureTimeMillis
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FileIndexScaleTest {
+    @Test fun measureSmallDirectoryWriteBatches() {
+        val requested = System.getenv("TWIG_INDEX_SCALE_ENTRIES")?.toIntOrNull()
+        assumeTrue("Set TWIG_INDEX_SCALE_ENTRIES for small-directory measurements", requested != null)
+        val count = minOf(checkNotNull(requested), 10000)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (buffered in listOf(false, true)) {
+            val source = FileIndexSource.of("benchmark", "small-directories-$buffered", "/", "host")
+            File(context.noBackupFilesDir, "file-index/${source.id}.db").delete()
+            FileIndexStore(context, 256L * 1024 * 1024).use { store ->
+                val repo = store.open(source)
+                fun dir(path: String) = IndexEntry(path, path, path.substringAfterLast('/'), IndexKind.DIRECTORY)
+                var writes = 0L
+                val elapsed = measureTimeMillis {
+                    repo.begin(dir("/"), "benchmark")!!.use { writer ->
+                        writer.bufferedListings = buffered
+                        val before = repo.candidates("/").single().revision
+                        val children = (0 until count).asSequence().map { dir("/directory-$it-" + "x".repeat(50)) }.asIterable()
+                        assertTrue(writer.listing("/", children, coveredMs = 100))
+                        repeat(count) { n ->
+                            val path = "/directory-$n-" + "x".repeat(50)
+                            val files = (0 until 3).map {
+                                val file = "$path/file-$it"
+                                IndexEntry(file, file, "file-$it", IndexKind.FILE, 10)
+                            }
+                            assertTrue(writer.listing(path, files, coveredMs = 101))
+                        }
+                        val finished = writer.finish()
+                        assertTrue("${writer.failure}", finished)
+                        writes = repo.candidates("/").single().revision - before
+                    }
+                }
+                repo.acquire(repo.candidates("/").single())!!.use {
+                    assertEquals(count.toLong(), it.totals().directories)
+                    assertEquals(count * 3L, it.totals().files)
+                }
+                val result = "small_directories=$count buffered=$buffered elapsed_ms=$elapsed transactions=$writes"
+                println(result)
+                System.getenv("TWIG_INDEX_SCALE_REPORT")?.let { File(it).appendText(result + "\n") }
+            }
+        }
+    }
+
+    @Test fun measureDirectoryGraphAndFragmentedCoverage() {
+        val count = System.getenv("TWIG_INDEX_SCALE_ENTRIES")?.toIntOrNull()
+        assumeTrue("Set TWIG_INDEX_SCALE_ENTRIES for directory graph measurements", count != null)
+        val directories = checkNotNull(count)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val source = FileIndexSource.of("benchmark", "directory-graph-$directories", "/", "host")
+        File(context.noBackupFilesDir, "file-index/${source.id}.db").delete()
+        FileIndexStore(context, 512L * 1024 * 1024).use { store ->
+            val repo = store.open(source)
+            repo.db.transaction {
+                repo.db.execSQL("""INSERT INTO index_directories(id,path,name,present,listing_state,scan_state,direct_dirs,total_dirs,total_files,total_bytes)
+                    VALUES(1,'/','/',1,1,1,2,?, ?, ?)""", arrayOf(directories+2, directories, directories*10L))
+                repo.db.execSQL("""INSERT INTO index_directories(id,path,name,parent_id,present,listing_state,scan_state,direct_dirs,total_dirs,total_files,total_bytes)
+                    VALUES(2,'/tree','tree',1,1,1,1,?,?,?,?)""", arrayOf(directories,directories,directories,directories*10L))
+                repo.db.execSQL("""WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<?)
+                    INSERT INTO index_directories(id,path,name,parent_id,present,listing_state,scan_state,direct_files,direct_bytes,total_files,total_bytes)
+                    SELECT x+2,'/tree/d-'||x,'d-'||x,2,1,1,1,1,10,1,10 FROM n""", arrayOf(directories))
+                repo.db.execSQL("""INSERT INTO index_directories(id,path,name,parent_id,target_id,present,listing_state,scan_state)
+                    VALUES(?,'/view','view',1,2,1,1,1)""", arrayOf(directories+3))
+                repo.db.execSQL("""INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state,traversal_done)
+                    SELECT id,1,100,200,'properties',1,1 FROM index_directories WHERE id BETWEEN 3 AND ?""",
+                    arrayOf(minOf(directories,32768)+2))
+            }
+            fun heap() = Runtime.getRuntime().let { it.totalMemory()-it.freeMemory() }
+            val before = heap()
+            val publication = measureTimeMillis {
+                val entry = IndexEntry("/fresh", "/fresh", "fresh", IndexKind.DIRECTORY)
+                repo.begin(entry, "benchmark")!!.use { writer ->
+                    assertTrue(writer.listing("/fresh", emptyList(), coveredMs=300))
+                    assertTrue("${writer.failure}",writer.finish())
+                }
+            }
+            val coverage = measureTimeMillis { repeat(1000) { assertTrue(repo.hasCompletedTaskCovering("/tree/d-${it+1}")) } }
+            val details = measureTimeMillis {
+                val totals = checkNotNull(repo.uniqueChildTotals("/", {}))
+                assertEquals(directories*10L, totals.values.sumOf { it.knownBytes })
+                assertEquals(0L, checkNotNull(totals["/view"]).knownBytes)
+            }
+            val within = measureTimeMillis {
+                assertEquals(directories*10L,repo.directoryWithinRoot("/tree",0).totals.knownBytes)
+            }
+            val result = "directories=$directories tasks=${minOf(directories,32768)} publication_ms=$publication coverage_1000_ms=$coverage details_ms=$details within_ms=$within heap_delta_bytes=${heap()-before}"
+            println(result)
+            System.getenv("TWIG_INDEX_SCALE_REPORT")?.let { File(it).appendText(result+"\n") }
+        }
+    }
+
     @Test fun measureSharedWritesSummaryReadsAndSubtreeRefresh() {
         val requested = System.getenv("TWIG_INDEX_SCALE_ENTRIES")?.toIntOrNull()
         assumeTrue("Set TWIG_INDEX_SCALE_ENTRIES=100000 or 1000000", requested != null)

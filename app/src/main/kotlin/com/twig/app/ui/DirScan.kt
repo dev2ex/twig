@@ -16,6 +16,7 @@ data class DirStat(val files: Int = 0, val dirs: Int = 0, val bytes: Long = 0,
     val incomplete: Boolean = false, val failed: Boolean = false,
     val indexes: List<com.twig.app.index.IndexSelection> = emptyList(), val liveDirectories: Int = 0,
     val skippedDirectories: Int = 0,
+    val indexedDirectories: Int = indexes.size,
 )
 
 private const val DIR_SCAN_MAX_DEPTH = ScanLimits.MAX_DEPTH

@@ -7,6 +7,12 @@ import android.database.sqlite.SQLiteDatabase
 import java.io.Closeable
 import java.io.File
 
+// Keep intrinsic invalidation separate from flags inherited through ordinary child edges.
+private const val CHANGE_SELF = 1
+private const val CHANGE_FILES = 2
+private const val CHANGE_CHILDREN = 4
+private const val CHANGE_INTRINSIC = CHANGE_SELF or CHANGE_FILES
+
 /** One current tree per source. Scope ownership is in memory; SQLite stores only current observations. */
 class FileIndexRepository internal constructor(context: Context, internal val file: File,
     private val maxBytes: Long, private val now: () -> Long,
@@ -15,6 +21,36 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     private val helper = FileIndexDatabase(context, file).apply { setWriteAheadLoggingEnabled(true) }
     internal val db: SQLiteDatabase = helper.writableDatabase
     private val writers = LinkedHashMap<Long, FileIndexWriter>()
+    private val writerScopes = java.util.TreeMap<String, MutableSet<FileIndexWriter>>()
+
+    private fun overlappingWriters(path: String): Set<FileIndexWriter> {
+        if (writers.isEmpty()) return emptySet()
+        val result = HashSet<FileIndexWriter>()
+        var parent = path
+        while (true) {
+            writerScopes[parent]?.let(result::addAll)
+            if (parent == "/") break
+            parent = parentPath(parent)
+        }
+        val prefix = path.trimEnd('/') + "/"
+        for ((scope, owners) in writerScopes.tailMap(prefix)) {
+            if (!scope.startsWith(prefix)) break
+            result.addAll(owners)
+        }
+        return result
+    }
+
+    private fun trackScope(writer: FileIndexWriter, root: String) {
+        writerScopes.getOrPut(root) { HashSet() }.add(writer)
+    }
+
+    private fun removeWriter(writer: FileIndexWriter) {
+        writers.remove(writer.jobId)
+        for (scope in writer.scopeRoots) writerScopes[scope]?.let { owners ->
+            owners.remove(writer)
+            if (owners.isEmpty()) writerScopes.remove(scope)
+        }
+    }
     private val ids = object : LinkedHashMap<String, Long>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 512
     }
@@ -32,7 +68,8 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     private var retirement: (() -> Unit)? = null
     private var finishingBatch = false
     private val finishedChanges = HashSet<Long>()
-    private val finishedBranches = ArrayList<FileIndexWriter>()
+    private val finishedRoots = ArrayList<FileIndexWriter>()
+    private val finishedRebuilds = HashSet<String>()
 
     /** Mixed scans share final ancestor recounting instead of repeating it for every live branch. */
     internal fun finishBatch(action: () -> Unit) = synchronized(lock) {
@@ -44,9 +81,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 if (finishedChanges.isNotEmpty()) write {
                     recomputeAffected(finishedChanges)
                     settle()
-                    retainCompletedBranches(finishedBranches)
+                    removeRebuiltSubtaskRecords(finishedRebuilds)
+                    retainCompletedRoot(finishedRoots)
                 }
-            } finally { finishedChanges.clear(); finishedBranches.clear() }
+            } finally { finishedChanges.clear(); finishedRoots.clear(); finishedRebuilds.clear() }
             pruneAbsentDirectories()
             finishRetirement()
         }
@@ -71,9 +109,28 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             }
         } catch (error: Exception) { helper.close(); throw error }
     }
-    private fun <T> write(action: () -> T): T = try {
-        db.transaction { aliasRevision = -1L; action() }.also { revision++ }
-    } catch (error: Exception) { ids.clear(); aliasRevision = -1L; throw error }
+    private var writing = false
+    private fun <T> write(action: () -> T): T {
+        if (writing) { aliasRevision = -1L; return action() }
+        writing = true
+        return try {
+            db.transaction { aliasRevision = -1L; action() }.also { revision++ }
+        } catch (error: Exception) {
+            ids.clear(); aliasRevision = -1L; throw error
+        } finally { writing = false }
+    }
+
+    internal fun apply(writer: FileIndexWriter, events: List<IndexWriteEvent>) = write {
+        val entries = ArrayList<Pair<String, IndexEntry>>()
+        for (event in events) when (event) {
+            is IndexWriteEvent.Entry -> entries += event.parent to event.entry
+            is IndexWriteEvent.Listed -> {
+                if (entries.isNotEmpty()) { observe(writer, entries); entries.clear() }
+                listed(writer, event.parent, event.state, event.time)
+            }
+        }
+        if (entries.isNotEmpty()) observe(writer, entries)
+    }
     private fun id(path: String): Long? = ids[path] ?: db.rawQuery("SELECT id FROM index_directories WHERE path=?", arrayOf(path)).use {
         if (it.moveToFirst()) it.getLong(0).also { value -> ids[path] = value } else null
     }
@@ -85,7 +142,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     }
     internal fun contentPath(path: String): String = synchronized(lock) {
         if (aliasRevision != revision) {
-            aliasTargets = db.rawQuery("""SELECT d.path,t.path,d.is_link,d.excluded_from_parent FROM index_directories d
+            aliasTargets = db.rawQuery("""SELECT d.path,t.path,d.is_link,d.excluded_from_parent FROM index_directories d INDEXED BY index_directory_target
                 JOIN index_directories t ON t.id=d.target_id WHERE d.present=1 AND d.target_id IS NOT NULL""",null).use {
                 val targets=LinkedHashMap<String,String>()
                 val scans=LinkedHashMap<String,String>()
@@ -119,12 +176,12 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         return scopes
     }
     private fun hasActiveBelow(path: String, except: FileIndexWriter? = null, followAliases: Boolean = true): Boolean {
+        if (writers.isEmpty()) return false
         val scopes = if (followAliases) relatedScopes(path) else setOf(path)
-        return writers.values.any { writer ->
-            writer !== except && !writer.disabled && scopes.any { scope ->
-                writer.owns(scope) || writer.scopeRoots.any { root -> indexContains(scope,root) }
-            }
-        }
+        return scopes.any { scope -> overlappingWriters(scope).any { writer ->
+            writer !== except && !writer.disabled &&
+                (writer.owns(scope) || writer.scopeRoots.any { root -> indexContains(scope,root) })
+        } }
     }
     /** A covered observer may still scan for UI results; it simply receives no database sink. */
     fun begin(root: IndexEntry, trigger: String, excludedRoots: Set<String> = emptySet()): FileIndexWriter? = synchronized(lock) {
@@ -142,12 +199,14 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             }
         }
         checkOpen(); require(root.kind == IndexKind.DIRECTORY && root.key == root.path && root.path.startsWith('/') && trigger.isNotBlank())
-        if (retired || !withinBudget() || writers.values.any { it.owns(root.key) }) return@synchronized null
-        val borrowed = writers.values.filter { !it.disabled }.flatMap { it.scopeRoots }.filterTo(HashSet()) { indexContains(root.key, it) }
+        val overlaps = overlappingWriters(root.key)
+        if (retired || !withinBudget() || overlaps.any { it.owns(root.key) }) return@synchronized null
+        val borrowed = overlaps.filter { !it.disabled }.flatMap { it.scopeRoots }.filterTo(HashSet()) { indexContains(root.key, it) }
         val writer = FileIndexWriter(this, ++nextRun, root.key, mutation, excludedRoots + borrowed, borrowed)
         try {
             write {
                 val rootId = directory(root, null, null, true)
+                writer.observedDirectories.add(rootId)
                 val values = ContentValues().apply {
                     put("run_id", writer.jobId); put("started_ms", now()); putNull("finished_ms"); put("trigger", trigger)
                     put("state", IndexAttempt.RUNNING.ordinal); put("traversal_done", 0)
@@ -166,8 +225,9 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             }
             // A parent that excluded a completed child must also protect a later
             // refresh of that child from its older missing-entry observations.
-            writers.values.filter { !it.disabled && it.scopeRoots.any { scope -> indexContains(scope, root.key) } }.forEach { it.borrowedRoots += root.key }
+            overlaps.filter { !it.disabled && it.scopeRoots.any { scope -> indexContains(scope, root.key) } }.forEach { it.borrowedRoots += root.key }
             writers[writer.jobId] = writer
+            trackScope(writer, root.key)
             writer
         } catch (_: android.database.sqlite.SQLiteException) { null }
     }
@@ -198,10 +258,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     }
     private fun open(writer: FileIndexWriter, path: String): Long? {
         if (!writer.owns(path)) return null
-        require(path in writer.observedDirectories) { "Listing parent was not observed" }
-        require(path !in writer.completedDirectories) { "Directory already listed" }
         val directoryId = id(path) ?: error("Directory identity unavailable")
-        if (writer.openDirectories.add(path)) db.execSQL(
+        require(directoryId in writer.observedDirectories) { "Listing parent was not observed" }
+        require(directoryId !in writer.completedDirectories) { "Directory already listed" }
+        if (writer.openDirectories.add(directoryId)) db.execSQL(
             "UPDATE index_directories SET refresh_run=?,listing_state=?,interrupted=1 WHERE id=?",
             arrayOf(writer.jobId, IndexListing.PARTIAL.ordinal, directoryId))
         return directoryId
@@ -217,18 +277,20 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                     val own = writer.owns(entry.key)
                     if (own) {
                         db.delete("index_entries", "directory_id=? AND name=?", arrayOf(parentId.toString(), entry.path.substringAfterLast('/')))
-                        writer.observedDirectories += entry.key
                     }
-                    directory(entry, parent, writer.jobId, own)
+                    val childId = directory(entry, parent, writer.jobId, own)
+                    if (own) writer.observedDirectories.add(childId)
                     entry.targetPath?.takeIf { entry.kind == IndexKind.DIRECTORY && entry.excludedFromParent != true && entry.excludedByRules != true }?.let { target ->
                         if (!writer.owns(target) && writer.excludedRoots.none { indexContains(it,target) }) {
-                            if (writers.values.any { it !== writer && it.owns(target) }) writer.borrowedRoots += target
+                            val owners = overlappingWriters(target)
+                            if (owners.any { it !== writer && it.owns(target) }) writer.borrowedRoots += target
                             else {
-                                writer.borrowedRoots += writers.values.filter { it !== writer }.flatMap { it.scopeRoots }.filter { indexContains(target,it) }
+                                writer.borrowedRoots += owners.filter { it !== writer }.flatMap { it.scopeRoots }.filter { indexContains(target,it) }
                                 writer.additionalRoots += target
+                                trackScope(writer, target)
                             }
                         }
-                        if (writer.owns(target)) writer.observedDirectories += target
+                        if (writer.owns(target)) writer.observedDirectories.add(intern(target))
                     }
                 } else {
                     val oldDirectory = row(entry.key)
@@ -272,7 +334,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             db.execSQL("UPDATE index_directories SET refresh_run=NULL,listing_state=?,listed_ms=?,interrupted=?,known_changed=? WHERE id=?",
                 arrayOf(listing.ordinal, time, if (listing == IndexListing.PARTIAL) 1 else 0,
                     if (writer.startMutation == mutation) 0 else 1, directoryId))
-            writer.openDirectories -= path; writer.completedDirectories += path
+            writer.openDirectories.remove(directoryId); writer.completedDirectories.add(directoryId)
             recompute(directoryId)
         }
     }
@@ -280,73 +342,81 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         if (writers[writer.jobId] !== writer) return@synchronized
         if (!writer.disabled && !retired) write {
             val rootId = id(writer.rootKey) ?: error("Scan root unavailable")
-            for (path in writer.openDirectories) id(path)?.let {
+            for (directoryId in writer.openDirectories) {
                 db.execSQL("UPDATE index_directories SET refresh_run=NULL,listing_state=?,interrupted=1 WHERE id=? AND refresh_run=?",
-                    arrayOf(IndexListing.PARTIAL.ordinal, it, writer.jobId))
+                    arrayOf(IndexListing.PARTIAL.ordinal, directoryId, writer.jobId))
             }
-            if (writer.retainCompletedBranches) for (path in writer.observedDirectories - writer.completedDirectories) id(path)?.let {
+            if (writer.retainCompletedRoot) for (directoryId in writer.observedDirectories) if (directoryId !in writer.completedDirectories) {
                 // Old complete rows are not evidence that this traversal visited a queued child.
                 db.execSQL("""UPDATE index_directories SET interrupted=1 WHERE id=?
-                    AND target_id IS NULL AND is_link=0""", arrayOf(it))
+                    AND target_id IS NULL AND is_link=0""", arrayOf(directoryId))
             }
             val actual = if (writer.conflicted && outcome == IndexAttempt.COMPLETE) IndexAttempt.LIMITED else outcome
-            if ((actual != IndexAttempt.COMPLETE && !writer.retainCompletedBranches) || writer.conflicted) {
+            if ((actual != IndexAttempt.COMPLETE && !writer.retainCompletedRoot) || writer.conflicted) {
                 db.execSQL("UPDATE index_directories SET interrupted=1 WHERE id=?", arrayOf(rootId))
             }
-            val changed = writer.observedDirectories.mapNotNull(::id)
+            if (writer.startMutation == mutation) {
+                // BFS listings can inherit old child invalidations before those children refresh.
+                // Reset only this writer's finished listings before the final bottom-up recount.
+                for (ids in writer.completedDirectories.asSequence().chunked(400)) {
+                    db.execSQL("UPDATE index_directories SET known_changed=0 WHERE known_changed<>0 AND id IN (${ids.joinToString(",") { "?" }})",
+                        ids.toTypedArray())
+                }
+            }
+            val changed = writer.observedDirectories.toList()
             if (finishingBatch) finishedChanges += changed else recomputeAffected(changed)
             db.execSQL("UPDATE index_records SET traversal_done=1,state=?,finished_ms=? WHERE directory_id=? AND run_id=?",
                 arrayOf(if (actual == IndexAttempt.COMPLETE) IndexAttempt.RUNNING.ordinal else actual.ordinal,
                     if (actual == IndexAttempt.COMPLETE) null else now(), rootId, writer.jobId))
             if (!finishingBatch) settle(writer)
-            if (writer.retainCompletedBranches && writer.startMutation == mutation) {
-                if (finishingBatch) finishedBranches += writer else retainCompletedBranches(listOf(writer))
+            if (actual == IndexAttempt.COMPLETE && writer.startMutation == mutation &&
+                writer.excludedRoots.isEmpty() && writer.borrowedRoots.isEmpty()) {
+                if (finishingBatch) finishedRebuilds += writer.rootKey
+                else removeRebuiltSubtaskRecords(setOf(writer.rootKey), writer)
+            }
+            if (writer.retainCompletedRoot && actual != IndexAttempt.COMPLETE && writer.startMutation == mutation) {
+                if (finishingBatch) finishedRoots += writer else retainCompletedRoot(listOf(writer))
             }
         }
-        writers.remove(writer.jobId)
+        removeWriter(writer)
         if (!finishingBatch) { pruneAbsentDirectories(); finishRetirement() }
     }
 
-    /** Persist only maximal fully visited branches, even when the enclosing operation stopped. */
-    private fun retainCompletedBranches(writers: List<FileIndexWriter>) {
-        if (writers.isEmpty()) return
-        val visited = HashMap<String, FileIndexWriter>()
-        writers.forEach { writer -> writer.completedDirectories.forEach { visited[it] = writer } }
-        val complete = db.rawQuery("""SELECT path,id FROM index_directories WHERE present=1
-            AND scan_state=? AND known_changed=0""", arrayOf(IndexScanState.COMPLETE.ordinal.toString())).use { c ->
-            buildMap { while (c.moveToNext()) if (c.getString(0) in visited) put(c.getString(0), c.getLong(1)) }
+    /** A fresh parent replaces covered descendant tasks, preserving independently excluded scopes. */
+    private fun removeRebuiltSubtaskRecords(roots: Set<String>, except: FileIndexWriter? = null) {
+        for (root in roots) {
+            val current = row(root) ?: continue
+            if (current.getAsInteger("scan_state") != IndexScanState.COMPLETE.ordinal ||
+                current.getAsInteger("known_changed") != 0 || hasActiveBelow(root, except)) continue
+            val prefix = root.trimEnd('/') + "/"
+            val end = prefix.dropLast(1) + "0"
+            // Path ranges also protect independently scanned descendants with no learned parent edge.
+            db.execSQL("""WITH excluded(path) AS (
+                SELECT path FROM index_directories WHERE present=1 AND path<>? AND path>=? AND path<?
+                    AND (rules_excluded=1${if (root == "/") " OR excluded_from_parent=1" else ""})
+                ), protected(id) AS (
+                    SELECT d.id FROM excluded e JOIN index_directories d ON d.path=e.path
+                    UNION SELECT d.id FROM excluded e JOIN index_directories d
+                        ON d.path>=e.path||'/' AND d.path<e.path||'0'
+                ) DELETE FROM index_records WHERE directory_id IN (
+                    SELECT id FROM index_directories WHERE path<>? AND path>=? AND path<?)
+                    AND directory_id NOT IN (SELECT id FROM protected)""",
+                arrayOf(root, prefix, end, root, prefix, end))
         }
-        fun hasAncestor(path: String, roots: Set<String>): Boolean {
-            var parent = path
-            while (parent != "/") {
-                parent = parentPath(parent)
-                if (parent in roots) return true
-            }
-            return false
+    }
+
+    /** A stopped operation may publish a finished writer root, never promote its descendants. */
+    private fun retainCompletedRoot(writers: List<FileIndexWriter>) {
+        for (writer in writers) {
+            val current = row(writer.rootKey) ?: continue
+            if (current.getAsInteger("scan_state") != IndexScanState.COMPLETE.ordinal ||
+                current.getAsInteger("known_changed") != 0 || hasActiveBelow(writer.rootKey, writer)) continue
+            db.execSQL("""UPDATE index_records SET state=?,finished_ms=?,traversal_done=1
+                WHERE directory_id=? AND run_id=?""",
+                arrayOf(IndexAttempt.COMPLETE.ordinal, now(), current.getAsLong("id"), writer.jobId))
+            if (writer.excludedRoots.isEmpty() && writer.borrowedRoots.isEmpty())
+                removeRebuiltSubtaskRecords(setOf(writer.rootKey), writer)
         }
-        val roots = complete.keys.filterTo(HashSet()) { !hasAncestor(it, complete.keys) }
-        if (roots.isEmpty()) return
-        val recordIds = writers.map { checkNotNull(id(it.rootKey)) }.toSet()
-        val records = db.rawQuery("SELECT directory_id,started_ms,trigger FROM index_records", null).use { c ->
-            buildMap { while (c.moveToNext()) if (c.getLong(0) in recordIds) put(c.getLong(0), c.getLong(1) to c.getString(2)) }
-        }
-        for (path in roots) {
-            val writer = visited.getValue(path)
-            val record = records.getValue(checkNotNull(id(writer.rootKey)))
-            val directoryId = complete.getValue(path)
-            val values = ContentValues().apply {
-                put("directory_id", directoryId); put("run_id", writer.jobId)
-                put("started_ms", record.first); put("finished_ms", now()); put("trigger", record.second)
-                put("state", IndexAttempt.COMPLETE.ordinal); put("traversal_done", 1)
-            }
-            db.insertWithOnConflict("index_records", null, values, SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
-        }
-        val redundant = db.rawQuery("""SELECT d.path,r.directory_id FROM index_records r
-            JOIN index_directories d ON d.id=r.directory_id WHERE r.state=?""",
-            arrayOf(IndexAttempt.COMPLETE.ordinal.toString())).use { c ->
-            buildList { while (c.moveToNext()) if (hasAncestor(c.getString(0), roots)) add(c.getLong(1)) }
-        }
-        redundant.forEach { db.delete("index_records", "directory_id=?", arrayOf(it.toString())) }
     }
     private fun pruneAbsentDirectories() {
         if (!needsPrune || writers.isNotEmpty() || retired || !file.exists()) return
@@ -425,7 +495,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 current.getAsInteger("listing_state") == IndexListing.PARTIAL.ordinal || children[7] > 0 -> IndexScanState.INTERRUPTED
                 else -> IndexScanState.COMPLETE
             }.ordinal)
-            if (!unreadable && (files[5] > 0 || children[8] > 0)) put("known_changed", 1)
+            put("known_changed", if (unreadable) 0 else
+                (current.getAsInteger("known_changed") and CHANGE_SELF) or
+                    (if (files[5] > 0) CHANGE_FILES else 0) or
+                    (if (children[8] > 0) CHANGE_CHILDREN else 0))
         }
         db.update("index_directories", values, "id=?", arrayOf(directoryId.toString()))
     }
@@ -434,91 +507,99 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
      * actual directory once. Direct counters avoid reading file rows again. */
     private fun recomputeAliases() {
         if (!db.rawQuery("SELECT 1 FROM index_directories WHERE present=1 AND (target_id IS NOT NULL OR excluded_from_parent=1 OR rules_excluded=1) LIMIT 1", null).use { it.moveToFirst() }) return
-        val rows = aliasGraphRows()
-        val children = rows.values.groupBy { it.parent }
-        val reverse = rows.values.filter { it.target != null }.groupBy { it.target }
-        val affected = HashSet<Long>()
-        rows.values.firstOrNull { it.path == "/" }?.let { affected += it.id }
-        val pending = ArrayDeque<Long>()
-        rows.values.filter { it.target != null || it.rulesExcluded }.forEach { pending.add(it.id) }
-        while (pending.isNotEmpty()) {
-            val id = pending.removeFirst()
-            if (!affected.add(id)) continue
-            rows[id]?.parent?.let(pending::addLast)
-            reverse[id].orEmpty().forEach { pending.addLast(it.id) }
+        data class Recount(val id: Long, val path: String, val target: Long?, val changes: Int)
+        val affected = db.rawQuery("""WITH RECURSIVE edges(src,dst) AS (
+            SELECT id,parent_id FROM index_directories WHERE present=1 AND parent_id IS NOT NULL
+            UNION ALL SELECT target_id,id FROM index_directories WHERE present=1 AND target_id IS NOT NULL
+            ), affected(id) AS (
+            SELECT id FROM index_directories WHERE present=1 AND (target_id IS NOT NULL OR path='/')
+            UNION SELECT e.dst FROM edges e JOIN affected a ON e.src=a.id
+            ) SELECT d.id,d.path,d.target_id,d.known_changed FROM index_directories d JOIN affected a ON a.id=d.id
+            WHERE d.present=1""", null).use { c ->
+            buildList { while (c.moveToNext()) add(Recount(c.getLong(0), c.getString(1), c.nullableLong(2), c.getInt(3))) }
         }
-        for (root in affected) {
-            val summary = graphTotals(root, rows, children, HashSet(), excludeStorage=rows[root]?.path == "/")
+        for ((root, path, target, changes) in affected) {
+            val summary = graphTotals(root, excludeStorage = path == "/")
             val totals = summary.totals
-            val row = rows.getValue(root)
+            val direct = db.rawQuery("""SELECT COUNT(*) FROM index_directories WHERE present=1 AND parent_id=?
+                AND rules_excluded=0${if (path == "/") " AND excluded_from_parent=0" else ""}""",
+                arrayOf((target ?: root).toString())).use { it.moveToFirst(); it.getInt(0) }
             db.update("index_directories", ContentValues().apply {
                 put("total_files", totals.files); put("total_dirs", totals.directories); put("total_bytes", totals.knownBytes)
                 put("unknown_sizes", totals.unknownSizeFiles); put("unsupported_entries", totals.unsupportedEntries)
                 put("skipped_dirs", totals.skippedDirectories); put("scan_state", totals.scanState.ordinal)
-                put("known_changed", if (summary.changed) 1 else 0)
-                put("direct_dirs", children[row.target ?: root].orEmpty().count { !it.rulesExcluded && (row.path != "/" || !it.excluded) })
+                put("known_changed", (if (target == null) changes and CHANGE_INTRINSIC else 0) or
+                    (if (summary.changed) CHANGE_CHILDREN else 0))
+                put("direct_dirs", direct)
             }, "id=?", arrayOf(root.toString()))
         }
     }
 
-    private data class GraphDirectory(val id: Long, val path: String, val parent: Long?, val target: Long?,
-        val listing: IndexListing, val interrupted: Boolean, val refreshing: Boolean, val changed: Boolean,
-        val link: Boolean, val excluded: Boolean, val rulesExcluded: Boolean, val files: Long, val bytes: Long, val unknown: Long, val unsupported: Long)
     private data class GraphSummary(val totals: IndexTotals, val changed: Boolean)
 
-    private fun aliasGraphRows(): Map<Long, GraphDirectory> = db.rawQuery("""SELECT id,path,parent_id,target_id,
-        listing_state,interrupted,refresh_run,known_changed,is_link,direct_files,direct_bytes,direct_unknown,direct_unsupported,excluded_from_parent,rules_excluded
-        FROM index_directories WHERE present=1""", null).use { c ->
-        buildMap {
-            while (c.moveToNext()) {
-                val row = GraphDirectory(c.getLong(0), c.getString(1), c.nullableLong(2), c.nullableLong(3),
-                    IndexListing.entries[c.getInt(4)], c.getInt(5) != 0, !c.isNull(6), c.getInt(7) != 0,
-                    c.getInt(8) != 0, c.getInt(13) != 0, c.getInt(14) != 0, c.getLong(9), c.getLong(10), c.getLong(11), c.getLong(12))
-                put(row.id, row)
-            }
-        }
+    /** SQLite deduplicates canonical IDs; no all-directory object graph is retained on the Java heap. */
+    private fun graphEdges(excludeStorage: Boolean) = """d.present=1 AND d.is_link=0 AND d.rules_excluded=0
+        ${if (excludeStorage) "AND d.excluded_from_parent=0" else ""}
+        AND p.listing_state<>${IndexListing.UNREADABLE.ordinal}"""
+
+    private val graphSums get() = """COUNT(*) AS nodes,
+        COALESCE(SUM(CASE WHEN d.listing_state=${IndexListing.UNREADABLE.ordinal} THEN 0 ELSE d.direct_files END),0) AS files,
+        COALESCE(SUM(CASE WHEN d.listing_state=${IndexListing.UNREADABLE.ordinal} THEN 0 ELSE d.direct_bytes END),0) AS bytes,
+        COALESCE(SUM(CASE WHEN d.listing_state=${IndexListing.UNREADABLE.ordinal} THEN 0 ELSE d.direct_unknown END),0) AS unknown,
+        COALESCE(SUM(CASE WHEN d.listing_state=${IndexListing.UNREADABLE.ordinal} THEN 0 ELSE d.direct_unsupported END),0) AS unsupported,
+        COALESCE(SUM(CASE WHEN d.listing_state=${IndexListing.UNREADABLE.ordinal} THEN 1 ELSE 0 END),0) AS skipped,
+        COALESCE(MAX(CASE WHEN d.listing_state=${IndexListing.UNREADABLE.ordinal} THEN 0
+            WHEN d.listing_state<>${IndexListing.COMPLETE.ordinal} OR d.interrupted<>0 OR d.refresh_run IS NOT NULL THEN 1 ELSE 0 END),0) AS incomplete,
+        COALESCE(MAX(CASE WHEN d.listing_state=${IndexListing.UNREADABLE.ordinal} THEN 0
+            ELSE (d.known_changed & $CHANGE_INTRINSIC) END),0) AS changed"""
+
+    private fun graphSummary(c: Cursor, offset: Int, failed: Boolean): GraphSummary = GraphSummary(
+        IndexTotals(c.getLong(offset+1), (c.getLong(offset)-1).coerceAtLeast(0), c.getLong(offset+2),
+            c.getLong(offset+3), c.getLong(offset+4),
+            when { failed -> IndexScanState.FAILED; c.getInt(offset+6)!=0 -> IndexScanState.INTERRUPTED; else -> IndexScanState.COMPLETE },
+            c.getLong(offset+5)), c.getInt(offset+7)!=0)
+
+    private fun graphTotals(root: Long, excludeStorage: Boolean = false): GraphSummary {
+        val failed = db.rawQuery("""SELECT c.listing_state FROM index_directories d
+            JOIN index_directories c ON c.id=COALESCE(d.target_id,d.id) WHERE d.id=?""",
+            arrayOf(root.toString())).use { it.moveToFirst() && it.getInt(0)==IndexListing.UNREADABLE.ordinal }
+        return db.rawQuery("""WITH RECURSIVE walk(id) AS (
+            SELECT COALESCE(target_id,id) FROM index_directories WHERE id=? AND present=1 AND is_link=0
+            UNION SELECT COALESCE(d.target_id,d.id) FROM walk w
+            JOIN index_directories p ON p.id=w.id JOIN index_directories d ON d.parent_id=w.id
+            WHERE ${graphEdges(excludeStorage)}
+            ) SELECT $graphSums FROM walk w JOIN index_directories d ON d.id=w.id WHERE d.present=1""",
+            arrayOf(root.toString())).use { it.moveToFirst(); graphSummary(it, 0, failed) }
     }
 
-    private fun graphTotals(root: Long, rows: Map<Long, GraphDirectory>, children: Map<Long?, List<GraphDirectory>>,
-        seen: MutableSet<Long>, checkpoint: () -> Unit = {}, excludeStorage: Boolean = false,
-    ): GraphSummary {
-        val queue = ArrayDeque<Long>().apply { add(root) }
-        var count = 0L; var files = 0L; var bytes = 0L; var unknown = 0L; var unsupported = 0L; var skipped = 0L
-        var incomplete = false; var changed = false
-        while (queue.isNotEmpty()) {
-            checkpoint()
-            val row = rows[queue.removeFirst()] ?: continue
-            if (row.link || row.id != root && (row.rulesExcluded || excludeStorage && row.excluded)) continue
-            val actual = row.target ?: row.id
-            if (!seen.add(actual)) continue
-            val value = rows[actual] ?: continue
-            count++
-            if (value.listing == IndexListing.UNREADABLE) { skipped++; continue }
-            changed = changed || value.changed
-            incomplete = incomplete || value.listing != IndexListing.COMPLETE || value.interrupted || value.refreshing
-            files += value.files; bytes += value.bytes; unknown += value.unknown; unsupported += value.unsupported
-            children[actual].orEmpty().forEach { queue.addLast(it.id) }
-        }
-        val actual = rows[root]?.target ?: root
-        val failed = rows[actual]?.listing == IndexListing.UNREADABLE
-        return GraphSummary(IndexTotals(files, (count - 1).coerceAtLeast(0), bytes, unknown, unsupported,
-            when { failed -> IndexScanState.FAILED; incomplete -> IndexScanState.INTERRUPTED; else -> IndexScanState.COMPLETE }, skipped), changed)
-    }
-
-    /** Allocate shared contents to one visible child, conserving the parent's byte total. */
+    /** Assign shared contents to the first canonical sibling, then aliases, without a heap graph. */
     internal fun uniqueChildTotals(path: String, checkpoint: () -> Unit, excludeStorage: Boolean = false): Map<String, IndexTotals>? {
         val prefix = path.trimEnd('/') + "/"
         val hasAliases = db.rawQuery("""SELECT 1 FROM index_directories WHERE present=1 AND (target_id IS NOT NULL OR rules_excluded=1 OR (CAST(? AS INTEGER)=1 AND excluded_from_parent=1))
             AND (path=? OR substr(path,1,?)=?) LIMIT 1""", arrayOf(if(excludeStorage) "1" else "0", path, prefix.length.toString(), prefix)).use { it.moveToFirst() }
         if (!hasAliases) return null
-        val rows = aliasGraphRows()
-        val children = rows.values.groupBy { it.parent }
         val root = id(path) ?: return null
-        val seen = hashSetOf(root)
-        return buildMap {
-            for (child in children[root].orEmpty().filter { !it.rulesExcluded && (!excludeStorage || !it.excluded) }.sortedWith(compareBy<GraphDirectory> { it.target != null }.thenBy { it.path })) {
-                put(child.path, graphTotals(child.id, rows, children, seen, checkpoint, excludeStorage).totals)
-            }
+        checkpoint()
+        return db.rawQuery("""WITH RECURSIVE children AS (
+            SELECT id,path,COALESCE(target_id,id) AS actual,is_link,
+                (CASE WHEN target_id IS NULL THEN '0' ELSE '1' END)||path AS owner
+            FROM index_directories WHERE present=1 AND parent_id=? AND rules_excluded=0
+                ${if(excludeStorage) "AND excluded_from_parent=0" else ""}
+            ), walk(owner,id) AS (
+            SELECT owner,actual FROM children WHERE is_link=0 AND actual<>?
+            UNION SELECT w.owner,COALESCE(d.target_id,d.id) FROM walk w
+            JOIN index_directories p ON p.id=w.id JOIN index_directories d ON d.parent_id=w.id
+            WHERE ${graphEdges(excludeStorage)} AND COALESCE(d.target_id,d.id)<>?
+            ), assigned AS (SELECT id,MIN(owner) AS owner FROM walk GROUP BY id), summaries AS (
+            SELECT a.owner,$graphSums FROM assigned a JOIN index_directories d ON d.id=a.id
+            WHERE d.present=1 GROUP BY a.owner
+            ) SELECT child.path,COALESCE(s.nodes,0),COALESCE(s.files,0),COALESCE(s.bytes,0),
+                COALESCE(s.unknown,0),COALESCE(s.unsupported,0),COALESCE(s.skipped,0),
+                COALESCE(s.incomplete,0),COALESCE(s.changed,0),c.listing_state
+            FROM children child JOIN index_directories c ON c.id=child.actual
+            LEFT JOIN summaries s ON s.owner=child.owner ORDER BY c.total_bytes DESC,child.path LIMIT 2000""",
+            arrayOf(root.toString(), root.toString(), root.toString())).use { c ->
+            buildMap { while(c.moveToNext()) { checkpoint(); put(c.getString(0), graphSummary(c,1,c.getInt(9)==IndexListing.UNREADABLE.ordinal).totals) } }
         }
     }
 
@@ -529,11 +610,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         val full = directory(key, revision)
         val actual = contentPath(key)
         val root = id(actual) ?: return full
-        val rows = aliasGraphRows()
-        val children = rows.values.groupBy { it.parent }
-        val summary = graphTotals(root, rows, children, HashSet(), excludeStorage=true)
-        return full.copy(totals=summary.totals, scanState=summary.totals.scanState,
-            directDirectories=children[root].orEmpty().count { !it.excluded && !it.rulesExcluded })
+        val summary = graphTotals(root, excludeStorage=true)
+        val direct = db.rawQuery("""SELECT COUNT(*) FROM index_directories WHERE present=1 AND parent_id=?
+            AND rules_excluded=0 AND excluded_from_parent=0""", arrayOf(root.toString())).use { it.moveToFirst(); it.getInt(0) }
+        return full.copy(totals=summary.totals, scanState=summary.totals.scanState, directDirectories=direct)
     }
 
     internal fun hasScanRecords(root: String): Boolean = synchronized(lock) {
@@ -544,6 +624,18 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     internal fun completedTaskRoots(): Set<String> = db.rawQuery("""SELECT d.path FROM index_records r JOIN index_directories d ON d.id=r.directory_id
         WHERE r.state=? AND d.present=1 AND d.known_changed=0 AND d.scan_state=?""", arrayOf(IndexAttempt.COMPLETE.ordinal.toString(), IndexScanState.COMPLETE.ordinal.toString())).use {
         buildSet { while(it.moveToNext()) { val path = it.getString(0); if (!scanning(path)) add(path) } }
+    }
+    internal fun hasCompletedTaskCovering(path: String): Boolean = synchronized(lock) {
+        var parent = contentPath(path)
+        while (true) {
+            val complete = db.rawQuery("""SELECT 1 FROM index_directories d JOIN index_records r ON r.directory_id=d.id
+                WHERE d.path=? AND d.present=1 AND d.known_changed=0 AND d.scan_state=? AND r.state=?""",
+                arrayOf(parent, IndexScanState.COMPLETE.ordinal.toString(), IndexAttempt.COMPLETE.ordinal.toString())).use { it.moveToFirst() }
+            if (complete && !scanning(parent)) return@synchronized true
+            if (parent == "/") return@synchronized false
+            parent = parentPath(parent)
+        }
+        @Suppress("UNREACHABLE_CODE") false
     }
     internal fun scanning(path: String): Boolean = synchronized(lock) {
         val actual = contentPath(path)
@@ -586,7 +678,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     }
     internal fun abandon(writer: FileIndexWriter) = synchronized(lock) {
         runCatching { finished(writer, IndexAttempt.INTERRUPTED) }
-        writers.remove(writer.jobId); finishRetirement()
+        removeWriter(writer); finishRetirement()
     }
     fun markChanged() = synchronized(lock) {
         checkOpen(); mutation++

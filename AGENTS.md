@@ -151,6 +151,7 @@ index to navigation hints; write incident details in the matching file.
 | Recoverable deletion, recovery records, purge safety | [Trash](docs/lessons/trash.md) |
 | Shared-profile/removable storage, detection and capacity | [Storage](docs/lessons/storage.md) |
 | Tree identity, async expansion, pinning, selection, adapter and window behavior | [Tree and adapter](docs/lessons/tree-and-adapter.md) |
+| Fragmented index coverage, alias summaries and bounded memory | [File index](docs/lessons/file-index.md) |
 | Website background execution and foreground-service ownership | [Website background](docs/lessons/website-background.md) |
 | Text decoding/encoding, editor and highlighting limits | [Text handling](docs/lessons/text-handling.md) |
 | Git layouts, worktrees, metadata and cache invalidation | [Git viewer](docs/lessons/git-viewer.md) |

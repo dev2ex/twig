@@ -74,10 +74,12 @@ class ScanExclusions(val root: XFile, val config: ScanExclusionConfig,
         android.util.Log.w("twig-index", "Cannot read scan rules: ${file.path}", error)
     },
 ) {
-    private fun key(file: XFile) = file.scheme + "\u0000" + file.path
+    private fun hierarchical(file: XFile) = file.scheme == root.scheme && file.path.startsWith('/')
+    private fun key(file: XFile) = if (hierarchical(file)) ScanExclusionSettings.normalize(file.path) else file.scheme + "\u0000" + file.path
     private val base = DirectoryIgnore.parse("/", if (config.commonEnabled) config.commonRules else "")
     private val parents = HashMap<String, String>()
-    private val paths = hashMapOf(key(root) to root.path.takeIf { it.startsWith('/') }.orEmpty().ifEmpty { "/" })
+    private val paths = HashMap<String, String>().apply { if (!hierarchical(root)) put(key(root), "/") }
+    private fun direct(file: XFile) = hierarchical(file) && key(file) !in parents && key(file) !in paths
     private val layers = HashMap<String, DirectoryIgnore>()
     private val omitted = HashSet<String>()
     var localPolicy: com.twig.fs.local.LocalScanPolicy? = null
@@ -89,8 +91,16 @@ class ScanExclusions(val root: XFile, val config: ScanExclusionConfig,
         return dynamicPaths.filterTo(LinkedHashSet(), ::rootPatternExcludes)
     }
     private fun rootPresetExcludes(path: String) = rootRules.decision(path) ?: (path in dynamicPaths)
-    private fun parentLayer(file: XFile): DirectoryIgnore? = parents[key(file)]?.let(layers::get)
-        ?: if (file.path.startsWith('/')) layers[key(file.copy(path = file.parentPath))] else null
+    private fun layerAt(parent: String): DirectoryIgnore? {
+        var path = parent
+        while (true) {
+            layers[path]?.let { return it }
+            if (!path.startsWith('/') || path == "/") return null
+            path = parentPath(path)
+        }
+    }
+    private fun parentLayer(file: XFile): DirectoryIgnore? = parents[key(file)]?.let(::layerAt)
+        ?: if (hierarchical(file)) layerAt(parentPath(ScanExclusionSettings.normalize(file.path))) else null
     private fun inherited(directory: XFile): DirectoryIgnore {
         parentLayer(directory)?.let { return it }
         var rules = base
@@ -103,19 +113,34 @@ class ScanExclusions(val root: XFile, val config: ScanExclusionConfig,
     fun excluded(file: XFile) = decision(file) == true
     fun rootPatternExcludes(path: String) = rootPresetExcludes(path) && base.decision(path) == null
     fun rootExcluded(file: XFile) = decision(file) == null && rootPresetExcludes(path(file))
-    fun omitted(file: XFile): Boolean = key(file) != key(root) && (key(file) in omitted || excluded(file) || rootExcluded(file))
+    private fun omittedAncestor(file: XFile): Boolean {
+        var path = key(file)
+        while (true) {
+            if (path in omitted) return true
+            if (!hierarchical(file) || path == "/") return false
+            path = parentPath(path)
+        }
+    }
+    fun omitted(file: XFile): Boolean = key(file) != key(root) && (omittedAncestor(file) || excluded(file) || rootExcluded(file))
 
     fun listed(directory: XFile, entries: List<XFile>) {
         val directoryKey = key(directory)
         val directoryPath = path(directory)
         for (file in entries) {
             if (!file.isDir) continue
-            parents[key(file)] = directoryKey
-            paths[key(file)] = directoryPath.trimEnd('/') + "/" + file.scanRuleName()
-            if (directory != root && omitted(directory)) omitted += key(file)
+            val rulePath = directoryPath.trimEnd('/') + "/" + file.scanRuleName()
+            if (!hierarchical(file) || !direct(directory) || file.parentPath != directory.path.trimEnd('/').ifEmpty { "/" })
+                parents[key(file)] = directoryKey
+            if (rulePath != file.path) paths[key(file)] = rulePath
         }
-        if (directory != root && omitted(directory)) return
-        var rules = inherited(directory)
+        if (directory != root && omitted(directory)) {
+            if (!omittedAncestor(directory)) omitted += directoryKey
+            // Opaque children cannot derive their parent route from their own identifiers.
+            if (!direct(directory)) entries.filter { it.isDir }.forEach { omitted += key(it) }
+            return
+        }
+        val inherited = inherited(directory)
+        var rules = inherited
         for (name in if (config.gitignore) listOf(".gitignore", ".twigignore") else listOf(".twigignore")) {
             val file = entries.firstOrNull { !it.isDir && !it.isSymbolicLink && it.scanRuleName() == name } ?: continue
             try {
@@ -137,7 +162,8 @@ class ScanExclusions(val root: XFile, val config: ScanExclusionConfig,
             }
         }
         config.directories[ScanExclusionSettings.normalize(directoryPath)]?.let { rules = rules.layer(directoryPath, it) }
-        layers[directoryKey] = rules
+        if (directory == root || !direct(directory) || rules !== inherited) layers[directoryKey] = rules
+        else layers.remove(directoryKey)
     }
 }
 
