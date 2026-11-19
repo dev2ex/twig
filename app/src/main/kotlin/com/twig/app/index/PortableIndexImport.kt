@@ -57,6 +57,14 @@ internal class PortableIndexImport(private val db: SQLiteDatabase, input: File) 
         checkCancelled()
     }
 
+    /** The task record alone cannot make an interrupted root reusable. */
+    fun coverageState(): IndexAttempt = db.rawQuery("""SELECT r.state,d.scan_state,d.interrupted
+        FROM portable.index_records r JOIN portable.index_directories d ON d.id=r.directory_id""", null).use {
+        check(it.moveToFirst())
+        if (it.getInt(0) == IndexAttempt.COMPLETE.ordinal && it.getInt(1) == IndexScanState.COMPLETE.ordinal && it.getInt(2) == 0)
+            IndexAttempt.COMPLETE else IndexAttempt.LIMITED
+    }
+
     fun copy(root: String, rootId: Long, run: Long, checkCancelled: () -> Unit) {
         val prefix = root.trimEnd('/')
         val scope = "id IN (SELECT id FROM import_scope)"

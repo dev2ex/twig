@@ -279,7 +279,8 @@ maps keep memory bounded. Clearing old observations/records, insertion, ancestor
 budget checks and publication share one transaction. Failure or cancellation rolls it
 back. Overlapping index writers block import; unrelated scopes continue afterwards.
 Successful import advances the repository revision so old readers become stale. Recorded
-scan times and incomplete states are preserved rather than replaced by the import time.
+scan times and incomplete states are preserved rather than replaced by the import time;
+the completion dialog explicitly reports an incomplete imported scan, which cannot be reused.
 Temporary downloads and attachments are released on both success and failure.
 
 ### Overlapping tasks and ownership
@@ -502,4 +503,6 @@ measurements outside the repository. Optional
 pressure from long paths. When changing these environment inputs, run
 `:app:cleanTestFullDebugUnitTest :app:testFullDebugUnitTest --no-build-cache` to avoid
 reusing results from another configuration. Android interaction testing remains
-user-operated.
+user-operated. `FileIndexImportTest` also accepts `TWIG_PORTABLE_IMPORT_FIXTURE` as the
+path to a completed server-generated database for end-to-end import, properties and
+search checks; use a clean test task and disable the build cache when changing it.

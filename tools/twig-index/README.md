@@ -24,7 +24,10 @@ The executable must match the server's CPU and libc. ARM64 Linux builds can use
 Default updates retain unchanged file metadata and check each directory. `--full`
 performs a fresh traversal and replaces the database after successful completion.
 The root needs read/search/write access. Unreadable, missing or stale descendants
-are skipped with warnings. Fatal traversal/database errors preserve the previous
+are skipped with warnings. Skipped entry metadata errors do not mark the root record
+incomplete; their parent directory is listed again on the next update. A listing
+that stops early or a directory that changes during scanning remains incomplete.
+Fatal traversal/database errors preserve the previous
 published database and return exit status 1. Invalid arguments return 2.
 
 ## Database format

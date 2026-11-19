@@ -11,6 +11,7 @@ import com.twig.app.R
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexImportException
 import com.twig.app.index.IndexImportExistsException
+import com.twig.app.index.IndexAttempt
 import com.twig.core.XFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -44,14 +45,16 @@ internal fun showImportIndex(ctx: Context, owner: LifecycleOwner, root: XFile, i
                 val context = coroutineContext
                 runtime.importIndex(root, input, replace) { context.ensureActive() }
             }
-            try { import() } catch (_: IndexImportExistsException) {
+            val imported = try { import() } catch (_: IndexImportExistsException) {
                 // A scan may have published between the initial check and the download.
                 confirmReplacement()
                 replace = true
                 import()
             }
             positive.visibility = View.GONE
-            dialog.setMessage(ctx.getString(R.string.index_imported))
+            val message = ctx.getString(R.string.index_imported) +
+                if (imported == IndexAttempt.COMPLETE) "" else "\n" + ctx.getString(R.string.index_update_incomplete)
+            dialog.setMessage(message)
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
                 setText(R.string.dialog_ok); setOnClickListener { dialog.dismiss() }
             }

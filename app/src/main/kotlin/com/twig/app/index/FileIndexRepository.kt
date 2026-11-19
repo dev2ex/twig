@@ -137,6 +137,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         if (!replace && hasIndexWithin(root)) throw IndexImportExistsException()
         PortableIndexImport(db, input).use { portable ->
             portable.validate(validate)
+            val sourceState = portable.coverageState()
             try {
                 write {
                     validate()
@@ -150,6 +151,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             } catch (_: android.database.sqlite.SQLiteFullException) {
                 throw IndexImportException(com.twig.app.R.string.index_import_limit)
             }
+            sourceState
         }
     }
 

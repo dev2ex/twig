@@ -376,7 +376,7 @@ internal class FileIndexRuntime(
         return store.openExisting(access.binding.source)?.hasIndexWithin(access.binding.key(root)) == true
     }
 
-    internal fun importIndex(root: XFile, input: XFile, replace: Boolean, checkCancelled: () -> Unit) {
+    internal fun importIndex(root: XFile, input: XFile, replace: Boolean, checkCancelled: () -> Unit): IndexAttempt {
         require(root.scheme != "file" && root.isDir && !root.isSymbolicLink)
         require(input.scheme == root.scheme && !input.isDir && !input.isSymbolicLink &&
             input.path == root.path.trimEnd('/') + "/.twigindex.db")
@@ -416,7 +416,7 @@ internal class FileIndexRuntime(
             // Recheck access and publication after the download, outside the SQLite transaction.
             checkPublication(access.authorize())
             validate()
-            store.open(access.binding.source).importPortable(temporary, access.binding.key(root), replace, ::validate)
+            return store.open(access.binding.source).importPortable(temporary, access.binding.key(root), replace, ::validate)
         } finally {
             for (suffix in listOf("", "-journal", "-wal", "-shm")) File(temporary.path + suffix).delete()
         }

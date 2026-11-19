@@ -78,14 +78,14 @@ class FileIndexImportTest {
             assertTrue(w.finish())
         }
     }
-    private fun remote(onOpen: () -> Unit = {}, journal: Boolean = false): Pair<XFile,XFile> {
+    private fun remote(onOpen: () -> Unit = {}, journal: Boolean = false, rootPath: String = "/remote"): Pair<XFile,XFile> {
         val conn = SavedConnection("ftp","portable-import-test",user="alice")
         ConnectionStore.save(context,conn)
         val scheme = Connections.schemeOf(conn)
-        val base = FakeFileSystem(scheme,mapOf("/" to listOf("remote"),"/remote" to
+        val base = FakeFileSystem(scheme,mapOf("/" to listOf("remote", ".twigindex.db"),"/remote" to
             (listOf(".twigindex.db","Series") + if (journal) listOf(".twigindex.db-journal") else emptyList()),
             "/remote/Series" to listOf("live-only")),
-            mapOf("/remote/.twigindex.db" to "placeholder","/remote/.twigindex.db-journal" to "journal",
+            mapOf("/.twigindex.db" to "placeholder", "/remote/.twigindex.db" to "placeholder","/remote/.twigindex.db-journal" to "journal",
                 "/remote/Series/live-only" to "live"))
         val fs = object : FileSystem by base {
             override fun list(dir: XFile) = base.list(dir).map {
@@ -94,7 +94,7 @@ class FileIndexImportTest {
             override fun openInput(file: XFile): java.io.InputStream { onOpen(); return portable.inputStream() }
         }
         FsRegistry.register(fs); registered += scheme; Connections.ensure(context,conn)
-        val root = XFile(scheme,"/remote",true)
+        val root = XFile(scheme,rootPath,true)
         return root to fs.list(root).first { it.path.endsWith(".twigindex.db") }
     }
     @Test fun downloadedNetworkIndexIsReusableAndTemporaryFileIsRemoved() {
@@ -141,8 +141,11 @@ class FileIndexImportTest {
                 check(it.moveToFirst()); it.getLong(0)
             }
         }
-        val (root,input) = remote()
+        val (root,input) = remote(rootPath="/")
         FileIndexes.runtime(context).importIndex(root,input,false) {}
+        val initial = FileIndexes.candidates(context,root).single().candidate
+        assertEquals(IndexAttempt.COMPLETE, initial.lastAttempt)
+        assertEquals(IndexScanState.COMPLETE, initial.scanState)
         repeat(2) { pass ->
             if (pass == 1) FileIndexes.resetForTests(context)
             val stats = directoryStats(context,root).toList().last()
@@ -244,10 +247,20 @@ class FileIndexImportTest {
             it.execSQL("UPDATE index_directories SET scan_state=2,interrupted=1 WHERE path IN ('/','/Series')")
             it.execSQL("UPDATE index_records SET state=4")
         }
-        repo.importPortable(portable,"/media",false)
+        assertEquals(IndexAttempt.LIMITED,repo.importPortable(portable,"/media",false))
         assertEquals(IndexScanState.INTERRUPTED,repo.candidates("/media").single().scanState)
         assertFalse(repo.hasCompletedTaskCovering("/media/Series"))
     }
+    @Test fun completedRecordDoesNotHideAnInterruptedImportedRoot() {
+        editPortable {
+            it.execSQL("UPDATE index_directories SET scan_state=2,interrupted=1 WHERE path IN ('/','/Series')")
+            it.execSQL("UPDATE index_records SET state=1")
+        }
+        assertEquals(IndexAttempt.LIMITED,repo.importPortable(portable,"/media",false))
+        assertEquals(IndexScanState.INTERRUPTED,repo.candidates("/media").single().scanState)
+        assertFalse(repo.hasCompletedTaskCovering("/media/Series"))
+    }
+
     @Test fun storageLimitRollsBackAnOversizedReplacement() {
         editPortable { db ->
             db.transaction {

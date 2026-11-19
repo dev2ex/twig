@@ -648,8 +648,14 @@ fn generate_impl(
                     Ok(meta) => meta,
                     Err(error) if skippable(&error) => {
                         warn_skipped(progress, &path, &error);
-                        frame.partial = true;
+                        // A skipped entry does not interrupt the listing. Retry its
+                        // metadata next run even if this directory's stamp is unchanged.
+                        frame.cacheable = false;
                         frame.dirty = true;
+                        tx.prepare_cached(
+                            "UPDATE index_directories SET portable_signature=NULL WHERE path=?1",
+                        )?
+                        .execute([stored_path(&frame.key)])?;
                         if incremental {
                             remove_tree(&tx, &key, true)?;
                         }
@@ -1038,28 +1044,32 @@ mod tests {
         check(&db);
     }
     #[test]
-    fn stale_entries_are_skipped_and_incomplete_directories_are_retried() {
-        let root = fixture();
-        let first = scan(root.path(), false);
-        let next = generate_impl(
-            root.path(),
-            &Progress::default(),
-            true,
-            Duration::ZERO,
-            |path, handle| {
-                if path == root.path().join("media/sub/b") {
-                    Err(io::Error::from_raw_os_error(116))
-                } else {
-                    entry_metadata(path, handle)
-                }
-            },
-        )
-        .unwrap();
-        assert_eq!((next.files, next.bytes, next.skipped_errors), (2, 8, 1));
-        let db = Connection::open(first.output).unwrap();
-        assert_eq!(number(&db, "SELECT state FROM index_records"), 4);
-        check(&db);
-        assert_eq!(scan(root.path(), false).bytes, 15);
+    fn skipped_entry_errors_complete_the_record_but_retry_metadata() {
+        for errno in [13, 2, 116] {
+            let root = fixture();
+            let next = generate_impl(
+                root.path(),
+                &Progress::default(),
+                true,
+                Duration::ZERO,
+                |path, handle| {
+                    if path == root.path().join("media/sub/b") {
+                        Err(io::Error::from_raw_os_error(errno))
+                    } else {
+                        entry_metadata(path, handle)
+                    }
+                },
+            )
+            .unwrap();
+            assert_eq!((next.files, next.bytes, next.skipped_errors), (2, 8, 1));
+            let db = Connection::open(next.output).unwrap();
+            assert_eq!(number(&db, "SELECT state FROM index_records"), 1);
+            assert_eq!(number(&db, "SELECT COUNT(*) FROM index_directories WHERE interrupted<>0 OR scan_state<>1 OR listing_state<>1"), 0);
+            assert_eq!(number(&db, "SELECT COUNT(*) FROM index_directories WHERE path='/media/sub' AND portable_signature IS NOT NULL"), 0);
+            check(&db);
+            // No directory timestamps changed after the failed metadata read.
+            assert_eq!(scan(root.path(), false).bytes, 15);
+        }
     }
     #[test]
     fn changed_during_listing_is_partial_and_gets_no_reuse_hint() {
