@@ -1,7 +1,6 @@
 package com.twig.app.index
 
 import android.content.Context
-import com.twig.app.ConnectionStore
 import com.twig.app.Connections
 import com.twig.core.DirectoryIgnore
 import com.twig.core.FsRegistry
@@ -29,7 +28,7 @@ object ScanExclusionSettings {
     private fun source(ctx: Context, root: XFile): String {
         if (root.scheme == "file") return "file"
         val connection = Connections.ofScheme(root.scheme) ?: return root.scheme
-        return ConnectionStore.indexBinding(ctx, connection) ?: root.scheme
+        return FileIndexSource.connection(connection.label()).id
     }
     fun load(ctx: Context, root: XFile): ScanExclusionConfig {
         val p = prefs(ctx)

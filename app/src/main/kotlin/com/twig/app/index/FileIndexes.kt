@@ -28,8 +28,12 @@ object FileIndexes {
         Thread(task, "twig-index-maintenance").apply { isDaemon = true }
     }
 
-    @Synchronized internal fun runtime(ctx: Context) = runtimes.getOrPut(ctx.applicationContext) {
-        FileIndexRuntime(ctx.applicationContext)
+    internal fun runtime(ctx: Context): FileIndexRuntime {
+        val runtime = synchronized(this) { runtimes.getOrPut(ctx.applicationContext) {
+            FileIndexRuntime(ctx.applicationContext)
+        } }
+        scheduleRemovals(ctx.applicationContext, runtime, ConnectionStore.pendingIndexRemovals(ctx))
+        return runtime
     }
 
     private val pendingFlush = ConcurrentHashMap.newKeySet<FileIndexRuntime>()
@@ -112,14 +116,17 @@ object FileIndexes {
     }
 
     /** Revoke immediately on the caller; SQLite and deletion always run on a worker. */
-    internal fun retireConnections(ctx: Context, bindings: List<Pair<String, String>>) {
-        if (bindings.isEmpty()) return
-        val runtime = runtime(ctx)
-        val sources = bindings.map { (type, id) -> connectionSource(type, id) }
-        runtime.revoke(sources)
-        maintenance.execute {
-            for (source in sources) runCatching { runtime.remove(source) }
-                .onFailure { android.util.Log.w("twig-index", "Could not remove retired index", it) }
+    internal fun retireSources(ctx: Context, sources: List<FileIndexSource>) {
+        if (sources.isNotEmpty()) scheduleRemovals(ctx.applicationContext, runtime(ctx), sources)
+    }
+
+    private fun scheduleRemovals(ctx: Context, runtime: FileIndexRuntime, sources: Collection<FileIndexSource>) {
+        for (source in sources) if (runtime.revoke(source)) maintenance.execute {
+            runCatching { runtime.remove(source) { ConnectionStore.indexRemoved(ctx, source) } }
+                .onFailure {
+                    runtime.retryRemoval(source)
+                    android.util.Log.w("twig-index", "Could not remove retired index", it)
+                }
         }
     }
 
@@ -129,8 +136,7 @@ object FileIndexes {
         previous?.close()
     }
 
-    internal fun connectionSource(type: String, binding: String) =
-        FileIndexSource.of(type, binding, "/", "saved-account")
+    internal fun connectionSource(label: String) = FileIndexSource.connection(label)
 }
 
 /** A reported storage identity and its current canonical mount point; unknown UUIDs are ineligible. */
@@ -147,6 +153,7 @@ internal class FileIndexRuntime(
     private val storage = lazy { FileIndexStore(context, budgetBytes) }
     private val store get() = storage.value
     private val revoked = ConcurrentHashMap.newKeySet<FileIndexSource>()
+    private val removing = ConcurrentHashMap.newKeySet<FileIndexSource>()
     private val revision = java.util.concurrent.atomic.AtomicLong()
     @Volatile private var flushedRevision = 0L
     @Volatile private var closed = false
@@ -159,8 +166,13 @@ internal class FileIndexRuntime(
     }
     private fun clean() = revision.get() == flushedRevision
 
-    fun revoke(sources: List<FileIndexSource>) { revoked.addAll(sources) }
-    fun remove(source: FileIndexSource) { revoked += source; store.remove(source) }
+    fun revoke(source: FileIndexSource): Boolean { revoked += source; return removing.add(source) }
+    fun retryRemoval(source: FileIndexSource) { removing.remove(source) }
+    fun remove(source: FileIndexSource, removed: () -> Unit) {
+        store.remove(source) {
+            try { removed(); revoked.remove(source) } finally { removing.remove(source) }
+        }
+    }
 
     private fun access(root: XFile): Access? {
         if (locked()) return null
@@ -240,13 +252,16 @@ internal class FileIndexRuntime(
         } else {
             val connection = Connections.ofScheme(root.scheme) ?: return null
             if (connection.type !in FileIndexes.hierarchicalTypes) return null
-            val id = ConnectionStore.indexBinding(context, connection) ?: return null
-            Binding(FileIndexes.connectionSource(connection.type, id), connection.type, { file ->
+            val label = connection.label()
+            val connectionRevision = ConnectionStore.indexRevision(label)
+            if (!ConnectionStore.indexConnectionCurrent(context, connection)) return null
+            Binding(FileIndexes.connectionSource(label), connection.type, { file ->
                 require(file.scheme == root.scheme) { "Observation changed filesystem" }
                 requireCanonical(file.path)
                 require(contains(root.path, file.path)) { "Observation escaped the selected scope" }
                 file.path
-            }, { entry -> requireCanonical(entry.path); require(contains(root.path, entry.path)); entry.path }, { ConnectionStore.indexBindingCurrent(id) }, { true })
+            }, { entry -> requireCanonical(entry.path); require(contains(root.path, entry.path)); entry.path },
+                { ConnectionStore.indexRevision(label) == connectionRevision }, { true })
         }
         return Access(root, fs, permissionState, binding)
     }

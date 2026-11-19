@@ -7,6 +7,12 @@ data class FileIndexSource private constructor(val id: String) {
     init { require(id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' }) }
     companion object {
         internal fun stored(id: String) = FileIndexSource(id)
+        /** Same stable locator as favorites/history; credentials are never part of the digest. */
+        internal fun connection(label: String): FileIndexSource {
+            require(label.isNotEmpty())
+            return FileIndexSource(MessageDigest.getInstance("SHA-256").digest(label.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) })
+        }
         /**
          * Include the persistent account, endpoint, logical root and access context.
          * Length framing preserves opaque identities (including delimiters and newlines).

@@ -71,6 +71,24 @@ class ScanExclusionsTest {
         ctx.getSharedPreferences("twig_prefs", 0).edit().clear().commit()
         Secrets.reset(ctx)
     }
+    @Test fun restoredNetworkRulesKeepTheirSourceAssociationOnAnotherDevice() = runBlocking {
+        val connection = Connections.ofScheme(scheme)!!
+        val source = FileIndexes.connectionSource(connection.label())
+        val config = ScanExclusionConfig(directories = mapOf("/" to "/cache/", "/child" to "/cache/"))
+        ScanExclusionSettings.save(ctx, root(), config)
+        scan()
+        val out = java.io.ByteArrayOutputStream()
+        com.twig.app.secure.Backup.export(ctx, out, null)
+        FileIndexes.resetForTests(ctx)
+        ctx.getSharedPreferences("twig_prefs", 0).edit().clear().commit()
+        ctx.getSharedPreferences(ConnectionStore.FILE, 0).edit().clear().commit()
+        com.twig.app.secure.Backup.import(ctx, out.toByteArray(), null)
+        FileIndexes.resetForTests(ctx)
+        assertEquals(source, FileIndexes.connectionSource(ConnectionStore.all(ctx).single().label()))
+        assertEquals(config, ScanExclusionSettings.load(ctx, root()))
+        assertEquals(setOf("/root.txt", "/child", "/child/old.txt"), scan())
+    }
+
     @Test fun ordinaryDirectoriesDoNotAccumulateParentPathsOrIdenticalRuleLayers() {
         val rules = ScanExclusions(root(), ScanExclusionConfig())
         rules.listed(root(), emptyList())

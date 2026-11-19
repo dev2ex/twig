@@ -471,63 +471,74 @@ class FileIndexBindingTest {
     @Test fun productionNetworkBindingUsesPersistentAccountIdentityAndAcceptsZeroLengths() = runBlocking {
         val conn = SavedConnection("webdav", "https://index.example/dav", user = "account", password = "secret")
         val fs = network(conn)
-        val id = ConnectionStore.indexBinding(context, conn)!!
-        val source = FileIndexes.connectionSource(conn.type, id)
+        val source = FileIndexes.connectionSource(conn.label())
+        assertEquals("47641a156a068ab80c6af790e50d4ede014f32f410518c4fb4bbff50630661df", source.id)
         scanSearch(fs.root(), "", FileIndexes.observations(context, "search")).toList()
         val repo = FileIndexes.runtime(context).repository(source)
         val candidate = repo.candidates("/").single()
         assertEquals(IndexScanState.COMPLETE, candidate.scanState)
         repo.acquire(candidate)!!.use { assertEquals(0L, it.totals().unknownSizeFiles) }
         assertFalse(repo.file.name.contains("secret"))
-        assertFalse(context.getSharedPreferences(ConnectionStore.FILE, 0).getString("index_bindings", "")!!.contains("secret"))
+        assertFalse(context.getSharedPreferences(ConnectionStore.FILE, 0).contains("index_bindings"))
         val changed = conn.copy(name = "Renamed server")
         ConnectionStore.save(context, changed)
-        assertEquals(id, ConnectionStore.indexBinding(context, changed))
+        assertEquals(source, FileIndexes.connectionSource(changed.label()))
     }
 
     @Test fun credentialEditRevokesAnInFlightProductionWriterAndRemovesItsDatabase() = runBlocking {
         val conn = SavedConnection("webdav", "https://rotate.example/dav", user = "account", password = "old")
         val fs = network(conn)
-        val id = ConnectionStore.indexBinding(context, conn)!!
-        val source = FileIndexes.connectionSource(conn.type, id)
+        val source = FileIndexes.connectionSource(conn.label())
         val production = FileIndexes.runtime(context)
         scanSearch(fs.root(), "", FileIndexes.observations(context, "search")).toList()
         val oldFile = production.repository(source).file
         val observer = production.observe(fs.root(), "pending")!!
         val changed = conn.copy(password = "new")
+        val revision = ConnectionStore.indexRevision(conn.label())
         ConnectionStore.save(context, changed)
-        assertFalse(ConnectionStore.indexBindingCurrent(id))
-        assertNotEquals(id, ConnectionStore.indexBinding(context, changed))
+        assertTrue(ConnectionStore.indexRevision(conn.label()) > revision)
+        assertEquals(source, FileIndexes.connectionSource(changed.label()))
+        assertFalse(ConnectionStore.indexConnectionCurrent(context, conn))
         observer.entry(fs.root(), XFile(fs.scheme, "/later", false, size = 3))
         observer.finished(IndexAttempt.COMPLETE)
         FileIndexes.resetForTests(context)
         assertFalse(oldFile.exists())
+        Connections.ensure(context, changed)
+        FsRegistry.register(fs)
+        scanSearch(fs.root(), "", FileIndexes.observations(context, "search")).toList()
+        val rebuilt = FileIndexes.runtime(context)
+        rebuilt.openRead(fs.root())!!.use { assertEquals(3L, it.totals().knownBytes) }
+        assertEquals(oldFile, rebuilt.repository(source).file)
     }
 
-    @Test fun removedConnectionCannotReappearWithItsOldBinding() {
+    @Test fun removedConnectionReusesItsStableIdentityWithANewAccessRevision() {
         val conn = SavedConnection("smb", "nas", share = "Public", user = "user")
         ConnectionStore.save(context, conn)
-        val before = ConnectionStore.indexBinding(context, conn)!!
+        val before = FileIndexes.connectionSource(conn.label())
+        val revision = ConnectionStore.indexRevision(conn.label())
         ConnectionStore.remove(context, conn)
-        assertNull(ConnectionStore.indexBinding(context, conn))
+        assertFalse(ConnectionStore.indexConnectionCurrent(context, conn))
         ConnectionStore.save(context, conn)
-        assertNotEquals(before, ConnectionStore.indexBinding(context, conn))
-        assertFalse(ConnectionStore.indexBindingCurrent(before))
+        assertEquals(before, FileIndexes.connectionSource(conn.label()))
+        assertTrue(ConnectionStore.indexRevision(conn.label()) > revision)
     }
 
-    @Test fun endpointAccountRootAndTrustChangesRotateBindingsWhileFirstHostKeyLearningDoesNot() {
+    @Test fun sourceIdentityTracksLabelsWhileAccessEditsRevokeSnapshotsAndFirstTrustLearningDoesNot() {
         val original = SavedConnection("sftp", "nas", port = 22, user = "alice")
         ConnectionStore.save(context, original)
-        val first = ConnectionStore.indexBinding(context, original)!!
+        val first = FileIndexes.connectionSource(original.label())
+        val firstRevision = ConnectionStore.indexRevision(original.label())
         val learned = original.copy(hostKey = "ssh-ed25519:known")
         ConnectionStore.save(context, learned)
-        assertEquals(first, ConnectionStore.indexBinding(context, learned))
+        assertEquals(first, FileIndexes.connectionSource(learned.label()))
+        assertEquals(firstRevision, ConnectionStore.indexRevision(learned.label()))
         var before = learned
         for (after in listOf(learned.copy(hostKey = ""), learned.copy(user = "bob"), learned.copy(share = "other"), learned.copy(host = "other-host"))) {
-            val id = ConnectionStore.indexBinding(context, before)!!
+            val id = FileIndexes.connectionSource(before.label())
+            val revision = ConnectionStore.indexRevision(before.label())
             ConnectionStore.replace(context, before, after)
-            assertNotEquals(id, ConnectionStore.indexBinding(context, after))
-            assertFalse(ConnectionStore.indexBindingCurrent(id))
+            assertEquals(before.label() != after.label(), id != FileIndexes.connectionSource(after.label()))
+            assertTrue(ConnectionStore.indexRevision(before.label()) > revision)
             before = after
         }
     }
@@ -646,20 +657,42 @@ class FileIndexBindingTest {
     @Test fun readGateRejectsAStaleSshTrustSnapshot() {
         val conn = SavedConnection("sftp", "trusted", user = "alice", hostKey = "old")
         ConnectionStore.save(context, conn)
-        val id = ConnectionStore.indexBinding(context, conn)!!
+        val revision = ConnectionStore.indexRevision(conn.label())
         val updated = conn.copy(hostKey = "new")
         ConnectionStore.save(context, updated)
-        assertFalse(ConnectionStore.indexBindingCurrent(id))
-        assertNull(ConnectionStore.indexBinding(context, conn))
-        assertNotNull(ConnectionStore.indexBinding(context, updated))
+        assertTrue(ConnectionStore.indexRevision(conn.label()) > revision)
+        assertFalse(ConnectionStore.indexConnectionCurrent(context, conn))
+        assertTrue(ConnectionStore.indexConnectionCurrent(context, updated))
     }
 
-    @Test fun backupImportAlwaysCreatesFreshBindingsForTheRestoredConnections() {
+    @Test fun backupImportInvalidatesTheCacheWithoutChangingSourceIdentity() {
         val conn = SavedConnection("webdav", "https://restore.example/dav", password = "password")
         ConnectionStore.save(context, conn)
-        val id = ConnectionStore.indexBinding(context, conn)!!
+        val revision = ConnectionStore.indexRevision(conn.label())
+        val source = FileIndexes.connectionSource(conn.label())
         ConnectionStore.replaceAll(context, listOf(conn))
-        assertNotEquals(id, ConnectionStore.indexBinding(context, conn))
-        assertFalse(ConnectionStore.indexBindingCurrent(id))
+        assertEquals(source, FileIndexes.connectionSource(conn.label()))
+        assertTrue(ConnectionStore.indexRevision(conn.label()) > revision)
+    }
+
+    @Test fun pendingNetworkRemovalSurvivesRuntimeRestartAndLeavesLocalIndexesUntouched() = runBlocking {
+        val conn = SavedConnection("webdav", "https://restart.example/dav", user = "account")
+        val fs = network(conn)
+        val production = FileIndexes.runtime(context)
+        val source = FileIndexes.connectionSource(conn.label())
+        scanSearch(fs.root(), "", FileIndexes.observations(context, "search")).toList()
+        val networkFile = production.repository(source).file
+        scanDirStat(root(), observations = observations).toList()
+        val localFile = repo().file
+        FileIndexes.resetForTests(context)
+        // Model process death after the new connection preferences land, before queued deletion.
+        context.getSharedPreferences(ConnectionStore.FILE, 0).edit()
+            .putStringSet("index_pending_removal", setOf(source.id)).commit()
+        FileIndexes.runtime(context)
+        FileIndexes.resetForTests(context)
+        assertFalse(networkFile.exists())
+        assertTrue(localFile.exists())
+        assertEquals(3L, runtime.openRead(root())!!.use { it.totals().knownBytes })
+        assertTrue(ConnectionStore.pendingIndexRemovals(context).isEmpty())
     }
 }

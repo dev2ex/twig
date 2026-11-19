@@ -13,7 +13,7 @@ files into an authorized app source remains unimplemented.
 Each persistent source owns one private SQLite database under
 `noBackupFilesDir/file-index/<source-id>.db`. It survives process restarts and is excluded
 from configuration/system backups. Indexing never writes to the indexed filesystem.
-Different accounts, volumes and access contexts do not share records. If a database is
+Different connection labels, volumes and local access contexts do not share records. If a database is
 manually deleted while the app is running, the next store lookup retires its cached
 connection. Existing readers/writers drain before its sidecars are removed and a new
 scan can recreate it; existence checks alone do not recreate a missing database.
@@ -23,10 +23,18 @@ reported volume identity/path layout. System `/`, individual volumes and private
 paths use absolute normalized directory identities in this same source. A volume or
 access-context change selects a different source. This lets a scan through a storage
 alias reuse the same records as its backing directory, including after process restart.
-Saved network accounts use persistent random binding IDs; endpoint/account/root edits rotate
-those IDs, while display-name edits retain them. SFTP host-key verification must still
-match the saved connection snapshot. Removing a connection retires its source immediately;
-physical cache deletion waits for active writers and readers.
+Network database names and directory-rule settings keys both use lowercase hexadecimal
+`SHA-256(SavedConnection.label())`, matching the connection locator used by favorites and
+recent locations. No random binding or identity mapping is stored. Existing label semantics
+are retained, including their current account distinctions; display names and passwords
+are not part of the key. Local source identity and mount/permission partitioning are unchanged.
+Access-changing edits revoke in-flight snapshots using an in-memory connection revision
+and retire the stable database. A pending-removal set is persisted with connection changes
+so process death before asynchronous cleanup cannot expose an old cache after restart.
+Removal waits for active readers/writers to drain before the same database path is usable
+again. First SFTP host-key learning retains the cache; subsequent trust edits invalidate it.
+Directory rules keep their stable key across credential edits and backup restore. There is
+no migration of development UUID-based settings or caches.
 
 An index is neither an authorization grant nor a current filesystem snapshot. Before
 reuse, the access gate lists the selected root through the current backend and checks
@@ -208,7 +216,7 @@ Inputs share one evaluator:
   and `lost+found/`. The optional local-system `/` preset supplies virtual trees and
   detected shared-storage, USB/SD routes. It applies only when starting at system `/`.
 - Each source owns a map from normalized directory path to text in `twig_prefs`.
-  Local paths share one map; saved connections use their stable binding IDs. `/` is
+  Local paths share one map; saved connections use the same SHA-256 label key as their database. `/` is
   the source rule layer; descendants have independent layers. These settings are backed
   up with the existing preference file and add no SQLite tables.
 - `.twigignore` files found in actual listings are inherited from their containing

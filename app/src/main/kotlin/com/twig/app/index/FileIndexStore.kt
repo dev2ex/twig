@@ -65,7 +65,7 @@ class FileIndexStore(
     }
 
     /** Hide immediately; deletion waits for producers/readers to release their revision. */
-    @Synchronized fun remove(source: FileIndexSource) {
+    @Synchronized fun remove(source: FileIndexSource, removed: () -> Unit = {}) {
         check(!closed)
         val file = File(directory, "${source.id}.db")
         val repository = repositories[source]
@@ -75,10 +75,12 @@ class FileIndexStore(
                 deleteFiles(file)
                 synchronized(openFiles) { openFiles.remove(file.absolutePath) }
                 repositories.remove(source, repository)
+                removed()
             }
         } else synchronized(openFiles) {
             check(file.absolutePath !in openFiles) { "File index source is owned by another store" }
             deleteFiles(file)
+            removed()
         }
     }
 
