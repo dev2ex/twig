@@ -1327,4 +1327,11 @@
     <string name="index_import_busy">Pemindaian indeks sedang berjalan di area ini. Coba lagi setelah selesai.</string>
     <string name="index_import_invalid">Basis data indeks tidak valid atau tidak didukung.</string>
     <string name="index_import_limit">Indeks melebihi batas penyimpanan.</string>
+    <string name="index_title">Indeks</string>
+    <string name="index_local_source">Berkas lokal</string>
+    <string name="index_exclude">Kecualikan dan hapus indeks</string>
+    <string name="index_go_to_directory">Buka folder induk</string>
+    <string name="index_search_all">Cari di semua pustaka</string>
+    <string name="index_excluded_paths">Folder yang dikecualikan (satu jalur lengkap per baris)</string>
+    <string name="index_regenerate">Buat ulang indeks</string>
 </resources>

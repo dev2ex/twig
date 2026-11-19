@@ -1,0 +1,428 @@
+package com.twig.app.ui
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import com.twig.app.ConnectionStore
+import com.twig.app.Connections
+import com.twig.app.SavedConnection
+import com.twig.app.Prefs
+import com.twig.app.SortSpec
+import com.twig.app.FileSortKey
+import com.twig.app.FolderSortKey
+import com.twig.app.DirectoryView
+import com.twig.app.DirectoryViewStore
+import com.twig.app.index.FileIndexes
+import com.twig.app.index.IndexAttempt
+import com.twig.app.index.ScanExclusionSettings
+import com.twig.app.secure.Secrets
+import com.twig.core.FsRegistry
+import com.twig.core.ListingState
+import com.twig.core.XFile
+import com.twig.core.isWritableDir
+import com.twig.core.isMutable
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [24, 34])
+class IndexBrowserTest {
+    private lateinit var app: Application
+    private lateinit var vm: PaneViewModel
+    private lateinit var fs: FakeFileSystem
+    private lateinit var conn: SavedConnection
+    private val dispatcher = StandardTestDispatcher()
+
+    @Before fun setup() {
+        app=ApplicationProvider.getApplicationContext()
+        Secrets.reset(app)
+        FileIndexes.resetForTests(app)
+        File(app.noBackupFilesDir,"file-index").deleteRecursively()
+        app.getSharedPreferences(ConnectionStore.FILE,0).edit().clear().commit()
+        app.getSharedPreferences("twig_prefs",0).edit().clear().commit()
+        app.getSharedPreferences("twig_sort",0).edit().clear().commit()
+        app.getSharedPreferences(DirectoryViewStore.FILE,0).edit().clear().commit()
+        app.getSharedPreferences("twig_prefs",0).edit().putBoolean("remember_location",false).commit()
+        Dispatchers.setMain(dispatcher)
+        conn=SavedConnection("ftp","index-browser",user="alice")
+        ConnectionStore.save(app,conn)
+        fs=FakeFileSystem(Connections.schemeOf(conn),mapOf("/" to listOf("a","b"),"/a" to listOf("song.mp3","large.bin"),"/b" to listOf("other.mp3")),
+            mapOf("/a/song.mp3" to "abc","/a/large.bin" to "123456789","/b/other.mp3" to "12345"),writable=true)
+        FsRegistry.register(fs)
+        Connections.ensure(app,conn)
+        for(path in listOf("/a","/b")) {
+            val root=XFile(fs.scheme,path,true)
+            val observation=FileIndexes.runtime(app).observe(root,"generate")!!
+            fs.list(root).forEach { observation.entry(root,it) }
+            observation.listed(root,ListingState.COMPLETE,100)
+            observation.finished(IndexAttempt.COMPLETE)
+        }
+        vm=PaneViewModel(app).apply { io=dispatcher; bootstrap() }
+    }
+
+    @After fun cleanup() {
+        vm.collapseAll()
+        FileIndexes.resetForTests(app)
+        FsRegistry.unregister(fs.scheme)
+        Dispatchers.resetMain()
+        Secrets.reset(app)
+    }
+
+    private fun group()=vm.state.value.rows.filterIsInstance<PaneViewModel.GroupNode>().single { it.id=="index" }
+    private fun source()=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().singleOrNull { it.indexRecords }
+        ?: error("Missing index sources: ${vm.state.value}")
+
+    @Test fun indexPropertiesStayBasicAndNeverAccessDisconnectedSource()=runTest(dispatcher) {
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val directory=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a" }
+        vm.toggle(directory); advanceUntilIdle()
+        val file=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a/song.mp3" }
+        fs.listed.clear(); fs.opened.clear()
+        FsRegistry.unregister(fs.scheme)
+        for (node in listOf(null, source(), directory, file)) {
+            vm.toggleIndexInfo(node); advanceUntilIdle()
+            val card=vm.state.value.rows.filterIsInstance<PaneViewModel.InfoNode>().single()
+            assertEquals("index",card.file.scheme)
+            assertEquals(listOf(app.getString(com.twig.app.R.string.info_section_basic)),
+                com.twig.app.FileInfo.tabs(app,card.file,card.details).map { it.title })
+            assertFalse(card.scanning)
+            vm.selectInfoTab(card,0)
+            vm.updateInfoStats(card,true)
+            advanceUntilIdle()
+            assertTrue(fs.listed.isEmpty())
+            assertTrue(fs.opened.isEmpty())
+            vm.toggle(card); advanceUntilIdle()
+        }
+        val root=vm.indexInfo(null).sections.single().rows
+        assertTrue(root.any { it.second==app.getString(com.twig.app.R.string.info_contains_value,2L,3L) })
+        assertTrue(root.any { it.second==app.getString(com.twig.app.R.string.info_size_value,com.twig.app.Format.size(17),"17") })
+    }
+
+    @Test fun storedPropertiesShowModificationTimeAndDirectChildrenSeparatelyFromTotals()=runTest(dispatcher) {
+        val modified = 1_700_000_000_000L
+        val root = XFile(fs.scheme,"/a",true,lastModified=modified)
+        val child = XFile(fs.scheme,"/a/nested",true,lastModified=modified+1000)
+        val song = fs.resolve("/a/song.mp3").copy(lastModified=modified+2000)
+        val observation = FileIndexes.runtime(app).observe(root,"generate")!!
+        observation.entry(root,child)
+        observation.entry(root,song)
+        observation.entry(root,fs.resolve("/a/large.bin"))
+        observation.entry(child,XFile(fs.scheme,"/a/nested/deep.txt",false,size=4))
+        observation.listed(child,ListingState.COMPLETE,200)
+        observation.listed(root,ListingState.COMPLETE,200)
+        observation.finished(IndexAttempt.COMPLETE)
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val directory = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a" }
+        vm.toggle(directory); advanceUntilIdle()
+        val file = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path==song.path }
+        fs.listed.clear(); fs.opened.clear()
+        FsRegistry.unregister(fs.scheme)
+        val rows = vm.indexInfo(directory).sections.single().rows.toMap()
+        assertEquals(com.twig.app.Format.time(modified,app),rows[app.getString(com.twig.app.R.string.info_modified)])
+        assertEquals(app.getString(com.twig.app.R.string.info_contains_value,1L,2L),rows[app.getString(com.twig.app.R.string.info_contains)])
+        assertEquals(app.getString(com.twig.app.R.string.info_contains_value,1L,3L),rows[app.getString(com.twig.app.R.string.info_contains_all)])
+        val fileRows = vm.indexInfo(file).sections.single().rows.toMap()
+        assertEquals(com.twig.app.Format.time(song.lastModified,app),fileRows[app.getString(com.twig.app.R.string.info_modified)])
+        assertFalse(fileRows.containsKey(app.getString(com.twig.app.R.string.info_contains)))
+        val sourceRows = vm.indexInfo(source()).sections.single().rows.toMap()
+        assertEquals(app.getString(com.twig.app.R.string.info_unavailable),sourceRows[app.getString(com.twig.app.R.string.info_contains)])
+        assertEquals(app.getString(com.twig.app.R.string.info_unavailable),sourceRows[app.getString(com.twig.app.R.string.info_modified)])
+        assertTrue(fs.listed.isEmpty())
+        assertTrue(fs.opened.isEmpty())
+    }
+
+    private fun seedPictures() {
+        for ((path, names) in listOf("/a" to listOf("first.jpg", "second.jpg"), "/b" to listOf("third.jpg"))) {
+            val root = XFile(fs.scheme,path,true)
+            val observation = FileIndexes.runtime(app).observe(root,"generate")!!
+            names.forEach { observation.entry(root,XFile(fs.scheme,"$path/$it",false,size=4)) }
+            observation.listed(root,ListingState.COMPLETE,200)
+            observation.finished(IndexAttempt.COMPLETE)
+        }
+    }
+
+    @Test fun indexImagePagingAndReturnStayWithinTheOriginalDirectoryOccurrence()=runTest(dispatcher) {
+        seedPictures()
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val directory = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a" }
+        vm.toggle(directory); advanceUntilIdle()
+        val node = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.name=="second.jpg" }
+        fs.listed.clear(); fs.opened.clear(); FsRegistry.unregister(fs.scheme)
+        val origin = vm.indexImages(node)
+        assertEquals(listOf("first.jpg", "second.jpg"),origin.images.map { it.name })
+        assertEquals(1,origin.startIndex)
+        val before = vm.state.value.rows.map { it.key }
+        assertTrue(vm.revealIndexedImage(origin.images.first(),origin))
+        advanceUntilIdle()
+        assertEquals(directory.key,vm.state.value.currentKey)
+        assertEquals(origin.rowKeys[PaneViewModel.fileKey(origin.images.first())],vm.state.value.scrollKey)
+        assertEquals(before,vm.state.value.rows.map { it.key })
+        assertTrue(fs.listed.isEmpty()); assertTrue(fs.opened.isEmpty())
+    }
+
+    @Test fun imageReturnWaitsForForegroundIndexReloadBeforeConsumingItsScrollTarget()=runTest(dispatcher) {
+        seedPictures()
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val directory = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a" }
+        vm.toggle(directory); advanceUntilIdle()
+        val node = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.name=="first.jpg" }
+        val origin = vm.indexImages(node)
+        val viewed = origin.images.last()
+        val target = origin.rowKeys.getValue(PaneViewModel.fileKey(viewed))
+        fs.listed.clear(); fs.opened.clear(); FsRegistry.unregister(fs.scheme)
+        vm.refreshOnResume()
+        assertTrue(vm.state.value.restoring)
+        assertTrue(vm.state.value.rows.none { it.key==target })
+        assertTrue(vm.revealIndexedImage(viewed,origin))
+        assertEquals(target,vm.state.value.scrollKey)
+        assertTrue(vm.state.value.restoring)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.restoring)
+        assertTrue(vm.state.value.rows.any { it.key==target })
+        assertEquals(target,vm.state.value.scrollKey)
+        assertEquals(directory.key,vm.state.value.currentKey)
+        assertTrue(fs.listed.isEmpty()); assertTrue(fs.opened.isEmpty())
+    }
+
+    @Test fun scopedSearchAndItsLastViewedImageSurviveForegroundReauthorization()=runTest(dispatcher) {
+        seedPictures()
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val directory = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a" }
+        vm.startIndexSearch(directory,"*.jpg"); advanceUntilIdle()
+        val search = vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single()
+        val node = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.name=="first.jpg" }
+        val origin = vm.indexImages(node)
+        val viewed = origin.images.last()
+        val target = origin.rowKeys.getValue(PaneViewModel.fileKey(viewed))
+        fs.listed.clear(); fs.opened.clear(); FsRegistry.unregister(fs.scheme)
+        vm.refreshOnResume()
+        assertTrue(vm.state.value.restoring)
+        assertTrue(vm.state.value.rows.none { it.key==search.key })
+        assertTrue(vm.revealIndexedImage(viewed,origin))
+        advanceUntilIdle()
+        assertFalse(vm.state.value.restoring)
+        assertTrue(vm.state.value.rows.any { it.key==search.key })
+        assertTrue(vm.state.value.rows.any { it.key==target })
+        assertEquals(search.key,vm.state.value.currentKey)
+        assertEquals(target,vm.state.value.scrollKey)
+        assertTrue(fs.listed.isEmpty()); assertTrue(fs.opened.isEmpty())
+    }
+
+    @Test fun indexSearchImagesPageAcrossResultsAndNeverRevealALivePathOnReturn()=runTest(dispatcher) {
+        seedPictures()
+        vm.toggle(group()); advanceUntilIdle()
+        vm.startIndexSearch(null,"*.jpg"); advanceUntilIdle()
+        val search = vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single()
+        val node = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.name=="first.jpg" }
+        fs.listed.clear(); fs.opened.clear(); FsRegistry.unregister(fs.scheme)
+        val origin = vm.indexImages(node)
+        assertEquals(setOf("first.jpg", "second.jpg", "third.jpg"),origin.images.map { it.name }.toSet())
+        val last = origin.images.last()
+        assertTrue(vm.revealIndexedImage(last,origin))
+        advanceUntilIdle()
+        assertEquals(search.key,vm.state.value.currentKey)
+        assertEquals(origin.rowKeys[PaneViewModel.fileKey(last)],vm.state.value.scrollKey)
+        vm.toggle(search)
+        val remaining = vm.state.value.rows.map { it.key }
+        assertFalse(vm.revealIndexedImage(last,origin))
+        advanceUntilIdle()
+        assertTrue(fs.listed.isEmpty()); assertTrue(fs.opened.isEmpty())
+        assertEquals(remaining,vm.state.value.rows.map { it.key })
+    }
+
+    @Test fun sourcesUseConnectionPresentationAndBrowseOnlyRecordedChildren()=runTest(dispatcher) {
+        vm.toggle(group()); advanceUntilIdle()
+        assertEquals(conn.displayLabel(),source().label)
+        assertEquals(FileIcons.sourceIconOfType(conn.type),source().sourceIcon)
+        fs.listed.clear()
+        vm.toggle(source()); advanceUntilIdle()
+        val records=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().filter { it.indexEntry!=null }
+        assertEquals(listOf("/a","/b"),records.map { it.file.path })
+        assertTrue(records.all { it.indexEntry!!.indexedMs!=null })
+        assertTrue(fs.listed.isEmpty())
+        fs.listed.clear()
+        vm.toggle(records.first()); advanceUntilIdle()
+        assertTrue(fs.listed.isEmpty())
+        assertTrue(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.path=="/a/song.mp3" })
+        assertEquals(vm.state.value.rows.size,vm.state.value.rows.map { it.key }.distinct().size)
+        vm.up()
+        assertEquals(source().key,vm.state.value.currentKey)
+        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.path=="/a/song.mp3" })
+    }
+
+    @Test fun searchAllWorksBeforeOpeningTheIndexAndAttachesResultsToItsOwnBranch()=runTest(dispatcher) {
+        vm.startIndexSearch(null,"*.mp3"); advanceUntilIdle()
+        val result=vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single()
+        assertEquals("index",result.root.scheme)
+        assertEquals(2,result.matchedFiles)
+        assertFalse(result.scanning)
+        assertEquals(2,vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().count { !it.file.isDir })
+    }
+
+    @Test fun disconnectedSourceCanBrowseSearchExcludeAndAnalyzeOnlyItsDatabase()=runTest(dispatcher) {
+        val sourceId=FileIndexes.connectionSource(conn.label())
+        val runtime=FileIndexes.runtime(app)
+        val repository=runtime.repository(sourceId)
+        fun dir(path: String)=com.twig.app.index.IndexEntry(path,path,path.substringAfterLast('/'),com.twig.app.index.IndexKind.DIRECTORY)
+        fun leaf(path: String,size: Long)=com.twig.app.index.IndexEntry(path,path,path.substringAfterLast('/'),com.twig.app.index.IndexKind.FILE,size)
+        repository.begin(dir("/usage"),"generate")!!.use { writer ->
+            writer.listing("/usage",listOf(dir("/usage/deep"),leaf("/usage/item",3)),coveredMs=100)
+            writer.listing("/usage/deep",listOf(leaf("/usage/deep/child",7)),coveredMs=100)
+            writer.finish(IndexAttempt.LIMITED)
+        }
+        repository.markChanged()
+        FsRegistry.unregister(fs.scheme)
+        fs.listed.clear(); fs.opened.clear()
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val directory=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.indexEntry?.entry?.path=="/a" }
+        vm.toggle(directory); advanceUntilIdle()
+        vm.startIndexSearch(directory,"*.mp3"); advanceUntilIdle()
+        assertEquals(1,vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single().matchedFiles)
+        assertFalse(FsRegistry.all().any { it.scheme==fs.scheme })
+        ScanExclusionSettings.setUsageUseIndex(app,false)
+        val forest=readUsage(app,fs.root(),TreemapScanner(app.cacheDir),library=sourceId)
+        assertEquals(27L,forest.root.size)
+        assertEquals(setOf("/a","/b","/usage"),forest.root.children!!.map { it.file.path }.toSet())
+        UsageNavigation(app,false,forest).use { navigation ->
+            val branch=forest.root.children!!.single { it.file.path=="/a" }
+            val page=navigation.prepare(branch) {}
+            assertEquals(12L,page.root.size)
+            page.indexed?.close()
+        }
+        val target=XFile(fs.scheme,"/usage",true,canWrite=false)
+        val result=readUsage(app,target,TreemapScanner(app.cacheDir),forceLive=true,library=sourceId)
+        assertEquals(10L,result.root.size)
+        assertTrue(result.indexed!!.metadataOnly)
+        assertTrue(result.root.incomplete)
+        UsageNavigation(app,true,result).use { navigation ->
+            val deep=result.root.children!!.single { it.file.path=="/usage/deep" }
+            val page=navigation.prepare(deep) {}
+            assertEquals(7L,page.root.size)
+            assertEquals(listOf("/usage/deep/child"),page.root.children!!.map { it.file.path })
+        }
+        try {
+            readUsage(app,XFile(fs.scheme,"/missing",true),TreemapScanner(app.cacheDir),library=sourceId)
+            fail("Missing metadata must not start a live scan")
+        } catch (_: com.twig.app.index.IndexAccessException) { }
+        runtime.exclude(directory.file,sourceId)
+        assertTrue(runtime.browseLibrary(sourceId,directory.file,false).isEmpty())
+        assertTrue(fs.listed.isEmpty()); assertTrue(fs.opened.isEmpty())
+    }
+
+    @Test fun indexListingsFollowGlobalAndDirectorySortWithoutBackendReads()=runTest(dispatcher) {
+        Prefs.setThumbs(app,false)
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        fs.listed.clear()
+        fun records()=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().filter { it.indexEntry!=null }
+        vm.setSort(SortSpec(folderBy=FolderSortKey.NAME_REVERSED))
+        assertEquals(listOf("/b","/a"),records().map { it.file.path })
+        assertTrue(fs.listed.isEmpty())
+        vm.setSort(SortSpec())
+        assertEquals(listOf("/a","/b"),records().map { it.file.path })
+        val directory=records().first()
+        vm.toggle(directory); advanceUntilIdle()
+        fs.listed.clear()
+        val scope=directory.file
+        DirectoryViewStore.save(app,scope,DirectoryView(sort=SortSpec(by=FileSortKey.SIZE,reversed=true)))
+        vm.resortAll()
+        fun leaves()=records().filter { !it.file.isDir }.map { it.file.name }
+        assertEquals(listOf("large.bin","song.mp3"),leaves())
+        assertTrue(fs.listed.isEmpty())
+        vm.reloadIndexBrowser(); advanceUntilIdle()
+        assertEquals(listOf("large.bin","song.mp3"),leaves())
+        DirectoryViewStore.save(app,scope,DirectoryView(sort=SortSpec(by=FileSortKey.NAME,reversed=true)))
+        vm.resortAll()
+        assertEquals(listOf("song.mp3","large.bin"),leaves())
+    }
+
+    @Test fun indexedRowsAndSearchResultsCannotBecomeWritableDestinations()=runTest(dispatcher) {
+        assertTrue(fs.root().isWritableDir())
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        assertFalse(vm.currentDir!!.isWritableDir())
+        val directory=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.indexEntry!=null }
+        assertFalse(directory.file.isMutable())
+        vm.toggle(directory); advanceUntilIdle()
+        assertFalse(vm.currentDir!!.isWritableDir())
+        assertTrue(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().filter { it.indexBrowse }.all { !it.file.canWrite })
+        vm.startIndexSearch(directory,"*.mp3"); advanceUntilIdle()
+        val result=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { !it.file.isDir && it.keyPrefix.startsWith("index:search:") }
+        assertTrue(result.indexBrowse)
+        assertFalse(result.file.isMutable())
+        assertEquals("/a/song.mp3",result.file.path)
+    }
+
+    @Test fun refreshingIndexKeepsVisibleRowsSelectionAndSearchWhileWorkersRun()=runTest(dispatcher) {
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val directory=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.indexEntry!=null }
+        vm.toggle(directory); advanceUntilIdle()
+        vm.startIndexSearch(directory,"*.mp3"); advanceUntilIdle()
+        val before=vm.state.value
+        vm.reloadIndexBrowser()
+        assertEquals(before.rows,vm.state.value.rows)
+        assertEquals(before.currentKey,vm.state.value.currentKey)
+        vm.reloadIndexBrowser()
+        advanceUntilIdle()
+        assertEquals(before.rows.map { it.key },vm.state.value.rows.map { it.key })
+        assertEquals(before.currentKey,vm.state.value.currentKey)
+        assertEquals(1,vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single().matchedFiles)
+    }
+
+    @Test fun actionSearchTracksTheSelectedIndexScopeAndItsResults()=runTest(dispatcher) {
+        vm.toggle(group()); advanceUntilIdle()
+        assertEquals(group(),vm.indexSearchTarget())
+        val source=source()
+        vm.toggle(source); advanceUntilIdle()
+        assertEquals(source.key,vm.indexSearchTarget()!!.key)
+        val directory=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.indexEntry!=null }
+        vm.toggle(directory); advanceUntilIdle()
+        assertEquals(directory.key,vm.indexSearchTarget()!!.key)
+        vm.startIndexSearch(directory,"*.mp3"); advanceUntilIdle()
+        assertEquals(directory.key,vm.indexSearchTarget()!!.key)
+        assertEquals(1,vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single().matchedFiles)
+    }
+
+    @Test fun parentGenerationKeepsExplicitExclusionsOutOfCoverageAndTheBrowser()=runTest(dispatcher) {
+        val excluded=XFile(fs.scheme,"/a",true)
+        FileIndexes.runtime(app).exclude(excluded)
+        scanSearch(fs.root(),"no-match",FileIndexes.observations(app,"generate")).toList()
+        val runtime=FileIndexes.runtime(app)
+        val rows=runtime.browse(fs.root(),false)
+        assertEquals(listOf("/b"),rows.map { it.entry.path })
+        assertEquals(1L,runtime.browse(fs.root(),true).single().totals!!.files)
+        assertTrue(runtime.hasCompleteWithin(fs.root()))
+    }
+
+    @Test fun exclusionRemovesFactsAndPersistsTheScope()=runTest(dispatcher) {
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val target=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.indexEntry?.entry?.path=="/a" }
+        vm.excludeIndex(target); advanceUntilIdle()
+        assertEquals(setOf("/a"),ScanExclusionSettings.load(app,target.file).excluded)
+        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.indexEntry?.entry?.path=="/a" })
+        assertTrue(FileIndexes.runtime(app).browse(XFile(fs.scheme,"/a",true),false).isEmpty())
+        assertEquals(1,FileIndexes.runtime(app).browse(fs.root(),true).size)
+    }
+}

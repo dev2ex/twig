@@ -301,7 +301,8 @@ class StripWriteActionsTest {
         activity.findViewById<View>(R.id.strip_right).findViewById<View>(R.id.as_search).performClick()
         idle()
         val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
-        assertEquals(activity.getString(R.string.search_hint), editInputs(dialog.window!!.decorView).single().hint.toString())
+        assertEquals(activity.getString(R.string.search_hint), editInputs(dialog.window!!.decorView)
+            .single { it.hint == activity.getString(R.string.search_hint) }.hint.toString())
         dialog.dismiss()
         vm.currentDir = null
         activity.onClipTargetChanged()

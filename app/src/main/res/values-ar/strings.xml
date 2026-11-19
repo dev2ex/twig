@@ -1331,4 +1331,11 @@
     <string name="index_import_busy">يجري فحص فهرس في هذا النطاق. حاول بعد انتهائه.</string>
     <string name="index_import_invalid">قاعدة بيانات الفهرس غير صالحة أو غير مدعومة.</string>
     <string name="index_import_limit">يتجاوز الفهرس حد التخزين.</string>
+    <string name="index_title">الفهرس</string>
+    <string name="index_local_source">الملفات المحلية</string>
+    <string name="index_exclude">استبعاد وحذف الفهرس</string>
+    <string name="index_go_to_directory">الانتقال إلى المجلد الحاوي</string>
+    <string name="index_search_all">البحث في كل المكتبات</string>
+    <string name="index_excluded_paths">المجلدات المستبعدة (مسار كامل واحد في كل سطر)</string>
+    <string name="index_regenerate">إعادة إنشاء الفهرس</string>
 </resources>

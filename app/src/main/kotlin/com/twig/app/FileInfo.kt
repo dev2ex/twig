@@ -68,6 +68,34 @@ object FileInfo {
         return Details(listOf(Section(s(ctx, R.string.info_section_basic), rows)))
     }
 
+    /** Properties from stored metadata only; never inspect or open the original source. */
+    fun stored(ctx: Context, file: XFile, name: String = file.name,
+        totals: com.twig.app.index.IndexTotals? = null,
+        directCounts: Pair<Long, Long>? = null): Details {
+        val rows = buildList {
+            add(s(ctx, R.string.info_name) to name)
+            add(s(ctx, R.string.info_path) to file.path)
+            if (file.scheme != "index") add(s(ctx, R.string.info_source) to Format.schemeLabel(file.scheme))
+            add(s(ctx, R.string.info_type) to (if (file.isSymbolicLink) s(ctx, R.string.info_symbolic_link) else if (file.isDir) s(ctx, R.string.info_folder) else OpenFiles.mimeOf(file.name)))
+            file.linkTarget?.let { add(s(ctx, R.string.info_link_target) to it) }
+            val modified = s(ctx, R.string.info_modified) to if (file.lastModified > 0)
+                Format.time(file.lastModified, ctx) else s(ctx, R.string.info_unavailable)
+            if (file.isDir) add(s(ctx, R.string.info_contains) to (directCounts?.let { (dirs, files) ->
+                s(ctx, R.string.info_contains_value, dirs, files)
+            } ?: s(ctx, R.string.info_unavailable)))
+            if (file.isDir) add(modified)
+            if (totals != null) {
+                add(s(ctx, R.string.info_contains_all) to s(ctx, R.string.info_contains_value, totals.directories, totals.files))
+                add(s(ctx, if (totals.exact) R.string.info_total_size else R.string.index_known_bytes) to
+                    s(ctx, R.string.info_size_value, Format.size(totals.knownBytes), "%,d".format(totals.knownBytes)))
+            } else if (!file.isDir && file.size >= 0) {
+                add(s(ctx, R.string.info_size) to s(ctx, R.string.info_size_value, Format.size(file.size), "%,d".format(file.size)))
+            }
+            if (!file.isDir) add(modified)
+        }
+        return Details(listOf(Section(s(ctx, R.string.info_section_basic), rows)))
+    }
+
     /** Listing metadata first; no file reads or directory listings before the card appears. */
     fun initial(ctx: Context, file: XFile): Details = Details(buildList {
         add(basic(ctx, file, includeContents = false))

@@ -1327,4 +1327,11 @@
     <string name="index_import_busy">Bu alanda dizin taraması sürüyor. Bittikten sonra tekrar deneyin.</string>
     <string name="index_import_invalid">Geçersiz veya desteklenmeyen dizin veritabanı.</string>
     <string name="index_import_limit">Dizin depolama sınırını aşıyor.</string>
+    <string name="index_title">Dizin</string>
+    <string name="index_local_source">Yerel dosyalar</string>
+    <string name="index_exclude">Hariç tut ve dizini kaldır</string>
+    <string name="index_go_to_directory">Üst klasöre git</string>
+    <string name="index_search_all">Tüm kitaplıklarda ara</string>
+    <string name="index_excluded_paths">Hariç tutulan klasörler (her satırda bir tam yol)</string>
+    <string name="index_regenerate">Dizini yeniden oluştur</string>
 </resources>

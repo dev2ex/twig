@@ -4,7 +4,7 @@ import android.os.CancellationSignal
 import com.twig.core.XFile
 import java.io.Closeable
 
-/** Request-scoped authorized live reader. All methods, including close, belong on workers. */
+/** Request-scoped reader with live-backend or private-library authorization. All methods, including close, belong on workers. */
 internal class AuthorizedIndexRead(
     val selection: IndexSelection,
     private val reader: FileIndexReader,

@@ -1363,4 +1363,11 @@
     <string name="index_import_busy">В этой области идёт сканирование индекса. Повторите после завершения.</string>
     <string name="index_import_invalid">Недопустимая или неподдерживаемая база индекса.</string>
     <string name="index_import_limit">Индекс превышает лимит хранилища.</string>
+    <string name="index_title">Индекс</string>
+    <string name="index_local_source">Локальные файлы</string>
+    <string name="index_exclude">Исключить и удалить индекс</string>
+    <string name="index_go_to_directory">Перейти в содержащую папку</string>
+    <string name="index_search_all">Искать во всех библиотеках</string>
+    <string name="index_excluded_paths">Исключённые папки (один полный путь в строке)</string>
+    <string name="index_regenerate">Пересоздать индекс</string>
 </resources>

@@ -150,6 +150,47 @@ class FolderCountsRowTest {
         }
     }
 
+    @Test fun `indexed totals use ordinary fixed count slots zero visibility and overflow labels`() {
+        Prefs.setFolderCounts(app, true)
+        val adapter = adapter()
+        val count = DirectoryCounts.Count(0, 2000)
+        val ordinary = PaneViewModel.FileNode(dir, 1, true, false, directoryCount=count)
+        val entry = com.twig.app.index.IndexEntry(dir.path,dir.path,dir.name,com.twig.app.index.IndexKind.DIRECTORY)
+        val totals = com.twig.app.index.IndexTotals(2000,0,100,0,0,com.twig.app.index.IndexScanState.COMPLETE)
+        val indexed = ordinary.copy(keyPrefix="index:",indexBrowse=true,
+            indexEntry=com.twig.app.index.IndexBrowserEntry(entry,totals))
+        adapter.submitList(listOf(ordinary,indexed))
+        val holder = adapter.createViewHolder(parent(),adapter.getItemViewType(0))
+        adapter.onBindViewHolder(holder,0)
+        val directory = holder.itemView.findViewById<TextView>(R.id.directoryCount)
+        val file = holder.itemView.findViewById<TextView>(R.id.fileCount)
+        val widths = directory.layoutParams.width to file.layoutParams.width
+        adapter.onBindViewHolder(holder,1)
+        assertEquals(widths,directory.layoutParams.width to file.layoutParams.width)
+        assertEquals("0",directory.text.toString())
+        assertEquals(View.INVISIBLE,directory.visibility)
+        assertEquals("999+",file.text.toString())
+        assertEquals(View.VISIBLE,file.visibility)
+        assertNotNull(directory.compoundDrawablesRelative[0])
+        assertNotNull(file.compoundDrawablesRelative[0])
+    }
+
+    @Test fun `index rows keep static icons without source sniff apk or thumbnail jobs`() {
+        val adapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {}, thumbs=true)
+        val files = listOf(dir.copy(path="/offline/photo.jpg",isDir=false,size=123),
+            dir.copy(path="/offline/package.apk",isDir=false,size=123),
+            dir.copy(path="/offline/unknown",isDir=false,size=123),
+            dir.copy(path="/offline/link",isDir=false,size=123,isSymbolicLink=true))
+        adapter.submitList(files.map { PaneViewModel.FileNode(it,1,false,false,indexBrowse=true) })
+        val holder = adapter.createViewHolder(parent(),adapter.getItemViewType(0))
+        files.indices.forEach { index ->
+            adapter.onBindViewHolder(holder,index)
+            val icon=holder.itemView.findViewById<android.widget.ImageView>(R.id.icon)
+            assertNull("Index icon binding must not enqueue source work",icon.tag)
+            assertEquals(View.VISIBLE,holder.itemView.findViewById<View>(R.id.info_toggle).visibility)
+        }
+    }
+
     @Test fun `setting is independent defaults off and disabled rows do not request counts`() {
         assertFalse(Prefs.folderCounts(app))
         val before = Prefs.uiSignature(app)

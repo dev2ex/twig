@@ -1327,4 +1327,11 @@
     <string name="index_import_busy">इस क्षेत्र में अनुक्रमणिका स्कैन चल रहा है। पूरा होने पर फिर प्रयास करें।</string>
     <string name="index_import_invalid">अनुक्रमणिका डेटाबेस अमान्य है या समर्थित नहीं है।</string>
     <string name="index_import_limit">अनुक्रमणिका संग्रहण सीमा से अधिक है।</string>
+    <string name="index_title">अनुक्रमणिका</string>
+    <string name="index_local_source">स्थानीय फ़ाइलें</string>
+    <string name="index_exclude">बाहर रखें और अनुक्रमणिका हटाएँ</string>
+    <string name="index_go_to_directory">मूल फ़ोल्डर पर जाएँ</string>
+    <string name="index_search_all">सभी लाइब्रेरी में खोजें</string>
+    <string name="index_excluded_paths">बाहर रखे गए फ़ोल्डर (हर पंक्ति में एक पूरा पथ)</string>
+    <string name="index_regenerate">अनुक्रमणिका फिर से बनाएँ</string>
 </resources>

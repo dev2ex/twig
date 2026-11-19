@@ -13,7 +13,7 @@ import java.io.Closeable
 import java.util.concurrent.CancellationException
 
 /** Reads only persisted summaries and the current directory's direct entries. */
-internal class IndexedUsage(private val ctx: Context, private val read: AuthorizedIndexRead) : Closeable {
+internal class IndexedUsage(private val ctx: Context, private val read: AuthorizedIndexRead, val metadataOnly: Boolean = false) : Closeable {
     private var loaded: TreemapEntry? = null
     lateinit var root: TreemapEntry
         private set
@@ -36,10 +36,10 @@ internal class IndexedUsage(private val ctx: Context, private val read: Authoriz
     /** Worker-only preparation never mutates a visible list or walks descendants. */
     fun prepare(node: TreemapEntry, probe: Boolean = true, checkpoint: () -> Unit = {}): List<TreemapEntry> {
         checkpoint(); read.validate()
-        if (probe) read.probe(node.file)
+        if (probe && !metadataOnly) read.probe(node.file)
         val key = checkNotNull(node.index).candidate.directoryKey
         val summary = read.directory(key)
-        check(summary.scanState != IndexScanState.FAILED) { "Skipped directory requires a fresh scan" }
+        check(metadataOnly || summary.scanState != IndexScanState.FAILED) { "Skipped directory requires a fresh scan" }
         val details = ArrayList<TreemapEntry>()
         var directories = 0; var directoryBytes = 0L
         read.directories(key, checkpoint) { child ->
@@ -71,10 +71,11 @@ internal class IndexedUsage(private val ctx: Context, private val read: Authoriz
     override fun close() = read.close()
 }
 
-internal data class UsageResult(val root: TreemapEntry, val indexed: IndexedUsage? = null, val layered: Boolean = false)
+internal data class UsageResult(val root: TreemapEntry, val indexed: IndexedUsage? = null, val layered: Boolean = false, val library: com.twig.app.index.FileIndexSource? = null)
 
 /** One visible layer and at most one reader, including mixed live/indexed navigation. */
 internal class UsageNavigation(private val ctx: Context, private val forceLive: Boolean, initial: UsageResult) : Closeable {
+    private val library = initial.library
     private var reader = initial.indexed
     private var loaded = initial.root
     private var closed = false
@@ -84,11 +85,11 @@ internal class UsageNavigation(private val ctx: Context, private val forceLive: 
         reader?.takeIf { it.covers(node) }?.let { indexed ->
             val details = indexed.prepare(node, checkpoint = checkpoint)
             return UsageResult(TreemapEntry(node.file, true, node.size, details.toMutableList(), node.parent,
-                incomplete = node.incomplete, index = node.index, skippedDirectories = node.skippedDirectories))
+                incomplete = node.incomplete, index = node.index, skippedDirectories = node.skippedDirectories),library=library)
         }
         // A newly observed branch may write to this source. Release the old read first.
         reader?.close(); reader = null
-        return readUsage(ctx, node.file, TreemapScanner(ctx.cacheDir), forceLive, checkpoint = checkpoint)
+        return readUsage(ctx, node.file, TreemapScanner(ctx.cacheDir), forceLive, library = library, checkpoint = checkpoint)
     }
     @Synchronized fun show(node: TreemapEntry, page: UsageResult) {
         check(!closed)
@@ -109,10 +110,12 @@ internal class UsageNavigation(private val ctx: Context, private val forceLive: 
 
 internal fun readUsage(ctx: Context, target: XFile, scanner: TreemapScanner, forceLive: Boolean = false,
     selected: com.twig.app.index.IndexSelection? = null,
+    library: com.twig.app.index.FileIndexSource? = null,
     checkpoint: () -> Unit = {},
 ): UsageResult {
     checkpoint()
     if (Secrets.locked(ctx)) throw IndexAccessException()
+    if (library != null) return readStoredUsage(ctx,library,target,checkpoint)
     if (target.isDir && !forceLive && com.twig.app.index.ScanExclusionSettings.usageUseIndex(ctx)) {
         var session: IndexedUsage? = null
         try {
@@ -137,4 +140,45 @@ internal fun readUsage(ctx: Context, target: XFile, scanner: TreemapScanner, for
     checkpoint()
     if (Secrets.locked(ctx)) throw IndexAccessException()
     return UsageResult(root, layered = layered)
+}
+
+/** Offline management analysis never falls back to a live scan, including partial libraries. */
+private fun readStoredUsage(ctx: Context, library: com.twig.app.index.FileIndexSource, target: XFile,
+    checkpoint: () -> Unit,
+): UsageResult {
+    val runtime = FileIndexes.runtime(ctx)
+    val read = runtime.openStoredRead(library,target)
+    if (read != null) {
+        val session = IndexedUsage(LanguagePref.appContext(ctx),read,metadataOnly=true)
+        try { return UsageResult(session.build(target.copy(canWrite=false),checkpoint),session,library=library) }
+        catch (e: Exception) { session.close(); throw e }
+    }
+    // A fragmented library has explicit records without a recorded '/' directory.
+    if (target.path != "/") throw IndexAccessException()
+    val roots = ArrayList<com.twig.app.index.IndexBrowserEntry>()
+    val accepted = HashSet<String>()
+    runtime.browseLibrary(library,target,true,checkpoint).sortedBy { it.entry.path }.forEach { row ->
+        checkpoint()
+        var parent = com.twig.app.index.parentPath(row.entry.path)
+        var covered = false
+        while (true) {
+            if (parent in accepted) { covered=true; break }
+            if (parent=="/") break
+            parent=com.twig.app.index.parentPath(parent)
+        }
+        if (!covered) { roots += row; accepted += row.entry.path }
+    }
+    val root = TreemapEntry(target.copy(canWrite=false),true,roots.sumOf { it.totals?.knownBytes ?: 0L },ArrayList(),null,incomplete=true)
+    val visible = roots.sortedByDescending { it.totals?.knownBytes ?: 0L }.take(2000)
+    visible.forEach { row ->
+        val file=XFile(target.scheme,row.entry.path,true,canWrite=false,displayName=row.entry.name)
+        root.children!!.add(TreemapEntry(file,true,row.totals?.knownBytes ?: 0L,ArrayList(),root,
+            incomplete=row.totals?.exact != true))
+    }
+    if (roots.size>visible.size) root.children!!.add(TreemapEntry(
+        XFile("twig-index-summary","/",false,canWrite=false,
+            displayName=LanguagePref.appContext(ctx).getString(R.string.index_other_entries,roots.size-visible.size)),
+        false,(root.size-visible.sumOf { it.totals?.knownBytes ?: 0L }).coerceAtLeast(0),null,root,
+        aggregated=roots.size-visible.size))
+    return UsageResult(root,library=library)
 }

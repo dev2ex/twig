@@ -1326,4 +1326,11 @@
     <string name="index_import_busy">Đang quét chỉ mục trong phạm vi này. Hãy thử lại sau khi hoàn tất.</string>
     <string name="index_import_invalid">Cơ sở dữ liệu chỉ mục không hợp lệ hoặc không được hỗ trợ.</string>
     <string name="index_import_limit">Chỉ mục vượt giới hạn lưu trữ.</string>
+    <string name="index_title">Chỉ mục</string>
+    <string name="index_local_source">Tệp cục bộ</string>
+    <string name="index_exclude">Loại trừ và xóa chỉ mục</string>
+    <string name="index_go_to_directory">Đi đến thư mục chứa</string>
+    <string name="index_search_all">Tìm trong mọi thư viện</string>
+    <string name="index_excluded_paths">Thư mục bị loại trừ (mỗi dòng một đường dẫn đầy đủ)</string>
+    <string name="index_regenerate">Tạo lại chỉ mục</string>
 </resources>

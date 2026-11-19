@@ -1406,4 +1406,11 @@
     <string name="index_import_busy">An overlapping index scan is running. Try again after it finishes.</string>
     <string name="index_import_invalid">Invalid or unsupported index database.</string>
     <string name="index_import_limit">The index exceeds the storage limit.</string>
+    <string name="index_title">Index</string>
+    <string name="index_local_source">Local files</string>
+    <string name="index_exclude">Exclude and remove index</string>
+    <string name="index_go_to_directory">Go to containing directory</string>
+    <string name="index_search_all">Search all libraries</string>
+    <string name="index_excluded_paths">Excluded directories (one full path per line)</string>
+    <string name="index_regenerate">Regenerate index</string>
 </resources>

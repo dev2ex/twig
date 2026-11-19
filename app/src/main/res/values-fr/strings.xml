@@ -1327,4 +1327,11 @@
     <string name="index_import_busy">Une analyse de cette zone est en cours. Réessayez après sa fin.</string>
     <string name="index_import_invalid">Base d’index invalide ou non prise en charge.</string>
     <string name="index_import_limit">L’index dépasse la limite de stockage.</string>
+    <string name="index_title">Index</string>
+    <string name="index_local_source">Fichiers locaux</string>
+    <string name="index_exclude">Exclure et supprimer l’index</string>
+    <string name="index_go_to_directory">Aller au dossier contenant</string>
+    <string name="index_search_all">Rechercher dans toutes les bibliothèques</string>
+    <string name="index_excluded_paths">Dossiers exclus (un chemin complet par ligne)</string>
+    <string name="index_regenerate">Régénérer l’index</string>
 </resources>

@@ -1327,4 +1327,11 @@
     <string name="index_import_busy">Ein überlappender Indexscan läuft. Nach dessen Abschluss erneut versuchen.</string>
     <string name="index_import_invalid">Ungültige oder nicht unterstützte Indexdatenbank.</string>
     <string name="index_import_limit">Der Index überschreitet das Speicherlimit.</string>
+    <string name="index_title">Index</string>
+    <string name="index_local_source">Lokale Dateien</string>
+    <string name="index_exclude">Ausschließen und Index entfernen</string>
+    <string name="index_go_to_directory">Zum übergeordneten Ordner</string>
+    <string name="index_search_all">Alle Bibliotheken durchsuchen</string>
+    <string name="index_excluded_paths">Ausgeschlossene Ordner (ein vollständiger Pfad pro Zeile)</string>
+    <string name="index_regenerate">Index neu erstellen</string>
 </resources>

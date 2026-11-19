@@ -128,6 +128,80 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             arrayOf(path, path.trimEnd('/') + "/", path.trimEnd('/') + "/")).use { it.moveToFirst() }
     }
 
+    /** Management reads retain incomplete observations and distinguish explicit scan roots. */
+    internal fun browse(path: String?, checkpoint: () -> Unit = {}): List<IndexBrowserEntry> = synchronized(lock) {
+        checkOpen()
+        val actual = path?.let(::contentPath)
+        val records = "d.id IN (SELECT directory_id FROM index_records)"
+        val where = if (actual == null) records
+            else "d.parent_id=(SELECT id FROM index_directories WHERE path=?)"
+        val result = ArrayList<IndexBrowserEntry>()
+        val projection=directoryRowsSql("($where) AND d.rules_excluded=0").replace("c.path AS content_path", "c.path AS content_path," +
+            "(SELECT COALESCE(finished_ms,started_ms) FROM index_records WHERE directory_id=c.id) AS indexed_ms")
+        db.rawQuery(projection + " ORDER BY d.path", actual?.let { arrayOf(it) }).use { c ->
+            while (c.moveToNext()) {
+                checkpoint()
+                val directory = c.values().directory()
+                val entry = directory.entry.let { e ->
+                    if (actual == null || path == actual) e else {
+                        val logical = path!!.trimEnd('/') + e.path.removePrefix(actual.trimEnd('/'))
+                        e.copy(key=logical,path=logical)
+                    }
+                }
+                val time=c.nullableLong(c.getColumnIndexOrThrow("indexed_ms"))
+                result += IndexBrowserEntry(entry,directory.totals,time)
+            }
+        }
+        if (actual != null) db.rawQuery(entryRowsSql("e.directory_id=(SELECT id FROM index_directories WHERE path=?)") + " ORDER BY e.name", arrayOf(actual)).use { c ->
+            while(c.moveToNext()) {
+                checkpoint()
+                val entry = c.values().entry()
+                val logical = path!!.trimEnd('/') + "/" + entry.path.substringAfterLast('/')
+                result += IndexBrowserEntry(entry.copy(key=logical,path=logical))
+            }
+        }
+        result
+    }
+
+    internal fun searchStored(path: String, like: String, checkpoint: () -> Unit, visit: (IndexEntry) -> Boolean) = synchronized(lock) {
+        val actual = contentPath(path)
+        val prefix = actual.trimEnd('/') + "/"
+        val scope = "(d.path=? OR substr(d.path,1,?)=?)"
+        val args = arrayOf(actual,prefix.length.toString(),prefix,like)
+        val query = directoryRowsSql("$scope AND d.path<>? AND d.name LIKE ? ESCAPE '\\'")
+        db.rawQuery(query, arrayOf(actual,prefix.length.toString(),prefix,actual,like)).use { c ->
+            while(c.moveToNext()) { checkpoint(); if (!visit(c.values().entry())) return@synchronized }
+        }
+        db.rawQuery(entryRowsSql("$scope AND COALESCE(e.display_name,e.name) LIKE ? ESCAPE '\\'"),args).use { c ->
+            while(c.moveToNext()) { checkpoint(); if (!visit(c.values().entry())) return@synchronized }
+        }
+    }
+
+    /** Forget facts, preserve referenced identities, and invalidate ancestor summaries atomically. */
+    internal fun forget(path: String) = synchronized(lock) {
+        checkOpen()
+        val actual = contentPath(path)
+        overlappingWriters(actual).toList().forEach { it.close() }
+        mutation++
+        val prefix = actual.trimEnd('/') + "/"
+        val args = arrayOf(actual,prefix.length.toString(),prefix)
+        val scope = "SELECT id FROM index_directories WHERE path=? OR substr(path,1,?)=?"
+        val parents=db.rawQuery("SELECT DISTINCT parent_id FROM index_directories WHERE (id IN ($scope) OR target_id IN ($scope)) AND parent_id IS NOT NULL AND parent_id NOT IN ($scope)",
+            args + args + args).use { c -> buildList { while(c.moveToNext()) add(c.getLong(0)) } }
+        write {
+            db.execSQL("DELETE FROM index_entries WHERE directory_id IN ($scope)", args)
+            db.execSQL("DELETE FROM index_records WHERE directory_id IN ($scope)", args)
+            db.execSQL("""UPDATE index_directories SET target_id=NULL,known_changed=$CHANGE_SELF,
+                listing_state=0,scan_state=0,total_files=0,total_dirs=0,total_bytes=0
+                WHERE target_id IN ($scope)""",args)
+            db.execSQL("UPDATE index_directories SET parent_id=NULL WHERE parent_id IN ($scope)",args)
+            db.execSQL("DELETE FROM index_directories WHERE id IN ($scope)",args)
+            ids.clear()
+            db.execSQL("UPDATE index_directories SET known_changed=known_changed|$CHANGE_SELF WHERE present=1")
+            recomputeAffected(parents)
+        }
+    }
+
     /** Import owns the scope only during local SQLite work; network I/O has already finished. */
     internal fun importPortable(input: File, root: String, replace: Boolean, validate: () -> Unit = {}) = synchronized(lock) {
         checkOpen()
@@ -766,6 +840,20 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         if (fresh.revision != candidate.revision) return@synchronized null
         readers++; FileIndexReader(this, fresh)
     }
+    internal fun acquireStored(path: String): FileIndexReader? = synchronized(lock) {
+        checkOpen()
+        if (retired) return@synchronized null
+        val current = row(contentPath(path))?.takeIf { it.getAsInteger("present") == 1 } ?: return@synchronized null
+        if (path == "/" && !db.rawQuery("SELECT 1 FROM index_records WHERE directory_id=?",
+                arrayOf(current.getAsLong("id").toString())).use { it.moveToFirst() }) return@synchronized null
+        val scan = IndexScanState.entries[current.getAsInteger("scan_state")]
+        val candidate = IndexCandidate(path,path,revision,current.getAsLong("listed_ms"),scan,
+            current.getAsInteger("known_changed") != 0,
+            if (scan == IndexScanState.COMPLETE) IndexAttempt.COMPLETE else IndexAttempt.LIMITED,current.getAsLong("listed_ms"))
+        readers++
+        FileIndexReader(this,candidate)
+    }
+
     internal fun validateRead(expected: Long) = synchronized(lock) {
         checkOpen()
         if (retired || expected != revision) throw IndexChangedException()

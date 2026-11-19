@@ -555,7 +555,7 @@ class FileAdapter(
 
     /** Grid cell: square thumbnail + corner grey checkbox, file name is toggleable. Indentation is omitted; the parent is the directory row above. */
     inner class CellVH(private val b: ItemThumbCellBinding) : RecyclerView.ViewHolder(b.root) {
-        fun bindDefaultAppIcon(node: PaneViewModel.FileNode) { FileIcons.bind(b.thumb, node.file) }
+        fun bindDefaultAppIcon(node: PaneViewModel.FileNode) { if (!node.indexBrowse) FileIcons.bind(b.thumb, node.file) }
         fun bindPlaybackProgress(node: PaneViewModel.FileNode) {
             b.thumb.playbackFraction = playbackFraction(b.root.context, node.file)
         }
@@ -606,9 +606,12 @@ class FileAdapter(
                 return
             }
             node as PaneViewModel.FileNode
-            if (gridNames) LinkTargets.bind(b.linkTarget, node.file)
-            FileIcons.bind(b.thumb, node.file, onTyped(this, node.file))
-            if (thumbs) Thumbs.bind(b.thumb, node.file)
+            if (node.indexBrowse) b.thumb.setImageResource(FileIcons.baseIconRes(node.file))
+            else {
+                if (gridNames) LinkTargets.bind(b.linkTarget, node.file)
+                FileIcons.bind(b.thumb, node.file, onTyped(this, node.file))
+                if (thumbs) Thumbs.bind(b.thumb, node.file)
+            }
             bindPlaybackProgress(node)
             b.cellCheck.visibility = View.VISIBLE
             b.infoToggle.visibility = View.VISIBLE
@@ -616,6 +619,7 @@ class FileAdapter(
             bindSelection(node)
             b.cellCheck.setOnClickListener { toggleSelection(node) }
             b.cellCheck.setOnLongClickListener { selectRangeTo(node); true }
+            b.infoToggle.visibility = View.VISIBLE
             b.infoToggle.setOnClickListener { onInfo(node) }
             b.infoToggle.setOnLongClickListener { onInfoLongClick(node); true }
             b.thumb.setOnClickListener { onClick(node) }
@@ -959,7 +963,7 @@ class FileAdapter(
 
         fun refreshDirectoryCounts() { countNode?.let(::bindDirectoryCounts) }
 
-        fun bindDefaultAppIcon(node: PaneViewModel.FileNode) { FileIcons.bind(b.icon, node.file) }
+        fun bindDefaultAppIcon(node: PaneViewModel.FileNode) { if (!node.indexBrowse) FileIcons.bind(b.icon, node.file) }
         fun bindPlaybackProgress(node: PaneViewModel.FileNode) {
             b.icon.playbackFraction = playbackFraction(b.root.context, node.file)
         }
@@ -1293,6 +1297,15 @@ class FileAdapter(
         private fun bindDirectoryCounts(node: PaneViewModel.FileNode) {
             val ctx = b.root.context
             val file = node.file
+            if(node.indexBrowse) {
+                releaseDirectoryCounts()
+                node.indexEntry?.totals?.let { totals ->
+                    setCounts(DirectoryCounts.Count(
+                        totals.directories.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                        totals.files.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()))
+                }
+                return
+            }
             val showCounts = node.depth > 0 && Prefs.folderCountsFor(ctx, file.scheme) && DirectoryCounts.supports(file)
             val localDirectory = file.scheme == "file" && file.isDir
             if (DirectoryCounts.supports(file)) {
@@ -1323,9 +1336,10 @@ class FileAdapter(
             b.infoToggle.setOnClickListener { onInfo(node) }
             b.infoToggle.setOnLongClickListener { onInfoLongClick(node); true }
 
+            b.infoToggle.visibility = View.VISIBLE
             b.name.text = node.label ?: file.name
             if (file.scheme == com.twig.app.AppsFileSystem.SCHEME) bindApp(file)
-            if (file.isSymbolicLink) LinkTargets.bind(b.sub, file)
+            if (file.isSymbolicLink && !node.indexBrowse) LinkTargets.bind(b.sub, file)
             file.unixMode?.takeIf { node.depth > 0 && Prefs.unixPermissions(ctx) }?.let { mode ->
                 val octal = Prefs.unixPermissionsOctal(ctx)
                 b.permissions.text = if (octal) UnixPermissions.octal(mode) else UnixPermissions.symbolic(mode)
@@ -1339,14 +1353,23 @@ class FileAdapter(
                 if (Prefs.folderCountsFor(ctx, file.scheme)) b.folderCounts.visibility = View.INVISIBLE
             }
             setMeta(
-                node.usage?.let { usageMeta(file, it.bytes) } ?: node.capacity ?: when {
+                node.indexEntry?.let { row ->
+                    val text=SpannableStringBuilder()
+                    row.totals?.let { text.append(Format.size(it.knownBytes)) }
+                    val time=row.indexedMs
+                    val date=if(time!=null) SpannableStringBuilder(Format.time(time,ctx)).apply {
+                        setSpan(ForegroundColorSpan(ContextCompat.getColor(ctx,R.color.primary)),0,length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    } else dateMeta(file)
+                    if(date!=null) { if(text.isNotEmpty()) text.append("  "); text.append(date) }
+                    if(row.totals==null) fileMeta(file) else text
+                } ?: node.usage?.let { usageMeta(file, it.bytes) } ?: node.capacity ?: when {
                     file.isDir -> dateMeta(file)
                     else -> fileMeta(file)
                 },
             )
             // A source that cannot report a size in its listing (media server photos) is asked
             // for this row's, in the background; the answer rewrites this row's meta line only.
-            if (node.capacity == null && node.usage == null) {
+            if (!node.indexBrowse && node.capacity == null && node.usage == null) {
                 SizeProbes.request(b.meta, file) { bytes -> setMeta(fileMeta(file, bytes)) }
             }
             // ★★ Do **not touch `imageTintList` here** (bitten on 2026-08-19):
@@ -1364,7 +1387,10 @@ class FileAdapter(
             when {
                 // Labeled roots distinguish internal storage, / and removable media.
                 // A picker locked to a server still uses that server's source icon.
-                node.label != null -> b.icon.setImageResource(
+                node.sourceIcon != null -> b.icon.setImageResource(node.sourceIcon)
+                node.indexBrowse -> b.icon.setImageResource(if (file.isDir)
+                    FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder else FileIcons.baseIconRes(file))
+                node.label != null && !node.indexBrowse -> b.icon.setImageResource(
                     if (file.scheme == "file" && file.path == com.twig.app.PrivateSpace.directory(b.root.context).path)
                         R.drawable.ic_private_space else FileIcons.storageRootIconRes(file),
                 )
@@ -1443,6 +1469,7 @@ class FileAdapter(
             setMeta(null)
             b.icon.setImageResource(
                 when (node.id) {
+                    "index" -> R.drawable.ic_search
                     "websites" -> R.drawable.ic_website
                     "fav" -> R.drawable.ic_star
                     "cmp" -> R.drawable.ic_compare_fav
@@ -1464,7 +1491,7 @@ class FileAdapter(
             b.check.visibility = View.GONE
             b.root.setOnClickListener { onClick(node) }
             b.root.setOnLongClickListener {
-                if (node.id == "websites" || node.id == "fav") { onLongClick(node); true } else false
+                if (node.id == "websites" || node.id == "fav" || node.id == "index") { onLongClick(node); true } else false
             }
         }
 

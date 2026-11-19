@@ -8,6 +8,17 @@ Update this reference in place when behavior changes.
 
 Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 `MediaPlayerActivity` (ExoPlayer + ffmpeg software audio decoding).
+Images opened from the Index tree page through the displayed images in that directory;
+indexed search results page through their result images, including different directories.
+The pane retains the exact index row keys and owner heading for viewer return, keeping
+navigation in that index occurrence even when the same file also exists in the live tree.
+Foreground index reauthorization marks the pane as restoring until its rows return;
+viewer scroll requests are applied after that reload begins and remain pending through
+its intermediate lists, locating the last viewed image rather than the parent heading.
+Scoped index searches survive their owner rows being temporarily hidden during this
+reauthorization; only the final list prunes searches whose owners really disappeared.
+Missing results never fall back to revealing the real source path. Indexed usage maps
+also remain in map mode after viewing an image.
 The image viewer plays GIF and animated WebP on Android 9+ using the platform decoder;
 Android 7/8 and image comparison retain static frames. Only the displayed animation
 owns a decoder, outside the bitmap cache and prefetch. Pause it when leaving the

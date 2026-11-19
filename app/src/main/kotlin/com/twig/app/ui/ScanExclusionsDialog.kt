@@ -60,6 +60,10 @@ internal fun showScanExclusions(ctx: Context, owner: LifecycleOwner, roots: List
         }
         note(ctx.getString(R.string.index_rules_current))
     }
+    val excluded=if(!commonOnly && saved.excluded.isNotEmpty()) {
+        note(ctx.getString(R.string.index_excluded_paths))
+        editor(saved.excluded.sorted().joinToString("\n"))
+    } else null
     val current = if (!commonOnly) editor(saved.directories[path].orEmpty()) else null
     var activity: Context = ctx
     while (activity is ContextWrapper && activity !is ComponentActivity) activity = activity.baseContext
@@ -96,7 +100,11 @@ internal fun showScanExclusions(ctx: Context, owner: LifecycleOwner, roots: List
             if (commonOnly) ScanExclusionSettings.save(ctx, root, latest.copy(commonEnabled=common!!.isChecked,
                 commonRules=commonText!!.text.toString(), rootEnabled=system!!.isChecked,
                 rootRules=systemText!!.text.toString(), gitignore=git!!.isChecked))
-            else ScanExclusionSettings.saveDirectory(ctx, root, path, current!!.text.toString())
+            else {
+                ScanExclusionSettings.save(ctx,root,latest.copy(excluded=excluded?.text?.lineSequence()
+                    ?.filter { it.startsWith('/') }?.map { ScanExclusionSettings.normalize(it) }?.toSet() ?: latest.excluded,
+                    directories=latest.directories + (path to current!!.text.toString())))
+            }
             onSaved?.invoke()
         }.create()
     val observer = object : DefaultLifecycleObserver { override fun onDestroy(owner: LifecycleOwner) { dialog.dismiss() } }
@@ -107,6 +115,6 @@ internal fun showScanExclusions(ctx: Context, owner: LifecycleOwner, roots: List
         if (commonOnly) {
             common!!.isChecked=true; commonText!!.setText(ScanExclusionConfig.DEFAULT_COMMON)
             system!!.isChecked=true; systemText!!.setText(ScanExclusionConfig.DEFAULT_ROOT); git!!.isChecked=false
-        } else current!!.setText("")
+        } else { current!!.setText(""); excluded?.setText("") }
     }
 }

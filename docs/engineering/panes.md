@@ -224,3 +224,12 @@ listing snapshots using the same capacity format; deeper folders retain ordinary
 including when pinned. Unsupported servers retain ordinary metadata.
 Remote labels update on listing/refresh. See [WiFi sharing](wifi-sharing.md#storage-capacity-over-webdav)
 for quota semantics and protocol behavior.
+
+## Index browser
+
+The configurable Index root displays persisted sources and their stored directory trees.
+It uses separate row identities while retaining original files for operations; it never
+populates the ordinary directory-listing cache. Source and directory listings reauthorize
+on workers, including after returning to the foreground. See the
+[local index reference](local-file-index-design.md#index-management-tree) for record-root
+selection, recursive metadata, search and exclusion semantics.

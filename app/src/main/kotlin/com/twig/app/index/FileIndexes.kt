@@ -297,6 +297,7 @@ internal class FileIndexRuntime(
         coverage: CompletedScanScopes? = null,
     ): ScanObservation? {
         val access = access(root) ?: return null
+        if (rules.config.excluded.any { ScanExclusionSettings.contains(it,root.path) }) throw IndexAccessException()
         val binding = access.binding
         flushChanges()
         val startRevision = revision.get()
@@ -461,6 +462,68 @@ internal class FileIndexRuntime(
         flushChanges()
         val access = access(root) ?: return null
         return openRead(root, selected, access, access::authorize, access.binding.path)
+    }
+
+    /** Saved metadata is private app data, not proof that its source is still accessible. */
+    internal fun libraries(): List<IndexLibrary> {
+        if (locked()) throw IndexAccessException()
+        val connections = ConnectionStore.all(context).filter { it.type in FileIndexes.hierarchicalTypes }
+            .associateBy { FileIndexes.connectionSource(it.label()) }
+        return store.sources().filter { it !in revoked }.map { IndexLibrary(it,connections[it]) }
+    }
+
+    private fun storedRepository(source: FileIndexSource): FileIndexRepository? {
+        authorizeCondition(!locked() && source !in revoked)
+        return store.openExisting(source)
+    }
+
+    private fun storedSource(root: XFile): FileIndexSource? {
+        val libraries = libraries()
+        return if (root.scheme == "file") libraries.firstOrNull { it.connection == null }?.source
+        else libraries.firstOrNull { it.connection?.let(Connections::schemeOf) == root.scheme }?.source
+    }
+
+    internal fun browse(root: XFile, records: Boolean, checkpoint: () -> Unit = {}): List<IndexBrowserEntry> =
+        storedSource(root)?.let { browseLibrary(it,root,records,checkpoint) }.orEmpty()
+
+    internal fun browseLibrary(source: FileIndexSource, root: XFile, records: Boolean,
+        checkpoint: () -> Unit = {},
+    ): List<IndexBrowserEntry> {
+        val repository = storedRepository(source) ?: return emptyList()
+        val result = repository.browse(if (records) null else root.path, checkpoint)
+        authorizeCondition(!locked() && source !in revoked)
+        return result
+    }
+
+    internal fun searchStored(source: FileIndexSource, root: XFile, pattern: String,
+        checkpoint: () -> Unit, visit: (XFile) -> Boolean,
+    ) {
+        val repository = storedRepository(source) ?: return
+        val matches = com.twig.app.ui.searchMatcher(pattern)
+        repository.searchStored(root.path,com.twig.app.ui.indexSearchLike(pattern) ?: "%", {
+            checkpoint(); authorizeCondition(!locked() && source !in revoked)
+        }) { entry -> if (!matches(entry.name)) true else visit(storedFile(root.scheme,entry)) }
+        authorizeCondition(!locked() && source !in revoked)
+    }
+
+    internal fun openStoredRead(source: FileIndexSource, root: XFile): AuthorizedIndexRead? {
+        val reader = storedRepository(source)?.acquireStored(root.path) ?: return null
+        return AuthorizedIndexRead(IndexSelection(source,reader.candidate), reader,
+            { entry -> storedFile(root.scheme,entry) }, {},
+            { authorizeCondition(!locked() && source !in revoked) })
+    }
+
+    private fun storedFile(scheme: String, entry: IndexEntry) = XFile(scheme,entry.path,
+        entry.kind == IndexKind.DIRECTORY || entry.kind == IndexKind.DIRECTORY_SYMLINK,
+        entry.sizeBytes ?: -1,entry.mtimeMs ?: 0,canWrite=false,displayName=entry.name,
+        isSymbolicLink=entry.kind == IndexKind.SYMLINK || entry.kind == IndexKind.DIRECTORY_SYMLINK)
+
+    internal fun exclude(root: XFile, source: FileIndexSource? = storedSource(root)) {
+        if (source == null) return
+        val repository = storedRepository(source) ?: return
+        val config = ScanExclusionSettings.load(context,root)
+        ScanExclusionSettings.save(context,root,config.copy(excluded = config.excluded + root.path))
+        repository.forget(root.path)
     }
 
     /** A worker scan shares source/mount bindings and batches actual local listing authorization. */

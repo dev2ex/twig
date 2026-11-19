@@ -2,7 +2,7 @@
 
 Status: shared-tree storage, scan observations, filename search, recursive properties,
 and usage reuse are implemented. Explicit generation is available on source/directory menus, with directory rules in Twig settings.
-A dedicated index-management root node remains deferred. V1 stores metadata only: no content, hashes, archive members,
+The Index root browses stored source trees and searches across libraries. V1 stores metadata only: no content, hashes, archive members,
 publication in the app. The standalone Rust
 [server generator](../../tools/twig-index/README.md) creates a portable
 `.twigindex.db` with the shared schema-9 three-table core, virtual-root paths and
@@ -50,6 +50,67 @@ never derive opaque ancestors by splitting a URI or by display-name prefixes. In
 adapters cover stable local and saved hierarchical connections. Archives, media servers
 and snapshots need explicit adapters; native `SearchSource` requests keep their server
 search behavior and do not create traversal indexes.
+
+## Index management tree
+
+The configurable Index root catalogs app-private databases and saved hierarchical source
+labels without connecting to a backend or inspecting local volumes/mounts. Saved local
+access contexts appear as separate local libraries when several databases exist. Network
+libraries match their saved connection hashes; pending/retired connections are hidden. Opening a source lists all
+its `index_records` entries, including `/` alongside independently indexed directories.
+Opening a directory lists stored immediate children, including incomplete observations,
+without generating new facts. Browsing, sorting, indexed search, exclusion and explicit
+index usage analysis read only the private database. They honor the app lock and source
+retirement, but do not list/stat the source, resolve its paths, check live mount layouts,
+connect/login, or subscribe to filesystem observers. Rows use static type icons, with no
+APK parsing, file sniffing, link probes or source thumbnail generation. This management
+view does not make incomplete data eligible for automatic properties/usage reuse.
+
+Index root, source, directory and file properties expose only the shared Basic tab.
+They show stored modification times and direct child directory/file counts (unavailable
+when absent), plus recursive totals from private libraries, including in
+usage maps; opening properties never connects to the source, scans files, reads Unix
+metadata, extracts media details or computes hashes. Source and all-library summaries
+exclude nested task roots when combining totals to avoid counting overlapping records twice.
+
+Directory rows show stored recursive directory/file counts and bytes. Counts use the
+ordinary fixed icon slots, hidden zeros and `999+` formatting. Cached index listings use
+the ordinary sort/grouping path and directory overrides; changing sort preferences resorts
+them without reading the backend. Date ordering uses the displayed record timestamp for
+explicit scan roots, otherwise filesystem mtime. Explicit scan roots
+show the record's finish/start time in green; other entries retain their filesystem mtime.
+Source headings and record occurrences have distinct tree keys, including overlapping
+records. Searches stay attached to the index branch and read only stored facts, with the
+ordinary 5,000-result cap. Long-pressing the Index heading offers Search all libraries.
+The action-strip Search follows the selected Index heading, source, directory or index
+search-result heading, using the same stored-data search dialog.
+
+Index directories offer search, exclusion, usage, generation, slideshow, copy, compression
+and navigation. Navigation mounts the selected directory (or a file's containing directory)
+at the top of the opposite pane. File operations use the original backend identities.
+Index rows, search results and current directories carry read-only UI metadata: they are
+read sources, never create/paste destinations or move/delete targets. Navigation out of
+the index resolves fresh backend metadata so the real directory regains its own rights.
+Same-session reloads replace listings atomically, retaining visible rows, selection and
+search attachments while workers run; superseded reloads are cancelled. Foreground
+re-entry still checks private-library access before showing cached rows.
+Exclusion persists a source-bound full directory path in `twig_prefs`, stops overlapping
+writers, deletes the canonical scope's records and observations, detaches aliases and
+invalidates/recounts remaining summaries. It never deletes source files. The Index heading
+excludes every current library; a source heading excludes that entire source. Explicit
+excluded paths can be removed in the existing directory-rules editor, and are included in
+configuration backups with other `twig_prefs` settings. Generation cannot record an
+explicitly excluded root, and parent scans mark excluded children as omitted by rules.
+Returning to the foreground and completing generation reload visible index listings.
+
+Explicit usage analysis from the Index tree reads stored recursive totals and bounded
+current-layer details, including interrupted/dirty observations, independently of the
+ordinary Use index preference. Drill-down and Back stay in the library. A fragmented source
+with no recorded `/` presents its highest disjoint task roots as a virtual layer. Missing,
+changed or unreadable database data reports an error; it never starts a live scan. Copy,
+compression, opening a file, slideshow, regeneration and navigation to the live tree connect
+to the original backend only when the user invokes those operations. Automatic reuse from
+ordinary filesystem browsing retains its existing live authorization and completeness checks.
 
 ## One shared tree per source
 

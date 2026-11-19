@@ -1357,4 +1357,11 @@
     <string name="index_import_busy">此范围内有索引扫描正在运行，请完成后重试。</string>
     <string name="index_import_invalid">索引数据库无效或格式不受支持。</string>
     <string name="index_import_limit">索引超过存储空间限制。</string>
+    <string name="index_title">索引</string>
+    <string name="index_local_source">本地文件</string>
+    <string name="index_exclude">排除并删除索引</string>
+    <string name="index_go_to_directory">跳转到所在目录</string>
+    <string name="index_search_all">搜索所有库</string>
+    <string name="index_excluded_paths">排除的目录（每行一个完整路径）</string>
+    <string name="index_regenerate">重新生成索引</string>
 </resources>

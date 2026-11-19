@@ -1326,4 +1326,11 @@
     <string name="index_import_busy">此範圍內有索引掃描正在執行，請完成後重試。</string>
     <string name="index_import_invalid">索引資料庫無效或格式不受支援。</string>
     <string name="index_import_limit">索引超過儲存空間限制。</string>
+    <string name="index_title">索引</string>
+    <string name="index_local_source">本機檔案</string>
+    <string name="index_exclude">排除並刪除索引</string>
+    <string name="index_go_to_directory">跳至所在目錄</string>
+    <string name="index_search_all">搜尋所有資料庫</string>
+    <string name="index_excluded_paths">排除的目錄（每行一個完整路徑）</string>
+    <string name="index_regenerate">重新產生索引</string>
 </resources>

@@ -1327,4 +1327,11 @@
     <string name="index_import_busy">Hay un análisis de índice en esta zona. Inténtalo cuando termine.</string>
     <string name="index_import_invalid">Base de índice no válida o no compatible.</string>
     <string name="index_import_limit">El índice supera el límite de almacenamiento.</string>
+    <string name="index_title">Índice</string>
+    <string name="index_local_source">Archivos locales</string>
+    <string name="index_exclude">Excluir y eliminar el índice</string>
+    <string name="index_go_to_directory">Ir a la carpeta contenedora</string>
+    <string name="index_search_all">Buscar en todas las bibliotecas</string>
+    <string name="index_excluded_paths">Carpetas excluidas (una ruta completa por línea)</string>
+    <string name="index_regenerate">Regenerar índice</string>
 </resources>

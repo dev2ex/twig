@@ -253,7 +253,9 @@ class PaneFragment : Fragment() {
                 is PaneViewModel.FileNode ->
                     if (node.expandable) {
                         if (keepOpen) viewModel.toggleKeepingOpen(node) else viewModel.toggle(node)
-                    } else if (node.file.scheme != "trash" || node.file.canRead) open(node.file)
+                    } else if (node.file.scheme != "trash" || node.file.canRead) {
+                        if (node.indexBrowse) withLiveSources(listOf(node.file)) { open(node.file, node) } else open(node.file)
+                    }
                 is PaneViewModel.WebsiteNode -> startActivity(WebsiteActivity.intent(requireContext(), node.site.id))
                 is PaneViewModel.ActionNode ->
                     if (node.id == "add_website") WebsiteDialogs.edit(requireContext())
@@ -293,7 +295,7 @@ class PaneFragment : Fragment() {
             onInfoTab = { node, idx -> viewModel.selectInfoTab(node, idx) },
             onInfoHash = { node -> viewModel.computeHash(node) },
             onInfo = { node -> viewModel.toggleInfo(node) },
-            onInfoLongClick = { node -> viewModel.showInfo(node.file, 1) },
+            onInfoLongClick = { node -> if (node.indexBrowse) viewModel.toggleInfo(node) else viewModel.showInfo(node.file, 1) },
             onSqliteCommand = { node, command -> viewModel.sqliteCommand(node, command) },
             onSqlitePage = { node, offset -> viewModel.sqlitePage(node, offset) },
             onSqliteFilter = { node, column -> showSqliteFilter(node, column) },
@@ -468,7 +470,10 @@ class PaneFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         updatePathBarLayout()
-        takeImageViewerResult()
+        // Index reauthorization temporarily removes directory rows. Keep the image target
+        // pending through that reload instead of consuming it against the old list.
+        val returningIndexImage = awaitingImageResult && awaitingIndexImages != null
+        if (!returningIndexImage) takeImageViewerResult()
         refreshSortAndView()
         // The user may have just picked "Always" in the system resolver: clear the file-association icon cache and redraw so the icon follows.
         FileIcons.clearAppDefaults()
@@ -481,7 +486,8 @@ class PaneFragment : Fragment() {
         }
         // Re-read the current directory on every backend, plus watched local ancestors.
         viewModel.refreshOnResume()
-        if (mapMode && mapIndexPolicy != com.twig.app.index.ScanExclusionSettings.usageUseIndex(requireContext())) {
+        if (returningIndexImage) takeImageViewerResult()
+        if (mapMode && mapLibrary == null && mapIndexPolicy != com.twig.app.index.ScanExclusionSettings.usageUseIndex(requireContext())) {
             (mapStack.lastOrNull()?.file ?: mapTarget)?.let { enterTreemap(it) }
         }
         syncObservers(viewModel.state.value.rows)
@@ -605,7 +611,7 @@ class PaneFragment : Fragment() {
     private fun syncObservers(rows: List<PaneViewModel.Node>) {
         if (!isResumed) return
         val wanted = rows.filterIsInstance<PaneViewModel.FileNode>()
-            .filter { it.expanded && it.file.isDir && it.file.scheme == "file" }
+            .filter { !it.indexBrowse && it.expanded && it.file.isDir && it.file.scheme == "file" }
             .map { it.file.path }.toSet()
         observers.keys.toList().forEach { p ->
             if (p !in wanted) observers.remove(p)?.stopWatching()
@@ -714,14 +720,14 @@ class PaneFragment : Fragment() {
 
     // ---- Open file ----
 
-    private fun open(file: XFile) {
+    private fun open(file: XFile, indexNode: PaneViewModel.FileNode? = null) {
         if (host?.onPickFile(file) == true) return // Picker mode: tap selects, doesn't open.
         if (file.scheme.startsWith("git")) return openGitEntry(file)
         viewModel.noteChangedIn(XFile(file.scheme, file.parentPath, isDir = true))
         // No extension: nothing below can match by name, so read the head first (see FileSniff).
         if (com.twig.app.FileSniff.applies(file) && file.scheme != AppsFileSystem.SCHEME &&
             com.twig.app.Prefs.sniffTypes(requireContext())
-        ) return openSniffed(file)
+        ) return openSniffed(file, indexNode)
         when {
             // App entry: tapping launches the app (tapping "install yourself" is meaningless — the system would only say the same version is installed);
             // entries without a launch entry (most system apps) fall back to the app info page so a tap never does nothing.
@@ -730,7 +736,10 @@ class PaneFragment : Fragment() {
             OpenFiles.canViewPdf(file) -> PdfViewerActivity.start(requireContext(), file)
             OpenFiles.isText(file) -> TextViewerActivity.start(requireContext(), file)
             OpenFiles.isImage(file) -> {
-                val (images, index) = viewModel.imageSiblings(file)
+                val origin = indexNode?.let(viewModel::indexImages)
+                val (images, index) = origin?.let { it.images to it.startIndex } ?: viewModel.imageSiblings(file)
+                awaitingIndexImages = origin
+                awaitingIndexedMapImage = mapMode && mapLibrary != null
                 awaitingImageResult = true
                 ImageViewerActivity.start(requireContext(), images, index, selection = adapter.selectedItems())
             }
@@ -752,7 +761,7 @@ class PaneFragment : Fragment() {
      * route as an unknown extension. Opened on its own — the sibling lists (image paging, the
      * music queue) are built by extension and would not contain it.
      */
-    private fun openSniffed(file: XFile) {
+    private fun openSniffed(file: XFile, indexNode: PaneViewModel.FileNode? = null) {
         val ctx = requireContext()
         val wasKnown = com.twig.app.FileSniff.cached(file) != null
         viewLifecycleOwner.lifecycleScope.launch {
@@ -771,6 +780,8 @@ class PaneFragment : Fragment() {
                 OpenFiles.canViewPdf(typed) -> PdfViewerActivity.start(ctx, file)
                 OpenFiles.isText(typed) -> TextViewerActivity.start(ctx, file)
                 OpenFiles.isImage(typed) -> {
+                    awaitingIndexImages = indexNode?.let(viewModel::indexImages)
+                    awaitingIndexedMapImage = mapMode && mapLibrary != null
                     awaitingImageResult = true
                     ImageViewerActivity.start(ctx, listOf(file), 0, selection = adapter.selectedItems())
                 }
@@ -998,6 +1009,7 @@ class PaneFragment : Fragment() {
 
     // ---- Space-usage treemap (replaces the tree view in place) ----
 
+    private var mapLibrary: com.twig.app.index.FileIndexSource? = null
     private var mapMode = false
     private var mapIndexPolicy = true
     private var mapJob: kotlinx.coroutines.Job? = null
@@ -1016,15 +1028,19 @@ class PaneFragment : Fragment() {
         if (t == null || (!t.isDir && !com.twig.fs.archive.Archives.isArchive(t))) {
             toast(getString(R.string.msg_pick_dir_first)); return
         }
+        val indexed = viewModel.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+            .firstOrNull { it.key==viewModel.state.value.currentKey && it.indexBrowse }
+        if (indexed != null) { enterTreemap(indexed.file,library=indexed.indexLibrary); return }
         if (t.isDir) viewModel.noteChangedIn(t) else noteSourceDirs(listOf(t))
         enterTreemap(t)
     }
 
-    private fun enterTreemap(target: XFile, forceLive: Boolean = false) {
-        startTreemap(target, forceLive)
+    private fun enterTreemap(target: XFile, forceLive: Boolean = false, library: com.twig.app.index.FileIndexSource? = null) {
+        startTreemap(target, forceLive, library)
     }
 
-    private fun startTreemap(target: XFile, forceLive: Boolean) {
+    private fun startTreemap(target: XFile, forceLive: Boolean, library: com.twig.app.index.FileIndexSource? = null) {
+        mapLibrary=library
         mapIndexPolicy = com.twig.app.index.ScanExclusionSettings.usageUseIndex(requireContext())
         stopMapWork()
         mapStack.clear()
@@ -1044,7 +1060,7 @@ class PaneFragment : Fragment() {
             if (e.isDir) {
                 navigateMap(e)
             } else if (e.aggregated == 0) {
-                open(e.file)
+                if (mapLibrary != null) withLiveSources(listOf(e.file)) { open(e.file) } else open(e.file)
             } else showUsageGroup(e)
         }
         b.map.onLongTile = { e -> if (e.aggregated == 0) treemapMenu(e) else showUsageGroup(e) }
@@ -1066,7 +1082,7 @@ class PaneFragment : Fragment() {
                 val context = coroutineContext
                 val app = requireContext().applicationContext
                 withContext(Dispatchers.IO) {
-                    prepared = readUsage(app, target, scanner, forceLive) {
+                    prepared = readUsage(app, target, scanner, forceLive, library=library) {
                         context.ensureActive()
                         if (scanner.stop) throw java.util.concurrent.CancellationException()
                     }
@@ -1074,7 +1090,7 @@ class PaneFragment : Fragment() {
                 ticker.cancel()
                 if (_b == null || !mapMode) return@launch
                 val result = prepared!!
-                mapIndexed = if (result.indexed != null || result.layered) UsageNavigation(app, forceLive, result) else null
+                mapIndexed = if (result.library != null || result.indexed != null || result.layered) UsageNavigation(app, forceLive, result) else null
                 delivered = true
                 val root = result.root
                 if (!root.incomplete && root.index?.candidate?.knownChanged != true)
@@ -1147,7 +1163,9 @@ class PaneFragment : Fragment() {
                         if (unknown.size > 2000) listOf(getString(R.string.index_other_entries, unknown.size - 2000)) else emptyList()).toTypedArray()) { _, position ->
                         if (position >= 2000) { revealInSibling(cur!!.file); return@setItems }
                         val entry = unknown[position]
-                        if (entry.isDir) navigateMap(entry) else if (entry.aggregated == 0) open(entry.file) else showUsageGroup(entry)
+                        if (entry.isDir) navigateMap(entry) else if (entry.aggregated == 0) {
+                            if (mapLibrary != null) withLiveSources(listOf(entry.file)) { open(entry.file) } else open(entry.file)
+                        } else showUsageGroup(entry)
                     }.setNegativeButton(R.string.dialog_cancel, null).show()
             }
         }.setNegativeButton(R.string.dialog_cancel, null).show()
@@ -1258,6 +1276,11 @@ class PaneFragment : Fragment() {
 
     /** Tile menu = Select + tree's directory/file long-press menu (shared) + Delete. */
     private fun treemapMenu(e: TreemapEntry) {
+        mapLibrary?.let { library ->
+            indexNodeMenu(PaneViewModel.FileNode(e.file,0,e.isDir,false,indexBrowse=true,indexLibrary=library,
+                sourceConnection=com.twig.app.ConnectionStore.all(requireContext()).firstOrNull { Connections.schemeOf(it)==e.file.scheme }))
+            return
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) { sizeScanActionFile(e.file) }
             if (_b == null || !mapMode) return@launch
@@ -1300,6 +1323,10 @@ class PaneFragment : Fragment() {
 
     /** Search the selected database/table, otherwise the highlighted or current directory. */
     fun actionSearch() {
+        viewModel.indexSearchTarget()?.let { target ->
+            promptIndexSearch(target as? PaneViewModel.FileNode)
+            return
+        }
         viewModel.sqliteSearchTarget()?.let { database ->
             val query = viewModel.state.value.rows.filterIsInstance<SqliteSearchNode>()
                 .firstOrNull { it.owner == database.key }?.query ?: lastSqliteQuery
@@ -1520,6 +1547,13 @@ class PaneFragment : Fragment() {
 
     /** Search virtual directory's long-press menu: show on other side (the directory being searched) + Properties (stats; only shows on tap, no longer pops on long-press). */
     private fun searchNodeMenu(node: PaneViewModel.SearchNode) {
+        if(node.root.scheme=="index") {
+            val actions=ArrayList<MenuAct>()
+            actions.item(getString(R.string.strip_search),R.drawable.ic_search) { promptIndexSearch(viewModel.indexSearchNode(node.root)) }
+            actions.item(getString(R.string.file_info),R.drawable.ic_info) { showSearchStats(node) }
+            showActionMenu(requireContext(),getString(R.string.index_title),actions)
+            return
+        }
         val actions = ArrayList<MenuAct>()
         actions.item(getString(R.string.treemap_reveal), R.drawable.ic_pane_to_right) {
             revealInSibling(node.root)
@@ -1551,7 +1585,7 @@ class PaneFragment : Fragment() {
 
     fun actionNewTextFile() {
         val dir = viewModel.currentDir ?: return toast(getString(R.string.msg_pick_dir_first))
-        if (dir.isWritableDir()) performNewTextFile(dir)
+        if (canCreateHere()) performNewTextFile(dir)
     }
 
     fun actionTerminal() {
@@ -1566,11 +1600,12 @@ class PaneFragment : Fragment() {
 
     fun actionNewFolder() {
         val dir = viewModel.currentDir ?: return toast(getString(R.string.msg_pick_dir_first))
-        performNewFolder(dir)
+        if (canCreateHere()) performNewFolder(dir)
     }
 
     /** Create a folder directly inside [dir], independent of currentDir — used by the directory long-press menu; works even if the directory hasn't been expanded or selected. */
     private fun performNewFolder(dir: XFile) {
+        if (!dir.isWritableDir()) return
         val input = EditText(requireContext()).apply { hint = getString(R.string.hint_name) }
         AlertDialog.Builder(requireContext())
             .setTitle(R.string.action_new_folder)
@@ -1592,6 +1627,7 @@ class PaneFragment : Fragment() {
      * and pre-selecting just the stem part lets the user replace it directly.
      */
     private fun performNewTextFile(dir: XFile) {
+        if (!dir.isWritableDir()) return
         val preset = getString(R.string.new_text_default)
         val input = EditText(requireContext()).apply {
             hint = getString(R.string.hint_name)
@@ -1668,6 +1704,21 @@ class PaneFragment : Fragment() {
     }
 
     fun actionInfo(secondTab: Boolean = false) {
+        if (mapMode && mapLibrary != null) {
+            val file = mapSelected.singleOrNull()?.file ?: mapStack.lastOrNull()?.file ?: mapTarget ?: return
+            showIndexInfo(PaneViewModel.FileNode(file, 0, file.isDir, false,
+                indexBrowse=true, indexLibrary=mapLibrary, indexRecords=file.path == "/"))
+            return
+        }
+        val indexed = viewModel.state.value.rows.firstOrNull { it.key == viewModel.state.value.currentKey }
+        if (indexed is PaneViewModel.FileNode && indexed.indexBrowse) {
+            viewModel.toggleIndexInfo(indexed)
+            return
+        }
+        viewModel.indexSearchTarget()?.let { scope ->
+            viewModel.toggleIndexInfo(scope as? PaneViewModel.FileNode)
+            return
+        }
         val targets = selectionOrCurrent(readOnly = true)
         if (targets.isEmpty()) return toast(getString(R.string.msg_no_selection))
         if (targets.size > 1) {
@@ -1703,12 +1754,12 @@ class PaneFragment : Fragment() {
             rename = modify,
             delete = modify,
             treemap = mapMode || target?.let { it.isDir || com.twig.fs.archive.Archives.isArchive(it) } == true,
-            search = viewModel.sqliteSearchTarget() != null || target?.isDir == true,
-            info = !mapMode && transfer,
+            search = viewModel.indexSearchTarget() != null || viewModel.sqliteSearchTarget() != null || target?.isDir == true,
+            info = if (mapMode) mapLibrary != null else transfer || viewModel.indexSearchTarget() != null,
         )
     }
 
-    fun canCreateHere(): Boolean = viewModel.currentDir?.isWritableDir() == true
+    fun canCreateHere(): Boolean = !viewModel.isIndexBrowsing() && viewModel.currentDir?.isWritableDir() == true
 
     fun actionDuplicate(immediate: Boolean = false) {
         val files = selectionOrCurrent().distinctBy { it.scheme to it.path }
@@ -1939,6 +1990,24 @@ class PaneFragment : Fragment() {
         startTransfer(items, dest, FileClipboard.move, plan0 = null, fromClipboard = true)
     }
 
+    private fun withLiveSources(files: List<XFile>, action: () -> Unit) {
+        val registered = FsRegistry.all().mapTo(HashSet()) { it.scheme }
+        val connections = com.twig.app.ConnectionStore.all(requireContext()).filter { connection ->
+            Connections.schemeOf(connection) !in registered && files.any { it.scheme==Connections.schemeOf(connection) }
+        }
+        if (connections.isEmpty()) { action(); return }
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val app=requireContext().applicationContext
+                withContext(Dispatchers.IO) { connections.forEach { Connections.ensure(app,it) } }
+                action()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                toast(e.message.orEmpty())
+            }
+        }
+    }
+
     /** Copy/move checked items (or the current node), choosing a target first when the other pane has no writable directory. */
     fun actionCopy(move: Boolean, immediate: Boolean = false) {
         val sel = selectionOrCurrent(readOnly = !move)
@@ -1946,7 +2015,8 @@ class PaneFragment : Fragment() {
             toast(getString(R.string.msg_no_selection)); return
         }
         noteSourceDirs(sel)
-        performCopy(sel, move, allowMove = selectionOrCurrent().containsAll(sel), immediate = immediate)
+        val allowMove=selectionOrCurrent().containsAll(sel)
+        withLiveSources(sel) { performCopy(sel, move, allowMove = allowMove, immediate = immediate) }
     }
 
     private fun performCopy(selected: List<XFile>, move: Boolean, allowMove: Boolean = true, immediate: Boolean = false) {
@@ -2097,7 +2167,8 @@ class PaneFragment : Fragment() {
             toast(getString(R.string.msg_no_selection)); return
         }
         noteSourceDirs(sel)
-        performCompress(sel, allowMove = selectionOrCurrent().containsAll(sel), immediate = immediate)
+        val allowMove=selectionOrCurrent().containsAll(sel)
+        withLiveSources(sel) { performCompress(sel, allowMove = allowMove, immediate = immediate) }
     }
 
     /** Compression shares destination selection with copy/move, retaining its own form fields. */
@@ -2514,10 +2585,12 @@ class PaneFragment : Fragment() {
                 }
                 showActionMenu(requireContext(), node.state.table.name, actions)
             }
-            is PaneViewModel.FileNode -> longClickFile(node)
+            is PaneViewModel.FileNode -> if(node.indexBrowse) indexNodeMenu(node) else longClickFile(node)
             is PaneViewModel.ServerNode -> serverMenu(node)
             is PaneViewModel.FavoriteNode -> favoriteMenu(node)
-            is PaneViewModel.GroupNode -> if (node.id == "fav") {
+            is PaneViewModel.GroupNode -> if(node.id == "index") {
+                indexNodeMenu(null)
+            } else if (node.id == "fav") {
                 val actions = ArrayList<MenuAct>()
                 actions.item(getString(R.string.action_sort_favorites), R.drawable.ic_sort) {
                     viewModel.startItemSorting("fav")
@@ -2543,6 +2616,93 @@ class PaneFragment : Fragment() {
             is PaneViewModel.SearchNode -> searchNodeMenu(node)
             else -> Unit
         }
+    }
+
+    private fun indexNodeMenu(node: PaneViewModel.FileNode?) {
+        val actions=ArrayList<MenuAct>()
+        actions.item(getString(R.string.file_info), R.drawable.ic_info) {
+            if (mapMode) showIndexInfo(node) else viewModel.toggleIndexInfo(node)
+        }
+        if(node==null || node.file.isDir) {
+            actions.item(getString(if(node==null) R.string.index_search_all else R.string.strip_search),R.drawable.ic_search) { promptIndexSearch(node) }
+            actions.item(getString(R.string.index_exclude),R.drawable.ic_delete,DANGER) { viewModel.excludeIndex(node) { host?.siblingOf(this)?.viewModel?.reloadIndexBrowser() } }
+        }
+        if(node!=null) {
+            fun resolved(action: (XFile) -> Unit) {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        val root=withContext(Dispatchers.IO) { viewModel.resolveIndexRoot(node) }
+                        action(root)
+                    } catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException) throw e; toast(e.message.orEmpty()) }
+                }
+            }
+            if(node.file.isDir) {
+                actions.item(getString(R.string.strip_map),R.drawable.ic_treemap) { enterTreemap(node.file,library=node.indexLibrary) }
+                actions.item(getString(R.string.index_regenerate),R.drawable.ic_refresh) { resolved { showGenerateIndex(requireContext(),viewLifecycleOwner,it) {
+                    viewModel.reloadIndexBrowser(); host?.siblingOf(this)?.viewModel?.reloadIndexBrowser()
+                } } }
+                actions.item(getString(R.string.slideshow),R.drawable.ic_play) { resolved { startSlideshow(it, node) } }
+            }
+            actions.item(getString(R.string.strip_copy),R.drawable.ic_copy) { resolved { performCopy(listOf(it),move=false) } }
+            actions.item(getString(R.string.strip_compress),R.drawable.ic_compress) { resolved { performCompressFromMenu(listOf(it),it) } }
+            actions.item(getString(R.string.index_go_to_directory),R.drawable.ic_pane_to_right) {
+                resolved { file ->
+                    val sibling=host?.siblingOf(this) ?: return@resolved
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        try {
+                            val dir = withContext(Dispatchers.IO) {
+                                val fs = FsRegistry.of(file)
+                                val path = if (file.isDir) file.path else file.parentPath
+                                fs.stat(path) ?: XFile(file.scheme,path,true,canWrite=false)
+                            }
+                            sibling.viewModel.mountPinnedDirectory(dir,null,if(file.isDir) null else file)
+                            host?.focusPane(sibling)
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            toast(e.message.orEmpty())
+                        }
+                    }
+                }
+            }
+        }
+        showActionMenu(requireContext(),node?.label ?: node?.file?.name ?: getString(R.string.index_title),actions)
+    }
+
+    /** Map properties use the same stored Basic section as tree cards. */
+    private fun showIndexInfo(node: PaneViewModel.FileNode?) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val details = withContext(Dispatchers.IO) { viewModel.indexInfo(node) }
+                if (_b == null) return@launch
+                val content = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
+                val tabs = LinearLayout(requireContext())
+                val text = TextView(requireContext()).apply {
+                    val density = resources.displayMetrics.density
+                    setPadding((24*density).toInt(), (16*density).toInt(), (24*density).toInt(), (16*density).toInt())
+                    setTextIsSelectable(true)
+                    text = details.sections.single().rows.joinToString("\n\n") { (label, value) -> "$label: $value" }
+                }
+                content.addView(tabs)
+                content.addView(android.widget.ScrollView(requireContext()).apply { addView(text) })
+                val dialog = AlertDialog.Builder(requireContext()).setTitle(R.string.file_info).setView(content).create()
+                InfoCardTabs.bind(tabs, listOf(getString(R.string.info_section_basic)), 0, 13f,
+                    onTab = {}, onClose = { dialog.dismiss() })
+                dialog.show()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                toast(getString(R.string.index_read_failed))
+            }
+        }
+    }
+
+    private fun promptIndexSearch(node: PaneViewModel.FileNode?) {
+        val input=EditText(requireContext()).apply { hint=getString(R.string.search_hint); setText(lastSearchPattern) }
+        AlertDialog.Builder(requireContext()).setTitle(if(node==null) R.string.index_search_all else R.string.strip_search)
+            .setView(input).setNegativeButton(R.string.dialog_cancel,null)
+            .setPositiveButton(R.string.dialog_ok) { _, _ ->
+                val pattern=input.text.toString().trim()
+                if(pattern.isNotEmpty()) { lastSearchPattern=pattern; viewModel.startIndexSearch(node,pattern) }
+            }.show()
     }
 
     /** Record each operated-on item's actual parent, even after another tree row became current. */
@@ -3009,13 +3169,17 @@ class PaneFragment : Fragment() {
 
     /** Slideshow: the viewer itself recursively scans this directory (including subdirectories) for images and plays as it scans — see
      * [ImageViewerActivity.startSlideshow]; we don't pre-collect the whole tree here, to avoid stalling on large directories / deep network paths before the first image shows. */
-    private fun startSlideshow(dir: XFile) {
+    private fun startSlideshow(dir: XFile, indexNode: PaneViewModel.FileNode? = null) {
+        awaitingIndexImages = indexNode?.let { PaneViewModel.IndexImages(emptyList(), 0, it.key, emptyMap()) }
+        awaitingIndexedMapImage = mapMode && mapLibrary != null
         awaitingImageResult = true
         ImageViewerActivity.startSlideshow(requireContext(), dir)
     }
 
     /** This pane just launched an image viewer; pick up its result on return (both panes hit onResume, don't steal the other pane's). */
     private var awaitingImageResult = false
+    private var awaitingIndexImages: PaneViewModel.IndexImages? = null
+    private var awaitingIndexedMapImage = false
 
     /**
      * Apply the viewer's updated pane checks, including an empty selection after the last image is unchecked.
@@ -3024,7 +3188,20 @@ class PaneFragment : Fragment() {
     private fun takeImageViewerResult() {
         if (!awaitingImageResult || !::adapter.isInitialized) return
         awaitingImageResult = false
+        val origin = awaitingIndexImages.also { awaitingIndexImages = null }
+        val indexedMap = awaitingIndexedMapImage.also { awaitingIndexedMapImage = false }
         val r = ImageViewerActivity.takeResult() ?: return
+        if (indexedMap) {
+            if (r.changed) viewModel.reloadIndexBrowser()
+            return
+        }
+        if (origin != null) {
+            r.selection?.let { adapter.setSelection(it) }
+            pendingScrollToCurrent = true
+            if (!viewModel.revealIndexedImage(r.currentImage, origin)) pendingScrollToCurrent = false
+            if (r.changed) viewModel.reloadIndexBrowser()
+            return
+        }
         r.selection?.let { adapter.setSelection(it) }
         if (r.changed) viewModel.refresh()
         r.currentImage?.let { file ->

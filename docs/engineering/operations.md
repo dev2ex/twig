@@ -171,5 +171,6 @@ Android restricts that usage for background processes. See the
 Local and saved hierarchical source/directory menus expose Generate index. Generation
 always traverses the scope fresh with directory exclusions. Properties and usage have
 separate index-use preferences; search offers index use in its own dialog. These consumers
-never expose a rebuild command. See [the index reference](local-file-index-design.md)
+never expose a rebuild command. The dedicated Index tree also provides generation,
+stored-data search, exclusions and ordinary read-source operations. See [the index reference](local-file-index-design.md)
 for stored rules, completeness requirements and mixed live/indexed traversal.

@@ -1327,4 +1327,11 @@
     <string name="index_import_busy">È in corso una scansione di questa area. Riprova al termine.</string>
     <string name="index_import_invalid">Database indice non valido o non supportato.</string>
     <string name="index_import_limit">L’indice supera il limite di archiviazione.</string>
+    <string name="index_title">Indice</string>
+    <string name="index_local_source">File locali</string>
+    <string name="index_exclude">Escludi e rimuovi indice</string>
+    <string name="index_go_to_directory">Vai alla cartella contenitore</string>
+    <string name="index_search_all">Cerca in tutte le raccolte</string>
+    <string name="index_excluded_paths">Cartelle escluse (un percorso completo per riga)</string>
+    <string name="index_regenerate">Rigenera indice</string>
 </resources>

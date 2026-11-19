@@ -6,7 +6,8 @@ import java.io.File
 
 /**
  * Worker-owned store, shared by all producers/readers. A binding adapter must
- * establish current access before calling open; this class cannot authorize it.
+ * establish the appropriate access before calling open: live backend access for reuse,
+ * or app-private library access for metadata-only management. This class cannot authorize either.
  * Sources without a trustworthy persistent identity must keep using live tasks.
  */
 class FileIndexStore(
@@ -47,6 +48,13 @@ class FileIndexStore(
         if (!File(directory, "${source.id}.db").exists()) return null
         return open(source)
     }
+
+    /** Catalog only the app-private databases; never inspect indexed storage. */
+    @Synchronized internal fun sources(): List<FileIndexSource> = directory.listFiles().orEmpty().mapNotNull { file ->
+        val id = file.name.removeSuffix(".db")
+        if (file.extension == "db" && id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' })
+            FileIndexSource.stored(id) else null
+    }.sortedBy { it.id }
 
     /** A manually deleted database must not leave future scans writing to an unlinked handle. */
     private fun discardMissing(source: FileIndexSource) {

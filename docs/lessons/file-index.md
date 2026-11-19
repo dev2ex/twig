@@ -80,3 +80,35 @@ Usage consequently showed the entire 51 GiB subtree as an aggregate remainder de
 344 indexed child directories. Resolve alias prefixes repeatedly, with cycle/expansion
 bounds, for both summaries and direct-child reads. Test logical child paths across two
 successive alias mappings, not only a single alias selected as the root.
+
+## Index UI metadata must not grant the backend's write capabilities
+
+Index directories originally retained `XFile`'s default `canWrite=true`. The action strip
+therefore enabled New folder against the real filesystem. Completing that write triggered
+source-wide change marking and a management reload, which cleared visible listings before
+worker results returned, dropping attached searches and making the pane jump upward. Large
+indexes could remain busy until invalidation and reloading finished. Expose index rows,
+results and current directories as read-only, guard creation at execution as well as display,
+and recover actual permissions only when navigating into the live tree. Same-session
+refreshes must preserve visible rows until atomic replacement; keep private-library access
+revocation separate. Test these paths against a writable backend, including intermediate
+refresh state, rather than relying on a read-only fake filesystem.
+
+## Saved-library browsing must stay independent of the live filesystem
+
+Sharing the automatic-reuse gate with the Index tree caused every expansion to list the
+real directory and resolve local canonical paths/mounts. Inotify subscriptions and generic
+icon/sniff/cover loaders added more source reads, and usage could fall back to a live scan.
+Use a separate private-library path for browsing, search and explicit usage: preserve app
+lock, retirement and database revision checks, but never establish backend access or infer
+that stored metadata grants file access. Carry the library ID through source rows, search
+results and usage navigation. Missing or partial data must never trigger a live fallback.
+Test disconnected network sources and local runtimes whose mount/permission callbacks
+throw, including dirty data, drill-down, disabled index-use preferences and missing scopes.
+
+Foreground reauthorization temporarily hides indexed owner rows. Treat that interval as
+restoration, retain scoped searches until the final authorized list, and keep viewer
+scroll requests pending until their image row returns. Returning before the refresh
+clears the list can consume the scroll against the old rows or prune the search as if
+its ancestor had collapsed. Viewer-return tests must include foreground reloading and
+the adapter commit, rather than checking only a stable view-model snapshot.

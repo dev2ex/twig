@@ -105,3 +105,9 @@ data class IndexFilter(
 
 /** A read hint tied to its authorized source, rechecked before opening a reader. */
 data class IndexSelection(val source: FileIndexSource, val candidate: IndexCandidate)
+
+/** One row in the management browser; totals include the entire stored subtree. */
+data class IndexBrowserEntry(val entry: IndexEntry, val totals: IndexTotals? = null, val indexedMs: Long? = null)
+
+/** A library can be browsed while its original backend is disconnected. */
+data class IndexLibrary(val source: FileIndexSource, val connection: com.twig.app.SavedConnection? = null)

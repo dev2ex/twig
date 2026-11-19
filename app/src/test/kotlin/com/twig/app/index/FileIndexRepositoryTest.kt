@@ -46,6 +46,73 @@ class FileIndexRepositoryTest {
     }
     private fun alias(path: String, target: String) = dir(path).copy(targetPath=target)
 
+    @Test fun managementShowsEveryExplicitRecordAlongsideTheSourceRoot() {
+        scan("/a",listOf(file("/a/one",3)))
+        scan("/b",listOf(file("/b/two",5)))
+        assertEquals(listOf("/a","/b"),repo.browse(null).map { it.entry.path })
+        assertTrue(repo.browse(null).all { it.indexedMs != null })
+        tree()
+        scan("/independent",listOf(file("/independent/item")))
+        assertEquals(listOf("/","/independent"),repo.browse(null).map { it.entry.path })
+        val children=repo.browse("/")
+        val child=children.single { it.entry.path=="/child" }
+        assertEquals(2L,child.totals!!.files)
+        assertEquals(1L,child.totals!!.directories)
+        assertEquals(12L,child.totals!!.knownBytes)
+        assertNull(child.indexedMs)
+        assertEquals(20L,children.single { it.entry.path=="/outside" }.entry.mtimeMs)
+    }
+
+    @Test fun managementReadsIncompleteRecordsAndRelocatesAliasChildren() {
+        tree()
+        repo.begin(dir("/unfinished"),"test")!!.use { w ->
+            w.observe("/unfinished",file("/unfinished/partial",9))
+            w.finish(IndexAttempt.LIMITED)
+        }
+        assertTrue(repo.browse(null).all { it.indexedMs != null })
+        assertEquals(listOf("/unfinished/partial"),repo.browse("/unfinished").map { it.entry.path })
+        repo.begin(dir("/links"),"test")!!.use { w ->
+            w.listing("/links",listOf(alias("/links/child","/child")),coveredMs=100)
+            w.finish()
+        }
+        assertEquals(setOf("/links/child/deep","/links/child/inside"),repo.browse("/links/child").map { it.entry.path }.toSet())
+    }
+
+    @Test fun forgettingScopeStopsWritersAndDeletesOnlyItsStoredFacts() {
+        tree()
+        scan("/child2",listOf(file("/child2/retained")))
+        val writer=repo.begin(dir("/child"),"generate")!!
+        writer.observe("/child",file("/child/buffered"))
+        repo.forget("/child")
+        assertFalse(writer.observe("/child",file("/child/reappeared")))
+        assertEquals(0L,count("SELECT COUNT(*) FROM index_directories WHERE path='/child' OR path LIKE '/child/%'"))
+        assertEquals(0L,count("SELECT COUNT(*) FROM index_entries WHERE name IN ('inside','nested','buffered','reappeared')"))
+        assertEquals(listOf("/child2/retained"),repo.browse("/child2").map { it.entry.path })
+        assertTrue(repo.candidates("/").single().knownChanged)
+    }
+
+    @Test fun forgettingCanonicalDataDetachesAliasesWithoutDanglingForeignKeys() {
+        tree()
+        repo.begin(dir("/links"),"test")!!.use { w ->
+            w.listing("/links",listOf(alias("/links/child","/child")),coveredMs=100)
+            w.finish()
+        }
+        repo.forget("/child")
+        assertTrue(repo.browse("/links/child").isEmpty())
+        assertFalse(repo.db.rawQuery("PRAGMA foreign_key_check",null).use { it.moveToFirst() })
+    }
+
+    @Test fun managementSearchReadsFragmentsAndHonorsPathBoundaries() {
+        scan("/a",listOf(file("/a/song.mp3")))
+        scan("/ab",listOf(file("/ab/song.mp3")))
+        val found=ArrayList<String>()
+        repo.searchStored("/","%mp3%",{}) { found += it.path; true }
+        assertEquals(setOf("/a/song.mp3","/ab/song.mp3"),found.toSet())
+        found.clear()
+        repo.searchStored("/a","%mp3%",{}) { found += it.path; true }
+        assertEquals(listOf("/a/song.mp3"),found)
+    }
+
     @Test fun bufferedSmallDirectoriesCommitTogetherAndPublishExactTotals() {
         repo.begin(dir("/"), "generate")!!.use { w ->
             w.bufferedListings = true; w.clockNanos = { 0L }

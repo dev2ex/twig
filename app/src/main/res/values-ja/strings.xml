@@ -1327,4 +1327,11 @@
     <string name="index_import_busy">この範囲でインデックスのスキャン中です。完了後に再試行してください。</string>
     <string name="index_import_invalid">無効または未対応のインデックスデータベースです。</string>
     <string name="index_import_limit">インデックスが保存容量の上限を超えています。</string>
+    <string name="index_title">インデックス</string>
+    <string name="index_local_source">ローカルファイル</string>
+    <string name="index_exclude">除外してインデックスを削除</string>
+    <string name="index_go_to_directory">保存先フォルダーへ移動</string>
+    <string name="index_search_all">すべてのライブラリを検索</string>
+    <string name="index_excluded_paths">除外するフォルダー（1行に1つのフルパス）</string>
+    <string name="index_regenerate">インデックスを再生成</string>
 </resources>

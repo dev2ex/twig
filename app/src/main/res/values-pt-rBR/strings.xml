@@ -1327,4 +1327,11 @@
     <string name="index_import_busy">Há uma verificação de índice nesta área. Tente após a conclusão.</string>
     <string name="index_import_invalid">Banco de índice inválido ou não compatível.</string>
     <string name="index_import_limit">O índice excede o limite de armazenamento.</string>
+    <string name="index_title">Índice</string>
+    <string name="index_local_source">Arquivos locais</string>
+    <string name="index_exclude">Excluir e remover índice</string>
+    <string name="index_go_to_directory">Ir para a pasta que contém</string>
+    <string name="index_search_all">Pesquisar em todas as bibliotecas</string>
+    <string name="index_excluded_paths">Pastas excluídas (um caminho completo por linha)</string>
+    <string name="index_regenerate">Gerar índice novamente</string>
 </resources>
