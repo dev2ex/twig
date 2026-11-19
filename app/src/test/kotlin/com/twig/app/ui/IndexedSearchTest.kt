@@ -38,8 +38,9 @@ class IndexedSearchTest {
         val conn = SavedConnection("ftp", "indexed-search-test", user = "alice")
         ConnectionStore.save(context, conn)
         scheme = Connections.schemeOf(conn)
-        val fs = FakeFileSystem(scheme, mapOf("/" to listOf("目录", "条目.TXT"), "/目录" to listOf("条目2.txt")),
-            mapOf("/条目.TXT" to "a", "/目录/条目2.txt" to "bb"))
+        val fs = FakeFileSystem(scheme, mapOf("/" to listOf("目录", "条目.TXT", "İmage_KK.txt", "100%_done.txt", "Ångström.TXT"), "/目录" to listOf("条目2.txt")),
+            mapOf("/条目.TXT" to "a", "/目录/条目2.txt" to "bb", "/İmage_KK.txt" to "c",
+                "/100%_done.txt" to "d", "/Ångström.TXT" to "e"))
         FsRegistry.register(fs)
         Connections.ensure(context, conn)
         root = fs.root()
@@ -64,6 +65,35 @@ class IndexedSearchTest {
         assertEquals(saved, source(indexed))
         assertEquals(saved, FileIndexes.candidates(context, root).single())
         assertEquals(FileSearchEvent.Finished(false), indexed.last())
+    }
+
+    @Test fun sqlPrefilterMatchesLiveUnicodeWildcardsAndEscapedSqlCharacters() = runBlocking {
+        for (pattern in listOf("image", "kk", "ång", "100%_", "*条目*.t?t", "*K*.txt", "条目")) {
+            val live = searchFiles(context,root,pattern,forceLive=true).toList()
+            val indexed = searchFiles(context,root,pattern).toList()
+            assertNotNull("No index for $pattern", source(indexed))
+            assertEquals("Mismatch for $pattern",hits(live),hits(indexed))
+        }
+    }
+
+    @Test fun sqlPrefilterRespectsDirectoryRulesChangedAfterIndexing() = runBlocking {
+        searchFiles(context,root,"条目",forceLive=true).toList()
+        com.twig.app.index.ScanExclusionSettings.saveDirectory(context,root,"/","目录")
+        try {
+            val indexed = searchFiles(context,root,"条目").toList()
+            assertNotNull(source(indexed))
+            assertEquals(setOf("/条目.TXT"),hits(indexed))
+            val live = searchFiles(context,root,"条目",forceLive=true).toList()
+            assertEquals(hits(live),hits(indexed))
+        } finally { com.twig.app.index.ScanExclusionSettings.saveDirectory(context,root,"/","") }
+    }
+
+    @Test fun sqlPrefilterIsScopedToSelectedSubdirectory() = runBlocking {
+        searchFiles(context,root,"条目",forceLive=true).toList()
+        val child = XFile(scheme,"/目录",true)
+        val indexed = searchFiles(context,child,"条目").toList()
+        assertNotNull(source(indexed))
+        assertEquals(setOf("/目录/条目2.txt"),hits(indexed))
     }
 
     @Test fun forcedChildUpdateKeepsOneSharedDirectoryRecord() = runBlocking {

@@ -1,6 +1,7 @@
 package com.twig.app.index
 
 import android.database.Cursor
+import android.os.CancellationSignal
 import java.io.Closeable
 
 /** Worker-owned live reader. Directory identity is stable; old data versions are not retained. */
@@ -95,6 +96,51 @@ class FileIndexReader internal constructor(
         }
         validate()
         depthLimited
+    }
+
+    /** Direct SQL search is reserved for ordinary trees; aliases retain the graph walker. */
+    internal fun canSearchDirect(): Boolean = synchronized(this) {
+        validate()
+        !repository.db.rawQuery("SELECT 1 FROM index_directories WHERE target_id IS NOT NULL LIMIT 1", null).use { it.moveToFirst() }
+    }
+
+    /** Fetch only possible name matches; Kotlin applies the exact Unicode matcher and rules. */
+    internal fun searchCandidates(like: String, maxDepth: Int, signal: CancellationSignal, checkpoint: () -> Unit,
+        visit: (IndexEntry, String) -> Boolean): Boolean = synchronized(this) {
+        validate()
+        val root = repository.contentPath(candidate.directoryKey)
+        val rootExclusion = if (rootScope) "AND d.excluded_from_parent=0" else ""
+        val query = """WITH RECURSIVE scope(id,depth) AS (
+            SELECT id,0 FROM index_directories WHERE path=? AND present=1 AND listing_state<>3
+            UNION ALL SELECT d.id,s.depth+1 FROM scope s CROSS JOIN index_directories d
+            WHERE d.parent_id=s.id AND s.depth<? AND d.present=1 AND d.target_id IS NULL AND d.is_link=0
+              AND d.rules_excluded=0 AND d.listing_state<>3 $rootExclusion
+        ) SELECT d.path,d.name,CASE WHEN d.is_link=1 THEN 5 ELSE 1 END,d.size_bytes,d.mtime_ms,p.path
+          FROM scope s CROSS JOIN index_directories d ON d.parent_id=s.id JOIN index_directories p ON p.id=s.id
+          WHERE d.present=1 AND d.rules_excluded=0 $rootExclusion AND d.name LIKE ? ESCAPE '\'
+          UNION ALL
+          SELECT rtrim(d.path,'/')||'/'||e.name,COALESCE(e.display_name,e.name),e.kind,e.size_bytes,e.mtime_ms,d.path
+          FROM scope s CROSS JOIN index_entries e ON e.directory_id=s.id JOIN index_directories d ON d.id=s.id
+          WHERE COALESCE(e.display_name,e.name) LIKE ? ESCAPE '\'"""
+        var stopped = false
+        repository.db.rawQuery(query, arrayOf(root, (maxDepth-1).toString(),like,like), signal).use { cursor ->
+            while (cursor.moveToNext()) {
+                checkpoint(); validate()
+                val path = cursor.getString(0)
+                val entry = IndexEntry(path,path,cursor.getString(1),IndexKind.entries[cursor.getInt(2)],
+                    cursor.nullableLong(3),cursor.nullableLong(4))
+                if (!visit(entry,cursor.getString(5))) { stopped = true; break }
+            }
+        }
+        validate()
+        stopped
+    }
+
+    internal fun ruleFiles(directory: String): List<IndexEntry> = synchronized(this) {
+        validate()
+        repository.db.rawQuery(entryRowsSql("e.directory_id=(SELECT id FROM index_directories WHERE path=?) AND e.name IN ('.twigignore','.gitignore')"), arrayOf(directory)).use { c ->
+            buildList { while (c.moveToNext()) add(c.entry(c.getString(1))) }
+        }.also { validate() }
     }
 
     internal fun directory(key: String = candidate.directoryKey): IndexDirectory = synchronized(this) {

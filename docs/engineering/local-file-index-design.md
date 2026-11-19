@@ -350,7 +350,9 @@ paths remain under the authorized logical entry, including lazy drill-down throu
 size/time bounds while retaining directories needed to reach matching descendants;
 Twig's existing matcher preserves Unicode, case and wildcard behavior. Unknown metadata
 does not satisfy a bound. Results remain capped at 5,000, independently of the stored
-scan state. Queries stop on cancellation/access changes; partial indexed output is
+scan state. Direct SQL candidate searches forward coroutine cancellation through SQLite `CancellationSignal`,
+including while the query is filling a cursor window before returning any candidates.
+Queries stop on cancellation/access changes; partial indexed output is
 cleared after a read failure.
 
 Only complete directory coverage belonging to a successfully completed task is reusable.
