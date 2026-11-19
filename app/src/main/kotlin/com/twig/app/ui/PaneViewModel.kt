@@ -637,6 +637,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val entries: MutableMap<String, Usage>,
         val indexLibrary: com.twig.app.index.FileIndexSource? = null,
         val indexPrefix: String? = null,
+        val indexRootPath: String? = null,
     )
     private val usageBranches = ArrayList<UsageBranch>()
 
@@ -677,20 +678,28 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
         // New pages extend this analysis, retaining its original denominator and siblings.
         entries[anchor.key] = Usage(root.size, 0f)
+        if (indexed != null) entries[fileKey(root.file)] = Usage(root.size, 0f)
         usageBranches.forEach { branch -> if (branch !== existing && branch.indexLibrary == library) branch.entries.keys.removeAll(updated) }
         usageBranches.removeAll { it.anchor == anchor.key || it.entries.isEmpty() }
-        usageBranches.add(UsageBranch(anchor.key, ancestorKeysOf(anchor.key), entries, library, indexPrefix))
+        usageBranches.add(UsageBranch(anchor.key, ancestorKeysOf(anchor.key), entries, library, indexPrefix, indexed?.file?.path))
         rebuild()
     }
 
     private fun usageOf(key: String): Usage? =
         usageBranches.firstNotNullOfOrNull { if (it.indexLibrary == null) it.entries[key] else null }
 
-    private fun indexedUsage(node: FileNode): Usage? = usageBranches.firstNotNullOfOrNull { branch ->
+    private fun indexedUsage(node: FileNode): Usage? = usageBranches.asReversed().firstNotNullOfOrNull { branch ->
         when {
             branch.indexLibrary == null || branch.indexLibrary != node.indexLibrary -> null
             branch.anchor == node.key -> branch.entries[branch.anchor]
-            branch.indexPrefix != null && node.key.startsWith(branch.indexPrefix) -> branch.entries[fileKey(node.file)]
+            branch.indexPrefix != null && node.key.startsWith(branch.indexPrefix) &&
+                branch.indexRootPath?.let { com.twig.app.index.ScanExclusionSettings.contains(it,node.file.path) } == true ->
+                branch.entries[fileKey(node.file)] ?: node.indexEntry?.let { row ->
+                    val bytes = row.totals?.knownBytes ?: if (row.entry.kind == com.twig.app.index.IndexKind.FILE)
+                        row.entry.sizeBytes ?: 0L else 0L
+                    val total = branch.entries[branch.anchor]?.bytes ?: 0L
+                    Usage(bytes, if (total > 0) (bytes.toDouble() / total).toFloat().coerceIn(0f,1f) else 0f)
+                }
             else -> null
         }
     }

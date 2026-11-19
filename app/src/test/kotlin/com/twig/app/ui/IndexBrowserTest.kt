@@ -249,6 +249,88 @@ class IndexBrowserTest {
         assertEquals(remaining,vm.state.value.rows.map { it.key })
     }
 
+    @Test fun indexedUsageAddsProportionalListBackgroundsAndSurvivesForegroundReload()=runTest(dispatcher) {
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val directory = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a" }
+        vm.toggle(directory); advanceUntilIdle()
+        fs.listed.clear(); fs.opened.clear(); FsRegistry.unregister(fs.scheme)
+        val result = readUsage(app,directory.file,TreemapScanner(app.cacheDir),library=directory.indexLibrary)
+        vm.retainUsage(directory.file,result.root,anchorKey=directory.key)
+        fun analyzed() = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().filter { it.depth==directory.depth+1 }
+        assertEquals(listOf("large.bin","song.mp3"),analyzed().map { it.file.name })
+        assertEquals(listOf(9L,3L),analyzed().map { it.usage?.bytes })
+        assertEquals(0.75f,analyzed().first().usage!!.fraction,0.0001f)
+        assertTrue(analyzed().all { it.gridMode==0 })
+        vm.refreshOnResume()
+        assertTrue(vm.state.value.restoring)
+        advanceUntilIdle()
+        assertEquals(0.75f,analyzed().first().usage!!.fraction,0.0001f)
+        result.indexed?.close()
+        assertTrue(fs.listed.isEmpty()); assertTrue(fs.opened.isEmpty())
+    }
+
+    @Test fun expandedIndexDescendantsUseStoredBytesWithoutLoadingTheirTreemapLayer()=runTest(dispatcher) {
+        val root = XFile(fs.scheme,"/a",true)
+        val nested = XFile(fs.scheme,"/a/nested",true)
+        val leaf = XFile(fs.scheme,"/a/nested/deep.bin",false,size=6)
+        val observation = FileIndexes.runtime(app).observe(root,"generate")!!
+        observation.entry(root,nested)
+        observation.entry(root,XFile(fs.scheme,"/a/top.bin",false,size=4))
+        observation.entry(nested,leaf)
+        observation.listed(nested,ListingState.COMPLETE,200)
+        observation.listed(root,ListingState.COMPLETE,200)
+        observation.finished(IndexAttempt.COMPLETE)
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        fun row(path: String) = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path==path }
+        vm.toggle(row(root.path)); advanceUntilIdle()
+        vm.toggle(row(nested.path)); advanceUntilIdle()
+        fs.listed.clear(); fs.opened.clear(); FsRegistry.unregister(fs.scheme)
+        val result = readUsage(app,root,TreemapScanner(app.cacheDir),library=source().indexLibrary)
+        assertTrue(result.root.children!!.first { it.file.path==nested.path }.children.isNullOrEmpty())
+        vm.retainUsage(root,result.root,anchorKey=row(root.path).key)
+        assertEquals(6L,row(leaf.path).usage!!.bytes)
+        assertEquals(0.6f,row(leaf.path).usage!!.fraction,0.0001f)
+        assertEquals(0,row(leaf.path).gridMode)
+        vm.toggle(row(nested.path)); advanceUntilIdle()
+        vm.toggle(row(nested.path)); advanceUntilIdle()
+        assertEquals(0.6f,row(leaf.path).usage!!.fraction,0.0001f)
+        val nestedResult = readUsage(app,nested,TreemapScanner(app.cacheDir),library=source().indexLibrary)
+        vm.retainUsage(nested,nestedResult.root,anchorKey=row(nested.path).key)
+        assertEquals(1f,row(leaf.path).usage!!.fraction,0.0001f)
+        assertEquals(0.4f,row("/a/top.bin").usage!!.fraction,0.0001f)
+        nestedResult.indexed?.close()
+        result.indexed?.close()
+        assertTrue(fs.listed.isEmpty()); assertTrue(fs.opened.isEmpty())
+    }
+
+    @Test fun fragmentedSourceUsageMapsRecordRowsAndLoadedDescendantsToTheirIndexKeys()=runTest(dispatcher) {
+        vm.toggle(group()); advanceUntilIdle()
+        val source = source()
+        vm.toggle(source); advanceUntilIdle()
+        fs.listed.clear(); fs.opened.clear(); FsRegistry.unregister(fs.scheme)
+        val result = readUsage(app,source.file,TreemapScanner(app.cacheDir),library=source.indexLibrary)
+        assertTrue(result.root.incomplete)
+        vm.retainUsage(source.file,result.root,anchorKey=source.key)
+        val directory = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a" }
+        assertEquals(12L,directory.usage!!.bytes)
+        assertEquals(12f/17f,directory.usage!!.fraction,0.0001f)
+        vm.toggle(directory); advanceUntilIdle()
+        val storedLeaf = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a/large.bin" }
+        assertEquals(9f/17f,storedLeaf.usage!!.fraction,0.0001f)
+        val navigation = UsageNavigation(app,false,result)
+        val entry = result.root.children!!.first { it.file.path=="/a" }
+        val page = navigation.prepare(entry) {}
+        navigation.show(entry,page)
+        vm.retainUsage(source.file,result.root,entry,anchorKey=source.key)
+        val file = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().first { it.file.path=="/a/large.bin" }
+        assertEquals(9L,file.usage!!.bytes)
+        assertEquals(9f/17f,file.usage!!.fraction,0.0001f)
+        navigation.close()
+        assertTrue(fs.listed.isEmpty()); assertTrue(fs.opened.isEmpty())
+    }
+
     @Test fun sourcesUseConnectionPresentationAndBrowseOnlyRecordedChildren()=runTest(dispatcher) {
         vm.toggle(group()); advanceUntilIdle()
         assertEquals(conn.displayLabel(),source().label)

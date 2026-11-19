@@ -67,7 +67,8 @@ enabled the gesture changes nothing (nothing folds anyway).
 ## Usage scan overlays
 
 Returning from the usage treemap keeps the existing tree expansion and adds pane-local
-scan totals: proportional child-row backgrounds using the selection color, recursive directory sizes and descending
+scan totals, including offline Index-tree analyses and their partial stored summaries:
+proportional child-row backgrounds using the selection color, recursive directory sizes and descending
 size order within each listing. The scan target has no usage background; selected rows use
 a stronger overlay over the selection background. These snapshots
 live only in `PaneViewModel`, survive view recreation and never rewrite saved sort settings.
@@ -76,7 +77,12 @@ directory grid choices without saving changes; clearing the scan restores those 
 Every descendant's proportion uses the scan target's total as its denominator.
 Each subsequently loaded treemap layer merges its directory/file totals into the same
 pane analysis, preserving earlier sibling totals. The pane retains at most 8,192 usage
-values per analysis rather than holding the treemap's full object tree.
+values per analysis rather than holding the treemap's full object tree. Index overlays
+stay bound to their library and tree occurrence, map source record rows to their own
+scope keys, and survive temporary row removal during foreground reauthorization.
+Expanded Index descendants also derive overlays from their stored summaries or file sizes,
+using the original analysis denominator even when their treemap layer was never opened;
+this needs no additional source reads or unbounded retained usage map.
 Folding/reopening child directories, including accordion folding, retains the scan.
 Folding the scan target or any ancestor discards that scan; Collapse All clears all scans.
 
