@@ -313,6 +313,10 @@ class IndexedStatsUsageTest {
         UsageNavigation(ctx, false, initial).use { navigation ->
             fs.listed.clear()
             val page = navigation.prepare(branch) {}
+            assertSame(initial.analysis,navigation.analysis)
+            assertSame(initial.analysis,page.analysis)
+            assertEquals(15L,page.analysis.totalBytes)
+            assertEquals(root,page.analysis.root)
             assertNotNull(page.indexed)
             navigation.show(branch, page)
             assertEquals(listOf("/branch"), fs.listed)

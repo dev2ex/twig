@@ -26,6 +26,7 @@ class TreeUsageTest {
     private lateinit var dir: File
     private lateinit var vm: PaneViewModel
     private lateinit var scan: TreemapEntry
+    private lateinit var analysis: UsageAnalysis
 
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
@@ -49,6 +50,7 @@ class TreeUsageTest {
             return node
         }
         scan = entry(dir, null)
+        analysis = UsageAnalysis(scan.file,scan.size)
     }
 
     @After fun cleanup() {
@@ -69,7 +71,7 @@ class TreeUsageTest {
     @Test fun `scan preserves expansion and sorts mixed siblings by recursive bytes`() = runTest(dispatcher) {
         open()
         val expanded = rows().filter { it.expanded }.map { it.key }.toSet()
-        vm.retainUsage(scan.file, scan)
+        vm.retainUsage(analysis, scan)
         assertEquals(expanded, rows().filter { it.expanded }.map { it.key }.toSet())
         assertEquals(listOf("large", "middle.txt", "small"), rows().filter { it.depth == 1 }.map { it.file.name })
         assertEquals(14L, row(dir.path).usage!!.bytes)
@@ -81,24 +83,34 @@ class TreeUsageTest {
         assertEquals(listOf("large", "middle.txt", "small"), rows().filter { it.depth == 1 }.map { it.file.name })
     }
 
+    @Test fun `mounted archive analysis retains its original visible target`() = runTest(dispatcher) {
+        val archive = File(dir,"archive.zip").apply { writeText("archive") }
+        open()
+        val target = row(archive.path)
+        val mounted = TreemapEntry(XFile("archive-test","/",true),true,8,ArrayList(),null)
+        vm.retainUsage(UsageAnalysis(target.file,8),mounted,anchorKey=target.key)
+        assertEquals(8L,row(archive.path).usage!!.bytes)
+        assertEquals(0f,row(archive.path).usage!!.fraction,0f)
+    }
+
     @Test fun `loaded treemap layers merge into tree totals using the original denominator`() = runTest(dispatcher) {
         open()
         val large = scan.children!!.single { it.name == "large" }
         val leaf = large.children!!.single()
         large.children!!.clear()
-        vm.retainUsage(scan.file, scan)
+        vm.retainUsage(analysis, scan)
         assertNull(row(leaf.file.path).usage)
         // Navigation releases the previous visible layer before publishing the next one.
         scan.children!!.clear()
         large.children!!.add(leaf)
-        vm.retainUsage(scan.file, scan, large)
+        vm.retainUsage(analysis, scan, large)
         assertEquals(8L, row(leaf.file.path).usage!!.bytes)
         assertEquals(8f / 14f, row(leaf.file.path).usage!!.fraction, 0.0001f)
         assertEquals(2L, row(File(dir, "small").path).usage!!.bytes)
         assertEquals(4L, row(File(dir, "middle.txt").path).usage!!.bytes)
         assertEquals(0f, row(dir.path).usage!!.fraction, 0f)
         // Returning to the analysis root is another loaded page, not a new analysis.
-        vm.retainUsage(scan.file, scan, scan)
+        vm.retainUsage(analysis, scan, scan)
         assertEquals(8f / 14f, row(leaf.file.path).usage!!.fraction, 0.0001f)
         assertEquals(2L, row(File(dir, "small").path).usage!!.bytes)
         vm.toggle(row(large.file.path)); advanceUntilIdle()
@@ -110,7 +122,7 @@ class TreeUsageTest {
 
     @Test fun `folding child preserves scan until the scan target folds`() = runTest(dispatcher) {
         open()
-        vm.retainUsage(scan.file, scan)
+        vm.retainUsage(analysis, scan)
         val large = File(dir, "large").path
         vm.toggle(row(large))
         advanceUntilIdle()
@@ -128,7 +140,7 @@ class TreeUsageTest {
 
     @Test fun `accordion folding a child preserves the target scan`() = runTest(dispatcher) {
         open()
-        vm.retainUsage(scan.file, scan)
+        vm.retainUsage(analysis, scan)
         vm.toggle(row(File(dir, "small").path))
         advanceUntilIdle()
         assertEquals(2f / 14f, row(File(dir, "small/a.txt").path).usage!!.fraction, 0.0001f)
@@ -152,7 +164,7 @@ class TreeUsageTest {
             open()
             assertEquals(2, row(File(dir, "middle.txt").path).gridMode)
             assertEquals(1, row(File(dir, "large/z.txt").path).gridMode)
-            vm.retainUsage(scan.file, scan)
+            vm.retainUsage(analysis, scan)
             assertTrue(rows().all { it.gridMode == 0 })
             vm.toggle(row(large.path))
             advanceUntilIdle()
@@ -178,7 +190,8 @@ class TreeUsageTest {
     @Test fun `accordion collapse clears analysis of the abandoned branch`() = runTest(dispatcher) {
         open()
         val large = File(dir, "large").path
-        vm.retainUsage(row(large).file, scan.children!!.first { it.file.path == large })
+        val subtree = scan.children!!.first { it.file.path == large }
+        vm.retainUsage(UsageAnalysis(row(large).file,subtree.size),subtree)
         vm.toggle(row(File(dir, "small").path))
         advanceUntilIdle()
         vm.toggle(row(large))

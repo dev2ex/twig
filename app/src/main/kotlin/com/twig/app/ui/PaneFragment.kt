@@ -1102,7 +1102,7 @@ class PaneFragment : Fragment() {
                 delivered = true
                 val root = result.root
                 if (library != null || (!root.incomplete && root.index?.candidate?.knownChanged != true))
-                    viewModel.retainUsage(target, root, anchorKey=mapAnchorKey)
+                    viewModel.retainUsage(result.analysis, root, anchorKey=mapAnchorKey)
                 mapStack.clear()
                 mapStack.add(root)
                 renderMap()
@@ -1135,7 +1135,7 @@ class PaneFragment : Fragment() {
                 delivered = true
                 val root = mapStack.firstOrNull() ?: entry
                 if (mapLibrary != null || (!root.incomplete && !entry.incomplete && entry.index?.candidate?.knownChanged != true))
-                    mapTarget?.let { viewModel.retainUsage(it, root, entry, anchorKey=mapAnchorKey) }
+                    viewModel.retainUsage(snapshot.analysis, root, entry, anchorKey=mapAnchorKey)
                 mapStack.add(entry)
                 renderMap()
             } catch (e: java.util.concurrent.CancellationException) { throw e

@@ -635,17 +635,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val anchor: String,
         val ancestors: Set<String>,
         val entries: MutableMap<String, Usage>,
-        val indexLibrary: com.twig.app.index.FileIndexSource? = null,
+        val analysis: UsageAnalysis,
         val indexPrefix: String? = null,
-        val indexRootPath: String? = null,
     )
     private val usageBranches = ArrayList<UsageBranch>()
 
-    fun retainUsage(target: XFile, root: TreemapEntry, page: TreemapEntry? = null, anchorKey: String? = null) {
+    internal fun retainUsage(analysis: UsageAnalysis, root: TreemapEntry, page: TreemapEntry? = null, anchorKey: String? = null) {
+        val target = analysis.root
         fun matches(row: Node): Boolean =
             when (row) {
-                is FileNode -> row.file.scheme == target.scheme && row.file.path == target.path
-                else -> (mountRoots[row.key] ?: keyFile[row.key])?.let {
+                is FileNode -> row.file.scheme == target.scheme && row.file.path == target.path &&
+                    (analysis.library == null || (row.indexBrowse && row.indexLibrary == analysis.library))
+                else -> analysis.library == null && (mountRoots[row.key] ?: keyFile[row.key])?.let {
                     it.scheme == target.scheme && it.path == target.path
                 } == true
             }
@@ -653,7 +654,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             ?: if (anchorKey == null) state.value.rows.firstOrNull(::matches) else null
         if (anchor == null) return
         val indexed = (anchor as? FileNode)?.takeIf { it.indexBrowse }
-        val library = indexed?.indexLibrary
+        val library = analysis.library
         val indexPrefix = indexed?.let { if (it.indexRecords) "index:scope:${library?.id}:" else it.keyPrefix }
         val prefix = (anchor as? FileNode)?.keyPrefix ?: ""
         val existing = usageBranches.firstOrNull { it.anchor == anchor.key }
@@ -670,35 +671,30 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             val (entry, key) = pending.removeLast()
             if (entry.aggregated > 0) continue
             updated += key
-            entries[key] = Usage(entry.size,
-                if (entry.file.scheme != target.scheme || entry.file.path != target.path) {
-                    if (root.size > 0) (entry.size.toDouble() / root.size).toFloat().coerceIn(0f, 1f) else 0f
-                } else 0f)
+            entries[key] = Usage(entry.size, analysis.fraction(entry.file,entry.size))
             entry.children?.forEach { pending.add(it to ((if (indexed != null) "" else prefix) + fileKey(it.file))) }
         }
         // New pages extend this analysis, retaining its original denominator and siblings.
-        entries[anchor.key] = Usage(root.size, 0f)
-        if (indexed != null) entries[fileKey(root.file)] = Usage(root.size, 0f)
-        usageBranches.forEach { branch -> if (branch !== existing && branch.indexLibrary == library) branch.entries.keys.removeAll(updated) }
+        entries[anchor.key] = Usage(analysis.totalBytes, 0f)
+        if (indexed != null) entries[fileKey(root.file)] = Usage(analysis.totalBytes, 0f)
+        usageBranches.forEach { branch -> if (branch !== existing && branch.analysis.library == library) branch.entries.keys.removeAll(updated) }
         usageBranches.removeAll { it.anchor == anchor.key || it.entries.isEmpty() }
-        usageBranches.add(UsageBranch(anchor.key, ancestorKeysOf(anchor.key), entries, library, indexPrefix, indexed?.file?.path))
+        usageBranches.add(UsageBranch(anchor.key, ancestorKeysOf(anchor.key), entries, analysis, indexPrefix))
         rebuild()
     }
 
     private fun usageOf(key: String): Usage? =
-        usageBranches.firstNotNullOfOrNull { if (it.indexLibrary == null) it.entries[key] else null }
+        usageBranches.firstNotNullOfOrNull { if (it.analysis.library == null) it.entries[key] else null }
 
     private fun indexedUsage(node: FileNode): Usage? = usageBranches.asReversed().firstNotNullOfOrNull { branch ->
         when {
-            branch.indexLibrary == null || branch.indexLibrary != node.indexLibrary -> null
+            branch.analysis.library == null || branch.analysis.library != node.indexLibrary -> null
             branch.anchor == node.key -> branch.entries[branch.anchor]
             branch.indexPrefix != null && node.key.startsWith(branch.indexPrefix) &&
-                branch.indexRootPath?.let { com.twig.app.index.ScanExclusionSettings.contains(it,node.file.path) } == true ->
+                branch.analysis.containsIndexed(node.file) ->
                 branch.entries[fileKey(node.file)] ?: node.indexEntry?.let { row ->
-                    val bytes = row.totals?.knownBytes ?: if (row.entry.kind == com.twig.app.index.IndexKind.FILE)
-                        row.entry.sizeBytes ?: 0L else 0L
-                    val total = branch.entries[branch.anchor]?.bytes ?: 0L
-                    Usage(bytes, if (total > 0) (bytes.toDouble() / total).toFloat().coerceIn(0f,1f) else 0f)
+                    val bytes = UsageSizes.indexed(row)
+                    Usage(bytes, branch.analysis.fraction(node.file,bytes))
                 }
             else -> null
         }
@@ -4124,7 +4120,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             abandoned.addAll(connecting.filter { it !in liveKeys })
         }
         usageBranches.removeAll { it.anchor !in liveKeys &&
-            !(indexReloading && it.indexLibrary != null && "g:index" in expanded) }
+            !(indexReloading && it.analysis.library != null && "g:index" in expanded) }
         val databases = rows.filterIsInstance<FileNode>().filter { isSqlite(it.file, it.key) }
         sqliteTree.retain(databases.filter { it.expanded }.mapTo(HashSet()) { it.key }, databases.mapTo(HashSet()) { it.key })
         _state.value = State(rows, currentDir, currentKey, _state.value.error, null, null,

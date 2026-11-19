@@ -504,6 +504,12 @@ privileged shallow find commands also bounded by argument bytes. Children exclud
 rules are never submitted to the next generation/search batch. Directory timestamps do
 not qualify any Android scope for reuse. Legacy find without printf retains listing fallback.
 
+Indexed usage and pane overlays share `UsageSizes` and an immutable `UsageAnalysis`.
+Directory bytes come from the supplied stored summary, preserving alias ownership;
+known regular-file sizes contribute bytes while unknown and non-regular leaves contribute
+zero. Navigation pages retain the original target, library and byte denominator. Reader
+leases and bounded pane snapshots still have separate lifetimes.
+
 Indexed usage opens with the root summary and direct children, without reading descendant
 files or building every directory as a UI object. Entering another directory loads its
 summary and direct children on a worker. Previous visible directory and file details are released.

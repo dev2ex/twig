@@ -74,7 +74,14 @@ a stronger overlay over the selection background. These snapshots
 live only in `PaneViewModel`, survive view recreation and never rewrite saved sort settings.
 Analyzed directories temporarily render all entries as list rows, overriding global and
 directory grid choices without saving changes; clearing the scan restores those choices.
-Every descendant's proportion uses the scan target's total as its denominator.
+`UsageAnalysis` carries the original target, total bytes and optional index library through
+both treemap navigation and list overlays; pages keep the same context rather than
+rebasing the denominator when entering a directory. Archive analyses retain the visible
+host entry as their target even though page files belong to a mounted filesystem.
+`UsageSizes` supplies the shared byte policy: directory summaries retain the reader's
+alias allocation, regular files contribute known bytes, and unknown/link/special leaves
+contribute zero. Every descendant's list proportion uses the analysis total; treemap
+geometry continues to distribute the current layer's rectangle independently.
 Each subsequently loaded treemap layer merges its directory/file totals into the same
 pane analysis, preserving earlier sibling totals. The pane retains at most 8,192 usage
 values per analysis rather than holding the treemap's full object tree. Index overlays

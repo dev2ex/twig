@@ -123,7 +123,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private var observation
             scanned++
             if (lastParent !== parent) { lastParent = parent; lastOwner = owner(parent) }
             val directory = file.isDir && !file.isSymbolicLink
-            val size = if (directory || !file.isScanRegularFile()) 0L else file.size.coerceAtLeast(0)
+            val size = UsageSizes.file(file)
             addBytes(lastOwner, size)
             if (parent.path == root.file.path) {
                 if (if (directory) directories.size < 2000 else leaves < 2000) {
@@ -170,7 +170,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private var observation
             val parent = dirs[key(listingParent)] ?: return@walkTree
             scanned++
             val directory = file.isDir && !file.isSymbolicLink
-            val size = if (directory || !file.isScanRegularFile()) 0L else file.size.coerceAtLeast(0)
+            val size = UsageSizes.file(file)
             val child = TreemapEntry(file, directory, size, if (directory) ArrayList() else null, parent)
             parent.children!!.add(child)
             if (directory) {
