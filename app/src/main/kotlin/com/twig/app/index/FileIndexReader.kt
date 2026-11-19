@@ -18,7 +18,7 @@ class FileIndexReader internal constructor(
 
     fun totals(): IndexTotals = synchronized(this) {
         validate()
-        repository.directory(candidate.directoryKey, candidate.revision).totals.also { validate() }
+        repository.directory(candidate.directoryKey).totals.also { validate() }
     }
 
     /**
@@ -72,7 +72,7 @@ class FileIndexReader internal constructor(
                         add(c.entry(relocate(c.getString(1), actual, parent)))
                     } }
                 }
-                rulesListed(repository.directory(parent, candidate.revision).entry.copy(key=parent,path=parent), rules)
+                rulesListed(repository.directory(parent).entry.copy(key=parent,path=parent), rules)
             }
             repository.db.rawQuery(searchChildrenSql(accepted, rootScope),
                 (bounds + arrayOf(actual, actual) + bounds).toTypedArray()).use { c ->
@@ -99,7 +99,7 @@ class FileIndexReader internal constructor(
 
     internal fun directory(key: String = candidate.directoryKey): IndexDirectory = synchronized(this) {
         validate()
-        (if (rootScope && key != "/") repository.directoryWithinRoot(key,candidate.revision) else repository.directory(key, candidate.revision)).also { validate() }
+        (if (rootScope && key != "/") repository.directoryWithinRoot(key) else repository.directory(key)).also { validate() }
     }
 
     internal fun directories(key: String, checkpoint: () -> Unit, visit: (IndexDirectory) -> Unit) = synchronized(this) {
@@ -125,7 +125,7 @@ class FileIndexReader internal constructor(
     internal fun scanDirectory(key: String): Pair<IndexDirectory, IndexListing>? = synchronized(this) {
         validate()
         repository.db.rawQuery(directoryRowsSql("d.path=?"), arrayOf(repository.contentPath(key))).use {
-            if (!it.moveToFirst()) null else repository.directory(key,candidate.revision) to
+            if (!it.moveToFirst()) null else repository.directory(key) to
                 IndexListing.entries[it.getInt(it.getColumnIndexOrThrow("listing_state"))]
         }.also { validate() }
     }
@@ -155,7 +155,7 @@ class FileIndexReader internal constructor(
         if (actual == logical) path else logical.trimEnd('/') + path.removePrefix(actual.trimEnd('/'))
 
     override fun close() = synchronized(this) {
-        if (!closed) { closed = true; repository.release(candidate) }
+        if (!closed) { closed = true; repository.release() }
     }
 }
 

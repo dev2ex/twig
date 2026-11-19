@@ -16,6 +16,10 @@ import kotlin.system.measureTimeMillis
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FileIndexScaleTest {
+    private fun FileIndexRepository.storageBytes(): Long = synchronized(lock) {
+        listOf("", "-wal", "-shm", "-journal").sumOf { File(file.path + it).length() }
+    }
+
     @Test fun measureExcludedCleanupWithIndependentRecordsAndAliasStubs() {
         val requested = System.getenv("TWIG_INDEX_SCALE_ENTRIES")?.toIntOrNull()
         assumeTrue("Set TWIG_INDEX_SCALE_ENTRIES for excluded cleanup measurements", requested != null)
@@ -138,7 +142,7 @@ class FileIndexScaleTest {
                 assertEquals(0L, checkNotNull(totals["/view"]).knownBytes)
             }
             val within = measureTimeMillis {
-                assertEquals(directories*10L,repo.directoryWithinRoot("/tree",0).totals.knownBytes)
+                assertEquals(directories*10L,repo.directoryWithinRoot("/tree").totals.knownBytes)
             }
             val result = "directories=$directories tasks=${minOf(directories,32768)} publication_ms=$publication coverage_1000_ms=$coverage details_ms=$details within_ms=$within heap_delta_bytes=${heap()-before}"
             println(result)

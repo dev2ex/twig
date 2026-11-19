@@ -659,8 +659,8 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     internal fun hasRootExclusions(): Boolean = db.rawQuery(
         "SELECT 1 FROM index_directories WHERE present=1 AND excluded_from_parent=1 LIMIT 1",null).use { it.moveToFirst() }
 
-    internal fun directoryWithinRoot(key: String, revision: Long): IndexDirectory {
-        val full = directory(key, revision)
+    internal fun directoryWithinRoot(key: String): IndexDirectory {
+        val full = directory(key)
         val actual = contentPath(key)
         val root = id(actual) ?: return full
         val summary = graphTotals(root, excludeStorage=true)
@@ -669,11 +669,6 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         return full.copy(totals=summary.totals, scanState=summary.totals.scanState, directDirectories=direct)
     }
 
-    internal fun hasScanRecords(root: String): Boolean = synchronized(lock) {
-        checkOpen()
-        !retired && db.rawQuery("SELECT 1 FROM index_directories WHERE present=1 AND (path=? OR substr(path,1,?)=?) LIMIT 1",
-            arrayOf(root, (root.trimEnd('/')+"/").length.toString(), root.trimEnd('/')+"/")).use { it.moveToFirst() }
-    }
     internal fun completedTaskRoots(): Set<String> = db.rawQuery("""SELECT d.path FROM index_records r JOIN index_directories d ON d.id=r.directory_id
         WHERE r.state=? AND d.present=1 AND d.known_changed=0 AND d.scan_state=?""", arrayOf(IndexAttempt.COMPLETE.ordinal.toString(), IndexScanState.COMPLETE.ordinal.toString())).use {
         buildSet { while(it.moveToNext()) { val path = it.getString(0); if (!scanning(path)) add(path) } }
@@ -703,7 +698,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         val actual = contentPath(path)
         hasActiveBelow(actual)
     }
-    fun candidates(directoryKey: String, requireExactSizes: Boolean = false): List<IndexCandidate> = synchronized(lock) {
+    fun candidates(directoryKey: String): List<IndexCandidate> = synchronized(lock) {
         checkOpen(); if (retired) return@synchronized emptyList()
         val actual = contentPath(directoryKey)
         val current = row(actual)?.takeIf { it.getAsInteger("present") == 1 } ?: return@synchronized emptyList()
@@ -716,7 +711,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         val candidate = IndexCandidate(directoryKey, directoryKey, revision, current.getAsLong("listed_ms"), scan,
             current.getAsInteger("known_changed") != 0, record?.first ?: if(scan==IndexScanState.COMPLETE) IndexAttempt.COMPLETE else IndexAttempt.LIMITED,
             record?.second ?: current.getAsLong("listed_ms"))
-        if (requireExactSizes && scan != IndexScanState.COMPLETE) emptyList() else listOf(candidate)
+        listOf(candidate)
     }
     fun acquire(candidate: IndexCandidate): FileIndexReader? = synchronized(lock) {
         checkOpen()
@@ -728,8 +723,8 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         checkOpen()
         if (retired || expected != revision) throw IndexChangedException()
     }
-    internal fun release(@Suppress("UNUSED_PARAMETER") candidate: IndexCandidate) = synchronized(lock) { readers--; finishRetirement() }
-    internal fun directory(key: String, @Suppress("UNUSED_PARAMETER") revision: Long): IndexDirectory {
+    internal fun release() = synchronized(lock) { readers--; finishRetirement() }
+    internal fun directory(key: String): IndexDirectory {
         val actual = contentPath(key)
         return db.rawQuery(directoryRowsSql("d.path=?"), arrayOf(actual)).use {
             check(it.moveToFirst()) { "Indexed directory unavailable" }
@@ -768,7 +763,6 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         fun pragma(name: String) = db.rawQuery("PRAGMA $name", null).use { it.moveToFirst(); it.getLong(0) }
         return (pragma("page_count")-pragma("freelist_count"))*pragma("page_size") + File(file.path+"-wal").length() < maxBytes
     }
-    fun storageBytes(): Long = synchronized(lock) { listOf("", "-wal", "-shm", "-journal").sumOf { File(file.path+it).length() } }
     internal fun checkOpen() = check(!closed) { "File index is closed" }
     override fun close() = synchronized(lock) { if (!closed) { check(writers.isEmpty() && readers == 0); helper.close(); closed = true } }
 }

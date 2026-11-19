@@ -42,7 +42,6 @@ object FileIndexes {
     fun supports(root: XFile) = root.scheme == "file" || Connections.ofScheme(root.scheme)?.type in hierarchicalTypes
     fun candidates(ctx: Context, root: XFile) = runtime(ctx).candidates(root)
     fun hasCompleteWithin(ctx: Context, root: XFile) = runtime(ctx).hasCompleteWithin(root)
-    fun hasScanRecords(ctx: Context, root: XFile) = runtime(ctx).hasScanRecords(root)
 
     /** Called at mutation boundaries, including partial/failed operations. */
     fun mutated(ctx: Context) {
@@ -92,7 +91,7 @@ object FileIndexes {
                 try {
                     val totals = read.totals()
                     reused(read.selection)
-                    return CachedScanSubtree(totals, read.selection.candidate.coveredMs ?: 0L, { depth, stopped, visit ->
+                    return CachedScanSubtree(totals, { depth, stopped, visit ->
                         val parents = object : LinkedHashMap<String, XFile>(256, 0.75f, true) {
                             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, XFile>?) = size > 512
                         }.apply { put(read.selection.candidate.directoryKey, directory) }
@@ -392,14 +391,6 @@ internal class FileIndexRuntime(
         return CompletedScanScopes(tasks, access.binding.key, access.binding::scopes)
     }
 
-    fun hasScanRecords(root: XFile): Boolean {
-        flushChanges()
-        val access = access(root) ?: return false
-        val repository = store.openExisting(access.binding.source) ?: return false
-        access.authorize()
-        return repository.hasScanRecords(access.binding.key(root)).also { authorizeCondition(access.fullValid()) }
-    }
-
     /** No cached names leave this gate without a current backend listing. */
     fun candidates(root: XFile): List<IndexSelection> {
         flushChanges()
@@ -411,10 +402,10 @@ internal class FileIndexRuntime(
         return result
     }
 
-    fun openRead(root: XFile, selected: IndexSelection? = null, exactSizes: Boolean = false): AuthorizedIndexRead? {
+    fun openRead(root: XFile, selected: IndexSelection? = null): AuthorizedIndexRead? {
         flushChanges()
         val access = access(root) ?: return null
-        return openRead(root, selected, exactSizes, access, access::authorize, access.binding.path)
+        return openRead(root, selected, access, access::authorize, access.binding.path)
     }
 
     /** A worker scan shares source/mount bindings and batches actual local listing authorization. */
@@ -436,7 +427,7 @@ internal class FileIndexRuntime(
             }
             override fun open(directory: XFile): AuthorizedIndexRead? {
                 val canonical = binding.key(directory)
-                return openRead(directory, null, false, access, {
+                return openRead(directory, null, access, {
                     authorizeCondition(access.fullValid())
                     if (local != null) authorizeCondition(directory.path in authorized)
                     else {
@@ -454,7 +445,7 @@ internal class FileIndexRuntime(
         }
     }
 
-    private fun openRead(root: XFile, selected: IndexSelection?, exactSizes: Boolean, access: Access,
+    private fun openRead(root: XFile, selected: IndexSelection?, access: Access,
         authorize: () -> Unit, path: (IndexEntry) -> String,
     ): AuthorizedIndexRead? {
         val binding = access.binding
@@ -488,19 +479,10 @@ internal class FileIndexRuntime(
                     if (full || ++entries % 256 == 0) authorizeCondition(access.fullValid())
                 }
                 read.validate()
-                if (selected == null && exactSizes && !read.totals().exact) { read.close(); continue }
                 return read
             } catch (e: Exception) { reader.close(); throw e }
         }
         return null
-    }
-
-    fun search(root: XFile, selected: IndexSelection?, filter: IndexFilter,
-        matches: (String) -> Boolean, checkpoint: () -> Unit,
-        chosen: (IndexSelection) -> Unit, visit: (XFile) -> Unit,
-    ): Boolean? = openRead(root, selected)?.use { read ->
-        chosen(read.selection)
-        read.forEach(filter, 5000, matches, checkpoint) { entry, _, _, _ -> visit(read.file(entry)) }
     }
 
     internal fun repository(source: FileIndexSource): FileIndexRepository {

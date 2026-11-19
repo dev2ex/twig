@@ -548,7 +548,10 @@ class FileIndexBindingTest {
         chosen: (IndexSelection) -> Unit = {},
     ): Pair<Boolean?, List<XFile>> {
         val hits = ArrayList<XFile>()
-        val truncated = runtime.search(root, selection, filter, { true }, checkpoint, chosen, hits::add)
+        val truncated = runtime.openRead(root, selection)?.use { read ->
+            chosen(read.selection)
+            read.forEach(filter, 5000, checkpoint = checkpoint) { entry, _, _, _ -> hits += read.file(entry) }
+        }
         return truncated to hits
     }
 
