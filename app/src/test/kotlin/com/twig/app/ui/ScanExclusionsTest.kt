@@ -152,13 +152,13 @@ class ScanExclusionsTest {
         val stored = searchFiles(ctx, root(), "*").toList().filterIsInstance<FileSearchEvent.Hit>().map { it.file.path }.toSet()
         assertEquals(live, stored)
     }
-    @Test fun unchangedRulesStillSkipAnExplicitlyCompletedChildTask() = runBlocking {
+    @Test fun unindexedParentsRescanExplicitlyCompletedChildTasks() = runBlocking {
         scan("/child")
         fake.listed.clear()
         val live = scan(useIndex = true)
         assertTrue("/child/cache/nested.txt" in live)
         assertEquals(1, fake.listed.count { it=="/child" })
-        assertFalse("/child/cache" in fake.listed)
+        assertTrue("/child/cache" in fake.listed)
     }
     @Test fun excludingARecordedChildPreservesItsIndependentIndex() = runBlocking {
         scan("/cache")

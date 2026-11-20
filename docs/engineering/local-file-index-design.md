@@ -419,60 +419,44 @@ cleared after a read failure.
 Only complete directory coverage belonging to a successfully completed task is reusable.
 Task coverage follows learned parent edges rather than path prefixes. A rule-excluded
 edge blocks ancestor tasks; a storage-excluded edge blocks a system-root task. An
-independent task at or below that edge remains eligible. Scan-start hints apply the
-same check to selected scopes so excluded scopes can acquire a fresh observation writer.
-Interrupted, failed, partial, known-changed and active/pending scopes never qualify, even
-through an explicit selection. A completed listing alone is insufficient: its entire
-subtree must be finished. Automatic search/property/usage observations choose the highest writable live roots
-before scanning each branch. Only a fully visited writer root can become a completed
-record, including when the enclosing operation stops after that branch finishes.
-An unfinished writer never promotes its completed descendants into separate records.
-Queued children with old coverage are marked interrupted rather than mistaken for
-visited results. Explicit generation retains its whole-task completion policy.
-Skipped unreadable descendants and unsupported leaves do not make an otherwise successful
-task incomplete. Current root authorization, source identity and access checks still apply.
+independent task at or below that edge remains eligible. Interrupted, failed, partial,
+known-changed and active/pending scopes never qualify, even through an explicit selection.
+A completed listing alone is insufficient: its entire subtree must be finished.
 
 Properties and usage have independent Use index preferences (default on). Filename search
-shows a checked Use index option when complete coverage exists at/below the selected scope;
-there is no search preference. No consumer exposes a rebuild/live-update action. Generate
-index belongs solely to source/directory menus.
+shows a checked Use index option only when the selected directory has complete coverage
+from its own task or an ancestor task; there is no search preference. No consumer exposes
+a rebuild/live-update action. Generate index belongs solely to source/directory menus.
 
-With index use enabled, an eligible directory returns its recorded subtree without further
+With index use enabled, a covered selection returns its recorded subtree without recursive
 filesystem traversal. Its intentionally excluded contents are not filled with live data.
-If the selected directory lacks complete coverage, traversal continues live and independently
-reuses eligible child scopes. Properties consume cached byte/count summaries directly;
-search and mixed usage stream recorded entries. Root authorization can still list the reused
-scope before returning data; it never recursively refreshes its descendants.
-Mixed scans snapshot completed task paths once. Hash lookups of ancestors and binary searches
-of descendant prefixes avoid iterating every task per visited directory. A 512-entry
-LRU caches fixed mount-scope overlap decisions for shared ancestors within that snapshot;
-it does not cache reader authorization or grow with the full source tree. Reader coverage
-checks query indexed ancestor paths instead of rereading all task records. Active writer
-scopes use an ordered path index as well. Unindexed directories do not rebuild local access,
-volume and mount bindings. Reused traversal retains at most 512 parent routes; evicted parents are reconstructed from
-recorded paths without filesystem calls. Reused directories share these bindings for the scan; local
-listing authorization is batched with each frontier while permission/revision checks remain
-active on every read. Properties retain one provenance sample and an exact reused-scope
-count rather than copying thousands of selections into every UI update. Recording route
-caches are released after each listing; canonical duplicate protection uses one route map. Positive hints still require current authorization and complete
-coverage through the normal reader gate; hints never authorize cached data.
+Properties consume cached byte/count summaries directly; search streams recorded entries,
+and usage loads bounded current-layer summaries/details. The current access gate still
+lists the selected root before returning recorded data and validates source/access and
+repository revisions throughout the read.
 
-Pure live operations may record exclusion-aware observations while returning unfiltered
+If the selected directory lacks reusable coverage, all three consumers scan the entire
+selected scope fresh and rebuild its index, including previously indexed descendants.
+They never mix cached child branches with live traversal, and never restrict recording to
+branches disjoint from existing tasks. One observation writer owns the selected root.
+Only a fully visited writer root can become a completed record, including when the operation
+stops after its final listing. An unfinished writer never promotes completed descendants
+into separate records. Queued children with old coverage are marked interrupted rather
+than mistaken for visited results. Explicit generation retains its whole-task completion policy.
+Skipped unreadable descendants and unsupported leaves do not make an otherwise successful
+task incomplete. Recording route caches are released after each listing; canonical duplicate
+protection uses one route map. Reader coverage checks query indexed ancestor paths, and
+active writer scopes use an ordered path index.
+
+Live operations record exclusion-aware observations while returning unfiltered
 property/usage results. Whole-system live properties/usage still prune kernel virtual trees
 (`/proc`, `/sys`, `/dev` and kernel mounts) and duplicate mount views; this structural scan
 policy is independent of configured exclusions. Explicitly selected virtual trees remain
-traversable. Mixed operations write only the highest live branches whose canonical/mount
-scopes neither contain nor belong to a cached scope. Cached branches and their ancestors
-receive no scan writer or new completion record. A completed record represents one fully
-live-scanned subtree from one scan attempt; timestamps do not establish attempt identity.
-It must not combine coverage from different attempts even if their timestamps match.
-Writers share one source/access/mount
-binding; final ancestor recounting is batched across branches. Cached entry callbacks do
-not write observations, so reuse leases close before traversal resumes live writes, retaining
-the normal repository revision checks without invalidating the operation's own reader. Explicit
-generation always writes fresh observations. Reuse leases close on completion, early limits,
-cancellation and failure; changing source/access or data revision invalidates open readers.
-Source notifications update search provenance without discarding earlier live hits.
+traversable. A completed record represents one fully live-scanned subtree from one attempt;
+timestamps do not establish attempt identity. It must not combine coverage from different
+attempts even if their timestamps match. Explicit generation always writes fresh observations.
+Reuse leases close on completion, early limits, cancellation and failure; changing source/access
+or data revision invalidates open readers.
 After a successful full parent rebuild, task records in the covered descendant tree are
 removed regardless of their previous outcome. Cleanup stops at rule-excluded directory
 edges, and at storage-excluded edges for a `/` rebuild, preserving those directories'
@@ -492,8 +476,7 @@ within the listing transaction; later cancellation retains these committed obser
 
 Properties and usage retain the 10,000,000-entry and 64-level bounds; search stops after
 5,000 matching results. Usage retains only the visible layer for local and saved hierarchical sources, including
-fresh and mixed scans. Live descendant entries contribute totals without creating UI nodes;
-reused branches add stored totals directly without enumerating their files. Each layer holds
+fresh scans. Live descendant entries contribute totals without creating UI nodes. Each layer holds
 at most 2,000 direct directories and 2,000 leaves plus an aggregate remainder. Entering a
 child uses its complete index when available or scans that child live. Previous layer
 details are released; back navigation reloads them. An indexed reader keeps its revision
@@ -545,7 +528,7 @@ interrupt the original filesystem task; the limit must not be bypassed. Configur
 budgets, user-facing cache cleaning and the separate management root are deferred.
 
 `IncrementalIndexScanTest` covers full generation, rejection of partial task coverage,
-complete-child read reuse under unindexed parents, highest live-branch recording in all
+whole-root rebuilding under unindexed parents with complete child tasks in all
 three consumers, finished writer-root retention and rejection of descendant promotion on cancellation/search limits, rejection of
 unvisited old coverage, independent consumer preferences, current-rule filtering of
 indexed/live search and unfiltered property recording. Rule tests

@@ -1074,7 +1074,7 @@ class PaneFragment : Fragment() {
         b.map.onLongTile = { e -> if (e.aggregated == 0) treemapMenu(e) else showUsageGroup(e) }
         b.mapStatus.setOnClickListener { usageOptions() }
         mapJob = viewLifecycleOwner.lifecycleScope.launch {
-            val scanner = TreemapScanner(requireContext().cacheDir, com.twig.app.index.FileIndexes.observations(requireContext(), "usage", useIndex = !forceLive && com.twig.app.index.ScanExclusionSettings.usageUseIndex(requireContext())))
+            val scanner = TreemapScanner(requireContext().cacheDir, com.twig.app.index.FileIndexes.observations(requireContext(), "usage"))
             mapScanner = scanner
             val ticker = launch {
                 while (true) {
@@ -1403,7 +1403,7 @@ class PaneFragment : Fragment() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (start(source.visibility != View.VISIBLE || !source.isChecked)) dialog.dismiss() }
         val load = viewLifecycleOwner.lifecycleScope.launch {
             val available = withContext(Dispatchers.IO) {
-                try { com.twig.app.index.FileIndexes.hasCompleteWithin(ctx, dir) }
+                try { com.twig.app.index.FileIndexes.hasCompleteCoverage(ctx, dir) }
                 catch (e: java.util.concurrent.CancellationException) { throw e }
                 catch (_: Exception) { false }
             }

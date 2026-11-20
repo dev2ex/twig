@@ -61,7 +61,7 @@ class IndexedStatsUsageTest {
     }
     private fun usage(forceLive: Boolean = false) = readUsage(ctx, root, TreemapScanner(ctx.cacheDir), forceLive)
 
-    @Test fun manyReusedBranchesKeepAnExactCountWithoutRetainingEverySelection() = runBlocking {
+    @Test fun fragmentedCoverageRebuildsOneRootWithoutReusedSelections() = runBlocking {
         dirs["/"] = (0 until 64).map { "cached-$it" }
         for (name in dirs.getValue("/")) {
             val directory = XFile(root.scheme, "/$name", true)
@@ -73,8 +73,9 @@ class IndexedStatsUsageTest {
         val stat = directoryStats(ctx, root).toList().last()
         assertFalse(stat.failed)
         assertEquals(64, stat.dirs)
-        assertEquals(64, stat.indexedDirectories)
-        assertEquals(1, stat.indexes.size)
+        assertTrue(stat.indexes.isEmpty())
+        assertTrue(dirs.getValue("/").all { "/$it" in fs.listed })
+        FileIndexes.runtime(ctx).openRead(root)!!.use { assertEquals(64L, it.totals().directories) }
     }
 
     @After fun cleanup() {
@@ -284,24 +285,22 @@ class IndexedStatsUsageTest {
         } finally { result.indexed?.close() }
     }
 
-    @Test fun mixedUsageAddsCachedSubtreeTotalsWithoutEnumeratingItsFiles() = runBlocking {
+    @Test fun partialCoverageUsageRescansFilesWithoutRetainingDescendantNodes() = runBlocking {
         val names = (1..6000).map { "photo$it.jpg" }
         dirs["/branch/deep"] = names
         files.remove("/branch/deep/y")
         names.forEach { files["/branch/deep/$it"] = "x" }
         directoryStats(ctx, fs.resolve("/branch"), forceLive = true).toList()
         fs.listed.clear()
-        var checkpoints = 0
         val scanner = TreemapScanner(ctx.cacheDir)
-        val result = readUsage(ctx, root, scanner) { checkpoints++ }
+        val result = readUsage(ctx, root, scanner)
         assertTrue(result.layered)
         assertNull(result.indexed)
         assertEquals(6008L, result.root.size)
         assertEquals(6005L, result.root.children!!.single { it.name == "branch" }.size)
         assertTrue(result.root.children!!.filter { it.isDir }.all { it.children!!.isEmpty() })
-        assertTrue("Cached files must not be streamed into UI nodes: $checkpoints", checkpoints < 100)
-        assertFalse("/branch/deep" in fs.listed)
-        assertNull(FileIndexes.runtime(ctx).openRead(root)) // Mixed attempt provenance is unchanged.
+        assertTrue("/branch/deep" in fs.listed)
+        FileIndexes.runtime(ctx).openRead(root)!!.use { assertEquals(6008L, it.totals().knownBytes) }
     }
 
     @Test fun freshUsageNavigatesNewlyRecordedLayersAndReleasesPreviousDetails() {

@@ -99,11 +99,6 @@ class TreemapScanner(private val cacheDir: java.io.File, private var observation
             override fun finished(outcome: IndexAttempt) = Unit
             override val exclusions get() = delegate?.exclusions
             override val appliesExclusions get() = delegate?.appliesExclusions != false
-            override val reusesSubtrees get() = delegate?.reusesSubtrees == true
-            override fun completedSubtree(directory: XFile) = delegate?.completedSubtree(directory)
-            override fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) {
-                delegate?.prepareSubtrees(directories, stopped)
-            }
             override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
             override fun listed(directory: XFile, state: com.twig.core.ListingState, completedAtMs: Long) {
                 observation?.listed(directory, state, completedAtMs)
@@ -113,12 +108,6 @@ class TreemapScanner(private val cacheDir: java.io.File, private var observation
         }
         val result = walkTree(root.file, ScanLimits.MAX_DEPTH + 1, forSize = true,
             stopped = { checkpoint(); stop || scanned >= MAX_ENTRIES }, observation = coverage,
-            reuseTotals = { directory, totals ->
-                addBytes(owner(directory), totals.knownBytes)
-                scanned = (scanned.toLong() + totals.files + totals.directories).coerceAtMost(MAX_ENTRIES.toLong()).toInt()
-                owner(directory)?.let { it.skippedDirectories += totals.skippedDirectories.toInt() }
-                if (directory.path == root.file.path) omitted += (totals.files + totals.directories).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            },
         ) { parent, file ->
             scanned++
             if (lastParent !== parent) { lastParent = parent; lastOwner = owner(parent) }
@@ -147,13 +136,8 @@ class TreemapScanner(private val cacheDir: java.io.File, private var observation
         dirs[key(root.file)] = root
         val order = ArrayList<TreemapEntry>().apply { add(root) }
         val coverage = object : com.twig.app.index.ScanObservation {
-            override val reusesSubtrees: Boolean get() = (observation as? com.twig.app.index.ScanObservation)?.reusesSubtrees == true
             override val exclusions get() = (observation as? com.twig.app.index.ScanObservation)?.exclusions
             override val appliesExclusions get() = (observation as? com.twig.app.index.ScanObservation)?.appliesExclusions != false
-            override fun completedSubtree(directory: XFile) = (observation as? com.twig.app.index.ScanObservation)?.completedSubtree(directory)
-            override fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) {
-                (observation as? com.twig.app.index.ScanObservation)?.prepareSubtrees(directories, stopped)
-            }
             override fun finished(outcome: IndexAttempt) = Unit
             override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
             override fun listed(directory: XFile, state: com.twig.core.ListingState, completedAtMs: Long) {

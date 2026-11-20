@@ -99,19 +99,12 @@ class FileIndexBindingTest {
         return fs
     }
 
-    @Test fun completedScopeLookupAvoidsRepeatedLocalAccessChecksForUnindexedDirectories() = runBlocking {
+    @Test fun descendantCoverageDoesNotQualifyItsParentForReuse() = runBlocking {
         scanDirStat(root(), observations = observations).toList()
-        val parent = XFile("file", volume.path, true)
-        val lookup = checkNotNull(runtime.completedScopeLookup(parent))
-        val checks = volumeChecks
-        assertFalse(lookup(parent))
-        assertTrue(lookup(root()))
-        assertTrue(lookup(XFile("file", selected.path + "/nested", true)))
-        repeat(1000) { assertFalse(lookup(XFile("file", volume.path + "/unindexed$it", true))) }
-        assertEquals("Coverage hints must not recheck storage for every directory", checks, volumeChecks)
-        // A positive hint cannot bypass the actual read gate after permissions change.
+        assertTrue(runtime.hasCompleteCoverage(root()))
+        assertFalse(runtime.hasCompleteCoverage(XFile("file", volume.path, true)))
         permission = "changed-access"
-        assertNull(runtime.openRead(root()))
+        assertFalse(runtime.hasCompleteCoverage(root()))
     }
 
     @Test fun excludedSelectedScopesCanStartIndependentObservationTasks() = runBlocking {
@@ -126,30 +119,12 @@ class FileIndexBindingTest {
         sink.listed(root(), ListingState.COMPLETE, 200)
         sink.finished(IndexAttempt.COMPLETE)
         val scope = XFile("file", excluded.path, true)
-        assertNull("An excluded scope cannot borrow the parent task", runtime.completedScopes(scope))
+        assertFalse("An excluded scope cannot borrow the parent task", runtime.hasCompleteCoverage(scope))
         assertNull(runtime.openRead(scope))
-        scanDirStat(scope, observations = { runtime.observe(it, "properties", coverage = runtime.completedScopes(it)) }).toList()
+        scanDirStat(scope, observations = { runtime.observe(it, "properties") }).toList()
         runtime.openRead(scope)!!.use { assertEquals(5L, it.totals().knownBytes) }
         assertEquals("properties", repo().db.rawQuery("SELECT trigger FROM index_records WHERE directory_id=(SELECT id FROM index_directories WHERE path=?)",
             arrayOf(excluded.path)).use { assertTrue(it.moveToFirst()); it.getString(0) })
-    }
-
-    @Test fun mixedScanReadsShareMountBindingsAndStillValidateCurrentPermissions() = runBlocking {
-        repeat(32) { File(selected, "child-$it").mkdir() }
-        var snapshots = 0
-        FileIndexRuntime(context, volumes = { listOf(IndexVolume(volumeId, volume.path)) }, permissions = { permission },
-            directoryIdentities = { snapshots++; com.twig.fs.local.DirectoryIdentity.EMPTY }).use { shared ->
-            scanDirStat(root(), observations = { shared.observe(it, "seed") }).toList()
-            snapshots = 0
-            val reads = checkNotNull(shared.scanReads(root()))
-            val directories = (0 until 32).map { XFile("file", File(selected, "child-$it").path, true) }
-            reads.prepare(directories) { false }
-            for (directory in directories) checkNotNull(reads.open(directory)).use { assertEquals(0L, it.totals().knownBytes) }
-            assertTrue("Mount snapshots must be shared across a frontier: $snapshots", snapshots <= 2)
-            permission = "revoked-access"
-            try { reads.open(directories.first()); fail("Revoked permissions must block reuse") }
-            catch (_: IndexAccessException) { }
-        }
     }
 
     @Test fun ordinaryFilesInheritCanonicalParentPathsAcrossNestedDirectories() = runBlocking {
@@ -254,7 +229,6 @@ class FileIndexBindingTest {
             seed.finished(IndexAttempt.COMPLETE)
             val root=XFile("file",views.path,true)
             val observer=actual.observe(root,"parent")!!
-            assertFalse(observer.reusesSubtrees)
             val view=XFile("file",alias.path,true)
             observer.entry(root,view)
             observer.entry(view,XFile("file",File(alias,"item").path,false,4))
@@ -365,7 +339,6 @@ class FileIndexBindingTest {
         val data=XFile("file","/data",true)
         val media=XFile("file","/data/media",true)
         val observer=runtime.observe(system,"root")!!
-        assertFalse("A cached /data task must not reintroduce shared storage",observer.reusesSubtrees)
         observer.entry(system,data)
         observer.entry(data,media)
         observer.entry(data,XFile("file","/data/system-file",false,3))
@@ -431,7 +404,6 @@ class FileIndexBindingTest {
             it.finish()
         }
         val refresh = runtime.observe(system, "root-update")!!
-        assertFalse("Root exclusions must also suppress completed kernel-task reuse", refresh.reusesSubtrees)
         refresh.finished(IndexAttempt.CANCELLED)
         volumeId = "replacement-storage-layout"
         assertTrue(runtime.candidates(system).isEmpty())

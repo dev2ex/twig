@@ -33,14 +33,10 @@ internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher =
     } catch (e: SecurityException) { DirStat(failed = true, incomplete = true)
     } catch (_: Exception) { null /* Optional storage failure: retain live statistics. */ }
     if (cached != null) { emit(cached); return@flow }
-    val reused = java.util.concurrent.atomic.AtomicInteger()
-    val sample = java.util.concurrent.atomic.AtomicReference<IndexSelection>()
-    scanDirStat(root, io, FileIndexes.observations(ctx, "properties",
-        useIndex = !forceLive && com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(ctx),
-        reused = { reused.incrementAndGet(); sample.compareAndSet(null, it) })).map {
+    scanDirStat(root, io, FileIndexes.observations(ctx, "properties")).map {
         currentCoroutineContext().ensureActive()
         if (Secrets.locked(ctx)) throw IndexAccessException()
-        it.copy(liveDirectories = 1, indexes = listOfNotNull(sample.get()), indexedDirectories = reused.get())
+        it.copy(liveDirectories = 1)
     }.catch { error ->
         if (error is java.util.concurrent.CancellationException) throw error
         emit(DirStat(failed = true, incomplete = true))
@@ -49,8 +45,7 @@ internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher =
 
 internal operator fun DirStat.plus(other: DirStat) = DirStat(files + other.files, dirs + other.dirs, bytes + other.bytes,
     incomplete || other.incomplete, failed || other.failed,
-    indexes + other.indexes, liveDirectories + other.liveDirectories, skippedDirectories + other.skippedDirectories,
-    maxOf(indexedDirectories, indexes.size) + maxOf(other.indexedDirectories, other.indexes.size))
+    indexes + other.indexes, liveDirectories + other.liveDirectories, skippedDirectories + other.skippedDirectories)
 
 /** Keep overlapping selected roots disjoint and report the provenance of each directory. */
 internal fun selectionStats(ctx: Context, targets: List<XFile>, io: CoroutineDispatcher = Dispatchers.IO,

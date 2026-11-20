@@ -1,5 +1,7 @@
 package com.twig.app.ui
 
+import com.twig.app.index.completedTaskRoots
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.ConnectionStore
@@ -73,7 +75,7 @@ class IncrementalIndexScanTest {
         Secrets.reset(ctx)
     }
 
-    @Test fun wideCachedTraversalKeepsParentRoutesAfterEviction() = runBlocking {
+    @Test fun wideIndexedSearchPreservesPathsWithoutListingDescendants() = runBlocking {
         dirs.clear(); files.clear()
         dirs["/"] = listOf("cached")
         val children = (0 until 600).map { "child$it" }
@@ -82,22 +84,13 @@ class IncrementalIndexScanTest {
             dirs["/cached/$name"] = listOf("saved.txt")
             files["/cached/$name/saved.txt"] = "saved"
         }
-        generate("/cached")
+        generate()
         fake.listed.clear()
-        val observer = checkNotNull(FileIndexes.observations(ctx, "usage", useIndex = true)(root()))
-        try {
-            observer.completedSubtree(fs.resolve("/cached"))!!.use { subtree ->
-                var count = 0
-                assertFalse(subtree.forEach(64, { false }) { parent, file ->
-                    assertEquals(scheme, parent.scheme)
-                    assertEquals(file.parentPath, parent.path)
-                    assertTrue(parent.isDir)
-                    count++
-                })
-                assertEquals(1200, count)
-            }
-            assertFalse(fake.listed.any { it.startsWith("/cached/") })
-        } finally { observer.finished(IndexAttempt.COMPLETE) }
+        val events = search()
+        assertFalse(events.contains(FileSearchEvent.Failed))
+        assertEquals(1201, hits(events).size)
+        for (name in children) assertTrue("/cached/$name/saved.txt" in hits(events))
+        assertFalse(fake.listed.any { it.startsWith("/cached/") })
     }
 
     @Test fun generationAlwaysRefreshesPreviouslyCompletedChildren() = runBlocking {
@@ -109,7 +102,7 @@ class IncrementalIndexScanTest {
         assertEquals(17L,FileIndexes.runtime(ctx).openRead(root())!!.use { it.totals().knownBytes })
     }
 
-    private suspend fun verifyMixedScanRecordsOnlyHighestLiveBranches(operation: String) {
+    private suspend fun verifyPartialCoverageRebuildsWholeRoot(operation: String) {
         dirs.clear(); files.clear()
         dirs.putAll(mapOf("/" to listOf("group", "sibling", "top.txt"),
             "/group" to listOf("cached", "live"), "/group/cached" to listOf("deep"),
@@ -129,16 +122,16 @@ class IncrementalIndexScanTest {
                 assertTrue(hits(events).containsAll(files.keys))
             }
         }
-        assertFalse("Cached descendants must remain unvisited", "/group/cached/deep" in fake.listed)
-        assertEquals(setOf("/group/cached", "/group/live", "/sibling"), completedTasks("/group/cached"))
-        assertNull(FileIndexes.runtime(ctx).openRead(root()))
-        assertNull(FileIndexes.runtime(ctx).openRead(XFile(scheme, "/group", true)))
-        assertEquals(3L, checkNotNull(FileIndexes.runtime(ctx).openRead(XFile(scheme, "/group/live", true))).use { it.totals().knownBytes })
+        assertTrue("Previously cached descendants must be scanned again", "/group/cached/deep" in fake.listed)
+        assertEquals(setOf("/"), completedTasks())
+        assertEquals(10L, checkNotNull(FileIndexes.runtime(ctx).openRead(root())).use { it.totals().knownBytes })
+        assertEquals(5L, checkNotNull(FileIndexes.runtime(ctx).openRead(XFile(scheme, "/group", true))).use { it.totals().knownBytes })
+
     }
 
-    @Test fun mixedPropertiesRecordsOnlyHighestLiveBranches() = runBlocking { verifyMixedScanRecordsOnlyHighestLiveBranches("properties") }
-    @Test fun mixedUsageRecordsOnlyHighestLiveBranches() = runBlocking { verifyMixedScanRecordsOnlyHighestLiveBranches("usage") }
-    @Test fun mixedSearchRecordsOnlyHighestLiveBranches() = runBlocking { verifyMixedScanRecordsOnlyHighestLiveBranches("search") }
+    @Test fun partialPropertiesRebuildsWholeRoot() = runBlocking { verifyPartialCoverageRebuildsWholeRoot("properties") }
+    @Test fun partialUsageRebuildsWholeRoot() = runBlocking { verifyPartialCoverageRebuildsWholeRoot("usage") }
+    @Test fun partialSearchRebuildsWholeRoot() = runBlocking { verifyPartialCoverageRebuildsWholeRoot("search") }
 
     private suspend fun verifyStoppedScanDoesNotPromoteDescendants(outcome: IndexAttempt) {
         dirs["/"] = listOf("done", "unfinished")
@@ -171,7 +164,7 @@ class IncrementalIndexScanTest {
         verifyStoppedScanDoesNotPromoteDescendants(IndexAttempt.LIMITED)
     }
 
-    @Test fun cancelledMixedScanKeepsOnlyFinishedTopLevelWriters() = runBlocking {
+    @Test fun cancelledParentRebuildDoesNotCreateBranchTasks() = runBlocking {
         dirs.clear(); files.clear()
         dirs.putAll(mapOf("/" to listOf("cached", "finished", "unfinished"),
             "/cached" to emptyList(), "/finished" to listOf("saved.txt"),
@@ -179,7 +172,7 @@ class IncrementalIndexScanTest {
             "/unfinished/done" to emptyList(), "/unfinished/queued" to emptyList()))
         files["/finished/saved.txt"] = "saved"
         generate("/cached")
-        val observer = checkNotNull(FileIndexes.observations(ctx, "properties", useIndex = true)(root()))
+        val observer = checkNotNull(FileIndexes.observations(ctx, "properties")(root()))
         fun listed(path: String) {
             val directory = fs.resolve(path)
             fs.list(directory).forEach { observer.entry(directory, it) }
@@ -190,9 +183,25 @@ class IncrementalIndexScanTest {
         listed("/unfinished")
         listed("/unfinished/done")
         observer.finished(IndexAttempt.CANCELLED)
-        assertEquals(setOf("/cached", "/finished"), completedTasks("/cached"))
-        assertEquals(5L, checkNotNull(FileIndexes.runtime(ctx).openRead(fs.resolve("/finished"))).use { it.totals().knownBytes })
+        assertTrue(completedTasks("/cached").isEmpty())
+        assertNull(FileIndexes.runtime(ctx).openRead(fs.resolve("/finished")))
         assertNull(FileIndexes.runtime(ctx).openRead(fs.resolve("/unfinished/done")))
+    }
+
+    @Test fun allConsumersReuseCoverageFromAParentTask() = runBlocking {
+        generate()
+        files["/child/old.txt"] = "external change"
+        val child = fs.resolve("/child")
+        fake.listed.clear()
+        assertEquals(2L, directoryStats(ctx, child).toList().last().bytes)
+        readUsage(ctx, child, TreemapScanner(ctx.cacheDir)).let { result ->
+            try { assertEquals(2L, result.root.size); assertNotNull(result.indexed) }
+            finally { result.indexed?.close() }
+        }
+        val events = searchFiles(ctx, child, "*").toList()
+        assertEquals(setOf("/child/old.txt"), hits(events))
+        assertTrue(events.filterIsInstance<FileSearchEvent.Source>().all { it.selection != null })
+        assertFalse(fake.listed.any { it.startsWith("/child/") })
     }
 
     @Test fun successfulLiveScanRecordsOnlyItsRoot() = runBlocking {
@@ -241,11 +250,12 @@ class IncrementalIndexScanTest {
         assertFalse("/child" in fake.listed)
         assertTrue(events.filterIsInstance<FileSearchEvent.Source>().any { it.selection!=null })
     }
-    @Test fun unindexedParentsReuseCompleteChildIndexes() = runBlocking {
+    @Test fun unindexedParentsRefreshCompleteChildIndexes() = runBlocking {
         generate("/child")
         files["/child/old.txt"]="external change"
         val stat=directoryStats(ctx,root()).toList().last()
-        assertEquals(3L,stat.bytes)
+        assertEquals(16L,stat.bytes)
+        assertEquals(setOf("/"), completedTasks())
         val events=search()
         assertTrue("/child/old.txt" in hits(events))
         assertTrue(events.filterIsInstance<FileSearchEvent.Source>().any { it.selection!=null })

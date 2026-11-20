@@ -7,6 +7,9 @@ import com.twig.app.Connections
 import com.twig.app.SavedConnection
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexScanState
+import com.twig.app.index.IndexEntry
+import com.twig.app.index.IndexKind
+import com.twig.app.index.IndexFilter
 import com.twig.app.secure.Secrets
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
@@ -129,8 +132,54 @@ class IndexedSearchTest {
 
     @Test fun cancellingAnIndexedRequestReleasesItsGenerationLease() = runBlocking {
         searchFiles(context, root, "条目").toList()
-        assertEquals(1, searchFiles(context, root, "条目").take(1).toList().size)
+        for (pattern in listOf("条目", "*")) {
+            assertEquals(1, searchFiles(context, root, pattern).take(1).toList().size)
+        }
         FileIndexes.resetForTests(context)
+    }
+
+    @Test fun aliasSearchKeepsLogicalPathsAndFiltersWithoutLiveTraversal() = runBlocking {
+        searchFiles(context, root, "条目").toList()
+        val saved = FileIndexes.candidates(context, root).single()
+        val repo = FileIndexes.runtime(context).repository(saved.source)
+        fun dir(path: String) = IndexEntry(path, path, path.substringAfterLast('/'), IndexKind.DIRECTORY)
+        repo.begin(dir("/"), "alias-search")!!.use { writer ->
+            writer.listing("/", listOf(dir("/actual"), dir("/view").copy(targetPath = "/actual")), coveredMs = 100)
+            writer.listing("/actual", listOf(IndexEntry("/actual/item.txt", "/actual/item.txt", "item.txt", IndexKind.FILE, 7)), coveredMs = 100)
+            assertTrue(writer.finish())
+        }
+        val fs = FakeFileSystem(scheme, mapOf("/" to listOf("actual", "view"), "/view" to listOf("item.txt")),
+            mapOf("/view/item.txt" to "externally changed"))
+        FsRegistry.register(fs)
+        val view = XFile(scheme, "/view", true)
+        for (pattern in listOf("*", "item")) {
+            fs.listed.clear()
+            val events = searchFiles(context, view, pattern, filter = IndexFilter(maxBytes = 7)).toList()
+            assertNotNull(source(events))
+            assertEquals(setOf("/view/item.txt"), hits(events))
+            assertEquals(listOf("/view"), fs.listed)
+        }
+        assertTrue(hits(searchFiles(context, view, "*", filter = IndexFilter(minBytes = 8)).toList()).isEmpty())
+    }
+
+    @Test fun wildcardIndexSearchStopsAtTheMatchingResultLimitAndReleasesItsReader() = runBlocking {
+        searchFiles(context, root, "条目").toList()
+        val saved = FileIndexes.candidates(context, root).single()
+        val repo = FileIndexes.runtime(context).repository(saved.source)
+        val entries = (0 until 5100).map { IndexEntry("/item-$it", "/item-$it", "item-$it", IndexKind.FILE, 1) }
+        val directory = IndexEntry("/", "/", "/", IndexKind.DIRECTORY)
+        repo.begin(directory, "limit-search")!!.use { writer ->
+            writer.listing("/", entries, coveredMs = 100)
+            assertTrue(writer.finish())
+        }
+        val events = searchFiles(context, root, "*").toList()
+        assertNotNull(source(events))
+        assertEquals(5000, hits(events).size)
+        assertEquals(FileSearchEvent.Finished(true), events.last())
+        repo.begin(directory, "after-search")!!.use { writer ->
+            writer.listing("/", emptyList(), coveredMs = 200)
+            assertTrue(writer.finish())
+        }
     }
 
     @Test fun aLockedAppCannotReturnCachedOrLiveNames() = runBlocking {

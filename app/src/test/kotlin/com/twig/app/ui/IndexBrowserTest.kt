@@ -497,7 +497,7 @@ class IndexBrowserTest {
         val rows=runtime.browse(fs.root(),false)
         assertEquals(listOf("/b"),rows.map { it.entry.path })
         assertEquals(1L,runtime.browse(fs.root(),true).single().totals!!.files)
-        assertTrue(runtime.hasCompleteWithin(fs.root()))
+        assertTrue(runtime.hasCompleteCoverage(fs.root()))
     }
 
     @Test fun exclusionRemovesFactsAndPersistsTheScope()=runTest(dispatcher) {

@@ -151,7 +151,7 @@ class FileIndexImportTest {
             val stats = directoryStats(context,root).toList().last()
             assertEquals(expectedBytes,stats.bytes)
             assertTrue(stats.indexes.isNotEmpty())
-            assertTrue(FileIndexes.hasCompleteWithin(context,root))
+            assertTrue(FileIndexes.hasCompleteCoverage(context,root))
             val source = searchFiles(context,root,"*").first { it is FileSearchEvent.Source } as FileSearchEvent.Source
             assertNotNull(source.selection)
         }

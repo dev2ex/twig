@@ -77,7 +77,7 @@ internal data class UsageResult(val root: TreemapEntry, val indexed: IndexedUsag
     val library get() = analysis.library
 }
 
-/** One visible layer and at most one reader, including mixed live/indexed navigation. */
+/** One visible layer and at most one reader, across indexed and live navigation. */
 internal class UsageNavigation(private val ctx: Context, private val forceLive: Boolean, initial: UsageResult) : Closeable {
     val analysis = initial.analysis
     private var reader = initial.indexed
@@ -136,7 +136,7 @@ internal fun readUsage(ctx: Context, target: XFile, scanner: TreemapScanner, for
         } catch (_: Exception) { session?.close() /* Optional index failure: scan live. */ }
     }
     scanner.checkpoint = checkpoint
-    scanner.defaultObservations(FileIndexes.observations(ctx,"usage", useIndex = !forceLive && com.twig.app.index.ScanExclusionSettings.usageUseIndex(ctx)))
+    scanner.defaultObservations(FileIndexes.observations(ctx,"usage"))
     val layered = target.isDir && FileIndexes.supports(target)
     val root = scanner.scanRoot(target, visibleLayer = layered)
     root.children?.filter { it.aggregated > 0 }?.forEach {

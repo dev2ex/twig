@@ -67,16 +67,17 @@ fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean =
     val context = coroutineContext
     var hits = 0
     var sourceSent = false
-    var indexed = false
     try {
         if (Secrets.locked(ctx)) throw IndexAccessException()
         val like = if (forceLive) null else indexSearchLike(pattern)
-        if (like != null) {
+        if (!forceLive) {
             val read = FileIndexes.runtime(ctx).openRead(root,selection)
             if (selection != null && read == null) throw IndexAccessException()
             if (read != null) read.use {
-                if (read.canSearchDirect()) {
-                    val rules = ScanExclusions(root, ScanExclusionSettings.load(ctx, root))
+                val rules = ScanExclusions(root, ScanExclusionSettings.load(ctx, root))
+                val matches = searchMatcher(pattern)
+                send(FileSearchEvent.Source(read.selection))
+                if (like != null && read.canSearchDirect()) {
                     val ready = object : LinkedHashMap<String, Boolean>(512,0.75f,true) {
                         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 512
                     }
@@ -91,8 +92,6 @@ fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean =
                         ready[path] = true
                         return true
                     }
-                    val matches = searchMatcher(pattern)
-                    send(FileSearchEvent.Source(read.selection))
                     cancellableIndexSearch { signal ->
                         read.searchCandidates(like,ScanLimits.MAX_DEPTH + 1, signal, { context.ensureActive() }) { entry, parent ->
                             val file = read.file(entry)
@@ -103,12 +102,23 @@ fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean =
                             hits < 5000
                         }
                     }
-                    send(FileSearchEvent.Finished(hits >= 5000))
-                    return@channelFlow
+                } else {
+                    try {
+                        read.forEach(filter = filter, limit = 5000, matches = matches,
+                            checkpoint = { context.ensureActive(); if (hits >= 5000) throw IndexSearchLimitReached() },
+                            rulesListed = { parent, entries -> rules.listed(read.file(parent), entries.map(read.file)) },
+                            excludeDirectory = { rules.omitted(read.file(it)) }, maxDepth = ScanLimits.MAX_DEPTH + 1,
+                        ) { entry, _, _, _ ->
+                            trySendBlocking(FileSearchEvent.Hit(read.file(entry))).getOrThrow()
+                            hits++
+                        }
+                    } catch (_: IndexSearchLimitReached) { read.validate() }
                 }
+                send(FileSearchEvent.Finished(hits >= 5000))
+                return@channelFlow
             }
         } else if (selection != null && FileIndexes.runtime(ctx).openRead(root,selection)?.use { true } != true) throw IndexAccessException()
-        scanSearchFiltered(root, pattern, FileIndexes.observations(ctx, "search", useIndex = !forceLive, reused = { if (!indexed) { indexed=true; sourceSent=true; trySendBlocking(FileSearchEvent.Source(it)).getOrThrow() } }), filter::accepts).collect {
+        scanSearchFiltered(root, pattern, FileIndexes.observations(ctx, "search"), filter::accepts).collect {
             context.ensureActive()
             if (Secrets.locked(ctx)) throw IndexAccessException()
             if (!sourceSent) { send(FileSearchEvent.Source(null)); sourceSent=true }
@@ -122,3 +132,5 @@ fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean =
         send(FileSearchEvent.Failed)
     }
 }.flowOn(Dispatchers.IO)
+
+private class IndexSearchLimitReached : RuntimeException(null, null, false, false)

@@ -45,7 +45,6 @@ internal fun walkTree(
     forSize: Boolean,
     stopped: () -> Boolean,
     observation: TreeObservation?,
-    reuseTotals: ((XFile, com.twig.app.index.IndexTotals) -> Unit)? = null,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): ScanWalkResult {
     var rootFailed = false
@@ -53,16 +52,7 @@ internal fun walkTree(
     var skipped = 0
     val progress = object : ScanObservation {
         override val exclusions get() = (observation as? ScanObservation)?.exclusions
-        override val reusesSubtrees: Boolean get() = (observation as? ScanObservation)?.reusesSubtrees == true
         override val appliesExclusions get() = (observation as? ScanObservation)?.appliesExclusions != false
-        override fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) {
-            (observation as? ScanObservation)?.prepareSubtrees(directories, stopped)
-        }
-        override fun completedSubtree(directory: XFile): com.twig.app.index.CachedScanSubtree? {
-            val subtree = (observation as? ScanObservation)?.completedSubtree(directory)
-            if (subtree != null) skipped += subtree.totals.skippedDirectories.toInt()
-            return subtree
-        }
         override fun finished(outcome: IndexAttempt) = Unit
         override fun entry(parent: XFile, file: XFile) { observation?.entry(parent, file) }
         override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) {
@@ -73,7 +63,7 @@ internal fun walkTree(
             observation?.listed(directory, state, completedAtMs)
         }
     }
-    val result = walkTreeRaw(root, maxDepth, forSize, stopped, progress, reuseTotals, visit)
+    val result = walkTreeRaw(root, maxDepth, forSize, stopped, progress, visit)
     return ScanWalkResult(result.limited || partialListing,
         rootFailed || (result.failedListings && skipped == 0), skipped)
 }
@@ -85,13 +75,12 @@ private fun walkTreeRaw(
     forSize: Boolean,
     stopped: () -> Boolean,
     observation: TreeObservation?,
-    reuseTotals: ((XFile, com.twig.app.index.IndexTotals) -> Unit)?,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): TreeWalkResult {
     val fs = FsRegistry.of(root)
     val rules = (observation as? ScanObservation)?.exclusions
     val applyRules = (observation as? ScanObservation)?.appliesExclusions != false
-    if (rules == null && fs is LocalFileSystem && (observation as? ScanObservation)?.reusesSubtrees != true) {
+    if (rules == null && fs is LocalFileSystem) {
         return if (forSize) walkLocalForSize(root, maxDepth, stopped, observation, visit = visit)
         else fs.walk(root, maxDepth, stopped = stopped, observation = observation, followLinks = false, visit = visit)
     }
@@ -112,24 +101,12 @@ private fun walkTreeRaw(
     while (queue.isNotEmpty()) {
         if (stopped()) return TreeWalkResult(true, failed)
         val frontier = ArrayList<Pair<XFile, Int>>()
-        val candidates = ArrayList<Pair<XFile, Int>>()
         repeat(if (fs is LocalFileSystem && rules != null) 128 else 1) {
             val next = queue.removeFirstOrNull() ?: return@repeat
             val (dir, depth) = next
             if (depth >= maxDepth) { limited = true; return@repeat }
             if (dir.path in exclusions) { observation?.listed(dir, ListingState.UNREADABLE); return@repeat }
-            candidates += next
-        }
-        (observation as? ScanObservation)?.prepareSubtrees(candidates.map { it.first }, stopped)
-        for (next in candidates) {
-            val (dir, depth) = next
-            val subtree = (observation as? ScanObservation)?.completedSubtree(dir)
-            if (subtree != null) {
-                subtree.use {
-                    if (reuseTotals != null) reuseTotals(dir, subtree.totals)
-                    else if (subtree.forEach(maxDepth - depth, stopped, visit)) limited = true
-                }
-            } else frontier += next
+            frontier += next
         }
         if (stopped()) return TreeWalkResult(true, failed)
         if (frontier.isEmpty()) continue
@@ -180,15 +157,6 @@ internal class OptionalObservation(private val delegate: ScanObservation) : Scan
     private var enabled = true
     override val exclusions get() = delegate.exclusions
     override val appliesExclusions get() = delegate.appliesExclusions
-    override val reusesSubtrees: Boolean get() = enabled && delegate.reusesSubtrees
-    override fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) {
-        if (enabled) delegate.prepareSubtrees(directories, stopped)
-    }
-    override fun completedSubtree(directory: XFile): com.twig.app.index.CachedScanSubtree? {
-        if (!enabled) return null
-        return delegate.completedSubtree(directory)
-    }
-
     override fun entry(parent: XFile, file: XFile) = record { delegate.entry(parent, file) }
     override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) = record {
         delegate.listed(directory, state, completedAtMs)

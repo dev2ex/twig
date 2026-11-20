@@ -5,8 +5,8 @@
 Promoting completed descendants after cancelling a system-root scan produced tens of
 thousands of branch records while unfinished ancestors remained unavailable for reuse.
 These were completed branches sharing one attempt ID, rather than duplicate copies of
-file data. Record only predetermined highest writable roots after their entire branch
-finishes; never split an interrupted writer into descendant tasks. Never merge branches from different attempts based on
+file data. Record only the selected scan root after its entire subtree finishes; never split an
+interrupted writer into descendant tasks. Never merge branches from different attempts based on
 timestamps or mark their mixed ancestors as one newly completed scan.
 
 On a device with roughly 160,000 directory rows and 33,000 completed branch records,
@@ -26,10 +26,10 @@ per-directory transactions when every listing flushes it. Buffer ordered listing
 as well, with bounded queues and atomic state/content application; never hold a database
 transaction across filesystem reads or UI callbacks.
 
-Sharing a walker does not bound its consumers: properties added cached subtree totals,
+The former mixed traversal showed that sharing a walker does not bound its consumers: properties added cached subtree totals,
 but the mixed usage fallback streamed every cached file into a retained treemap node and
-exhausted the 256 MiB heap. Fresh and mixed usage must aggregate reused totals directly
-and retain only bounded current-layer details, just like the fully indexed path. Release
+exhausted the 256 MiB heap. Fresh usage must retain only bounded current-layer details, just like the fully indexed
+path. Reuse only complete selected-scope coverage; otherwise rebuild the full selection. Release
 previous directory details as well as file details when navigating. Close an old reader
 before a live branch starts observing the same source; preserve revision checks when
 continuing within that reader's coverage.

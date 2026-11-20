@@ -102,7 +102,9 @@ entries as zero-size leaves. Traversal coverage and optional index observations 
 documented in the [local file index reference](local-file-index-design.md).
 
 Filename search, recursive properties and usage reuse only complete, unchanged coverage
-from completed index tasks. Partial/failed/unvisited or active scopes stay live. Properties
+from a completed task at the selected directory or an ancestor. Missing, partial, failed,
+unvisited or active coverage triggers a full selected-scope scan and rebuild, including
+previously indexed child directories. Properties
 and usage have separate Use index settings; search offers a checked option when coverage
 exists. Only source/directory menus generate indexes. Properties read stored summaries;
 usage loads bounded current-layer summaries/details. Neither consumer exposes an index
@@ -223,7 +225,7 @@ schemes only).
 Usage and recursive properties share the 10,000,000-entry and 64-level traversal limits.
 Local and saved hierarchical usage scans retain only the current layer: at most 2,000
 direct directories and 2,000 leaves plus a remainder group. Fresh descendants contribute
-bytes without UI nodes; reused branches contribute stored totals without per-file reads.
+bytes without UI nodes.
 Entering a directory loads that layer from a complete index or scans it live. Navigation
 releases previous details and reloads them on back. Non-indexable scopes and archives
 retain ordinary tree construction. Search separately caps matched results at 5,000.

@@ -9,9 +9,6 @@ import java.util.concurrent.CancellationException
 interface ScanObservation : TreeObservation {
     val exclusions: ScanExclusions? get() = null
     val appliesExclusions: Boolean get() = true
-    val reusesSubtrees: Boolean get() = false
-    fun prepareSubtrees(directories: List<XFile>, stopped: () -> Boolean) = Unit
-    fun completedSubtree(directory: XFile): CachedScanSubtree? = null
     fun finished(outcome: IndexAttempt)
 }
 
