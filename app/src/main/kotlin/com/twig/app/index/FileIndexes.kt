@@ -36,23 +36,10 @@ object FileIndexes {
         return runtime
     }
 
-    private val pendingFlush = ConcurrentHashMap.newKeySet<FileIndexRuntime>()
-
     internal val hierarchicalTypes = setOf("ftp", "sftp", "smb", "webdav", "s3", "nfs")
     fun supports(root: XFile) = root.scheme == "file" || Connections.ofScheme(root.scheme)?.type in hierarchicalTypes
     fun candidates(ctx: Context, root: XFile) = runtime(ctx).candidates(root)
     fun hasCompleteCoverage(ctx: Context, root: XFile) = runtime(ctx).hasCompleteCoverage(root)
-
-    /** Called at mutation boundaries, including partial/failed operations. */
-    fun mutated(ctx: Context) {
-        val runtime = runtime(ctx)
-        runtime.mutated()
-        if (pendingFlush.add(runtime)) maintenance.schedule({
-            pendingFlush.remove(runtime)
-            runCatching { runtime.flushChanges() }
-                .onFailure { android.util.Log.w("twig-index", "Could not mark changed indexes", it) }
-        }, 200, java.util.concurrent.TimeUnit.MILLISECONDS)
-    }
 
     internal fun closeLater(resource: Closeable?) {
         if (resource != null) maintenance.execute {
@@ -118,17 +105,6 @@ internal class FileIndexRuntime(
     private val store get() = storage.value
     private val revoked = ConcurrentHashMap.newKeySet<FileIndexSource>()
     private val removing = ConcurrentHashMap.newKeySet<FileIndexSource>()
-    private val revision = java.util.concurrent.atomic.AtomicLong()
-    @Volatile private var flushedRevision = 0L
-    @Volatile private var closed = false
-    internal fun mutated() { revision.incrementAndGet() }
-    @Synchronized internal fun flushChanges() {
-        if (closed || revision.get() == flushedRevision) return
-        val latest = revision.get()
-        store.markAllChanged()
-        flushedRevision = latest
-    }
-    private fun clean() = revision.get() == flushedRevision
 
     fun revoke(source: FileIndexSource): Boolean { revoked += source; return removing.add(source) }
     fun retryRemoval(source: FileIndexSource) { removing.remove(source) }
@@ -250,8 +226,6 @@ internal class FileIndexRuntime(
         val access = access(root) ?: return null
         if (rules.config.excluded.any { ScanExclusionSettings.contains(it,root.path) }) throw IndexAccessException()
         val binding = access.binding
-        flushChanges()
-        val startRevision = revision.get()
         if (binding.source in revoked) return null
         val repository = store.open(binding.source)
         rules.localPolicy = (access.fs as? LocalFileSystem)?.scanPolicy(root)
@@ -292,7 +266,7 @@ internal class FileIndexRuntime(
                 currentParent = null
                 try {
                     val allowed = access.fullValid() && binding.publishValid()
-                    if (!allowed || revision.get() != startRevision) runCatching { repository.markChanged() }
+                    if (!allowed) runCatching { repository.markChanged() }
                     repository.finishBatch {
                         observer.finish(if (allowed) outcome else IndexAttempt.CANCELLED, allowed)
                     }
@@ -308,7 +282,6 @@ internal class FileIndexRuntime(
 
     internal fun hasImportOverlap(root: XFile): Boolean {
         require(root.scheme != "file")
-        flushChanges()
         val access = access(root) ?: throw IndexAccessException()
         access.authorize()
         return store.openExisting(access.binding.source)?.hasIndexWithin(access.binding.key(root)) == true
@@ -318,7 +291,6 @@ internal class FileIndexRuntime(
         require(root.scheme != "file" && root.isDir && !root.isSymbolicLink)
         require(input.scheme == root.scheme && !input.isDir && !input.isSymbolicLink &&
             input.path == root.path.trimEnd('/') + "/.twigindex.db")
-        flushChanges()
         val access = access(root) ?: throw IndexAccessException()
         val sidecars = setOf(input.path + "-journal", input.path + "-wal", input.path + "-shm")
         fun checkPublication(listing: List<XFile>) {
@@ -330,10 +302,9 @@ internal class FileIndexRuntime(
                 throw IndexImportException(com.twig.app.R.string.index_import_invalid)
         }
         checkPublication(access.authorize())
-        val startRevision = revision.get()
         fun validate() {
             checkCancelled()
-            authorizeCondition(access.fullValid() && revision.get() == startRevision && clean())
+            authorizeCondition(access.fullValid())
         }
         val temporary = File.createTempFile("twig-index-import-", ".db", context.cacheDir)
         try {
@@ -364,17 +335,15 @@ internal class FileIndexRuntime(
 
     /** No cached names leave this gate without a current backend listing. */
     fun candidates(root: XFile): List<IndexSelection> {
-        flushChanges()
         val access = access(root) ?: return emptyList()
         val repository = store.openExisting(access.binding.source) ?: return emptyList()
         access.authorize()
         val result = repository.candidates(access.binding.key(root)).map { IndexSelection(access.binding.source, it) }
-        authorizeCondition(access.fullValid() && clean())
+        authorizeCondition(access.fullValid())
         return result
     }
 
     fun openRead(root: XFile, selected: IndexSelection? = null): AuthorizedIndexRead? {
-        flushChanges()
         val access = access(root) ?: return null
         return openRead(root, selected, access)
     }
@@ -456,7 +425,6 @@ internal class FileIndexRuntime(
         for (candidate in candidates) {
             val reader = repository.acquire(candidate) ?: continue
             try {
-                val start = revision.get()
                 var entries = 0
                 val read = AuthorizedIndexRead(IndexSelection(binding.source, reader.candidate), reader, { entry ->
                     XFile(root.scheme, binding.path(entry), entry.kind == IndexKind.DIRECTORY || entry.kind == IndexKind.DIRECTORY_SYMLINK,
@@ -469,7 +437,7 @@ internal class FileIndexRuntime(
                         throw IndexAccessException(e)
                     }
                 }) { full ->
-                    authorizeCondition(access.valid() && revision.get() == start && clean())
+                    authorizeCondition(access.valid())
                     if (full || ++entries % 256 == 0) authorizeCondition(access.fullValid())
                 }
                 read.validate()
@@ -484,7 +452,7 @@ internal class FileIndexRuntime(
         return store.open(source)
     }
 
-    @Synchronized override fun close() { flushChanges(); if (storage.isInitialized()) storage.value.close(); closed = true }
+    @Synchronized override fun close() { if (storage.isInitialized()) storage.value.close() }
 
     private class Binding(
         val source: FileIndexSource,

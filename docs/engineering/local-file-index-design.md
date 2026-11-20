@@ -41,8 +41,8 @@ An index is neither an authorization grant nor a current filesystem snapshot. Be
 reuse, the access gate lists the selected root through the current backend and checks
 connection identity, private-space lock, permissions, volume, elevation and filesystem
 instance. It validates again before/after reads and in entry batches. Usage drill-down
-probes the selected child directory before exposing its recorded contents. Known app
-mutations stop ongoing reads and disable automatic reuse until refreshed. Opening files
+probes the selected child directory before exposing its recorded contents. Index writes
+stop ongoing reads. Filesystem mutations do not invalidate saved snapshots. Opening files
 and planning destructive operations continue to validate actual backend state.
 
 Paths and keys remain backend identities. Parent relationships come from actual listings;
@@ -127,8 +127,8 @@ represent those unscanned ancestors without claiming indexed coverage.
 
 ## Three-table storage
 
-Schema version 9 is a disposable cache format. Opening an earlier three-table format discards its
-index tables and creates an empty current layout; no old records are migrated.
+Schema version 9 is a disposable development format. Opening an earlier version
+discards its index tables and creates an empty current layout; no records are migrated.
 Files on the indexed filesystem are never affected.
 
 | Table | Responsibility |
@@ -387,15 +387,14 @@ ones. Multi-selection removes nested/duplicate selected roots and adds their sum
 
 Directory listing completion and its own summary are committed together. Task completion
 recomputes affected directories and their learned ancestors once, from children upward,
-using indexed direct children. When no source mutation occurred during the writer,
-finished listings first clear inherited old change flags before this bottom-up recount;
-unvisited directories and scans overlapping a real mutation retain their invalidations.
-Directory `known_changed` is a bit mask: self invalidation (1), changed direct files (2),
-and changed descendants (4). Readers treat any nonzero value as changed. Alias/root
-graph recounts inspect intrinsic bits (1|2) on the canonical directories actually visited,
-so dirty storage excluded from `/` cannot leak back through intermediate parent
-summaries. This distinction survives reopening without another table or schema change;
-older nonzero flags conservatively remain self invalidations until refreshed.
+using indexed direct children. Finished listings clear old internal change flags before
+this bottom-up recount when the writer's repository mutation revision is unchanged.
+The existing `known_changed` bit mask remains internal bookkeeping for access/layout
+invalidation and writer publication: self invalidation (1), direct files (2), and
+descendants (4). Graph recounts inspect intrinsic bits (1|2) on visited canonical
+directories so excluded storage cannot contaminate a system-root summary. Internal
+invalidation still blocks reuse, but does not appear in consumer labels. Portable imports
+accept the current server format (version 9) only.
 This avoids recomputing a deep ancestor chain for every
 completed directory. Active/pending scopes remain unavailable for automatic reuse. A file batch may update current observations while its
 listing is incomplete, but that directory remains explicitly interrupted. Readers do
@@ -417,10 +416,15 @@ Queries stop on cancellation/access changes; partial indexed output is
 cleared after a read failure.
 
 Only complete directory coverage belonging to a successfully completed task is reusable.
+The selected subtree must be complete; an ancestor task's current aggregate may be
+interrupted by a later cancelled sibling refresh without revoking untouched branches.
+Imported task outcomes are normalized against the source root's coverage before storage.
+Task success and selected-subtree completeness are checked separately. A nearer failed
+or cancelled task blocks fallback to older ancestor coverage for its descendants.
 Task coverage follows learned parent edges rather than path prefixes. A rule-excluded
 edge blocks ancestor tasks; a storage-excluded edge blocks a system-root task. An
-independent task at or below that edge remains eligible. Interrupted, failed, partial,
-known-changed and active/pending scopes never qualify, even through an explicit selection.
+independent task at or below that edge remains eligible. Interrupted, failed, partial
+and active/pending scopes never qualify, even through an explicit selection.
 A completed listing alone is insufficient: its entire subtree must be finished.
 
 Properties and usage have independent Use index preferences (default on). Filename search
@@ -505,21 +509,21 @@ The renderer separately limits positive tiles to 2,000 plus a remainder group. G
 only offer parent reveal, never backend file operations.
 
 Zero-size entries remain available outside proportional tiles from the header
-menu. Source time, state and known changes are shown in search, properties and usage.
-Completed unchanged indexes provide pane overlays; lazy indexed overlays cover loaded
+menu. Source time and completion state are shown in search, properties and usage.
+Completed indexes provide pane overlays; lazy indexed overlays cover loaded
 directory summaries and file details. Reader closure belongs on workers, including
 cancellation, back navigation and view teardown.
 
 ## Invalidation, space and verification
 
-Local write notifications, transfer start/end, text saves and pane mutation hooks
-conservatively mark persistent sources changed. Repeated invalidation updates only clean
-file rows and directories missing their intrinsic invalidation bit; existing dirty rows
-are not rewritten. Every mutation still advances reader/writer invalidation revisions,
-even when no SQL row changes. A 200 ms worker coalesces writes;
-read/candidate requests flush pending invalidations first. Connection removal retires
-its source immediately. Unknown external remote mutations remain observations until
-explicitly refreshed, not a freshness guarantee.
+Indexes are snapshots of their recorded scan time. Local writes, transfer start/end,
+text saves and pane refresh/invalidation do not mark indexes changed, stop readers or
+force live rebuilding. Generate index explicitly refreshes covered scopes. Missing complete
+coverage still causes properties, usage and search to scan and record the whole selection;
+disabling index use also retains live scanning and recording. No changed-since-scan
+indicator is shown. Source/access checks, active writer exclusion and repository revision
+checks remain mandatory; writes to the index itself invalidate existing readers.
+Connection removal retires its source immediately.
 
 The current per-source budget is 256 MiB, including relevant SQLite/WAL space.
 The budget covers the current tree and SQLite journal/WAL overhead. There is no staged

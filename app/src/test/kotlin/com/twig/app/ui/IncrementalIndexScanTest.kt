@@ -102,6 +102,60 @@ class IncrementalIndexScanTest {
         assertEquals(17L,FileIndexes.runtime(ctx).openRead(root())!!.use { it.totals().knownBytes })
     }
 
+    @Test fun completeSnapshotsSurviveFileChangesUntilExplicitGeneration() = runBlocking {
+        generate()
+        files["/child/old.txt"] = "changed contents"
+        val child = XFile(scheme, "/child", true)
+        fake.listed.clear()
+        repeat(2) { pass ->
+            if (pass == 1) FileIndexes.resetForTests(ctx)
+            val stats = directoryStats(ctx, child).toList().last()
+            assertEquals(2L, stats.bytes)
+            assertTrue(stats.indexes.isNotEmpty())
+            val usage = readUsage(ctx, child, TreemapScanner(ctx.cacheDir))
+            try {
+                assertNotNull(usage.indexed)
+                assertEquals(2L, usage.root.size)
+            } finally { usage.indexed?.close() }
+            assertTrue(searchFiles(ctx, child, "*").toList().filterIsInstance<FileSearchEvent.Source>().any { it.selection != null })
+        }
+        assertFalse("Snapshots must not traverse descendants", fake.listed.any { it != "/child" })
+        generate("/child")
+        assertEquals(16L, directoryStats(ctx, child).toList().last().bytes)
+    }
+
+    @Test fun cancelledSiblingRefreshDoesNotRevokeCompletedAncestorCoverageForUntouchedBranches() = runBlocking {
+        dirs["/"] = listOf("child", "sibling", "root.txt")
+        dirs["/sibling"] = listOf("saved.txt")
+        dirs["/child"] = listOf("old.txt", "done")
+        dirs["/child/done"] = listOf("saved.txt")
+        files["/child/done/saved.txt"] = "saved"
+        files["/sibling/saved.txt"] = "saved"
+        generate()
+        val child = XFile(scheme, "/child", true)
+        val sibling = XFile(scheme, "/sibling", true)
+        val observer = checkNotNull(FileIndexes.observations(ctx, "properties")(child))
+        val done = XFile(scheme, "/child/done", true)
+        observer.entry(child, fs.resolve("/child/old.txt"))
+        observer.entry(child, done)
+        observer.listed(child, com.twig.core.ListingState.PARTIAL, 200)
+        observer.entry(done, fs.resolve("/child/done/saved.txt"))
+        observer.listed(done, com.twig.core.ListingState.COMPLETE, 200)
+        observer.finished(IndexAttempt.CANCELLED)
+        assertEquals(IndexScanState.INTERRUPTED, candidate().scanState)
+        assertNull(FileIndexes.runtime(ctx).openRead(root()))
+        assertNull(FileIndexes.runtime(ctx).openRead(child))
+        assertNull("A cancelled refresh must not promote its completed descendants", FileIndexes.runtime(ctx).openRead(done))
+        fake.listed.clear()
+        val stats = directoryStats(ctx, sibling).toList().last()
+        assertEquals(5L, stats.bytes)
+        assertTrue("An untouched sibling retains completed ancestor coverage", stats.indexes.isNotEmpty())
+        val usage = readUsage(ctx, sibling, TreemapScanner(ctx.cacheDir))
+        try { assertNotNull(usage.indexed) } finally { usage.indexed?.close() }
+        assertTrue(searchFiles(ctx, sibling, "*").toList().filterIsInstance<FileSearchEvent.Source>().any { it.selection != null })
+        assertEquals(setOf("/sibling"), fake.listed.toSet())
+    }
+
     private suspend fun verifyPartialCoverageRebuildsWholeRoot(operation: String) {
         dirs.clear(); files.clear()
         dirs.putAll(mapOf("/" to listOf("group", "sibling", "top.txt"),

@@ -1282,7 +1282,6 @@
     <string name="index_recorded">Indexé le %1$s</string>
     <string name="index_complete">Complet</string>
     <string name="index_partial">Partiel</string>
-    <string name="index_changed">Modifié depuis le scan</string>
     <string name="index_truncated">5 000 premiers résultats</string>
     <string name="index_search_failed">Échec de recherche ou accès modifié. Relancez le scan.</string>
     <string name="index_updating">Actualisation</string>

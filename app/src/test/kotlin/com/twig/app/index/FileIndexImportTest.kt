@@ -157,12 +157,13 @@ class FileIndexImportTest {
         }
     }
 
-    @Test fun knownMutationDuringDownloadPreventsPublication() {
-        lateinit var runtime: FileIndexRuntime
-        val (root,input) = remote(onOpen={ runtime.mutated() })
-        runtime = FileIndexRuntime(context,locked={false})
+    @Test fun accessRevocationDuringDownloadPreventsPublication() {
+        var locked = false
+        val (root,input) = remote(onOpen={ locked = true })
+        val runtime = FileIndexRuntime(context,locked={locked})
         runtime.use {
             assertThrows(IndexAccessException::class.java) { runtime.importIndex(root,input,false) {} }
+            locked = false
             assertFalse(runtime.hasImportOverlap(root))
         }
     }

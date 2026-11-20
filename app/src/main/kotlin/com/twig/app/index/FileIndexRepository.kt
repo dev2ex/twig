@@ -217,6 +217,9 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                     validate()
                     val rootId = intern(root)
                     portable.copy(root, rootId, ++nextRun, validate)
+                    // Imported task success must describe the imported root's actual coverage,
+                    // even when a server record incorrectly claims a complete attempt.
+                    db.execSQL("UPDATE index_records SET state=? WHERE directory_id=?", arrayOf(sourceState.ordinal, rootId))
                     ids.clear()
                     recomputeAffected(listOf(rootId))
                     if (!withinBudget()) throw IndexImportException(com.twig.app.R.string.index_import_limit)
@@ -796,13 +799,15 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         val seen = HashSet<Long>()
         while (next != null && seen.add(next)) {
             val node = db.rawQuery("""SELECT d.path,d.parent_id,d.rules_excluded,d.excluded_from_parent,
-                (d.known_changed=0 AND d.scan_state=${IndexScanState.COMPLETE.ordinal} AND r.state=${IndexAttempt.COMPLETE.ordinal})
+                (r.state=${IndexAttempt.COMPLETE.ordinal}),r.directory_id IS NOT NULL
                 FROM index_directories d LEFT JOIN index_records r ON r.directory_id=d.id
                 WHERE d.id=? AND d.present=1""", arrayOf(next.toString())).use { c ->
-                if (!c.moveToFirst()) null else CoverageNode(c.getString(0), c.nullableLong(1), c.getInt(2)!=0, c.getInt(3)!=0, c.getInt(4)!=0)
+                if (!c.moveToFirst()) null else CoverageNode(c.getString(0), c.nullableLong(1), c.getInt(2)!=0, c.getInt(3)!=0, c.getInt(4)!=0, c.getInt(5)!=0)
             } ?: return@synchronized false
             if (node.path == "/" && storageExcluded) return@synchronized false
-            if (node.complete && !scanning(node.path)) return@synchronized true
+            // Recounted ancestor summaries can be incomplete because of a different branch.
+            // The selected candidate is checked separately; task outcome proves provenance.
+            if (node.hasRecord) return@synchronized node.complete && !scanning(node.path)
             if (node.rulesExcluded) return@synchronized false
             storageExcluded = storageExcluded || node.storageExcluded
             next = node.parent
@@ -810,7 +815,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         false
     }
     private data class CoverageNode(val path: String, val parent: Long?, val rulesExcluded: Boolean,
-        val storageExcluded: Boolean, val complete: Boolean)
+        val storageExcluded: Boolean, val complete: Boolean, val hasRecord: Boolean)
     internal fun scanning(path: String): Boolean = synchronized(lock) {
         val actual = contentPath(path)
         hasActiveBelow(actual)

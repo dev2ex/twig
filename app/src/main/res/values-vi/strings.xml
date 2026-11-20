@@ -1281,7 +1281,6 @@
     <string name="index_recorded">Lập chỉ mục: %1$s</string>
     <string name="index_complete">Đầy đủ</string>
     <string name="index_partial">Một phần</string>
-    <string name="index_changed">Đã đổi sau khi quét</string>
     <string name="index_truncated">5.000 kết quả đầu tiên</string>
     <string name="index_search_failed">Tìm kiếm thất bại hoặc quyền truy cập đã đổi. Hãy quét lại.</string>
     <string name="index_updating">Đang cập nhật</string>

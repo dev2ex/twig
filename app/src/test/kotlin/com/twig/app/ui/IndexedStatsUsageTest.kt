@@ -6,7 +6,6 @@ import com.twig.app.ConnectionStore
 import com.twig.app.Connections
 import com.twig.app.SavedConnection
 import com.twig.app.index.FileIndexes
-import com.twig.app.index.IndexAccessException
 import com.twig.app.index.IndexAttempt
 import com.twig.app.secure.Secrets
 import com.twig.core.FsRegistry
@@ -426,13 +425,14 @@ class IndexedStatsUsageTest {
         } finally { result.indexed?.close() }
     }
 
-    @Test fun mutationAndCancellationStopUsageReadsWithoutLeakingLeases() {
+    @Test fun indexWritesAndCancellationStopUsageReadsWithoutLeakingLeases() {
         seed()
         val result = usage()
         try {
-            FileIndexes.mutated(ctx)
+            val selection = FileIndexes.candidates(ctx, root).single()
+            FileIndexes.runtime(ctx).repository(selection.source).markChanged()
             try { result.indexed!!.prepare(result.root); fail("A known mutation must stop this snapshot") }
-            catch (_: IndexAccessException) { }
+            catch (_: com.twig.app.index.IndexChangedException) { }
         } finally { result.indexed?.close() }
         var count = 0
         try {

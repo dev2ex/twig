@@ -98,7 +98,6 @@ internal fun Context.writeAtomically(file: XFile, bytes: ByteArray, parent: XFil
     val fs = FsRegistry.of(file)
     val existing = file.takeIf { runCatching { fs.exists(it) }.getOrDefault(true) }
     val directory = parent ?: fs.resolve(file.parentPath)
-    com.twig.app.index.FileIndexes.mutated(this)
     try {
         return SafeWrite.replace(fs, directory, file.name, existing) { it.write(bytes) }
     } catch (e: SafeWrite.RenameFailed) {
@@ -106,8 +105,6 @@ internal fun Context.writeAtomically(file: XFile, bytes: ByteArray, parent: XFil
             getString(R.string.err_saved_but_rename_failed, e.tmpName, e.targetName, e.cause?.message ?: ""),
             e,
         )
-    } finally {
-        com.twig.app.index.FileIndexes.mutated(this)
     }
 }
 

@@ -50,6 +50,17 @@ with `no query solution`. Verify both supported Android SQL behavior and a large
 fixture, not only small file-entry fixtures. The opt-in directory benchmark is documented
 in [the engineering reference](../engineering/local-file-index-design.md).
 
+## An incomplete ancestor summary must not revoke untouched sibling coverage
+
+A cancelled child refresh propagated its incomplete summary to the imported root while
+leaving other children complete. Reuse required the ancestor task root's current summary
+to remain complete, so every untouched sibling fell back to a live rebuild. Validate
+selected-subtree completeness separately from the covering task's successful outcome.
+Stop at a nearer unsuccessful task so its completed descendants cannot borrow an older
+ancestor's provenance. Normalize imported task outcomes against the imported root's
+coverage; a server's completed record alone must not authorize incomplete input. Test
+all three consumers against a completed root with a later cancelled sibling refresh.
+
 ## Fresh parent scans must clear inherited invalidations before their final recount
 
 BFS refreshed a parent before its children and inherited their old `known_changed` flags.

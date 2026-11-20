@@ -1281,7 +1281,6 @@
     <string name="index_recorded">索引時間：%1$s</string>
     <string name="index_complete">完整</string>
     <string name="index_partial">部分</string>
-    <string name="index_changed">掃描後有變更</string>
     <string name="index_truncated">僅顯示前 5,000 個符合項目</string>
     <string name="index_search_failed">搜尋失敗或存取權限已變更，請重新掃描。</string>
     <string name="index_updating">更新中</string>

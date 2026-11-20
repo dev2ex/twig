@@ -1318,7 +1318,6 @@
     <string name="index_recorded">Индекс: %1$s</string>
     <string name="index_complete">Полный</string>
     <string name="index_partial">Частичный</string>
-    <string name="index_changed">Изменено после сканирования</string>
     <string name="index_truncated">Первые 5 000 совпадений</string>
     <string name="index_search_failed">Ошибка поиска или изменение доступа. Повторите сканирование.</string>
     <string name="index_updating">Обновление</string>

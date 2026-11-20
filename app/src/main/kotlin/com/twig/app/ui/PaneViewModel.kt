@@ -2286,8 +2286,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * next expansion re-fetches.
      */
     fun invalidate(dir: XFile) {
-        com.twig.app.index.FileIndexes.mutated(getApplication())
-        markSearchesChanged()
         DirectoryCounts.invalidate(dir)
         keyFile.entries.filter { it.value.scheme == dir.scheme && it.value.path == dir.path }
             .forEach { children.remove(it.key) }
@@ -2331,20 +2329,9 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun markSearchesChanged() {
-        fun changed(stat: DirStat) = stat.copy(indexes = stat.indexes.map { it.copy(candidate = it.candidate.copy(knownChanged = true)) })
-        dirScan.values.forEach { it.stat = changed(it.stat) }
-        selectionInfo?.scan?.let { it.stat = changed(it.stat) }
-        searchState.values.forEach { state ->
-            state.index = state.index?.let { it.copy(candidate = it.candidate.copy(knownChanged = true)) }
-        }
-    }
-
     /** Refresh after a mutation: re-list every expanded directory. */
     fun refresh() {
         reloadIndexBrowser()
-        com.twig.app.index.FileIndexes.mutated(getApplication())
-        markSearchesChanged()
         refreshTrashRoot()
         val targets = expandedSnapshot().filterNot { it.startsWith("index:") }.mapNotNull { k -> keyFile[k]?.let { k to it } }
         val (databases, directories) = targets.partition { (key, file) -> isSqlite(file, key) }

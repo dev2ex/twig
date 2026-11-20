@@ -1282,7 +1282,6 @@
     <string name="index_recorded">Diindeks: %1$s</string>
     <string name="index_complete">Lengkap</string>
     <string name="index_partial">Sebagian</string>
-    <string name="index_changed">Berubah sejak pemindaian</string>
     <string name="index_truncated">5.000 kecocokan pertama</string>
     <string name="index_search_failed">Pencarian gagal atau akses berubah. Pindai lagi.</string>
     <string name="index_updating">Memperbarui</string>

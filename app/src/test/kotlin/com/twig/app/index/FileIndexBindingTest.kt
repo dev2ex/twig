@@ -542,7 +542,7 @@ class FileIndexBindingTest {
         assertEquals(previous, candidate().revision)
     }
 
-    @Test fun partialAndKnownChangedIndexesCannotBeReused() = runBlocking {
+    @Test fun partialAndInternallyInvalidatedIndexesCannotBeReused() = runBlocking {
         val observer = runtime.observe(root(), "partial")!!
         observer.entry(root(), storedFile())
         observer.listed(root(), ListingState.COMPLETE, 100)
@@ -551,7 +551,7 @@ class FileIndexBindingTest {
         val partial = runtime.candidates(root()).single()
         assertNull(indexed(selection = partial).first)
         scanSearch(root(), "", observations).toList()
-        runtime.mutated()
+        repo().markChanged()
         val changed = runtime.candidates(root()).single()
         assertTrue(changed.candidate.knownChanged)
         assertNull(indexed().first)
@@ -577,23 +577,24 @@ class FileIndexBindingTest {
         catch (_: IndexAccessException) { }
     }
 
-    @Test fun lockOrMutationDuringIterationStopsReadingAndReleasesTheLease() = runBlocking {
+    @Test fun lockOrIndexWriteDuringIterationStopsReadingAndReleasesTheLease() = runBlocking {
         scanSearch(root(), "", observations).toList()
         for (change in 0..1) {
             try {
-                indexed(checkpoint = { if (change == 0) locked = true else runtime.mutated() })
+                indexed(checkpoint = { if (change == 0) locked = true else repo().markChanged() })
                 fail("Changed access or observations must stop iteration")
-            } catch (_: IndexAccessException) { }
+            } catch (_: IndexAccessException) {
+            } catch (_: IndexChangedException) { }
             locked = false
         }
         repo().clear()
         assertTrue(repo().candidates(selected.path).isEmpty())
     }
 
-    @Test fun aMutationDuringObservationSurvivesActivation() {
+    @Test fun anInternalInvalidationDuringObservationSurvivesActivation() {
         val observer = runtime.observe(root(), "test")!!
         observer.entry(root(), storedFile())
-        runtime.mutated()
+        repo().markChanged()
         observer.listed(root(), ListingState.COMPLETE, 100)
         observer.finished(IndexAttempt.COMPLETE)
         assertTrue(candidate().knownChanged)

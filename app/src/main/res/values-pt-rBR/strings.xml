@@ -1282,7 +1282,6 @@
     <string name="index_recorded">Indexado em %1$s</string>
     <string name="index_complete">Completo</string>
     <string name="index_partial">Parcial</string>
-    <string name="index_changed">Alterado após a varredura</string>
     <string name="index_truncated">Primeiras 5.000 correspondências</string>
     <string name="index_search_failed">Falha na busca ou acesso alterado. Verifique novamente.</string>
     <string name="index_updating">Atualizando</string>

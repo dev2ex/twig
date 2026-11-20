@@ -1101,7 +1101,7 @@ class PaneFragment : Fragment() {
                 mapIndexed = if (result.library != null || result.indexed != null || result.layered) UsageNavigation(app, forceLive, result) else null
                 delivered = true
                 val root = result.root
-                if (library != null || (!root.incomplete && root.index?.candidate?.knownChanged != true))
+                if (library != null || !root.incomplete)
                     viewModel.retainUsage(result.analysis, root, anchorKey=mapAnchorKey)
                 mapStack.clear()
                 mapStack.add(root)
@@ -1134,7 +1134,7 @@ class PaneFragment : Fragment() {
                 snapshot.show(entry, prepared!!)
                 delivered = true
                 val root = mapStack.firstOrNull() ?: entry
-                if (mapLibrary != null || (!root.incomplete && !entry.incomplete && entry.index?.candidate?.knownChanged != true))
+                if (mapLibrary != null || (!root.incomplete && !entry.incomplete))
                     viewModel.retainUsage(snapshot.analysis, root, entry, anchorKey=mapAnchorKey)
                 mapStack.add(entry)
                 renderMap()

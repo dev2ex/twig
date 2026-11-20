@@ -262,7 +262,6 @@ object Transfers {
     // the stdlib scope function and silently bypasses this one (same trap as renaming
     // NativeSmbClient.exec, see CLAUDE.md)
     internal fun execute(ctx: Context, s: Session, onComplete: () -> Unit = {}, onTick: () -> Unit) {
-        if (!s.isShare) com.twig.app.index.FileIndexes.mutated(ctx)
         s.tick = onTick
         val listener = object : CopyEngine.ProgressListener {
             private var lastUi = 0L
@@ -408,7 +407,6 @@ object Transfers {
             }
         }.map { }
 
-        if (!s.isShare) com.twig.app.index.FileIndexes.mutated(ctx)
         s.finished = result
         if (s.cancelled.get() || result.isSuccess) discardPartials(s)
         finish(ctx, s, onComplete)

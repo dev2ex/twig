@@ -62,16 +62,6 @@ class FileIndexStore(
         if (!repository.retired && !repository.file.exists()) remove(source)
     }
 
-    /** Conservative invalidation also covers databases not opened in this process. */
-    @Synchronized internal fun markAllChanged() {
-        for (file in directory.listFiles().orEmpty()) {
-            val id = file.name.removeSuffix(".db")
-            if (file.extension != "db" || id.length != 64 || id.any { it !in '0'..'9' && it !in 'a'..'f' }) continue
-            val source = FileIndexSource.stored(id)
-            if (repositories[source]?.retired != true) open(source).markChanged()
-        }
-    }
-
     /** Hide immediately; deletion waits for producers/readers to release their revision. */
     @Synchronized fun remove(source: FileIndexSource, removed: () -> Unit = {}) {
         check(!closed)

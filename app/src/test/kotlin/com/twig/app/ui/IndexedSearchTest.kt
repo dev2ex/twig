@@ -112,9 +112,10 @@ class IndexedSearchTest {
         assertTrue(choices.all { it.candidate.scanState == IndexScanState.COMPLETE })
     }
 
-    @Test fun mutationsDisableBothAutomaticAndExplicitReuse() = runBlocking {
+    @Test fun internalInvalidationDisablesBothAutomaticAndExplicitReuse() = runBlocking {
         searchFiles(context, root, "条目").toList()
-        FileIndexes.mutated(context)
+        val initial = FileIndexes.candidates(context, root).single()
+        FileIndexes.runtime(context).repository(initial.source).markChanged()
         val changed = FileIndexes.candidates(context, root).single()
         assertTrue(changed.candidate.knownChanged)
         assertEquals(listOf(FileSearchEvent.Failed), searchFiles(context, root, "条目", selection = changed).toList())
