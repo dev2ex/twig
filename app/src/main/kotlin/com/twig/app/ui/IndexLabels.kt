@@ -11,7 +11,7 @@ import java.util.Date
 internal fun IndexSelection.label(ctx: Context): String = buildList {
     candidate.coveredMs?.let { add(ctx.getString(R.string.index_recorded,
         DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, ctx.resources.configuration.locales[0]).format(Date(it)))) }
-    add(ctx.getString(if (candidate.scanState == IndexScanState.COMPLETE) R.string.index_complete else R.string.index_partial))
+    if (candidate.scanState != IndexScanState.COMPLETE) add(ctx.getString(R.string.index_partial))
     if (candidate.lastAttempt == IndexAttempt.RUNNING) add(ctx.getString(R.string.index_updating))
     else if (candidate.lastAttempt != IndexAttempt.COMPLETE) add(ctx.getString(R.string.index_update_incomplete))
 }.joinToString(" · ")

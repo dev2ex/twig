@@ -1365,7 +1365,6 @@
 
     <!-- On-device file index -->
     <string name="index_recorded">Indexed %1$s</string>
-    <string name="index_complete">Complete</string>
     <string name="index_partial">Partial</string>
     <string name="index_truncated">First 5,000 matches</string>
     <string name="index_search_failed">Search failed or access changed. Scan again.</string>

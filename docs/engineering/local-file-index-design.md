@@ -431,6 +431,7 @@ Properties and usage have independent Use index preferences (default on). Filena
 shows a checked Use index option only when the selected directory has complete coverage
 from its own task or an ancestor task; there is no search preference. No consumer exposes
 a rebuild/live-update action. Generate index belongs solely to source/directory menus.
+Index labels show the recorded time when available and flag incomplete coverage or updates.
 
 With index use enabled, a covered selection returns its recorded subtree without recursive
 filesystem traversal. Its intentionally excluded contents are not filled with live data.

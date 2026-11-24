@@ -1290,7 +1290,6 @@
 
     <!-- On-device file index -->
     <string name="index_recorded">تمت الفهرسة: %1$s</string>
-    <string name="index_complete">كامل</string>
     <string name="index_partial">جزئي</string>
     <string name="index_truncated">أول 5,000 نتيجة</string>
     <string name="index_search_failed">فشل البحث أو تغيّر الوصول. أعد الفحص.</string>

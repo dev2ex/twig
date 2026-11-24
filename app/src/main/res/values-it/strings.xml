@@ -1286,7 +1286,6 @@
 
     <!-- On-device file index -->
     <string name="index_recorded">Indicizzato: %1$s</string>
-    <string name="index_complete">Completo</string>
     <string name="index_partial">Parziale</string>
     <string name="index_truncated">Prime 5.000 corrispondenze</string>
     <string name="index_search_failed">Ricerca non riuscita o accesso modificato. Ripeti la scansione.</string>

@@ -1286,7 +1286,6 @@
 
     <!-- On-device file index -->
     <string name="index_recorded">Dizinleme: %1$s</string>
-    <string name="index_complete">Tam</string>
     <string name="index_partial">Kısmi</string>
     <string name="index_truncated">İlk 5.000 eşleşme</string>
     <string name="index_search_failed">Arama başarısız veya erişim değişti. Yeniden tarayın.</string>
