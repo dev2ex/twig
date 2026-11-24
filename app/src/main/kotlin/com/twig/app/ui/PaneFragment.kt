@@ -1014,7 +1014,6 @@ class PaneFragment : Fragment() {
     // ---- Space-usage treemap (replaces the tree view in place) ----
 
     private var mapLibrary: com.twig.app.index.FileIndexSource? = null
-    private var mapAnchorKey: String? = null
     private var mapMode = false
     private var mapIndexPolicy = true
     private var mapJob: kotlinx.coroutines.Job? = null
@@ -1035,20 +1034,13 @@ class PaneFragment : Fragment() {
         }
         val indexed = viewModel.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
             .firstOrNull { it.key==viewModel.state.value.currentKey && it.indexBrowse }
-        if (indexed != null) { enterTreemap(indexed.file,library=indexed.indexLibrary,anchorKey=indexed.key); return }
+        if (indexed != null) { enterTreemap(indexed.file, library = indexed.indexLibrary); return }
         if (t.isDir) viewModel.noteChangedIn(t) else noteSourceDirs(listOf(t))
         enterTreemap(t)
     }
 
-    private fun enterTreemap(target: XFile, forceLive: Boolean = false, library: com.twig.app.index.FileIndexSource? = null,
-        anchorKey: String? = null) {
-        startTreemap(target, forceLive, library, anchorKey)
-    }
-
-    private fun startTreemap(target: XFile, forceLive: Boolean, library: com.twig.app.index.FileIndexSource? = null,
-        anchorKey: String? = null) {
-        mapLibrary=library
-        mapAnchorKey=anchorKey
+    private fun enterTreemap(target: XFile, forceLive: Boolean = false, library: com.twig.app.index.FileIndexSource? = null) {
+        mapLibrary = library
         mapIndexPolicy = com.twig.app.index.ScanExclusionSettings.usageUseIndex(requireContext())
         stopMapWork()
         mapStack.clear()
@@ -1101,8 +1093,7 @@ class PaneFragment : Fragment() {
                 mapIndexed = if (result.library != null || result.indexed != null || result.layered) UsageNavigation(app, forceLive, result) else null
                 delivered = true
                 val root = result.root
-                if (library != null || !root.incomplete)
-                    viewModel.retainUsage(result.analysis, root, anchorKey=mapAnchorKey)
+                if (!root.incomplete) viewModel.retainUsage(result.analysis, root)
                 mapStack.clear()
                 mapStack.add(root)
                 renderMap()
@@ -1134,8 +1125,7 @@ class PaneFragment : Fragment() {
                 snapshot.show(entry, prepared!!)
                 delivered = true
                 val root = mapStack.firstOrNull() ?: entry
-                if (mapLibrary != null || (!root.incomplete && !entry.incomplete))
-                    viewModel.retainUsage(snapshot.analysis, root, entry, anchorKey=mapAnchorKey)
+                if (!root.incomplete && !entry.incomplete) viewModel.retainUsage(snapshot.analysis, root, entry)
                 mapStack.add(entry)
                 renderMap()
             } catch (e: java.util.concurrent.CancellationException) { throw e
@@ -2717,7 +2707,7 @@ class PaneFragment : Fragment() {
                 }
             }
             if(node.file.isDir) {
-                actions.item(getString(R.string.strip_map),R.drawable.ic_treemap) { enterTreemap(node.file,library=node.indexLibrary,anchorKey=node.key) }
+                actions.item(getString(R.string.strip_map),R.drawable.ic_treemap) { enterTreemap(node.file, library = node.indexLibrary) }
                 actions.item(getString(R.string.index_regenerate),R.drawable.ic_refresh) { resolved { showGenerateIndex(requireContext(),viewLifecycleOwner,it) {
                     viewModel.reloadIndexBrowser(); host?.siblingOf(this)?.viewModel?.reloadIndexBrowser()
                 } } }

@@ -29,16 +29,12 @@ class UsageAnalysisTest {
         assertEquals(0L,UsageSizes.indexed(entry(IndexKind.DIRECTORY,999)))
     }
 
-    @Test fun fractionsKeepTheAnalysisRootAndRespectScopeBoundaries() {
+    @Test fun fractionsUseTheOriginalAnalysisTotal() {
         val root = XFile("file","/photos",true)
         val analysis = UsageAnalysis(root,40)
         val leaf = XFile("file","/photos/nested/image.jpg",false,size=10)
         assertEquals(0.25f,analysis.fraction(leaf,10),0f)
         assertEquals(0f,analysis.fraction(root,40),0f)
         assertEquals(0f,analysis.copy(totalBytes=0).fraction(leaf,10),0f)
-        assertTrue(analysis.containsIndexed(leaf))
-        assertFalse(analysis.containsIndexed(leaf.copy(scheme="other")))
-        assertFalse(analysis.containsIndexed(leaf.copy(path="/photos-old/image.jpg")))
-        assertFalse(analysis.containsIndexed(root.copy(path="/")))
     }
 }

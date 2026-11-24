@@ -88,7 +88,7 @@ class TreeUsageTest {
         open()
         val target = row(archive.path)
         val mounted = TreemapEntry(XFile("archive-test","/",true),true,8,ArrayList(),null)
-        vm.retainUsage(UsageAnalysis(target.file,8),mounted,anchorKey=target.key)
+        vm.retainUsage(UsageAnalysis(target.file, 8), mounted)
         assertEquals(8L,row(archive.path).usage!!.bytes)
         assertEquals(0f,row(archive.path).usage!!.fraction,0f)
     }

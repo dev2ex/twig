@@ -78,30 +78,26 @@ enabled the gesture changes nothing (nothing folds anyway).
 
 ## Usage scan overlays
 
-Returning from the usage treemap keeps the existing tree expansion and adds pane-local
-scan totals, including offline Index-tree analyses and their partial stored summaries:
-proportional child-row backgrounds using the selection color, recursive directory sizes and descending
+Returning from a usage treemap opened in the ordinary file tree keeps the existing tree
+expansion and adds pane-local scan totals: proportional child-row backgrounds using the
+selection color, recursive directory sizes and descending
 size order within each listing. The scan target has no usage background; selected rows use
 a stronger overlay over the selection background. These snapshots
 live only in `PaneViewModel`, survive view recreation and never rewrite saved sort settings.
 Analyzed directories temporarily render all entries as list rows, overriding global and
 directory grid choices without saving changes; clearing the scan restores those choices.
-`UsageAnalysis` carries the original target, total bytes and optional index library through
-both treemap navigation and list overlays; pages keep the same context rather than
-rebasing the denominator when entering a directory. Archive analyses retain the visible
-host entry as their target even though page files belong to a mounted filesystem.
+`UsageAnalysis` carries the original target and total bytes through treemap navigation
+and ordinary file-tree overlays. Index-tree treemaps also carry their library identity.
+Archive analyses retain the visible host entry as their target even though page files
+belong to a mounted filesystem.
 `UsageSizes` supplies the shared byte policy: directory summaries retain the reader's
 alias allocation, regular files contribute known bytes, and unknown/link/special leaves
 contribute zero. Every descendant's list proportion uses the analysis total; treemap
 geometry continues to distribute the current layer's rectangle independently.
 Each subsequently loaded treemap layer merges its directory/file totals into the same
 pane analysis, preserving earlier sibling totals. The pane retains at most 8,192 usage
-values per analysis rather than holding the treemap's full object tree. Index overlays
-stay bound to their library and tree occurrence, map source record rows to their own
-scope keys, and survive temporary row removal during foreground reauthorization.
-Expanded Index descendants also derive overlays from their stored summaries or file sizes,
-using the original analysis denominator even when their treemap layer was never opened;
-this needs no additional source reads or unbounded retained usage map.
+values per analysis. Usage opened from the Index tree stays in the treemap.
+On return, Index rows keep their recorded sizes and configured sort order.
 Folding/reopening child directories, including accordion folding, retains the scan.
 Folding the scan target or any ancestor discards that scan; Collapse All clears all scans.
 

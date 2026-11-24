@@ -497,9 +497,10 @@ only offer parent reveal, never backend file operations.
 
 Zero-size entries remain available outside proportional tiles from the header
 menu. Source time and completion state are shown in search, properties and usage.
-Completed indexes provide pane overlays; lazy indexed overlays cover loaded
-directory summaries and file details. Reader closure belongs on workers, including
-cancellation, back navigation and view teardown.
+A complete index can supply a usage overlay in the ordinary file tree. Index-tree
+analysis displays sizes in the treemap and keeps the Index rows in their configured
+sort order. Reader closure belongs on workers, including cancellation, back
+navigation and view teardown.
 
 ## Invalidation, space and verification
 
