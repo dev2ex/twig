@@ -11,9 +11,8 @@ import com.twig.app.R
 import com.twig.app.index.FileIndexes
 import com.twig.core.XFile
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Generation has one policy: a fresh, exclusion-aware traversal of the selected scope. */
 internal fun showGenerateIndex(ctx: Context, owner: LifecycleOwner, root: XFile, onFinished: (() -> Unit)? = null) {
@@ -33,16 +32,14 @@ private fun generateIndex(ctx: Context, owner: LifecycleOwner, root: XFile, onFi
         .setNegativeButton(R.string.dialog_cancel, null).create()
     val job = owner.lifecycleScope.launch {
         try {
-            val before = withContext(Dispatchers.IO) { FileIndexes.candidates(ctx, root).firstOrNull()?.candidate?.revision ?: -1 }
-            scanDirStat(root, observations = FileIndexes.observations(ctx, "generate")).collect { stats ->
+            val published = AtomicBoolean()
+            val observations = FileIndexes.observations(ctx, "generate", onPublished = { published.set(true) })
+            scanDirStat(root, observations = observations).collect { stats ->
                 dialog.setMessage(ctx.getString(R.string.index_generation_progress, stats.dirs, stats.files, Format.size(stats.bytes)))
                 if (stats.failed) throw java.io.IOException(ctx.getString(R.string.index_read_failed))
             }
-            val complete = withContext(Dispatchers.IO) {
-                FileIndexes.runtime(ctx).openRead(root)?.use { it.selection.candidate.revision > before } == true
-            }
             onFinished?.invoke()
-            dialog.setMessage(ctx.getString(if (complete) R.string.index_generated else R.string.index_update_incomplete))
+            dialog.setMessage(ctx.getString(if (published.get()) R.string.index_generated else R.string.index_update_incomplete))
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply { setText(R.string.dialog_ok); setOnClickListener { dialog.dismiss() } }
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) {

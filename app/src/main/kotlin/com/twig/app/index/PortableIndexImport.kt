@@ -20,7 +20,7 @@ internal class PortableIndexImport(private val db: SQLiteDatabase, input: File) 
 
     fun validate(checkCancelled: () -> Unit) {
         checkCancelled()
-        if (scalar("PRAGMA portable.application_id") != 1415006535L || scalar("PRAGMA portable.user_version") != 9L)
+        if (scalar("PRAGMA portable.application_id") != 1415006535L || scalar("PRAGMA portable.user_version") != FILE_INDEX_SCHEMA_VERSION.toLong())
             throw IndexImportException(R.string.index_import_invalid)
         rejectIf("""SELECT 3-COUNT(*) FROM portable.sqlite_master WHERE type='table'
             AND name IN ('index_directories','index_entries','index_records')""")
@@ -37,7 +37,7 @@ internal class PortableIndexImport(private val db: SQLiteDatabase, input: File) 
             OR instr(d.path,char(0))>0 OR d.path GLOB '*/./*' OR d.path GLOB '*/../*'
             OR d.path GLOB '*/.' OR d.path GLOB '*/..' OR (d.path<>'/' AND substr(d.path,-1)='/')
             OR d.present<>1 OR d.target_id IS NOT NULL OR d.is_link<>0 OR d.excluded_from_parent<>0
-            OR d.refresh_run IS NOT NULL OR d.known_changed<>0 OR d.interrupted NOT IN (0,1)
+            OR d.refresh_run IS NOT NULL OR d.interrupted NOT IN (0,1)
             OR d.listing_state NOT BETWEEN 0 AND 3 OR d.scan_state NOT BETWEEN 0 AND 3
             OR d.rules_excluded NOT IN (0,1) OR d.size_bytes<0 OR d.mtime_ms<0 OR d.listed_ms<0
             OR min(d.total_files,d.total_dirs,d.total_bytes,d.unknown_sizes,d.unsupported_entries,d.skipped_dirs,
@@ -49,7 +49,7 @@ internal class PortableIndexImport(private val db: SQLiteDatabase, input: File) 
         rejectIf("""SELECT COUNT(*) FROM portable.index_entries e LEFT JOIN portable.index_directories d ON d.id=e.directory_id
             WHERE d.id IS NULL""")
         rejectIf("""SELECT COUNT(*) FROM portable.index_entries WHERE name IN ('','.','..') OR instr(name,'/')>0
-            OR instr(name,char(0))>0 OR kind NOT IN (0,2,3,4,5) OR known_changed<>0
+            OR instr(name,char(0))>0 OR kind NOT IN (0,2,3,4,5)
             OR size_bytes<0 OR mtime_ms<0""")
         rejectIf("""SELECT COUNT(*) FROM portable.index_records r LEFT JOIN portable.index_directories d ON d.id=r.directory_id
             WHERE d.id IS NULL OR d.path<>'/' OR r.traversal_done<>1 OR r.state NOT IN (1,4) OR r.finished_ms IS NULL""")
@@ -71,13 +71,13 @@ internal class PortableIndexImport(private val db: SQLiteDatabase, input: File) 
         db.execSQL("CREATE TEMP TABLE import_scope(id INTEGER PRIMARY KEY)")
         db.execSQL("CREATE TEMP TABLE import_map(old_id INTEGER PRIMARY KEY,new_id INTEGER NOT NULL)")
         try {
-            db.execSQL("""INSERT INTO import_scope SELECT id FROM main.index_directories WHERE path=?
-                OR substr(path,1,length(?))=?""", arrayOf(root, "$prefix/", "$prefix/"))
+            val paths = IndexPathScope(root)
+            db.execSQL("INSERT INTO import_scope SELECT id FROM main.index_directories WHERE ${paths.where("path")}", paths.arguments)
             db.execSQL("DELETE FROM main.index_entries WHERE directory_id IN (SELECT id FROM import_scope)")
             db.execSQL("DELETE FROM main.index_records WHERE directory_id IN (SELECT id FROM import_scope)")
             // Preserve IDs for mapped paths and any old paths still referenced outside the scope.
             db.execSQL("""UPDATE main.index_directories SET present=0,refresh_run=NULL,target_id=NULL,
-                listing_state=0,scan_state=0,known_changed=0 WHERE $scope""")
+                listing_state=0,scan_state=0 WHERE $scope""")
             db.execSQL("""INSERT OR IGNORE INTO main.index_directories(path,name,present)
                 SELECT CASE WHEN path='/' THEN ? ELSE ?||path END,name,0 FROM portable.index_directories""", arrayOf(root,prefix))
             db.execSQL("""INSERT INTO import_map SELECT p.id,d.id FROM portable.index_directories p
@@ -105,8 +105,8 @@ internal class PortableIndexImport(private val db: SQLiteDatabase, input: File) 
                 }
             }
             checkCancelled()
-            db.execSQL("""INSERT INTO main.index_entries(directory_id,name,display_name,kind,size_bytes,mtime_ms,seen_run,known_changed)
-                SELECT m.new_id,e.name,e.display_name,e.kind,e.size_bytes,e.mtime_ms,?,0
+            db.execSQL("""INSERT INTO main.index_entries(directory_id,name,display_name,kind,size_bytes,mtime_ms,seen_run)
+                SELECT m.new_id,e.name,e.display_name,e.kind,e.size_bytes,e.mtime_ms,?
                 FROM portable.index_entries e JOIN import_map m ON m.old_id=e.directory_id""", arrayOf(run))
             db.execSQL("""INSERT INTO main.index_records(directory_id,run_id,started_ms,finished_ms,trigger,state,traversal_done)
                 SELECT m.new_id,?,r.started_ms,r.finished_ms,'import',r.state,r.traversal_done

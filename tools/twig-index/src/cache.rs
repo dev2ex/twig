@@ -160,29 +160,26 @@ pub(super) fn signature(meta: &Metadata) -> Option<Signature> {
     }
 }
 
-pub(super) fn open_previous(path: &Path) -> Option<Connection> {
-    if !path.exists() {
-        return None;
-    }
-    let open = || -> Result<Option<Connection>> {
+pub(super) fn is_compatible(path: &Path) -> bool {
+    let probe = || -> Result<bool> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         db.execute_batch("BEGIN")?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         let format: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
-        if version != 9 || format != 1415006535 {
-            return Ok(None);
+        if version != 10 || format != 1415006535 {
+            return Ok(false);
         }
         db.prepare("SELECT portable_signature FROM index_directories LIMIT 0")?;
-        Ok(Some(db))
+        Ok(true)
     };
-    match open() {
-        Ok(db) => db,
+    match probe() {
+        Ok(compatible) => compatible,
         Err(error) => {
             eprintln!(
                 "twig-index: cannot reuse {}: {error}; scanning live",
                 path.display()
             );
-            None
+            false
         }
     }
 }
@@ -195,11 +192,11 @@ pub(super) fn snapshot(db: &Connection) -> Result<()> {
          SELECT CASE WHEN d.path='/' THEN '.' ELSE substr(d.path,2) END AS entry_key,
             CASE WHEN p.path='/' THEN '.' ELSE substr(p.path,2) END AS parent_key,
             d.name,1 AS kind,d.mtime_ms,d.direct_files,d.direct_bytes,d.direct_unsupported,
-            d.listing_state,d.known_changed,d.portable_signature AS signature
+            d.listing_state,d.portable_signature AS signature
          FROM index_directories d LEFT JOIN index_directories p ON p.id=d.parent_id
          UNION ALL SELECT CASE WHEN p.path='/' THEN e.name ELSE substr(p.path,2)||'/'||e.name END,
             CASE WHEN p.path='/' THEN '.' ELSE substr(p.path,2) END,e.name,e.kind,e.mtime_ms,
-            0,0,0,0,e.known_changed,NULL
+            0,0,0,0,NULL
          FROM index_entries e JOIN index_directories p ON p.id=e.directory_id WHERE e.kind=2;
          CREATE UNIQUE INDEX temp.previous_entry_key ON previous_entries(entry_key);
          CREATE INDEX temp.previous_entry_parent ON previous_entries(parent_key,entry_key);",
@@ -223,7 +220,7 @@ pub(super) fn reusable(
         .prepare_cached(
             "SELECT signature FROM previous_entries
          WHERE entry_key=?1
-         AND kind=1 AND listing_state=1 AND known_changed=0",
+         AND kind=1 AND listing_state=1",
         )?
         .query_row([key], |row| row.get::<_, Option<String>>(0))
         .optional()?

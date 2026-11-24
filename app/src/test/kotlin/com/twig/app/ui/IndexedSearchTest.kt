@@ -62,11 +62,11 @@ class IndexedSearchTest {
         val live = searchFiles(context, root, "条目").toList()
         assertNull(source(live))
         assertEquals(setOf("/条目.TXT", "/目录/条目2.txt"), hits(live))
-        val saved = FileIndexes.candidates(context, root).single()
+        val saved = FileIndexes.candidate(context, root)!!
         val indexed = searchFiles(context, root, "*条目*.t?t").toList()
         assertEquals(hits(live), hits(indexed))
         assertEquals(saved, source(indexed))
-        assertEquals(saved, FileIndexes.candidates(context, root).single())
+        assertEquals(saved, FileIndexes.candidate(context, root)!!)
         assertEquals(FileSearchEvent.Finished(false), indexed.last())
     }
 
@@ -102,24 +102,22 @@ class IndexedSearchTest {
     @Test fun forcedChildUpdateKeepsOneSharedDirectoryRecord() = runBlocking {
         searchFiles(context, root, "条目").toList()
         val child = XFile(scheme, "/目录", true)
-        val before = FileIndexes.candidates(context, child).single()
+        val before = FileIndexes.candidate(context, child)!!
         assertEquals("/目录", before.candidate.rootPath)
         assertNotNull(source(searchFiles(context, child, "条目").toList()))
         val refreshed = searchFiles(context, child, "条目", forceLive = true).toList()
         assertNull(source(refreshed))
-        val choices = FileIndexes.candidates(context, child)
-        assertEquals(listOf("/目录"), choices.map { it.candidate.rootPath })
-        assertTrue(choices.all { it.candidate.scanState == IndexScanState.COMPLETE })
+        val choices = FileIndexes.candidate(context, child)
+        assertEquals("/目录", choices?.candidate?.rootPath)
+        assertEquals(IndexScanState.COMPLETE, choices?.candidate?.scanState)
     }
 
-    @Test fun internalInvalidationDisablesBothAutomaticAndExplicitReuse() = runBlocking {
+    @Test fun refreshRejectsAnOldExplicitSelectionAndAllowsAutomaticReuse() = runBlocking {
         searchFiles(context, root, "条目").toList()
-        val initial = FileIndexes.candidates(context, root).single()
-        FileIndexes.runtime(context).repository(initial.source).markChanged()
-        val changed = FileIndexes.candidates(context, root).single()
-        assertTrue(changed.candidate.knownChanged)
-        assertEquals(listOf(FileSearchEvent.Failed), searchFiles(context, root, "条目", selection = changed).toList())
-        assertNull(source(searchFiles(context, root, "条目").toList()))
+        val initial = FileIndexes.candidate(context, root)!!
+        searchFiles(context, root, "条目", forceLive = true).toList()
+        assertEquals(listOf(FileSearchEvent.Failed), searchFiles(context, root, "条目", selection = initial).toList())
+        assertNotNull(source(searchFiles(context, root, "条目").toList()))
     }
 
     @Test fun liveAndIndexedFiltersAgreeWithoutMakingTheRecordedScopePartial() = runBlocking {
@@ -141,7 +139,7 @@ class IndexedSearchTest {
 
     @Test fun aliasSearchKeepsLogicalPathsAndFiltersWithoutLiveTraversal() = runBlocking {
         searchFiles(context, root, "条目").toList()
-        val saved = FileIndexes.candidates(context, root).single()
+        val saved = FileIndexes.candidate(context, root)!!
         val repo = FileIndexes.runtime(context).repository(saved.source)
         fun dir(path: String) = IndexEntry(path, path, path.substringAfterLast('/'), IndexKind.DIRECTORY)
         repo.begin(dir("/"), "alias-search")!!.use { writer ->
@@ -165,7 +163,7 @@ class IndexedSearchTest {
 
     @Test fun wildcardIndexSearchStopsAtTheMatchingResultLimitAndReleasesItsReader() = runBlocking {
         searchFiles(context, root, "条目").toList()
-        val saved = FileIndexes.candidates(context, root).single()
+        val saved = FileIndexes.candidate(context, root)!!
         val repo = FileIndexes.runtime(context).repository(saved.source)
         val entries = (0 until 5100).map { IndexEntry("/item-$it", "/item-$it", "item-$it", IndexKind.FILE, 1) }
         val directory = IndexEntry("/", "/", "/", IndexKind.DIRECTORY)

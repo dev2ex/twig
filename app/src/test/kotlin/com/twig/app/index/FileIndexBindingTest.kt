@@ -86,7 +86,7 @@ class FileIndexBindingTest {
     private fun localSource(id: String = volumeId, access: String = permission) =
         FileIndexRuntime.localSource(listOf(IndexVolume(id, volume.canonicalPath)), access)
     private fun repo(source: FileIndexSource = localSource()) = runtime.repository(source)
-    private fun candidate(source: FileIndexSource = localSource()) = repo(source).candidates(selected.path).single()
+    private fun candidate(source: FileIndexSource = localSource()) = repo(source).candidate(selected.path)!!
     private val observations: ScanObservationFactory get() = { runtime.observe(it, "binding-test") }
     private fun storedFile() = FsRegistry.of("file").list(root()).single()
     private fun network(conn: SavedConnection): FileSystem {
@@ -209,7 +209,7 @@ class FileIndexBindingTest {
         Files.createSymbolicLink(alias.toPath(), selected.toPath())
         scanSearch(FsRegistry.of("file").stat(alias.path)!!, "data", observations).toList()
         assertTrue(candidate().revision > previous)
-        assertEquals(1, repo().candidates(selected.path).size)
+        assertNotNull(repo().candidate(selected.path))
     }
 
     @Test fun generationRefreshesAliasesUsingTheirCanonicalTarget() {
@@ -243,7 +243,7 @@ class FileIndexBindingTest {
         scanSearch(root(), "", observations).toList()
         val old = localSource()
         volumeId = "reported-uuid-b"
-        assertTrue(repo().candidates(selected.path).isEmpty())
+        assertTrue(repo().candidate(selected.path) == null)
         scanSearch(root(), "", observations).toList()
         assertNotEquals(old, localSource())
         assertEquals(IndexScanState.COMPLETE, candidate().scanState)
@@ -283,10 +283,10 @@ class FileIndexBindingTest {
         observer.finished(IndexAttempt.COMPLETE)
         assertTrue(candidate(source).revision > previous)
         assertEquals(IndexScanState.INTERRUPTED, candidate(source).scanState)
-        assertTrue(repo().candidates(selected.path).isEmpty())
+        assertTrue(repo().candidate(selected.path) == null)
     }
 
-    @Test fun accessChangePreventsCompletedBranchPromotionAndReuseOfItsOldRecord() = runBlocking {
+    @Test fun accessChangeCancelsTheParentScanWithoutInvalidatingAnExistingChildIndex() = runBlocking {
         val done = File(selected, "done").apply { mkdir() }
         File(done, "item").writeText("saved")
         val directory = XFile("file", done.path, true)
@@ -298,8 +298,10 @@ class FileIndexBindingTest {
         observer.listed(directory, ListingState.COMPLETE, 100)
         permission = "revoked-access"
         observer.finished(IndexAttempt.CANCELLED)
+        assertNull(runtime.openRead(directory)?.use { it.totals() })
         permission = "ordinary-access"
-        assertNull(runtime.openRead(directory))
+        assertNull(runtime.openRead(root())?.use { it.totals() })
+        assertEquals(5L, runtime.openRead(directory)?.use { it.totals().knownBytes })
     }
 
     @Test fun authorizationCheckFailureStillReleasesTheWriter() {
@@ -346,7 +348,7 @@ class FileIndexBindingTest {
         observer.listed(data,ListingState.COMPLETE,200)
         observer.listed(system,ListingState.COMPLETE,200)
         observer.finished(IndexAttempt.COMPLETE)
-        repo.acquire(repo.candidates("/").single())!!.use { read ->
+        repo.acquire(repo.candidate("/")!!)!!.use { read ->
             assertEquals(3L,read.totals().knownBytes)
             assertEquals(IndexScanState.COMPLETE,read.totals().scanState)
             assertEquals(3L,read.directory("/data").totals.knownBytes)
@@ -360,7 +362,7 @@ class FileIndexBindingTest {
             read.forEach { entry,_,_,_ -> paths+=entry.path }
             assertFalse(paths.any { it.startsWith("/data/media") })
         }
-        repo.acquire(repo.candidates("/data").single())!!.use { read ->
+        repo.acquire(repo.candidate("/data")!!)!!.use { read ->
             assertEquals(3L,read.totals().knownBytes)
             assertEquals(IndexScanState.INTERRUPTED, read.totals().scanState)
             val paths=ArrayList<String>()
@@ -373,8 +375,8 @@ class FileIndexBindingTest {
             w.listing("/data/media",listOf(IndexEntry("/data/media/new","/data/media/new","new",IndexKind.FILE,11)),coveredMs=300)
             assertTrue(w.finish())
         }
-        repo.acquire(repo.candidates("/").single())!!.use { assertEquals(0L,it.totals().knownBytes) }
-        repo.acquire(repo.candidates("/data").single())!!.use { assertEquals(11L,it.totals().knownBytes) }
+        repo.acquire(repo.candidate("/")!!)!!.use { assertEquals(0L,it.totals().knownBytes) }
+        repo.acquire(repo.candidate("/data")!!)!!.use { assertEquals(11L,it.totals().knownBytes) }
     }
 
     @Test fun systemRootPersistsAcrossReopeningAndSeparatesStorageLayouts() {
@@ -391,13 +393,13 @@ class FileIndexBindingTest {
         observer.entry(directories.last(), storedFile())
         for (directory in directories.asReversed()) observer.listed(directory, ListingState.COMPLETE, 100)
         observer.finished(IndexAttempt.COMPLETE)
-        val saved = runtime.candidates(system).single()
+        val saved = runtime.candidate(system)!!
         assertEquals(localSource(),saved.source)
         runtime.openRead(system)!!.use { assertEquals(3L, it.totals().knownBytes) }
         runtime.close()
         runtime = FileIndexRuntime(context, volumes = { listOf(IndexVolume(volumeId, volume.path)) },
             permissions = { permission }, locked = { false })
-        assertEquals(saved.source, runtime.candidates(system).single().source)
+        assertEquals(saved.source, runtime.candidate(system)!!.source)
         runtime.openRead(system)!!.use { assertEquals(1L, it.totals().files) }
         runtime.repository(saved.source).begin(IndexEntry("/proc", "/proc", "proc", IndexKind.DIRECTORY), "explicit-kernel")!!.use {
             it.listing("/proc", emptyList(), coveredMs = 110)
@@ -406,7 +408,7 @@ class FileIndexBindingTest {
         val refresh = runtime.observe(system, "root-update")!!
         refresh.finished(IndexAttempt.CANCELLED)
         volumeId = "replacement-storage-layout"
-        assertTrue(runtime.candidates(system).isEmpty())
+        assertTrue(runtime.candidate(system) == null)
     }
 
     @Test fun unknownVolumesAndUnrecognizedPathsKeepUsingLiveTasksWithoutAnIndex() = runBlocking {
@@ -433,9 +435,9 @@ class FileIndexBindingTest {
         File(private, "private-index-test").writeText("secret contents")
         FileIndexRuntime(context, permissions = { permission }).use { actual ->
             scanSearch(XFile("file", private.path, true), "", { actual.observe(it, "private") }).toList()
-            val repo = actual.repository(actual.candidates(XFile("file",private.path,true)).single().source)
+            val repo = actual.repository(actual.candidate(XFile("file",private.path,true))!!.source)
             assertTrue(repo.file.canonicalPath.startsWith(context.noBackupFilesDir.canonicalPath + "/"))
-            assertEquals(IndexScanState.COMPLETE, repo.candidates(private.canonicalPath).single().scanState)
+            assertEquals(IndexScanState.COMPLETE, repo.candidate(private.canonicalPath)!!.scanState)
         }
         assertTrue(private.deleteRecursively())
     }
@@ -447,7 +449,7 @@ class FileIndexBindingTest {
         assertEquals("47641a156a068ab80c6af790e50d4ede014f32f410518c4fb4bbff50630661df", source.id)
         scanSearch(fs.root(), "", FileIndexes.observations(context, "search")).toList()
         val repo = FileIndexes.runtime(context).repository(source)
-        val candidate = repo.candidates("/").single()
+        val candidate = repo.candidate("/")!!
         assertEquals(IndexScanState.COMPLETE, candidate.scanState)
         repo.acquire(candidate)!!.use { assertEquals(0L, it.totals().unknownSizeFiles) }
         assertFalse(repo.file.name.contains("secret"))
@@ -533,8 +535,8 @@ class FileIndexBindingTest {
         val alias = File(temp.root, "read-alias")
         Files.createSymbolicLink(alias.toPath(), selected.toPath())
         val readRoot = XFile("file", alias.path, true)
-        val choices = runtime.candidates(readRoot)
-        assertEquals(1, choices.size)
+        val choices = runtime.candidate(readRoot)
+        assertNotNull(choices)
         val (truncated, hits) = indexed(readRoot)
         assertEquals(false, truncated)
         assertEquals(listOf(File(alias, "data").path), hits.map { it.path })
@@ -542,20 +544,15 @@ class FileIndexBindingTest {
         assertEquals(previous, candidate().revision)
     }
 
-    @Test fun partialAndInternallyInvalidatedIndexesCannotBeReused() = runBlocking {
+    @Test fun partialIndexesCannotBeReused() = runBlocking {
         val observer = runtime.observe(root(), "partial")!!
         observer.entry(root(), storedFile())
         observer.listed(root(), ListingState.COMPLETE, 100)
         observer.finished(IndexAttempt.LIMITED)
         assertNull(indexed().first)
-        val partial = runtime.candidates(root()).single()
+        val partial = runtime.candidate(root())!!
         assertNull(indexed(selection = partial).first)
-        scanSearch(root(), "", observations).toList()
-        repo().markChanged()
-        val changed = runtime.candidates(root()).single()
-        assertTrue(changed.candidate.knownChanged)
-        assertNull(indexed().first)
-        assertNull(indexed(selection = changed).first)
+
     }
 
     @Test fun failedRootAuthorizationNeverReturnsCachedNames() = runBlocking {
@@ -571,7 +568,7 @@ class FileIndexBindingTest {
             }
         }
         FsRegistry.register(gated)
-        assertEquals(1, runtime.candidates(root).size)
+        assertNotNull(runtime.candidate(root))
         denied = true
         try { indexed(root); fail("Backend authorization must be checked before exposing names") }
         catch (_: IndexAccessException) { }
@@ -581,28 +578,19 @@ class FileIndexBindingTest {
         scanSearch(root(), "", observations).toList()
         for (change in 0..1) {
             try {
-                indexed(checkpoint = { if (change == 0) locked = true else repo().markChanged() })
+                indexed(checkpoint = { if (change == 0) locked = true else repo().forget(selected.path) })
                 fail("Changed access or observations must stop iteration")
             } catch (_: IndexAccessException) {
             } catch (_: IndexChangedException) { }
             locked = false
         }
         repo().clear()
-        assertTrue(repo().candidates(selected.path).isEmpty())
-    }
-
-    @Test fun anInternalInvalidationDuringObservationSurvivesActivation() {
-        val observer = runtime.observe(root(), "test")!!
-        observer.entry(root(), storedFile())
-        repo().markChanged()
-        observer.listed(root(), ListingState.COMPLETE, 100)
-        observer.finished(IndexAttempt.COMPLETE)
-        assertTrue(candidate().knownChanged)
+        assertTrue(repo().candidate(selected.path) == null)
     }
 
     @Test fun chooserHintsCannotCrossSourcesAndUnavailableGenerationsFallBackToLive() = runBlocking {
         scanSearch(root(), "", observations).toList()
-        val hint = runtime.candidates(root()).single()
+        val hint = runtime.candidate(root())!!
         assertNull(indexed(selection = hint.copy(source = FileIndexSource.of("other", "id", "/", "access"))).first)
         scanSearch(root(), "", observations).toList()
         assertNull(indexed(selection = hint).first)

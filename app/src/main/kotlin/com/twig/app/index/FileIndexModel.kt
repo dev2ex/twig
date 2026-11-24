@@ -1,5 +1,6 @@
 package com.twig.app.index
 
+import com.twig.core.XFile
 import java.security.MessageDigest
 
 /** Persistent identity supplied by an adapter, never a session scheme or display label. */
@@ -31,7 +32,7 @@ data class FileIndexSource private constructor(val id: String) {
     }
 }
 
-// Ordinals belong to schema version 9; development databases are disposable.
+// Ordinals belong to the on-disk schema; development databases are disposable.
 enum class IndexKind { FILE, DIRECTORY, SYMLINK, SPECIAL, UNSUPPORTED, DIRECTORY_SYMLINK }
 /** Direct listing facts are independent of recursive scan completion. */
 enum class IndexListing { UNVISITED, COMPLETE, PARTIAL, UNREADABLE }
@@ -65,9 +66,7 @@ data class IndexCandidate(
     val revision: Long,
     val coveredMs: Long?,
     val scanState: IndexScanState,
-    val knownChanged: Boolean,
     val lastAttempt: IndexAttempt,
-    val attemptFinishedMs: Long?,
 )
 
 /** Stored recursive and direct totals, read without enumerating the subtree. */
@@ -78,7 +77,6 @@ data class IndexDirectory(
     val totals: IndexTotals,
     val directLeaves: Int,
     val directBytes: Long,
-    val directUnknown: Int,
     val directDirectories: Int,
 )
 
@@ -111,3 +109,22 @@ data class IndexBrowserEntry(val entry: IndexEntry, val totals: IndexTotals? = n
 
 /** A library can be browsed while its original backend is disconnected. */
 data class IndexLibrary(val source: FileIndexSource, val connection: com.twig.app.SavedConnection? = null)
+
+internal fun IndexEntry.toFile(scheme: String, path: String = this.path, canWrite: Boolean = false): XFile =
+    XFile(scheme, path, kind == IndexKind.DIRECTORY || kind == IndexKind.DIRECTORY_SYMLINK,
+        sizeBytes ?: -1, mtimeMs ?: 0, canWrite = canWrite, displayName = name,
+        isSymbolicLink = kind == IndexKind.SYMLINK || kind == IndexKind.DIRECTORY_SYMLINK)
+
+/** A library can contain overlapping explicit records; each subtree contributes once. */
+internal fun List<IndexBrowserEntry>.outermostRoots(): List<IndexBrowserEntry> {
+    val accepted = HashSet<String>()
+    return sortedBy { it.entry.path }.filter { row ->
+        val path = row.entry.path
+        var ancestor = path
+        while (ancestor != "/") {
+            ancestor = parentPath(ancestor)
+            if (ancestor in accepted) return@filter false
+        }
+        accepted.add(path)
+    }
+}

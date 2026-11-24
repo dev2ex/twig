@@ -3,6 +3,7 @@ package com.twig.app.index
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.ui.searchMatcher
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -76,7 +77,7 @@ class FileIndexScaleTest {
                 val elapsed = measureTimeMillis {
                     repo.begin(dir("/"), "benchmark")!!.use { writer ->
                         writer.bufferedListings = buffered
-                        val before = repo.candidates("/").single().revision
+                        val before = repo.candidate("/")!!.revision
                         val children = (0 until count).asSequence().map { dir("/directory-$it-" + "x".repeat(50)) }.asIterable()
                         assertTrue(writer.listing("/", children, coveredMs = 100))
                         repeat(count) { n ->
@@ -89,10 +90,10 @@ class FileIndexScaleTest {
                         }
                         val finished = writer.finish()
                         assertTrue("${writer.failure}", finished)
-                        writes = repo.candidates("/").single().revision - before
+                        writes = repo.candidate("/")!!.revision - before
                     }
                 }
-                repo.acquire(repo.candidates("/").single())!!.use {
+                repo.acquire(repo.candidate("/")!!)!!.use {
                     assertEquals(count.toLong(), it.totals().directories)
                     assertEquals(count * 3L, it.totals().files)
                 }
@@ -184,7 +185,7 @@ class FileIndexScaleTest {
                 }
             }
             record("entries=$count write_ms=$write bytes=${repo.storageBytes()}")
-            val root = repo.candidates("/").single()
+            val root = repo.candidate("/")!!
             repo.db.rawQuery("EXPLAIN QUERY PLAN ${searchChildrenSql()}", arrayOf(root.directoryKey, root.directoryKey)).use { c ->
                 while (c.moveToNext()) record("plan=${c.getString(3)}")
             }
@@ -198,7 +199,7 @@ class FileIndexScaleTest {
                 }
                 record("entries=$count root_totals_ms=$totals chinese_search_ms=$search")
             }
-            repo.acquire(repo.candidates("/g3").single())!!.use { reader ->
+            repo.acquire(repo.candidate("/g3")!!)!!.use { reader ->
                 val totals = measureTimeMillis { assertEquals((count / 10).toLong(), reader.totals().files) }
                 val wildcard = searchMatcher("*条目*?.dat")
                 var hits = 0
@@ -216,7 +217,7 @@ class FileIndexScaleTest {
                     assertTrue("Publication failed: ${writer.failure}", finished)
                 }
             }
-            assertEquals(1, repo.candidates("/g3").size)
+            assertNotNull(repo.candidate("/g3"))
             repo.db.rawQuery("SELECT COUNT(*) FROM index_entries", null).use {
                 it.moveToFirst(); assertEquals(count.toLong(), it.getLong(0))
             }

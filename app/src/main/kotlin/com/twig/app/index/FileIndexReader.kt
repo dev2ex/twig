@@ -36,13 +36,20 @@ class FileIndexReader internal constructor(
         rulesListed: ((IndexEntry, List<IndexEntry>) -> Unit)? = null,
         excludeDirectory: (IndexEntry) -> Boolean = { false }, maxDepth: Int = Int.MAX_VALUE,
         visit: (entry: IndexEntry, parentKey: String, coverage: IndexScanState, coveredMs: Long?) -> Unit,
-    ): Boolean = walk(candidate.directoryKey, filter, limit, checkpoint, matchesName, visit, maxDepth, rulesListed, excludeDirectory)
+    ): Boolean = walk(filter, limit, checkpoint, matchesName, maxDepth, rulesListed, excludeDirectory) { entry, parent, state, time ->
+        visit(entry, parent, state, time)
+        true
+    }
 
-    private fun walk(directoryKey: String, filter: IndexFilter, limit: Int, checkpoint: () -> Unit,
-        matchesName: (String) -> Boolean, visit: (IndexEntry, String, IndexScanState, Long?) -> Unit,
-        maxDepth: Int = Int.MAX_VALUE,
-        rulesListed: ((IndexEntry, List<IndexEntry>) -> Unit)? = null,
-        excludeDirectory: (IndexEntry) -> Boolean = { false },
+    internal fun searchStoredGraph(matchesName: (String) -> Boolean, checkpoint: () -> Unit,
+        visit: (IndexEntry) -> Boolean,
+    ) = walk(IndexFilter(), Int.MAX_VALUE, checkpoint, matchesName, Int.MAX_VALUE,
+        null, { false }, stored = true) { entry, _, _, _ -> visit(entry) }
+
+    private fun walk(filter: IndexFilter, limit: Int, checkpoint: () -> Unit, matchesName: (String) -> Boolean,
+        maxDepth: Int, rulesListed: ((IndexEntry, List<IndexEntry>) -> Unit)?,
+        excludeDirectory: (IndexEntry) -> Boolean, stored: Boolean = false,
+        visit: (IndexEntry, String, IndexScanState, Long?) -> Boolean,
     ): Boolean = synchronized(this) {
         validate()
         require(limit >= 0)
@@ -56,10 +63,24 @@ class FileIndexReader internal constructor(
         bound("mtime_ms", ">=", filter.minMtimeMs)
         bound("mtime_ms", "<=", filter.maxMtimeMs)
         val accepted = if (conditions.isEmpty()) "1" else conditions.joinToString(" AND ")
-        val root = scanDirectory(directoryKey) ?: return@synchronized false
-        if (root.second == IndexListing.UNREADABLE) return@synchronized false
-        val pending = ArrayDeque<Pair<String, Int>>().apply { addLast(directoryKey to 0) }
-        val seen = HashSet<String>().apply { add(repository.contentPath(directoryKey)) }
+        val directoryKey = candidate.directoryKey
+        val actualRoot = repository.contentPath(directoryKey)
+        val pending = ArrayDeque<Pair<String, Int>>()
+        val seen = HashSet<String>()
+        fun enqueue(path: String, depth: Int) {
+            if (seen.add(repository.contentPath(path))) pending.addLast(path to depth)
+        }
+        val rootListing = listingState(actualRoot)
+        if (rootListing != null && rootListing != IndexListing.UNREADABLE) enqueue(directoryKey, 0)
+        if (stored) {
+            val keepGoing = repository.forEachDetachedRoot(actualRoot, checkpoint) { entry ->
+                val path = relocate(entry.path, actualRoot, directoryKey)
+                if (entry.kind == IndexKind.DIRECTORY && listingState(repository.contentPath(path)) != IndexListing.UNREADABLE)
+                    enqueue(path, 0)
+                !matchesName(entry.name) || visit(entry.copy(key = path, path = path), directoryKey, IndexScanState.UNVISITED, null)
+            }
+            if (!keepGoing) { validate(); return@synchronized true }
+        }
         var count = 0
         var depthLimited = false
         while (pending.isNotEmpty()) {
@@ -75,7 +96,7 @@ class FileIndexReader internal constructor(
                 }
                 rulesListed(repository.directory(parent).entry.copy(key=parent,path=parent), rules)
             }
-            repository.db.rawQuery(searchChildrenSql(accepted, rootScope),
+            repository.db.rawQuery(searchChildrenSql(accepted, rootScope && !stored),
                 (bounds + arrayOf(actual, actual) + bounds).toTypedArray()).use { c ->
                 while (c.moveToNext()) {
                     checkpoint()
@@ -83,13 +104,20 @@ class FileIndexReader internal constructor(
                     val kind = IndexKind.entries[c.getInt(3)]
                     val observed = c.entry(key)
                     if ((kind == IndexKind.DIRECTORY || kind == IndexKind.DIRECTORY_SYMLINK) && excludeDirectory(observed)) continue
-                    if (kind == IndexKind.DIRECTORY && seen.add(c.getString(11))) {
-                        if (depth + 1 >= maxDepth) depthLimited = true
-                        else if (c.getInt(9) != IndexListing.UNREADABLE.ordinal) pending.addLast(key to depth + 1)
+                    if (kind == IndexKind.DIRECTORY) {
+                        val content = c.getString(11)
+                        val canonical = if (content == c.getString(0)) content else repository.contentPath(content)
+                        if (seen.add(canonical)) {
+                            if (depth + 1 >= maxDepth) depthLimited = true
+                            else if (c.getInt(9) != IndexListing.UNREADABLE.ordinal) pending.addLast(key to depth + 1)
+                        }
                     }
                     if (key == directoryKey || c.getInt(10) == 0 || !matchesName(c.getString(2))) continue
                     if (count >= limit) { validate(); return@synchronized true }
-                    visit(observed, parent, IndexScanState.entries[c.getInt(7)], c.nullableLong(8))
+                    if (!visit(observed, parent, IndexScanState.entries[c.getInt(7)], c.nullableLong(8))) {
+                        validate()
+                        return@synchronized true
+                    }
                     count++
                 }
             }
@@ -168,13 +196,10 @@ class FileIndexReader internal constructor(
         validate()
     }
 
-    internal fun scanDirectory(key: String): Pair<IndexDirectory, IndexListing>? = synchronized(this) {
-        validate()
-        repository.db.rawQuery(directoryRowsSql("d.path=?"), arrayOf(repository.contentPath(key))).use {
-            if (!it.moveToFirst()) null else repository.directory(key) to
-                IndexListing.entries[it.getInt(it.getColumnIndexOrThrow("listing_state"))]
-        }.also { validate() }
-    }
+    private fun listingState(actual: String): IndexListing? =
+        repository.db.rawQuery("SELECT listing_state FROM index_directories WHERE path=? AND present=1", arrayOf(actual)).use {
+            if (it.moveToFirst()) IndexListing.entries[it.getInt(0)] else null
+        }
 
     /** Direct leaves only; directory totals come from their stored summaries. */
     internal fun children(key: String, limit: Int, checkpoint: () -> Unit, visit: (IndexEntry) -> Unit): Boolean = synchronized(this) {

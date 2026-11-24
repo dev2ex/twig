@@ -68,7 +68,7 @@ class FileIndexImportTest {
     }
     private fun editPortable(action: (SQLiteDatabase) -> Unit) = SQLiteDatabase.openDatabase(portable.path,null,SQLiteDatabase.OPEN_READWRITE).use(action)
     private fun count(sql: String) = repo.db.rawQuery(sql,null).use { it.moveToFirst(); it.getLong(0) }
-    private fun totals(path: String) = repo.acquire(repo.candidates(path).single())!!.use { it.totals() }
+    private fun totals(path: String) = repo.acquire(repo.candidate(path)!!)!!.use { it.totals() }
     private fun seed() {
         repo.begin(dir("/"),"test")!!.use { w ->
             assertTrue(w.listing("/",listOf(dir("/media"),dir("/media-other"),file("/outside",3)),coveredMs=90))
@@ -143,7 +143,7 @@ class FileIndexImportTest {
         }
         val (root,input) = remote(rootPath="/")
         FileIndexes.runtime(context).importIndex(root,input,false) {}
-        val initial = FileIndexes.candidates(context,root).single().candidate
+        val initial = FileIndexes.candidate(context,root)!!.candidate
         assertEquals(IndexAttempt.COMPLETE, initial.lastAttempt)
         assertEquals(IndexScanState.COMPLETE, initial.scanState)
         repeat(2) { pass ->
@@ -188,13 +188,13 @@ class FileIndexImportTest {
         assertEquals(30L,totals("/").knownBytes)
         assertEquals(0L,count("SELECT COUNT(*) FROM index_entries WHERE name IN ('stale','gone')"))
         assertEquals(1L,count("SELECT COUNT(*) FROM index_entries e JOIN index_directories d ON d.id=e.directory_id WHERE d.path='/media/Series' AND e.size_bytes=11"))
-        assertEquals(123L,repo.candidates("/media").single().coveredMs)
+        assertEquals(123L,repo.candidate("/media")!!.coveredMs)
         assertTrue(repo.hasCompletedTaskCovering("/media/Series"))
-        assertEquals(IndexScanState.COMPLETE,repo.candidates("/").single().scanState)
+        assertEquals(IndexScanState.COMPLETE,repo.candidate("/")!!.scanState)
     }
     @Test fun rootReplacementRemovesAllOldContentsAndInvalidatesReaders() {
         seed()
-        val reader = repo.acquire(repo.candidates("/").single())!!
+        val reader = repo.acquire(repo.candidate("/")!!)!!
         try {
             repo.importPortable(portable,"/",true)
             assertEquals(18L,totals("/").knownBytes)
@@ -216,14 +216,14 @@ class FileIndexImportTest {
     }
     @Test fun cancellationAfterBulkInsertRollsBackDeletionAndPublication() {
         seed()
-        val before = repo.candidates("/").single().revision
+        val before = repo.candidate("/")!!.revision
         assertThrows(CancellationException::class.java) {
             repo.importPortable(portable,"/media",true) {
                 if (count("SELECT COUNT(*) FROM index_entries WHERE name='fresh'")>0) throw CancellationException()
             }
         }
         assertEquals(25L,totals("/").knownBytes)
-        assertEquals(before,repo.candidates("/").single().revision)
+        assertEquals(before,repo.candidate("/")!!.revision)
         assertEquals(0L,count("SELECT COUNT(*) FROM index_directories WHERE path='/media/Series'"))
         repo.importPortable(portable,"/media",true)
         assertEquals(30L,totals("/").knownBytes)
@@ -249,7 +249,7 @@ class FileIndexImportTest {
             it.execSQL("UPDATE index_records SET state=4")
         }
         assertEquals(IndexAttempt.LIMITED,repo.importPortable(portable,"/media",false))
-        assertEquals(IndexScanState.INTERRUPTED,repo.candidates("/media").single().scanState)
+        assertEquals(IndexScanState.INTERRUPTED,repo.candidate("/media")!!.scanState)
         assertFalse(repo.hasCompletedTaskCovering("/media/Series"))
     }
     @Test fun completedRecordDoesNotHideAnInterruptedImportedRoot() {
@@ -258,7 +258,7 @@ class FileIndexImportTest {
             it.execSQL("UPDATE index_records SET state=1")
         }
         assertEquals(IndexAttempt.LIMITED,repo.importPortable(portable,"/media",false))
-        assertEquals(IndexScanState.INTERRUPTED,repo.candidates("/media").single().scanState)
+        assertEquals(IndexScanState.INTERRUPTED,repo.candidate("/media")!!.scanState)
         assertFalse(repo.hasCompletedTaskCovering("/media/Series"))
     }
 
@@ -278,7 +278,7 @@ class FileIndexImportTest {
                 assertTrue(w.listing("/",listOf(file("/keep",9)),coveredMs=90)); assertTrue(w.finish())
             }
             assertThrows(IndexImportException::class.java) { limited.importPortable(portable,"/",true) }
-            limited.acquire(limited.candidates("/").single())!!.use { assertEquals(9L,it.totals().knownBytes) }
+            limited.acquire(limited.candidate("/")!!)!!.use { assertEquals(9L,it.totals().knownBytes) }
         }
     }
 

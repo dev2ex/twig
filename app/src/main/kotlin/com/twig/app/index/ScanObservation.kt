@@ -74,6 +74,8 @@ class FileIndexObservation private constructor(
         }
     }
 
+    internal fun published(): Boolean = writer.published()
+
     private inline fun optional(action: () -> Unit) {
         if (stopped) return
         try {

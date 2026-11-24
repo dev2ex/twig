@@ -75,7 +75,7 @@ class ScanObservationTest {
     private val observations: ScanObservationFactory get() = { root ->
         FileIndexObservation.begin(repo, root, "test-scan", ::metadata, ::key)
     }
-    private fun candidate(root: XFile) = repo.candidates(key(root)).single()
+    private fun candidate(root: XFile) = repo.candidate(key(root))!!
     private fun totals(root: XFile) = repo.acquire(candidate(root))!!.use { it.totals() }
     private fun prepare(root: XFile): Long {
         repo.begin(metadata(root), "previous")!!.use { w ->
@@ -138,7 +138,7 @@ class ScanObservationTest {
         val fs = register(remote(setOf("/child")))
         scanSearch(fs.root(), "no-hit", observations).toList()
         assertEquals(IndexScanState.COMPLETE, candidate(fs.root()).scanState)
-        assertTrue(repo.candidates(key(XFile(fs.scheme, "/child", true))).isEmpty())
+        assertTrue(repo.candidate(key(XFile(fs.scheme, "/child", true))) == null)
         assertEquals(1L, totals(fs.root()).skippedDirectories)
         assertEquals(IndexScanState.COMPLETE, candidate(XFile(fs.scheme, "/empty", true)).scanState)
         assertTrue(totals(XFile(fs.scheme, "/empty", true)).exact)
@@ -159,8 +159,8 @@ class ScanObservationTest {
             }
         })
         assertEquals(listOf(leaf), scanSearch(root, "needle", observations).toList())
-        assertTrue(repo.candidates(child.path).isEmpty())
-        assertTrue(repo.candidates(root.path).isEmpty())
+        assertTrue(repo.candidate(child.path) == null)
+        assertTrue(repo.candidate(root.path) == null)
     }
 
     @Test fun localEmptyAndUnreadableDirectoriesHaveDifferentCoverage() = runBlocking {
@@ -169,7 +169,7 @@ class ScanObservationTest {
         scanSearch(empty, "", observations).toList()
         assertTrue(runCatching { scanSearch(missing, "", observations).toList() }.isFailure)
         assertEquals(IndexScanState.COMPLETE, candidate(empty).scanState)
-        assertTrue(repo.candidates(missing.path).isEmpty())
+        assertTrue(repo.candidate(missing.path) == null)
         assertTrue(totals(empty).exact)
         val outcome = repo.db.rawQuery("SELECT r.state FROM index_records r JOIN index_directories d ON d.id=r.directory_id WHERE d.path=?", arrayOf(key(missing))).use {
             it.moveToFirst(); IndexAttempt.entries[it.getInt(0)]
@@ -341,7 +341,7 @@ class ScanObservationTest {
     @Test fun unavailableOptionalStoreDoesNotFailTheLiveTask() = runBlocking {
         val fs = register(remote())
         assertEquals(2, scanSearch(fs.root(), "file") { error("storage unavailable") }.toList().size)
-        assertTrue(repo.candidates(key(fs.root())).isEmpty())
+        assertTrue(repo.candidate(key(fs.root())) == null)
     }
 
     @Test fun privilegedSingleProcessReportsPartialExitAndMarksCoverageInterrupted() = runBlocking {

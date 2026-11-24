@@ -6,6 +6,8 @@ import com.twig.app.index.AuthorizedIndexRead
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexAccessException
 import com.twig.app.index.IndexScanState
+import com.twig.app.index.outermostRoots
+import com.twig.app.index.toFile
 import com.twig.app.secure.Secrets
 import com.twig.core.XFile
 import java.io.Closeable
@@ -162,23 +164,11 @@ private fun readStoredUsage(ctx: Context, library: com.twig.app.index.FileIndexS
     }
     // A fragmented library has explicit records without a recorded '/' directory.
     if (target.path != "/") throw IndexAccessException()
-    val roots = ArrayList<com.twig.app.index.IndexBrowserEntry>()
-    val accepted = HashSet<String>()
-    runtime.browseLibrary(library,target,true,checkpoint).sortedBy { it.entry.path }.forEach { row ->
-        checkpoint()
-        var parent = com.twig.app.index.parentPath(row.entry.path)
-        var covered = false
-        while (true) {
-            if (parent in accepted) { covered=true; break }
-            if (parent=="/") break
-            parent=com.twig.app.index.parentPath(parent)
-        }
-        if (!covered) { roots += row; accepted += row.entry.path }
-    }
+    val roots = runtime.browseLibrary(library, target, true, checkpoint).outermostRoots()
     val root = TreemapEntry(target.copy(canWrite=false),true,roots.sumOf { UsageSizes.indexed(it) },ArrayList(),null,incomplete=true)
     val visible = roots.sortedByDescending { UsageSizes.indexed(it) }.take(2000)
     visible.forEach { row ->
-        val file=XFile(target.scheme,row.entry.path,true,canWrite=false,displayName=row.entry.name)
+        val file = row.entry.toFile(target.scheme)
         root.children!!.add(TreemapEntry(file,true,UsageSizes.indexed(row),ArrayList(),root,
             incomplete=row.totals?.exact != true))
     }

@@ -2,14 +2,14 @@
 
 `compare_updates.py` creates a temporary tree with long media-style paths, waits
 for reusable directory timestamps, and alternates full builds and unchanged
-updates between two binaries using the current schema-9 `.twigindex.db` format.
+updates between two binaries using the current schema-10 `.twigindex.db` format.
 Each binary seeds its own update database. The script verifies SQLite integrity,
 exact totals, the three-table schema, normalized directory summaries/reuse hints
 and file metadata. Row IDs and observation times are excluded from comparison.
 
 ```sh
 python3 benchmarks/compare_updates.py \
-  --before /path/to/schema-9/twig-index \
+  --before /path/to/schema-10/twig-index \
   --after target/release/twig-index
 ```
 

@@ -7,6 +7,8 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.twig.app.index.outermostRoots
+import com.twig.app.index.toFile
 import com.twig.app.AndroidDataAccess
 import com.twig.app.AppsFileSystem
 import com.twig.app.CompareSession
@@ -2483,31 +2485,19 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             val row = runtime.browseLibrary(library, file.copy(path=file.parentPath, isDir=true), false)
                 .firstOrNull { it.entry.path == file.path }
             checkNotNull(row) { str(R.string.index_read_failed) }
-            file = indexedFile(file.scheme, row.entry)
+            file = row.entry.toFile(file.scheme)
         } else {
             val parts = libraries.flatMap { library ->
                 val directory = if (node != null)
                     runtime.openStoredRead(library, file)?.use { it.directory() } else null
                 if (directory != null) {
-                    file = indexedFile(file.scheme, directory.entry)
+                    file = directory.entry.toFile(file.scheme)
                     directCounts = directory.directDirectories.toLong() to directory.directLeaves.toLong()
                 }
                 if (directory != null && node?.indexRecords != true) {
                     listOf(directory.totals)
                 } else if (node == null || node.indexRecords || file.path == "/") {
-                    val records = runtime.browseLibrary(library, file, true).sortedBy { it.entry.path.length }
-                    // Records can overlap. Count each stored subtree only once.
-                    val roots = HashSet<String>()
-                    records.filter { row ->
-                        var path = row.entry.path
-                        var covered = false
-                        while (path != "/") {
-                            path = path.substringBeforeLast('/', "").ifEmpty { "/" }
-                            if (path in roots) { covered = true; break }
-                        }
-                        if (!covered) roots.add(row.entry.path)
-                        !covered
-                    }.mapNotNull { row -> row.totals?.let { total ->
+                    runtime.browseLibrary(library, file, true).outermostRoots().mapNotNull { row -> row.totals?.let { total ->
                         total.copy(directories=total.directories + if (row.entry.path == "/") 0 else 1)
                     } }
                 } else error(str(R.string.index_read_failed))
@@ -2993,18 +2983,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         indexReload?.start()
     }
 
-    private fun indexedFile(scheme: String, entry: com.twig.app.index.IndexEntry) = XFile(
-        scheme, entry.path,
-        entry.kind == com.twig.app.index.IndexKind.DIRECTORY || entry.kind == com.twig.app.index.IndexKind.DIRECTORY_SYMLINK,
-        entry.sizeBytes ?: -1, entry.mtimeMs ?: 0, canWrite=false, displayName=entry.name,
-        isSymbolicLink=entry.kind == com.twig.app.index.IndexKind.SYMLINK || entry.kind == com.twig.app.index.IndexKind.DIRECTORY_SYMLINK)
-
     /** Reuse ordinary sorting and overrides, while retaining stored totals and record timestamps. */
     private fun sortIndexRows(key: String, rows: List<com.twig.app.index.IndexBrowserEntry>): List<com.twig.app.index.IndexBrowserEntry> {
         val root = keyFile[key] ?: return rows
         val byPath = rows.associateBy { it.entry.path }
         val files = rows.map { row ->
-            val file = indexedFile(root.scheme, row.entry)
+            val file = row.entry.toFile(root.scheme)
             row.indexedMs?.let { file.copy(lastModified=it) } ?: file
         }
         return sortList(key, files).map { byPath.getValue(it.path) }
@@ -3020,7 +3004,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         addAttachments(rows,indexAnchor(node),node.depth)
         if(key in expanded) {
             val children = indexChildren[key].orEmpty().map { row ->
-                val file = indexedFile(node.file.scheme, row.entry)
+                val file = row.entry.toFile(node.file.scheme)
                 FileNode(file,node.depth+1,file.isDir && !file.isSymbolicLink,false,
                     label=if(node.indexRecords) file.path else null,
                     keyPrefix=if(node.indexRecords) "index:scope:${node.indexLibrary?.id}:${fileKey(file)}:" else node.keyPrefix,

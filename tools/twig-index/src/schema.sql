@@ -1,5 +1,5 @@
--- Shared Android schema v9; one optional server-only reuse hint column.
-PRAGMA user_version=9;
+-- Shared Android schema v10; one optional server-only reuse hint column.
+PRAGMA user_version=10;
 PRAGMA application_id=1415006535;
 CREATE TABLE index_directories (
             id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, parent_id INTEGER REFERENCES index_directories(id),
@@ -10,7 +10,7 @@ CREATE TABLE index_directories (
             name TEXT NOT NULL, size_bytes INTEGER, mtime_ms INTEGER, present INTEGER NOT NULL DEFAULT 1,
             seen_run INTEGER NOT NULL DEFAULT 0, refresh_run INTEGER,
             listing_state INTEGER NOT NULL DEFAULT 0, scan_state INTEGER NOT NULL DEFAULT 0, listed_ms INTEGER,
-            interrupted INTEGER NOT NULL DEFAULT 0, known_changed INTEGER NOT NULL DEFAULT 0,
+            interrupted INTEGER NOT NULL DEFAULT 0,
             total_files INTEGER NOT NULL DEFAULT 0, total_dirs INTEGER NOT NULL DEFAULT 0,
             total_bytes INTEGER NOT NULL DEFAULT 0, unknown_sizes INTEGER NOT NULL DEFAULT 0,
             unsupported_entries INTEGER NOT NULL DEFAULT 0, skipped_dirs INTEGER NOT NULL DEFAULT 0,
@@ -23,7 +23,7 @@ CREATE INDEX index_directory_target ON index_directories(target_id);
 CREATE TABLE index_entries (
             directory_id INTEGER NOT NULL REFERENCES index_directories(id) ON DELETE CASCADE,
             name TEXT NOT NULL, display_name TEXT, kind INTEGER NOT NULL CHECK(kind<>1),
-            size_bytes INTEGER, mtime_ms INTEGER, seen_run INTEGER NOT NULL, known_changed INTEGER NOT NULL DEFAULT 0,
+            size_bytes INTEGER, mtime_ms INTEGER, seen_run INTEGER NOT NULL,
             PRIMARY KEY(directory_id,name)) WITHOUT ROWID;
 -- Keep reuse snapshots independent of the number of regular files.
 CREATE INDEX portable_symlinks ON index_entries(directory_id,name) WHERE kind=2;

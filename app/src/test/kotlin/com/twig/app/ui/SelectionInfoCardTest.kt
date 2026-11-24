@@ -76,7 +76,7 @@ class SelectionInfoCardTest {
         val provenance = holder.itemView.findViewById<TextView>(R.id.index_status)
         assertEquals(android.view.View.GONE, provenance.visibility)
         val saved = IndexSelection(FileIndexSource.of("test", "card", "/", "test"),
-            IndexCandidate("/", "/", 1, 1000, IndexScanState.COMPLETE, false, IndexAttempt.COMPLETE, 1000))
+            IndexCandidate("/", "/", 1, 1000, IndexScanState.COMPLETE, IndexAttempt.COMPLETE))
         val indexedInfo = info.copy(dirStat = info.dirStat!!.copy(indexes = listOf(saved), liveDirectories = 0))
         val indexedAdapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {}).apply {
             submitList(listOf(indexedInfo))

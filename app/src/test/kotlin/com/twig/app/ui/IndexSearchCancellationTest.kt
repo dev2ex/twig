@@ -70,7 +70,7 @@ class IndexSearchCancellationTest {
                 assertTrue(writer.listing("/", emptyList(), coveredMs = 100))
                 assertTrue(writer.finish())
             }
-            repo.acquire(repo.candidates("/").single())!!.use { reader ->
+            repo.acquire(repo.candidate("/")!!)!!.use { reader ->
                 try {
                     reader.searchCandidates("%missing%", 65, CancellationSignal().apply { cancel() }, {}) { _, _ ->
                         fail("A cancelled query must not deliver candidates")

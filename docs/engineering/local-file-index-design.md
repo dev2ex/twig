@@ -5,7 +5,7 @@ and usage reuse are implemented. Explicit generation is available on source/dire
 The Index root browses stored source trees and searches across libraries. V1 stores metadata only: no content, hashes, archive members,
 publication in the app. The standalone Rust
 [server generator](../../tools/twig-index/README.md) creates a portable
-`.twigindex.db` with the shared schema-9 three-table core, virtual-root paths and
+`.twigindex.db` with the shared schema-10 three-table core, virtual-root paths and
 a server-only reuse-signature column/format marker. Authorized hierarchical network
 sources can import these files from source/directory menus.
 
@@ -81,7 +81,9 @@ explicit scan roots, otherwise filesystem mtime. Explicit scan roots
 show the record's finish/start time in green; other entries retain their filesystem mtime.
 Source headings and record occurrences have distinct tree keys, including overlapping
 records. Searches stay attached to the index branch and read only stored facts, with the
-ordinary 5,000-result cap. Long-pressing the Index heading offers Search all libraries.
+ordinary 5,000-result cap. Search follows stored mount aliases and returns logical paths
+under the selected directory. Independent records without a learned parent remain searchable.
+Long-pressing the Index heading offers Search all libraries.
 The action-strip Search follows the selected Index heading, source, directory or index
 search-result heading, using the same stored-data search dialog.
 
@@ -96,7 +98,7 @@ search attachments while workers run; superseded reloads are cancelled. Foregrou
 re-entry still checks private-library access before showing cached rows.
 Exclusion persists a source-bound full directory path in `twig_prefs`, stops overlapping
 writers, deletes the canonical scope's records and observations, detaches aliases and
-invalidates/recounts remaining summaries. It never deletes source files. The Index heading
+recounts affected summaries. It never deletes source files. The Index heading
 excludes every current library; a source heading excludes that entire source. Explicit
 excluded paths can be removed in the existing directory-rules editor, and are included in
 configuration backups with other `twig_prefs` settings. Generation cannot record an
@@ -104,7 +106,7 @@ explicitly excluded root, and parent scans mark excluded children as omitted by 
 Returning to the foreground and completing generation reload visible index listings.
 
 Explicit usage analysis from the Index tree reads stored recursive totals and bounded
-current-layer details, including interrupted/dirty observations, independently of the
+current-layer details, including interrupted observations, independently of the
 ordinary Use index preference. Drill-down and Back stay in the library. A fragmented source
 with no recorded `/` presents its highest disjoint task roots as a virtual layer. Missing,
 changed or unreadable database data reports an error; it never starts a live scan. Copy,
@@ -127,7 +129,7 @@ represent those unscanned ancestors without claiming indexed coverage.
 
 ## Three-table storage
 
-Schema version 9 is a disposable development format. Opening an earlier version
+Schema version 10 is a disposable development format. Opening an earlier version
 discards its index tables and creates an empty current layout; no records are migrated.
 Files on the indexed filesystem are never affected.
 
@@ -135,7 +137,7 @@ Files on the indexed filesystem are never affected.
 |---|---|
 | `index_directories` | Stable integer ID, path, learned parent ID, nullable canonical target ID, metadata, listing state and summaries |
 | `index_entries` | Current leaves only: directory ID, filename, optional display name, kind, size and time |
-| `index_records` | One updatable record per scan root or maximal completed live branch: run ID, trigger, times and outcome |
+| `index_records` | One updatable record per selected scan root: run ID, trigger, times and outcome |
 
 A directory path is stored once. Its ID survives rescans and is never rebound to a
 different path. A file's identity is `(directory_id, name)`; its source path is built
@@ -266,7 +268,8 @@ Source and directory menus expose Generate index. It performs a fresh traversal 
 selected scope, applies exclusions and publishes its current observations. There is no
 mtime shortcut, incremental-generation choice or completed-child skip option. Cancelling
 leaves incomplete observations unavailable for reuse. Progress and completion/storage
-failure are shown by the generation dialog.
+failure are shown by the generation dialog. Success identifies the writer's own published
+scan record, including when another scan completes concurrently.
 
 All rule text uses directory-only gitignore-style matching: `*`, `?`, component-aware
 `**`, bracket ranges, backslash escapes, blank lines, `#` comments, trailing slashes,
@@ -387,15 +390,7 @@ ones. Multi-selection removes nested/duplicate selected roots and adds their sum
 
 Directory listing completion and its own summary are committed together. Task completion
 recomputes affected directories and their learned ancestors once, from children upward,
-using indexed direct children. Finished listings clear old internal change flags before
-this bottom-up recount when the writer's repository mutation revision is unchanged.
-The existing `known_changed` bit mask remains internal bookkeeping for access/layout
-invalidation and writer publication: self invalidation (1), direct files (2), and
-descendants (4). Graph recounts inspect intrinsic bits (1|2) on visited canonical
-directories so excluded storage cannot contaminate a system-root summary. Internal
-invalidation still blocks reuse, but does not appear in consumer labels. Portable imports
-accept the current server format (version 9) only.
-This avoids recomputing a deep ancestor chain for every
+using indexed direct children. This avoids recomputing a deep ancestor chain for every
 completed directory. Active/pending scopes remain unavailable for automatic reuse. A file batch may update current observations while its
 listing is incomplete, but that directory remains explicitly interrupted. Readers do
 not pin old generations; an update invalidates existing normal read handles.
@@ -524,7 +519,8 @@ coverage still causes properties, usage and search to scan and record the whole 
 disabling index use also retains live scanning and recording. No changed-since-scan
 indicator is shown. Source/access checks, active writer exclusion and repository revision
 checks remain mandatory; writes to the index itself invalidate existing readers.
-Connection removal retires its source immediately.
+Connection removal retires its source immediately. Excluding a directory removes its
+stored subtree and recounts summaries. Remaining complete scopes stay reusable.
 
 The current per-source budget is 256 MiB, including relevant SQLite/WAL space.
 The budget covers the current tree and SQLite journal/WAL overhead. There is no staged

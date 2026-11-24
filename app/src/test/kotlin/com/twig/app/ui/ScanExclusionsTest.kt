@@ -13,6 +13,7 @@ import com.twig.core.XFile
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -129,7 +130,7 @@ class ScanExclusionsTest {
         unreadable = "/.twigignore"
         assertTrue("/cache/hidden.txt" in scan())
         assertEquals(listOf("/.twigignore"), opened)
-        assertEquals(IndexScanState.COMPLETE, FileIndexes.candidates(ctx, root()).single().candidate.scanState)
+        assertEquals(IndexScanState.COMPLETE, FileIndexes.candidate(ctx, root())!!.candidate.scanState)
     }
     @Test fun changingUnifiedRulesFiltersExistingAndLiveSearchResults() = runBlocking {
         scan("/child")

@@ -12,7 +12,6 @@ class FileIndexWriter internal constructor(
     private val repository: FileIndexRepository,
     val jobId: Long,
     internal val rootKey: String,
-    internal val startMutation: Long,
     excludedRoots: Set<String>,
     borrowedRoots: Set<String>,
 ) : Closeable {
@@ -91,6 +90,8 @@ class FileIndexWriter internal constructor(
         if (error is java.util.concurrent.CancellationException) throw error
         false
     }
+    internal fun published(): Boolean = repository.published(this)
+
     override fun close() { finish(IndexAttempt.CANCELLED) }
     companion object { internal const val BATCH_SIZE = 256 }
 }

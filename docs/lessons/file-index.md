@@ -50,6 +50,10 @@ with `no query solution`. Verify both supported Android SQL behavior and a large
 fixture, not only small file-entry fixtures. The opt-in directory benchmark is documented
 in [the engineering reference](../engineering/local-file-index-design.md).
 
+Use SQLite path ranges for subtree queries. Binding a Kotlin string length to SQLite
+`substr()` missed descendants of directory names with supplementary Unicode characters.
+The same boundary must drive search, exclusion, and usage alias detection.
+
 ## An incomplete ancestor summary must not revoke untouched sibling coverage
 
 A cancelled child refresh propagated its incomplete summary to the imported root while
@@ -60,27 +64,6 @@ Stop at a nearer unsuccessful task so its completed descendants cannot borrow an
 ancestor's provenance. Normalize imported task outcomes against the imported root's
 coverage; a server's completed record alone must not authorize incomplete input. Test
 all three consumers against a completed root with a later cancelled sibling refresh.
-
-## Fresh parent scans must clear inherited invalidations before their final recount
-
-BFS refreshed a parent before its children and inherited their old `known_changed` flags.
-The later bottom-up recount only set positive flags, so thousands of refreshed directories
-remained dirty even though all current file rows were clean. A full root generation finished
-successfully but failed its reusable-reader check, displayed “Last update incomplete”, and
-retained old descendant task records. When the writer's mutation revision is unchanged,
-clear change flags only for its finished listings before final aggregation. Never clear
-unvisited directory flags or invalidations from mutations during that scan. Test a dirty
-multi-level tree refreshed in BFS order, not just an empty or single-file root.
-
-Clearing finished listings alone is insufficient for a system-root scan: ordinary
-`/data` totals still include dirty, unvisited internal storage. A later graph recount
-excludes that storage but can inherit its derived flags through `/data` and `/`.
-Distinguish intrinsic invalidations from inherited child flags in the existing integer
-bit mask; graph recounts inspect intrinsic flags on visited canonical directories rather
-than flags derived for a different coverage scope. A transient snapshot alone is insufficient:
-reopening or a later recount would reinterpret saved derived flags as intrinsic changes.
-Keep excluded volume invalidations intact and test both the reusable root and the
-independently dirty volume after reopening.
 
 ## Nested mount aliases must resolve before direct-child queries
 

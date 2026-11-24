@@ -39,12 +39,12 @@ class IncrementalIndexScanTest {
     private val links = HashSet<String>()
     private fun root() = fs.root()
     private fun hits(events: List<FileSearchEvent>) = events.filterIsInstance<FileSearchEvent.Hit>().map { it.file.path }.toSet()
-    private fun candidate(path: String = "/") = FileIndexes.candidates(ctx, XFile(scheme, path, true)).single().candidate
+    private fun candidate(path: String = "/") = FileIndexes.candidate(ctx, XFile(scheme, path, true))!!.candidate
     private suspend fun generate(path: String = "/") = scanDirStat(XFile(scheme,path,true),
         observations=FileIndexes.observations(ctx,"generate")).toList().last()
     private suspend fun search(live: Boolean = false) = searchFiles(ctx,root(),"*",forceLive=live).toList()
     private fun completedTasks(path: String = "/") = FileIndexes.runtime(ctx).let { runtime ->
-        val selection = FileIndexes.candidates(ctx, XFile(scheme, path, true)).single()
+        val selection = FileIndexes.candidate(ctx, XFile(scheme, path, true))!!
         runtime.repository(selection.source).completedTaskRoots()
     }
 
@@ -100,6 +100,35 @@ class IncrementalIndexScanTest {
         generate()
         assertTrue("/child" in fake.listed)
         assertEquals(17L,FileIndexes.runtime(ctx).openRead(root())!!.use { it.totals().knownBytes })
+    }
+
+    @Test fun generationReportsOnlyItsOwnPublishedTask() = runBlocking {
+        val competing = FileIndexes.observations(ctx, "generate")(root())!!
+        var published = false
+        val generate = FileIndexes.observations(ctx, "generate", onPublished = { published = true })
+        val withoutWriter = generate(root())!!
+
+        scanDirStat(root(), observations = { competing }).toList()
+        scanDirStat(root(), observations = { withoutWriter }).toList()
+        assertTrue(FileIndexes.hasCompleteCoverage(ctx, root()))
+        assertFalse(published)
+
+        scanDirStat(root(), observations = generate).toList()
+        assertTrue(published)
+    }
+
+    @Test fun excludingAChildKeepsTheRemainingParentSnapshotReusable() = runBlocking {
+        generate()
+        val child = XFile(scheme, "/child", true)
+        FileIndexes.runtime(ctx).exclude(child, FileIndexes.candidate(ctx, root())!!.source)
+
+        val stats = directoryStats(ctx, root()).toList().last()
+        assertEquals(1L, stats.bytes)
+        assertEquals(1, stats.indexes.size)
+        val results = search()
+        assertEquals(setOf("/root.txt"), hits(results))
+        assertNotNull(results.filterIsInstance<FileSearchEvent.Source>().single().selection)
+        assertFalse(FileIndexes.hasCompleteCoverage(ctx, child))
     }
 
     @Test fun completeSnapshotsSurviveFileChangesUntilExplicitGeneration() = runBlocking {
@@ -290,7 +319,7 @@ class IncrementalIndexScanTest {
         observer.entry(root(),child)
         observer.listed(root(),com.twig.core.ListingState.PARTIAL,100)
         observer.finished(IndexAttempt.LIMITED)
-        val partial=FileIndexes.candidates(ctx,root()).single()
+        val partial=FileIndexes.candidate(ctx,root())!!
         assertNull(FileIndexes.runtime(ctx).openRead(root(),partial))
         val events=search()
         assertTrue("/child/old.txt" in hits(events))

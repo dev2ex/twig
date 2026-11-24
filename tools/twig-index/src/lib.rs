@@ -259,7 +259,7 @@ fn insert(
     meta: &Metadata,
     run: i64,
 ) -> Result<()> {
-    // IndexKind ordinals are shared with Android schema v9.
+    // IndexKind ordinals are shared with Android schema v10.
     let kind = if meta.is_symlink() {
         2
     } else if meta.is_dir() {
@@ -311,7 +311,7 @@ fn insert_values(
         db.prepare_cached("INSERT INTO index_entries(directory_id,name,kind,size_bytes,mtime_ms,seen_run)
             VALUES ((SELECT id FROM index_directories WHERE path=?1),?2,?3,?4,?5,?6)
             ON CONFLICT(directory_id,name) DO UPDATE SET kind=excluded.kind,
-                size_bytes=excluded.size_bytes,mtime_ms=excluded.mtime_ms,seen_run=excluded.seen_run,known_changed=0")?
+                size_bytes=excluded.size_bytes,mtime_ms=excluded.mtime_ms,seen_run=excluded.seen_run")?
             .execute(params![parent,name,kind,size,mtime,run])?;
     }
     Ok(())
@@ -533,7 +533,7 @@ fn generate_impl(
     // The probe connection is dropped before opening the writer, avoiding a held read lock.
     let incremental = !full_scan
         && fs::symlink_metadata(&output).is_ok_and(|meta| meta.is_file())
-        && cache::open_previous(&output).is_some();
+        && cache::is_compatible(&output);
     let temporary = if incremental {
         None
     } else {
@@ -555,8 +555,7 @@ fn generate_impl(
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     if incremental {
         cache::snapshot(&tx)?;
-    }
-    if !incremental {
+    } else {
         tx.execute_batch(include_str!("schema.sql"))?;
     }
     tx.execute_batch("CREATE TEMP TABLE visited_directories (entry_key TEXT PRIMARY KEY)")?;
@@ -569,8 +568,7 @@ fn generate_impl(
     if incremental {
         begin_listing(&tx, ".", false)?;
     }
-    progress.set_directory(".");
-    let mut stack = vec![Frame {
+    let root_frame = Frame {
         key: ".".into(),
         directory: root_directory,
         reused: false,
@@ -583,32 +581,75 @@ fn generate_impl(
         summary: Summary::default(),
         rules,
         dirty: true,
-    }];
+    };
+    scan_tree(
+        &tx,
+        &root,
+        root_frame,
+        run,
+        progress,
+        &mut metadata,
+        safety_age,
+    )?;
+
+    let finished = now()?;
+    tx.execute("INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state,traversal_done)
+        SELECT id,?1,?2,?3,'server',CASE WHEN scan_state=1 THEN 1 ELSE 4 END,1
+        FROM index_directories WHERE path='/'
+        ON CONFLICT(directory_id) DO UPDATE SET run_id=excluded.run_id,started_ms=excluded.started_ms,
+            finished_ms=excluded.finished_ms,trigger=excluded.trigger,state=excluded.state,traversal_done=1",
+        params![run,started,finished])?;
+    let (files, directories, bytes) = tx.query_row(
+        "SELECT total_files,total_dirs,total_bytes FROM index_directories WHERE path='/'",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    tx.commit()?;
+    db.close().map_err(|(_, error)| error)?;
+    if let Some(temporary) = temporary {
+        fs::File::open(&temporary)?.sync_all()?;
+        temporary.persist(&output)?;
+        // Persist the rename for first/full builds. Incremental commit already synced its journal.
+        #[cfg(unix)]
+        fs::File::open(&root)?.sync_all()?;
+    }
+    Ok(Report {
+        output,
+        files,
+        directories,
+        bytes,
+        skipped_errors: progress.snapshot().skipped_errors,
+        reused_directories: progress.snapshot().reused_directories,
+    })
+}
+
+fn scan_tree(
+    db: &Connection,
+    root: &Path,
+    root_frame: Frame,
+    run: i64,
+    progress: &Progress,
+    metadata: &mut impl FnMut(&Path, Option<&File>) -> io::Result<Metadata>,
+    safety_age: Duration,
+) -> Result<()> {
+    let incremental = root_frame.incremental;
+    let mut stack = vec![root_frame];
     while let Some(frame) = stack.last_mut() {
         progress.set_directory(&frame.key);
-        match frame
-            .children
-            .next(incremental.then_some(&*tx), &frame.key)?
-        {
+        let child = match frame.children.next(incremental.then_some(db), &frame.key)? {
+            Some(Ok(child)) => Some(child),
+            Some(Err(error)) if skippable(&error) => {
+                warn_skipped(progress, &root.join(&frame.key), &error);
+                // Stop this iterator; retrying it may repeat the same error.
+                frame.partial = true;
+                frame.dirty = true;
+                None
+            }
+            Some(Err(error)) => return Err(path_error(&root.join(&frame.key), error).into()),
+            None => None,
+        };
+        match child {
             Some(child) => {
-                let child = match child {
-                    Ok(child) => child,
-                    Err(error) if skippable(&error) => {
-                        warn_skipped(progress, &root.join(&frame.key), &error);
-                        // Stop this iterator; retrying it may repeat the same error.
-                        let mut frame = stack.pop().unwrap();
-                        frame.partial = true;
-                        frame.dirty = true;
-                        let (dirty, summary) =
-                            finish_frame(&tx, &root, frame, progress, &mut metadata, safety_age)?;
-                        if let Some(parent) = stack.last_mut() {
-                            parent.dirty |= dirty;
-                            parent.summary.directory(summary, false);
-                        }
-                        continue;
-                    }
-                    Err(error) => return Err(path_error(&root.join(&frame.key), error).into()),
-                };
                 let (name, cached, directory_hint) = match child {
                     Child::Live(child) => (
                         utf8(Path::new(&child.file_name()))?.to_string(),
@@ -652,12 +693,12 @@ fn generate_impl(
                         // metadata next run even if this directory's stamp is unchanged.
                         frame.cacheable = false;
                         frame.dirty = true;
-                        tx.prepare_cached(
+                        db.prepare_cached(
                             "UPDATE index_directories SET portable_signature=NULL WHERE path=?1",
                         )?
                         .execute([stored_path(&frame.key)])?;
                         if incremental {
-                            remove_tree(&tx, &key, true)?;
+                            remove_tree(db, &key, true)?;
                         }
                         continue;
                     }
@@ -669,10 +710,10 @@ fn generate_impl(
                     continue;
                 }
                 if meta.is_symlink()
-                    && fs::canonicalize(&path).is_ok_and(|target| target.starts_with(&root))
+                    && fs::canonicalize(&path).is_ok_and(|target| target.starts_with(root))
                 {
                     if incremental {
-                        remove_tree(&tx, &key, true)?;
+                        remove_tree(db, &key, true)?;
                     }
                     if cached.is_some() {
                         frame.dirty = true;
@@ -695,7 +736,7 @@ fn generate_impl(
                 );
                 if meta.is_dir() {
                     if incremental {
-                        tx.prepare_cached("INSERT OR IGNORE INTO visited_directories VALUES (?1)")?
+                        db.prepare_cached("INSERT OR IGNORE INTO visited_directories VALUES (?1)")?
                             .execute([&key])?;
                     }
                     progress.set_directory(&key);
@@ -715,8 +756,8 @@ fn generate_impl(
                                         {
                                             warn_skipped(progress, &path, io_error);
                                             frame.dirty = true;
-                                            insert(&tx, &key, Some(&frame.key), &name, &meta, run)?;
-                                            unreadable_directory(&tx, &key)?;
+                                            insert(db, &key, Some(&frame.key), &name, &meta, run)?;
+                                            unreadable_directory(db, &key)?;
                                             frame.summary.directory(Summary::default(), true);
                                             continue;
                                         }
@@ -729,13 +770,13 @@ fn generate_impl(
                                 .as_ref()
                                 .is_some_and(|stamp| stamp.old_enough(safety_age));
                             let reuse = cache::reusable(
-                                incremental.then_some(&*tx),
+                                incremental.then_some(db),
                                 &key,
                                 signature.as_ref(),
                                 safety_age,
                             )?;
                             if !reuse {
-                                insert(&tx, &key, Some(&frame.key), &name, &meta, run)?;
+                                insert(db, &key, Some(&frame.key), &name, &meta, run)?;
                             }
                             let children = if reuse {
                                 Children::cached()
@@ -745,7 +786,7 @@ fn generate_impl(
                                     Err(error) if skippable(&error) => {
                                         warn_skipped(progress, &path, &error);
                                         frame.dirty = true;
-                                        unreadable_directory(&tx, &key)?;
+                                        unreadable_directory(db, &key)?;
                                         frame.summary.directory(Summary::default(), true);
                                         continue;
                                     }
@@ -753,14 +794,14 @@ fn generate_impl(
                                 }
                             };
                             let summary = if reuse {
-                                let counts = cache::direct_counts(&tx, &key)?;
+                                let counts = cache::direct_counts(db, &key)?;
                                 progress.record_reused(counts);
                                 Summary::cached(counts)
                             } else {
                                 Summary::default()
                             };
                             if !reuse && incremental {
-                                begin_listing(&tx, &key, false)?;
+                                begin_listing(db, &key, false)?;
                             }
                             stack.push(Frame {
                                 key,
@@ -779,8 +820,8 @@ fn generate_impl(
                         Err(error) if skippable(&error) => {
                             warn_skipped(progress, &path, &error);
                             frame.dirty = true;
-                            insert(&tx, &key, Some(&frame.key), &name, &meta, run)?;
-                            unreadable_directory(&tx, &key)?;
+                            insert(db, &key, Some(&frame.key), &name, &meta, run)?;
+                            unreadable_directory(db, &key)?;
                             frame.summary.directory(Summary::default(), true);
                         }
                         Err(error) => return Err(path_error(&path, error).into()),
@@ -795,23 +836,23 @@ fn generate_impl(
                     if !unchanged_link {
                         frame.dirty = true;
                         if incremental {
-                            let was_directory: bool = tx
+                            let was_directory: bool = db
                                 .prepare_cached(
                                     "SELECT EXISTS(SELECT 1 FROM index_directories WHERE path=?1)",
                                 )?
                                 .query_row([stored_path(&key)], |row| row.get(0))?;
                             if was_directory {
-                                remove_tree(&tx, &key, true)?;
+                                remove_tree(db, &key, true)?;
                             }
                         }
-                        insert(&tx, &key, Some(&frame.key), &name, &meta, run)?;
+                        insert(db, &key, Some(&frame.key), &name, &meta, run)?;
                     }
                 }
             }
             None => {
                 let frame = stack.pop().unwrap();
                 let (dirty, summary) =
-                    finish_frame(&tx, &root, frame, progress, &mut metadata, safety_age)?;
+                    finish_frame(db, root, frame, progress, metadata, safety_age)?;
                 if let Some(parent) = stack.last_mut() {
                     parent.dirty |= dirty;
                     parent.summary.directory(summary, false);
@@ -820,35 +861,7 @@ fn generate_impl(
         }
     }
 
-    let finished = now()?;
-    tx.execute("INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state,traversal_done)
-        SELECT id,?1,?2,?3,'server',CASE WHEN scan_state=1 THEN 1 ELSE 4 END,1
-        FROM index_directories WHERE path='/'
-        ON CONFLICT(directory_id) DO UPDATE SET run_id=excluded.run_id,started_ms=excluded.started_ms,
-            finished_ms=excluded.finished_ms,trigger=excluded.trigger,state=excluded.state,traversal_done=1",
-        params![run,started,finished])?;
-    let (files, directories, bytes) = tx.query_row(
-        "SELECT total_files,total_dirs,total_bytes FROM index_directories WHERE path='/'",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
-    tx.commit()?;
-    db.close().map_err(|(_, error)| error)?;
-    if let Some(temporary) = temporary {
-        fs::File::open(&temporary)?.sync_all()?;
-        temporary.persist(&output)?;
-        // Persist the rename for first/full builds. Incremental commit already synced its journal.
-        #[cfg(unix)]
-        fs::File::open(&root)?.sync_all()?;
-    }
-    Ok(Report {
-        output,
-        files,
-        directories,
-        bytes,
-        skipped_errors: progress.snapshot().skipped_errors,
-        reused_directories: progress.snapshot().reused_directories,
-    })
+    Ok(())
 }
 
 #[cfg(test)]
@@ -886,7 +899,7 @@ mod tests {
             0
         );
         assert_eq!(number(db,"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"),3);
-        assert_eq!(number(db, "PRAGMA user_version"), 9);
+        assert_eq!(number(db, "PRAGMA user_version"), 10);
         assert_eq!(
             number(db, "SELECT COUNT(*) FROM index_entries WHERE kind=1"),
             0

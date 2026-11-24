@@ -38,7 +38,7 @@ object FileIndexes {
 
     internal val hierarchicalTypes = setOf("ftp", "sftp", "smb", "webdav", "s3", "nfs")
     fun supports(root: XFile) = root.scheme == "file" || Connections.ofScheme(root.scheme)?.type in hierarchicalTypes
-    fun candidates(ctx: Context, root: XFile) = runtime(ctx).candidates(root)
+    internal fun candidate(ctx: Context, root: XFile) = runtime(ctx).candidate(root)
     fun hasCompleteCoverage(ctx: Context, root: XFile) = runtime(ctx).hasCompleteCoverage(root)
 
     internal fun closeLater(resource: Closeable?) {
@@ -49,10 +49,11 @@ object FileIndexes {
 
     fun observations(ctx: Context, trigger: String,
         filterTraversal: Boolean = trigger == "search" || trigger == "generate",
+        onPublished: (() -> Unit)? = null,
     ): ScanObservationFactory = { root ->
         if (Secrets.locked(ctx)) throw IndexAccessException()
         val rules = ScanExclusions(root, ScanExclusionSettings.load(ctx, root))
-        val delegate = try { runtime(ctx).observe(root, trigger, rules) }
+        val delegate = try { runtime(ctx).observe(root, trigger, rules, onPublished) }
         catch (e: Exception) {
             if (e is java.util.concurrent.CancellationException || e is SecurityException) throw e
             android.util.Log.w("twig-index", "Could not record scan observations", e); null
@@ -222,6 +223,7 @@ internal class FileIndexRuntime(
     /** Called only by recursive-task workers, never by rendering or ordinary tree expansion. */
     fun observe(root: XFile, trigger: String,
         rules: ScanExclusions = ScanExclusions(root, ScanExclusionSettings.load(context, root)),
+        onPublished: (() -> Unit)? = null,
     ): ScanObservation? {
         val access = access(root) ?: return null
         if (rules.config.excluded.any { ScanExclusionSettings.contains(it,root.path) }) throw IndexAccessException()
@@ -266,13 +268,12 @@ internal class FileIndexRuntime(
                 currentParent = null
                 try {
                     val allowed = access.fullValid() && binding.publishValid()
-                    if (!allowed) runCatching { repository.markChanged() }
-                    repository.finishBatch {
+                    synchronized(repository.lock) {
                         observer.finish(if (allowed) outcome else IndexAttempt.CANCELLED, allowed)
+                        if (allowed && onPublished != null && observer.published()) onPublished()
                     }
                 } catch (e: Exception) {
-                    runCatching { repository.markChanged() }
-                    repository.finishBatch { observer.finish(IndexAttempt.CANCELLED, false) }
+                    observer.finish(IndexAttempt.CANCELLED, false)
                     if (e is java.util.concurrent.CancellationException) throw e
                     android.util.Log.w("twig-index", "Index authorization check failed", e)
                 }
@@ -334,11 +335,11 @@ internal class FileIndexRuntime(
     fun hasCompleteCoverage(root: XFile): Boolean = openRead(root)?.use { true } == true
 
     /** No cached names leave this gate without a current backend listing. */
-    fun candidates(root: XFile): List<IndexSelection> {
-        val access = access(root) ?: return emptyList()
-        val repository = store.openExisting(access.binding.source) ?: return emptyList()
+    fun candidate(root: XFile): IndexSelection? {
+        val access = access(root) ?: return null
+        val repository = store.openExisting(access.binding.source) ?: return null
         access.authorize()
-        val result = repository.candidates(access.binding.key(root)).map { IndexSelection(access.binding.source, it) }
+        val result = repository.candidate(access.binding.key(root))?.let { IndexSelection(access.binding.source, it) }
         authorizeCondition(access.fullValid())
         return result
     }
@@ -384,23 +385,19 @@ internal class FileIndexRuntime(
     ) {
         val repository = storedRepository(source) ?: return
         val matches = com.twig.app.ui.searchMatcher(pattern)
-        repository.searchStored(root.path,com.twig.app.ui.indexSearchLike(pattern) ?: "%", {
-            checkpoint(); authorizeCondition(!locked() && source !in revoked)
-        }) { entry -> if (!matches(entry.name)) true else visit(storedFile(root.scheme,entry)) }
+        repository.searchStored(root.path, com.twig.app.ui.indexSearchLike(pattern) ?: "%", matches, {
+            checkpoint()
+            authorizeCondition(!locked() && source !in revoked)
+        }) { entry -> visit(entry.toFile(root.scheme)) }
         authorizeCondition(!locked() && source !in revoked)
     }
 
     internal fun openStoredRead(source: FileIndexSource, root: XFile): AuthorizedIndexRead? {
         val reader = storedRepository(source)?.acquireStored(root.path) ?: return null
         return AuthorizedIndexRead(IndexSelection(source,reader.candidate), reader,
-            { entry -> storedFile(root.scheme,entry) }, {},
+            { entry -> entry.toFile(root.scheme) }, {},
             { authorizeCondition(!locked() && source !in revoked) })
     }
-
-    private fun storedFile(scheme: String, entry: IndexEntry) = XFile(scheme,entry.path,
-        entry.kind == IndexKind.DIRECTORY || entry.kind == IndexKind.DIRECTORY_SYMLINK,
-        entry.sizeBytes ?: -1,entry.mtimeMs ?: 0,canWrite=false,displayName=entry.name,
-        isSymbolicLink=entry.kind == IndexKind.SYMLINK || entry.kind == IndexKind.DIRECTORY_SYMLINK)
 
     internal fun exclude(root: XFile, source: FileIndexSource? = storedSource(root)) {
         if (source == null) return
@@ -413,38 +410,32 @@ internal class FileIndexRuntime(
     private fun openRead(root: XFile, selected: IndexSelection?, access: Access): AuthorizedIndexRead? {
         val binding = access.binding
         val repository = store.openExisting(binding.source) ?: return null
-        val options = repository.candidates(binding.key(root))
-        val candidates = options.filter { it.scanState == IndexScanState.COMPLETE && !it.knownChanged &&
-            it.lastAttempt == IndexAttempt.COMPLETE && !repository.scanning(it.directoryKey) &&
-            repository.hasCompletedTaskCovering(it.directoryKey) &&
-            (selected == null || selected.source == binding.source && it.revision == selected.candidate.revision &&
-                it.directoryKey == selected.candidate.directoryKey) }
-        if (candidates.isEmpty()) return null
-        // Inspect private coverage first; authorize before acquiring or exposing any recorded data.
+        val candidate = repository.candidate(binding.key(root)) ?: return null
+        if (candidate.scanState != IndexScanState.COMPLETE ||
+            candidate.lastAttempt != IndexAttempt.COMPLETE || !repository.hasCompletedTaskCovering(candidate.directoryKey) ||
+            (selected != null && (selected.source != binding.source || selected.candidate.revision != candidate.revision ||
+                selected.candidate.directoryKey != candidate.directoryKey))) return null
+
+        // Inspect private coverage first; authorize before acquiring or exposing recorded data.
         access.authorize()
-        for (candidate in candidates) {
-            val reader = repository.acquire(candidate) ?: continue
-            try {
-                var entries = 0
-                val read = AuthorizedIndexRead(IndexSelection(binding.source, reader.candidate), reader, { entry ->
-                    XFile(root.scheme, binding.path(entry), entry.kind == IndexKind.DIRECTORY || entry.kind == IndexKind.DIRECTORY_SYMLINK,
-                        entry.sizeBytes ?: -1L, entry.mtimeMs ?: 0L, displayName = entry.name,
-                        isSymbolicLink = entry.kind == IndexKind.SYMLINK || entry.kind == IndexKind.DIRECTORY_SYMLINK)
-                }, { file ->
-                    try { access.fs.list(file) }
-                    catch (e: Exception) {
-                        if (e is java.util.concurrent.CancellationException) throw e
-                        throw IndexAccessException(e)
-                    }
-                }) { full ->
-                    authorizeCondition(access.valid())
-                    if (full || ++entries % 256 == 0) authorizeCondition(access.fullValid())
+        val reader = repository.acquire(candidate) ?: return null
+        try {
+            var entries = 0
+            val read = AuthorizedIndexRead(IndexSelection(binding.source, reader.candidate), reader, { entry ->
+                entry.toFile(root.scheme, path = binding.path(entry), canWrite = true)
+            }, { file ->
+                try { access.fs.list(file) }
+                catch (e: Exception) {
+                    if (e is java.util.concurrent.CancellationException) throw e
+                    throw IndexAccessException(e)
                 }
-                read.validate()
-                return read
-            } catch (e: Exception) { reader.close(); throw e }
-        }
-        return null
+            }) { full ->
+                authorizeCondition(access.valid())
+                if (full || ++entries % 256 == 0) authorizeCondition(access.fullValid())
+            }
+            read.validate()
+            return read
+        } catch (e: Exception) { reader.close(); throw e }
     }
 
     internal fun repository(source: FileIndexSource): FileIndexRepository {

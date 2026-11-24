@@ -374,7 +374,6 @@ class IndexBrowserTest {
             writer.listing("/usage/deep",listOf(leaf("/usage/deep/child",7)),coveredMs=100)
             writer.finish(IndexAttempt.LIMITED)
         }
-        repository.markChanged()
         FsRegistry.unregister(fs.scheme)
         fs.listed.clear(); fs.opened.clear()
         vm.toggle(group()); advanceUntilIdle()

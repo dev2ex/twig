@@ -85,14 +85,14 @@ class IndexedStatsUsageTest {
 
     @Test fun propertiesReuseExactMetadataWithOnlyTheRootAuthorizationListing() = runBlocking {
         seed()
-        val saved = FileIndexes.candidates(ctx, root).single()
+        val saved = FileIndexes.candidate(ctx, root)!!
         fs.listed.clear()
         val stat = directoryStats(ctx, root).toList().last()
         assertEquals(4, stat.files); assertEquals(3, stat.dirs); assertEquals(15L, stat.bytes)
         assertEquals(listOf(saved), stat.indexes)
         assertFalse(stat.incomplete)
         assertEquals(listOf("/"), fs.listed)
-        assertEquals(saved, FileIndexes.candidates(ctx, root).single())
+        assertEquals(saved, FileIndexes.candidate(ctx, root)!!)
     }
 
     @Test fun subtreeUpdateCreatesItsOwnScopeAndSelectionTotalsDoNotDoubleCount() = runBlocking {
@@ -104,12 +104,12 @@ class IndexedStatsUsageTest {
         val refreshed = directoryStats(ctx, branch, forceLive = true).toList().last()
         assertTrue(refreshed.indexes.isEmpty()); assertEquals(1, refreshed.liveDirectories)
         assertEquals(12L, refreshed.bytes)
-        assertEquals(listOf("/branch"), FileIndexes.candidates(ctx, branch).map { it.candidate.rootPath })
+        assertEquals("/branch", FileIndexes.candidate(ctx, branch)?.candidate?.rootPath)
     }
 
     @Test fun childRefreshImmediatelyChangesAncestorStatisticsSearchAndUsage() = runBlocking {
         seed()
-        val before = FileIndexes.candidates(ctx, root).single()
+        val before = FileIndexes.candidate(ctx, root)!!
         files.remove("/branch/x")
         files["/branch/replacement"] = "123456789"
         dirs["/branch"] = listOf("replacement", "deep")
@@ -133,7 +133,7 @@ class IndexedStatsUsageTest {
         for (type in listOf("sftp", "ftp", "webdav")) {
             connect(type)
             seed()
-            val saved = FileIndexes.candidates(ctx, root).single()
+            val saved = FileIndexes.candidate(ctx, root)!!
             fs.listed.clear()
             val stat = directoryStats(ctx, root).toList().last()
             assertEquals(15L, stat.bytes)
@@ -177,7 +177,7 @@ class IndexedStatsUsageTest {
         observer.entry(root,fs.resolve("/a"))
         observer.listed(root,ListingState.PARTIAL,100)
         observer.finished(IndexAttempt.LIMITED)
-        val partial=FileIndexes.candidates(ctx,root).single()
+        val partial=FileIndexes.candidate(ctx,root)!!
         assertNull(FileIndexes.runtime(ctx).openRead(root,partial))
         fs.listed.clear()
         val stat=directoryStats(ctx,root).toList().last()
@@ -204,7 +204,7 @@ class IndexedStatsUsageTest {
         assertFalse(live.incomplete)
         assertEquals(1, live.skippedDirectories)
         assertEquals(3L, live.bytes)
-        val saved = FileIndexes.candidates(ctx, root).single()
+        val saved = FileIndexes.candidate(ctx, root)!!
         assertEquals(com.twig.app.index.IndexScanState.COMPLETE, saved.candidate.scanState)
         fs.listed.clear()
         val reused = directoryStats(ctx, root).toList().last()
@@ -414,7 +414,7 @@ class IndexedStatsUsageTest {
         try {
             files["/branch/x"] = "changed-and-longer"
             directoryStats(ctx, root, forceLive = true).toList()
-            assertNotEquals(old.candidate.revision, FileIndexes.candidates(ctx, root).single().candidate.revision)
+            assertNotEquals(old.candidate.revision, FileIndexes.candidate(ctx, root)!!.candidate.revision)
             val branch = result.root.children!!.single { it.name == "branch" }
             assertTrue(runCatching { result.indexed!!.prepare(branch) }.isFailure)
             val fresh = usage()
@@ -429,14 +429,14 @@ class IndexedStatsUsageTest {
         seed()
         val result = usage()
         try {
-            val selection = FileIndexes.candidates(ctx, root).single()
-            FileIndexes.runtime(ctx).repository(selection.source).markChanged()
-            try { result.indexed!!.prepare(result.root); fail("A known mutation must stop this snapshot") }
+            val selection = FileIndexes.candidate(ctx, root)!!
+            FileIndexes.runtime(ctx).repository(selection.source).forget("/branch")
+            try { result.indexed!!.prepare(result.root); fail("An index write must stop this snapshot") }
             catch (_: com.twig.app.index.IndexChangedException) { }
         } finally { result.indexed?.close() }
         var count = 0
         try {
-            readUsage(ctx, root, TreemapScanner(ctx.cacheDir), selected = FileIndexes.candidates(ctx, root).single()) {
+            readUsage(ctx, root, TreemapScanner(ctx.cacheDir), selected = FileIndexes.candidate(ctx, root)!!) {
                 if (++count > 2) throw CancellationException()
             }
             fail("Cancellation must propagate")
