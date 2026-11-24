@@ -396,10 +396,9 @@ paths remain under the authorized logical entry, including lazy drill-down throu
 size/time bounds while retaining directories needed to reach matching descendants;
 Twig's existing matcher preserves Unicode, case and wildcard behavior. Unknown metadata
 does not satisfy a bound. Results remain capped at 5,000, independently of the stored
-scan state. Direct SQL candidate searches forward coroutine cancellation through SQLite `CancellationSignal`,
-including while the query is filling a cursor window before returning any candidates.
-Queries stop on cancellation/access changes; partial indexed output is
-cleared after a read failure.
+scan state. Search checks cancellation and access as it reads directories and entries;
+partial indexed output is cleared after a read failure. Index-tree offline search uses
+SQL name prefiltering for ordinary trees and the same directory walker for alias scopes.
 
 Only complete directory coverage belonging to a successfully completed task is reusable.
 The selected subtree must be complete; an ancestor task's current aggregate may be

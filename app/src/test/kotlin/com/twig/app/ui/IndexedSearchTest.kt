@@ -70,7 +70,7 @@ class IndexedSearchTest {
         assertEquals(FileSearchEvent.Finished(false), indexed.last())
     }
 
-    @Test fun sqlPrefilterMatchesLiveUnicodeWildcardsAndEscapedSqlCharacters() = runBlocking {
+    @Test fun indexedSearchMatchesLiveUnicodeWildcardsAndEscapedSqlCharacters() = runBlocking {
         for (pattern in listOf("image", "kk", "ång", "100%_", "*条目*.t?t", "*K*.txt", "条目")) {
             val live = searchFiles(context,root,pattern,forceLive=true).toList()
             val indexed = searchFiles(context,root,pattern).toList()
@@ -79,7 +79,7 @@ class IndexedSearchTest {
         }
     }
 
-    @Test fun sqlPrefilterRespectsDirectoryRulesChangedAfterIndexing() = runBlocking {
+    @Test fun indexedSearchRespectsDirectoryRulesChangedAfterIndexing() = runBlocking {
         searchFiles(context,root,"条目",forceLive=true).toList()
         com.twig.app.index.ScanExclusionSettings.saveDirectory(context,root,"/","目录")
         try {
@@ -91,7 +91,7 @@ class IndexedSearchTest {
         } finally { com.twig.app.index.ScanExclusionSettings.saveDirectory(context,root,"/","") }
     }
 
-    @Test fun sqlPrefilterIsScopedToSelectedSubdirectory() = runBlocking {
+    @Test fun indexedSearchIsScopedToSelectedSubdirectory() = runBlocking {
         searchFiles(context,root,"条目",forceLive=true).toList()
         val child = XFile(scheme,"/目录",true)
         val indexed = searchFiles(context,child,"条目").toList()

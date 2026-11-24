@@ -1,6 +1,5 @@
 package com.twig.app.index
 
-import android.os.CancellationSignal
 import com.twig.core.XFile
 import java.io.Closeable
 
@@ -25,13 +24,6 @@ internal class AuthorizedIndexRead(
         return reader.forEach(filter, limit, { checkpoint(); checkAccess(false); reader.validate() }, matches,
             rulesListed, excludeDirectory, maxDepth, visit).also { validate() }
     }
-    fun canSearchDirect(): Boolean { validate(); return reader.canSearchDirect().also { validate() } }
-    fun searchCandidates(like: String, maxDepth: Int, signal: CancellationSignal, checkpoint: () -> Unit,
-        visit: (IndexEntry, String) -> Boolean): Boolean {
-        validate()
-        return reader.searchCandidates(like, maxDepth, signal, { checkpoint(); checkAccess(false); reader.validate() }, visit).also { validate() }
-    }
-    fun ruleFiles(directory: String): List<IndexEntry> { validate(); return reader.ruleFiles(directory).also { validate() } }
     fun directory(key: String = selection.candidate.directoryKey): IndexDirectory {
         validate()
         return reader.directory(key).also { validate() }
