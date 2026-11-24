@@ -177,6 +177,7 @@
     <string name="action_settings">Settings</string>
     <string name="action_view_mode">View</string>
     <string name="action_thumbs">Thumbnails</string>
+    <string name="view_mode_compact">List · Compact</string>
     <string name="view_mode_grid_off">List</string>
     <string name="view_mode_grid_media">Grid · Media only</string>
     <string name="view_mode_grid_all">Grid · All files</string>
@@ -1356,6 +1357,11 @@
     <string name="transfer_keep_structure">Keep directory structure</string>
     <string name="selection_clear_all">Clear all</string>
     <string name="transfer_duplicate_paths">Sources have duplicate output paths. Enable directory structure or change the selection.</string>
+    <string name="extract_to">Extract to…</string>
+    <string name="progress_extract">Extracting…</string>
+    <string name="msg_metadata_not_preserved">Some attributes could not be preserved for %1$d item(s).</string>
+    <string name="transfer_preserve_permissions">Preserve permissions and owner</string>
+    <string name="transfer_preserve_permissions_hint">Owners are preserved only between compatible locations.</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">Indexed %1$s</string>

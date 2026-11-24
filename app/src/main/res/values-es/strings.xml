@@ -159,6 +159,7 @@
     <string name="action_settings">Ajustes</string>
     <string name="action_view_mode">Vista</string>
     <string name="action_thumbs">Miniaturas</string>
+    <string name="view_mode_compact">Lista · Compacta</string>
     <string name="view_mode_grid_off">Lista</string>
     <string name="view_mode_grid_media">Cuadrícula · Solo multimedia</string>
     <string name="view_mode_grid_all">Cuadrícula · Todos los archivos</string>
@@ -1277,6 +1278,11 @@
     <string name="transfer_keep_structure">Conservar estructura de carpetas</string>
     <string name="selection_clear_all">Borrar selección</string>
     <string name="transfer_duplicate_paths">Hay rutas de salida duplicadas. Conserva la estructura o cambia la selección.</string>
+    <string name="extract_to">Extraer en…</string>
+    <string name="progress_extract">Extrayendo…</string>
+    <string name="msg_metadata_not_preserved">No se pudieron conservar algunos atributos de %1$d elementos.</string>
+    <string name="transfer_preserve_permissions">Conservar permisos y propietario</string>
+    <string name="transfer_preserve_permissions_hint">El propietario solo se conserva entre ubicaciones compatibles.</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">Indexado: %1$s</string>

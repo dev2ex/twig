@@ -159,6 +159,7 @@
     <string name="action_settings">Ayarlar</string>
     <string name="action_view_mode">Görünüm</string>
     <string name="action_thumbs">Küçük resimler</string>
+    <string name="view_mode_compact">Liste · Kompakt</string>
     <string name="view_mode_grid_off">Liste</string>
     <string name="view_mode_grid_media">Izgara · Yalnızca medya</string>
     <string name="view_mode_grid_all">Izgara · Tüm dosyalar</string>
@@ -1277,6 +1278,11 @@
     <string name="transfer_keep_structure">Klasör yapısını koru</string>
     <string name="selection_clear_all">Seçimi temizle</string>
     <string name="transfer_duplicate_paths">Yinelenen çıktı yolları var. Klasör yapısını koruyun veya seçimi değiştirin.</string>
+    <string name="extract_to">Şuraya çıkart…</string>
+    <string name="progress_extract">Çıkartılıyor…</string>
+    <string name="msg_metadata_not_preserved">%1$d öğenin bazı öznitelikleri korunamadı.</string>
+    <string name="transfer_preserve_permissions">İzinleri ve sahibi koru</string>
+    <string name="transfer_preserve_permissions_hint">Sahip yalnızca uyumlu konumlar arasında korunur.</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">Dizinleme: %1$s</string>

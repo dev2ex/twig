@@ -161,6 +161,7 @@
     <string name="action_settings">设置</string>
     <string name="action_view_mode">视图</string>
     <string name="action_thumbs">缩略图</string>
+    <string name="view_mode_compact">列表 · 紧凑</string>
     <string name="view_mode_grid_off">列表</string>
     <string name="view_mode_grid_media">网格 · 仅媒体文件</string>
     <string name="view_mode_grid_all">网格 · 全部文件</string>
@@ -1307,6 +1308,11 @@
     <string name="transfer_keep_structure">保持目录结构</string>
     <string name="selection_clear_all">清空选择</string>
     <string name="transfer_duplicate_paths">来源包含重复的输出路径，请开启保持目录结构或调整选择。</string>
+    <string name="extract_to">解压到…</string>
+    <string name="progress_extract">正在解压…</string>
+    <string name="msg_metadata_not_preserved">%1$d 个项目的部分属性未能保留。</string>
+    <string name="transfer_preserve_permissions">保留权限和所有者</string>
+    <string name="transfer_preserve_permissions_hint">仅在兼容的位置之间保留所有者。</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">索引时间：%1$s</string>

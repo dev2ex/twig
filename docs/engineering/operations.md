@@ -33,11 +33,21 @@ selection still uses the opposite pane’s current directory, independently of i
 
 ## File comparison
 
+The main action strip compares two distinct, readable checked files across both panes,
+including two files in the same pane or files with different names. It uses left-pane
+checks first and follows row order within a pane. Long-press reverses the inputs.
+Without an eligible pair, the action compares the panes' current directories.
+
+Directory comparison keeps its browser content left-to-right in every locale:
+left/right panes and the status column retain their physical order, as do path
+icons, tree indentation and selection buttons. Row names align left while keeping
+bidirectional text rendering. The toolbar retains the locale's layout direction.
+
 File compare: ★ **a listing that fails is unknown, never empty** — `scanCompare` marks such a
 directory `PairState.ERROR` (no children, sync skips it), and `statSides` / `lookupChild`
 report failure separately from "not found". Reading a failed listing as empty turned the
 other side's contents into "extras" that mirror sync deleted (2026-09-17 review).
-`CompareActivity` (directory tree) dispatches a pair to `ImageCompareActivity`
+Both entry points dispatch a file pair to `ImageCompareActivity`
 (images) or `DiffActivity` (two-column text). ★ `DiffActivity` **hands binaries and oversized
 pairs on to `HexCompareActivity`** rather than dead-ending on `diff_binary` — whether a file is
 binary is only knowable after reading it, so that routing cannot happen back on the compare page.
@@ -94,10 +104,97 @@ retains filename, format, move mode and password in the shared `DestinationState
 passwords never enter saved view state and are cleared when the draft is discarded.
 Compression opens its form without a target too; "Save to source folder" uses the
 known writable common parent and leaves the other target intact until replaced.
-ZIP/7z offer Fast / Standard / Store, with the level remembered. Password-protected
-7z defaults to encrypted file names, with an opt-out; ZIP file names stay visible.
+Without a usable opposite-pane target, it defaults on when that parent is writable;
+the form stays open instead of entering destination selection automatically.
+ZIP, 7z and tar.gz offer Fast / Standard / Store. Format and level are remembered.
+For tar.gz, Store streams a plain tar and switches the suggested suffix to `.tar`.
+Fast and Standard switch it to `.tar.gz` and stream through the platform gzip encoder
+at DEFLATE levels 1 and 6 respectively. Both variants stream to the selected backend
+in one pass. TAR has no password option. A password retained while switching formats
+applies only to ZIP and 7z. ZIP/7z retain
+their encryption options. Password-protected 7z defaults to encrypted file names, with
+an opt-out; ZIP file names stay visible.
+
+Both TAR variants record permission bits (including special bits), numeric UID/GID and modification
+time when the source exposes Unix metadata. Local and SFTP use lstat attributes; SFTP
+respects the configured connection root and has no inode change time. Bulk metadata
+reads omit SELinux context lookups. Symbolic links retain their raw target, including
+relative or dangling targets, and are never traversed while planning or packing.
+Long/Unicode paths use POSIX/PAX extensions; unknown entry sizes and unsupported special
+files fail the staged archive rather than producing malformed data. ACLs, xattrs,
+SELinux labels and hard-link identity are not preserved. Android shared storage can
+only supply the metadata its filesystem exposes.
+
+Copy/move and extraction confirmations offer **Preserve permissions and owner**, default
+unchecked for each new operation; the choice is not stored in preferences or backups.
+Immediate transfers, clipboard pastes, duplicates and comparison copies leave it off.
+The draft retains the current choice across rotation and destination selection, and background
+work freezes it for retries. Modification times remain best effort regardless of this option, including directories after their children. With the option
+off, source Unix attributes are not queried or copied, timestamp failures produce no attribute
+warning and do not prevent move-source deletion. Native in-place moves retain their attributes.
+Copy/overwrite and archive extraction share metadata restoration when enabled. Permission bits
+are preserved across sources where the destination supports them.
+Numeric UID/GID are applied only within a known shared ownership domain: local-to-local,
+or SFTP connections to the same host/port/account even with different connection roots. Different
+hosts and archives do not establish that namespace; archived UID/GID remain recorded but
+are not automatically assigned during extraction. An overwrite falls back to the target's
+current mode/owner when the source does not provide applicable values. `SafeWrite` also
+preserves the existing mode/owner during staged replacements such as editor saves,
+without restoring the old modification time.
+
+Directories are restored after their children; streamed tar directories wait until the
+whole archive reaches validated EOF, deepest first. Cancelling or failing a transfer
+leaves those directories writable for retry. TAR and compressed-TAR extraction recreate
+raw symbolic links instead of following them; later entry paths cannot traverse an
+existing or newly created child link. Ordinary local/SFTP copies likewise copy links
+without following them, and size planning never traverses those links. ZIP/7z packing
+retains its existing followed-link behavior. Unsupported link destinations fail rather
+than silently create an empty file. TAR hard links and special device/FIFO entries are
+not restored. ZIP Unix permission bits are used when present; other formats retain the
+metadata their readers expose.
+
+Unsupported or denied metadata writes keep the completed content and are summarized in
+completion feedback. Failed attributes remain in retry checkpoints. A streamed replay
+queues explicit directories again even when their contents were already copied; known
+completed files do not need another data transfer. A move retains its source when metadata
+restoration fails. Attribute writes never chmod or touch a symbolic link's target; SFTP v3
+cannot modify the link inode itself, so differing link ownership is reported as unpreserved.
+SFTP modification times are recorded at server precision in completion checkpoints to
+avoid retransferring completed files merely because a local timestamp had milliseconds.
 Long-press transfers remain immediate for valid targets;
 otherwise choose a target or show confirmation. Source-size planning is shared across recreation.
+
+The archive context menu offers **Extract to…**, using the same destination draft,
+clickable path field and opposite-pane chooser as copying/compression. The default
+destination is the other pane's current writable directory. With no usable target,
+show the confirmation form and default "Save to source folder" on when the archive's
+own parent is writable; otherwise leave confirmation disabled until a target is chosen.
+Picking a different location clears source-folder mode; cancelling the picker preserves
+it, including across rotation. One top-level file or directory extracts directly into
+the chosen destination. Multiple top-level entries extract inside a folder named after
+the archive without its extension (including `.tar.gz` and similar compound extensions).
+A conventional `./` prefix is an archive root, not a single enclosing directory.
+Create/merge that folder only in the confirmed background transfer, and use the actual
+folder for retry checkpoints. A same-named file is never replaced by that folder.
+Preserve internal directories and keep the source archive. Passwords and nested-archive
+materialization follow the existing mount policy, without expanding or navigating the
+source tree. **Extract to…** on compressed tar (`tar.gz`/xz/bz2/zst and shorthand
+extensions) uses sequential decompression directly into the destination, with no full
+tar cache. A cancellable preflight scans tar headers until a second distinct top-level
+entry is found; a genuinely single-root archive needs a full scan. This preflight may
+decompress data but never stores it. Confirmed extraction opens a fresh forward stream,
+so even interleaved directories need only one source pass. Tree browsing retains its
+random-access mount/materialization policy.
+
+Streaming extraction shows per-file progress and an indeterminate overall total rather
+than scanning every entry just to calculate totals. It validates the compression trailer
+before reporting success. Retries replay the stream to find entries, skip completed
+writes and resume owned partials; they do not seek backward in compressed input.
+Extraction uses ordinary background copy work, including
+conflicts, cancellation, progress and retries. Archive-entry copies also benefit from
+the shared read batch. Small files (up to 64 KiB) copy on the transfer thread; larger
+streams retain the pipelined reader.
+
 Outgoing system sharing sends directly readable local files and known-size remote
 files up to 512 KiB directly. If a batch includes a larger or unknown-size nonlocal
 file, prepare its nonlocal sources in a separate cache as `Transfers.Work.Share`, using `TransferService` and `TransferBox`

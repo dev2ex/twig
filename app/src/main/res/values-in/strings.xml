@@ -159,6 +159,7 @@
     <string name="action_settings">Pengaturan</string>
     <string name="action_view_mode">Tampilan</string>
     <string name="action_thumbs">Thumbnail</string>
+    <string name="view_mode_compact">Daftar · Ringkas</string>
     <string name="view_mode_grid_off">Daftar</string>
     <string name="view_mode_grid_media">Kisi · Hanya media</string>
     <string name="view_mode_grid_all">Kisi · Semua file</string>
@@ -1277,6 +1278,11 @@
     <string name="transfer_keep_structure">Pertahankan struktur folder</string>
     <string name="selection_clear_all">Hapus pilihan</string>
     <string name="transfer_duplicate_paths">Jalur keluaran duplikat. Pertahankan struktur folder atau ubah pilihan.</string>
+    <string name="extract_to">Ekstrak ke…</string>
+    <string name="progress_extract">Mengekstrak…</string>
+    <string name="msg_metadata_not_preserved">Beberapa atribut untuk %1$d item tidak dapat dipertahankan.</string>
+    <string name="transfer_preserve_permissions">Pertahankan izin dan pemilik</string>
+    <string name="transfer_preserve_permissions_hint">Pemilik hanya dipertahankan antar lokasi yang kompatibel.</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">Diindeks: %1$s</string>

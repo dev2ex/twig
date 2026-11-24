@@ -11,6 +11,24 @@ FileSystem implementation, with zero changes to the UI or to copying.**
 Every `XFile` carries a `scheme`; `FsRegistry.of(scheme)` finds the matching FileSystem.
 Multiple servers of the same kind each get a unique scheme.
 
+`ReadBatchSource` optionally supplies a task-owned `ReadBatch` filesystem for repeated
+reads. `CopyEngine` uses it for copying across different schemes, closes it on success,
+cancellation or failure, and retains ordinary readers for moves and same-scheme writes.
+Archive batches retain one listing/index per archive; ZIP shares its parsed names and
+seekable reader, and 7z shares its decoder. Distinct 7z siblings use physical archive
+order to reduce decoder rewinds; interleaved directory trees or backward reads can
+still restart a solid block. Readers belong to a transfer, never to a global cache
+or another viewer. Recursive size planning also closes its own batch snapshot.
+`ResumableWrite.findWriteEntries` validates owned partials and destination conflicts;
+the default lists and propagates failures, while local storage inspects the named child
+without repeatedly enumerating a growing directory.
+
+`SequentialSource` supplies one current entry at a time without a filesystem registry
+mount. `CopyEngine.transferSequential` owns its lifetime, processes physical archive
+order, and shares copy conflicts, staging writes and checkpoints. Entry identities must
+remain stable on retry and distinguish duplicate paths; only the current entry may
+be opened. Streaming compressed-tar extraction uses this path instead of a cached tar.
+
 **Optional capability interfaces** (`core-fs/MediaServer.kt`): `FileSystem` itself is the
 floor that "every backend must answer"; capabilities that only make sense for a few
 backends get their own interface, implementations opt in with `: PlaybackProgress`, and
@@ -30,9 +48,28 @@ Its blocking query is for worker threads; `knownStorageSpace` is a listing-popul
 IO-free snapshot for rendering. Unsupported or invalid quota data stays null, not
 zero. Protocol behavior is documented in [WiFi sharing](wifi-sharing.md#storage-capacity-over-webdav).
 
+`SourcePresentationSource` (`core-fs/SourcePresentation.kt`) optionally supplies IO-free,
+display-only source type/name information. It never changes `XFile.name` or paths;
+Twig WebDAV uses it for the immediate source rows of a marked all-sources endpoint.
+
 `UnixMetadataSource` (`core-fs/UnixMetadata.kt`) is a read-only capability for Unix properties.
 Local storage uses an injected Android `lstat` reader, with root/Shizuku fallback only for
-failed reads. `XFile.unixMode` carries the entry's own mode into listings; render its permissions after
+failed reads. SFTP exposes lstat mode, numeric UID/GID, size and access/modification times;
+its unavailable inode change time is null. `UnixMetadataSource.linkTarget()` supplies raw
+symlink contents; bulk callers pass `includeContext=false` to avoid unused SELinux reads.
+`XFile.unixUid`/`unixGid` carry numeric ownership when listings or archive headers already
+supply it. Transfer snapshots reuse complete listing attributes rather than stat each
+source again; replacements refresh the destination attributes before staging.
+`UnixMetadataWrite` is an optional destination capability for Unix attributes and symbolic
+link creation. `TransferAttributes` excludes ctime, labels and ACLs; `TransferMetadata`
+filters numeric ownership by `UnixMetadataSource.ownershipDomain` before applying it.
+Local hooks use Android syscalls with the existing privileged fallback; SFTP uses SETSTAT
+for regular entries and never follows a link to set attributes. Metadata failure preserves
+completed content and is recorded separately from write failure. Directories are restored
+after their descendants; sequential tar defers directory restoration until EOF. Transfer
+confirmations default permission/owner preservation off; timestamp-only transfers skip source
+Unix metadata queries and retain best-effort modification times without attribute warnings.
+`XFile.unixMode` carries the entry's own mode into listings; render its permissions after
 folder counts and before size/time, without bind-time filesystem calls.
 `Prefs.unixPermissionsOctal` defaults on and switches the list between octal and symbolic
 notation. Octal labels have an outline shield matching count-icon size, tint and opacity.
@@ -57,7 +94,7 @@ its listing size must still describe the followed stream for copy/resume checks.
 |---|---|
 | `:core-fs` | Pure JVM: `XFile` / `FileSystem` / `FsRegistry` / `CopyEngine` |
 | `:fs-local` | `LocalFileSystem` (java.io.File) + `priv/` privileged fallback (`PrivilegedShell`, shared by root and Shizuku) |
-| `:fs-archive` | `ArchiveFileSystem` base + Zip (read/write, auto-detects GBK) / 7z (read-only) / tar (read-only, entries read by offset slicing) / gz·xz·bz2·zst (`SingleFileSystem`, one entry, stacks into tar.gz; zstd's decoder is injected by `:app` because this module is plain JVM); `ArchiveWriter` packing (zip/7z) across backends; encrypted archives (`ZipAes`/`ZipCrypto`/`ZipWriter`) |
+| `:fs-archive` | `ArchiveFileSystem` base + Zip (read/write, auto-detects GBK) / 7z (read-only) / tar (read-only, entries read by offset slicing) / gz·xz·bz2·zst (`SingleFileSystem`, one entry, stacks into tar.gz; zstd's decoder is injected by `:app` because this module is plain JVM); `ArchiveWriter` packing (zip/7z/tar.gz) across backends; encrypted archives (`ZipAes`/`ZipCrypto`/`ZipWriter`) |
 | `:fs-archive-rar` | `RarFileSystem` (RAR4 + RAR5, read-only). **A separate module purely for licensing** — junrar is non-free and only ships in the full flavor, see [docs/lessons/rar-and-fdroid.md](../lessons/rar-and-fdroid.md) |
 | `:fs-network` | `FtpFileSystem` / `SftpFileSystem` (SSHJ) / `WebDavFileSystem` (hand-written PROPFIND) / `S3FileSystem` (hand-written SigV4 + REST) / `JellyfinFileSystem` (Jellyfin + Emby, read-only virtual tree) |
 | `:fs-smb` | `SmbFileSystem` — libsmb2 via NDK/JNI, read/write |

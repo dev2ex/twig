@@ -159,6 +159,7 @@
     <string name="action_settings">Cài đặt</string>
     <string name="action_view_mode">Chế độ xem</string>
     <string name="action_thumbs">Ảnh thu nhỏ</string>
+    <string name="view_mode_compact">Danh sách · Thu gọn</string>
     <string name="view_mode_grid_off">Danh sách</string>
     <string name="view_mode_grid_media">Lưới · Chỉ đa phương tiện</string>
     <string name="view_mode_grid_all">Lưới · Mọi tệp</string>
@@ -1276,6 +1277,11 @@
     <string name="transfer_keep_structure">Giữ cấu trúc thư mục</string>
     <string name="selection_clear_all">Bỏ chọn tất cả</string>
     <string name="transfer_duplicate_paths">Đường dẫn đầu ra trùng nhau. Hãy giữ cấu trúc thư mục hoặc thay đổi lựa chọn.</string>
+    <string name="extract_to">Giải nén đến…</string>
+    <string name="progress_extract">Đang giải nén…</string>
+    <string name="msg_metadata_not_preserved">Không thể giữ lại một số thuộc tính của %1$d mục.</string>
+    <string name="transfer_preserve_permissions">Giữ quyền và chủ sở hữu</string>
+    <string name="transfer_preserve_permissions_hint">Chỉ giữ chủ sở hữu giữa các vị trí tương thích.</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">Lập chỉ mục: %1$s</string>

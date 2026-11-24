@@ -29,6 +29,7 @@ import com.twig.app.databinding.ActivityMainBinding
 import com.twig.app.databinding.DialogFtpBinding
 import com.twig.app.databinding.DialogSmbBinding
 import com.twig.app.databinding.DialogWebdavBinding
+import com.twig.app.ui.CompareActivity
 import com.twig.app.ui.FileClipboard
 import com.twig.app.share.WebShare
 import com.twig.app.ui.PaneFragment
@@ -730,7 +731,11 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         val draft = source?.destinationState?.draft ?: return null
         val target = siblingOf(source)?.viewModel?.currentDir
         val reason = if (target == null) R.string.msg_dest_not_writable else draft.blockReason(target)
-        b.tvCopyDestinationLabel.setText(if (draft.compression == null) R.string.copy_to else R.string.compress_save_to)
+        b.tvCopyDestinationLabel.setText(when {
+            draft.extraction != null -> R.string.extract_to
+            draft.compression != null -> R.string.compress_save_to
+            else -> R.string.copy_to
+        })
         b.tvCopyDestinationLabel.visibility = if (target != null && reason == null) View.VISIBLE else View.GONE
         b.tvCopyDestination.text = when {
             target == null -> getString(R.string.picker_hint_dir, getString(R.string.copy_use_destination))
@@ -748,7 +753,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         val draft = state.draft ?: return
         if (!cancelled) {
             draft.destination = renderDestination() ?: return
-            draft.compression?.saveToSource = false
+            draft.usePickedDestination()
         }
         val confirm = !cancelled || state.returnToConfirmation
         state.choosingDestination = false
@@ -827,12 +832,19 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
     }
 
-    /**
-     * Open the comparison page with the current directories of the two panes. Both sides
-     * need a selected directory first — right after launch, before any directory has been
-     * tapped, `currentDir` is null, so we prompt instead of forcing the root.
-     */
+    private fun checkedComparePair(): List<XFile>? {
+        val checked = (0..1).flatMap { paneAt(it)?.checkedFiles().orEmpty() }
+            .distinctBy { PaneViewModel.fileKey(it) }
+        return checked.takeIf { it.size == 2 && it.all { file -> !file.isDir && file.canRead } }
+    }
+
     private fun startCompare(reversed: Boolean = false) {
+        checkedComparePair()?.let { pair ->
+            val (left, right) = if (reversed) pair.asReversed() else pair
+            val title = if (left.name == right.name) left.name else "${left.name} ↔ ${right.name}"
+            startActivity(CompareActivity.filePairIntent(this, left, right, title))
+            return
+        }
         val l = paneAt(0)?.viewModel?.currentDir
         val r = paneAt(1)?.viewModel?.currentDir
         if (l == null || r == null) {
@@ -841,7 +853,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         paneAt(0)?.viewModel?.noteChangedIn(l)
         paneAt(1)?.viewModel?.noteChangedIn(r)
-        com.twig.app.ui.CompareActivity.start(this, if (reversed) r else l, if (reversed) l else r)
+        CompareActivity.start(this, if (reversed) r else l, if (reversed) l else r)
     }
 
     /** Back-triggered exits always ask; explicit exit shortcuts ask only when tasks are running. */
@@ -932,7 +944,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         val pane = activePane()?.takeIf { it.isReady() }
         val actions = pane?.stripActions() ?: PaneFragment.StripActions()
         val choosing = destinationSource() != null
-        val compare = pane?.viewModel?.currentDir?.isDir == true
+        val compare = pane?.viewModel?.currentDir?.isDir == true || checkedComparePair() != null
         for (s in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) {
             setStripEnabled(s.asNewFolder, actions.create)
             setStripEnabled(s.asCopy, actions.copy && !choosing)

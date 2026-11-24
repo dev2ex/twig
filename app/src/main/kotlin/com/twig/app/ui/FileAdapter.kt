@@ -59,8 +59,10 @@ import com.twig.core.UnixPermissions
  * - 0: tree-style list; 1/2: eligible files render as grid cells (media-only / all files),
  *   directories and expandable items (archives) still take a full row, tree expansion logic
  *   is unchanged. Websites use cells only in all-files mode.
+ * - 3: compact tree-style list with icon-sized thumbnails and the selected sort order.
  * Thumbnails (when [thumbs] is on): the tree-row icon is replaced with a larger thumbnail;
- * grid cells are filled with thumbnails; when off, cells show only the type icon.
+ * compact rows keep the regular icon size; grid cells are filled with thumbnails.
+ * When off, rows and cells show only the type icon.
  */
 class FileAdapter(
     private val density: Int,
@@ -172,7 +174,7 @@ class FileAdapter(
     private fun isCell(n: PaneViewModel.Node): Boolean = when (n) {
         is PaneViewModel.WebsiteNode -> gridMode == 2 && !n.reordering
         is PaneViewModel.FileNode -> (if (n.gridMode >= 0) n.gridMode else gridMode).let { mode ->
-            mode > 0 && n.label == null && !n.file.isDir && !n.expandable &&
+            mode in 1..2 && n.label == null && !n.file.isDir && !n.expandable &&
                 !n.file.scheme.startsWith("git") && (mode == 2 || Thumbs.canThumb(n.file))
         }
         else -> false
@@ -192,6 +194,7 @@ class FileAdapter(
         rangeSelect = true
     }
     fun selectedItems(): List<XFile> {
+        if (selected.isEmpty()) return emptyList()
         val visible = currentList.filterIsInstance<PaneViewModel.FileNode>()
             .filter { selectionKey(it) in selected }.map { it.file }.distinctBy { PaneViewModel.fileKey(it) }
         val live = visible.mapTo(HashSet()) { PaneViewModel.fileKey(it) }
@@ -553,6 +556,9 @@ class FileAdapter(
         }
     }
 
+    private fun rowName(ctx: Context, node: PaneViewModel.FileNode): String =
+        node.label ?: if (node.indexBrowse) node.file.name else FileIcons.displayName(ctx, node.file)
+
     /** Grid cell: square thumbnail + corner grey checkbox, file name is toggleable. Indentation is omitted; the parent is the directory row above. */
     inner class CellVH(private val b: ItemThumbCellBinding) : RecyclerView.ViewHolder(b.root) {
         fun bindDefaultAppIcon(node: PaneViewModel.FileNode) { if (!node.indexBrowse) FileIcons.bind(b.thumb, node.file) }
@@ -568,7 +574,7 @@ class FileAdapter(
                 b.cellName.visibility = View.VISIBLE
                 b.cellName.text = when (node) {
                     is PaneViewModel.WebsiteNode -> node.site.name
-                    is PaneViewModel.FileNode -> node.file.name
+                    is PaneViewModel.FileNode -> rowName(ctx, node)
                     else -> return
                 }
                 b.cellName.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 0.5f)
@@ -1331,13 +1337,14 @@ class FileAdapter(
         }
 
         private fun bindFile(node: PaneViewModel.FileNode) {
+            val compact = (if (node.gridMode >= 0) node.gridMode else gridMode) == 3
             val ctx = b.root.context
             val file = node.file
             b.infoToggle.setOnClickListener { onInfo(node) }
             b.infoToggle.setOnLongClickListener { onInfoLongClick(node); true }
 
             b.infoToggle.visibility = View.VISIBLE
-            b.name.text = node.label ?: file.name
+            b.name.text = rowName(ctx, node)
             if (file.scheme == com.twig.app.AppsFileSystem.SCHEME) bindApp(file)
             if (file.isSymbolicLink && !node.indexBrowse) LinkTargets.bind(b.sub, file)
             file.unixMode?.takeIf { node.depth > 0 && Prefs.unixPermissions(ctx) }?.let { mode ->
@@ -1384,6 +1391,7 @@ class FileAdapter(
             // (the thumbnail route stretches the icon cell to thumbDp and even taller for posters);
             // here we only handle what this row itself should look like.
             val dpi = ctx.resources.displayMetrics.density
+            val sharedSourceIcon = if (node.indexBrowse) null else FileIcons.sharedSourceIconRes(file)
             when {
                 // Labeled roots distinguish internal storage, / and removable media.
                 // A picker locked to a server still uses that server's source icon.
@@ -1396,6 +1404,7 @@ class FileAdapter(
                 )
                 file.scheme.startsWith("git") && file.path == "/" ->
                     b.icon.setImageResource(R.drawable.ic_git)
+                sharedSourceIcon != null -> b.icon.setImageResource(sharedSourceIcon)
                 file.isDir -> {
                     // Directories on media servers are all virtual (albums / artists / libraries…), give them a distinguishable icon
                     val mediaIcon = FileIcons.mediaDirIcon(file)
@@ -1418,8 +1427,8 @@ class FileAdapter(
                         // ★ Vertical margins must match the file branch: skip them and adjacent covers touch directly.
                         // Series / collections / playlists / media libraries **are all directories** going through this
                         // branch — movies are files, taking the branch below, hence the symptom "only the movie library has spacing".
-                        iconVMargin(b.icon, dpi.toInt())
-                        Thumbs.bind(b.icon, file, (thumbDp * dpi).toInt())
+                        if (!compact) iconVMargin(b.icon, dpi.toInt())
+                        Thumbs.bind(b.icon, file, if (compact) 0 else (thumbDp * dpi).toInt(), fixedSize = compact)
                     }
                 }
                 else -> {
@@ -1427,14 +1436,16 @@ class FileAdapter(
                     // Tree-style thumbnail (rows not handled by grid): the icon slot becomes a larger thumbnail;
                     // add minimum top/bottom margin so that thumbnails on adjacent rows don't touch when filenames are short
                     if (thumbs && Thumbs.canThumb(file)) {
-                        size(b.icon, thumbDp, dpi)
-                        iconVMargin(b.icon, dpi.toInt())
+                        if (!compact) {
+                            size(b.icon, thumbDp, dpi)
+                            iconVMargin(b.icon, dpi.toInt())
+                        }
                         // ★ Movies are **files** (Jellyfin's Movie entries have IsFolder=false), and their posters
                         // go through this branch instead of the directory branch above — without giving growPx,
                         // `maxH = maxOf(box.height, w)` crops 2:3 posters back to squares.
                         // Video / image thumbnails don't get this; the existing "crop if too tall" behaviour stands.
-                        val poster = if (Thumbs.hasCover(file)) (thumbDp * dpi).toInt() else 0
-                        Thumbs.bind(b.icon, file, poster)
+                        val poster = if (!compact && Thumbs.hasCover(file)) (thumbDp * dpi).toInt() else 0
+                        Thumbs.bind(b.icon, file, poster, fixedSize = compact)
                     }
                 }
             }
@@ -1544,8 +1555,8 @@ class FileAdapter(
         /**
          * Three-segment row for app entries: the main title keeps only the app name (the version number and
          * .apk/.xapk suffix in the file name are for when you copy it out; squeezing them after the name in the
-         * list is harder to read); the version number is moved to the right end of the main title, and the package
-         * name goes to the subtitle on the next line. Category directories ("installed" / "system") have no package
+         * list is harder to read); the version stays at the right end of the title, capped at a third
+         * of the available width with end ellipsis. The package name goes on the next line. Category directories ("installed" / "system") have no package
          * name, so they are unaffected.
          */
         private fun bindApp(file: XFile) {

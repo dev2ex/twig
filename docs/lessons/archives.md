@@ -4,12 +4,21 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Archive extraction must share readers across the batch (2026-11-23)**: reopening
+  ZIP for each entry reparsed every filename, and reopening a solid 7z decoder
+  repeatedly decompressed preceding files. Per-file 3 MiB buffers/threads and full
+  destination-directory validation scans amplified the cost for tiny files. Keep
+  indexes/decoders scoped to one read batch, with close-on-failure/cancellation;
+  preserve the fresh-reader path when mutating the source archive. Regression tests
+  should count archive channels and verify bytes, including backward solid-block
+  reads and retries, rather than assert unstable elapsed-time thresholds.
+
 - **Packing (`ArchiveWriter`, 2026-08-01)**: source and destination are only ever touched
   through `openInput()/openOutput()`, exactly like `CopyEngine`, so a combination like
   "SMB directory → local zip" costs nothing extra. Key points:
   - **7z requires seekable writes** (the header is written back), so it can only be written
     to a local file — when the destination is not local, write into cacheDir and move the
-    finished archive across. Zip is purely sequential and streams straight into the
+    finished archive across. ZIP, tar and tar.gz are purely sequential and stream straight into the
     destination's openOutput.
   - **Do not use `SevenZOutputFile(File)`**: internally it uses `Files.newByteChannel`
     (java.nio.file, API 26+) while minSdk is 24; pass your own
@@ -20,7 +29,7 @@
     dictionary in memory (~90 MB of Java heap), which OOMs easily on a phone when compressing
     large files; cap Standard at 4 MB explicitly, at a marginal cost in
     compression ratio.
-  - Packing levels are Fast / Standard / Store. ZIP uses DEFLATE 1 / 6 / method 0;
+  - ZIP uses DEFLATE 1 / 6 / method 0;
     STORED ZIP entries stream through `ZipWriter` with data descriptors instead of
     pre-reading each source for CRC/size. AES extras must carry the real method, including 0.
     7z uses LZMA2 preset 1 with a 1 MB dictionary / preset 6 capped at 4 MB / COPY.

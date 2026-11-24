@@ -6,6 +6,9 @@ import com.twig.core.FsException
 import com.twig.core.XFile
 import com.twig.core.UnixMetadata
 import com.twig.core.UnixMetadataSource
+import com.twig.core.UnixMetadataWrite
+import com.twig.core.TransferAttributes
+import com.twig.core.MetadataResult
 import com.twig.core.RandomSource
 import com.twig.core.TreeObservation
 import com.twig.core.ListingState
@@ -31,10 +34,13 @@ class LocalFileSystem(
     override val displayName: String = "Local storage",
     private val readLink: (String) -> String? = { symbolicLinkTarget?.invoke(it) },
     private val readUnix: (String) -> UnixMetadata? = { unixMetadataReader?.invoke(it) },
+    private val writeMetadata: (String, TransferAttributes) -> MetadataResult? = { path, attributes -> unixMetadataWriter?.invoke(path, attributes) },
+    private val writeLink: (String, String) -> Boolean = { path, target -> symbolicLinkWriter?.invoke(path, target) ?: false },
     private val readContext: (String) -> String? = { selinuxContextReader?.invoke(it) },
-) : FileSystem, com.twig.core.ResumableWrite, UnixMetadataSource {
+) : FileSystem, com.twig.core.ResumableWrite, UnixMetadataSource, UnixMetadataWrite {
 
     override val scheme: String = SCHEME
+    override val ownershipDomain = "local"
 
     override fun root(): XFile = toXFile(rootDir)
 
@@ -266,6 +272,18 @@ class LocalFileSystem(
     override fun canResumeWrites(directory: XFile): Boolean =
         directory.scheme == scheme && documents(directory) == null
 
+    override fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> {
+        documents(directory)?.let { fs -> return fs.list(directory).filter { it.name in names } }
+        val parent = File(directory.path)
+        // A failed inspection is unknown, not a missing child. Keep the elevated
+        // listing fallback and its errors for directories Java cannot inspect.
+        if (!parent.isDirectory || !parent.canRead()) return list(directory).filter { it.name in names }
+        return names.mapNotNull { name ->
+            val child = File(parent, name)
+            if (child.exists() || readLink(child.path) != null) toXFile(child) else null
+        }
+    }
+
     override fun appendPartial(file: XFile): OutputStream = openOutput(file, true)
 
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
@@ -360,9 +378,34 @@ class LocalFileSystem(
         return !parent.canRead()
     }
 
-    override fun setModifiedTime(file: XFile, time: Long): Boolean =
-        documents(file)?.setModifiedTime(file, time)
-            ?: (File(file.path).setLastModified(time) || fallback?.setModifiedTime(file.path, time) == true)
+    override fun setModifiedTime(file: XFile, time: Long): Boolean {
+        documents(file)?.let { return it.setModifiedTime(file, time) }
+        if (file.isSymbolicLink || readLink(file.path) != null) return false
+        return File(file.path).setLastModified(time) || fallback?.setModifiedTime(file.path, time) == true
+    }
+
+    override fun applyMetadata(file: XFile, attributes: TransferAttributes): MetadataResult {
+        documents(file)?.let { return com.twig.core.TransferMetadata.apply(it, file, attributes) }
+        val direct = writeMetadata(file.path, attributes) ?: run {
+            val link = file.isSymbolicLink || readLink(file.path) != null
+            val time = attributes.modified?.takeUnless { link }?.let { File(file.path).setLastModified(it) } ?: false
+            MetadataResult(attributes.mode == null && attributes.uid == null && attributes.gid == null &&
+                (attributes.modified == null || link || time), time, if (time) File(file.path).lastModified() else null)
+        }
+        if (direct.complete) return direct
+        val elevated = fallback?.applyMetadata(file.path, attributes) ?: return direct
+        return MetadataResult(elevated.complete, direct.modified || elevated.modified, elevated.modifiedTime ?: direct.modifiedTime)
+    }
+
+    override fun createSymbolicLink(parent: XFile, name: String, target: String): XFile {
+        if (documents(parent) != null) throw FsException("Document storage cannot create symbolic links")
+        require(name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\u0000' !in name)
+        val path = super.createFile(parent, name).path
+        val created = runCatching { writeLink(path, target) }.getOrDefault(false)
+        if (!created && fallback?.createSymbolicLink(path, target) != true) throw FsException("Cannot create symbolic link: $name")
+        changed?.invoke(path)
+        return XFile(scheme, path, false, isSymbolicLink = true, linkTarget = target)
+    }
 
     override fun createFile(parent: XFile, name: String): XFile =
         documents(parent)?.createFile(parent, name) ?: super.createFile(parent, name)
@@ -437,18 +480,18 @@ class LocalFileSystem(
             canWrite = f.canWrite(),
             isSymbolicLink = link,
             linkTarget = target,
-            unixMode = unix?.mode,
+            unixMode = unix?.mode, unixUid = unix?.uid, unixGid = unix?.gid,
         )
     }
 
-    override fun unixMetadata(file: XFile): UnixMetadata? {
+    override fun unixMetadata(file: XFile, includeContext: Boolean): UnixMetadata? {
         if (documents(file) != null) return null
-        val unix = readUnix(file.path) ?: return fallback?.unixMetadata(file.path)
-        return unix.copy(selinuxContext = readContext(file.path) ?: fallback?.selinuxContext(file.path))
+        val unix = readUnix(file.path) ?: return fallback?.unixMetadata(file.path, includeContext)
+        return if (includeContext) unix.copy(selinuxContext = readContext(file.path) ?: fallback?.selinuxContext(file.path)) else unix
     }
 
     /** Called from properties on a worker thread; privileged listings do not read each link. */
-    fun linkTarget(file: XFile): String? =
+    override fun linkTarget(file: XFile): String? =
         file.linkTarget ?: readLink(file.path) ?: fallback?.readLink(file.path)
 
     /** Only an explicitly selected, unresolved link needs a privileged round trip. */
@@ -463,6 +506,8 @@ class LocalFileSystem(
 
         /** Android supplies Os.readlink; this module also runs on JVMs and Android API 24. */
         @Volatile var symbolicLinkTarget: ((String) -> String?)? = null
+        @Volatile var unixMetadataWriter: ((String, TransferAttributes) -> MetadataResult)? = null
+        @Volatile var symbolicLinkWriter: ((String, String) -> Boolean)? = null
         @Volatile var unixMetadataReader: ((String) -> UnixMetadata?)? = null
         @Volatile var selinuxContextReader: ((String) -> String?)? = null
 

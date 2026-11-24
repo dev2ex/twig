@@ -6,6 +6,18 @@ Update this reference in place when behavior changes.
 
 ## Pane layout
 
+The shared `fragment_pane` keeps left-to-right geometry in every locale: tree
+indentation, icons, selection buttons, grid order and path segments retain their
+positions in Main and both pickers. Text retains Android's bidirectional rendering,
+including Arabic file names. Row titles, including root/group names, saved server
+names and Add actions, align to the left edge of their title box regardless of text
+direction. Other screens keep their locale-directed layout.
+
+App list rows keep the version to the right of the name. `AppTitleRow` caps the
+version at one third of the available title width with end ellipsis, preserving
+space for the name even in narrow panes. Short versions keep their natural width;
+the package name remains on the next line.
+
 `MainActivity` + two resident `PaneFragment`s (ViewPager2 was dropped; visibility
 toggling + fling gestures). `Prefs.paneLayout` chooses follow-orientation (default),
 single or dual panes; `Prefs.dualPane` drives visibility, focus, swipe handling and
@@ -174,19 +186,26 @@ playlist exports. M3U network locations use `type://server/path`; malformed sing
 source addresses are skipped.
 Internal `scheme:path` keys remain separate from display text.
 
-## Grid view
+## List and grid views
 
 Grid view (independent of the thumbnail preference): the same RecyclerView switches to
 a `GridLayoutManager` and mixes spans — ordinary rows take a full span, file cells take
 one column, and the column count adapts to the pane width / 96dp. Directories and
 expandable items (archives) always take a full row, and tree expansion logic is
-unchanged. Group sorting lives in `PaneViewModel.sortList` and applies **when the
-thumbnail master switch is on or grid view is on** (tree list and grid are treated
-alike): directories → [in the grid's "All files" mode: expandable archives] → files
+unchanged. Group sorting lives in `PaneViewModel.sortList` and applies when the
+thumbnail master switch is on or grid view is on, except in List · Compact:
+directories → [in the grid's "All files" mode: expandable archives] → files
 that can produce a thumbnail → everything else, with the user's chosen sort inside each
 group. Archives get their own group only in the "All files" grid — there they are the
 only full-width row in a sea of cells, and leaving one in the middle would cut the grid
 in half.
+
+List · Compact (view value `3`) keeps the selected file/folder sorting without media
+grouping. Thumbnails and directory covers stay in the regular square icon slot,
+including memory-cache hits and asynchronous loads; cached large-thumbnail shapes
+do not resize compact rows. The thumbnail master switch still controls image loading.
+It uses the same global defaults, directory overrides, recursion and backup storage
+as the other views.
 
 ## SQLite browsing
 
@@ -239,6 +258,15 @@ listing snapshots using the same capacity format; deeper folders retain ordinary
 including when pinned. Unsupported servers retain ordinary metadata.
 Remote labels update on listing/refresh. See [WiFi sharing](wifi-sharing.md#storage-capacity-over-webdav)
 for quota semantics and protocol behavior.
+
+### Shared Twig source rows
+
+A marked Twig all-sources WebDAV endpoint presents its immediate source directories
+with their source icons and prefix-free labels through `SourcePresentationSource`.
+Internal storage, root, apps and trash use the local UI language. Paths and file names
+keep their full canonical addresses; ordinary WebDAV directories are unchanged.
+Available/total capacity remains visible on shared internal storage and root rows.
+See [WiFi sharing](wifi-sharing.md#source-presentation-over-webdav) for the wire contract.
 
 ## Index browser
 

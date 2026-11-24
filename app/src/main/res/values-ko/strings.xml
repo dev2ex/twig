@@ -159,6 +159,7 @@
     <string name="action_settings">설정</string>
     <string name="action_view_mode">보기</string>
     <string name="action_thumbs">미리보기</string>
+    <string name="view_mode_compact">목록 · 간결하게</string>
     <string name="view_mode_grid_off">목록</string>
     <string name="view_mode_grid_media">격자 · 미디어만</string>
     <string name="view_mode_grid_all">격자 · 모든 파일</string>
@@ -1277,6 +1278,11 @@
     <string name="transfer_keep_structure">폴더 구조 유지</string>
     <string name="selection_clear_all">모두 선택 해제</string>
     <string name="transfer_duplicate_paths">출력 경로가 중복됩니다. 폴더 구조를 유지하거나 선택 항목을 변경하세요.</string>
+    <string name="extract_to">압축 풀 위치…</string>
+    <string name="progress_extract">압축 푸는 중…</string>
+    <string name="msg_metadata_not_preserved">%1$d개 항목의 일부 속성을 유지하지 못했습니다.</string>
+    <string name="transfer_preserve_permissions">권한 및 소유자 유지</string>
+    <string name="transfer_preserve_permissions_hint">소유자는 호환되는 위치 사이에서만 유지됩니다.</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">색인 시간: %1$s</string>

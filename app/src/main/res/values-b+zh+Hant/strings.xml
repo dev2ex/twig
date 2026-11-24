@@ -159,6 +159,7 @@
     <string name="action_settings">設定</string>
     <string name="action_view_mode">檢視</string>
     <string name="action_thumbs">縮圖</string>
+    <string name="view_mode_compact">列表 · 緊湊</string>
     <string name="view_mode_grid_off">列表</string>
     <string name="view_mode_grid_media">網格 · 僅媒體檔案</string>
     <string name="view_mode_grid_all">網格 · 全部檔案</string>
@@ -1276,6 +1277,11 @@
     <string name="transfer_keep_structure">保留目錄結構</string>
     <string name="selection_clear_all">清空選取</string>
     <string name="transfer_duplicate_paths">來源包含重複的輸出路徑，請開啟保留目錄結構或調整選取。</string>
+    <string name="extract_to">解壓縮至…</string>
+    <string name="progress_extract">正在解壓縮…</string>
+    <string name="msg_metadata_not_preserved">%1$d 個項目的部分屬性無法保留。</string>
+    <string name="transfer_preserve_permissions">保留權限和擁有者</string>
+    <string name="transfer_preserve_permissions_hint">僅在相容的位置之間保留擁有者。</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">索引時間：%1$s</string>

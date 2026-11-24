@@ -159,6 +159,7 @@
     <string name="action_settings">Einstellungen</string>
     <string name="action_view_mode">Ansicht</string>
     <string name="action_thumbs">Vorschaubilder</string>
+    <string name="view_mode_compact">Liste · Kompakt</string>
     <string name="view_mode_grid_off">Liste</string>
     <string name="view_mode_grid_media">Raster · Nur Medien</string>
     <string name="view_mode_grid_all">Raster · Alle Dateien</string>
@@ -1277,6 +1278,11 @@
     <string name="transfer_keep_structure">Ordnerstruktur beibehalten</string>
     <string name="selection_clear_all">Auswahl leeren</string>
     <string name="transfer_duplicate_paths">Quellen haben doppelte Zielpfade. Ordnerstruktur aktivieren oder Auswahl ändern.</string>
+    <string name="extract_to">Entpacken nach…</string>
+    <string name="progress_extract">Wird entpackt…</string>
+    <string name="msg_metadata_not_preserved">Bei %1$d Elementen konnten einige Attribute nicht beibehalten werden.</string>
+    <string name="transfer_preserve_permissions">Berechtigungen und Eigentümer beibehalten</string>
+    <string name="transfer_preserve_permissions_hint">Eigentümer werden nur zwischen kompatiblen Speicherorten übernommen.</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">Indexiert: %1$s</string>

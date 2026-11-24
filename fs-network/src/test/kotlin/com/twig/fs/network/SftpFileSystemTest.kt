@@ -100,6 +100,141 @@ class SftpFileSystemTest {
     }
 
     @Test
+    fun tarGzipPreservesSftpMetadataLinksAndConnectionRoot() {
+        val source = File(home, "srv/source").apply { mkdirs() }
+        val script = File(source, "run.sh").apply { writeText("#!/bin/sh\nexit 0\n") }
+        Files.setPosixFilePermissions(script.toPath(), PosixFilePermissions.fromString("rwxr-x---"))
+        script.setLastModified(1600000000000)
+        Files.createSymbolicLink(File(source, "cycle").toPath(), Path.of("."))
+        Files.createSymbolicLink(File(source, "missing").toPath(), Path.of("nowhere"))
+        val rooted = SftpFileSystem(SftpConfig("localhost", server.port, "u", "p", path = "srv"), "sftp-tar")
+        FsRegistry.register(rooted)
+        val destination = Files.createTempDirectory("sftp-tar-output").toFile()
+        try {
+            val item = rooted.list(rooted.root()).single()
+            val entries = rooted.list(item).associateBy { it.name }
+            val metadata = rooted.unixMetadata(entries.getValue("run.sh"))!!
+            assertEquals(0x1E8, metadata.mode and 0xFFF) // 0750.
+            assertEquals((Files.getAttribute(script.toPath(), "unix:uid") as Number).toLong(), metadata.uid)
+            assertEquals((Files.getAttribute(script.toPath(), "unix:gid") as Number).toLong(), metadata.gid)
+            assertEquals(1600000000000, metadata.modified)
+            assertNull(metadata.changed)
+            assertTrue(rooted.unixMetadata(entries.getValue("missing"))!!.isSymbolicLink)
+            assertEquals("nowhere", rooted.linkTarget(entries.getValue("missing")))
+            val archive = File(destination, "sftp.tar.gz")
+            val local = LocalFileSystem()
+            com.twig.fs.archive.ArchiveWriter.compress(listOf(item), local.resolve(destination.path),
+                XFile("file", archive.path, false), com.twig.fs.archive.ArchiveWriter.Format.TAR_GZ)
+            val seen = mutableSetOf<String>()
+            java.util.zip.GZIPInputStream(archive.inputStream()).use { gzip ->
+                org.apache.commons.compress.archivers.tar.TarArchiveInputStream(gzip).use { tar ->
+                    while (true) {
+                        val entry = tar.nextTarEntry ?: break
+                        seen += entry.name
+                        when (entry.name) {
+                            "source/run.sh" -> {
+                                assertEquals(0x1E8, entry.mode and 0xFFF)
+                                assertEquals(metadata.uid, entry.longUserId)
+                                assertEquals(metadata.gid, entry.longGroupId)
+                                assertEquals(metadata.modified, entry.lastModifiedDate.time)
+                                assertEquals(script.readText(), tar.readBytes().decodeToString())
+                            }
+                            "source/cycle", "source/missing" -> {
+                                assertTrue(entry.isSymbolicLink)
+                                assertEquals(if (entry.name.endsWith("cycle")) "." else "nowhere", entry.linkName)
+                            }
+                        }
+                    }
+                }
+            }
+            assertEquals(setOf("source/", "source/run.sh", "source/cycle", "source/missing"), seen)
+            assertTrue(rooted.list(rooted.root()).isNotEmpty())
+        } finally {
+            rooted.disconnect()
+            FsRegistry.unregister(rooted.scheme)
+            destination.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun copyingLocalToSftpPreservesPermissionsAndTimeWithoutCopyingForeignOwnership() {
+        val directory = Files.createTempDirectory("sftp-metadata-local").toFile()
+        try {
+            val file = File(directory, "run").apply { writeText("script"); setLastModified(1600000000123) }
+            val local = LocalFileSystem()
+            val item = local.resolve(file.path).copy(unixMode = 0x81E9, unixUid = 900001, unixGid = 900002)
+            val applied = mutableListOf<com.twig.core.TransferAttributes>()
+            val destination = object : com.twig.core.FileSystem by fs, com.twig.core.UnixMetadataSource by fs,
+                com.twig.core.UnixMetadataWrite {
+                override fun applyMetadata(file: XFile, attributes: com.twig.core.TransferAttributes): com.twig.core.MetadataResult {
+                    applied += attributes
+                    return fs.applyMetadata(file, attributes)
+                }
+                override fun createSymbolicLink(parent: XFile, name: String, target: String) = fs.createSymbolicLink(parent, name, target)
+            }
+            FsRegistry.register(destination)
+            val checkpoint = com.twig.core.TransferCheckpoint()
+            CopyEngine.transfer(listOf(item), fs.root(), false, checkpoint = checkpoint)
+            val output = fs.stat("/run")!!
+            assertEquals("script", File(home, "run").readText())
+            assertEquals(0x1E9, output.unixMode!! and 0xFFF)
+            assertEquals(1600000000000L, output.lastModified)
+            assertEquals(output.lastModified, checkpoint.outputs.values.single().lastModified)
+            assertNull(applied.single().uid)
+            assertNull(applied.single().gid)
+            assertTrue(checkpoint.metadataFailures.isEmpty())
+            val link = fs.createSymbolicLink(fs.root(), "relative-link", "run")
+            assertEquals("run", fs.linkTarget(link))
+            assertEquals("run", Files.readSymbolicLink(File(home, "relative-link").toPath()).toString())
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test
+    fun connectionsToTheSameServerShareOwnershipEvenWithDifferentRoots() {
+        val from = File(home, "from").apply { mkdirs() }
+        File(from, "payload").writeText("same user namespace")
+        File(home, "to").mkdir()
+        val source = SftpFileSystem(SftpConfig("localhost", server.port, "u", "p", path = "from"), "sftp-source")
+        val target = SftpFileSystem(SftpConfig("localhost", server.port, "u", "p", path = "to"), "sftp-target")
+        var applied: com.twig.core.TransferAttributes? = null
+        val destination = object : com.twig.core.FileSystem by target, com.twig.core.UnixMetadataSource by target,
+            com.twig.core.UnixMetadataWrite {
+            override fun applyMetadata(file: XFile, attributes: com.twig.core.TransferAttributes): com.twig.core.MetadataResult {
+                applied = attributes
+                return target.applyMetadata(file, attributes)
+            }
+            override fun createSymbolicLink(parent: XFile, name: String, value: String) = target.createSymbolicLink(parent, name, value)
+        }
+        FsRegistry.register(source); FsRegistry.register(destination)
+        try {
+            val item = source.list(source.root()).single()
+            val info = source.unixMetadata(item)!!
+            CopyEngine.transfer(listOf(item), target.root(), false)
+            assertEquals(info.uid, applied!!.uid)
+            assertEquals(info.gid, applied!!.gid)
+            assertEquals("same user namespace", File(home, "to/payload").readText())
+        } finally {
+            source.disconnect(); target.disconnect()
+            FsRegistry.unregister(source.scheme); FsRegistry.unregister(target.scheme)
+        }
+    }
+
+    @Test
+    fun metadataOnASftpLinkNeverChangesItsTarget() {
+        val target = File(home, "target").apply { writeText("unchanged"); setLastModified(1600000000000) }
+        val permissions = Files.getPosixFilePermissions(target.toPath())
+        Files.createSymbolicLink(File(home, "link").toPath(), Path.of("target"))
+        val result = fs.applyMetadata(fs.stat("/link")!!, com.twig.core.TransferAttributes(mode = 0, modified = 1700000000000))
+        assertTrue(result.complete)
+        assertEquals(permissions, Files.getPosixFilePermissions(target.toPath()))
+        assertEquals(1600000000000L, target.lastModified())
+        assertEquals("unchanged", target.readText())
+        val cannotChownLink = fs.applyMetadata(fs.stat("/link")!!, com.twig.core.TransferAttributes(uid = 900001))
+        assertFalse(cannotChownLink.complete)
+        assertEquals(permissions, Files.getPosixFilePermissions(target.toPath()))
+    }
+
+    @Test
     fun uploadListDownload() {
         fs.openOutput(XFile("sftp", "/hello.txt", false)).use { it.write("hi-sftp".toByteArray()) }
 

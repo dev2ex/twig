@@ -47,10 +47,35 @@ class UnixMetadataTest {
         assertEquals(stat(link.path).mode, listed.getValue("link").unixMode)
         assertEquals(target.length(), listed.getValue("link").size)
         assertEquals(link.path, listed.getValue("link").path)
+        val basic = fs.unixMetadata(listed.getValue("link"), includeContext = false)!!
+        assertEquals(stat(link.path).uid, basic.uid)
+        assertEquals(0, contexts)
         val metadata = fs.unixMetadata(listed.getValue("link"))!!
         assertEquals(stat(link.path).uid, metadata.uid)
         assertEquals("u:object_r:app_data_file:s0", metadata.selinuxContext)
         assertEquals(1, contexts)
+    }
+
+    @Test fun `privileged metadata writes preserve quoted paths without following links`() {
+        val file = tmp.newFile("permissions ' newline\nfile").apply { writeText("keep"); setLastModified(1600000000000) }
+        val link = File(tmp.root, "link ' newline\nname")
+        val shell = PrivilegedShell(SuLauncher("/bin/sh"), timeoutMs = 10000)
+        assertTrue(shell.connect(grantTimeoutMs = 10000))
+        try {
+            val privileged = PrivilegedFs(shell)
+            val info = stat(file.path)
+            val result = privileged.applyMetadata(file.path, com.twig.core.TransferAttributes(
+                mode = 0x1E8, uid = info.uid, gid = info.gid, modified = 1600000100000))
+            assertTrue(result.complete)
+            assertEquals(0x1E8, stat(file.path).mode and 0xFFF)
+            assertEquals(1600000100000L, file.lastModified())
+            assertTrue(privileged.createSymbolicLink(link.path, file.path))
+            assertEquals(file.path, privileged.readLink(link.path))
+            assertTrue(privileged.applyMetadata(link.path, com.twig.core.TransferAttributes(mode = 0, modified = 1700000000000)).complete)
+            assertEquals(0x1E8, stat(file.path).mode and 0xFFF)
+            assertEquals(1600000100000L, file.lastModified())
+            assertEquals("keep", file.readText())
+        } finally { shell.close() }
     }
 
     @Test fun `privileged properties use lstat with quoted newline paths and unreadable attributes stay unknown`() {

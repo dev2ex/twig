@@ -161,6 +161,7 @@
     <string name="action_settings">Настройки</string>
     <string name="action_view_mode">Режим просмотра</string>
     <string name="action_thumbs">Миниатюры</string>
+    <string name="view_mode_compact">Список · Компактный</string>
     <string name="view_mode_grid_off">Список</string>
     <string name="view_mode_grid_media">Сетка · Только медиа</string>
     <string name="view_mode_grid_all">Сетка · Все файлы</string>
@@ -1313,6 +1314,11 @@
     <string name="transfer_keep_structure">Сохранить структуру папок</string>
     <string name="selection_clear_all">Снять выделение</string>
     <string name="transfer_duplicate_paths">Пути назначения повторяются. Сохраните структуру папок или измените выбор.</string>
+    <string name="extract_to">Распаковать в…</string>
+    <string name="progress_extract">Распаковка…</string>
+    <string name="msg_metadata_not_preserved">Не удалось сохранить некоторые атрибуты %1$d элементов.</string>
+    <string name="transfer_preserve_permissions">Сохранять права и владельца</string>
+    <string name="transfer_preserve_permissions_hint">Владелец сохраняется только между совместимыми расположениями.</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">Индекс: %1$s</string>

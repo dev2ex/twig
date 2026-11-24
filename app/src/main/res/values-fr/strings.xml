@@ -159,6 +159,7 @@
     <string name="action_settings">Paramètres</string>
     <string name="action_view_mode">Affichage</string>
     <string name="action_thumbs">Miniatures</string>
+    <string name="view_mode_compact">Liste · Compacte</string>
     <string name="view_mode_grid_off">Liste</string>
     <string name="view_mode_grid_media">Grille · Médias seuls</string>
     <string name="view_mode_grid_all">Grille · Tous les fichiers</string>
@@ -1277,6 +1278,11 @@
     <string name="transfer_keep_structure">Conserver la structure des dossiers</string>
     <string name="selection_clear_all">Tout désélectionner</string>
     <string name="transfer_duplicate_paths">Des chemins de sortie sont en double. Conservez la structure ou modifiez la sélection.</string>
+    <string name="extract_to">Extraire vers…</string>
+    <string name="progress_extract">Extraction…</string>
+    <string name="msg_metadata_not_preserved">Certains attributs de %1$d éléments n’ont pas pu être conservés.</string>
+    <string name="transfer_preserve_permissions">Conserver les permissions et le propriétaire</string>
+    <string name="transfer_preserve_permissions_hint">Le propriétaire est conservé uniquement entre emplacements compatibles.</string>
 
     <!-- On-device file index -->
     <string name="index_recorded">Indexé le %1$s</string>

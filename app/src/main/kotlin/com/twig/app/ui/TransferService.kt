@@ -77,6 +77,9 @@ object Transfers {
             val move: Boolean,
             val fromClipboard: Boolean,
             val targetPaths: Map<String, String> = emptyMap(),
+            val destinationFolder: String? = null,
+            val streamingTar: XFile? = null,
+            val preservePermissions: Boolean = false,
         ) : Work()
 
         /**
@@ -90,6 +93,7 @@ object Transfers {
             val pairs: List<Pair<XFile, XFile>>,
             val move: Boolean,
             val duplicate: Boolean = false,
+            val preservePermissions: Boolean = false,
         ) : Work() {
             // Keep generated destinations stable across retries, including partially copied directories.
             var targetNames: Map<String, String>? = null
@@ -167,6 +171,7 @@ object Transfers {
 
         /** Entries skipped because their name cannot be written into a directory (zip slip attempts); reported when the transfer ends. */
         @Volatile var refused = 0
+        @Volatile var metadataFailures = 0
 
         /** "Apply to all" remembered choice (only when the conflict dialog's checkbox is ticked). */
         @Volatile var applyAll: CopyEngine.Decision? = null
@@ -300,6 +305,8 @@ object Transfers {
                 post(s)
             }
 
+            override fun onMetadataNotPreserved(file: XFile) { s.metadataFailures++ }
+
             override fun onItemDone(isDir: Boolean) {
                 if (isDir) { if (s.dirsLeft > 0) s.dirsLeft-- } else { if (s.filesLeft > 0) s.filesLeft-- }
                 post(s)
@@ -314,21 +321,37 @@ object Transfers {
                     runCatching { FsRegistry.of(partial.file).delete(partial.file) }
                 }
             }
+            val copyDestination = (s.work as? Work.Copy)?.let { work ->
+                val name = work.destinationFolder
+                if (name == null || s.cancelled.get()) work.dest else {
+                    require(com.twig.core.SourceLayout.isSafeSegment(name)) { ctx.getString(R.string.batch_invalid_name, name) }
+                    val fs = FsRegistry.of(work.dest)
+                    val existing = fs.list(work.dest).firstOrNull { it.name == name }
+                    if (existing != null && !existing.isDir)
+                        throw com.twig.core.FsException(ctx.getString(R.string.err_goto_not_dir, name))
+                    existing ?: fs.mkdir(work.dest, name)
+                }
+            }
+            val streamingTar = (s.work as? Work.Copy)?.streamingTar
             val pairs = when (val w = s.work) {
-                is Work.Copy -> w.items.map { it to w.dest }
+                is Work.Copy -> w.items.map { it to requireNotNull(copyDestination) }
                 is Work.Sync -> w.pairs
                 else -> emptyList()
             }
             val remaining = if (pairs.isEmpty()) s.work.items else pairs.filter { (src, dest) ->
                 "root:" + s.checkpoint.key(src, dest) !in s.checkpoint.completed
             }.map { it.first }
-            val plan = s.plan
+            val plan = if (streamingTar != null) CopyEngine.Plan(0, 0, 0) else s.plan
                 ?: s.work.takeIf { s.isDelete }?.let { w ->
                     CopyEngine.Plan(0, w.items.count { !it.isDir }, w.items.count { it.isDir })
                 }
-                ?: runCatching { CopyEngine.plan(remaining) }.getOrNull()
+                ?: runCatching {
+                    val work = s.work
+                    if (work is Work.Compress) ArchiveWriter.plan(remaining, work.format) { s.cancelled.get() }
+                    else CopyEngine.plan(remaining)
+                }.getOrNull()
                 ?: CopyEngine.Plan(0, 0, 0)
-            s.plan = plan
+            s.plan = plan.takeIf { streamingTar == null }
             s.dirsLeft = plan.dirs
             s.filesLeft = plan.files
             post(s)
@@ -363,10 +386,15 @@ object Transfers {
                     }
                 }
                 is Work.Download -> w.task.execute(ctx, w.dest, listener, isCancelled = { s.cancelled.get() })
-                is Work.Copy -> CopyEngine.transfer(
-                    w.items, w.dest, w.move, listener,
+                is Work.Copy -> if (streamingTar != null) CopyEngine.transferSequential(
+                    com.twig.fs.archive.StreamingTar.open(streamingTar) { s.cancelled.get() },
+                    requireNotNull(copyDestination), listener, { s.cancelled.get() }, resolverFor(s), s.checkpoint,
+                    preservePermissions = w.preservePermissions,
+                ) else CopyEngine.transfer(
+                    w.items, requireNotNull(copyDestination), w.move, listener,
                     { s.cancelled.get() }, resolverFor(s), plan.bytes, s.checkpoint,
                     targetPaths = w.targetPaths,
+                    preservePermissions = w.preservePermissions,
                 )
                 is Work.Sync -> {
                     if (w.duplicate && w.targetNames == null) {
@@ -391,6 +419,7 @@ object Transfers {
                             srcs, dest, w.move, offset,
                             { s.cancelled.get() }, resolverFor(s), plan.bytes, s.checkpoint,
                             targetNames = w.targetNames.orEmpty(),
+                            preservePermissions = w.preservePermissions,
                         )
                         base += lastCopied
                     }
@@ -407,6 +436,7 @@ object Transfers {
             }
         }.map { }
 
+        s.metadataFailures = s.checkpoint.metadataFailures.size
         s.finished = result
         if (s.cancelled.get() || result.isSuccess) discardPartials(s)
         finish(ctx, s, onComplete)
@@ -483,12 +513,14 @@ object Transfers {
             } else if (u == null) pendingResult = s
             val error = s.finished?.exceptionOrNull()
             val cancelled = s.cancelled.get() || error is ArchiveWriter.Cancelled
-            val message = when {
+            val baseMessage = when {
                 cancelled -> ctx.getString(R.string.dialog_cancel)
                 error != null -> error.message ?: ctx.getString(R.string.err_failed)
                 s.refused > 0 -> ctx.getString(R.string.msg_done_refused, s.refused)
                 else -> ctx.getString(R.string.msg_done)
             }
+            val message = if (!cancelled && error == null && s.metadataFailures > 0)
+                baseMessage + "\n" + ctx.getString(R.string.msg_metadata_not_preserved, s.metadataFailures) else baseMessage
             OperationFeedback.finished(
                 ctx, ctx.getString(when {
                     s.isShare -> R.string.action_share

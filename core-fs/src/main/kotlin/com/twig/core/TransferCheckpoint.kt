@@ -6,6 +6,10 @@ import java.io.OutputStream
 interface ResumableWrite {
     fun canResumeWrites(directory: XFile): Boolean = true
     fun appendPartial(file: XFile): OutputStream
+
+    /** Exact child lookups for staging validation; listing failures must propagate. */
+    fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> =
+        (this as FileSystem).list(directory).filter { it.name in names }
 }
 
 /** Owned by one transfer, reused only by its manual retries. Never infer completion from file size. */
@@ -16,8 +20,11 @@ class TransferCheckpoint {
     private val skipped = linkedSetOf<String>()
     fun skip(failed: Failure) { skipped.add(locationKey(failed.source, failed.directory)) }
     fun isSkipped(source: XFile, directory: XFile): Boolean = locationKey(source, directory) in skipped
+    /** Sequential entry identities are unique within their one transfer, even before parents exist. */
+    internal fun isSourceSkipped(source: XFile): Boolean = skipped.any { it.startsWith(source.toUri() + "\u0000") }
     private fun locationKey(source: XFile, directory: XFile) = source.toUri() + "\u0000" + directory.toUri()
 
+    val metadataFailures = linkedSetOf<String>()
     val completed = linkedSetOf<String>()
     val outputs = linkedMapOf<String, XFile>()
     val partials = linkedMapOf<String, Partial>()
