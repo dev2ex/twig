@@ -4,6 +4,7 @@ import android.content.Context
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexAccessException
 import com.twig.app.index.IndexSelection
+import com.twig.app.index.ScanExclusionSettings
 import com.twig.app.secure.Secrets
 import com.twig.core.XFile
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,9 +21,9 @@ import kotlinx.coroutines.flow.flowOn
 internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher = Dispatchers.IO,
     forceLive: Boolean = false, selection: IndexSelection? = null,
 ): Flow<DirStat> = flow {
-    val cached = try {
-        if (Secrets.locked(ctx)) throw IndexAccessException()
-        if (forceLive || !com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(ctx)) null else FileIndexes.runtime(ctx).openRead(root, selection)?.use { read ->
+    val useIndex = !forceLive && ScanExclusionSettings.propertiesUseIndex(ctx)
+    suspend fun readIndex(selected: IndexSelection?): DirStat? = try {
+        FileIndexes.runtime(ctx).openRead(root, selected)?.use { read ->
             val totals = read.totals()
             currentCoroutineContext().ensureActive()
             DirStat(totals.files.toInt(), totals.directories.toInt(), totals.knownBytes,
@@ -32,11 +33,18 @@ internal fun directoryStats(ctx: Context, root: XFile, io: CoroutineDispatcher =
     } catch (e: java.util.concurrent.CancellationException) { throw e
     } catch (e: SecurityException) { DirStat(failed = true, incomplete = true)
     } catch (_: Exception) { null /* Optional storage failure: retain live statistics. */ }
-    if (cached != null) { emit(cached); return@flow }
-    scanDirStat(root, io, FileIndexes.observations(ctx, "properties")).map {
+    if (Secrets.locked(ctx)) { emit(DirStat(failed = true, incomplete = true)); return@flow }
+    if (useIndex) readIndex(selection)?.let { emit(it); return@flow }
+    val generate = useIndex && FileIndexes.supports(root)
+    var published = false
+    val observations = if (generate) FileIndexes.observations(ctx, "generate", onPublished = { published = true })
+        else FileIndexes.observations(ctx, "properties")
+    scanDirStat(root, io, observations) { scanned ->
+        if (published) readIndex(null) ?: scanned else scanned
+    }.map {
         currentCoroutineContext().ensureActive()
         if (Secrets.locked(ctx)) throw IndexAccessException()
-        it.copy(liveDirectories = 1)
+        if (it.indexes.isEmpty()) it.copy(liveDirectories = 1) else it
     }.catch { error ->
         if (error is java.util.concurrent.CancellationException) throw error
         emit(DirStat(failed = true, incomplete = true))

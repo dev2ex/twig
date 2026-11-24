@@ -71,7 +71,10 @@ fun scanSelectionStat(targets: List<XFile>, io: CoroutineDispatcher = Dispatcher
  * run with traversal on [io]; no database or filesystem work is moved into rendering.
  * [io] is injectable so unit tests can drive the worker with a test dispatcher.
  */
-fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO, observations: ScanObservationFactory? = null): Flow<DirStat> = channelFlow {
+internal fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO,
+    observations: ScanObservationFactory? = null, finalize: suspend (DirStat) -> DirStat = { it },
+): Flow<DirStat> = channelFlow {
+    lateinit var final: DirStat
     observedScan(root, observations) { observation ->
         var files = 0
         var dirs = 0
@@ -93,9 +96,10 @@ fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO, observati
             }
         }
         context.ensureActive()
-        send(DirStat(files, dirs, bytes,
+        final = DirStat(files, dirs, bytes,
             incomplete = result.limited || result.failedListings || visited >= DIR_SCAN_MAX_ENTRIES,
-            failed = result.failedListings, skippedDirectories = result.skippedDirectories))
+            failed = result.failedListings, skippedDirectories = result.skippedDirectories)
         result.attempt(visited >= DIR_SCAN_MAX_ENTRIES)
     }
+    send(finalize(final))
 }.flowOn(io)

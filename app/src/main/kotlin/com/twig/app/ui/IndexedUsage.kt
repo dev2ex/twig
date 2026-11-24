@@ -6,6 +6,8 @@ import com.twig.app.index.AuthorizedIndexRead
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexAccessException
 import com.twig.app.index.IndexScanState
+import com.twig.app.index.IndexSelection
+import com.twig.app.index.ScanExclusionSettings
 import com.twig.app.index.outermostRoots
 import com.twig.app.index.toFile
 import com.twig.app.secure.Secrets
@@ -75,6 +77,7 @@ internal class IndexedUsage(private val ctx: Context, private val read: Authoriz
 
 internal data class UsageResult(val root: TreemapEntry, val indexed: IndexedUsage? = null,
     val layered: Boolean = false, val analysis: UsageAnalysis,
+    val liveSummaries: LiveUsageSummaries? = null,
 ) {
     val library get() = analysis.library
 }
@@ -83,6 +86,7 @@ internal data class UsageResult(val root: TreemapEntry, val indexed: IndexedUsag
 internal class UsageNavigation(private val ctx: Context, private val forceLive: Boolean, initial: UsageResult) : Closeable {
     val analysis = initial.analysis
     private var reader = initial.indexed
+    private var liveSummaries = initial.liveSummaries
     private var loaded = initial.root
     private var closed = false
 
@@ -92,6 +96,11 @@ internal class UsageNavigation(private val ctx: Context, private val forceLive: 
             val details = indexed.prepare(node, checkpoint = checkpoint)
             return UsageResult(TreemapEntry(node.file, true, node.size, details.toMutableList(), node.parent,
                 incomplete = node.incomplete, index = node.index, skippedDirectories = node.skippedDirectories),analysis=analysis)
+        }
+        checkpoint()
+        if (Secrets.locked(ctx)) throw IndexAccessException()
+        liveSummaries?.page(node, { LanguagePref.appContext(ctx).getString(R.string.index_other_entries, it) }, checkpoint)?.let {
+            return UsageResult(it, analysis = analysis)
         }
         // A newly observed branch may write to this source. Release the old read first.
         reader?.close(); reader = null
@@ -111,42 +120,49 @@ internal class UsageNavigation(private val ctx: Context, private val forceLive: 
         loaded = node
     }
     @Synchronized override fun close() {
-        closed = true; reader?.close(); reader = null
+        closed = true; reader?.close(); reader = null; liveSummaries = null
     }
 }
 
 internal fun readUsage(ctx: Context, target: XFile, scanner: TreemapScanner, forceLive: Boolean = false,
-    selected: com.twig.app.index.IndexSelection? = null,
+    selected: IndexSelection? = null,
     library: com.twig.app.index.FileIndexSource? = null,
     checkpoint: () -> Unit = {},
 ): UsageResult {
     checkpoint()
     if (Secrets.locked(ctx)) throw IndexAccessException()
     if (library != null) return readStoredUsage(ctx,library,target,checkpoint)
-    if (target.isDir && !forceLive && com.twig.app.index.ScanExclusionSettings.usageUseIndex(ctx)) {
+    fun readIndex(selection: IndexSelection?): UsageResult? {
         var session: IndexedUsage? = null
         try {
-            val read = FileIndexes.runtime(ctx).openRead(target, selected)
-            if (read != null) {
-                session = IndexedUsage(LanguagePref.appContext(ctx), read)
-                val root = session.build(target, checkpoint)
-                checkpoint()
-                return UsageResult(root, session, analysis=UsageAnalysis(target,root.size))
-            }
+            val read = FileIndexes.runtime(ctx).openRead(target, selection) ?: return null
+            session = IndexedUsage(LanguagePref.appContext(ctx), read)
+            val root = session.build(target, checkpoint)
+            checkpoint()
+            return UsageResult(root, session, analysis = UsageAnalysis(target, root.size))
         } catch (e: CancellationException) { session?.close(); throw e
         } catch (e: SecurityException) { session?.close(); throw e
         } catch (_: Exception) { session?.close() /* Optional index failure: scan live. */ }
+        return null
     }
+    val useIndex = target.isDir && !forceLive && ScanExclusionSettings.usageUseIndex(ctx)
+    if (useIndex) readIndex(selected)?.let { return it }
     scanner.checkpoint = checkpoint
-    scanner.defaultObservations(FileIndexes.observations(ctx,"usage"))
     val layered = target.isDir && FileIndexes.supports(target)
-    val root = scanner.scanRoot(target, visibleLayer = layered)
+    var published = false
+    val observations = if (useIndex && layered) FileIndexes.observations(ctx, "generate", onPublished = { published = true })
+        else FileIndexes.observations(ctx, "usage")
+    val summaries = if (layered && !useIndex) LiveUsageSummaries(target) else null
+    val root = scanner.scanRoot(target, visibleLayer = layered, observations = observations, summaries = summaries)
+    checkpoint()
+    if (Secrets.locked(ctx)) throw IndexAccessException()
+    if (published) readIndex(null)?.let { return it }
     root.children?.filter { it.aggregated > 0 }?.forEach {
         it.file = it.file.copy(displayName = LanguagePref.appContext(ctx).getString(R.string.index_other_entries, it.aggregated))
     }
-    checkpoint()
-    if (Secrets.locked(ctx)) throw IndexAccessException()
-    return UsageResult(root, layered = layered, analysis=UsageAnalysis(target,root.size))
+    val completeSummaries = summaries?.takeUnless { root.incomplete || scanner.stop }
+    completeSummaries?.finish(checkpoint)
+    return UsageResult(root, layered = layered, analysis = UsageAnalysis(target, root.size), liveSummaries = completeSummaries)
 }
 
 /** Offline management analysis never falls back to a live scan, including partial libraries. */

@@ -7,6 +7,7 @@ import com.twig.app.Connections
 import com.twig.app.SavedConnection
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexAttempt
+import com.twig.app.index.ScanExclusionSettings
 import com.twig.app.secure.Secrets
 import com.twig.core.FsRegistry
 import com.twig.core.ListingState
@@ -60,7 +61,7 @@ class IndexedStatsUsageTest {
     }
     private fun usage(forceLive: Boolean = false) = readUsage(ctx, root, TreemapScanner(ctx.cacheDir), forceLive)
 
-    @Test fun fragmentedCoverageRebuildsOneRootWithoutReusedSelections() = runBlocking {
+    @Test fun fragmentedCoverageRebuildsOneRootAndReadsTheNewSummary() = runBlocking {
         dirs["/"] = (0 until 64).map { "cached-$it" }
         for (name in dirs.getValue("/")) {
             val directory = XFile(root.scheme, "/$name", true)
@@ -72,7 +73,7 @@ class IndexedStatsUsageTest {
         val stat = directoryStats(ctx, root).toList().last()
         assertFalse(stat.failed)
         assertEquals(64, stat.dirs)
-        assertTrue(stat.indexes.isEmpty())
+        assertEquals(1, stat.indexes.size)
         assertTrue(dirs.getValue("/").all { "/$it" in fs.listed })
         FileIndexes.runtime(ctx).openRead(root)!!.use { assertEquals(64L, it.totals().directories) }
     }
@@ -183,7 +184,7 @@ class IndexedStatsUsageTest {
         val stat=directoryStats(ctx,root).toList().last()
         assertFalse(stat.incomplete)
         assertEquals(15L,stat.bytes)
-        assertTrue(stat.indexes.isEmpty())
+        assertEquals(1, stat.indexes.size)
         val original=fs
         FsRegistry.register(object : com.twig.core.FileSystem by original {
             override fun list(dir: XFile): List<XFile> = error("Access revoked")
@@ -271,9 +272,8 @@ class IndexedStatsUsageTest {
         } finally { result.indexed?.close() }
     }
 
-    @Test fun freshUsageKeepsLiveDetailsAndRecordsObservations() {
-        val scanner = TreemapScanner(ctx.cacheDir, FileIndexes.observations(ctx, "usage"))
-        val result = readUsage(ctx, root, scanner, forceLive = true)
+    @Test fun forcedLiveUsageKeepsLiveDetailsAndRecordsObservations() {
+        val result = usage(forceLive = true)
         try {
             assertNull(result.indexed)
             assertEquals(15L, result.root.size)
@@ -293,19 +293,19 @@ class IndexedStatsUsageTest {
         fs.listed.clear()
         val scanner = TreemapScanner(ctx.cacheDir)
         val result = readUsage(ctx, root, scanner)
-        assertTrue(result.layered)
-        assertNull(result.indexed)
-        assertEquals(6008L, result.root.size)
-        assertEquals(6005L, result.root.children!!.single { it.name == "branch" }.size)
-        assertTrue(result.root.children!!.filter { it.isDir }.all { it.children!!.isEmpty() })
+        result.indexed!!.use {
+            assertEquals(6008L, result.root.size)
+            assertEquals(6005L, result.root.children!!.single { it.name == "branch" }.size)
+            assertTrue(result.root.children!!.filter { it.isDir }.all { it.children!!.isEmpty() })
+        }
         assertTrue("/branch/deep" in fs.listed)
         FileIndexes.runtime(ctx).openRead(root)!!.use { assertEquals(6008L, it.totals().knownBytes) }
     }
 
     @Test fun freshUsageNavigatesNewlyRecordedLayersAndReleasesPreviousDetails() {
         val initial = usage()
-        assertTrue(initial.layered)
         assertEquals(15L, initial.root.size)
+        assertNotNull(initial.indexed)
         val branch = initial.root.children!!.single { it.name == "branch" }
         assertTrue(branch.children!!.isEmpty())
         UsageNavigation(ctx, false, initial).use { navigation ->
@@ -315,7 +315,6 @@ class IndexedStatsUsageTest {
             assertSame(initial.analysis,page.analysis)
             assertEquals(15L,page.analysis.totalBytes)
             assertEquals(root,page.analysis.root)
-            assertNotNull(page.indexed)
             navigation.show(branch, page)
             assertEquals(listOf("/branch"), fs.listed)
             assertEquals(setOf("deep", "x"), branch.children!!.map { it.name }.toSet())
@@ -329,6 +328,69 @@ class IndexedStatsUsageTest {
             navigation.show(initial.root, navigation.prepare(initial.root) {})
             assertEquals(setOf("a", "empty", "branch", "empty-dir"), initial.root.children!!.map { it.name }.toSet())
             assertEquals(15L, initial.root.size)
+        }
+    }
+
+    @Test fun firstPropertiesReadUsesTheGeneratedSummaryWithExclusions() = runBlocking {
+        ScanExclusionSettings.saveDirectory(ctx, root, "/", "/branch/deep")
+        val first = directoryStats(ctx, root).toList().last()
+        assertEquals(8L, first.bytes)
+        assertEquals(1, first.indexes.size)
+        assertEquals(0, first.liveDirectories)
+        assertEquals(1, fs.listed.count { it == "/branch" })
+        assertFalse("/branch/deep" in fs.listed)
+        fs.listed.clear()
+        assertEquals(first, directoryStats(ctx, root).toList().last())
+        assertEquals(listOf("/"), fs.listed)
+    }
+
+    @Test fun firstUsageReadUsesTheGeneratedLayerWithExclusions() {
+        ScanExclusionSettings.saveDirectory(ctx, root, "/", "/branch/deep")
+        val first = usage()
+        UsageNavigation(ctx, false, first).use { navigation ->
+            assertNotNull(first.indexed)
+            assertEquals(8L, first.root.size)
+            assertEquals(1, fs.listed.count { it == "/branch" })
+            assertFalse("/branch/deep" in fs.listed)
+            val branch = first.root.children!!.single { it.name == "branch" }
+            assertEquals(5L, branch.size)
+            fs.listed.clear()
+            val page = navigation.prepare(branch) {}
+            assertEquals(listOf("x"), page.root.children!!.map { it.name })
+            assertEquals(listOf("/branch"), fs.listed)
+        }
+        fs.listed.clear()
+        val second = usage()
+        second.indexed!!.use {
+            assertEquals(first.root.size, second.root.size)
+            assertEquals(first.root.index, second.root.index)
+            assertEquals(listOf("/"), fs.listed)
+        }
+    }
+
+    @Test fun usageWithoutIndexListsOnlyTheRequestedLayerAfterTheFirstScan() {
+        ScanExclusionSettings.setUsageUseIndex(ctx, false)
+        try {
+            ScanExclusionSettings.saveDirectory(ctx, root, "/", "/branch/deep")
+            val initial = usage()
+            assertNull(initial.indexed)
+            assertEquals(15L, initial.root.size)
+            UsageNavigation(ctx, false, initial).use { navigation ->
+                val branch = initial.root.children!!.single { it.name == "branch" }
+                fs.listed.clear()
+                navigation.show(branch, navigation.prepare(branch) {})
+                assertEquals(listOf("/branch"), fs.listed)
+                assertEquals(12L, branch.size)
+                val deep = branch.children!!.single { it.name == "deep" }
+                assertEquals(7L, deep.size)
+                navigation.show(deep, navigation.prepare(deep) {})
+                assertEquals(listOf("y"), deep.children!!.map { it.name })
+                navigation.show(initial.root, navigation.prepare(initial.root) {})
+                assertEquals(listOf("/branch", "/branch/deep", "/"), fs.listed)
+                assertEquals(15L, initial.root.size)
+            }
+        } finally {
+            ScanExclusionSettings.setUsageUseIndex(ctx, true)
         }
     }
 

@@ -307,11 +307,12 @@ draft; OK saves, Cancel retains preferences. Settings edits global common/root g
 Git recognition. Loosening rules does not restore contents absent from an old index: generate
 again, or use live search. Editing rules alone does not mutate stored index observations.
 
-Generation and filename search apply exclusions before entering directories. Indexed search
-also evaluates current rules using indexed parent/listing relationships, reading only indexed
-rule-file entries and pruning directories before walking their contents. Actual properties
-and usage scans do not apply configurable exclusions; their optional recording sink still
-omits excluded subtrees. Source alias/virtual-tree traversal policy remains independent.
+Generation and filename search apply exclusions before entering directories. Properties
+and usage apply the same generation rules when creating a missing index for indexed reads.
+Indexed search also evaluates current rules using indexed parent/listing relationships,
+reading only indexed rule-file entries and pruning directories before walking their contents.
+With index use off, configurable exclusions affect only the optional recording sink.
+Source alias/virtual-tree traversal policy remains independent.
 
 ### Importing a server index
 
@@ -354,7 +355,7 @@ scopes can interleave short transactions. Canonical mount alias targets particip
 in ownership when they are known before the scan or encountered during traversal.
 
 If a requested scope overlaps an active writer, properties, usage and search can
-scan live without a database sink. Manual generation waits cancellably for the
+finish their traversal without a database sink. Manual generation waits cancellably for the
 active writer to finish, then obtains its own writer before traversing. A scan that
 encounters a previously unknown alias whose target is already owned skips recording
 that alias and finishes with limited coverage. The active writer's records remain
@@ -429,17 +430,22 @@ If the selected directory lacks reusable coverage, all three consumers scan the 
 selected scope fresh and rebuild its index, including previously indexed descendants.
 They never mix cached child branches with live traversal, and never restrict recording to
 branches disjoint from existing tasks. One observation writer owns the selected root.
-Only a fully visited writer root can become a completed record, including when the operation
-stops after its final listing. An unfinished writer never promotes completed descendants
-into separate records. Queued children with old coverage are marked interrupted rather
-than mistaken for visited results. Explicit generation retains its whole-task completion policy.
+Only a fully visited writer root can become a completed record. Properties and usage
+with index use enabled follow the same whole-task completion policy as manual generation.
+After publishing, properties read the stored summary and usage opens the stored layer,
+so the first finished result and subsequent indexed reads use the same data. If publication
+is unavailable or incomplete, the result comes from the traversal already performed.
+An unfinished writer never promotes completed descendants into separate records.
+Queued children with old coverage are marked interrupted rather than mistaken for visited results.
+Search and index-disabled properties and usage can retain a completed root when cancelled
+after its final listing.
 Skipped unreadable descendants and unsupported leaves do not make an otherwise successful
 task incomplete. Recording route caches are released after each listing; canonical duplicate
 protection uses one route map. Reader coverage checks query indexed ancestor paths, and
 active writer scopes use an ordered path index.
 
-Live operations record exclusion-aware observations while returning unfiltered
-property/usage results. Whole-system live properties/usage still prune kernel virtual trees
+With index use off, properties and usage record exclusion-aware observations while
+returning results from the live traversal. Whole-system live properties/usage still prune kernel virtual trees
 (`/proc`, `/sys`, `/dev` and kernel mounts) and duplicate mount views; this structural scan
 policy is independent of configured exclusions. Explicitly selected virtual trees remain
 traversable. A completed record represents one fully live-scanned subtree from one attempt;

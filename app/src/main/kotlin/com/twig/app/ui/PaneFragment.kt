@@ -1066,7 +1066,7 @@ class PaneFragment : Fragment() {
         b.map.onLongTile = { e -> if (e.aggregated == 0) treemapMenu(e) else showUsageGroup(e) }
         b.mapStatus.setOnClickListener { usageOptions() }
         mapJob = viewLifecycleOwner.lifecycleScope.launch {
-            val scanner = TreemapScanner(requireContext().cacheDir, com.twig.app.index.FileIndexes.observations(requireContext(), "usage"))
+            val scanner = TreemapScanner(requireContext().cacheDir)
             mapScanner = scanner
             val ticker = launch {
                 while (true) {

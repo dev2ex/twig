@@ -238,12 +238,14 @@ it via `selectionOrCurrent()`; "Show on the other side" is
 schemes only).
 
 Usage and recursive properties share the 10,000,000-entry and 64-level traversal limits.
-Local and saved hierarchical usage scans retain only the current layer: at most 2,000
-direct directories and 2,000 leaves plus a remainder group. Fresh descendants contribute
-bytes without UI nodes.
-Entering a directory loads that layer from a complete index or scans it live. Navigation
-releases previous details and reloads them on back. Non-indexable scopes and archives
-retain ordinary tree construction. Search separately caps matched results at 5,000.
+Local and saved hierarchical usage scans retain at most 2,000 direct directories and
+2,000 leaves plus a remainder group in the current layer. With index use off, a completed
+traversal also keeps directory totals for the open analysis. Navigation lists the target
+directory and combines its direct files with those retained child totals. The cache is
+bounded to 100,000 directories and eight million path characters. Missing summaries fall
+back to live traversal. Indexed navigation uses the stored layer. Both paths release
+previous layer details and reload them on back. Non-indexable scopes and archives retain
+ordinary tree construction. Search separately caps matched results at 5,000.
 
 ## Storage capacity labels
 
