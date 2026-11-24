@@ -14,7 +14,11 @@ import com.twig.app.secure.Secrets
 import com.twig.core.FileSystem
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -115,6 +119,54 @@ class IncrementalIndexScanTest {
 
         scanDirStat(root(), observations = generate).toList()
         assertTrue(published)
+    }
+
+    @Test fun generationWaitsForAnOverlappingChildAndCanBeCancelledWhileWaiting() = runBlocking {
+        val child = XFile(scheme, "/child", true)
+        val childOwner = FileIndexes.observations(ctx, "generate")(child)!!
+        try {
+            val firstWaiting = CompletableDeferred<Unit>()
+            val first = async {
+                generationStats(ctx, root(), onPublished = { fail("Cancelled generation published an index") },
+                    onWaiting = { firstWaiting.complete(Unit) }).toList()
+            }
+            withTimeout(10_000) { firstWaiting.await() }
+            assertTrue(fake.listed.isEmpty())
+            first.cancelAndJoin()
+
+            val waiting = CompletableDeferred<Unit>()
+            val published = CompletableDeferred<Unit>()
+            val retry = async {
+                generationStats(ctx, root(), onPublished = { published.complete(Unit) },
+                    onWaiting = { waiting.complete(Unit) }).toList()
+            }
+            withTimeout(10_000) { waiting.await() }
+            assertTrue(fake.listed.isEmpty())
+            assertNull(FileIndexes.candidate(ctx, root()))
+            scanDirStat(child, observations = { childOwner }).toList()
+            withTimeout(10_000) {
+                assertEquals(3L, retry.await().last().bytes)
+                published.await()
+            }
+            assertEquals(setOf("/"), completedTasks())
+        } finally {
+            childOwner.finished(IndexAttempt.CANCELLED)
+        }
+    }
+
+    @Test fun overlappingParentPropertiesFinishWithoutWritingAnIndex() = runBlocking {
+        val child = XFile(scheme, "/child", true)
+        val childOwner = FileIndexes.observations(ctx, "generate")(child)!!
+        try {
+            val stats = directoryStats(ctx, root()).toList().last()
+            assertEquals(3L, stats.bytes)
+            assertFalse(stats.incomplete)
+            assertNull(FileIndexes.candidate(ctx, root()))
+            scanDirStat(child, observations = { childOwner }).toList()
+            assertEquals(setOf("/child"), completedTasks("/child"))
+        } finally {
+            childOwner.finished(IndexAttempt.CANCELLED)
+        }
     }
 
     @Test fun excludingAChildKeepsTheRemainingParentSnapshotReusable() = runBlocking {

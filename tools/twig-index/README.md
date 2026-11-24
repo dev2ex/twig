@@ -32,7 +32,7 @@ published database and return exit status 1. Invalid arguments return 2.
 
 ## Database format
 
-The shared core follows Android's current schema version 10:
+The shared core follows Android's current schema version 11:
 
 - `index_directories`: integer ID, directory path/name, parent/target IDs,
   listing/completion state and direct/recursive summaries.
@@ -44,7 +44,7 @@ The shared core follows Android's current schema version 10:
 There are no snapshot, staging, revision, tombstone or migration tables. The only
 server extension is nullable `index_directories.portable_signature`, which holds
 an optional directory reuse fingerprint. `PRAGMA application_id=1415006535`
-identifies this portable generator format, and `PRAGMA user_version=10` identifies
+identifies this portable generator format, and `PRAGMA user_version=11` identifies
 its shared schema. A small partial index covers symlinks for reuse snapshots without
 scanning regular-file rows. Unsupported formats are replaced by a fresh database; old records
 are never converted.

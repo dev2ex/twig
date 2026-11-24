@@ -593,11 +593,11 @@ fn generate_impl(
     )?;
 
     let finished = now()?;
-    tx.execute("INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state,traversal_done)
-        SELECT id,?1,?2,?3,'server',CASE WHEN scan_state=1 THEN 1 ELSE 4 END,1
+    tx.execute("INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state)
+        SELECT id,?1,?2,?3,'server',CASE WHEN scan_state=1 THEN 1 ELSE 4 END
         FROM index_directories WHERE path='/'
         ON CONFLICT(directory_id) DO UPDATE SET run_id=excluded.run_id,started_ms=excluded.started_ms,
-            finished_ms=excluded.finished_ms,trigger=excluded.trigger,state=excluded.state,traversal_done=1",
+            finished_ms=excluded.finished_ms,trigger=excluded.trigger,state=excluded.state",
         params![run,started,finished])?;
     let (files, directories, bytes) = tx.query_row(
         "SELECT total_files,total_dirs,total_bytes FROM index_directories WHERE path='/'",
@@ -899,7 +899,7 @@ mod tests {
             0
         );
         assert_eq!(number(db,"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"),3);
-        assert_eq!(number(db, "PRAGMA user_version"), 10);
+        assert_eq!(number(db, "PRAGMA user_version"), 11);
         assert_eq!(
             number(db, "SELECT COUNT(*) FROM index_entries WHERE kind=1"),
             0

@@ -9,8 +9,11 @@ import androidx.lifecycle.lifecycleScope
 import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.index.FileIndexes
+import com.twig.app.index.IndexScopeBusyException
 import com.twig.core.XFile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -27,14 +30,27 @@ internal fun showGenerateIndex(ctx: Context, owner: LifecycleOwner, root: XFile,
     dialog.show()
 }
 
+internal fun generationStats(ctx: Context, root: XFile, onPublished: () -> Unit, onWaiting: () -> Unit = {}) = flow {
+    val observations = FileIndexes.observations(ctx, "generate", onPublished = onPublished, waitForOwner = true)
+    while (true) {
+        try {
+            emitAll(scanDirStat(root, observations = observations))
+            return@flow
+        } catch (busy: IndexScopeBusyException) {
+            onWaiting()
+            busy.released.await()
+        }
+    }
+}
+
 private fun generateIndex(ctx: Context, owner: LifecycleOwner, root: XFile, onFinished: (() -> Unit)? = null) {
     val dialog = AlertDialog.Builder(ctx).setTitle(R.string.index_generate).setMessage(root.path)
         .setNegativeButton(R.string.dialog_cancel, null).create()
     val job = owner.lifecycleScope.launch {
         try {
             val published = AtomicBoolean()
-            val observations = FileIndexes.observations(ctx, "generate", onPublished = { published.set(true) })
-            scanDirStat(root, observations = observations).collect { stats ->
+            generationStats(ctx, root, onPublished = { published.set(true) },
+                onWaiting = { dialog.setMessage(ctx.getString(R.string.index_updating)) }).collect { stats ->
                 dialog.setMessage(ctx.getString(R.string.index_generation_progress, stats.dirs, stats.files, Format.size(stats.bytes)))
                 if (stats.failed) throw java.io.IOException(ctx.getString(R.string.index_read_failed))
             }

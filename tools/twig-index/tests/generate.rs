@@ -47,7 +47,7 @@ fn cli_defaults_schema_paths_and_repeated_updates() {
         assert_eq!(
             rows(
                 &db,
-                "SELECT COUNT(*) FROM index_records WHERE state=1 AND traversal_done=1"
+                "SELECT COUNT(*) FROM index_records WHERE state=1 AND finished_ms IS NOT NULL"
             ),
             1
         );

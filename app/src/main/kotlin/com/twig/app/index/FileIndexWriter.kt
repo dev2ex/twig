@@ -1,6 +1,8 @@
 package com.twig.app.index
 
 import java.io.Closeable
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 
 internal sealed interface IndexWriteEvent {
     data class Entry(val parent: String, val entry: IndexEntry) : IndexWriteEvent
@@ -12,18 +14,15 @@ class FileIndexWriter internal constructor(
     private val repository: FileIndexRepository,
     val jobId: Long,
     internal val rootKey: String,
-    excludedRoots: Set<String>,
-    borrowedRoots: Set<String>,
 ) : Closeable {
-    internal val excludedRoots = excludedRoots.toMutableSet()
     private var ended = false
-    internal val borrowedRoots = borrowedRoots.toMutableSet()
     internal var disabled = false
     internal var conflicted = false
     internal var retainCompletedRoot = false
     internal val observedDirectories = DirectoryIds()
     internal val openDirectories = DirectoryIds()
     internal val completedDirectories = DirectoryIds()
+    internal val released = CompletableDeferred<Unit>()
     internal val additionalRoots = HashSet<String>()
     internal val scopeRoots: Set<String> get() = additionalRoots + rootKey
     private val pending = ArrayList<Pair<String, IndexEntry>>(BATCH_SIZE)
@@ -33,8 +32,7 @@ class FileIndexWriter internal constructor(
     private var batchStarted = 0L
     var failure: Exception? = null
         private set
-    internal fun owns(path: String) = !disabled && (indexContains(rootKey, path) || additionalRoots.any { indexContains(it, path) }) &&
-        excludedRoots.none { indexContains(it, path) } && borrowedRoots.none { indexContains(it, path) }
+    internal fun owns(path: String) = !disabled && (indexContains(rootKey, path) || additionalRoots.any { indexContains(it, path) })
     fun listing(parentKey: String, entries: Iterable<IndexEntry>, state: IndexListing = IndexListing.COMPLETE, coveredMs: Long): Boolean =
         synchronized(repository.lock) {
             if (ended) return@synchronized false
@@ -95,6 +93,8 @@ class FileIndexWriter internal constructor(
     override fun close() { finish(IndexAttempt.CANCELLED) }
     companion object { internal const val BATCH_SIZE = 256 }
 }
+internal class IndexScopeBusyException(val released: Deferred<Unit>) : java.io.IOException("An overlapping index scan is running")
+
 class IndexStorageLimitException : java.io.IOException("File index storage limit reached")
 internal fun indexContains(root: String, path: String): Boolean {
     if (path == root) return true

@@ -50,12 +50,13 @@ object FileIndexes {
     fun observations(ctx: Context, trigger: String,
         filterTraversal: Boolean = trigger == "search" || trigger == "generate",
         onPublished: (() -> Unit)? = null,
+        waitForOwner: Boolean = false,
     ): ScanObservationFactory = { root ->
         if (Secrets.locked(ctx)) throw IndexAccessException()
         val rules = ScanExclusions(root, ScanExclusionSettings.load(ctx, root))
-        val delegate = try { runtime(ctx).observe(root, trigger, rules, onPublished) }
+        val delegate = try { runtime(ctx).observe(root, trigger, rules, onPublished, waitForOwner) }
         catch (e: Exception) {
-            if (e is java.util.concurrent.CancellationException || e is SecurityException) throw e
+            if (e is java.util.concurrent.CancellationException || e is SecurityException || e is IndexScopeBusyException) throw e
             android.util.Log.w("twig-index", "Could not record scan observations", e); null
         }
         object : ScanObservation {
@@ -224,6 +225,7 @@ internal class FileIndexRuntime(
     fun observe(root: XFile, trigger: String,
         rules: ScanExclusions = ScanExclusions(root, ScanExclusionSettings.load(context, root)),
         onPublished: (() -> Unit)? = null,
+        waitForOwner: Boolean = false,
     ): ScanObservation? {
         val access = access(root) ?: return null
         if (rules.config.excluded.any { ScanExclusionSettings.contains(it,root.path) }) throw IndexAccessException()
@@ -239,7 +241,7 @@ internal class FileIndexRuntime(
                 if (!file.isDir) metadata else metadata.copy(
                     excludedFromParent = if (rules.isSystemRoot) rules.rootExcluded(file) else null,
                     excludedByRules = rules.excluded(file))
-            }, binding.key, retainCompletedRoot = trigger in setOf("search", "properties", "usage"))
+            }, binding.key, waitForOwner = waitForOwner, retainCompletedRoot = trigger in setOf("search", "properties", "usage"))
         } ?: return null
         return object : ScanObservation {
             override val exclusions = rules

@@ -44,6 +44,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             owners.remove(writer)
             if (owners.isEmpty()) writerScopes.remove(scope)
         }
+        writer.released.complete(Unit)
     }
     private val ids = object : LinkedHashMap<String, Long>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 512
@@ -199,7 +200,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     internal fun importPortable(input: File, root: String, replace: Boolean, validate: () -> Unit = {}) = synchronized(lock) {
         checkOpen()
         check(!retired)
-        if (hasActiveBelow(root) || overlappingWriters(root).any { !it.disabled })
+        if (blockingWriter(root) != null)
             throw IndexImportException(com.twig.app.R.string.index_import_busy)
         if (!replace && hasIndexWithin(root)) throw IndexImportExistsException()
         PortableIndexImport(db, input).use { portable ->
@@ -292,23 +293,29 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         } while (changed)
         return scopes
     }
-    private fun hasActiveBelow(path: String, except: FileIndexWriter? = null, followAliases: Boolean = true): Boolean {
-        if (writers.isEmpty()) return false
+    private fun blockingWriter(path: String, except: FileIndexWriter? = null, followAliases: Boolean = true): FileIndexWriter? {
+        if (writers.isEmpty()) return null
         val scopes = if (followAliases) relatedScopes(path) else setOf(path)
-        return scopes.any { scope -> overlappingWriters(scope).any { writer ->
-            writer !== except && !writer.disabled &&
-                (writer.owns(scope) || writer.scopeRoots.any { root -> indexContains(scope,root) })
-        } }
+        for (scope in scopes) {
+            overlappingWriters(scope).firstOrNull { it !== except && !it.disabled }?.let { return it }
+        }
+        return null
     }
+
     /** A covered observer may still scan for UI results; it simply receives no database sink. */
-    fun begin(root: IndexEntry, trigger: String, excludedRoots: Set<String> = emptySet()): FileIndexWriter? = synchronized(lock) {
+    fun begin(root: IndexEntry, trigger: String, waitForOwner: Boolean = false): FileIndexWriter? = synchronized(lock) {
         checkOpen()
         require(root.kind == IndexKind.DIRECTORY || root.kind == IndexKind.DIRECTORY_SYMLINK && root.targetPath != null)
+        if (retired || !withinBudget()) return@synchronized null
+        blockingWriter(root.key)?.let { owner ->
+            if (waitForOwner) throw IndexScopeBusyException(owner.released)
+            return@synchronized null
+        }
         val canonical = root.targetPath?.let { root.copy(key=it,path=it,name=it.substringAfterLast('/'),kind=IndexKind.DIRECTORY,targetPath=null) }
         if (canonical != null) {
-            val writer = begin(canonical, trigger, excludedRoots) ?: return@synchronized null
+            val writer = begin(canonical, trigger, waitForOwner) ?: return@synchronized null
             try {
-                write { directory(root, null, null, true) }
+                write { directory(root, null, null) }
                 return@synchronized writer
             } catch (error: Exception) {
                 writer.finish(IndexAttempt.FAILED)
@@ -316,17 +323,14 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             }
         }
         checkOpen(); require(root.kind == IndexKind.DIRECTORY && root.key == root.path && root.path.startsWith('/') && trigger.isNotBlank())
-        val overlaps = overlappingWriters(root.key)
-        if (retired || !withinBudget() || overlaps.any { it.owns(root.key) }) return@synchronized null
-        val borrowed = overlaps.filter { !it.disabled }.flatMap { it.scopeRoots }.filterTo(HashSet()) { indexContains(root.key, it) }
-        val writer = FileIndexWriter(this, ++nextRun, root.key, excludedRoots + borrowed, borrowed)
+        val writer = FileIndexWriter(this, ++nextRun, root.key)
         try {
             write {
-                val rootId = directory(root, null, null, true)
+                val rootId = directory(root, null, null)
                 writer.observedDirectories.add(rootId)
                 val values = ContentValues().apply {
                     put("run_id", writer.jobId); put("started_ms", now()); putNull("finished_ms"); put("trigger", trigger)
-                    put("state", IndexAttempt.RUNNING.ordinal); put("traversal_done", 0)
+                    put("state", IndexAttempt.RUNNING.ordinal)
                 }
                 if (db.update("index_records", values, "directory_id=?", arrayOf(rootId.toString())) == 0) {
                     values.put("directory_id", rootId); db.insertOrThrow("index_records", null, values)
@@ -340,15 +344,12 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                     ) UPDATE index_directories SET scan_state=? WHERE id IN (SELECT id FROM ancestors)""",
                     arrayOf(rootId, IndexScanState.INTERRUPTED.ordinal))
             }
-            // A parent that excluded a completed child must also protect a later
-            // refresh of that child from its older missing-entry observations.
-            overlaps.filter { !it.disabled && it.scopeRoots.any { scope -> indexContains(scope, root.key) } }.forEach { it.borrowedRoots += root.key }
             writers[writer.jobId] = writer
             trackScope(writer, root.key)
             writer
         } catch (_: android.database.sqlite.SQLiteException) { null }
     }
-    private fun directory(entry: IndexEntry, parent: String?, seen: Long?, metadata: Boolean): Long {
+    private fun directory(entry: IndexEntry, parent: String?, seen: Long?): Long {
         val directoryId = intern(entry.key)
         val targetId = entry.targetPath?.let { target ->
             require(target != entry.key)
@@ -364,13 +365,11 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 entry.excludedByRules?.let { put("rules_excluded", if (it) 1 else 0) }
             }
             if (seen != null) put("seen_run", seen)
-            if (metadata) {
-                put("target_id", targetId)
-                put("is_link", if(entry.kind == IndexKind.DIRECTORY_SYMLINK) 1 else 0)
-                put("present", 1); put("name", entry.name); put("size_bytes", entry.sizeBytes); put("mtime_ms", entry.mtimeMs)
-            }
+            put("target_id", targetId)
+            put("is_link", if (entry.kind == IndexKind.DIRECTORY_SYMLINK) 1 else 0)
+            put("present", 1); put("name", entry.name); put("size_bytes", entry.sizeBytes); put("mtime_ms", entry.mtimeMs)
         }
-        if (values.size() > 0) db.update("index_directories", values, "id=?", arrayOf(directoryId.toString()))
+        db.update("index_directories", values, "id=?", arrayOf(directoryId.toString()))
         return directoryId
     }
     private fun open(writer: FileIndexWriter, path: String): Long? {
@@ -391,24 +390,20 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 val parentId = open(writer, parent) ?: continue
                 require(entry.key == entry.path && parentPath(entry.path) == parent) { "Entry must be a direct source-path child" }
                 if (entry.kind == IndexKind.DIRECTORY || entry.kind == IndexKind.DIRECTORY_SYMLINK && entry.targetPath != null) {
-                    val own = writer.owns(entry.key)
-                    if (own) {
-                        db.delete("index_entries", "directory_id=? AND name=?", arrayOf(parentId.toString(), entry.path.substringAfterLast('/')))
+                    val target = entry.targetPath?.takeIf {
+                        entry.kind == IndexKind.DIRECTORY && entry.excludedFromParent != true && entry.excludedByRules != true
                     }
-                    val childId = directory(entry, parent, writer.jobId, own)
-                    if (own) writer.observedDirectories.add(childId)
-                    entry.targetPath?.takeIf { entry.kind == IndexKind.DIRECTORY && entry.excludedFromParent != true && entry.excludedByRules != true }?.let { target ->
-                        if (!writer.owns(target) && writer.excludedRoots.none { indexContains(it,target) }) {
-                            val owners = overlappingWriters(target)
-                            if (owners.any { it !== writer && it.owns(target) }) writer.borrowedRoots += target
-                            else {
-                                writer.borrowedRoots += owners.filter { it !== writer }.flatMap { it.scopeRoots }.filter { indexContains(target,it) }
-                                writer.additionalRoots += target
-                                trackScope(writer, target)
-                            }
+                    if (target != null && !writer.owns(target)) {
+                        if (blockingWriter(target, writer) != null) {
+                            writer.conflicted = true
+                            continue
                         }
-                        if (writer.owns(target)) writer.observedDirectories.add(intern(target))
+                        writer.additionalRoots.add(target)
+                        trackScope(writer, target)
                     }
+                    db.delete("index_entries", "directory_id=? AND name=?", arrayOf(parentId.toString(), entry.path.substringAfterLast('/')))
+                    writer.observedDirectories.add(directory(entry, parent, writer.jobId))
+                    if (target != null) writer.observedDirectories.add(intern(target))
                 } else {
                     val oldDirectory = row(entry.key)
                     if (oldDirectory?.getAsInteger("present") == 1 && !removeTree(writer, entry.key)) { writer.conflicted = true; continue }
@@ -423,7 +418,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         }
     }
     private fun removeTree(writer: FileIndexWriter, path: String): Boolean {
-        if (writer.borrowedRoots.any { indexContains(path, it) || indexContains(it, path) } || hasActiveBelow(path, writer, false)) return false
+        if (blockingWriter(path, writer, followAliases = false) != null) return false
         val directoryId = id(path) ?: return true
         val subtree = db.rawQuery("""WITH RECURSIVE tree(id) AS (
             SELECT ? UNION SELECT d.id FROM index_directories d JOIN tree t ON d.parent_id=t.id WHERE d.present=1
@@ -461,7 +456,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
 
     /** Keep independently recorded scopes, their path spines and externally referenced alias targets. */
     private fun pruneUnrecordedExcluded(writer: FileIndexWriter, path: String) {
-        if (hasActiveBelow(path, writer) || writer.borrowedRoots.any { indexContains(path, it) || indexContains(it, path) }) return
+        if (blockingWriter(path, writer) != null) return
         // An exact independent record protects the entire subtree, regardless of its outcome.
         if (db.rawQuery("SELECT 1 FROM index_records WHERE directory_id=(SELECT id FROM index_directories WHERE path=?)",
                 arrayOf(path)).use { it.moveToFirst() }) return
@@ -525,17 +520,17 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 db.execSQL("UPDATE index_directories SET interrupted=1 WHERE id=?", arrayOf(rootId))
             }
             recomputeAffected(writer.observedDirectories.toList())
-            db.execSQL("UPDATE index_records SET traversal_done=1,state=?,finished_ms=? WHERE directory_id=? AND run_id=?",
-                arrayOf(if (actual == IndexAttempt.COMPLETE) IndexAttempt.RUNNING.ordinal else actual.ordinal,
-                    if (actual == IndexAttempt.COMPLETE) null else now(), rootId, writer.jobId))
-            settle(writer)
-            if (actual == IndexAttempt.COMPLETE &&
-                writer.excludedRoots.isEmpty() && writer.borrowedRoots.isEmpty()) {
-                removeRebuiltSubtaskRecords(writer.rootKey, writer)
+            val scan = IndexScanState.entries[checkNotNull(row(writer.rootKey)).getAsInteger("scan_state")]
+            val result = when {
+                !writer.conflicted && scan == IndexScanState.COMPLETE &&
+                    (actual == IndexAttempt.COMPLETE || writer.retainCompletedRoot) -> IndexAttempt.COMPLETE
+                actual != IndexAttempt.COMPLETE -> actual
+                scan == IndexScanState.FAILED -> IndexAttempt.FAILED
+                else -> IndexAttempt.LIMITED
             }
-            if (writer.retainCompletedRoot && actual != IndexAttempt.COMPLETE) {
-                retainCompletedRoot(writer)
-            }
+            db.execSQL("UPDATE index_records SET state=?,finished_ms=? WHERE directory_id=? AND run_id=?",
+                arrayOf(result.ordinal, now(), rootId, writer.jobId))
+            if (result == IndexAttempt.COMPLETE) removeRebuiltSubtaskRecords(writer.rootKey, writer)
         }
         removeWriter(writer)
         pruneAbsentDirectories()
@@ -546,7 +541,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     private fun removeRebuiltSubtaskRecords(root: String, except: FileIndexWriter) {
         val current = row(root) ?: return
         if (current.getAsInteger("scan_state") != IndexScanState.COMPLETE.ordinal ||
-            hasActiveBelow(root, except)) return
+            blockingWriter(root, except) != null) return
         val prefix = root.trimEnd('/') + "/"
         val end = prefix.dropLast(1) + "0"
         // Path ranges also protect independently scanned descendants with no learned parent edge.
@@ -563,18 +558,6 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             arrayOf(root, prefix, end, root, prefix, end))
     }
 
-    /** A stopped operation may publish a finished writer root, never promote its descendants. */
-    private fun retainCompletedRoot(writer: FileIndexWriter) {
-        val current = row(writer.rootKey) ?: return
-        if (current.getAsInteger("scan_state") != IndexScanState.COMPLETE.ordinal ||
-            hasActiveBelow(writer.rootKey, writer)) return
-        db.execSQL("""UPDATE index_records SET state=?,finished_ms=?,traversal_done=1
-            WHERE directory_id=? AND run_id=?""",
-            arrayOf(IndexAttempt.COMPLETE.ordinal, now(), current.getAsLong("id"), writer.jobId))
-        if (writer.excludedRoots.isEmpty() && writer.borrowedRoots.isEmpty())
-            removeRebuiltSubtaskRecords(writer.rootKey, writer)
-    }
-
     private fun pruneAbsentDirectories() {
         if (!needsPrune || writers.isNotEmpty() || retired || !file.exists()) return
         runCatching {
@@ -585,21 +568,6 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                     AND NOT EXISTS (SELECT 1 FROM index_directories child WHERE child.parent_id=index_directories.id OR child.target_id=index_directories.id)""")
             }
             ids.clear(); needsPrune = false
-        }
-    }
-    private fun settle(except: FileIndexWriter? = null) {
-        val pending = db.rawQuery("""SELECT d.id,d.path,d.scan_state FROM index_records r JOIN index_directories d ON d.id=r.directory_id
-            WHERE r.state=? AND r.traversal_done=1""", arrayOf(IndexAttempt.RUNNING.ordinal.toString())).use { c ->
-            buildList { while(c.moveToNext()) add(Triple(c.getLong(0), c.getString(1), c.getInt(2))) }
-        }
-        for ((directoryId, path, scan) in pending) {
-            if (hasActiveBelow(path, except)) continue
-            val result = when (scan) {
-                IndexScanState.COMPLETE.ordinal -> IndexAttempt.COMPLETE
-                IndexScanState.FAILED.ordinal -> IndexAttempt.FAILED
-                else -> IndexAttempt.LIMITED
-            }
-            db.execSQL("UPDATE index_records SET state=?,finished_ms=? WHERE directory_id=?", arrayOf(result.ordinal, now(), directoryId))
         }
     }
     /** Summaries use indexed direct children only; completed directories update all learned ancestors. */
@@ -785,7 +753,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         val storageExcluded: Boolean, val complete: Boolean, val hasRecord: Boolean)
     internal fun scanning(path: String): Boolean = synchronized(lock) {
         val actual = contentPath(path)
-        hasActiveBelow(actual)
+        blockingWriter(actual) != null
     }
     internal fun candidate(directoryKey: String): IndexCandidate? = synchronized(lock) {
         checkOpen()
@@ -794,7 +762,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         val current = row(actual)?.takeIf { it.getAsInteger("present") == 1 } ?: return@synchronized null
         var scan = IndexScanState.entries[current.getAsInteger("scan_state")]
         if (scan == IndexScanState.FAILED) return@synchronized null
-        if (hasActiveBelow(actual)) scan = IndexScanState.INTERRUPTED
+        if (blockingWriter(actual) != null) scan = IndexScanState.INTERRUPTED
         val attempt = db.rawQuery("SELECT state FROM index_records WHERE directory_id=?", arrayOf(current.getAsLong("id").toString())).use {
             if (it.moveToFirst()) IndexAttempt.entries[it.getInt(0)]
             else if (scan == IndexScanState.COMPLETE) IndexAttempt.COMPLETE else IndexAttempt.LIMITED

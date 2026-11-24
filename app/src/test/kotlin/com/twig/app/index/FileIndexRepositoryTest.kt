@@ -236,21 +236,9 @@ class FileIndexRepositoryTest {
         assertEquals(3L, count("SELECT COUNT(*) FROM index_entries"))
     }
 
-    @Test fun parentThatBorrowsAnActiveChildDoesNotConsolidateItsTaskRecords() {
-        repo.begin(dir("/a/child"), "child")!!.use { child ->
-            repo.begin(dir("/a"), "generate")!!.use { parent ->
-                assertTrue(parent.listing("/a", listOf(dir("/a/child")), coveredMs = 100))
-                assertTrue(parent.finish())
-                assertTrue(child.listing("/a/child", listOf(file("/a/child/item")), coveredMs = 100))
-                assertTrue(child.finish())
-            }
-        }
-        assertEquals(2L, count("SELECT COUNT(*) FROM index_records"))
-    }
-
     @Test fun aliasesStoreOneCopyAndResolveSearchThroughTheSelectedEntry() {
         repo.begin(dir("/"),"aliases")!!.use { w ->
-            assertTrue(w.listing("/",listOf(dir("/actual"),alias("/view","/actual")),coveredMs=100))
+            assertTrue(w.listing("/",listOf(dir("/actual").copy(excludedByRules = true),alias("/view","/actual")),coveredMs=100))
             assertTrue(w.listing("/actual",listOf(file("/actual/item",7)),coveredMs=100))
             val finished = w.finish()
             assertTrue("${w.failure}", finished)
@@ -346,12 +334,12 @@ class FileIndexRepositoryTest {
 
     @Test fun removingAnAliasNeverDeletesItsTargetAndCyclesDoNotMultiplyTotals() {
         scan("/actual",listOf(file("/actual/item",7)))
-        repo.begin(dir("/"),"aliases",setOf("/actual"))!!.use { w ->
-            w.listing("/",listOf(dir("/actual"),alias("/view","/actual")),coveredMs=100)
+        repo.begin(dir("/"),"aliases")!!.use { w ->
+            w.listing("/",listOf(dir("/actual").copy(excludedByRules = true),alias("/view","/actual")),coveredMs=100)
             w.finish()
         }
-        repo.begin(dir("/"),"remove-alias",setOf("/actual"))!!.use { w ->
-            w.listing("/",listOf(dir("/actual")),coveredMs=200); w.finish()
+        repo.begin(dir("/"),"remove-alias")!!.use { w ->
+            w.listing("/",listOf(dir("/actual").copy(excludedByRules = true)),coveredMs=200); w.finish()
         }
         assertEquals(7L,totals("/actual").knownBytes)
         repo.begin(dir("/actual"),"cycle")!!.use { w ->
@@ -362,37 +350,32 @@ class FileIndexRepositoryTest {
         assertEquals(1L,totals("/actual").files)
     }
 
-    @Test fun aParentWaitsForAnAlreadyRunningExternalAliasTarget() {
-        val target=repo.begin(dir("/data/media"),"target")!!
-        val parent=repo.begin(dir("/storage"),"parent")!!
-        try {
-            assertTrue(parent.listing("/storage",listOf(alias("/storage/emulated","/data/media")),coveredMs=100))
-            assertTrue(parent.listing("/data/media",listOf(file("/data/media/stale",99)),coveredMs=100))
-            assertTrue(parent.finish())
-            assertEquals(IndexAttempt.RUNNING,repo.candidate("/storage")!!.lastAttempt)
-            assertTrue(repo.scanning("/storage"))
-            assertTrue(target.listing("/data/media",listOf(file("/data/media/fresh",7)),coveredMs=200))
-            assertTrue(target.finish())
-            assertEquals(IndexAttempt.COMPLETE,repo.candidate("/storage")!!.lastAttempt)
-            assertEquals(7L,totals("/storage").knownBytes)
-            assertEquals(0L,count("SELECT COUNT(*) FROM index_entries WHERE name='stale'"))
-        } finally { parent.close(); target.close() }
+    @Test fun anAliasDiscoveredDuringScanningCannotTakeAnActiveTarget() {
+        repo.begin(dir("/data/media"), "target")!!.use { target ->
+            repo.begin(dir("/storage"), "parent")!!.use { parent ->
+                assertTrue(parent.listing("/storage", listOf(alias("/storage/emulated", "/data/media")), coveredMs = 100))
+                assertTrue(parent.listing("/data/media", listOf(file("/data/media/stale", 99)), coveredMs = 100))
+                assertTrue(parent.finish())
+                assertEquals(IndexAttempt.LIMITED, repo.candidate("/storage")!!.lastAttempt)
+                assertTrue(target.listing("/data/media", listOf(file("/data/media/fresh", 7)), coveredMs = 200))
+                assertTrue(target.finish())
+            }
+        }
+        assertEquals(IndexAttempt.LIMITED, repo.candidate("/storage")!!.lastAttempt)
+        assertEquals(7L, totals("/data/media").knownBytes)
+        assertEquals(0L, count("SELECT COUNT(*) FROM index_entries WHERE name='stale'"))
     }
 
-    @Test fun aLaterParentBorrowsTargetsClaimedThroughAnExternalAlias() {
-        val aliasWriter=repo.begin(dir("/storage"),"view")!!
-        assertTrue(aliasWriter.listing("/storage",listOf(alias("/storage/emulated","/data/media")),coveredMs=100))
-        val parent=repo.begin(dir("/data"),"parent")!!
-        try {
-            assertTrue(parent.listing("/data",listOf(dir("/data/media")),coveredMs=100))
-            assertTrue(parent.listing("/data/media",listOf(file("/data/media/stale",99)),coveredMs=100))
-            assertTrue(parent.finish())
-            assertEquals(IndexAttempt.RUNNING,repo.candidate("/data")!!.lastAttempt)
-            assertTrue(aliasWriter.listing("/data/media",listOf(file("/data/media/fresh",7)),coveredMs=200))
+    @Test fun anActiveAliasWriterReservesItsClaimedCanonicalSubtree() {
+        repo.begin(dir("/storage"), "view")!!.use { aliasWriter ->
+            assertTrue(aliasWriter.listing("/storage", listOf(alias("/storage/emulated", "/data/media")), coveredMs = 100))
+            assertNull(repo.begin(dir("/data"), "overlapping-parent"))
+            assertNull(repo.begin(dir("/data/media/child"), "overlapping-child"))
+            assertTrue(aliasWriter.listing("/data/media", listOf(file("/data/media/fresh", 7)), coveredMs = 200))
             assertTrue(aliasWriter.finish())
-            assertEquals(7L,totals("/data").knownBytes)
-            assertEquals(7L,totals("/storage").knownBytes)
-        } finally { parent.close(); aliasWriter.close() }
+        }
+        assertEquals(7L, totals("/storage").knownBytes)
+        repo.begin(dir("/data"), "new-parent")!!.use { assertTrue(it.finish(IndexAttempt.CANCELLED)) }
     }
 
     @Test fun parentExclusionsKeepIndependentVolumeIndexesReusableAndOutOfRootQueries() {
@@ -502,7 +485,7 @@ class FileIndexRepositoryTest {
             w.listing("/child", listOf(file("/child/inside", 17)), coveredMs = 100)
             assertTrue(w.finish())
         }
-        repo.begin(dir("/"), "generate", setOf("/view"))!!.use { w ->
+        repo.begin(dir("/"), "generate")!!.use { w ->
             w.listing("/", listOf(dir("/child").copy(excludedByRules = true), dir("/view").copy(excludedByRules = true)), coveredMs = 200)
             assertTrue(w.finish())
         }
@@ -568,8 +551,10 @@ class FileIndexRepositoryTest {
         scan("/child", listOf(file("/child/inside", 7)))
         val id = directoryId("/child")
         assertTrue(repo.candidate("/") == null)
-        repo.begin(dir("/"), "parent", setOf("/child"))!!.use {
-            it.listing("/", listOf(dir("/child")), coveredMs = 200); it.finish()
+        repo.begin(dir("/"), "parent")!!.use {
+            it.listing("/", listOf(dir("/child")), coveredMs = 200)
+            it.listing("/child", listOf(file("/child/inside", 7)), coveredMs = 201)
+            it.finish()
         }
         assertEquals(id, directoryId("/child")); assertEquals(7L, totals().knownBytes)
         assertEquals(IndexScanState.COMPLETE, repo.candidate("/")!!.scanState)
@@ -581,31 +566,23 @@ class FileIndexRepositoryTest {
         }
         assertEquals(1L, count("SELECT COUNT(*) FROM index_records")); assertEquals(3L, totals().knownBytes)
     }
-    @Test fun childFirstParentBorrowsTheEntireChildScopeAndWaitsForIt() {
-        val child = repo.begin(dir("/child"), "child")!!
-        val parent = repo.begin(dir("/"), "parent")!!
-        try {
+    @Test fun aParentCannotWriteUntilTheRunningChildReleasesItsScope() {
+        repo.begin(dir("/child"), "child")!!.use { child ->
+            assertNull(repo.begin(dir("/"), "parent"))
+            assertNull(repo.candidate("/"))
             assertTrue(child.listing("/child", listOf(file("/child/fresh", 9)), coveredMs = 100))
-            assertTrue(parent.listing("/", listOf(dir("/child"), file("/outside", 3)), coveredMs = 101))
-            assertTrue(parent.listing("/child", listOf(file("/child/stale", 99)), coveredMs = 102))
-            parent.finish()
-            assertEquals(IndexAttempt.RUNNING, repo.candidate("/")!!.lastAttempt)
-            child.finish()
-            assertEquals(12L, totals().knownBytes)
-            assertEquals(IndexAttempt.COMPLETE, repo.candidate("/")!!.lastAttempt)
-            assertEquals(1L, count("SELECT COUNT(*) FROM index_entries WHERE name='fresh'"))
-            assertEquals(0L, count("SELECT COUNT(*) FROM index_entries WHERE name='stale'"))
-        } finally { child.close(); parent.close() }
-    }
-    @Test fun childCancellationDoesNotMakeTheBorrowingParentComplete() {
-        val child = repo.begin(dir("/child"), "child")!!
-        repo.begin(dir("/"), "parent")!!.use { parent ->
-            parent.listing("/", listOf(dir("/child")), coveredMs = 100); parent.finish()
+            assertTrue(child.finish())
         }
-        child.close()
-        assertEquals(IndexAttempt.LIMITED, repo.candidate("/")!!.lastAttempt)
-        assertEquals(IndexScanState.INTERRUPTED, repo.candidate("/")!!.scanState)
+        repo.begin(dir("/"), "parent")!!.use { parent ->
+            assertTrue(parent.listing("/", listOf(dir("/child"), file("/outside", 3)), coveredMs = 101))
+            assertTrue(parent.listing("/child", listOf(file("/child/new", 11)), coveredMs = 102))
+            assertTrue(parent.finish())
+        }
+        assertEquals(14L, totals().knownBytes)
+        assertEquals(IndexAttempt.COMPLETE, repo.candidate("/")!!.lastAttempt)
+        assertEquals(setOf("/"), repo.completedTaskRoots())
     }
+
     @Test fun unrelatedDirectoriesCanInterleaveDirectoryCommits() {
         val a = repo.begin(dir("/a"), "a")!!; val b = repo.begin(dir("/b"), "b")!!
         try {
@@ -614,26 +591,6 @@ class FileIndexRepositoryTest {
             b.finish(); a.finish()
             assertEquals(2L, totals("/a").knownBytes); assertEquals(3L, totals("/b").knownBytes)
         } finally { a.close(); b.close() }
-    }
-    @Test fun skippedCompletedChildrenDoNotPreventASeparateChildRefresh() {
-        scan("/child", listOf(file("/child/old", 2)))
-        repo.begin(dir("/"), "skip-child", setOf("/child"))!!.use { parent ->
-            scan("/child", listOf(file("/child/new", 8)))
-            parent.listing("/", listOf(dir("/child")), coveredMs = 200); parent.finish()
-        }
-        assertEquals(8L, totals().knownBytes)
-    }
-    @Test fun aLaterRefreshOfAnExcludedChildCannotBeDeletedByTheOlderParent() {
-        scan("/child",listOf(file("/child/old",2)))
-        repo.begin(dir("/"),"initial-parent",setOf("/child"))!!.use {
-            it.listing("/",listOf(dir("/child")),coveredMs=100); it.finish()
-        }
-        repo.begin(dir("/"),"parent",setOf("/child"))!!.use { parent ->
-            scan("/child",listOf(file("/child/new",8)))
-            parent.listing("/",emptyList(),coveredMs=200); parent.finish()
-        }
-        assertEquals(8L,totals("/child").knownBytes)
-        assertEquals(IndexAttempt.LIMITED,repo.candidate("/")!!.lastAttempt)
     }
     @Test fun separateWorkerThreadsCanWriteUnrelatedScopesWithoutWaitingForScanCompletion() {
         val pool=java.util.concurrent.Executors.newFixedThreadPool(2)
@@ -651,16 +608,6 @@ class FileIndexRepositoryTest {
             assertEquals(1000L,totals("/scope1").knownBytes)
             assertEquals(2000L,totals("/scope2").knownBytes)
         } finally { pool.shutdownNow() }
-    }
-    @Test fun parentDeletionCannotEraseAnEarlierChildWriter() {
-        tree()
-        val child = repo.begin(dir("/child"), "child")!!
-        repo.begin(dir("/"), "parent")!!.use { parent ->
-            parent.listing("/", emptyList(), coveredMs = 200); parent.finish()
-        }
-        child.listing("/child", listOf(file("/child/fresh", 11)), coveredMs = 300); child.finish()
-        assertEquals(11L, totals("/child").knownBytes)
-        assertEquals(IndexAttempt.LIMITED, repo.candidate("/")!!.lastAttempt)
     }
     @Test fun completedDirectoryCommitsSurviveCancellationButUnfinishedListingsNeverDeleteOldChildren() {
         tree()
@@ -775,7 +722,7 @@ class FileIndexRepositoryTest {
     }
     @Test fun startupDoesNotReuseACompleteLookingRootWithAnInterruptedTask() {
         tree()
-        repo.db.execSQL("UPDATE index_records SET state=?,traversal_done=0 WHERE directory_id=?",
+        repo.db.execSQL("UPDATE index_records SET state=? WHERE directory_id=?",
             arrayOf(IndexAttempt.RUNNING.ordinal,directoryId("/")))
         store.close(); store=FileIndexStore(context,64L*1024*1024) { clock++ }; repo=store.open(source)
         assertEquals(IndexAttempt.INTERRUPTED,repo.candidate("/")!!.lastAttempt)

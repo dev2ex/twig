@@ -5,7 +5,7 @@ and usage reuse are implemented. Explicit generation is available on source/dire
 The Index root browses stored source trees and searches across libraries. V1 stores metadata only: no content, hashes, archive members,
 publication in the app. The standalone Rust
 [server generator](../../tools/twig-index/README.md) creates a portable
-`.twigindex.db` with the shared schema-10 three-table core, virtual-root paths and
+`.twigindex.db` with the shared schema-11 three-table core, virtual-root paths and
 a server-only reuse-signature column/format marker. Authorized hierarchical network
 sources can import these files from source/directory menus.
 
@@ -129,7 +129,7 @@ represent those unscanned ancestors without claiming indexed coverage.
 
 ## Three-table storage
 
-Schema version 10 is a disposable development format. Opening an earlier version
+Schema version 11 is a disposable development format. Opening an earlier version
 discards its index tables and creates an empty current layout; no records are migrated.
 Files on the indexed filesystem are never affected.
 
@@ -349,26 +349,17 @@ Temporary downloads and attachments are released on both success and failure.
 
 ### Overlapping tasks and ownership
 
-Each open source repository coordinates write scopes in memory. Different sources have
-independent coordinators. Alias targets participate in ownership: an external target
-claimed through an alias is protected from overlapping writers, and a parent waits for
-an already-running target task before settling its own record. Same-source writers share only short batch/listing transactions:
+Each open source repository coordinates exclusive write scopes in memory. Disjoint
+scopes can interleave short transactions. Canonical mount alias targets participate
+in ownership when they are known before the scan or encountered during traversal.
 
-- An existing writer owns its selected root and descendants except excluded subtrees.
-  A later observer inside its owned scope receives no database sink; its UI scan remains live.
-- A parent starting after a child excludes the child's entire subtree for its lifetime,
-  including after that child finishes. It may attach the child's stable directory ID,
-  but cannot overwrite its metadata, contents or completion state.
-- Unrelated scopes can interleave commits on separate workers. Database write ownership
-  is distinct from scanning, result display and read-only index reuse.
-
-A parent that finishes while a borrowed child is running remains pending. Child completion
-recomputes learned ancestors and settles pending records. Failed/cancelled child coverage
-cannot become a successful reusable task solely because its parent finished. If an old
-parent listing omitted a protected child, retain the child and mark the parent limited;
-a later refresh resolves the conflict. Ownership is not transferred midway through a
-failed task: secondary live observers do not retroactively publish their earlier results.
-Clearing/retiring a source disables in-flight writers so they cannot repopulate it.
+If a requested scope overlaps an active writer, properties, usage and search can
+scan live without a database sink. Manual generation waits cancellably for the
+active writer to finish, then obtains its own writer before traversing. A scan that
+encounters a previously unknown alias whose target is already owned skips recording
+that alias and finishes with limited coverage. The active writer's records remain
+independent, and its later completion cannot publish the other scan's record.
+Clearing or retiring a source disables in-flight writers so they cannot repopulate it.
 
 ## Persistent summaries
 
@@ -391,7 +382,7 @@ ones. Multi-selection removes nested/duplicate selected roots and adds their sum
 Directory listing completion and its own summary are committed together. Task completion
 recomputes affected directories and their learned ancestors once, from children upward,
 using indexed direct children. This avoids recomputing a deep ancestor chain for every
-completed directory. Active/pending scopes remain unavailable for automatic reuse. A file batch may update current observations while its
+completed directory. Active write scopes remain unavailable for automatic reuse. A file batch may update current observations while its
 listing is incomplete, but that directory remains explicitly interrupted. Readers do
 not pin old generations; an update invalidates existing normal read handles.
 
@@ -419,7 +410,7 @@ or cancelled task blocks fallback to older ancestor coverage for its descendants
 Task coverage follows learned parent edges rather than path prefixes. A rule-excluded
 edge blocks ancestor tasks; a storage-excluded edge blocks a system-root task. An
 independent task at or below that edge remains eligible. Interrupted, failed, partial
-and active/pending scopes never qualify, even through an explicit selection.
+and active write scopes never qualify, even through an explicit selection.
 A completed listing alone is insufficient: its entire subtree must be finished.
 
 Properties and usage have independent Use index preferences (default on). Filename search
@@ -461,7 +452,7 @@ After a successful full parent rebuild, task records in the covered descendant t
 removed regardless of their previous outcome. Cleanup stops at rule-excluded directory
 edges, and at storage-excluded edges for a `/` rebuild, preserving those directories'
 independent records and all records below them. Directory/file data and external
-alias-target records remain. Incomplete, changed or borrowed-child rebuilds do not
+alias-target records remain. Incomplete rebuilds do not
 perform this consolidation.
 
 After a successful direct parent listing confirms an excluded directory, its obsolete
@@ -470,7 +461,7 @@ including failed/cancelled tasks, protects its subtree; this retention does not 
 incomplete task reusable. Unrecorded sibling contents and old files on ancestor spines
 are removed, retaining unvisited directory stubs, necessary path/foreign-key ancestors
 and alias targets. External independently recorded alias views also protect their
-canonical contents. Active or borrowed scopes are left untouched. Partial/unreadable
+canonical contents. Active scopes are left untouched. Partial/unreadable
 parent listings do not perform this cleanup. Cleanup changes only private index data,
 within the listing transaction; later cancellation retains these committed observations.
 

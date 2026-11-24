@@ -166,7 +166,7 @@ pub(super) fn is_compatible(path: &Path) -> bool {
         db.execute_batch("BEGIN")?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         let format: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
-        if version != 10 || format != 1415006535 {
+        if version != 11 || format != 1415006535 {
             return Ok(false);
         }
         db.prepare("SELECT portable_signature FROM index_directories LIMIT 0")?;

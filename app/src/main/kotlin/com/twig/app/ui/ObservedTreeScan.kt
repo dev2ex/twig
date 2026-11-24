@@ -1,6 +1,7 @@
 package com.twig.app.ui
 
 import com.twig.app.index.IndexAttempt
+import com.twig.app.index.IndexScopeBusyException
 import com.twig.app.index.ScanObservationFactory
 import com.twig.app.index.ScanObservation
 import com.twig.core.FsRegistry
@@ -20,6 +21,7 @@ internal inline fun observedScan(
     val observation = try { factory?.invoke(root)?.let(::OptionalObservation) } catch (e: CancellationException) {
         throw e
     } catch (e: SecurityException) { throw e
+    } catch (e: IndexScopeBusyException) { throw e
     } catch (_: Exception) { null }
     try {
         val outcome = scan(observation)

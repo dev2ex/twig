@@ -96,7 +96,7 @@ class FileIndexObservation private constructor(
             trigger: String,
             metadata: (XFile) -> IndexEntry,
             key: (XFile) -> String,
-            excludedRoots: Set<String> = emptySet(),
+            waitForOwner: Boolean = false,
             retainCompletedRoot: Boolean = false,
         ): FileIndexObservation? = try {
             val mapped = metadata(root)
@@ -104,12 +104,14 @@ class FileIndexObservation private constructor(
             // only descendant links remain leaves (e.g. /sdcard as a start).
             val entry = if (root.isDir && mapped.targetPath == null && mapped.kind in setOf(IndexKind.SYMLINK, IndexKind.DIRECTORY_SYMLINK)) mapped.copy(kind = IndexKind.DIRECTORY) else mapped
             require((entry.targetPath ?: entry.key) == key(root))
-            repository.begin(entry, trigger, excludedRoots)?.let {
+            repository.begin(entry, trigger, waitForOwner)?.let {
                 it.retainCompletedRoot = retainCompletedRoot
                 it.bufferedListings = true
                 FileIndexObservation(it, metadata, key, root)
             }
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: IndexScopeBusyException) {
             throw e
         } catch (_: Exception) {
             null

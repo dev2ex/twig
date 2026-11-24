@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.io.File
 
-internal const val FILE_INDEX_SCHEMA_VERSION = 10
+internal const val FILE_INDEX_SCHEMA_VERSION = 11
 
 /** Three persistent tables. Paths live only on directories; leaves reference stable directory IDs. */
 internal class FileIndexDatabase(context: Context, file: File) : SQLiteOpenHelper(context, file.absolutePath, null, FILE_INDEX_SCHEMA_VERSION) {
@@ -36,8 +36,7 @@ internal class FileIndexDatabase(context: Context, file: File) : SQLiteOpenHelpe
             PRIMARY KEY(directory_id,name)) WITHOUT ROWID""")
         db.execSQL("""CREATE TABLE index_records (
             directory_id INTEGER PRIMARY KEY REFERENCES index_directories(id), run_id INTEGER NOT NULL,
-            started_ms INTEGER NOT NULL, finished_ms INTEGER, trigger TEXT NOT NULL, state INTEGER NOT NULL,
-            traversal_done INTEGER NOT NULL DEFAULT 0)""")
+            started_ms INTEGER NOT NULL, finished_ms INTEGER, trigger TEXT NOT NULL, state INTEGER NOT NULL)""")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // This is a disposable cache; no records are migrated.

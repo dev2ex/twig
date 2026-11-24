@@ -41,8 +41,8 @@ class FileIndexScaleTest {
                     SELECT id,'item',0,10,0 FROM index_directories WHERE id>2""")
                 repo.db.execSQL("""INSERT INTO index_directories(id,path,name,parent_id,target_id,present,listing_state,scan_state)
                     VALUES(?,'/view','view',1,2,1,1,1)""", arrayOf(count+3))
-                repo.db.execSQL("""INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state,traversal_done)
-                    VALUES(1,0,100,200,'generate',1,1),(3,0,100,200,'properties',1,1)""")
+                repo.db.execSQL("""INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state)
+                    VALUES(1,0,100,200,'generate',1),(3,0,100,200,'properties',1)""")
             }
             fun dir(path: String) = IndexEntry(path,path,path.substringAfterLast('/'),IndexKind.DIRECTORY)
             val elapsed = measureTimeMillis {
@@ -123,8 +123,8 @@ class FileIndexScaleTest {
                     SELECT x+2,'/tree/d-'||x,'d-'||x,2,1,1,1,1,10,1,10 FROM n""", arrayOf(directories))
                 repo.db.execSQL("""INSERT INTO index_directories(id,path,name,parent_id,target_id,present,listing_state,scan_state)
                     VALUES(?,'/view','view',1,2,1,1,1)""", arrayOf(directories+3))
-                repo.db.execSQL("""INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state,traversal_done)
-                    SELECT id,1,100,200,'properties',1,1 FROM index_directories WHERE id BETWEEN 3 AND ?""",
+                repo.db.execSQL("""INSERT INTO index_records(directory_id,run_id,started_ms,finished_ms,trigger,state)
+                    SELECT id,1,100,200,'properties',1 FROM index_directories WHERE id BETWEEN 3 AND ?""",
                     arrayOf(minOf(directories,32768)+2))
             }
             fun heap() = Runtime.getRuntime().let { it.totalMemory()-it.freeMemory() }

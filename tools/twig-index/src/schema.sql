@@ -1,5 +1,5 @@
--- Shared Android schema v10; one optional server-only reuse hint column.
-PRAGMA user_version=10;
+-- Shared Android schema v11; one optional server-only reuse hint column.
+PRAGMA user_version=11;
 PRAGMA application_id=1415006535;
 CREATE TABLE index_directories (
             id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, parent_id INTEGER REFERENCES index_directories(id),
@@ -29,5 +29,4 @@ CREATE TABLE index_entries (
 CREATE INDEX portable_symlinks ON index_entries(directory_id,name) WHERE kind=2;
 CREATE TABLE index_records (
             directory_id INTEGER PRIMARY KEY REFERENCES index_directories(id), run_id INTEGER NOT NULL,
-            started_ms INTEGER NOT NULL, finished_ms INTEGER, trigger TEXT NOT NULL, state INTEGER NOT NULL,
-            traversal_done INTEGER NOT NULL DEFAULT 0);
+            started_ms INTEGER NOT NULL, finished_ms INTEGER, trigger TEXT NOT NULL, state INTEGER NOT NULL);
