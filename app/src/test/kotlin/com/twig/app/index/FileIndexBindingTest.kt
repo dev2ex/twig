@@ -610,6 +610,31 @@ class FileIndexBindingTest {
         assertEquals(2, hits.count { it.isDir })
     }
 
+    @Test fun generatedIndexKeepsLiveSearchLinkTypesAndSizeFilters() = runBlocking {
+        val target = File(selected, "target").apply { mkdir() }
+        val inside = File(target, "inside").apply { writeText("content") }
+        val directoryLink = File(selected, "directory-link")
+        val fileLink = File(selected, "file-link")
+        Files.createSymbolicLink(directoryLink.toPath(), target.toPath())
+        Files.createSymbolicLink(fileLink.toPath(), inside.toPath())
+        val live = scanSearch(root(), "*link").toList().associateBy { it.path }
+        assertEquals(setOf(directoryLink.path, fileLink.path), live.keys)
+        scanDirStat(root(), observations = { runtime.observe(it, "generate") }).toList()
+        val indexed = indexed().second.filter { it.name.endsWith("-link") }.associateBy { it.path }
+        assertEquals(live.mapValues { it.value.isDir to it.value.size },
+            indexed.mapValues { it.value.isDir to it.value.size })
+        assertTrue(indexed.values.all { it.isSymbolicLink })
+        assertTrue(indexed(filter = IndexFilter(maxBytes = inside.length())).second.any { it.path == fileLink.path })
+
+        val config = ScanExclusionConfig(directories = mapOf(selected.path to "/directory-link/"))
+        val filteredLive = scanSearch(root(), "*link") {
+            runtime.observe(it, "search", ScanExclusions(it, config))
+        }.toList()
+        assertEquals(listOf(fileLink.path), filteredLive.map { it.path })
+        scanDirStat(root(), observations = { runtime.observe(it, "generate", ScanExclusions(it, config)) }).toList()
+        assertEquals(listOf(fileLink.path), indexed().second.filter { it.name.endsWith("-link") }.map { it.path })
+    }
+
     @Test fun indexedSizeAndTimeBoundsKeepUnknownMetadataOut() = runBlocking {
         File(selected, "empty").writeText("")
         scanSearch(root(), "", observations).toList()

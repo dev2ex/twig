@@ -1,5 +1,6 @@
 package com.twig.app.ui
 
+import android.os.Build
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
@@ -31,14 +32,16 @@ internal fun walkLocalForSize(
 )
 
 internal fun localSizeEntry(file: File): XFile = try {
-    // Descendant links are observations, not recursive work or file contents.
-    // lstat also supplies type and size in a single syscall.
+    // Use the target type and metadata for link entries, as ordinary search does.
+    // All recursive consumers still treat descendant links as leaves.
     val stat = Os.lstat(file.path)
-    val isDir = OsConstants.S_ISDIR(stat.st_mode)
+    val link = OsConstants.S_ISLNK(stat.st_mode)
+    val isDir = if (link) file.isDirectory else OsConstants.S_ISDIR(stat.st_mode)
+    val mtime = if (link || Build.VERSION.SDK_INT < 27) file.lastModified()
+        else stat.st_mtim.tv_sec * 1000 + stat.st_mtim.tv_nsec / 1_000_000
     XFile(LocalFileSystem.SCHEME, file.absolutePath, isDir,
-        size = if (isDir) 0 else stat.st_size,
-        lastModified = stat.st_mtime * 1000,
-        isSymbolicLink = OsConstants.S_ISLNK(stat.st_mode), unixMode = stat.st_mode)
+        size = if (isDir) 0 else if (link) file.length() else stat.st_size,
+        lastModified = mtime, isSymbolicLink = link, unixMode = stat.st_mode)
 } catch (_: ErrnoException) {
     // A file can disappear or become inaccessible between readdir and stat.
     // Preserve its name/type but keep failed metadata explicitly unknown.
