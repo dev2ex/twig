@@ -23,9 +23,17 @@ sealed class FileSearchEvent {
     data object Failed : FileSearchEvent()
 }
 
-/** A necessary substring for SQL LIKE; the exact matcher still decides every result. */
-internal fun indexSearchLike(pattern: String): String? {
-    val isGlob = pattern.any { it == '*' || it == '?' }
+/** Necessary substrings for SQL LIKE; the exact matcher still decides every result. */
+internal fun indexSearchLikes(pattern: String): List<String> {
+    val terms = if (pattern.any { it == '*' || it == '?' }) listOf(pattern) else searchKeywords(pattern)
+    // Bound the number of predicates and prefer longer, more selective literals.
+    return terms.mapNotNull(::indexSearchLiteral).distinct().sortedByDescending { it.length }.take(8).map { literal ->
+        val prefix = literal.take(256)
+        "%" + prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    }
+}
+
+private fun indexSearchLiteral(pattern: String): String? {
     val parts = ArrayList<String>()
     val part = StringBuilder()
     fun flush() { if (part.isNotEmpty()) { parts += part.toString(); part.clear() } }
@@ -34,13 +42,11 @@ internal fun indexSearchLike(pattern: String): String? {
         // SQLite LIKE only folds ASCII. Keep only characters guaranteed not to
         // exclude a match, and avoid splitting surrogate pairs.
         val unsafe = c == '*' || c == '?' || c == '\u0000' || Character.isSurrogate(c) ||
-            (!isGlob && c.isWhitespace()) ||
-            c.lowercaseChar() in "iks" || (c.code > 127 && (c.uppercaseChar() != c || c.lowercaseChar() != c))
+            c.lowercaseChar() in "iks" || (c.code > 127 && (c.isLowerCase() || c.isUpperCase() || c.isTitleCase()))
         if (unsafe) flush() else part.append(c)
     }
     flush()
-    val literal = parts.maxByOrNull { it.length } ?: return null
-    return "%" + literal.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    return parts.maxByOrNull { it.length }
 }
 
 /** One request uses one generation. Live updates apply the explicitly selected scan policy. */
@@ -60,7 +66,7 @@ fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean =
                 val matches = searchMatcher(pattern)
                 send(FileSearchEvent.Source(read.selection))
                 try {
-                    read.forEach(filter = filter, limit = 5000, matches = matches,
+                    read.forEach(filter = filter, limit = 5000, matches = matches, nameLikes = indexSearchLikes(pattern),
                         checkpoint = { context.ensureActive(); if (hits >= 5000) throw IndexSearchLimitReached() },
                         rulesListed = { parent, entries -> rules.listed(read.file(parent), entries.map(read.file)) },
                         excludeDirectory = { rules.omitted(read.file(it)) }, maxDepth = ScanLimits.MAX_DEPTH + 1,

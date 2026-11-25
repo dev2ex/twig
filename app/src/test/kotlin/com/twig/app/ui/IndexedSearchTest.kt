@@ -41,9 +41,9 @@ class IndexedSearchTest {
         val conn = SavedConnection("ftp", "indexed-search-test", user = "alice")
         ConnectionStore.save(context, conn)
         scheme = Connections.schemeOf(conn)
-        val fs = FakeFileSystem(scheme, mapOf("/" to listOf("目录", "条目.TXT", "İmage_KK.txt", "100%_done.txt", "Ångström.TXT"), "/目录" to listOf("条目2.txt")),
+        val fs = FakeFileSystem(scheme, mapOf("/" to listOf("目录", "条目.TXT", "İmage_KK.txt", "100%_done.txt", "Ångström.TXT", "Straẞe.TXT"), "/目录" to listOf("条目2.txt")),
             mapOf("/条目.TXT" to "a", "/目录/条目2.txt" to "bb", "/İmage_KK.txt" to "c",
-                "/100%_done.txt" to "d", "/Ångström.TXT" to "e"))
+                "/100%_done.txt" to "d", "/Ångström.TXT" to "e", "/Straẞe.TXT" to "f"))
         FsRegistry.register(fs)
         Connections.ensure(context, conn)
         root = fs.root()
@@ -71,7 +71,8 @@ class IndexedSearchTest {
     }
 
     @Test fun indexedSearchMatchesLiveUnicodeWildcardsAndEscapedSqlCharacters() = runBlocking {
-        for (pattern in listOf("image", "kk", "ång", "100%_", "*条目*.t?t", "*K*.txt", "条目")) {
+        for (pattern in listOf("image", "kk", "ång", "100%_", "*条目*.t?t", "*K*.txt", "条目",
+            "txt 条目", "100%_\u00a0txt", "txt image", "kk i", "txt straße", "txt missing")) {
             val live = searchFiles(context,root,pattern,forceLive=true).toList()
             val indexed = searchFiles(context,root,pattern).toList()
             assertNotNull("No index for $pattern", source(indexed))
@@ -151,7 +152,7 @@ class IndexedSearchTest {
             mapOf("/view/item.txt" to "externally changed"))
         FsRegistry.register(fs)
         val view = XFile(scheme, "/view", true)
-        for (pattern in listOf("*", "item")) {
+        for (pattern in listOf("*", "item", "txt em")) {
             fs.listed.clear()
             val events = searchFiles(context, view, pattern, filter = IndexFilter(maxBytes = 7)).toList()
             assertNotNull(source(events))

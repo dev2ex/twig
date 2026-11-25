@@ -14,13 +14,15 @@ private const val SEARCH_MAX_DEPTH = ScanLimits.MAX_DEPTH
 private const val SEARCH_MAX_RESULTS = 5000
 private val keywordSeparator = Regex("[\\s\\p{Z}]+")
 
+internal fun searchKeywords(pattern: String): List<String> = pattern.split(keywordSeparator).filter(String::isNotEmpty)
+
 /** Match a full-name glob or require every whitespace-separated keyword anywhere in the name. */
 fun matchesSearchPattern(name: String, pattern: String): Boolean = searchMatcher(pattern)(name)
 
 /** Prepare the name matcher once per operation. */
 internal fun searchMatcher(pattern: String): (String) -> Boolean {
     if (pattern.any { it == '*' || it == '?' }) return globMatcher(pattern)
-    val keywords = pattern.split(keywordSeparator).filter(String::isNotEmpty)
+    val keywords = searchKeywords(pattern)
     return { name -> keywords.all { name.contains(it, ignoreCase = true) } }
 }
 

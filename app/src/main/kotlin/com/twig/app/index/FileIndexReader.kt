@@ -34,21 +34,8 @@ class FileIndexReader internal constructor(
         matchesName: (String) -> Boolean = { true },
         rulesListed: ((IndexEntry, List<IndexEntry>) -> Unit)? = null,
         excludeDirectory: (IndexEntry) -> Boolean = { false }, maxDepth: Int = Int.MAX_VALUE,
+        nameLikes: List<String> = emptyList(),
         visit: (entry: IndexEntry, parentKey: String, coverage: IndexScanState, coveredMs: Long?) -> Unit,
-    ): Boolean = walk(filter, limit, checkpoint, matchesName, maxDepth, rulesListed, excludeDirectory) { entry, parent, state, time ->
-        visit(entry, parent, state, time)
-        true
-    }
-
-    internal fun searchStoredGraph(matchesName: (String) -> Boolean, checkpoint: () -> Unit,
-        visit: (IndexEntry) -> Boolean,
-    ) = walk(IndexFilter(), Int.MAX_VALUE, checkpoint, matchesName, Int.MAX_VALUE,
-        null, { false }, stored = true) { entry, _, _, _ -> visit(entry) }
-
-    private fun walk(filter: IndexFilter, limit: Int, checkpoint: () -> Unit, matchesName: (String) -> Boolean,
-        maxDepth: Int, rulesListed: ((IndexEntry, List<IndexEntry>) -> Unit)?,
-        excludeDirectory: (IndexEntry) -> Boolean, stored: Boolean = false,
-        visit: (IndexEntry, String, IndexScanState, Long?) -> Boolean,
     ): Boolean = synchronized(this) {
         validate()
         require(limit >= 0)
@@ -62,24 +49,13 @@ class FileIndexReader internal constructor(
         bound("mtime_ms", ">=", filter.minMtimeMs)
         bound("mtime_ms", "<=", filter.maxMtimeMs)
         val accepted = if (conditions.isEmpty()) "1" else conditions.joinToString(" AND ")
+        val childrenSql = searchChildrenSql(accepted, rootScope, nameLikes.size)
         val directoryKey = candidate.directoryKey
         val actualRoot = repository.contentPath(directoryKey)
         val pending = ArrayDeque<Pair<String, Int>>()
-        val seen = HashSet<String>()
-        fun enqueue(path: String, depth: Int) {
-            if (seen.add(repository.contentPath(path))) pending.addLast(path to depth)
-        }
+        val seen = hashSetOf(actualRoot)
         val rootListing = listingState(actualRoot)
-        if (rootListing != null && rootListing != IndexListing.UNREADABLE) enqueue(directoryKey, 0)
-        if (stored) {
-            val keepGoing = repository.forEachDetachedRoot(actualRoot, checkpoint) { entry ->
-                val path = relocate(entry.path, actualRoot, directoryKey)
-                if (entry.kind == IndexKind.DIRECTORY && listingState(repository.contentPath(path)) != IndexListing.UNREADABLE)
-                    enqueue(path, 0)
-                !matchesName(entry.name) || visit(entry.copy(key = path, path = path), directoryKey, IndexScanState.UNVISITED, null)
-            }
-            if (!keepGoing) { validate(); return@synchronized true }
-        }
+        if (rootListing != null && rootListing != IndexListing.UNREADABLE) pending.addLast(directoryKey to 0)
         var count = 0
         var depthLimited = false
         while (pending.isNotEmpty()) {
@@ -90,19 +66,19 @@ class FileIndexReader internal constructor(
             if (rulesListed != null) {
                 val rules = repository.db.rawQuery(entryRowsSql("e.directory_id=(SELECT id FROM index_directories WHERE path=?) AND e.name IN ('.twigignore','.gitignore')"), arrayOf(actual)).use { c ->
                     buildList { while (c.moveToNext()) {
-                        add(c.entry(relocate(c.getString(1), actual, parent)))
+                        add(c.entry(relocateIndexPath(c.getString(1), actual, parent)))
                     } }
                 }
                 rulesListed(repository.directory(parent).entry.copy(key=parent,path=parent), rules)
             }
-            repository.db.rawQuery(searchChildrenSql(accepted, rootScope && !stored),
-                (bounds + arrayOf(actual, actual) + bounds).toTypedArray()).use { c ->
+            repository.db.rawQuery(childrenSql,
+                (bounds + listOf(actual, actual) + nameLikes + bounds).toTypedArray()).use { c ->
                 while (c.moveToNext()) {
                     checkpoint()
-                    val key = relocate(c.getString(0), actual, parent)
+                    val key = relocateIndexPath(c.getString(0), actual, parent)
                     val kind = IndexKind.entries[c.getInt(3)]
-                    val observed = c.entry(key)
-                    if ((kind == IndexKind.DIRECTORY || kind == IndexKind.DIRECTORY_SYMLINK) && excludeDirectory(observed)) continue
+                    val directory = if (kind == IndexKind.DIRECTORY || kind == IndexKind.DIRECTORY_SYMLINK) c.entry(key) else null
+                    if (directory != null && excludeDirectory(directory)) continue
                     if (kind == IndexKind.DIRECTORY) {
                         val content = c.getString(11)
                         val canonical = if (content == c.getString(0)) content else repository.contentPath(content)
@@ -113,10 +89,7 @@ class FileIndexReader internal constructor(
                     }
                     if (key == directoryKey || c.getInt(10) == 0 || !matchesName(c.getString(2))) continue
                     if (count >= limit) { validate(); return@synchronized true }
-                    if (!visit(observed, parent, IndexScanState.entries[c.getInt(7)], c.nullableLong(8))) {
-                        validate()
-                        return@synchronized true
-                    }
+                    visit(directory ?: c.entry(key), parent, IndexScanState.entries[c.getInt(7)], c.nullableLong(8))
                     count++
                 }
             }
@@ -143,7 +116,7 @@ class FileIndexReader internal constructor(
                 val stored = cursor.values().directory()
                 val totals=unique?.get(stored.entry.path)
                 val directory=if (totals == null) stored else stored.copy(totals=totals,scanState=if(rootScope) totals.scanState else stored.scanState)
-                val path = relocate(directory.entry.path,actual,key)
+                val path = relocateIndexPath(directory.entry.path,actual,key)
                 visit(directory.copy(entry=directory.entry.copy(key=path,path=path)))
             }
         }
@@ -165,7 +138,7 @@ class FileIndexReader internal constructor(
             while (cursor.moveToNext()) {
                 checkpoint()
                 if (count++ >= limit) { validate(); return@synchronized true }
-                visit(cursor.entry(relocate(cursor.getString(1), actual, key)))
+                visit(cursor.entry(relocateIndexPath(cursor.getString(1), actual, key)))
             }
         }
         validate()
@@ -175,9 +148,6 @@ class FileIndexReader internal constructor(
     // Entry and directory projections share these six metadata columns.
     private fun Cursor.entry(path: String) = IndexEntry(path, path, getString(2),
         IndexKind.entries[getInt(3)], nullableLong(4), nullableLong(5))
-
-    private fun relocate(path: String, actual: String, logical: String) =
-        if (actual == logical) path else logical.trimEnd('/') + path.removePrefix(actual.trimEnd('/'))
 
     override fun close() = synchronized(this) {
         if (!closed) { closed = true; repository.release() }

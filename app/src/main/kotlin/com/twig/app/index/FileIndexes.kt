@@ -387,7 +387,7 @@ internal class FileIndexRuntime(
     ) {
         val repository = storedRepository(source) ?: return
         val matches = com.twig.app.ui.searchMatcher(pattern)
-        repository.searchStored(root.path, com.twig.app.ui.indexSearchLike(pattern) ?: "%", matches, {
+        repository.searchStored(root.path, com.twig.app.ui.indexSearchLikes(pattern), matches, {
             checkpoint()
             authorizeCondition(!locked() && source !in revoked)
         }) { entry -> visit(entry.toFile(root.scheme)) }

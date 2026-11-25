@@ -135,42 +135,27 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         result
     }
 
-    internal fun searchStored(path: String, like: String, matchesName: (String) -> Boolean,
+    internal fun searchStored(path: String, nameLikes: List<String>, matchesName: (String) -> Boolean,
         checkpoint: () -> Unit, visit: (IndexEntry) -> Boolean,
     ): Unit = synchronized(lock) {
         checkOpen()
         val actual = contentPath(path)
         val scope = IndexPathScope(actual)
-        if (actual != path || aliasTargets.keys.any { indexContains(actual, it) }) {
-            val root = IndexCandidate(path, path, revision, null, IndexScanState.UNVISITED, IndexAttempt.LIMITED)
-            newReader(root).use { it.searchStoredGraph(matchesName, checkpoint, visit) }
-            return@synchronized
-        }
-        val directories = directoryRowsSql("${scope.where("d.path")} AND d.path<>? AND d.name LIKE ? ESCAPE '\\'")
-        val leaves = entryRowsSql("${scope.where("d.path")} AND COALESCE(e.display_name,e.name) LIKE ? ESCAPE '\\'")
+        // Keep SQLite on the path range; almost every directory has a NULL target_id.
+        val storedScope = "${scope.where("d.path")} AND +d.target_id IS NULL"
+        val directories = directoryRowsSql("$storedScope AND d.path<>?" + nameLikeConditions("d.name", nameLikes.size))
+        val leaves = entryRowsSql(storedScope + nameLikeConditions("COALESCE(e.display_name,e.name)", nameLikes.size))
         fun search(sql: String, arguments: Array<String>): Boolean = db.rawQuery(sql, arguments).use { cursor ->
             while (cursor.moveToNext()) {
                 checkpoint()
+                if (!matchesName(cursor.getString(2))) continue
                 val entry = cursor.values().entry()
-                if (matchesName(entry.name) && !visit(entry)) return@use false
+                val logical = relocateIndexPath(entry.path, actual, path)
+                if (!visit(if (logical == entry.path) entry else entry.copy(key = logical, path = logical))) return@use false
             }
             true
         }
-        if (search(directories, scope.arguments + arrayOf(actual, like))) search(leaves, scope.arguments + like)
-    }
-
-    /** Independent records may exist without a learned parent inside the selected scope. */
-    internal fun forEachDetachedRoot(path: String, checkpoint: () -> Unit, visit: (IndexEntry) -> Boolean): Boolean {
-        val scope = IndexPathScope(path)
-        val sql = directoryRowsSql("""${scope.where("d.path")} AND d.path<>?
-            AND (p.path IS NULL OR NOT ${scope.where("p.path")})""")
-        return db.rawQuery(sql, scope.arguments + path + scope.arguments).use { cursor ->
-            while (cursor.moveToNext()) {
-                checkpoint()
-                if (!visit(cursor.values().entry())) return@use false
-            }
-            true
-        }
+        if (search(directories, scope.arguments + actual + nameLikes)) search(leaves, scope.arguments + nameLikes)
     }
 
     /** Forget facts, preserve referenced identities, and invalidate ancestor summaries atomically. */

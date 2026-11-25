@@ -18,11 +18,12 @@ internal class AuthorizedIndexRead(
         matches: (String) -> Boolean = { true }, checkpoint: () -> Unit = {},
         rulesListed: ((IndexEntry, List<IndexEntry>) -> Unit)? = null,
         excludeDirectory: (IndexEntry) -> Boolean = { false }, maxDepth: Int = Int.MAX_VALUE,
+        nameLikes: List<String> = emptyList(),
         visit: (IndexEntry, String, IndexScanState, Long?) -> Unit,
     ): Boolean {
         validate()
         return reader.forEach(filter, limit, { checkpoint(); checkAccess(false); reader.validate() }, matches,
-            rulesListed, excludeDirectory, maxDepth, visit).also { validate() }
+            rulesListed, excludeDirectory, maxDepth, nameLikes, visit).also { validate() }
     }
     fun directory(key: String = selection.candidate.directoryKey): IndexDirectory {
         validate()

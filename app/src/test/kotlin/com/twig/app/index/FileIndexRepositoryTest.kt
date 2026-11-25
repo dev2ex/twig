@@ -108,10 +108,10 @@ class FileIndexRepositoryTest {
         scan("/a",listOf(file("/a/song.mp3")))
         scan("/ab",listOf(file("/ab/song.mp3")))
         val found=ArrayList<String>()
-        repo.searchStored("/", "%mp3%", { it.endsWith(".mp3") }, {}) { found += it.path; true }
+        repo.searchStored("/", listOf("%mp3%"), { it.endsWith(".mp3") }, {}) { found += it.path; true }
         assertEquals(setOf("/a/song.mp3","/ab/song.mp3"),found.toSet())
         found.clear()
-        repo.searchStored("/a", "%mp3%", { it.endsWith(".mp3") }, {}) { found += it.path; true }
+        repo.searchStored("/a", listOf("%mp3%"), { it.endsWith(".mp3") }, {}) { found += it.path; true }
         assertEquals(listOf("/a/song.mp3"),found)
     }
 
@@ -123,7 +123,7 @@ class FileIndexRepositoryTest {
         }
         scan("/📷backup", listOf(file("/📷backup/song.mp3")))
         val found = ArrayList<String>()
-        repo.searchStored("/📷", "%mp3%", { it.endsWith(".mp3") }, {}) {
+        repo.searchStored("/📷", listOf("%mp3%"), { it.endsWith(".mp3") }, {}) {
             found += it.path
             true
         }
@@ -272,20 +272,19 @@ class FileIndexRepositoryTest {
             assertTrue("${w.failure}", w.finish())
         }
         scan("/independent", listOf(file("/independent/item")))
-        val offline = ArrayList<String>()
-        repo.searchStored("/data_mirror/null", "%item%", { it == "item" }, {}) {
-            offline += it.path
-            true
+        fun offline(path: String, name: String = "item") = buildList {
+            repo.searchStored(path, listOf("%$name%"), { it == name }, {}) {
+                add(it.path)
+                true
+            }
         }
-        assertEquals(listOf("/data_mirror/null/0/app/item"), offline)
-        offline.clear()
-        repo.searchStored("/", "%item%", { it == "item" }, {}) {
-            offline += it.path
-            true
-        }
-        assertTrue("/independent/item" in offline)
-        assertEquals(2, offline.size)
         val logical = "/data_mirror/null/0"
+        assertTrue(offline("/data_mirror").isEmpty())
+        assertTrue(offline("/data_mirror", "null").isEmpty())
+        assertTrue(offline("/data_mirror/null").isEmpty())
+        assertEquals(listOf("$logical/app/item"), offline(logical))
+        assertEquals(listOf("$logical/app/item"), offline("$logical/app"))
+        assertEquals(listOf("/data/data/app/item", "/independent/item"), offline("/").sorted())
         assertEquals("/data/data", repo.contentPath(logical))
         assertEquals("/data/data/app", repo.contentPath("$logical/app"))
         reader("/data_mirror").use { read ->

@@ -60,10 +60,12 @@ internal fun entryRowsSql(where: String = "1") = """SELECT rtrim(d.path,'/') || 
     0 AS total_files,0 AS total_dirs,0 AS total_bytes,0 AS unknown_sizes,0 AS unsupported_entries,0 AS skipped_dirs,
     0 AS direct_leaves,0 AS direct_bytes,0 AS direct_dirs,d.path AS content_path
     FROM index_entries e JOIN index_directories d ON d.id=e.directory_id WHERE d.present=1 AND ($where)""".trimIndent()
-internal fun searchChildrenSql(accepted: String = "1", excludeStorage: Boolean = false) = """SELECT e.entry_key,e.path,e.name,e.kind,e.size_bytes,e.mtime_ms,
+internal fun nameLikeConditions(column: String, count: Int): String = " AND $column LIKE ? ESCAPE '\\'".repeat(count)
+
+internal fun searchChildrenSql(accepted: String = "1", excludeStorage: Boolean = false, nameLikeCount: Int = 0) = """SELECT e.entry_key,e.path,e.name,e.kind,e.size_bytes,e.mtime_ms,
     e.parent_key,e.scan_state,e.listed_ms,e.listing_state,($accepted) AS accepted,e.content_path FROM (
     ${directoryRowsSql("d.parent_id=(SELECT id FROM index_directories WHERE path=?) AND d.rules_excluded=0${if (excludeStorage) " AND d.excluded_from_parent=0" else ""}")}
-    UNION ALL ${entryRowsSql("e.directory_id=(SELECT id FROM index_directories WHERE path=?)")}
+    UNION ALL ${entryRowsSql("e.directory_id=(SELECT id FROM index_directories WHERE path=?)" + nameLikeConditions("COALESCE(e.display_name,e.name)", nameLikeCount))}
     ) e WHERE e.kind=${IndexKind.DIRECTORY.ordinal} OR ($accepted)""".trimIndent()
 
 internal inline fun <T> SQLiteDatabase.transaction(block: () -> T): T {
@@ -77,3 +79,6 @@ internal class IndexPathScope(root: String) {
     val arguments = arrayOf(root, prefix, prefix.dropLast(1) + "0")
     fun where(column: String) = "($column=? OR ($column>=? AND $column<?))"
 }
+
+internal fun relocateIndexPath(path: String, actual: String, logical: String): String =
+    if (actual == logical) path else logical.trimEnd('/') + path.removePrefix(actual.trimEnd('/'))

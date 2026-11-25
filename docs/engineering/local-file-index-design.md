@@ -81,8 +81,10 @@ explicit scan roots, otherwise filesystem mtime. Explicit scan roots
 show the record's finish/start time in green; other entries retain their filesystem mtime.
 Source headings and record occurrences have distinct tree keys, including overlapping
 records. Searches stay attached to the index branch and read only stored facts, with the
-ordinary 5,000-result cap. Search follows stored mount aliases and returns logical paths
-under the selected directory. Independent records without a learned parent remain searchable.
+ordinary 5,000-result cap. Search uses stored paths and skips mount alias entries in the
+scope. When the selected search directory resolves through a mount alias, only that starting
+path is resolved and matching paths are mapped back under it. Independent records without a
+learned parent remain searchable.
 Long-pressing the Index heading offers Search all libraries.
 The action-strip Search follows the selected Index heading, source, directory or index
 search-result heading, using the same stored-data search dialog.
@@ -399,7 +401,11 @@ Twig's existing matcher preserves Unicode, case and wildcard behavior. Unknown m
 does not satisfy a bound. Results remain capped at 5,000, independently of the stored
 scan state. Search checks cancellation and access as it reads directories and entries;
 partial indexed output is cleared after a read failure. Index-tree offline search uses
-SQL name prefiltering for ordinary trees and the same directory walker for alias scopes.
+SQL path ranges for directory and file rows, including scopes containing mount aliases.
+Both indexed search paths push safe literal fragments from the keywords into SQLite
+before decoding file rows. The same matcher still checks every result. The walker
+keeps directory rows available for traversal and current exclusion rules regardless
+of filename matches.
 
 Only complete directory coverage belonging to a successfully completed task is reusable.
 The selected subtree must be complete; an ancestor task's current aggregate may be
@@ -540,9 +546,12 @@ integer parent indexes, same/parent/child ownership, parallel unrelated workers,
 entry protection, pending parent completion, partial batches, failed listings, reader
 invalidation, database deletion, access changes and bounded lazy usage.
 `FileIndexScaleTest` is opt-in with `TWIG_INDEX_SCALE_ENTRIES`; it measures batched/shared
-writes, summary reads, recursive name queries and subtree refresh. The method
+writes, summary reads, recursive name queries and subtree refresh. The shared-write
+benchmark compares cursor checkpoints and elapsed time for a selective multi-keyword
+query with and without SQL filename prefiltering. The method
 `measureDirectoryGraphAndFragmentedCoverage` seeds that many directories plus up to 32,768
-completed tasks and measures publication, indexed coverage probes and alias usage summaries.
+completed tasks and measures publication, indexed coverage probes, alias usage summaries,
+and offline range search against per-directory traversal on the same source with a mount alias.
 `measureSmallDirectoryWriteBatches` compares the immediate and buffered writer paths
 with up to 10,000 small directories containing three files each, reporting elapsed time
 and actual write-transaction revisions. `measureExcludedCleanupWithIndependentRecordsAndAliasStubs`

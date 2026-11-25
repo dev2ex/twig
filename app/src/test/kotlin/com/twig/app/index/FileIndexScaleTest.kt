@@ -2,6 +2,7 @@ package com.twig.app.index
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.twig.app.ui.indexSearchLikes
 import com.twig.app.ui.searchMatcher
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.*
@@ -145,7 +146,22 @@ class FileIndexScaleTest {
             val within = measureTimeMillis {
                 assertEquals(directories*10L,repo.directoryWithinRoot("/tree").totals.knownBytes)
             }
-            val result = "directories=$directories tasks=${minOf(directories,32768)} publication_ms=$publication coverage_1000_ms=$coverage details_ms=$details within_ms=$within heap_delta_bytes=${heap()-before}"
+            val name = "d-$directories"
+            val nameLikes = indexSearchLikes(name)
+            val expectedPath = "/tree/$name"
+            val walked = measureTimeMillis {
+                val paths = ArrayList<String>()
+                repo.acquire(checkNotNull(repo.candidate("/")))!!.use { reader ->
+                    reader.forEach(matchesName = { it == name }, nameLikes = nameLikes) { entry, _, _, _ -> paths += entry.path }
+                }
+                assertEquals(1, paths.size)
+            }
+            val offline = measureTimeMillis {
+                val paths = ArrayList<String>()
+                repo.searchStored("/", nameLikes, { it == name }, {}) { entry -> paths += entry.path; true }
+                assertEquals(listOf(expectedPath), paths)
+            }
+            val result = "directories=$directories tasks=${minOf(directories,32768)} publication_ms=$publication coverage_1000_ms=$coverage details_ms=$details within_ms=$within walk_search_ms=$walked offline_range_search_ms=$offline heap_delta_bytes=${heap()-before}"
             println(result)
             System.getenv("TWIG_INDEX_SCALE_REPORT")?.let { File(it).appendText(result+"\n") }
         }
@@ -198,6 +214,17 @@ class FileIndexScaleTest {
                     assertEquals(5000, hits)
                 }
                 record("entries=$count root_totals_ms=$totals chinese_search_ms=$search")
+                val pattern = "条目 dat -9999-"
+                for (likes in listOf(emptyList(), indexSearchLikes(pattern))) {
+                    var rows = 0
+                    var matches = 0
+                    val elapsed = measureTimeMillis {
+                        reader.forEach(matchesName = searchMatcher(pattern), nameLikes = likes,
+                            checkpoint = { rows++ }) { _, _, _, _ -> matches++ }
+                    }
+                    assertEquals("Identical results with and without SQL prefilter", if (count >= 100000) 10 else 0, matches)
+                    record("entries=$count keyword_sql_terms=${likes.size} checkpoints=$rows keyword_search_ms=$elapsed")
+                }
             }
             repo.acquire(repo.candidate("/g3")!!)!!.use { reader ->
                 val totals = measureTimeMillis { assertEquals((count / 10).toLong(), reader.totals().files) }
