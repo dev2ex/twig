@@ -647,7 +647,7 @@ class TransferService : Service() {
         else Notification.Builder(this)
 
     companion object {
-        private const val CHANNEL = "twig_transfer"
+        internal const val CHANNEL = "twig_transfer"
         private const val NOTIF_ID = 4301
         private const val ACTION_CANCEL = "com.twig.app.TRANSFER_CANCEL"
 

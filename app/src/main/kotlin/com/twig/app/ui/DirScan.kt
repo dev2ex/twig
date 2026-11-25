@@ -72,7 +72,8 @@ fun scanSelectionStat(targets: List<XFile>, io: CoroutineDispatcher = Dispatcher
  * [io] is injectable so unit tests can drive the worker with a test dispatcher.
  */
 internal fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO,
-    observations: ScanObservationFactory? = null, finalize: suspend (DirStat) -> DirStat = { it },
+    observations: ScanObservationFactory? = null, onDirectory: ((String) -> Unit)? = null,
+    finalize: suspend (DirStat) -> DirStat = { it },
 ): Flow<DirStat> = channelFlow {
     lateinit var final: DirStat
     observedScan(root, observations) { observation ->
@@ -84,6 +85,7 @@ internal fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO,
         val context = coroutineContext
         val result = walkTree(root, DIR_SCAN_MAX_DEPTH + 1, forSize = true,
             stopped = { context.ensureActive(); visited >= DIR_SCAN_MAX_ENTRIES }, observation = observation,
+            onDirectory = onDirectory,
         ) { _, file ->
             visited++
             if (file.isDir && !file.isSymbolicLink) dirs++ else if (file.isScanRegularFile()) {

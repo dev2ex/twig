@@ -31,6 +31,8 @@ import com.twig.app.databinding.DialogSmbBinding
 import com.twig.app.databinding.DialogWebdavBinding
 import com.twig.app.ui.CompareActivity
 import com.twig.app.ui.FileClipboard
+import com.twig.app.ui.IndexScanService
+import com.twig.app.ui.showIndexScanProgress
 import com.twig.app.share.WebShare
 import com.twig.app.ui.PaneFragment
 import com.twig.app.ui.PaneViewModel
@@ -84,6 +86,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         private const val EXTRA_LOCATE_LABEL = "locate_label"
         private const val EXTRA_SHOW_TRANSFER = "show_transfer"
         private const val EXTRA_SHOW_SHARE = "show_share"
+        private const val ACTION_SHOW_INDEX_SCAN = "com.twig.app.SHOW_INDEX_SCAN"
 
         /** Interval (ms) for polling removable volumes while in the foreground (see [pollVolumes]). */
         private const val VOLUME_POLL_MS = 3000L
@@ -146,6 +149,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(EXTRA_SHOW_TRANSFER, true)
+            }
+
+        internal fun indexScanIntent(ctx: Context): Intent =
+            Intent(ctx, MainActivity::class.java).setAction(ACTION_SHOW_INDEX_SCAN).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
 
         /** Tap the "Sharing" notification: return to the file manager and pop up the share status dialog (address / stop). */
@@ -286,6 +295,16 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 WebShare.running.collect { syncShareIcon() }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                IndexScanService.completions.collect {
+                    if (!com.twig.app.secure.Secrets.locked(this@MainActivity)) {
+                        paneAt(0)?.viewModel?.reloadIndexBrowser()
+                        paneAt(1)?.viewModel?.reloadIndexBrowser()
+                    }
+                }
+            }
+        }
         applyLayoutMode()
         applyFullscreen()
 
@@ -301,7 +320,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         // reconnect to the server last expanded (via "remember last location") — if still
         // locked, the "password" read back then is still ciphertext, and the resulting
         // FileSystem instance keeps carrying it (see that note in Connections.ensure).
-        com.twig.app.ui.SecurityUi.gate(this) { ensurePermissionThenInit() }
+        com.twig.app.ui.SecurityUi.gate(this) {
+            ensurePermissionThenInit()
+            showPendingIndexScan()
+        }
     }
 
 
@@ -314,6 +336,19 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         readTransferExtra(intent)
         readShareExtra(intent)
         applyPendingReveal()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        showPendingIndexScan()
+    }
+
+    private fun showPendingIndexScan() {
+        if (intent?.action != ACTION_SHOW_INDEX_SCAN || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            com.twig.app.secure.Secrets.locked(this)
+        ) return
+        intent.action = null
+        showIndexScanProgress(this, this)
     }
 
     private fun readRevealExtras(intent: Intent?) {
@@ -429,7 +464,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             android.content.IntentFilter(com.twig.app.ui.Transfers.ACTION_FINISHED), ContextCompat.RECEIVER_NOT_EXPORTED)
         // After locking and switching back (or locking elsewhere) must re-enter — onCreate only handles cold start
         if (com.twig.app.secure.Secrets.locked(this)) {
-            com.twig.app.ui.SecurityUi.gate(this) { }
+            com.twig.app.ui.SecurityUi.gate(this) { showPendingIndexScan() }
             return
         }
         // Returning from settings: if layout-affecting prefs changed (row height / thumbnails etc.), recreate

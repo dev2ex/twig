@@ -435,6 +435,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <service
+            android:name=".ui.IndexScanService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- WiFi sharing: HTTP/WebDAV server and UDP discovery replies both
              run in this process — it must not be reaped during a sharing session
              (possibly hours idle), or the file in transit on the LAN just drops -->

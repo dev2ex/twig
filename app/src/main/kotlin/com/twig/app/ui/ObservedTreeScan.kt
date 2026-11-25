@@ -47,6 +47,7 @@ internal fun walkTree(
     forSize: Boolean,
     stopped: () -> Boolean,
     observation: TreeObservation?,
+    onDirectory: ((String) -> Unit)? = null,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): ScanWalkResult {
     var rootFailed = false
@@ -65,7 +66,7 @@ internal fun walkTree(
             observation?.listed(directory, state, completedAtMs)
         }
     }
-    val result = walkTreeRaw(root, maxDepth, forSize, stopped, progress, visit)
+    val result = walkTreeRaw(root, maxDepth, forSize, stopped, progress, onDirectory, visit)
     return ScanWalkResult(result.limited || partialListing,
         rootFailed || (result.failedListings && skipped == 0), skipped)
 }
@@ -77,6 +78,7 @@ private fun walkTreeRaw(
     forSize: Boolean,
     stopped: () -> Boolean,
     observation: TreeObservation?,
+    onDirectory: ((String) -> Unit)?,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): TreeWalkResult {
     val fs = FsRegistry.of(root)
@@ -113,10 +115,11 @@ private fun walkTreeRaw(
         if (stopped()) return TreeWalkResult(true, failed)
         if (frontier.isEmpty()) continue
         val batch = if (fs is LocalFileSystem && rules != null) {
-            if (forSize) fs.scanListings(frontier.map { it.first }, stopped, ::localSizeEntry)
+            if (forSize) fs.scanListings(frontier.map { it.first }, stopped, ::localSizeEntry, onDirectory)
             else fs.scanListings(frontier.map { it.first }, stopped)
         } else emptyMap()
         for ((dir, depth) in frontier) {
+            onDirectory?.invoke(dir.path)
             var state = ListingState.COMPLETE
             val entries = try {
                 if (batch.isNotEmpty()) batch.getValue(dir.path).let { state = it.state; it.entries }

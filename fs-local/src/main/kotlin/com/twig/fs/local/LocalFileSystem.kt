@@ -176,11 +176,13 @@ class LocalFileSystem(
     /** Batch only the next directory frontier; rules can prune children before the next request. */
     fun scanListings(directories: List<XFile>, stopped: () -> Boolean,
         readEntry: (File) -> XFile = ::toXFile,
+        onDirectory: ((String) -> Unit)? = null,
     ): Map<String, ScanDirectoryListing> {
         val result = LinkedHashMap<String, ScanDirectoryListing>()
         val elevated = ArrayList<String>()
         for (directory in directories) {
             if (stopped()) throw java.util.concurrent.CancellationException()
+            onDirectory?.invoke(directory.path)
             val provider = documents(directory)
             try {
                 if (provider != null) result[directory.path] = ScanDirectoryListing(provider.list(directory))
@@ -197,15 +199,21 @@ class LocalFileSystem(
         val privileged = fallback
         if (privileged != null && elevated.isNotEmpty()) {
             val batch = ArrayList<String>()
+            fun readBatch() {
+                onDirectory?.invoke(batch.first())
+                result.putAll(privileged.scanListings(batch, stopped))
+            }
             var bytes = 0
             for (path in elevated) {
                 val length = path.toByteArray(Charsets.UTF_8).size + 8
                 if (batch.isNotEmpty() && (batch.size >= 128 || bytes + length > 24000)) {
-                    result.putAll(privileged.scanListings(batch, stopped)); batch.clear(); bytes = 0
+                    readBatch()
+                    batch.clear()
+                    bytes = 0
                 }
                 batch += path; bytes += length
             }
-            if (batch.isNotEmpty()) result.putAll(privileged.scanListings(batch, stopped))
+            if (batch.isNotEmpty()) readBatch()
         }
         else elevated.forEach { result[it] = ScanDirectoryListing(emptyList(), ListingState.UNREADABLE) }
         return result

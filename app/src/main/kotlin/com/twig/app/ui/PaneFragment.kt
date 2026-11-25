@@ -2740,9 +2740,9 @@ class PaneFragment : Fragment() {
             }
             if(node.file.isDir) {
                 actions.item(getString(R.string.strip_map),R.drawable.ic_treemap) { enterTreemap(node.file, library = node.indexLibrary) }
-                actions.item(getString(R.string.index_regenerate),R.drawable.ic_refresh) { resolved { showGenerateIndex(requireContext(),viewLifecycleOwner,it) {
-                    viewModel.reloadIndexBrowser(); host?.siblingOf(this)?.viewModel?.reloadIndexBrowser()
-                } } }
+                actions.item(getString(R.string.index_regenerate), R.drawable.ic_refresh) {
+                    resolved { showGenerateIndex(requireActivity(), viewLifecycleOwner, it) }
+                }
                 actions.item(getString(R.string.slideshow),R.drawable.ic_play) { resolved { startSlideshow(it, node) } }
             }
             actions.item(getString(R.string.strip_copy),R.drawable.ic_copy) { resolved { performCopy(listOf(it),move=false) } }
@@ -3002,7 +3002,7 @@ class PaneFragment : Fragment() {
         addSelectionReview(actions)
         if (file.isDir) {
             if (com.twig.app.index.FileIndexes.supports(file)) {
-                actions.item(getString(R.string.index_generate), R.drawable.ic_refresh) { showGenerateIndex(requireContext(), viewLifecycleOwner, file) }
+                actions.item(getString(R.string.index_generate), R.drawable.ic_refresh) { showGenerateIndex(requireActivity(), viewLifecycleOwner, file) }
                 viewModel.portableIndexFile(file)?.let { index ->
                     val label = if (index.lastModified > 0) getString(R.string.index_import_dated, Format.time(index.lastModified, requireContext()))
                         else getString(R.string.index_import)
@@ -3632,7 +3632,7 @@ class PaneFragment : Fragment() {
                 viewLifecycleOwner.lifecycleScope.launch {
                     try {
                         val root = withContext(Dispatchers.IO) { FsRegistry.of(Connections.ensure(requireContext().applicationContext, conn)).root() }
-                        showGenerateIndex(requireContext(), viewLifecycleOwner, root)
+                        showGenerateIndex(requireActivity(), viewLifecycleOwner, root)
                     } catch (e: java.util.concurrent.CancellationException) { throw e }
                     catch (_: Exception) { toast(getString(R.string.index_read_failed)) }
                 }

@@ -2,10 +2,19 @@ package com.twig.app.ui
 
 import com.twig.app.index.completedTaskRoots
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
+import android.os.Looper
+import android.text.TextUtils
+import android.view.View
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.ConnectionStore
 import com.twig.app.Connections
+import com.twig.app.MainActivity
+import com.twig.app.R
 import com.twig.app.SavedConnection
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexAttempt
@@ -25,9 +34,14 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
@@ -40,6 +54,7 @@ class IncrementalIndexScanTest {
     private val files = linkedMapOf("/root.txt" to "a", "/child/old.txt" to "bb")
     private val times = linkedMapOf("/" to 1000L, "/child" to 1000L)
     private var onStat: (String) -> Unit = {}
+    private var beforeList: (String) -> Unit = {}
     private val links = HashSet<String>()
     private fun root() = fs.root()
     private fun hits(events: List<FileSearchEvent>) = events.filterIsInstance<FileSearchEvent.Hit>().map { it.file.path }.toSet()
@@ -68,7 +83,10 @@ class IncrementalIndexScanTest {
         fs = object : FileSystem by fake {
             override fun root() = metadata(fake.root())
             override fun stat(path: String): XFile { onStat(path); return metadata(fake.resolve(path)) }
-            override fun list(dir: XFile) = fake.list(dir).map(::metadata)
+            override fun list(dir: XFile): List<XFile> {
+                beforeList(dir.path)
+                return fake.list(dir).map(::metadata)
+            }
         }
         FsRegistry.register(fs)
         Connections.ensure(ctx, connection)
@@ -119,6 +137,82 @@ class IncrementalIndexScanTest {
 
         scanDirStat(root(), observations = generate).toList()
         assertTrue(published)
+    }
+
+    @Test fun backgroundGenerationShowsTheDirectoryDuringAListingAndCanBeCancelled() {
+        dirs["/child"] = emptyList()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        beforeList = { path ->
+            if (path == "/child") {
+                entered.countDown()
+                check(release.await(10, TimeUnit.SECONDS))
+            }
+        }
+        val host = Robolectric.buildActivity(TrashUiTest.Host::class.java).setup()
+        val controller = Robolectric.buildService(IndexScanService::class.java).create()
+        val service = controller.get()
+        val looper = shadowOf(Looper.getMainLooper())
+        fun waitFor(condition: () -> Boolean) {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (!condition() && System.nanoTime() < deadline) {
+                looper.idle()
+                Thread.sleep(5)
+            }
+            assertTrue("Generation did not reach the expected state", condition())
+        }
+        try {
+            IndexScanService.start(host.get(), root())
+            val session = checkNotNull(IndexScanService.active)
+            showIndexScanProgress(host.get(), host.get())
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            service.onStartCommand(null, 0, 1)
+            waitFor { entered.count == 0L }
+            looper.idleFor(1, TimeUnit.SECONDS)
+            val path = dialog.findViewById<TextView>(R.id.index_scan_path)!!
+            assertEquals("/child", path.text.toString())
+            assertEquals(3, path.minLines)
+            assertEquals(3, path.maxLines)
+            assertEquals(TextUtils.TruncateAt.END, path.ellipsize)
+            val content = path.parent as View
+            val width = View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY)
+            val height = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            content.measure(width, height)
+            val progressHeight = content.measuredHeight
+            path.text = "/nested-directory".repeat(40)
+            content.measure(width, height)
+            assertEquals(progressHeight, content.measuredHeight)
+            dialog.onBackPressed()
+            assertTrue(dialog.isShowing)
+
+            dialog.findViewById<View>(R.id.btn_background)!!.performClick()
+            looper.idle()
+            assertFalse(dialog.isShowing)
+            assertSame(session, IndexScanService.active)
+            val notifications = ctx.getSystemService(NotificationManager::class.java)
+            val progress = shadowOf(notifications).allNotifications.single {
+                it.flags and Notification.FLAG_ONGOING_EVENT != 0
+            }
+            assertEquals("/child", progress.extras.getCharSequence(Notification.EXTRA_TEXT))
+            assertTrue(MainActivity.indexScanIntent(ctx).filterEquals(shadowOf(progress.contentIntent).savedIntent))
+
+            showIndexScanProgress(host.get(), host.get())
+            val restored = ShadowDialog.getLatestDialog() as AlertDialog
+            assertTrue(restored.isShowing)
+            assertEquals("/child", restored.findViewById<TextView>(R.id.index_scan_path)!!.text.toString())
+            service.onStartCommand(shadowOf(progress.actions.single().actionIntent).savedIntent, 0, 2)
+            release.countDown()
+            waitFor { IndexScanService.active == null }
+            looper.idle()
+            assertTrue(session.progress.value.outcome?.cancelled == true)
+            assertFalse(restored.isShowing)
+        } finally {
+            release.countDown()
+            IndexScanService.active?.cancel()
+            waitFor { IndexScanService.active == null }
+            controller.destroy()
+            host.pause().stop().destroy()
+        }
     }
 
     @Test fun generationWaitsForAnOverlappingChildAndCanBeCancelledWhileWaiting() = runBlocking {

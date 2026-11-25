@@ -271,9 +271,16 @@ result, depth and entry limits still report incomplete work.
 Source and directory menus expose Generate index. It performs a fresh traversal of the
 selected scope, applies exclusions and publishes its current observations. There is no
 mtime shortcut, incremental-generation choice or completed-child skip option. Cancelling
-leaves incomplete observations unavailable for reuse. Progress and completion/storage
-failure are shown by the generation dialog. Success identifies the writer's own published
-scan record, including when another scan completes concurrently.
+leaves incomplete observations unavailable for reuse. Explicit generation runs in a foreground
+service. The progress dialog and expanded notification show the current directory and observed
+totals. The dialog reserves three lines for the path and two for the totals, with an
+ellipsis at the end of overflowing text. During generation, the dialog ignores outside
+touches and Back. Use the title bar button to dismiss it while generation continues.
+Tapping the progress notification
+reopens it, and the notification also offers cancellation. If a
+generation is already running, the Generate index action reopens its progress. Completion
+and storage failures use the shared operation feedback settings. Success identifies the
+writer's own published scan record, including when another scan completes concurrently.
 
 All rule text uses directory-only gitignore-style matching: `*`, `?`, component-aware
 `**`, bracket ranges, backslash escapes, blank lines, `#` comments, trailing slashes,
