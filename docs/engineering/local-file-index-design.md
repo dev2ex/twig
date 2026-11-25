@@ -304,9 +304,10 @@ routes, rather than deriving parent URIs. Rule files are UTF-8, bounded to 1 MiB
 only when present in a live/indexed listing. Failures log a warning and retain inherited rules.
 
 The source/directory editor uses the pane path format and places the current layer first.
-Inherited rules expand as separate read-only blocks per scope. Configured descendants open
-their own editors. The Twig directory picker adds
-anchored, escaped relative patterns within the same source/scope. These controls only change
+Inherited rules expand as separate read-only blocks per scope. The preview shows exact
+anchored paths under the current directory and keeps wildcard and unanchored rules.
+Configured descendants open their own editors. The Twig directory picker adds anchored,
+escaped relative patterns within the same source/scope. These controls only change
 Twig settings. Reset restores the draft's defaults, including the initial rules for local
 `/`. OK saves and Cancel retains preferences. Settings exposes global rules and Git
 recognition. To restore observations after loosening rules, generate the index again.

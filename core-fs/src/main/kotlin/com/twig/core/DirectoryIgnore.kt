@@ -20,22 +20,38 @@ class DirectoryIgnore private constructor(
     companion object {
         fun parse(base: String, text: String, parent: DirectoryIgnore? = null): DirectoryIgnore {
             val rules = text.removePrefix("\uFEFF").lineSequence().mapNotNull { raw ->
-                var line = raw.removeSuffix("\r")
-                while (line.endsWith(' ')) {
-                    val before = line.dropLast(1).takeLastWhile { it == '\\' }.length
-                    if (before % 2 == 1) break
-                    line = line.dropLast(1)
-                }
-                if (line.isEmpty() || line.startsWith('#')) return@mapNotNull null
-                val exclude = !line.startsWith('!')
-                if (!exclude) line = line.drop(1)
-                line = line.removeSuffix("/")
-                if (line.isEmpty()) return@mapNotNull null
-                val anchored = '/' in line
-                line = line.removePrefix("/")
-                glob(line, anchored)?.let { Rule(it, exclude) }
+                val pattern = rulePattern(raw) ?: return@mapNotNull null
+                glob(pattern.removePrefix("/"), '/' in pattern)?.let { Rule(it, !raw.startsWith('!')) }
             }.toList()
             return DirectoryIgnore(parent, base.trimEnd('/'), rules)
+        }
+
+        /** Returns an exact target relative to the rule layer, when it can be determined from one line. */
+        fun anchoredLiteralPath(line: String): String? {
+            val pattern = rulePattern(line) ?: return null
+            if ('/' !in pattern) return null
+            val path = StringBuilder()
+            val literal = pattern.removePrefix("/")
+            var i = 0
+            while (i < literal.length) {
+                when (val c = literal[i++]) {
+                    '\\' -> path.append(literal.getOrNull(i++) ?: return null)
+                    '*', '?', '[' -> return null
+                    else -> path.append(c)
+                }
+            }
+            return path.toString()
+        }
+
+        private fun rulePattern(raw: String): String? {
+            var line = raw.removeSuffix("\r")
+            while (line.endsWith(' ')) {
+                val before = line.dropLast(1).takeLastWhile { it == '\\' }.length
+                if (before % 2 == 1) break
+                line = line.dropLast(1)
+            }
+            if (line.startsWith('#')) return null
+            return line.removePrefix("!").removeSuffix("/").takeIf { it.isNotEmpty() }
         }
 
         private fun glob(pattern: String, anchored: Boolean): Regex? = runCatching {

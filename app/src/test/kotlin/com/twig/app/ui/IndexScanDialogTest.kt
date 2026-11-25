@@ -78,6 +78,24 @@ class IndexScanDialogTest {
         dialog.dismiss()
     }
 
+    @Test fun inheritedRulePreviewShowsOnlyRelevantExactPaths() {
+        val child = root.copy(path = "/parent/child")
+        val parentRules = "/child/keep/\nchild/relative/\n/child/literal\\*/\n/child-other/skip/\n/child/\n!/other/\ncache\n/child/*/"
+        ScanExclusionSettings.saveGlobalRules(activity, true, "/irrelevant/\n/parent/child/global/")
+        ScanExclusionSettings.saveDirectory(activity, root, "/", "/parent/child/top/\n/parent/other/")
+        ScanExclusionSettings.saveDirectory(activity, root, root.path, parentRules)
+        showScanExclusions(activity, activity, listOf(child))
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        views(dialog, Button::class.java)
+            .single { it.text.toString() == activity.getString(R.string.index_rules_inherited) }.performClick()
+        val displayed = views(dialog, TextView::class.java).map { it.text.toString() }
+        assertTrue("/parent/child/global/" in displayed)
+        assertTrue("/parent/child/top/" in displayed)
+        assertTrue("/child/keep/\nchild/relative/\n/child/literal\\*/\ncache\n/child/*/" in displayed)
+        assertEquals(parentRules, ScanExclusionSettings.load(activity, child).directories[root.path])
+        dialog.dismiss()
+    }
+
     @Test fun remotePathUsesTheConnectionAlias() {
         val connection = SavedConnection("sftp", "nas.example", user = "alice", name = "Studio")
         val scheme = Connections.ensure(activity, connection)

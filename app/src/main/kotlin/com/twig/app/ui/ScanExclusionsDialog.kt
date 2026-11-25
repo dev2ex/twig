@@ -26,7 +26,15 @@ import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.index.ScanExclusionConfig
 import com.twig.app.index.ScanExclusionSettings
+import com.twig.core.DirectoryIgnore
 import com.twig.core.XFile
+
+private fun inheritedRulesForDirectory(scope: String, directory: String, rules: String): String =
+    rules.removePrefix("\uFEFF").lineSequence().filter { line ->
+        val literal = DirectoryIgnore.anchoredLiteralPath(line) ?: return@filter true
+        val target = scope.trimEnd('/') + "/" + literal
+        target != directory && ScanExclusionSettings.contains(directory, target)
+    }.joinToString("\n").trim('\n')
 
 /** All edits stay in Twig settings; inherited rules are displayed without editing controls. */
 internal fun showScanExclusions(ctx: Context, owner: LifecycleOwner, roots: List<XFile>,
@@ -118,13 +126,15 @@ internal fun showScanExclusions(ctx: Context, owner: LifecycleOwner, roots: List
     if (!commonOnly) {
         if (root.scheme == "file" && path == "/") caption(R.string.scan_exclusions_mounts)
         val inherited = buildList {
-            if (saved.commonEnabled && saved.commonRules.isNotBlank()) {
-                add(ctx.getString(R.string.scan_exclusions_common) to saved.commonRules)
+            fun addLayer(scope: String, label: String, rules: String) {
+                val visible = if (path.startsWith('/')) inheritedRulesForDirectory(scope, path, rules) else rules
+                if (visible.lineSequence().any { it.isNotBlank() && !it.startsWith('#') }) add(label to visible)
             }
+            if (saved.commonEnabled) addLayer("/", ctx.getString(R.string.scan_exclusions_common), saved.commonRules)
             saved.directories.entries
                 .filter { it.key != path && it.value.isNotBlank() && ScanExclusionSettings.contains(it.key, path) }
                 .sortedBy { it.key.length }
-                .forEach { (ancestor, rules) -> add(scopePath(ancestor) to rules) }
+                .forEach { (ancestor, rules) -> addLayer(ancestor, scopePath(ancestor), rules) }
         }
         divider()
         val layers = LinearLayout(ctx).apply {
