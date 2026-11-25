@@ -389,6 +389,11 @@ class PaneFragment : Fragment() {
         b.pathBar.setOnTouchListener(pathTouch)
         b.ivPathIcon.setOnTouchListener(pathTouch)
         pathSegmentTouch = pathTouch
+        // Keep the map in place while the scanning path wraps across different numbers of lines.
+        b.mapScanPath.apply {
+            val font = paint.fontMetricsInt
+            layoutParams.height = lineHeight * (maxLines - 1) + font.bottom - font.top + paddingTop + paddingBottom
+        }
         // The map's swipes / touches share the same interaction as the tree list: horizontal swipe switches panes, touch reports the active pane.
         b.map.onTouchDown = { host?.onPaneTouched(this) }
         b.map.onSwipe = { dx -> host?.onPaneSwipe(dx) }
@@ -1053,7 +1058,8 @@ class PaneFragment : Fragment() {
         host?.onClipTargetChanged()
         b.mapPanel.visibility = View.VISIBLE
         b.map.visibility = View.VISIBLE
-        b.mapStatus.visibility = View.VISIBLE
+        b.mapStatus.setOnClickListener { usageOptions() }
+        showMapLoading()
         b.map.clear()
         setPathText(target)
         b.map.onTapTile = { e ->
@@ -1064,18 +1070,10 @@ class PaneFragment : Fragment() {
             } else showUsageGroup(e)
         }
         b.map.onLongTile = { e -> if (e.aggregated == 0) treemapMenu(e) else showUsageGroup(e) }
-        b.mapStatus.setOnClickListener { usageOptions() }
         mapJob = viewLifecycleOwner.lifecycleScope.launch {
             val scanner = TreemapScanner(requireContext().cacheDir)
             mapScanner = scanner
-            val ticker = launch {
-                while (true) {
-                    b.mapStatus.text = getString(
-                        R.string.treemap_scanning, scanner.scanned, Format.size(scanner.bytes),
-                    )
-                    kotlinx.coroutines.delay(200)
-                }
-            }
+            val ticker = launch { trackMapScan(scanner) }
             var prepared: UsageResult? = null
             var delivered = false
             try {
@@ -1100,12 +1098,38 @@ class PaneFragment : Fragment() {
             } catch (e: java.util.concurrent.CancellationException) { throw e
             } catch (_: Exception) {
                 coroutineContext.ensureActive()
-                if (_b != null && mapMode && scanner === mapScanner) { b.map.clear(); b.mapStatus.text = getString(R.string.index_read_failed) }
+                if (_b != null && mapMode && scanner === mapScanner) showMapReadError()
             } finally {
                 ticker.cancel()
                 if (!delivered) com.twig.app.index.FileIndexes.closeLater(prepared?.indexed)
             }
         }
+    }
+
+    private fun showMapLoading() {
+        b.mapScanPath.visibility = View.GONE
+        b.mapStatus.setText(R.string.info_loading)
+        b.mapStatus.isClickable = false
+        b.mapStatus.visibility = View.VISIBLE
+    }
+
+    private suspend fun trackMapScan(scanner: TreemapScanner) {
+        while (true) {
+            scanner.currentDirectory?.let { path ->
+                b.mapStatus.text = getString(R.string.treemap_scanning, scanner.scanned, Format.size(scanner.bytes))
+                b.mapStatus.visibility = View.VISIBLE
+                if (b.mapScanPath.text != path) b.mapScanPath.text = path
+                b.mapScanPath.visibility = View.VISIBLE
+            }
+            kotlinx.coroutines.delay(200)
+        }
+    }
+
+    private fun showMapReadError() {
+        b.map.clear()
+        b.mapScanPath.visibility = View.GONE
+        b.mapStatus.setText(R.string.index_read_failed)
+        b.mapStatus.visibility = View.VISIBLE
     }
 
     private fun navigateMap(entry: TreemapEntry) {
@@ -1115,12 +1139,15 @@ class PaneFragment : Fragment() {
             if (!entry.children.isNullOrEmpty()) { mapStack.add(entry); renderMap() }
             return
         }
+        showMapLoading()
         mapLoadJob = viewLifecycleOwner.lifecycleScope.launch {
+            val scanner = TreemapScanner(requireContext().cacheDir)
+            val ticker = launch { trackMapScan(scanner) }
             var prepared: UsageResult? = null
             var delivered = false
             try {
                 val context = coroutineContext
-                withContext(Dispatchers.IO) { prepared = snapshot.prepare(entry) { context.ensureActive() } }
+                withContext(Dispatchers.IO) { prepared = snapshot.prepare(entry, scanner) { context.ensureActive() } }
                 if (snapshot !== mapIndexed || !mapMode) return@launch
                 snapshot.show(entry, prepared!!)
                 delivered = true
@@ -1132,11 +1159,12 @@ class PaneFragment : Fragment() {
             } catch (_: Exception) {
                 coroutineContext.ensureActive()
                 if (_b != null && mapMode && snapshot === mapIndexed) {
-                    b.map.clear(); mapStack.clear(); clearMapSelection()
-                    b.mapStatus.text = getString(R.string.index_read_failed)
+                    showMapReadError()
+                    mapStack.clear(); clearMapSelection()
                     com.twig.app.index.FileIndexes.closeLater(mapIndexed); mapIndexed = null
                 }
             } finally {
+                ticker.cancel()
                 if (!delivered) com.twig.app.index.FileIndexes.closeLater(prepared?.indexed)
             }
         }
@@ -1180,6 +1208,7 @@ class PaneFragment : Fragment() {
 
     private fun renderMap() {
         val cur = mapStack.lastOrNull() ?: return
+        b.mapScanPath.visibility = View.GONE
         b.map.show(cur)
         val hasZeroEntries = cur.children.orEmpty().any { it.size == 0L }
         b.mapStatus.text = buildList {
@@ -1208,6 +1237,7 @@ class PaneFragment : Fragment() {
         bb.map.visibility = View.GONE
         bb.mapPanel.visibility = View.GONE
         bb.mapStatus.visibility = View.GONE
+        bb.mapScanPath.visibility = View.GONE
         bb.list.visibility = View.VISIBLE
         host?.onClipTargetChanged()
         render(viewModel.state.value) // Restore path bar / empty state.

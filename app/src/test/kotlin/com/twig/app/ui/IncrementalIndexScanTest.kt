@@ -139,6 +139,26 @@ class IncrementalIndexScanTest {
         assertTrue(published)
     }
 
+    @Test fun usageReportsTheDirectoryBeforeListingItAndSkipsProgressForIndexedReads() {
+        dirs["/child"] = emptyList()
+        val scanner = TreemapScanner(ctx.cacheDir)
+        var childListed = false
+        beforeList = { path ->
+            if (path == "/child") {
+                assertEquals(path, scanner.currentDirectory)
+                childListed = true
+            }
+        }
+        val first = readUsage(ctx, root(), scanner)
+        first.indexed!!.close()
+        assertTrue(childListed)
+
+        val cachedScanner = TreemapScanner(ctx.cacheDir)
+        val cached = readUsage(ctx, root(), cachedScanner)
+        cached.indexed!!.close()
+        assertNull(cachedScanner.currentDirectory)
+    }
+
     @Test fun backgroundGenerationShowsTheDirectoryDuringAListingAndCanBeCancelled() {
         dirs["/child"] = emptyList()
         val entered = CountDownLatch(1)

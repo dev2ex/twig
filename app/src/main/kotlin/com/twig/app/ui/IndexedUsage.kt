@@ -90,7 +90,9 @@ internal class UsageNavigation(private val ctx: Context, private val forceLive: 
     private var loaded = initial.root
     private var closed = false
 
-    @Synchronized fun prepare(node: TreemapEntry, checkpoint: () -> Unit): UsageResult {
+    @Synchronized fun prepare(node: TreemapEntry, scanner: TreemapScanner = TreemapScanner(ctx.cacheDir),
+        checkpoint: () -> Unit,
+    ): UsageResult {
         check(!closed)
         reader?.takeIf { it.covers(node) }?.let { indexed ->
             val details = indexed.prepare(node, checkpoint = checkpoint)
@@ -104,7 +106,7 @@ internal class UsageNavigation(private val ctx: Context, private val forceLive: 
         }
         // A newly observed branch may write to this source. Release the old read first.
         reader?.close(); reader = null
-        return readUsage(ctx, node.file, TreemapScanner(ctx.cacheDir), forceLive,
+        return readUsage(ctx, node.file, scanner, forceLive,
             library = analysis.library, checkpoint = checkpoint).copy(analysis=analysis)
     }
     @Synchronized fun show(node: TreemapEntry, page: UsageResult) {

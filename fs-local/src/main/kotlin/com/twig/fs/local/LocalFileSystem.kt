@@ -113,6 +113,7 @@ class LocalFileSystem(
         followLinks: Boolean = true,
         excludedPaths: Set<String> = emptySet(),
         policy: LocalScanPolicy? = null,
+        onDirectory: ((String) -> Unit)? = null,
         visit: (parent: XFile, file: XFile) -> Unit,
     ): TreeWalkResult {
         val pending = ArrayDeque<Pair<XFile, Int>>()
@@ -127,6 +128,7 @@ class LocalFileSystem(
             if (stopped()) return TreeWalkResult(true, failed)
             val (parent, depth) = pending.removeFirst()
             if (depth >= maxDepth) { limited = true; continue }
+            onDirectory?.invoke(parent.path)
             val provider = documents(parent)
             val children = if (provider == null) File(parent.path).listFiles() else null
             if (provider == null && children == null) {
@@ -135,9 +137,15 @@ class LocalFileSystem(
                     observation?.listed(parent, ListingState.UNREADABLE)
                     failed = true
                 } else {
+                    var lastPath = parent.path
                     val result = privileged.walk(File(parent.path).absolutePath, maxDepth - depth, stopped,
                         observation = observation, followLinks = followLinks, excludedPaths = pruned, policy = snapshot) { file ->
-                        visit(XFile(scheme, file.parentPath, true), file)
+                        val path = file.parentPath
+                        if (onDirectory != null && path != lastPath) {
+                            lastPath = path
+                            onDirectory(path)
+                        }
+                        visit(XFile(scheme, path, true), file)
                     }
                     limited = limited || result.limited
                     failed = failed || result.failedListings

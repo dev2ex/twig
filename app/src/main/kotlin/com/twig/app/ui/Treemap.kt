@@ -33,8 +33,8 @@ class TreemapException(message: String) : RuntimeException(message)
 
 /**
  * Full recursive scan of a directory / archive into a [TreemapEntry] tree.
- * Local scans stream privileged subtrees; other sources use FileSystem.list(). [scanned]/[bytes] are polled
- * by the UI for progress; set [stop] to wind down (e.g. when leaving the occupying
+ * Local scans stream privileged subtrees; other sources use FileSystem.list(). The UI polls
+ * [currentDirectory], [scanned] and [bytes] for progress. Set [stop] to wind down (e.g. when leaving the occupying
  * view). Blocking IO — must be called from a worker thread.
  */
 class TreemapScanner(private val cacheDir: java.io.File, private val observations: ScanObservationFactory? = null) {
@@ -47,6 +47,9 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
     @Volatile var bytes = 0L
         private set
 
+    @Volatile var currentDirectory: String? = null
+        private set
+
     @Volatile var stop = false
 
     /** Directory scopes use the shared walker; archives are mounted first, sharing the pane's cache. */
@@ -55,6 +58,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         summaries: LiveUsageSummaries? = null,
     ): TreemapEntry {
         scanned = 0; bytes = 0L
+        currentDirectory = target.path
         val rootFile = if (target.isDir) {
             target
         } else {
@@ -110,6 +114,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         }
         val result = walkTree(root.file, ScanLimits.MAX_DEPTH + 1, forSize = true,
             stopped = { checkpoint(); stop || scanned >= MAX_ENTRIES }, observation = coverage,
+            onDirectory = { currentDirectory = it },
         ) { parent, file ->
             scanned++
             if (lastParent !== parent) { lastParent = parent; lastOwner = owner(parent) }
@@ -153,6 +158,7 @@ class TreemapScanner(private val cacheDir: java.io.File, private val observation
         }
         val result = walkTree(root.file, ScanLimits.MAX_DEPTH + 1, forSize = true,
             stopped = { checkpoint(); stop || scanned >= MAX_ENTRIES }, observation = coverage,
+            onDirectory = { currentDirectory = it },
         ) { listingParent, file ->
             val parent = dirs[key(listingParent)] ?: return@walkTree
             scanned++

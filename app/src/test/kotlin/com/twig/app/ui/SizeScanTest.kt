@@ -83,6 +83,7 @@ class SizeScanTest {
         assertEquals(13L, tree.size)
         assertEquals(13L, scanner.bytes)
         assertEquals(4, scanner.scanned)
+        assertEquals(File(sub, "empty").path, scanner.currentDirectory)
         assertEquals(listOf("sub", "small"), tree.children!!.map { it.name })
         assertEquals(listOf(10L, 0L), tree.children!![0].children!!.map { it.size })
         assertTrue(tree.children!![0].children!![1].isDir)

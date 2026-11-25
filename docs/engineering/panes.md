@@ -244,6 +244,9 @@ it via `selectionOrCurrent()`; "Show on the other side" is
 schemes only).
 
 Usage and recursive properties share the 10,000,000-entry and 64-level traversal limits.
+During a live usage scan, the pane shows the current directory below the item and byte counts.
+The path reserves three lines and truncates at the end. Opening a stored layer shows a
+loading status until the layer is ready.
 Local and saved hierarchical usage scans retain at most 2,000 direct directories and
 2,000 leaves plus a remainder group in the current layer. With index use off, a completed
 traversal also keeps directory totals for the open analysis. Navigation lists the target

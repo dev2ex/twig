@@ -25,10 +25,11 @@ internal fun walkLocalForSize(
     observation: TreeObservation? = null,
     excludedPaths: Set<String> = emptySet(),
     policy: com.twig.fs.local.LocalScanPolicy? = null,
+    onDirectory: ((String) -> Unit)? = null,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): TreeWalkResult = (FsRegistry.of(dir) as LocalFileSystem).walk(
     dir, maxDepth, ::localSizeEntry, stopped, observation, followLinks = false, excludedPaths = excludedPaths,
-    policy = policy, visit = visit,
+    policy = policy, onDirectory = onDirectory, visit = visit,
 )
 
 internal fun localSizeEntry(file: File): XFile = try {

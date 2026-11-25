@@ -85,8 +85,9 @@ private fun walkTreeRaw(
     val rules = (observation as? ScanObservation)?.exclusions
     val applyRules = (observation as? ScanObservation)?.appliesExclusions != false
     if (rules == null && fs is LocalFileSystem) {
-        return if (forSize) walkLocalForSize(root, maxDepth, stopped, observation, visit = visit)
-        else fs.walk(root, maxDepth, stopped = stopped, observation = observation, followLinks = false, visit = visit)
+        return if (forSize) walkLocalForSize(root, maxDepth, stopped, observation, onDirectory = onDirectory, visit = visit)
+        else fs.walk(root, maxDepth, stopped = stopped, observation = observation, followLinks = false,
+            onDirectory = onDirectory, visit = visit)
     }
     val policy = rules?.localPolicy ?: (fs as? LocalFileSystem)?.scanPolicy(root)
     if (policy != null) rules?.setStoragePaths(policy.identities.storageExclusions(root.path))
@@ -116,7 +117,7 @@ private fun walkTreeRaw(
         if (frontier.isEmpty()) continue
         val batch = if (fs is LocalFileSystem && rules != null) {
             if (forSize) fs.scanListings(frontier.map { it.first }, stopped, ::localSizeEntry, onDirectory)
-            else fs.scanListings(frontier.map { it.first }, stopped)
+            else fs.scanListings(frontier.map { it.first }, stopped, onDirectory = onDirectory)
         } else emptyMap()
         for ((dir, depth) in frontier) {
             onDirectory?.invoke(dir.path)

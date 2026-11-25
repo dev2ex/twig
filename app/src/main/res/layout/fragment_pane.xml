@@ -101,6 +101,18 @@
                 android:padding="8dp"
                 android:textColor="@color/primary"
                 android:textSize="13sp" />
+            <TextView
+                android:id="@+id/map_scan_path"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:lines="3"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="8dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                android:visibility="gone" />
             <com.twig.app.ui.TreemapView
                 android:id="@+id/map"
                 android:layout_width="match_parent"
