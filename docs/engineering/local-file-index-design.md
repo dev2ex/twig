@@ -59,8 +59,8 @@ access contexts appear as separate local libraries when several databases exist.
 libraries match their saved connection hashes; pending/retired connections are hidden. Opening a source lists all
 its `index_records` entries, including `/` alongside independently indexed directories.
 Opening a directory lists stored immediate children, including incomplete observations,
-without generating new facts. Browsing, sorting, indexed search, exclusion and explicit
-index usage analysis read only the private database. They honor the app lock and source
+without generating new facts. Browsing, sorting, indexed search, index deletion and explicit
+index usage analysis operate on the private database. They honor the app lock and source
 retirement, but do not list/stat the source, resolve its paths, check live mount layouts,
 connect/login, or subscribe to filesystem observers. Rows use static type icons, with no
 APK parsing, file sniffing, link probes or source thumbnail generation. This management
@@ -89,7 +89,7 @@ Long-pressing the Index heading offers Search all libraries.
 The action-strip Search follows the selected Index heading, source, directory or index
 search-result heading, using the same stored-data search dialog.
 
-Index directories offer search, exclusion, usage, generation, slideshow, copy, compression
+Index directories offer search, index deletion, usage, generation, slideshow, copy, compression
 and navigation. Navigation mounts the selected directory (or a file's containing directory)
 at the top of the opposite pane. File operations use the original backend identities.
 Index rows, search results and current directories carry read-only UI metadata: they are
@@ -98,13 +98,13 @@ the index resolves fresh backend metadata so the real directory regains its own 
 Same-session reloads replace listings atomically, retaining visible rows, selection and
 search attachments while workers run; superseded reloads are cancelled. Foreground
 re-entry still checks private-library access before showing cached rows.
-Exclusion persists a source-bound full directory path in `twig_prefs`, stops overlapping
-writers, deletes the canonical scope's records and observations, detaches aliases and
-recounts affected summaries. It never deletes source files. The Index heading
-excludes every current library; a source heading excludes that entire source. Explicit
-excluded paths can be removed in the existing directory-rules editor, and are included in
-configuration backups with other `twig_prefs` settings. Generation cannot record an
-explicitly excluded root, and parent scans mark excluded children as omitted by rules.
+Delete index is available on indexed directories below the source headings. It stops
+overlapping writers, deletes the canonical scope's stored records and observations,
+detaches aliases and recounts affected summaries. The confirmation dialog offers an
+unchecked option to exclude the directory from future parent scans. Selecting it appends
+an anchored literal pattern to the parent directory's rules. The same editor can change
+or remove the pattern, and configuration backups include it. A directory without a
+parent rule scope, such as a recorded `/`, only offers index deletion.
 Returning to the foreground and completing generation reload visible index listings.
 
 Explicit usage analysis from the Index tree reads stored recursive totals and bounded
@@ -219,9 +219,11 @@ non-directory path. Known unreadable directories are skipped; readable siblings 
 complete and reusable. Unknown diagnostics, malformed records, abnormal exits and
 unfinished diagnostic streams remain incomplete. This scan policy does not weaken
 ordinary directory listing or copy/move error handling.
-Whole-system scans starting at `/` also exclude shared internal storage, USB and SD
-volumes: `/data/media`, `/storage`, the storage routes below `/mnt`, detected vold
-mounts and their canonical/alias views. Explicit volume scans retain normal traversal.
+Whole-system scans starting at `/` exclude shared internal storage, USB and SD volumes
+by default. The local `/` rule text covers standard storage paths such as `/data/media`,
+`/storage` and routes below `/mnt`. Other detected storage mounts and views are skipped
+automatically and can be included with a matching `!` exception. Explicit volume scans
+retain normal traversal.
 An `excluded_from_parent` directory-edge flag keeps these scopes out of root search
 and usage without failing or clearing their independent saved indexes. Child summaries
 remain full; readers opened at `/` apply exclusions to nested search and usage queries,
@@ -230,7 +232,7 @@ Root reads retain their recorded exclusions and do not fill excluded storage wit
 These exclusions do not make root coverage incomplete. Application/system data below
 `/data` remains included.
 
-The enabled, editable system-root preset omits `/proc`, `/sys` and `/dev`.
+The initial rules for local `/` also omit `/proc`, `/sys` and `/dev`.
 Additional kernel filesystem mounts and duplicate views from mountinfo remain traversal
 policy; explicitly selecting such directories still permits a live scan. Bind mounts
 are normalized using device plus filesystem root, preserving unique nested mounts and
@@ -282,32 +284,32 @@ never filtered merely because their names match a directory pattern.
 
 Inputs share one evaluator:
 
-- Common text and enable state are global Twig preferences. Defaults are `.Trash*/`
-  and `lost+found/`. The optional local-system `/` preset supplies virtual trees and
-  detected shared-storage, USB/SD routes. It applies only when starting at system `/`.
+- Global rule text and its enable state apply to every source. Defaults are
+  `.Trash*/` and `lost+found/`.
 - Each source owns a map from normalized directory path to text in `twig_prefs`.
-  Local paths share one map; saved connections use the same SHA-256 label key as their database. `/` is
-  the source rule layer; descendants have independent layers. These settings are backed
-  up with the existing preference file and add no SQLite tables.
+  Local paths share one map. Saved connections use the same SHA-256 label key as their
+  database. `/` is the source rule layer and descendants have independent layers.
+  Local `/` starts with kernel and standard storage paths in its ordinary editable
+  rule layer. These settings are backed up with the existing preference file.
 - `.twigignore` files found in actual listings are inherited from their containing
   directory. This replaces `twig-excludes`; the old filename is not recognized by the app.
 - Optional `.gitignore` recognition is global and off by default. It only influences
   directory traversal, with no repository discovery or tracked-file semantics.
 
-Layer order is common/root preset, ancestor layers, then the current directory:
+Layer order is global rules, ancestor layers, then the current directory:
 `.gitignore`, `.twigignore`, and finally Twig-saved text for that directory. Saved ancestor
 rules also apply when selecting a child directly. External file rules are read in directories
 encountered during that traversal. Rules use actual listing parents, including opaque document
 routes, rather than deriving parent URIs. Rule files are UTF-8, bounded to 1 MiB and opened
 only when present in a live/indexed listing. Failures log a warning and retain inherited rules.
 
-The source/directory editor shows inherited rules read-only, edits only the current layer,
-and lists configured descendant layers as editable entries. The Twig directory picker adds
+The source/directory editor uses the pane path format and places the current layer first.
+Inherited rules expand as separate read-only blocks per scope. Configured descendants open
+their own editors. The Twig directory picker adds
 anchored, escaped relative patterns within the same source/scope. These controls only change
-Twig settings; they never create/edit files on the indexed filesystem. Reset affects the
-draft; OK saves, Cancel retains preferences. Settings edits global common/root groups and
-Git recognition. Loosening rules does not restore contents absent from an old index: generate
-again, or use live search. Editing rules alone does not mutate stored index observations.
+Twig settings. Reset restores the draft's defaults, including the initial rules for local
+`/`. OK saves and Cancel retains preferences. Settings exposes global rules and Git
+recognition. To restore observations after loosening rules, generate the index again.
 
 Generation and filename search apply exclusions before entering directories. Properties
 and usage apply the same generation rules when creating a missing index for indexed reads.
@@ -522,7 +524,7 @@ coverage still causes properties, usage and search to scan and record the whole 
 disabling index use also retains live scanning and recording. No changed-since-scan
 indicator is shown. Source/access checks, active writer exclusion and repository revision
 checks remain mandatory; writes to the index itself invalidate existing readers.
-Connection removal retires its source immediately. Excluding a directory removes its
+Connection removal retires its source immediately. Deleting a directory's index removes its
 stored subtree and recounts summaries. Remaining complete scopes stay reusable.
 
 The current per-source budget is 256 MiB, including relevant SQLite/WAL space.

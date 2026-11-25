@@ -1310,12 +1310,11 @@
 
     <string name="scan_exclusions">استثناء المجلدات</string>
     <string name="scan_exclusions_common">القواعد العامة</string>
-    <string name="scan_exclusions_root">إعداد جذر النظام (عند فحص / فقط)</string>
-    <string name="scan_exclusions_help">نمط مجلد واحد في كل سطر. يدعم * و ** و ? و [a-z] وتعليقات # واستثناءات !. تشير / إلى جذر المصدر أو مجلد ملف القواعد. لا يتم الدخول إلى المجلدات المستثناة، ولا تتم تصفية الملفات العادية.</string>
-    <string name="scan_exclusions_mounts">يتخطى إعداد الجذر أيضًا مسارات التخزين المشترك وUSB وSD المكتشفة. تتم إزالة طرق عرض التركيب المكررة دائمًا.</string>
+    <string name="scan_exclusions_help">قاعدة مجلد في كل سطر. تدعم * و** و? و[a-z] وتعليقات # واستثناءات !. يربط / في البداية النمط بهذا المجلد، أو بجذر المصدر للقواعد العامة.</string>
+    <string name="scan_exclusions_mounts">يتخطى فحص النظام نقاط تركيب التخزين المكتشفة تلقائيًا. استخدم ! لتضمين مسار مكتشف. تُزال طرق العرض المكررة.</string>
     <string name="scan_exclusions_files">ترث المجلدات الفرعية قواعد .twigignore. تُطبّق قواعد .gitignore الاختيارية أولًا، ويمكن أن يتجاوزها .twigignore. لا تُقرأ القواعد داخل المجلدات المستثناة.</string>
     <string name="scan_gitignore">قراءة .gitignore لاستثناء المجلدات</string>
-    <string name="scan_exclusions_settings_desc">القواعد العامة وإعدادات فحص جذر النظام المحلي.</string>
+    <string name="scan_exclusions_settings_desc">قواعد المجلدات الافتراضية لكل المصادر.</string>
     <string name="scan_rules_error">تعذرت قراءة قواعد الفحص أو حفظها: %1$s</string>
     <string name="index_generate">إنشاء فهرس</string>
     <string name="index_use">استخدام الفهرس</string>
@@ -1340,9 +1339,9 @@
     <string name="index_import_limit">يتجاوز الفهرس حد التخزين.</string>
     <string name="index_title">الفهرس</string>
     <string name="index_local_source">الملفات المحلية</string>
-    <string name="index_exclude">استبعاد وحذف الفهرس</string>
+    <string name="index_delete">حذف الفهرس</string>
+    <string name="index_delete_exclude">استبعاد من عمليات الفحص المستقبلية</string>
     <string name="index_go_to_directory">الانتقال إلى المجلد الحاوي</string>
     <string name="index_search_all">البحث في كل المكتبات</string>
-    <string name="index_excluded_paths">المجلدات المستبعدة (مسار كامل واحد في كل سطر)</string>
     <string name="index_regenerate">إعادة إنشاء الفهرس</string>
 </resources>

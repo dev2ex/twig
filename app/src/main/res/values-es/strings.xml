@@ -1305,13 +1305,12 @@
     <string name="index_unscaled">Elementos de tamaño cero</string>
 
     <string name="scan_exclusions">Exclusiones de carpetas</string>
-    <string name="scan_exclusions_common">Reglas generales</string>
-    <string name="scan_exclusions_root">Preajuste de raíz del sistema (solo al explorar /)</string>
-    <string name="scan_exclusions_help">Un patrón de carpeta por línea. Admite *, **, ?, [a-z], comentarios # y excepciones !. / ancla a la raíz del origen o a la carpeta del archivo de reglas. No se entra en carpetas excluidas; los archivos normales no se filtran.</string>
-    <string name="scan_exclusions_mounts">El preajuste también omite rutas detectadas de almacenamiento compartido, USB y SD. Las vistas de montaje duplicadas siempre se deduplican.</string>
+    <string name="scan_exclusions_common">Reglas globales</string>
+    <string name="scan_exclusions_help">Una regla de carpeta por línea. Admite *, **, ?, [a-z], comentarios con # y excepciones con !. Un / inicial ancla el patrón a esta carpeta o a la raíz de la fuente en reglas globales.</string>
+    <string name="scan_exclusions_mounts">Los escaneos del sistema también omiten los puntos de montaje detectados automáticamente. Usa ! para incluir una ruta detectada. Las vistas duplicadas se deduplican.</string>
     <string name="scan_exclusions_files">.twigignore se hereda en subcarpetas. Las reglas opcionales de .gitignore se aplican primero y .twigignore puede anularlas. No se leen reglas dentro de carpetas excluidas.</string>
     <string name="scan_gitignore">Leer .gitignore para excluir carpetas</string>
-    <string name="scan_exclusions_settings_desc">Reglas globales y preajuste para explorar la raíz del sistema local.</string>
+    <string name="scan_exclusions_settings_desc">Reglas de carpetas predeterminadas para todas las fuentes.</string>
     <string name="scan_rules_error">No se pudieron leer o guardar las reglas: %1$s</string>
     <string name="index_generate">Generar índice</string>
     <string name="index_use">Usar índice</string>
@@ -1336,9 +1335,9 @@
     <string name="index_import_limit">El índice supera el límite de almacenamiento.</string>
     <string name="index_title">Índice</string>
     <string name="index_local_source">Archivos locales</string>
-    <string name="index_exclude">Excluir y eliminar el índice</string>
+    <string name="index_delete">Eliminar el índice</string>
+    <string name="index_delete_exclude">Excluir de futuros escaneos</string>
     <string name="index_go_to_directory">Ir a la carpeta contenedora</string>
     <string name="index_search_all">Buscar en todas las bibliotecas</string>
-    <string name="index_excluded_paths">Carpetas excluidas (una ruta completa por línea)</string>
     <string name="index_regenerate">Regenerar índice</string>
 </resources>

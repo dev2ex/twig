@@ -149,26 +149,35 @@ class PickerBrowserTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    @Test fun `directory confirmation follows only the active pane after switching`() {
+    @Test fun `directory confirmation follows the strip switch when the title bar is hidden`() {
+        Prefs.setHideTitleBarPortrait(app, true)
         val controller = Robolectric.buildActivity(PickerActivity::class.java, PickerActivity.dirIntent(app, null)).setup()
         try {
             val activity = controller.get()
             val left = pane(activity, 0)
             val right = pane(activity, 1)
+            val toolbar = activity.findViewById<Toolbar>(R.id.toolbar)
+            val strip = activity.findViewById<View>(if (Prefs.dualPane(activity)) R.id.strip_mid else R.id.strip_right)
+            val stripTop = strip.findViewById<View>(R.id.as_top)
+            val swap = stripTop.findViewById<View>(R.id.as_swap)
             val confirm = activity.findViewById<View>(R.id.btn_confirm)
+            assertEquals(View.GONE, toolbar.visibility)
+            assertEquals(View.VISIBLE, stripTop.visibility)
             val dir = XFile("file", app.cacheDir.path, true)
             left.viewModel.currentDir = dir
             left.viewModel.refreshTree()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(confirm.isEnabled)
-            activity.focusPane(right)
+            swap.performClick()
             shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(activity.isPaneActive(right))
             assertFalse(confirm.isEnabled)
             left.viewModel.refreshTree()
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse(confirm.isEnabled)
-            activity.focusPane(left)
+            swap.performClick()
             shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(activity.isPaneActive(left))
             assertTrue(confirm.isEnabled)
             confirm.performClick()
             assertEquals(dir.path, shadowOf(activity).resultIntent.getStringExtra(PickerActivity.EXTRA_PICKED_PATH))

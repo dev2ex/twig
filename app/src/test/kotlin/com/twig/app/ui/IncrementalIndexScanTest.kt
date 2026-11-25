@@ -172,7 +172,7 @@ class IncrementalIndexScanTest {
     @Test fun excludingAChildKeepsTheRemainingParentSnapshotReusable() = runBlocking {
         generate()
         val child = XFile(scheme, "/child", true)
-        FileIndexes.runtime(ctx).exclude(child, FileIndexes.candidate(ctx, root())!!.source)
+        FileIndexes.runtime(ctx).deleteStored(child, exclude = true, source = FileIndexes.candidate(ctx, root())!!.source)
 
         val stats = directoryStats(ctx, root()).toList().last()
         assertEquals(1L, stats.bytes)

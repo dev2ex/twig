@@ -76,7 +76,7 @@ class ScanExclusionsTest {
         val connection = Connections.ofScheme(scheme)!!
         val source = FileIndexes.connectionSource(connection.label())
         val config = ScanExclusionConfig(directories = mapOf("/" to "/cache/", "/child" to "/cache/"))
-        ScanExclusionSettings.save(ctx, root(), config)
+        config.directories.forEach { (path, rules) -> ScanExclusionSettings.saveDirectory(ctx, root(), path, rules) }
         scan()
         val out = java.io.ByteArrayOutputStream()
         com.twig.app.secure.Backup.export(ctx, out, null)
@@ -135,8 +135,7 @@ class ScanExclusionsTest {
     @Test fun changingUnifiedRulesFiltersExistingAndLiveSearchResults() = runBlocking {
         scan("/child")
         scan()
-        val before = ScanExclusionSettings.load(ctx, root())
-        ScanExclusionSettings.save(ctx, root(), before.copy(commonRules = "cache"))
+        ScanExclusionSettings.saveGlobalRules(ctx, true, "cache")
         assertNotNull(FileIndexes.runtime(ctx).openRead(root())?.also { it.close() })
         fake.listed.clear()
         val live = scan(useIndex = true)
@@ -168,10 +167,11 @@ class ScanExclusionsTest {
         val stored = searchFiles(ctx, root("/cache"), "*").toList()
         assertTrue(stored.any { it is FileSearchEvent.Hit && it.file.path == "/cache/hidden.txt" })
     }
-    @Test fun commonSettingsAreGlobalAndRootPresetsNeverApplyToNetworkRoots() = runBlocking {
-        ScanExclusionSettings.save(ctx, root(), ScanExclusionSettings.load(ctx, root()).copy(commonRules = "child"))
+    @Test fun globalRulesApplyToAllSourcesAndSystemDefaultsStayLocal() = runBlocking {
+        ScanExclusionSettings.saveGlobalRules(ctx, true, "child")
         assertEquals("child", ScanExclusionSettings.load(ctx, XFile("file", "/", true)).commonRules)
-        val rules = ScanExclusions(root(), ScanExclusionConfig(rootRules = "/child"))
+        assertTrue("/proc/" in ScanExclusionSettings.load(ctx, XFile("file", "/", true)).directories.getValue("/"))
+        val rules = ScanExclusions(root(), ScanExclusionSettings.load(ctx, root()))
         rules.listed(root(), fake.list(root()))
         assertFalse(rules.rootExcluded(root("/child")))
     }
@@ -180,7 +180,7 @@ class ScanExclusionsTest {
         for (path in listOf("/proc", "/sys", "/dev", "/storage")) dirs[path] = emptyList()
         for (forSize in listOf(true, false)) {
             fake.listed.clear()
-            val rules = ScanExclusions(root(), ScanExclusionConfig(commonRules = "cache", rootEnabled = false))
+            val rules = ScanExclusions(root(), ScanExclusionConfig(commonRules = "cache"))
             rules.localPolicy = com.twig.fs.local.LocalScanPolicy(com.twig.fs.local.DirectoryIdentity.EMPTY,
                 setOf("/proc", "/sys", "/dev", "/storage"))
             val observation = object : ScanObservation {
@@ -202,21 +202,25 @@ class ScanExclusionsTest {
             }
         }
     }
-    @Test fun rootPresetsAreScopedAndLocalExceptionsOverrideThem() {
+    @Test fun systemRootRulesCanOverrideDetectedStorageAndAreInherited() {
         val system = XFile("file", "/", true)
         val storage = XFile("file", "/storage", true)
-        val rules = ScanExclusions(system, ScanExclusionConfig(commonRules = "!/storage"))
-        rules.rootPaths(setOf("/storage", "/data/media"))
+        val config = ScanExclusionSettings.load(ctx, system)
+        val rules = ScanExclusions(system, config.copy(directories = mapOf("/" to
+            config.directories.getValue("/") + "\n!/storage/\n!/detected/")))
+        rules.setStoragePaths(setOf("/storage", "/data/media", "/detected", "/other-mount"))
         rules.listed(system, listOf(storage, XFile("file", "/proc", true)))
         assertFalse(rules.rootExcluded(storage))
-        assertTrue(rules.rootExcluded(XFile("file", "/proc", true)))
-        val selected = ScanExclusions(storage, ScanExclusionConfig())
-        selected.rootPaths(setOf("/storage"))
-        assertFalse(selected.rootPatternExcludes("/storage/a"))
-        val disabled = ScanExclusions(system, ScanExclusionConfig(rootEnabled = false))
-        assertTrue(disabled.rootPaths(setOf("/storage")).isEmpty())
-        disabled.listed(system, listOf(storage))
-        assertFalse(disabled.rootExcluded(storage))
+        assertTrue(rules.omitted(XFile("file", "/proc", true)))
+        assertFalse(rules.omitted(XFile("file", "/detected", true)))
+        assertTrue(rules.rootExcluded(XFile("file", "/other-mount", true)))
+        val data = XFile("file", "/data", true)
+        val selected = ScanExclusions(data, config)
+        assertTrue(selected.omitted(XFile("file", "/data/media", true)))
+        ScanExclusionSettings.saveDirectory(ctx, system, "/", "")
+        val cleared = ScanExclusions(system, ScanExclusionSettings.load(ctx, system))
+        cleared.setStoragePaths(setOf("/storage"))
+        assertFalse(cleared.omitted(storage))
     }
     @Test fun exclusionRulesStillApplyWhenTheBackendHasNoIndexAdapter() = runBlocking {
         val unbound = "unbound-rules"
@@ -253,7 +257,7 @@ class ScanExclusionsTest {
     @Test fun savedDirectoryLayersAreSourceBoundAndOverrideInheritedRules() = runBlocking {
         ScanExclusionSettings.saveDirectory(ctx, root(), "/", "cache")
         ScanExclusionSettings.saveDirectory(ctx, root(), "/child", "!cache")
-        assertTrue(ScanExclusionSettings.load(ctx, XFile("file","/",true)).directories.isEmpty())
+        assertEquals(setOf("/"), ScanExclusionSettings.load(ctx, XFile("file","/",true)).directories.keys)
         val live=scan()
         assertFalse("/cache" in live)
         assertTrue("/child/cache/nested.txt" in live)

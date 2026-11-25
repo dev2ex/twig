@@ -89,8 +89,9 @@ File picking, the share destination picker and the main screen share `view_panes
 track with the strip between panes; dual-pane mode shows both panes around the middle strip.
 `PickerBrowser` shares both picker screens' navigation, strip actions and pane-switch
 behavior. File picking also supports locked-source panes and retains its file/path/directory
-result modes. Each picker keeps independent root visibility and navigation; the toolbar
-switch or horizontal swipe changes the active pane. Only that pane controls the destination
+result modes. Each picker keeps independent root visibility and navigation. The active
+pane changes through the toolbar switch, or the strip switch when the title bar is
+hidden. Single-pane mode also supports horizontal swipes. Only the active pane controls the destination
 button, through a replaceable `enableOnWritableDir`
 observer. The active side and edited filename survive Activity recreation.
 `SortDialog` is shared with the main screen; picker strip actions delegate search

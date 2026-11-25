@@ -86,9 +86,9 @@ by default. Open property cards/usage views refresh when these preferences chang
 instead offers a checked Use index checkbox when complete coverage exists at/below its scope.
 Consumers have no index-rebuild action, and incomplete indexes are never reused.
 
-Global common/root preset text and optional `.gitignore` recognition (default off) are
-configured in Settings. Directory editors show inherited text read-only, edit only the
-current source/path layer and expose editable configured descendants. A directory picker
+Settings exposes Global rules and optional `.gitignore` recognition (default off).
+Edit the local system root's initial rules in its directory editor. Directory editors show
+inherited text read-only, edit the current source/path layer and expose configured descendants. A directory picker
 adds escaped anchored patterns within the selected scope; no filesystem files are written.
 `.twigignore` is recognized when encountered, replacing `twig-excludes`. All settings live
 in `twig_prefs` and participate in configuration backups. They do not change layout or

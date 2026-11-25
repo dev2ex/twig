@@ -228,12 +228,11 @@ internal class FileIndexRuntime(
         waitForOwner: Boolean = false,
     ): ScanObservation? {
         val access = access(root) ?: return null
-        if (rules.config.excluded.any { ScanExclusionSettings.contains(it,root.path) }) throw IndexAccessException()
         val binding = access.binding
         if (binding.source in revoked) return null
         val repository = store.open(binding.source)
         rules.localPolicy = (access.fs as? LocalFileSystem)?.scanPolicy(root)
-        rules.rootPaths(binding.omittedRoots)
+        rules.setStoragePaths(binding.omittedRoots)
         val excludedPaths = rules.localPolicy?.excludedPaths.orEmpty()
         val observer = synchronized(repository.lock) {
             FileIndexObservation.begin(repository, root, trigger, { file ->
@@ -401,11 +400,10 @@ internal class FileIndexRuntime(
             { authorizeCondition(!locked() && source !in revoked) })
     }
 
-    internal fun exclude(root: XFile, source: FileIndexSource? = storedSource(root)) {
+    internal fun deleteStored(root: XFile, exclude: Boolean, source: FileIndexSource? = storedSource(root)) {
         if (source == null) return
         val repository = storedRepository(source) ?: return
-        val config = ScanExclusionSettings.load(context,root)
-        ScanExclusionSettings.save(context,root,config.copy(excluded = config.excluded + root.path))
+        if (exclude) ScanExclusionSettings.excludeFromParent(context, root)
         repository.forget(root.path)
     }
 

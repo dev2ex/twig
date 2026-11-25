@@ -3108,13 +3108,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun excludeIndex(node: FileNode?, onFinished: (() -> Unit)? = null) {
+    fun deleteIndex(node: FileNode, exclude: Boolean = false, onFinished: (() -> Unit)? = null) {
+        if (!node.indexBrowse || node.indexRecords || !node.file.isDir) return
+        val library = node.indexLibrary ?: return
         indexEpoch++
         viewModelScope.launch {
             try {
                 withContext(io) {
                     val runtime = com.twig.app.index.FileIndexes.runtime(getApplication())
-                    (if (node == null) loadIndexSources() else listOf(node)).forEach { runtime.exclude(it.file,it.indexLibrary) }
+                    runtime.deleteStored(node.file, exclude, library)
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e

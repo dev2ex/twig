@@ -374,7 +374,7 @@ class IndexBrowserTest {
             readUsage(app,XFile(fs.scheme,"/missing",true),TreemapScanner(app.cacheDir),library=sourceId)
             fail("Missing metadata must not start a live scan")
         } catch (_: com.twig.app.index.IndexAccessException) { }
-        runtime.exclude(directory.file,sourceId)
+        runtime.deleteStored(directory.file, exclude = true, source = sourceId)
         assertTrue(runtime.browseLibrary(sourceId,directory.file,false).isEmpty())
         assertTrue(fs.listed.isEmpty()); assertTrue(fs.opened.isEmpty())
     }
@@ -385,7 +385,7 @@ class IndexBrowserTest {
         vm.toggle(source()); advanceUntilIdle()
         fs.listed.clear()
         fun records()=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().filter { it.indexEntry!=null }
-        vm.setSort(SortSpec(folderBy=FolderSortKey.NAME_REVERSED))
+        vm.setSort(SortSpec(folderBy = FolderSortKey.NAME, folderReversed = true))
         assertEquals(listOf("/b","/a"),records().map { it.file.path })
         assertTrue(fs.listed.isEmpty())
         vm.setSort(SortSpec())
@@ -456,7 +456,7 @@ class IndexBrowserTest {
 
     @Test fun parentGenerationKeepsExplicitExclusionsOutOfCoverageAndTheBrowser()=runTest(dispatcher) {
         val excluded=XFile(fs.scheme,"/a",true)
-        FileIndexes.runtime(app).exclude(excluded)
+        FileIndexes.runtime(app).deleteStored(excluded, exclude = true)
         scanSearch(fs.root(),"no-match",FileIndexes.observations(app,"generate")).toList()
         val runtime=FileIndexes.runtime(app)
         val rows=runtime.browse(fs.root(),false)
@@ -469,10 +469,27 @@ class IndexBrowserTest {
         vm.toggle(group()); advanceUntilIdle()
         vm.toggle(source()); advanceUntilIdle()
         val target=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.indexEntry?.entry?.path=="/a" }
-        vm.excludeIndex(target); advanceUntilIdle()
-        assertEquals(setOf("/a"),ScanExclusionSettings.load(app,target.file).excluded)
+        vm.deleteIndex(target, exclude = true); advanceUntilIdle()
+        assertEquals(mapOf("/" to "/a/\n"), ScanExclusionSettings.load(app,target.file).directories)
         assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.indexEntry?.entry?.path=="/a" })
         assertTrue(FileIndexes.runtime(app).browse(XFile(fs.scheme,"/a",true),false).isEmpty())
         assertEquals(1,FileIndexes.runtime(app).browse(fs.root(),true).size)
+    }
+
+    @Test fun deletingIndexAllowsRegenerationAndRejectsSourceHeadings()=runTest(dispatcher) {
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val runtime = FileIndexes.runtime(app)
+        vm.deleteIndex(source(), exclude = true); advanceUntilIdle()
+        assertEquals(2, runtime.browse(fs.root(), true).size)
+        val target = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+            .single { it.indexEntry?.entry?.path == "/a" }
+
+        vm.deleteIndex(target); advanceUntilIdle()
+        assertTrue(ScanExclusionSettings.load(app, target.file).directories.isEmpty())
+        assertEquals(listOf("/b"), runtime.browse(fs.root(), true).map { it.entry.path })
+
+        scanSearch(fs.root(), "no-match", FileIndexes.observations(app, "generate")).toList()
+        assertEquals(listOf("/a", "/b"), runtime.browse(fs.root(), false).map { it.entry.path }.sorted())
     }
 }

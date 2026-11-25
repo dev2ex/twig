@@ -1305,13 +1305,12 @@
     <string name="index_unscaled">Elementi di dimensione zero</string>
 
     <string name="scan_exclusions">Esclusioni di cartelle</string>
-    <string name="scan_exclusions_common">Regole generali</string>
-    <string name="scan_exclusions_root">Preimpostazione della radice di sistema (solo scansione di /)</string>
-    <string name="scan_exclusions_help">Un modello di cartella per riga. Supporta *, **, ?, [a-z], commenti # ed eccezioni !. / ancora alla radice della sorgente o alla cartella del file di regole. Le cartelle escluse non vengono aperte; i file normali non vengono filtrati.</string>
-    <string name="scan_exclusions_mounts">La preimpostazione salta anche i percorsi rilevati di memoria condivisa, USB e SD. Le viste di montaggio duplicate vengono sempre deduplicate.</string>
+    <string name="scan_exclusions_common">Regole globali</string>
+    <string name="scan_exclusions_help">Una regola di cartella per riga. Supporta *, **, ?, [a-z], commenti # ed eccezioni !. Una / iniziale ancora il modello a questa cartella o alla radice dell’origine per le regole globali.</string>
+    <string name="scan_exclusions_mounts">Le scansioni di sistema saltano anche i punti di montaggio rilevati automaticamente. Usa ! per includere un percorso rilevato. Le viste di montaggio duplicate vengono unificate.</string>
     <string name="scan_exclusions_files">.twigignore viene ereditato dalle sottocartelle. Le regole facoltative di .gitignore si applicano per prime; .twigignore può sovrascriverle. Le regole nelle cartelle escluse non vengono lette.</string>
     <string name="scan_gitignore">Leggi .gitignore per escludere cartelle</string>
-    <string name="scan_exclusions_settings_desc">Regole globali e preimpostazione per la radice del sistema locale.</string>
+    <string name="scan_exclusions_settings_desc">Regole predefinite per le cartelle di tutte le origini.</string>
     <string name="scan_rules_error">Impossibile leggere o salvare le regole: %1$s</string>
     <string name="index_generate">Genera indice</string>
     <string name="index_use">Usa indice</string>
@@ -1336,9 +1335,9 @@
     <string name="index_import_limit">L’indice supera il limite di archiviazione.</string>
     <string name="index_title">Indice</string>
     <string name="index_local_source">File locali</string>
-    <string name="index_exclude">Escludi e rimuovi indice</string>
+    <string name="index_delete">Elimina indice</string>
+    <string name="index_delete_exclude">Escludi dalle scansioni future</string>
     <string name="index_go_to_directory">Vai alla cartella contenitore</string>
     <string name="index_search_all">Cerca in tutte le raccolte</string>
-    <string name="index_excluded_paths">Cartelle escluse (un percorso completo per riga)</string>
     <string name="index_regenerate">Rigenera indice</string>
 </resources>

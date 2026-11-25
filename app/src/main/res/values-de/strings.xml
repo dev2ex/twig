@@ -1305,13 +1305,12 @@
     <string name="index_unscaled">Einträge mit Größe null</string>
 
     <string name="scan_exclusions">Verzeichnisausschlüsse</string>
-    <string name="scan_exclusions_common">Allgemeine Regeln</string>
-    <string name="scan_exclusions_root">Systemwurzel-Vorgabe (nur beim Scan von /)</string>
-    <string name="scan_exclusions_help">Ein Verzeichnismuster pro Zeile. Unterstützt *, **, ?, [a-z], #-Kommentare und !-Ausnahmen. / verankert am Quellstamm bzw. am Ordner der Regeldatei. Ausgeschlossene Ordner werden nicht betreten; normale Dateien werden nicht gefiltert.</string>
-    <string name="scan_exclusions_mounts">Die Wurzel-Vorgabe überspringt auch erkannte gemeinsame Speicher-, USB- und SD-Einhängepfade. Doppelte Einhängeansichten werden immer dedupliziert.</string>
+    <string name="scan_exclusions_common">Globale Regeln</string>
+    <string name="scan_exclusions_help">Eine Ordnerregel pro Zeile. Unterstützt *, **, ?, [a-z], #-Kommentare und !-Ausnahmen. Ein führender / bezieht sich auf diesen Ordner, bei globalen Regeln auf die Wurzel der Quelle.</string>
+    <string name="scan_exclusions_mounts">Systemscans überspringen auch automatisch erkannte Speichereinhängepunkte. Mit ! lässt sich ein erkannter Pfad einbeziehen. Doppelte Einhängeansichten werden zusammengeführt.</string>
     <string name="scan_exclusions_files">.twigignore wird an Unterordner vererbt. Optionale .gitignore-Regeln gelten zuerst, .twigignore kann sie überschreiben. Regeln in ausgeschlossenen Ordnern werden nicht gelesen.</string>
     <string name="scan_gitignore">.gitignore für Verzeichnisausschlüsse lesen</string>
-    <string name="scan_exclusions_settings_desc">Globale Regeln und Vorgaben für Scans der lokalen Systemwurzel.</string>
+    <string name="scan_exclusions_settings_desc">Standardregeln für Ordner aller Quellen.</string>
     <string name="scan_rules_error">Scan-Regeln konnten nicht gelesen oder gespeichert werden: %1$s</string>
     <string name="index_generate">Index erstellen</string>
     <string name="index_use">Index verwenden</string>
@@ -1336,9 +1335,9 @@
     <string name="index_import_limit">Der Index überschreitet das Speicherlimit.</string>
     <string name="index_title">Index</string>
     <string name="index_local_source">Lokale Dateien</string>
-    <string name="index_exclude">Ausschließen und Index entfernen</string>
+    <string name="index_delete">Index löschen</string>
+    <string name="index_delete_exclude">Von künftigen Scans ausschließen</string>
     <string name="index_go_to_directory">Zum übergeordneten Ordner</string>
     <string name="index_search_all">Alle Bibliotheken durchsuchen</string>
-    <string name="index_excluded_paths">Ausgeschlossene Ordner (ein vollständiger Pfad pro Zeile)</string>
     <string name="index_regenerate">Index neu erstellen</string>
 </resources>

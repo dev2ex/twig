@@ -87,10 +87,10 @@ private fun walkTreeRaw(
         else fs.walk(root, maxDepth, stopped = stopped, observation = observation, followLinks = false, visit = visit)
     }
     val policy = rules?.localPolicy ?: (fs as? LocalFileSystem)?.scanPolicy(root)
-    rules?.rootPaths(policy?.identities?.storageExclusions(root.path).orEmpty())
+    if (policy != null) rules?.setStoragePaths(policy.identities.storageExclusions(root.path))
     val exclusions = if (rules != null) policy?.let {
         // Live properties/usage ignore configured rules, but still prune kernel trees.
-        // Search/generation expose those paths through the configurable root preset.
+        // Search/generation use the same directory rules as other configurable skips.
         val configurableKernelPaths = if (applyRules) setOf("/proc", "/sys", "/dev") else emptySet()
         it.excludedPaths - it.identities.storageExclusions(root.path) - configurableKernelPaths
     }.orEmpty() else policy?.excludedPaths.orEmpty()

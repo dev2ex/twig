@@ -5,23 +5,23 @@ import com.twig.app.Connections
 import com.twig.core.DirectoryIgnore
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
+import com.twig.fs.local.DirectoryIdentity
 import org.json.JSONObject
 import java.util.concurrent.CancellationException
 
 data class ScanExclusionConfig(
     val commonEnabled: Boolean = true,
     val commonRules: String = DEFAULT_COMMON,
-    val rootEnabled: Boolean = true,
-    val rootRules: String = DEFAULT_ROOT,
     val gitignore: Boolean = false,
     val directories: Map<String, String> = emptyMap(),
-    val excluded: Set<String> = emptySet(),
 ) {
     companion object {
         const val DEFAULT_COMMON = ".Trash*/\nlost+found/"
-        const val DEFAULT_ROOT = "/proc/\n/sys/\n/dev/\n/data/media/\n/storage/\n/sdcard/\n/mnt/sdcard/\n/mnt/media_rw/\n/mnt/runtime/\n/mnt/user/\n/mnt/installer/\n/mnt/androidwritable/\n/mnt/pass_through/"
     }
 }
+
+private val standardStoragePaths = DirectoryIdentity.EMPTY.storageExclusions("/")
+private val systemRootRules = (listOf("/proc", "/sys", "/dev") + standardStoragePaths).joinToString("\n") { "$it/" }
 
 /** Global defaults plus source-bound directory text. No rule editor writes to a filesystem. */
 object ScanExclusionSettings {
@@ -36,24 +36,47 @@ object ScanExclusionSettings {
     fun load(ctx: Context, root: XFile): ScanExclusionConfig {
         val p = prefs(ctx)
         val json = runCatching { JSONObject(p.getString("index_rules.${source(ctx, root)}", "{}")!!) }.getOrElse { JSONObject() }
-        val directories = json.keys().asSequence().associateWith { json.optString(it) }
+        val directories = json.keys().asSequence().associateWith { json.optString(it) }.toMutableMap()
+        if (root.scheme == "file") directories.putIfAbsent("/", systemRootRules)
         return ScanExclusionConfig(p.getBoolean("index_common_enabled", true),
             p.getString("index_common", ScanExclusionConfig.DEFAULT_COMMON)!!,
-            p.getBoolean("index_root_enabled", true), p.getString("index_root", ScanExclusionConfig.DEFAULT_ROOT)!!,
-            gitignore(ctx), directories, p.getStringSet("index_excluded.${source(ctx, root)}", emptySet())!!.toSet())
+            gitignore(ctx), directories)
     }
-    fun save(ctx: Context, root: XFile, config: ScanExclusionConfig) {
-        val json = JSONObject()
-        config.directories.filterValues { it.isNotBlank() }.forEach { (path, text) -> json.put(normalize(path), text) }
-        prefs(ctx).edit().putBoolean("index_common_enabled", config.commonEnabled).putString("index_common", config.commonRules)
-            .putBoolean("index_root_enabled", config.rootEnabled).putString("index_root", config.rootRules)
-            .putStringSet("index_excluded.${source(ctx, root)}", config.excluded).putBoolean("scan_gitignore", config.gitignore).putString("index_rules.${source(ctx, root)}", json.toString()).apply()
-    }
+    @Synchronized
     fun saveDirectory(ctx: Context, root: XFile, path: String, text: String) {
-        val saved = load(ctx, root)
-        save(ctx, root, saved.copy(directories = saved.directories + (normalize(path) to text)))
+        val directories = load(ctx, root).directories
+        saveDirectories(ctx, root, directories + (normalize(path) to text))
+    }
+    private fun saveDirectories(ctx: Context, root: XFile, directories: Map<String, String>) {
+        val json = JSONObject()
+        directories.forEach { (path, text) ->
+            if (text.isNotBlank() || (root.scheme == "file" && path == "/")) json.put(path, text)
+        }
+        prefs(ctx).edit().putString("index_rules.${source(ctx, root)}", json.toString()).apply()
+    }
+
+    fun defaultDirectoryRules(root: XFile): String =
+        if (root.scheme == "file" && normalize(root.path) == "/") systemRootRules else ""
+
+    internal fun canExcludeFromParent(directory: XFile): Boolean =
+        exclusionPattern(directory.copy(path = directory.parentPath), directory) != null
+
+    @Synchronized
+    internal fun excludeFromParent(ctx: Context, directory: XFile) {
+        val parent = directory.copy(path = directory.parentPath)
+        val pattern = exclusionPattern(parent, directory) ?: return
+        val path = normalize(parent.path)
+        val directories = load(ctx, parent).directories
+        val existing = directories[path].orEmpty()
+        if (existing.lineSequence().lastOrNull { it.isNotBlank() } == pattern) return
+        val separator = if (existing.isEmpty() || existing.endsWith('\n')) "" else "\n"
+        saveDirectories(ctx, parent, directories + (path to (existing + separator + pattern + "\n")))
     }
     fun gitignore(ctx: Context) = prefs(ctx).getBoolean("scan_gitignore", false)
+    @Synchronized
+    fun saveGlobalRules(ctx: Context, enabled: Boolean, rules: String) {
+        prefs(ctx).edit().putBoolean("index_common_enabled", enabled).putString("index_common", rules).apply()
+    }
     fun setGitignore(ctx: Context, enabled: Boolean) { prefs(ctx).edit().putBoolean("scan_gitignore", enabled).apply() }
     fun propertiesUseIndex(ctx: Context) = prefs(ctx).getBoolean("index_properties", true)
     fun usageUseIndex(ctx: Context) = prefs(ctx).getBoolean("index_usage", true)
@@ -71,7 +94,7 @@ object ScanExclusionSettings {
 }
 
 /** Inherited directory-only rules, fed by actual live or indexed listings. */
-class ScanExclusions(val root: XFile, val config: ScanExclusionConfig,
+class ScanExclusions(val root: XFile, private val config: ScanExclusionConfig,
     private val warning: (XFile, Exception) -> Unit = { file, error ->
         android.util.Log.w("twig-index", "Cannot read scan rules: ${file.path}", error)
     },
@@ -86,13 +109,12 @@ class ScanExclusions(val root: XFile, val config: ScanExclusionConfig,
     private val omitted = HashSet<String>()
     var localPolicy: com.twig.fs.local.LocalScanPolicy? = null
     val isSystemRoot = root.scheme == "file" && root.path == "/"
-    private val rootRules = DirectoryIgnore.parse("/", if (config.rootEnabled && isSystemRoot) config.rootRules else "")
-    private var dynamicPaths: Set<String> = emptySet()
-    fun rootPaths(paths: Set<String>): Set<String> {
-        dynamicPaths = if (isSystemRoot && config.rootEnabled) paths else emptySet()
-        return dynamicPaths.filterTo(LinkedHashSet(), ::rootPatternExcludes)
+    private var detectedStoragePaths: Set<String> = emptySet()
+    fun setStoragePaths(paths: Set<String>) {
+        detectedStoragePaths = if (isSystemRoot) paths - standardStoragePaths else emptySet()
     }
-    private fun rootPresetExcludes(path: String) = rootRules.decision(path) ?: (path in dynamicPaths)
+    private fun rootStoragePath(path: String) = isSystemRoot &&
+        (path in standardStoragePaths || path in detectedStoragePaths)
     private fun layerAt(parent: String): DirectoryIgnore? {
         var path = parent
         while (true) {
@@ -112,9 +134,11 @@ class ScanExclusions(val root: XFile, val config: ScanExclusionConfig,
     }
     private fun path(file: XFile) = paths[key(file)] ?: file.path
     private fun decision(file: XFile) = (parentLayer(file) ?: inherited(file)).decision(path(file))
-    fun excluded(file: XFile) = config.excluded.any { ScanExclusionSettings.contains(it,file.path) } || decision(file) == true
-    fun rootPatternExcludes(path: String) = rootPresetExcludes(path) && base.decision(path) == null
-    fun rootExcluded(file: XFile) = decision(file) == null && rootPresetExcludes(path(file))
+    fun excluded(file: XFile) = !rootStoragePath(path(file)) && decision(file) == true
+    fun rootExcluded(file: XFile): Boolean {
+        val path = path(file)
+        return rootStoragePath(path) && (decision(file) ?: (path in detectedStoragePaths))
+    }
     private fun omittedAncestor(file: XFile): Boolean {
         var path = key(file)
         while (true) {
@@ -123,8 +147,8 @@ class ScanExclusions(val root: XFile, val config: ScanExclusionConfig,
             path = parentPath(path)
         }
     }
-    fun omitted(file: XFile): Boolean = config.excluded.any { ScanExclusionSettings.contains(it, file.path) } ||
-        (key(file) != key(root) && (omittedAncestor(file) || excluded(file) || rootExcluded(file)))
+    fun omitted(file: XFile): Boolean = key(file) != key(root) &&
+        (omittedAncestor(file) || excluded(file) || rootExcluded(file))
 
     fun listed(directory: XFile, entries: List<XFile>) {
         val directoryKey = key(directory)

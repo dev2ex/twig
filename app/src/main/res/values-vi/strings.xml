@@ -1304,13 +1304,12 @@
     <string name="index_unscaled">Mục có kích thước bằng không</string>
 
     <string name="scan_exclusions">Loại trừ thư mục</string>
-    <string name="scan_exclusions_common">Quy tắc chung</string>
-    <string name="scan_exclusions_root">Thiết lập gốc hệ thống (chỉ khi quét /)</string>
-    <string name="scan_exclusions_help">Mỗi dòng một mẫu thư mục. Hỗ trợ *, **, ?, [a-z], chú thích # và ngoại lệ !. / neo vào gốc nguồn hoặc thư mục chứa tệp quy tắc. Không đi vào thư mục bị loại trừ; tệp thông thường không bị lọc.</string>
-    <string name="scan_exclusions_mounts">Thiết lập gốc cũng bỏ qua đường dẫn bộ nhớ dùng chung, USB và SD được phát hiện. Các dạng xem gắn kết trùng lặp luôn được loại bỏ.</string>
+    <string name="scan_exclusions_common">Quy tắc toàn cục</string>
+    <string name="scan_exclusions_help">Mỗi dòng một quy tắc thư mục. Hỗ trợ *, **, ?, [a-z], chú thích # và ngoại lệ !. Dấu / đầu dòng neo mẫu vào thư mục này hoặc thư mục gốc của nguồn với quy tắc toàn cục.</string>
+    <string name="scan_exclusions_mounts">Quét hệ thống cũng bỏ qua các điểm gắn bộ nhớ được phát hiện tự động. Dùng ! để đưa một đường dẫn đã phát hiện vào lần quét. Các chế độ xem điểm gắn trùng lặp được gộp lại.</string>
     <string name="scan_exclusions_files">.twigignore được kế thừa xuống thư mục con. Quy tắc .gitignore tùy chọn được áp dụng trước; .twigignore có thể ghi đè. Không đọc quy tắc trong thư mục bị loại trừ.</string>
     <string name="scan_gitignore">Đọc .gitignore để loại trừ thư mục</string>
-    <string name="scan_exclusions_settings_desc">Quy tắc chung toàn cục và thiết lập quét gốc hệ thống cục bộ.</string>
+    <string name="scan_exclusions_settings_desc">Quy tắc thư mục mặc định cho mọi nguồn.</string>
     <string name="scan_rules_error">Không thể đọc hoặc lưu quy tắc quét: %1$s</string>
     <string name="index_generate">Tạo chỉ mục</string>
     <string name="index_use">Dùng chỉ mục</string>
@@ -1335,9 +1334,9 @@
     <string name="index_import_limit">Chỉ mục vượt giới hạn lưu trữ.</string>
     <string name="index_title">Chỉ mục</string>
     <string name="index_local_source">Tệp cục bộ</string>
-    <string name="index_exclude">Loại trừ và xóa chỉ mục</string>
+    <string name="index_delete">Xóa chỉ mục</string>
+    <string name="index_delete_exclude">Loại trừ khỏi các lần quét sau</string>
     <string name="index_go_to_directory">Đi đến thư mục chứa</string>
     <string name="index_search_all">Tìm trong mọi thư viện</string>
-    <string name="index_excluded_paths">Thư mục bị loại trừ (mỗi dòng một đường dẫn đầy đủ)</string>
     <string name="index_regenerate">Tạo lại chỉ mục</string>
 </resources>

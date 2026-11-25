@@ -1335,13 +1335,12 @@
     <string name="index_unscaled">大小为零的项目</string>
 
     <string name="scan_exclusions">目录排除</string>
-    <string name="scan_exclusions_common">常规规则</string>
-    <string name="scan_exclusions_root">系统根目录预设（仅扫描 / 时生效）</string>
-    <string name="scan_exclusions_help">每行一个目录规则。支持 *、**、?、[a-z]、# 注释和 ! 例外。/ 相对源根目录；规则文件中的 / 相对文件所在目录。排除的目录不会进入，普通文件不受过滤。</string>
-    <string name="scan_exclusions_mounts">根目录预设还会跳过识别到的内部共享存储、USB 和 SD 挂载路径。重复挂载视图始终去重。</string>
+    <string name="scan_exclusions_common">全局规则</string>
+    <string name="scan_exclusions_help">每行一条目录规则。支持 *、**、?、[a-z]、# 注释和 ! 例外。开头的 / 相对于当前目录，全局规则则相对于来源根目录。</string>
+    <string name="scan_exclusions_mounts">扫描系统根目录时也会跳过自动识别的存储挂载路径。可用 ! 加回指定路径。重复挂载会去重。</string>
     <string name="scan_exclusions_files">.twigignore 向子目录继承。可选的 .gitignore 先应用，.twigignore 可覆盖它。排除目录内部的规则文件不会读取。</string>
     <string name="scan_gitignore">读取 .gitignore 的目录排除规则</string>
-    <string name="scan_exclusions_settings_desc">全局通用规则，以及本地系统根目录扫描预设。</string>
+    <string name="scan_exclusions_settings_desc">所有来源共用的默认目录规则。</string>
     <string name="scan_rules_error">无法读取或保存扫描规则：%1$s</string>
     <string name="index_generate">生成索引</string>
     <string name="index_use">使用索引</string>
@@ -1366,9 +1365,9 @@
     <string name="index_import_limit">索引超过存储空间限制。</string>
     <string name="index_title">索引</string>
     <string name="index_local_source">本地文件</string>
-    <string name="index_exclude">排除并删除索引</string>
+    <string name="index_delete">删除索引</string>
+    <string name="index_delete_exclude">从后续扫描中排除</string>
     <string name="index_go_to_directory">跳转到所在目录</string>
     <string name="index_search_all">搜索所有库</string>
-    <string name="index_excluded_paths">排除的目录（每行一个完整路径）</string>
     <string name="index_regenerate">重新生成索引</string>
 </resources>

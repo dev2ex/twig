@@ -1304,13 +1304,12 @@
     <string name="index_unscaled">大小為零的項目</string>
 
     <string name="scan_exclusions">目錄排除</string>
-    <string name="scan_exclusions_common">一般規則</string>
-    <string name="scan_exclusions_root">系統根目錄預設（僅掃描 / 時生效）</string>
-    <string name="scan_exclusions_help">每行一個目錄規則。支援 *、**、?、[a-z]、# 註解和 ! 例外。/ 相對來源根目錄；規則檔案中的 / 相對檔案所在目錄。排除的目錄不會進入，一般檔案不受篩選。</string>
-    <string name="scan_exclusions_mounts">根目錄預設還會略過識別到的內部共用儲存空間、USB 和 SD 掛載路徑。重複掛載檢視一律去重。</string>
+    <string name="scan_exclusions_common">全域規則</string>
+    <string name="scan_exclusions_help">每行一條目錄規則。支援 *、**、?、[a-z]、# 註解和 ! 例外。開頭的 / 相對於目前目錄，全域規則則相對於來源根目錄。</string>
+    <string name="scan_exclusions_mounts">掃描系統根目錄時也會跳過自動偵測到的儲存掛載路徑。可用 ! 加回指定路徑。重複掛載會去重。</string>
     <string name="scan_exclusions_files">.twigignore 向子目錄繼承。選用的 .gitignore 先套用，.twigignore 可覆寫它。排除目錄內的規則檔案不會讀取。</string>
     <string name="scan_gitignore">讀取 .gitignore 的目錄排除規則</string>
-    <string name="scan_exclusions_settings_desc">全域一般規則，以及本機系統根目錄掃描預設。</string>
+    <string name="scan_exclusions_settings_desc">所有來源共用的預設目錄規則。</string>
     <string name="scan_rules_error">無法讀取或儲存掃描規則：%1$s</string>
     <string name="index_generate">產生索引</string>
     <string name="index_use">使用索引</string>
@@ -1335,9 +1334,9 @@
     <string name="index_import_limit">索引超過儲存空間限制。</string>
     <string name="index_title">索引</string>
     <string name="index_local_source">本機檔案</string>
-    <string name="index_exclude">排除並刪除索引</string>
+    <string name="index_delete">刪除索引</string>
+    <string name="index_delete_exclude">從後續掃描中排除</string>
     <string name="index_go_to_directory">跳至所在目錄</string>
     <string name="index_search_all">搜尋所有資料庫</string>
-    <string name="index_excluded_paths">排除的目錄（每行一個完整路徑）</string>
     <string name="index_regenerate">重新產生索引</string>
 </resources>

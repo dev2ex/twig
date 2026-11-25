@@ -1305,13 +1305,12 @@
     <string name="index_unscaled">Entri berukuran nol</string>
 
     <string name="scan_exclusions">Pengecualian direktori</string>
-    <string name="scan_exclusions_common">Aturan umum</string>
-    <string name="scan_exclusions_root">Prasetel akar sistem (hanya saat memindai /)</string>
-    <string name="scan_exclusions_help">Satu pola direktori per baris. Mendukung *, **, ?, [a-z], komentar # dan pengecualian !. / mengacu ke akar sumber atau direktori berkas aturan. Direktori yang dikecualikan tidak dimasuki; berkas biasa tidak disaring.</string>
-    <string name="scan_exclusions_mounts">Prasetel akar juga melewati jalur penyimpanan bersama, USB dan SD yang terdeteksi. Tampilan titik pemasangan yang duplikat selalu dihapus.</string>
+    <string name="scan_exclusions_common">Aturan global</string>
+    <string name="scan_exclusions_help">Satu aturan folder per baris. Mendukung *, **, ?, [a-z], komentar #, dan pengecualian !. Awalan / mengacu ke folder ini atau ke akar sumber untuk aturan global.</string>
+    <string name="scan_exclusions_mounts">Pemindaian sistem juga melewati titik kait penyimpanan yang terdeteksi otomatis. Gunakan ! untuk menyertakan jalur yang terdeteksi. Tampilan kait duplikat disatukan.</string>
     <string name="scan_exclusions_files">.twigignore diwariskan ke subdirektori. Aturan opsional .gitignore diterapkan dahulu; .twigignore dapat menimpanya. Aturan di dalam direktori yang dikecualikan tidak dibaca.</string>
     <string name="scan_gitignore">Baca .gitignore untuk pengecualian direktori</string>
-    <string name="scan_exclusions_settings_desc">Aturan umum global dan prasetel pemindaian akar sistem lokal.</string>
+    <string name="scan_exclusions_settings_desc">Aturan folder bawaan untuk semua sumber.</string>
     <string name="scan_rules_error">Tidak dapat membaca atau menyimpan aturan pemindaian: %1$s</string>
     <string name="index_generate">Buat indeks</string>
     <string name="index_use">Gunakan indeks</string>
@@ -1336,9 +1335,9 @@
     <string name="index_import_limit">Indeks melebihi batas penyimpanan.</string>
     <string name="index_title">Indeks</string>
     <string name="index_local_source">Berkas lokal</string>
-    <string name="index_exclude">Kecualikan dan hapus indeks</string>
+    <string name="index_delete">Hapus indeks</string>
+    <string name="index_delete_exclude">Kecualikan dari pemindaian berikutnya</string>
     <string name="index_go_to_directory">Buka folder induk</string>
     <string name="index_search_all">Cari di semua pustaka</string>
-    <string name="index_excluded_paths">Folder yang dikecualikan (satu jalur lengkap per baris)</string>
     <string name="index_regenerate">Buat ulang indeks</string>
 </resources>

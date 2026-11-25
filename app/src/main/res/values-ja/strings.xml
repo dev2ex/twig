@@ -1305,13 +1305,12 @@
     <string name="index_unscaled">サイズがゼロの項目</string>
 
     <string name="scan_exclusions">ディレクトリの除外</string>
-    <string name="scan_exclusions_common">共通ルール</string>
-    <string name="scan_exclusions_root">システムルートのプリセット（/ のスキャン時のみ）</string>
-    <string name="scan_exclusions_help">1 行に 1 つのディレクトリパターンを指定します。*、**、?、[a-z]、# コメント、! 例外に対応します。/ はソースのルート、ルールファイル内ではそのファイルのあるディレクトリを基準にします。除外したディレクトリには入らず、通常のファイルはフィルタリングしません。</string>
-    <string name="scan_exclusions_mounts">ルートのプリセットでは、検出した共有ストレージ、USB、SD のマウントパスも除外します。重複するマウント表示は常に除去します。</string>
+    <string name="scan_exclusions_common">グローバルルール</string>
+    <string name="scan_exclusions_help">1 行に 1 つのフォルダールールを書きます。*、**、?、[a-z]、# コメント、! 例外が使えます。先頭の / はこのフォルダーを基準にし、グローバルルールではソースのルートを基準にします。</string>
+    <string name="scan_exclusions_mounts">システムのスキャンでは、自動検出されたストレージのマウントも除外します。検出されたパスを含めるには ! を使います。重複するマウントはまとめられます。</string>
     <string name="scan_exclusions_files">.twigignore はサブディレクトリに継承されます。任意の .gitignore ルールが先に適用され、.twigignore で上書きできます。除外したディレクトリ内のルールは読みません。</string>
     <string name="scan_gitignore">.gitignore をディレクトリの除外に使用</string>
-    <string name="scan_exclusions_settings_desc">全体の共通ルールとローカルシステムルートのスキャン設定。</string>
+    <string name="scan_exclusions_settings_desc">すべてのソースに共通する既定のフォルダールール。</string>
     <string name="scan_rules_error">スキャンルールを読み込みまたは保存できませんでした: %1$s</string>
     <string name="index_generate">インデックスを生成</string>
     <string name="index_use">インデックスを使用</string>
@@ -1336,9 +1335,9 @@
     <string name="index_import_limit">インデックスが保存容量の上限を超えています。</string>
     <string name="index_title">インデックス</string>
     <string name="index_local_source">ローカルファイル</string>
-    <string name="index_exclude">除外してインデックスを削除</string>
+    <string name="index_delete">インデックスを削除</string>
+    <string name="index_delete_exclude">今後のスキャンから除外</string>
     <string name="index_go_to_directory">保存先フォルダーへ移動</string>
     <string name="index_search_all">すべてのライブラリを検索</string>
-    <string name="index_excluded_paths">除外するフォルダー（1行に1つのフルパス）</string>
     <string name="index_regenerate">インデックスを再生成</string>
 </resources>

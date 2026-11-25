@@ -1305,13 +1305,12 @@
     <string name="index_unscaled">शून्य आकार की प्रविष्टियाँ</string>
 
     <string name="scan_exclusions">डायरेक्टरी अपवर्जन</string>
-    <string name="scan_exclusions_common">सामान्य नियम</string>
-    <string name="scan_exclusions_root">सिस्टम रूट प्रीसेट (केवल / स्कैन करते समय)</string>
-    <string name="scan_exclusions_help">हर पंक्ति में एक डायरेक्टरी पैटर्न। *, **, ?, [a-z], # टिप्पणियाँ और ! अपवाद समर्थित हैं। / स्रोत रूट या नियम फ़ाइल की डायरेक्टरी के सापेक्ष है। अपवर्जित डायरेक्टरी में प्रवेश नहीं किया जाता; सामान्य फ़ाइलें फ़िल्टर नहीं होतीं।</string>
-    <string name="scan_exclusions_mounts">रूट प्रीसेट पहचाने गए साझा स्टोरेज, USB और SD माउंट पथ भी छोड़ता है। दोहराए गए माउंट दृश्य हमेशा हटाए जाते हैं।</string>
+    <string name="scan_exclusions_common">वैश्विक नियम</string>
+    <string name="scan_exclusions_help">हर पंक्ति में एक फ़ोल्डर नियम। *, **, ?, [a-z], # टिप्पणियाँ और ! अपवाद समर्थित हैं। शुरू में / इस फ़ोल्डर को, और वैश्विक नियमों में स्रोत की रूट को आधार बनाता है।</string>
+    <string name="scan_exclusions_mounts">सिस्टम स्कैन अपने आप पहचाने गए स्टोरेज माउंट छोड़ देता है। किसी पहचाने गए पथ को शामिल करने के लिए ! लगाएँ। दोहराए गए माउंट दृश्य एक बार गिने जाते हैं।</string>
     <string name="scan_exclusions_files">.twigignore उपडायरेक्टरी में विरासत में मिलता है। वैकल्पिक .gitignore नियम पहले लागू होते हैं; .twigignore उन्हें बदल सकता है। अपवर्जित डायरेक्टरी के भीतर के नियम नहीं पढ़े जाते।</string>
     <string name="scan_gitignore">डायरेक्टरी अपवर्जन के लिए .gitignore पढ़ें</string>
-    <string name="scan_exclusions_settings_desc">वैश्विक सामान्य नियम और स्थानीय सिस्टम रूट स्कैन प्रीसेट।</string>
+    <string name="scan_exclusions_settings_desc">सभी स्रोतों के लिए डिफ़ॉल्ट फ़ोल्डर नियम।</string>
     <string name="scan_rules_error">स्कैन नियम पढ़े या सहेजे नहीं जा सके: %1$s</string>
     <string name="index_generate">अनुक्रमणिका बनाएँ</string>
     <string name="index_use">अनुक्रमणिका का उपयोग करें</string>
@@ -1336,9 +1335,9 @@
     <string name="index_import_limit">अनुक्रमणिका संग्रहण सीमा से अधिक है।</string>
     <string name="index_title">अनुक्रमणिका</string>
     <string name="index_local_source">स्थानीय फ़ाइलें</string>
-    <string name="index_exclude">बाहर रखें और अनुक्रमणिका हटाएँ</string>
+    <string name="index_delete">अनुक्रमणिका हटाएँ</string>
+    <string name="index_delete_exclude">आगे की स्कैनिंग से बाहर रखें</string>
     <string name="index_go_to_directory">मूल फ़ोल्डर पर जाएँ</string>
     <string name="index_search_all">सभी लाइब्रेरी में खोजें</string>
-    <string name="index_excluded_paths">बाहर रखे गए फ़ोल्डर (हर पंक्ति में एक पूरा पथ)</string>
     <string name="index_regenerate">अनुक्रमणिका फिर से बनाएँ</string>
 </resources>

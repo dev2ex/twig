@@ -1305,13 +1305,12 @@
     <string name="index_unscaled">Éléments de taille nulle</string>
 
     <string name="scan_exclusions">Exclusions de dossiers</string>
-    <string name="scan_exclusions_common">Règles générales</string>
-    <string name="scan_exclusions_root">Préréglage de la racine système (analyse de / uniquement)</string>
-    <string name="scan_exclusions_help">Un motif de dossier par ligne. Accepte *, **, ?, [a-z], les commentaires # et les exceptions !. / ancre à la racine de la source ou au dossier du fichier de règles. Les dossiers exclus ne sont pas parcourus ; les fichiers ordinaires ne sont pas filtrés.</string>
-    <string name="scan_exclusions_mounts">Le préréglage ignore aussi les chemins détectés du stockage partagé, USB et SD. Les vues de montage en double sont toujours dédupliquées.</string>
+    <string name="scan_exclusions_common">Règles globales</string>
+    <string name="scan_exclusions_help">Une règle de dossier par ligne. Accepte *, **, ?, [a-z], les commentaires # et les exceptions !. Un / initial ancre le motif à ce dossier, ou à la racine de la source pour les règles globales.</string>
+    <string name="scan_exclusions_mounts">Les analyses du système ignorent aussi les points de montage détectés automatiquement. Utilisez ! pour inclure un chemin détecté. Les vues de montage en double sont dédupliquées.</string>
     <string name="scan_exclusions_files">.twigignore est hérité par les sous-dossiers. Les règles facultatives de .gitignore sont appliquées en premier ; .twigignore peut les remplacer. Les règles des dossiers exclus ne sont pas lues.</string>
     <string name="scan_gitignore">Lire .gitignore pour exclure des dossiers</string>
-    <string name="scan_exclusions_settings_desc">Règles globales et préréglage pour la racine du système local.</string>
+    <string name="scan_exclusions_settings_desc">Règles de dossiers par défaut pour toutes les sources.</string>
     <string name="scan_rules_error">Impossible de lire ou enregistrer les règles : %1$s</string>
     <string name="index_generate">Générer un index</string>
     <string name="index_use">Utiliser un index</string>
@@ -1336,9 +1335,9 @@
     <string name="index_import_limit">L’index dépasse la limite de stockage.</string>
     <string name="index_title">Index</string>
     <string name="index_local_source">Fichiers locaux</string>
-    <string name="index_exclude">Exclure et supprimer l’index</string>
+    <string name="index_delete">Supprimer l’index</string>
+    <string name="index_delete_exclude">Exclure des analyses ultérieures</string>
     <string name="index_go_to_directory">Aller au dossier contenant</string>
     <string name="index_search_all">Rechercher dans toutes les bibliothèques</string>
-    <string name="index_excluded_paths">Dossiers exclus (un chemin complet par ligne)</string>
     <string name="index_regenerate">Régénérer l’index</string>
 </resources>

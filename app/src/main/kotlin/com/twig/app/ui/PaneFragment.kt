@@ -2725,7 +2725,9 @@ class PaneFragment : Fragment() {
         }
         if(node==null || node.file.isDir) {
             actions.item(getString(if(node==null) R.string.index_search_all else R.string.strip_search),R.drawable.ic_search) { promptIndexSearch(node) }
-            actions.item(getString(R.string.index_exclude),R.drawable.ic_delete,DANGER) { viewModel.excludeIndex(node) { host?.siblingOf(this)?.viewModel?.reloadIndexBrowser() } }
+            if (node != null && !node.indexRecords) {
+                actions.item(getString(R.string.index_delete), R.drawable.ic_delete, DANGER) { confirmDeleteIndex(node) }
+            }
         }
         if(node!=null) {
             fun resolved(action: (XFile) -> Unit) {
@@ -2766,6 +2768,21 @@ class PaneFragment : Fragment() {
             }
         }
         showActionMenu(requireContext(),node?.label ?: node?.file?.name ?: getString(R.string.index_title),actions)
+    }
+
+    private fun confirmDeleteIndex(node: PaneViewModel.FileNode) {
+        var exclude = false
+        val dialog = AlertDialog.Builder(requireContext()).setTitle(R.string.index_delete)
+        if (com.twig.app.index.ScanExclusionSettings.canExcludeFromParent(node.file)) {
+            dialog.setMultiChoiceItems(arrayOf(getString(R.string.index_delete_exclude)), booleanArrayOf(false)) { _, _, checked ->
+                exclude = checked
+            }
+        }
+        dialog.setNegativeButton(R.string.dialog_cancel, null)
+            .setPositiveButton(R.string.action_delete) { _, _ ->
+                viewModel.deleteIndex(node, exclude) { host?.siblingOf(this)?.viewModel?.reloadIndexBrowser() }
+            }
+            .show()
     }
 
     /** Map properties use the same stored Basic section as tree cards. */

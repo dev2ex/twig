@@ -25,10 +25,11 @@ internal class PickerBrowser(
         get() = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private var appliedDualPane: Boolean? = null
     private var appliedLandscape: Boolean? = null
+    private val strips = listOf(browser.stripLeft, browser.stripMid, browser.stripRight)
     val pane: PaneFragment? get() = paneAt(activeIndex)
 
     init {
-        for (strip in listOf(browser.stripLeft, browser.stripMid, browser.stripRight)) {
+        for (strip in strips) {
             strip.sizeIconsLikeRows(activity)
             strip.asCompress.visibility = View.GONE
             strip.asShare.visibility = View.GONE
@@ -39,6 +40,10 @@ internal class PickerBrowser(
             strip.asDelete.visibility = View.GONE
             strip.asCompare.visibility = View.GONE
             strip.asMap.visibility = View.GONE
+            strip.asTerm.visibility = View.GONE
+            strip.asMusic.visibility = View.GONE
+            strip.asMenu.visibility = View.GONE
+            strip.asSwap.setOnClickListener { switchPane(1 - activeIndex, animate = true) }
             strip.asInfo.setOnClickListener { pane?.actionInfo() }
             strip.asInfo.setOnLongClickListener { pane?.actionInfo(secondTab = true); true }
             strip.asUp.setOnClickListener { pane?.actionUp() }
@@ -56,6 +61,7 @@ internal class PickerBrowser(
         }
         PaneSwitch.add(toolbar.menu, toolbar, MENU_SWITCH, activeIndex,
             onSwitch = { switchPane(1 - activeIndex, animate = true) })
+        refreshToolbar()
     }
 
     fun paneAt(index: Int): PaneFragment? =
@@ -84,9 +90,13 @@ internal class PickerBrowser(
         browser.stripLeft.root.visibility = View.GONE
         browser.stripMid.root.visibility = if (dual) View.VISIBLE else View.GONE
         browser.stripRight.root.visibility = if (dual) View.GONE else View.VISIBLE
-        for (strip in listOf(browser.stripLeft, browser.stripMid, browser.stripRight)) {
-            strip.asGrid.setColumns(if (land) 2 else 1)
+        for (strip in strips) {
+            val columns = if (land) 2 else 1
+            strip.asGrid.setColumns(columns)
+            strip.asTop.setColumns(columns)
             strip.asGrid.dividers = Prefs.rowDivider(activity)
+            strip.asTop.dividers = strip.asGrid.dividers
+            strip.asSwapIcon.setImageResource(if (activeIndex == 0) R.drawable.ic_pane_to_right else R.drawable.ic_pane_to_left)
             strip.root.layoutParams = strip.root.layoutParams.apply {
                 width = ((if (land) 104 else 52) * activity.resources.displayMetrics.density).toInt()
             }
@@ -107,13 +117,24 @@ internal class PickerBrowser(
     }
 
     fun refreshLayout() {
+        refreshToolbar()
         if (appliedDualPane != Prefs.dualPane(activity) || appliedLandscape != isLandscape) switchPane(activeIndex)
         else refreshStripItems()
     }
 
-    fun refreshStripItems() {
+    private fun refreshToolbar() {
+        val hidden = Prefs.hideTitleBarPortrait(activity)
+        toolbar.visibility = if (hidden) View.GONE else View.VISIBLE
+        for (strip in strips) {
+            strip.asTop.visibility = if (hidden) View.VISIBLE else View.GONE
+            strip.asTopDivider.visibility = strip.asTop.visibility
+        }
+        ToolbarPlacement.apply(activity, toolbar, Prefs.toolbarAtBottom(activity))
+    }
+
+    private fun refreshStripItems() {
         val available = setOf("up", "sort", "refresh", "new_folder", "info", "search", "history")
-        for (strip in listOf(browser.stripLeft, browser.stripMid, browser.stripRight)) strip.asGrid.applyItems(available)
+        for (strip in strips) strip.asGrid.applyItems(available)
     }
 
     fun onPaneTouched(pane: PaneFragment) {

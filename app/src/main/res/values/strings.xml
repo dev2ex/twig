@@ -1384,13 +1384,12 @@
     <string name="index_unscaled">Zero-size entries</string>
 
     <string name="scan_exclusions">Directory exclusions</string>
-    <string name="scan_exclusions_common">Common rules</string>
-    <string name="scan_exclusions_root">System root preset (only scanning /)</string>
-    <string name="scan_exclusions_help">One directory pattern per line. Supports *, **, ?, [a-z], # comments and ! exceptions. / anchors to the source root; file rules anchor to their containing directory. Excluded directories are not entered. Ordinary files are never filtered.</string>
-    <string name="scan_exclusions_mounts">The root preset also skips detected shared storage, USB and SD mount paths. Duplicate mount views are always deduplicated.</string>
+    <string name="scan_exclusions_common">Global rules</string>
+    <string name="scan_exclusions_help">One directory rule per line. Supports *, **, ?, [a-z], # comments and ! exceptions. A leading / anchors the pattern to this directory, or to the source root for global rules.</string>
+    <string name="scan_exclusions_mounts">System scans also skip automatically detected storage mounts. Use ! to include a detected path. Duplicate mount views are deduplicated.</string>
     <string name="scan_exclusions_files">.twigignore is inherited by child directories. Optional .gitignore rules apply first; .twigignore overrides them. Files inside excluded directories are not read.</string>
     <string name="scan_gitignore">Read .gitignore for directory exclusions</string>
-    <string name="scan_exclusions_settings_desc">Global common rules and the preset for local system-root scans.</string>
+    <string name="scan_exclusions_settings_desc">Default directory rules for all sources.</string>
     <string name="scan_rules_error">Could not read or save scan rules: %1$s</string>
     <string name="index_generate">Generate index</string>
     <string name="index_use">Use index</string>
@@ -1415,9 +1414,9 @@
     <string name="index_import_limit">The index exceeds the storage limit.</string>
     <string name="index_title">Index</string>
     <string name="index_local_source">Local files</string>
-    <string name="index_exclude">Exclude and remove index</string>
+    <string name="index_delete">Delete index</string>
+    <string name="index_delete_exclude">Exclude from future scans</string>
     <string name="index_go_to_directory">Go to containing directory</string>
     <string name="index_search_all">Search all libraries</string>
-    <string name="index_excluded_paths">Excluded directories (one full path per line)</string>
     <string name="index_regenerate">Regenerate index</string>
 </resources>

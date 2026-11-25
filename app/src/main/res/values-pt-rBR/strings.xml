@@ -1305,13 +1305,12 @@
     <string name="index_unscaled">Itens com tamanho zero</string>
 
     <string name="scan_exclusions">Exclusões de pastas</string>
-    <string name="scan_exclusions_common">Regras gerais</string>
-    <string name="scan_exclusions_root">Predefinição da raiz do sistema (somente ao verificar /)</string>
-    <string name="scan_exclusions_help">Um padrão de pasta por linha. Aceita *, **, ?, [a-z], comentários # e exceções !. / ancora na raiz da origem ou na pasta do arquivo de regras. Pastas excluídas não são acessadas; arquivos comuns não são filtrados.</string>
-    <string name="scan_exclusions_mounts">A predefinição também ignora caminhos detectados de armazenamento compartilhado, USB e SD. Visualizações de montagem duplicadas são sempre deduplicadas.</string>
+    <string name="scan_exclusions_common">Regras globais</string>
+    <string name="scan_exclusions_help">Uma regra de pasta por linha. Aceita *, **, ?, [a-z], comentários # e exceções !. Um / inicial ancora o padrão nesta pasta, ou na raiz da fonte para regras globais.</string>
+    <string name="scan_exclusions_mounts">As verificações do sistema ignoram também os pontos de montagem detectados automaticamente. Use ! para incluir um caminho detectado. Visualizações de montagem duplicadas são unificadas.</string>
     <string name="scan_exclusions_files">.twigignore é herdado pelas subpastas. Regras opcionais de .gitignore são aplicadas primeiro; .twigignore pode substituí-las. Regras dentro de pastas excluídas não são lidas.</string>
     <string name="scan_gitignore">Ler .gitignore para excluir pastas</string>
-    <string name="scan_exclusions_settings_desc">Regras globais e predefinição para a raiz do sistema local.</string>
+    <string name="scan_exclusions_settings_desc">Regras padrão de pastas para todas as fontes.</string>
     <string name="scan_rules_error">Não foi possível ler ou salvar as regras: %1$s</string>
     <string name="index_generate">Gerar índice</string>
     <string name="index_use">Usar índice</string>
@@ -1336,9 +1335,9 @@
     <string name="index_import_limit">O índice excede o limite de armazenamento.</string>
     <string name="index_title">Índice</string>
     <string name="index_local_source">Arquivos locais</string>
-    <string name="index_exclude">Excluir e remover índice</string>
+    <string name="index_delete">Excluir índice</string>
+    <string name="index_delete_exclude">Ignorar em futuras verificações</string>
     <string name="index_go_to_directory">Ir para a pasta que contém</string>
     <string name="index_search_all">Pesquisar em todas as bibliotecas</string>
-    <string name="index_excluded_paths">Pastas excluídas (um caminho completo por linha)</string>
     <string name="index_regenerate">Gerar índice novamente</string>
 </resources>

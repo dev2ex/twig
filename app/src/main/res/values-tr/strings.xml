@@ -1306,12 +1306,11 @@
 
     <string name="scan_exclusions">Dizin dışlamaları</string>
     <string name="scan_exclusions_common">Genel kurallar</string>
-    <string name="scan_exclusions_root">Sistem kökü ön ayarı (yalnızca / taranırken)</string>
-    <string name="scan_exclusions_help">Her satıra bir dizin deseni girin. *, **, ?, [a-z], # yorumları ve ! istisnaları desteklenir. /, kaynak köküne veya kural dosyasının dizinine sabitler. Dışlanan dizinlere girilmez; normal dosyalar filtrelenmez.</string>
-    <string name="scan_exclusions_mounts">Kök ön ayarı, algılanan paylaşılan depolama, USB ve SD bağlama yollarını da atlar. Yinelenen bağlama görünümleri her zaman ayıklanır.</string>
+    <string name="scan_exclusions_help">Her satıra bir klasör kuralı yazın. *, **, ?, [a-z], # açıklamaları ve ! istisnaları desteklenir. Baştaki / deseni bu klasöre, genel kurallarda ise kaynak köküne bağlar.</string>
+    <string name="scan_exclusions_mounts">Sistem taramaları otomatik algılanan depolama bağlama noktalarını da atlar. Algılanan bir yolu dahil etmek için ! kullanın. Yinelenen bağlama görünümleri birleştirilir.</string>
     <string name="scan_exclusions_files">.twigignore alt dizinlere aktarılır. İsteğe bağlı .gitignore kuralları önce uygulanır; .twigignore bunları geçersiz kılabilir. Dışlanan dizinlerdeki kurallar okunmaz.</string>
     <string name="scan_gitignore">Dizin dışlamaları için .gitignore oku</string>
-    <string name="scan_exclusions_settings_desc">Genel kurallar ve yerel sistem kökü tarama ön ayarı.</string>
+    <string name="scan_exclusions_settings_desc">Tüm kaynaklar için varsayılan klasör kuralları.</string>
     <string name="scan_rules_error">Tarama kuralları okunamadı veya kaydedilemedi: %1$s</string>
     <string name="index_generate">Dizin oluştur</string>
     <string name="index_use">Dizini kullan</string>
@@ -1336,9 +1335,9 @@
     <string name="index_import_limit">Dizin depolama sınırını aşıyor.</string>
     <string name="index_title">Dizin</string>
     <string name="index_local_source">Yerel dosyalar</string>
-    <string name="index_exclude">Hariç tut ve dizini kaldır</string>
+    <string name="index_delete">Dizini sil</string>
+    <string name="index_delete_exclude">Sonraki taramalarda hariç tut</string>
     <string name="index_go_to_directory">Üst klasöre git</string>
     <string name="index_search_all">Tüm kitaplıklarda ara</string>
-    <string name="index_excluded_paths">Hariç tutulan klasörler (her satırda bir tam yol)</string>
     <string name="index_regenerate">Dizini yeniden oluştur</string>
 </resources>
