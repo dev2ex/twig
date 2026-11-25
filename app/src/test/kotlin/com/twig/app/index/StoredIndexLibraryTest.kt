@@ -34,9 +34,11 @@ class StoredIndexLibraryTest {
                 assertEquals(4L,read.totals().knownBytes)
                 read.probe(root)
             }
-            val hits=ArrayList<XFile>()
-            runtime.searchStored(source,root,"item",{}) { hits += it; true }
-            assertEquals(listOf("/offline/item"),hits.map { it.path })
+            for (pattern in listOf("item", "em it", "em\u00a0it")) {
+                val hits = ArrayList<XFile>()
+                runtime.searchStored(source, root, pattern, {}) { hits += it; true }
+                assertEquals(pattern, listOf("/offline/item"), hits.map { it.path })
+            }
             locked=true
             try { runtime.browseLibrary(source,root,false); fail("App lock must protect saved names") }
             catch (_: IndexAccessException) { }

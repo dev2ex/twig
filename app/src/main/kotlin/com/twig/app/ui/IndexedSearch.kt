@@ -25,6 +25,7 @@ sealed class FileSearchEvent {
 
 /** A necessary substring for SQL LIKE; the exact matcher still decides every result. */
 internal fun indexSearchLike(pattern: String): String? {
+    val isGlob = pattern.any { it == '*' || it == '?' }
     val parts = ArrayList<String>()
     val part = StringBuilder()
     fun flush() { if (part.isNotEmpty()) { parts += part.toString(); part.clear() } }
@@ -33,6 +34,7 @@ internal fun indexSearchLike(pattern: String): String? {
         // SQLite LIKE only folds ASCII. Keep only characters guaranteed not to
         // exclude a match, and avoid splitting surrogate pairs.
         val unsafe = c == '*' || c == '?' || c == '\u0000' || Character.isSurrogate(c) ||
+            (!isGlob && c.isWhitespace()) ||
             c.lowercaseChar() in "iks" || (c.code > 127 && (c.uppercaseChar() != c || c.lowercaseChar() != c))
         if (unsafe) flush() else part.append(c)
     }
