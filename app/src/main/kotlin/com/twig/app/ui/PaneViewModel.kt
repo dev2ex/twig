@@ -73,6 +73,7 @@ private class SearchState(
     var truncated: Boolean = false,
     var failed: Boolean = false,
     val filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+    val sizeInput: Pair<String, String>? = null,
     var libraries: Map<String,com.twig.app.index.FileIndexSource> = emptyMap(),
     var scanning: Boolean = true,
     val results: MutableList<XFile> = mutableListOf(),
@@ -254,6 +255,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val truncated: Boolean = false,
         val failed: Boolean = false,
         val filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+        val sizeInput: Pair<String, String>? = null,
     ) : Node {
         override val key: String get() = "search:${fileKey(root)}"
     }
@@ -2775,11 +2777,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     fun startSearch(root: XFile, pattern: String, forceLive: Boolean = false,
         selection: com.twig.app.index.IndexSelection? = null,
         filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+        sizeInput: Pair<String, String>? = null,
     ) {
         val key = fileKey(root)
         if (!hasSearchAnchor(key)) return
         searchState.remove(key)?.job?.cancel()
-        val st = SearchState(pattern, filter = filter)
+        val st = SearchState(pattern, filter = filter, sizeInput = sizeInput)
         searchState[key] = st
         currentDir = root
         currentKey = "search:$key"
@@ -4212,6 +4215,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 matchedFiles = st.results.count { !it.isDir },
                 matchedDirs = st.results.count { it.isDir },
                 index = st.index, truncated = st.truncated, failed = st.failed, filter = st.filter,
+                sizeInput = st.sizeInput,
             )
             val results = if (file.scheme == "index") sortList(file.path, st.results) else st.results
             results.forEach { result ->

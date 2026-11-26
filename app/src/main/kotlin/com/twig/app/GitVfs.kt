@@ -14,9 +14,6 @@ import com.twig.git.GitRandom
 import com.twig.git.GitStatus
 import com.twig.git.GitWorktree
 import java.io.InputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** Adapt any core-fs source (SMB/WebDAV/local…) as git-lite's [GitFs]; [base] is the root. */
 class XFileGitFs(private val base: XFile) : GitFs {
@@ -433,7 +430,7 @@ class GitFileSystem(
     private fun commitInfo(c: GitCommit): String = buildString {
         append("commit ").append(c.sha).append('\n')
         append(c.author).append(" <").append(c.email).append(">\n")
-        append(dateFmt().format(Date(c.timeSec * 1000))).append('\n')
+        append(Format.dateTime(c.timeSec * 1000, ctx, seconds = true)).append('\n')
         if (c.parents.isNotEmpty()) append("parent ").append(c.parents.joinToString(" ") { it.take(7) }).append('\n')
         append('\n').append(c.message).append('\n')
     }
@@ -502,13 +499,5 @@ class GitFileSystem(
         private const val STATUS_TTL_MS = 8_000L
         private const val LOG_LIMIT = 200
         private const val INFO = "#info"
-
-        /**
-         * Formatter for commit timestamps. **Created on each call, no shared instance** —
-         * [SimpleDateFormat] is not thread-safe, and commitInfo() is called concurrently
-         * from IO threads (each pane opens its own git view). The cost of a fresh `new` is
-         * negligible; the corrupted output from sharing one is not cheap to debug.
-         */
-        private fun dateFmt() = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
     }
 }

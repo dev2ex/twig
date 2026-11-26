@@ -1295,8 +1295,7 @@
     <string name="index_updating">Actualisation</string>
     <string name="index_update_incomplete">Dernière actualisation incomplète</string>
     <string name="index_scanned">Scan en direct</string>
-    <string name="index_size_range">Taille (octets) : min..max</string>
-    <string name="index_date_range">Modification (yyyy-MM-dd) : début..fin</string>
+    <string name="index_range_to">à</string>
     <string name="index_filter_invalid">Saisissez des limites valides dans l’ordre croissant.</string>
     <string name="index_mixed">%1$d dossiers indexés · %2$d scans directs</string>
     <string name="index_other_entries">Autres éléments (%1$d)</string>

@@ -1,11 +1,11 @@
 package com.twig.app.ui
 
 import android.content.Context
+import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.index.IndexAttempt
 import com.twig.app.index.IndexScanState
 import com.twig.app.index.IndexSelection
-import java.text.DateFormat
 import java.util.Date
 
 internal fun IndexSelection.label(
@@ -14,9 +14,7 @@ internal fun IndexSelection.label(
     showTime: Boolean = true,
 ): String = buildList {
     if (showTime) candidate.coveredMs?.let {
-        val time = DateFormat.getDateTimeInstance(
-            DateFormat.SHORT, DateFormat.SHORT, ctx.resources.configuration.locales[0],
-        ).format(Date(it))
+        val time = Format.dateTime(it, ctx)
         add(if (compact) "${ctx.getString(R.string.index_title)} $time" else ctx.getString(R.string.index_recorded, time))
     }
     if (candidate.scanState != IndexScanState.COMPLETE) add(ctx.getString(R.string.index_partial))
@@ -24,9 +22,18 @@ internal fun IndexSelection.label(
     else if (candidate.lastAttempt != IndexAttempt.COMPLETE) add(ctx.getString(R.string.index_update_incomplete))
 }.joinToString(" · ")
 
-internal fun com.twig.app.index.IndexFilter.label(ctx: Context) = buildList {
-    sizeInput().takeIf { it.isNotEmpty() }?.let { add(ctx.getString(R.string.info_size) + ": " + it + " B") }
-    dateInput().takeIf { it.isNotEmpty() }?.let { add(ctx.getString(R.string.info_modified) + ": " + it) }
+internal fun com.twig.app.index.IndexFilter.label(ctx: Context, sizeInput: Pair<String, String>? = null) = buildList {
+    if (minBytes != null || maxBytes != null) {
+        val from = sizeInput?.first ?: minBytes?.toString().orEmpty()
+        val to = sizeInput?.second ?: maxBytes?.toString().orEmpty()
+        add("${ctx.getString(R.string.info_size)}: ${"$from .. $to".trim()}")
+    }
+    if (minMtimeMs != null || maxMtimeMs != null) {
+        val format = searchDateFormat()
+        val from = minMtimeMs?.let { format.format(Date(it)) }.orEmpty()
+        val to = maxMtimeMs?.let { format.format(Date(it)) }.orEmpty()
+        add("${ctx.getString(R.string.info_modified)}: ${"$from .. $to".trim()}")
+    }
 }.joinToString(" · ")
 
 internal fun DirStat.label(ctx: Context): String = buildList {

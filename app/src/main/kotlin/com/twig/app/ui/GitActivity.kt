@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.databinding.ActivityGitBinding
 import com.twig.app.databinding.ItemGitChangeBinding
@@ -26,9 +27,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** Git repository viewer: changes (staged / unstaged / untracked) and commit history, read-only. */
 class GitActivity : TwigActivity() {
@@ -152,7 +150,7 @@ class GitActivity : TwigActivity() {
     }
 
     private fun showCommit(c: GitCommit) {
-        val date = DATE.format(Date(c.timeSec * 1000))
+        val date = Format.dateTime(c.timeSec * 1000, this@GitActivity)
         AlertDialog.Builder(this)
             .setTitle(c.shortSha)
             .setMessage("${c.message}\n\n${c.author} <${c.email}>\n$date")
@@ -227,7 +225,7 @@ class GitActivity : TwigActivity() {
     private inner class CommitVH(val b: ItemGitCommitBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(c: GitCommit) {
             b.tvTitle.text = c.title
-            b.tvMeta.text = "${c.author} · ${DATE.format(Date(c.timeSec * 1000))} · ${c.shortSha}"
+            b.tvMeta.text = "${c.author} · ${Format.dateTime(c.timeSec * 1000, this@GitActivity)} · ${c.shortSha}"
             b.root.setOnClickListener { showCommit(c) }
         }
     }
@@ -235,7 +233,6 @@ class GitActivity : TwigActivity() {
     companion object {
         private const val EXTRA_PATH = "path"
         private const val PAGE = 100
-        private val DATE = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
         fun start(context: Context, path: String) {
             context.startActivity(

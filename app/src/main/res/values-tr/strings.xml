@@ -1295,8 +1295,7 @@
     <string name="index_updating">Güncelleniyor</string>
     <string name="index_update_incomplete">Son güncelleme tamamlanmadı</string>
     <string name="index_scanned">Canlı tarama</string>
-    <string name="index_size_range">Boyut (bayt): en az..en çok</string>
-    <string name="index_date_range">Değiştirilme (yyyy-MM-dd): başlangıç..bitiş</string>
+    <string name="index_range_to">–</string>
     <string name="index_filter_invalid">Geçerli sınırları artan sırada girin.</string>
     <string name="index_mixed">%1$d dizinli klasör · %2$d canlı tarama</string>
     <string name="index_other_entries">Diğer öğeler (%1$d)</string>

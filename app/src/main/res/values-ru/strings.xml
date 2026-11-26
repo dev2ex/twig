@@ -1331,8 +1331,7 @@
     <string name="index_updating">Обновление</string>
     <string name="index_update_incomplete">Последнее обновление не завершено</string>
     <string name="index_scanned">Сканирование в реальном времени</string>
-    <string name="index_size_range">Размер (байты): мин..макс</string>
-    <string name="index_date_range">Изменено (yyyy-MM-dd): с..по</string>
+    <string name="index_range_to">до</string>
     <string name="index_filter_invalid">Введите допустимые границы по возрастанию.</string>
     <string name="index_mixed">Индекс: %1$d папок · Сканирование: %2$d</string>
     <string name="index_other_entries">Другие элементы (%1$d)</string>

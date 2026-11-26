@@ -1295,8 +1295,7 @@
     <string name="index_updating">更新中</string>
     <string name="index_update_incomplete">前回の更新は未完了</string>
     <string name="index_scanned">リアルタイムスキャン</string>
-    <string name="index_size_range">サイズ（バイト）：最小..最大</string>
-    <string name="index_date_range">更新日（yyyy-MM-dd）：開始..終了</string>
+    <string name="index_range_to">〜</string>
     <string name="index_filter_invalid">有効な範囲を昇順で入力してください。</string>
     <string name="index_mixed">索引 %1$d フォルダ · 実スキャン %2$d フォルダ</string>
     <string name="index_other_entries">その他の項目（%1$d）</string>

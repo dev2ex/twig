@@ -1295,8 +1295,7 @@
     <string name="index_updating">Atualizando</string>
     <string name="index_update_incomplete">Última atualização incompleta</string>
     <string name="index_scanned">Varredura em tempo real</string>
-    <string name="index_size_range">Tamanho (bytes): mín..máx</string>
-    <string name="index_date_range">Modificado (yyyy-MM-dd): de..até</string>
+    <string name="index_range_to">a</string>
     <string name="index_filter_invalid">Insira limites válidos em ordem crescente.</string>
     <string name="index_mixed">%1$d pastas indexadas · %2$d varreduras ao vivo</string>
     <string name="index_other_entries">Outros itens (%1$d)</string>

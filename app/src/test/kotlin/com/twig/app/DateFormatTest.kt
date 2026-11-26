@@ -4,10 +4,21 @@ import android.app.Application
 import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
+import com.twig.app.index.FileIndexSource
+import com.twig.app.index.IndexAttempt
+import com.twig.app.index.IndexCandidate
+import com.twig.app.index.IndexScanState
+import com.twig.app.index.IndexSelection
+import com.twig.app.ui.label
+import com.twig.app.ui.parseSearchDate
+import com.twig.app.ui.searchDateFormat
+import com.twig.app.ui.searchFilters
+import java.time.LocalDate
 import java.util.Locale
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +73,29 @@ class DateFormatTest {
         assertEquals("10/04/26 12:34", Format.time(timestamp, ctx))
         Prefs.setDateFormat(ctx, 0)
         assertEquals("10/4/26 12:34", Format.time(timestamp, ctx))
+    }
+
+    @Test
+    fun `search bounds follow the system region independently of the date preference`() {
+        region(Locale.US)
+        val selection = IndexSelection(
+            FileIndexSource.of("test", "dates", "/", "test"),
+            IndexCandidate("/", "/", 1, timestamp, IndexScanState.COMPLETE, IndexAttempt.COMPLETE),
+        )
+        val day = LocalDate.of(2026, 10, 4)
+        val filter = searchFilters(from = day, to = day)
+        for ((mode, date) in listOf(0 to "10/4/26", 1 to "26-10-04", 2 to "04.10.26", 3 to "10/04/26")) {
+            Prefs.setDateFormat(ctx, mode)
+            assertEquals(ctx.getString(R.string.index_recorded, "$date 12:34"), selection.label(ctx))
+            assertEquals("", selection.label(ctx, showTime = false))
+            assertEquals("${ctx.getString(R.string.info_modified)}: 10/4/2026 .. 10/4/2026", filter.label(ctx))
+        }
+        region(Locale.GERMANY)
+        assertEquals("${ctx.getString(R.string.info_modified)}: 4.10.2026 .. 4.10.2026", filter.label(ctx))
+        assertEquals(day, parseSearchDate("4.10.2026", searchDateFormat()))
+        assertThrows(IllegalArgumentException::class.java) { parseSearchDate("31.2.2026", searchDateFormat()) }
+        val size = searchFilters(1536, 2L shl 20)
+        assertEquals("${ctx.getString(R.string.info_size)}: 1.50K .. 2m", size.label(ctx, "1.50K" to "2m"))
     }
 
     @Test

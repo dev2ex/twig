@@ -1295,8 +1295,7 @@
     <string name="index_updating">Wird aktualisiert</string>
     <string name="index_update_incomplete">Letzte Aktualisierung unvollständig</string>
     <string name="index_scanned">Live-Scan</string>
-    <string name="index_size_range">Größe (Bytes): min..max</string>
-    <string name="index_date_range">Geändert (yyyy-MM-dd): von..bis</string>
+    <string name="index_range_to">bis</string>
     <string name="index_filter_invalid">Gültige Grenzen in aufsteigender Reihenfolge eingeben.</string>
     <string name="index_mixed">%1$d indizierte Ordner · %2$d Live-Scans</string>
     <string name="index_other_entries">Weitere Einträge (%1$d)</string>

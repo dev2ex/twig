@@ -7,8 +7,6 @@ import com.twig.core.FsRegistry
 import com.twig.core.SafeWrite
 import com.twig.core.XFile
 import java.io.InputStream
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 /**
  * The browser-side face: directory listing + upload / new / rename / delete
@@ -127,7 +125,7 @@ class WebUi(
     ): String {
         val cat = if (isDir) Cat.FOLDER else Cat.of(name)
         val sizeText = if (isDir) "—" else Format.size(maxOf(0L, size))
-        val timeText = if (mtime > 0) DATE_FMT.get()!!.format(java.util.Date(mtime)) else "—"
+        val timeText = Format.time(mtime, ctx).ifEmpty { "—" }
         // Image / audio / video file names preview inline; everything else
         // just downloads or drills into the directory
         val prev = if (isDir) null else previewKind(name)
@@ -151,7 +149,7 @@ class WebUi(
               <td class="ic">${icon(cat.icon)}</td>
               <td class="nm"><a href="${attr(href)}"$prevAttr>${html(name)}</a></td>
               <td class="sz">$sizeText</td>
-              <td class="dt">$timeText</td>
+              <td class="dt">${html(timeText)}</td>
               <td class="ac">$acts</td>
             </tr>
         """.trimIndent()
@@ -507,12 +505,6 @@ class WebUi(
         }
 
     companion object {
-        // Per thread: pages are rendered on the HTTP worker threads concurrently, and
-        // SimpleDateFormat is not thread-safe (dates came out garbled under parallel requests).
-        private val DATE_FMT = object : ThreadLocal<SimpleDateFormat>() {
-            override fun initialValue() = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-        }
-
         // The formats browsers can actually be relied on to play (see previewKind)
         private val PREVIEW_IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "svg", "ico")
         private val PREVIEW_VIDEO = setOf("mp4", "webm", "m4v", "ogv")

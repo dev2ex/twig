@@ -1,35 +1,62 @@
 package com.twig.app.ui
 
+import android.content.res.Resources
 import com.twig.app.index.IndexFilter
 import com.twig.core.XFile
+import java.math.RoundingMode
+import java.text.DateFormat
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+private val sizePattern = Regex("(\\d+(?:\\.\\d+)?)\\s*([kmg]?)b?", RegexOption.IGNORE_CASE)
+private val sizeUnits = mapOf("g" to (1L shl 30), "m" to (1L shl 20), "k" to (1L shl 10))
+
+internal fun parseSearchSize(text: String): Long? {
+    val value = text.trim()
+    if (value.isEmpty()) return null
+    val (amount, unit) = requireNotNull(sizePattern.matchEntire(value)).destructured
+    val multiplier = sizeUnits[unit.lowercase()] ?: 1L
+    val bytes = (amount.toBigDecimal() * multiplier.toBigDecimal()).setScale(0, RoundingMode.HALF_UP)
+    require(bytes <= Long.MAX_VALUE.toBigDecimal())
+    return bytes.toLong()
+}
+
+internal fun searchDateFormat(): DateFormat {
+    val locale = Resources.getSystem().configuration.locales[0]
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "yMd")
+    // A missing locale pattern can leave the skeleton unexpanded.
+    return SimpleDateFormat(if (pattern == "yMd") "yyyy-MM-dd" else pattern, locale).apply {
+        isLenient = false
+    }
+}
+
+internal fun parseSearchDate(text: String, utcFormat: DateFormat): LocalDate? {
+    val value = text.trim()
+    if (value.isEmpty()) return null
+    val position = ParsePosition(0)
+    val date = requireNotNull(utcFormat.parse(value, position))
+    require(position.index == value.length)
+    return Instant.ofEpochMilli(date.time).atOffset(ZoneOffset.UTC).toLocalDate()
+}
 
 /** Inclusive bounds. Date upper bounds include the whole local calendar day, including DST. */
-internal fun searchFilters(size: String, modified: String): IndexFilter {
-    fun parts(text: String): Pair<String, String> {
-        if (text.isBlank()) return "" to ""
-        val pair = text.trim().split("..", limit = 2)
-        return pair[0].trim() to pair.getOrElse(1) { pair[0] }.trim()
-    }
-    fun bytes(value: String) = value.takeIf { it.isNotEmpty() }?.let { text ->
-        text.toLong().also { require(it >= 0) }
-    }
-    fun day(value: String, upper: Boolean): Long? {
-        if (value.isEmpty()) return null
-        require(value.matches(Regex("\\d{4}-\\d{2}-\\d{2}")))
-        val format = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
-        val position = ParsePosition(0)
-        val date = requireNotNull(format.parse(value, position))
-        require(position.index == value.length)
-        if (!upper) return date.time
-        return Calendar.getInstance().apply { time = date; add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis - 1
-    }
-    val (small, large) = parts(size)
-    val (from, to) = parts(modified)
-    return IndexFilter(bytes(small), bytes(large), day(from, false), day(to, true)).also {
+internal fun searchFilters(
+    minBytes: Long? = null,
+    maxBytes: Long? = null,
+    from: LocalDate? = null,
+    to: LocalDate? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
+): IndexFilter {
+    fun startOfDay(date: LocalDate) = date.atStartOfDay(zone).toInstant().toEpochMilli()
+
+    return IndexFilter(
+        minBytes, maxBytes,
+        from?.let(::startOfDay), to?.let { startOfDay(it.plusDays(1)) - 1 },
+    ).also {
         require(it.minBytes == null || it.maxBytes == null || it.minBytes <= it.maxBytes)
         require(it.minMtimeMs == null || it.maxMtimeMs == null || it.minMtimeMs <= it.maxMtimeMs)
     }
@@ -44,13 +71,6 @@ internal fun IndexFilter.accepts(file: XFile): Boolean {
         (maxBytes == null || (size != null && size <= maxBytes)) &&
         (minMtimeMs == null || (time != null && time >= minMtimeMs)) &&
         (maxMtimeMs == null || (time != null && time <= maxMtimeMs))
-}
-
-internal fun IndexFilter.sizeInput() = if (minBytes == null && maxBytes == null) "" else "${minBytes ?: ""}..${maxBytes ?: ""}"
-internal fun IndexFilter.dateInput(): String {
-    if (minMtimeMs == null && maxMtimeMs == null) return ""
-    val format = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
-    return "${minMtimeMs?.let { format.format(java.util.Date(it)) } ?: ""}..${maxMtimeMs?.let { format.format(java.util.Date(it)) } ?: ""}"
 }
 
 internal fun XFile.observedSize(): Long? = size.takeIf { it >= 0 }

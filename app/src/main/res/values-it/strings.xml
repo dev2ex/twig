@@ -1295,8 +1295,7 @@
     <string name="index_updating">Aggiornamento</string>
     <string name="index_update_incomplete">Ultimo aggiornamento incompleto</string>
     <string name="index_scanned">Scansione in tempo reale</string>
-    <string name="index_size_range">Dimensione (byte): min..max</string>
-    <string name="index_date_range">Modifica (yyyy-MM-dd): da..a</string>
+    <string name="index_range_to">a</string>
     <string name="index_filter_invalid">Inserisci limiti validi in ordine crescente.</string>
     <string name="index_mixed">%1$d cartelle indicizzate · %2$d scansioni dirette</string>
     <string name="index_other_entries">Altri elementi (%1$d)</string>

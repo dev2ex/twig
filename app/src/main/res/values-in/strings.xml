@@ -1295,8 +1295,7 @@
     <string name="index_updating">Memperbarui</string>
     <string name="index_update_incomplete">Pembaruan terakhir belum selesai</string>
     <string name="index_scanned">Pemindaian langsung</string>
-    <string name="index_size_range">Ukuran (byte): min..maks</string>
-    <string name="index_date_range">Diubah (yyyy-MM-dd): dari..hingga</string>
+    <string name="index_range_to">hingga</string>
     <string name="index_filter_invalid">Masukkan batas yang valid dalam urutan menaik.</string>
     <string name="index_mixed">%1$d folder diindeks · %2$d pemindaian langsung</string>
     <string name="index_other_entries">Entri lain (%1$d)</string>

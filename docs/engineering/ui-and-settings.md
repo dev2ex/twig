@@ -57,7 +57,10 @@ default; tapping uses the menu confirmation policy, while holding quits immediat
 ## Settings and recreation
 
 Settings: `SettingsActivity` (a hand-written standalone settings page: display / grid
-view / thumbnails, no preference library). `Prefs.toolbarAtBottom` defaults off;
+view / thumbnails, no preference library). Date displays use the configured format through
+`Format`. The default follows the system region independently of the app language.
+Search date filters use the system region for editable dates and their labels.
+`Prefs.toolbarAtBottom` defaults off;
 `ToolbarPlacement` moves the existing browser toolbar below content and matches
 navigation-bar tint to its background. Main and share-picker screens follow it;
 the main landscape layout keeps the toolbar hidden and the strip centered.

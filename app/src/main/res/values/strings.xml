@@ -1374,8 +1374,7 @@
     <string name="index_updating">Updating</string>
     <string name="index_update_incomplete">Last update incomplete</string>
     <string name="index_scanned">Live scan</string>
-    <string name="index_size_range">Size (bytes): min..max</string>
-    <string name="index_date_range">Modified (yyyy-MM-dd): from..to</string>
+    <string name="index_range_to">to</string>
     <string name="index_filter_invalid">Enter valid bounds in ascending order.</string>
     <string name="index_mixed">%1$d indexed directories · %2$d live scans</string>
     <string name="index_other_entries">Other entries (%1$d)</string>

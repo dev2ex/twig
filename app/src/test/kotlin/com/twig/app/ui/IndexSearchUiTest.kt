@@ -2,13 +2,20 @@ package com.twig.app.ui
 
 import android.Manifest
 import android.app.Application
+import android.app.DatePickerDialog
 import android.os.Looper
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.descendants
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.MainActivity
+import com.twig.app.Prefs
 import com.twig.app.R
+import com.twig.app.index.IndexFilter
 import com.twig.core.XFile
 import com.twig.core.FsRegistry
 import com.twig.core.isWritableDir
@@ -23,6 +30,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
+import java.time.LocalDate
+import java.util.Date
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -153,5 +162,54 @@ class IndexSearchUiTest {
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         assertEquals(activity.getString(R.string.index_search_all),
             dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
+    }
+
+    @Test fun searchRangeFieldsRestoreIndependentEditableBounds() {
+        Prefs.setDateFormat(activity, 2)
+        val filter = searchFilters(minBytes = 1024, to = LocalDate.of(2026, 10, 12))
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            pane, "promptSearch",
+            ReflectionHelpers.ClassParameter.from(XFile::class.java, XFile("file", "/", true)),
+            ReflectionHelpers.ClassParameter.from(String::class.java, "*.jpg"),
+            ReflectionHelpers.ClassParameter.from(IndexFilter::class.java, filter),
+            ReflectionHelpers.ClassParameter.from(Pair::class.java, "1.00K" to ""),
+        )
+        val search = ShadowDialog.getLatestDialog() as AlertDialog
+        try {
+            val views = (search.window!!.decorView as ViewGroup).descendants.toList()
+            val fields = views.filterIsInstance<EditText>()
+            val originalEnd = searchDateFormat().format(Date(filter.maxMtimeMs!!))
+            assertEquals(listOf("*.jpg", "1.00K", "", "", originalEnd), fields.map { it.text.toString() })
+
+            fields[2].setText("1.5g")
+            fields[3].setText("invalid")
+            search.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            assertTrue(search.isShowing)
+            assertNotNull(fields[3].error)
+            assertNull(fields[2].error)
+
+            val calendars = views.filterIsInstance<ImageButton>()
+                .filter { it.contentDescription == activity.getString(R.string.sort_date) }
+            assertEquals(2, calendars.size)
+            val (startCalendar, endCalendar) = calendars
+            startCalendar.performClick()
+            val picker = ShadowDialog.getLatestDialog() as DatePickerDialog
+            picker.datePicker.updateDate(2026, 9, 4)
+            picker.getButton(DatePickerDialog.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val selected = searchFilters(from = LocalDate.of(2026, 10, 4)).minMtimeMs!!
+            assertEquals(searchDateFormat().format(Date(selected)), fields[3].text.toString())
+            assertEquals(originalEnd, fields[4].text.toString())
+            assertNull(fields[3].error)
+
+            endCalendar.performClick()
+            val endPicker = ShadowDialog.getLatestDialog() as DatePickerDialog
+            assertEquals(12, endPicker.datePicker.dayOfMonth)
+            endPicker.datePicker.updateDate(2026, 9, 17)
+            endPicker.dismiss()
+            assertEquals(originalEnd, fields[4].text.toString())
+        } finally {
+            search.dismiss()
+        }
     }
 }

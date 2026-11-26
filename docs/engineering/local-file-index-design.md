@@ -435,9 +435,16 @@ A completed listing alone is insufficient: its entire subtree must be finished.
 
 Properties and usage have independent Use index preferences (default on). Filename search
 shows a checked Use index option only when the selected directory has complete coverage
-from its own task or an ancestor task; there is no search preference. No consumer exposes
+from its own task or an ancestor task. The checkbox shows the usable index's recorded
+time when available. There is no global search preference. No consumer exposes
 a rebuild/live-update action. Generate index belongs solely to source/directory menus.
-Index labels show the recorded time when available and flag incomplete coverage or updates.
+Index labels show the recorded time in the configured date format and flag incomplete
+coverage or updates. File search has separate optional lower and upper fields for
+size and modification date. A calendar button next to each date field opens the
+Android date picker and fills that field. Date fields and filter labels follow the
+system region with four-digit years. Date bounds include each selected local day in full. Size
+values default to bytes and accept K, M and G suffixes with binary multipliers.
+Search results show the entered size bounds and flag incomplete or updating indexes.
 
 With index use enabled, a covered selection returns its recorded subtree without recursive
 filesystem traversal. Its intentionally excluded contents are not filled with live data.
@@ -522,7 +529,7 @@ only offer parent reveal, never backend file operations.
 
 Usage displays only positive-size tiles. The address bar's usage summary shows the
 index time at the analysis root and any index status messages at every level.
-Search and properties also display the index time and completion state.
+Properties also display the index time and completion state.
 A complete index can supply a usage overlay in the ordinary file tree. Index-tree
 analysis displays sizes in the treemap and keeps the Index rows in their configured
 sort order. Reader closure belongs on workers, including cancellation, back

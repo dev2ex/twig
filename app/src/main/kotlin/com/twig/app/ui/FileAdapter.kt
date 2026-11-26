@@ -1307,8 +1307,8 @@ class FileAdapter(
             b.name.text = ctx.getString(R.string.search_result_title, node.matchedFiles + node.matchedDirs)
             setMeta(buildList {
                 add(node.pattern)
-                node.filter.label(ctx).takeIf { it.isNotEmpty() }?.let(::add)
-                node.index?.label(ctx)?.let(::add)
+                node.filter.label(ctx, node.sizeInput).takeIf { it.isNotEmpty() }?.let(::add)
+                node.index?.label(ctx, showTime = false)?.takeIf { it.isNotEmpty() }?.let(::add)
                 if (node.truncated) add(ctx.getString(R.string.index_truncated))
                 if (node.failed) add(ctx.getString(R.string.index_search_failed))
             }.joinToString(" · "))

@@ -1299,8 +1299,7 @@
     <string name="index_updating">جارٍ التحديث</string>
     <string name="index_update_incomplete">آخر تحديث غير مكتمل</string>
     <string name="index_scanned">فحص مباشر</string>
-    <string name="index_size_range">الحجم (بايت): الأدنى..الأقصى</string>
-    <string name="index_date_range">التعديل (yyyy-MM-dd): من..إلى</string>
+    <string name="index_range_to">إلى</string>
     <string name="index_filter_invalid">أدخل حدودًا صالحة بترتيب تصاعدي.</string>
     <string name="index_mixed">%1$d مجلدات مفهرسة · %2$d عمليات فحص مباشر</string>
     <string name="index_other_entries">عناصر أخرى (%1$d)</string>

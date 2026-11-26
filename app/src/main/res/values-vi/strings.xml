@@ -1294,8 +1294,7 @@
     <string name="index_updating">Đang cập nhật</string>
     <string name="index_update_incomplete">Lần cập nhật cuối chưa hoàn tất</string>
     <string name="index_scanned">Quét trực tiếp</string>
-    <string name="index_size_range">Kích thước (byte): nhỏ nhất..lớn nhất</string>
-    <string name="index_date_range">Sửa đổi (yyyy-MM-dd): từ..đến</string>
+    <string name="index_range_to">đến</string>
     <string name="index_filter_invalid">Nhập giới hạn hợp lệ theo thứ tự tăng dần.</string>
     <string name="index_mixed">%1$d thư mục lập chỉ mục · %2$d lượt quét trực tiếp</string>
     <string name="index_other_entries">Mục khác (%1$d)</string>
