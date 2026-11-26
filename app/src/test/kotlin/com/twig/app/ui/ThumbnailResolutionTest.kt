@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.Prefs
+import com.twig.core.FileSystem
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
@@ -41,6 +42,47 @@ class ThumbnailResolutionTest {
 
     private fun bitmap(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         .apply { eraseColor(Color.BLUE) }
+
+    private fun indexedPreview(file: XFile): Bitmap? {
+        val key = Thumbs::class.java.getDeclaredMethod("keyOf", XFile::class.java)
+            .apply { isAccessible = true }.invoke(Thumbs, file) as String
+        return Thumbs::class.java.getDeclaredMethod("loadIndexed", Context::class.java, XFile::class.java, String::class.java)
+            .apply { isAccessible = true }.invoke(Thumbs, app, file, key) as Bitmap?
+    }
+
+    @Test fun `indexed local previews generate only when the file matches recorded metadata`() {
+        source.outputStream().use { bitmap(160, 120).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val file = XFile("file", source.path, false, size = source.length(), lastModified = source.lastModified())
+        assertNull(indexedPreview(file.copy(lastModified = file.lastModified - 1)))
+        assertNull(indexedPreview(file.copy(size = file.size + 1)))
+        assertEquals(160, indexedPreview(file)?.width)
+    }
+
+    @Test fun `indexed remote previews use disk cache without opening the source`() {
+        val local = LocalFileSystem()
+        var opens = 0
+        val remote = object : FileSystem by local {
+            override val scheme = "indexed-thumbnail-remote"
+            override fun openInput(file: XFile): java.io.InputStream {
+                opens++
+                return local.openInput(file.copy(scheme = "file"))
+            }
+        }
+        FsRegistry.register(remote)
+        try {
+            val file = XFile(remote.scheme, "/remote.jpg", false, size = 17, lastModified = 42)
+            assertNull(indexedPreview(file))
+            val seed = "${file.name}:${file.size}:${file.lastModified}"
+            val key = MessageDigest.getInstance("MD5").digest(seed.toByteArray()).joinToString("") { "%02x".format(it) }
+            val disk = File(File(app.cacheDir, "thumbs"), key)
+            disk.outputStream().use { bitmap(160, 120).compress(Bitmap.CompressFormat.PNG, 100, it) }
+            FsRegistry.unregister(remote.scheme)
+            assertEquals(160, indexedPreview(file)?.width)
+            assertEquals(0, opens)
+        } finally {
+            FsRegistry.unregister(remote.scheme)
+        }
+    }
 
     @Test fun `resizing uses a 320 pixel long edge and preserves aspect without enlarging small images`() {
         val scale = Thumbs::class.java.getDeclaredMethod("scaleTo", Bitmap::class.java).apply { isAccessible = true }

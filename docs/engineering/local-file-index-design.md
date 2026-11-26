@@ -61,10 +61,14 @@ its `index_records` entries, including `/` alongside independently indexed direc
 Opening a directory lists stored immediate children, including incomplete observations,
 without generating new facts. Browsing, sorting, indexed search, index deletion and explicit
 index usage analysis operate on the private database. They honor the app lock and source
-retirement, but do not list/stat the source, resolve its paths, check live mount layouts,
-connect/login, or subscribe to filesystem observers. Rows use static type icons, with no
-APK parsing, file sniffing, link probes or source thumbnail generation. This management
-view does not make incomplete data eligible for automatic properties/usage reuse.
+retirement. Library queries and sorting use stored metadata, and the management tree
+does not connect or subscribe to filesystem observers. Rows keep their type icons until
+a preview is available. With thumbnails enabled, file rows and search results reuse
+the ordinary memory and disk caches. A cache miss can generate a thumbnail for a
+directly readable local file whose size and modification time match the index.
+Remote previews use cached images only. APK parsing, file sniffing and link probes stay
+disabled. This management view does not make incomplete data eligible for automatic
+properties/usage reuse.
 
 Index root, source, directory and file properties expose only the shared Basic tab.
 They show stored modification times and direct child directory/file counts (unavailable

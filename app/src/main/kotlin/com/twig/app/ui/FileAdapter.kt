@@ -640,8 +640,10 @@ class FileAdapter(
                 return
             }
             node as PaneViewModel.FileNode
-            if (node.indexBrowse) b.thumb.setImageResource(FileIcons.baseIconRes(node.file))
-            else {
+            if (node.indexBrowse) {
+                b.thumb.setImageResource(FileIcons.baseIconRes(node.file))
+                if (thumbs) Thumbs.bind(b.thumb, node.file, indexed = true)
+            } else {
                 if (gridNames) LinkTargets.bind(b.linkTarget, node.file)
                 FileIcons.bind(b.thumb, node.file, onTyped(this, node.file))
                 if (thumbs) Thumbs.bind(b.thumb, node.file)
@@ -1424,8 +1426,15 @@ class FileAdapter(
                 // Labeled roots distinguish internal storage, / and removable media.
                 // A picker locked to a server still uses that server's source icon.
                 node.sourceIcon != null -> b.icon.setImageResource(node.sourceIcon)
-                node.indexBrowse -> b.icon.setImageResource(if (file.isDir)
-                    FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder else FileIcons.baseIconRes(file))
+                node.indexBrowse -> {
+                    b.icon.setImageResource(if (file.isDir)
+                        FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder else FileIcons.baseIconRes(file))
+                    if (thumbs && Thumbs.canThumbIndexed(file)) {
+                        if (!compact) iconVMargin(b.icon, dpi.toInt())
+                        val previewSize = if (compact) 0 else (thumbDp * dpi).toInt()
+                        Thumbs.bind(b.icon, file, previewSize, fixedSize = compact, indexed = true)
+                    }
+                }
                 node.label != null && !node.indexBrowse -> b.icon.setImageResource(
                     if (file.scheme == "file" && file.path == com.twig.app.PrivateSpace.directory(b.root.context).path)
                         R.drawable.ic_private_space else FileIcons.storageRootIconRes(file),

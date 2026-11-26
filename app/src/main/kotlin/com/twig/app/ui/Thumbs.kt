@@ -22,6 +22,7 @@ import android.widget.ImageView
 import androidx.media3.common.MediaItem
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.FileDataSource
+import com.twig.app.FileSniff
 import com.twig.app.OpenFiles
 import com.twig.app.Prefs
 import com.twig.app.R
@@ -292,8 +293,8 @@ object Thumbs {
      * The cache key stays on the real file ([keyOf]); only type decisions use this.
      */
     private fun typed(f: XFile): XFile =
-        com.twig.app.FileSniff.cached(f)?.takeIf { it.isNotEmpty() }
-            ?.let { com.twig.app.FileSniff.typedTwin(f, it) } ?: f
+        FileSniff.cached(f)?.takeIf { it.isNotEmpty() }
+            ?.let { FileSniff.typedTwin(f, it) } ?: f
 
     fun canThumb(file: XFile): Boolean {
         val f = typed(file)
@@ -309,6 +310,9 @@ object Thumbs {
                 f.extension == "pdf" || hasCover(f)
         }
     }
+
+    /** A thumbnail for a previously sniffed file can outlive the in-memory type verdict. */
+    fun canThumbIndexed(file: XFile): Boolean = !file.isDir && (FileSniff.applies(file) || canThumb(file))
 
     /** Whatever is already sitting in the in-memory cache for this file, with no generation
      * triggered — used when pinning a desktop shortcut, which wants "reuse what the row is
@@ -347,6 +351,7 @@ object Thumbs {
      * keep the placeholder icon and load / generate in the background.
      *
      * @param fixedSize Keep the icon slot square, ignoring cached and newly loaded aspect ratios.
+     * @param indexed Reuse cached previews and generate only for matching local files.
      * @param growPx Once the image arrives, allow this cell to **grow to this width**
      *   (px); 0 = keep the caller-given size. Used for directories: most directories
      *   have no cover, and growing on bind would make a screenful of folder icons
@@ -355,55 +360,77 @@ object Thumbs {
      *   changes `layoutParams` in a `post{}`, so adjusting the width in the same
      *   pass doesn't cost an extra layout.
      */
-    fun bind(view: ImageView, file: XFile, growPx: Int = 0, fixedSize: Boolean = false) {
+    fun bind(view: ImageView, file: XFile, growPx: Int = 0, fixedSize: Boolean = false, indexed: Boolean = false) {
         view.setTag(R.id.thumb_fixed_size, fixedSize)
         view.setTag(R.id.thumb_grow, growPx)
-        if (!canThumb(file)) return
+        if (!(if (indexed) canThumbIndexed(file) else canThumb(file))) return
         val key = keyOf(file)
+        val shapeKey = if (indexed) "index:$key" else key
         val ctx = view.context.applicationContext
-        if (!fixedSize) applyKnownShape(view, key, growPx)
-        mem.get(key)?.let { fill(view, it, key); return }
-        if (recentlyFailed(ctx, key)) return
-        if (!eligible(ctx, file)) { failed[key] = System.currentTimeMillis(); return }
-        view.tag = key
-        waiters[key]?.let { it.add(view); return }
-        waiters[key] = arrayListOf(view)
+        if (!fixedSize) applyKnownShape(view, shapeKey, growPx)
+        mem.get(key)?.let { fill(view, it, shapeKey); return }
+        if (!indexed) {
+            if (recentlyFailed(ctx, key)) return
+            if (!eligible(ctx, file)) { failed[key] = System.currentTimeMillis(); return }
+        }
+        val request = requestKey(file, key, indexed)
+        view.tag = request
+        waiters[request]?.let { it.add(view); return }
+        waiters[request] = arrayListOf(view)
         val job = Runnable {
             val now = SystemClock.elapsedRealtime()
             if (now - lastTrimAt > TRIM_INTERVAL_MS) {
                 lastTrimAt = now
                 runCatching { trim(diskDir(ctx)) }
             }
-            val bmp = runCatching { load(ctx, file, key) }.getOrNull()
-            if (bmp == null) {
-                failed[key] = System.currentTimeMillis()
-                val count = (failCount[key] ?: 0) + 1
-                failCount[key] = count
-                if (count >= BLACKLIST_THRESHOLD) addToBlacklist(ctx, key)
-            } else {
+            val bmp = runCatching {
+                if (indexed) loadIndexed(ctx, file, key) else load(ctx, file, key)
+            }.getOrNull()
+            if (bmp != null) {
                 failed.remove(key)
                 failCount.remove(key)
                 mem.put(key, bmp)
+            } else if (!indexed) {
+                recordFailure(ctx, key)
             }
             main.post {
-                queued.remove(key)
-                val views = waiters.remove(key) ?: return@post
-                if (bmp != null) views.forEach { v -> if (v.tag == key) fill(v, bmp, key) }
+                queued.remove(request)
+                val views = waiters.remove(request) ?: return@post
+                if (bmp != null) views.forEach { v -> if (v.tag == request) fill(v, bmp, shapeKey) }
             }
         }
-        queued[key] = job
+        queued[request] = job
         executor.execute(job)
+    }
+
+    private fun recordFailure(ctx: Context, key: String) {
+        failed[key] = System.currentTimeMillis()
+        val count = (failCount[key] ?: 0) + 1
+        failCount[key] = count
+        if (count >= BLACKLIST_THRESHOLD) addToBlacklist(ctx, key)
+    }
+
+    // A live request may read the backend. An indexed local request validates its own path.
+    private fun requestKey(file: XFile, key: String, indexed: Boolean): String = when {
+        !indexed -> key
+        file.scheme == "file" -> "index:$key:${file.path}"
+        else -> "index:$key"
     }
 
     /** Called when a directory collapses: drop not-yet-started generation tasks for [files] from the thread pool queue, so we're not queuing work for rows that are no longer visible. Tasks already running are unaffected (not force-interrupted). */
     fun cancelPending(files: Collection<XFile>) {
         for (f in files) {
             val key = keyOf(f)
-            val job = queued[key] ?: continue
-            if (executor.remove(job)) {
-                queued.remove(key)
-                waiters.remove(key)
-            }
+            cancelRequest(key)
+            cancelRequest(requestKey(f, key, indexed = true))
+        }
+    }
+
+    private fun cancelRequest(request: String) {
+        val job = queued[request] ?: return
+        if (executor.remove(job)) {
+            queued.remove(request)
+            waiters.remove(request)
         }
     }
 
@@ -551,14 +578,30 @@ object Thumbs {
 
     private fun diskDir(ctx: Context): File = File(ctx.cacheDir, "thumbs").apply { mkdirs() }
 
-    private fun load(ctx: Context, file: XFile, key: String): Bitmap? {
+    private fun readDisk(ctx: Context, key: String): Bitmap? {
         val disk = File(diskDir(ctx), key)
-        if (disk.isFile) {
-            BitmapFactory.decodeFile(disk.path)?.let {
-                disk.setLastModified(System.currentTimeMillis()) // Disk LRU: record one use.
-                return it
-            }
+        if (!disk.isFile) return null
+        return BitmapFactory.decodeFile(disk.path)?.also {
+            disk.setLastModified(System.currentTimeMillis()) // Disk LRU: record one use.
         }
+    }
+
+    private fun load(ctx: Context, file: XFile, key: String): Bitmap? =
+        readDisk(ctx, key) ?: generateAndCache(ctx, file, key)
+
+    private fun loadIndexed(ctx: Context, file: XFile, key: String): Bitmap? {
+        mem.get(key)?.let { return it }
+        readDisk(ctx, key)?.let { return it }
+        if (file.scheme != "file" || file.isSymbolicLink || !canThumb(file)) return null
+        val local = File(file.path)
+        if (!local.isFile || !local.canRead() || local.length() != file.size ||
+            local.lastModified() != file.lastModified || recentlyFailed(ctx, key)) return null
+        return runCatching { generateAndCache(ctx, file, key) }.getOrNull().also {
+            if (it == null) recordFailure(ctx, key)
+        }
+    }
+
+    private fun generateAndCache(ctx: Context, file: XFile, key: String): Bitmap? {
         val raw = generate(ctx, file) ?: return null
         // Image itself is already ≤320: no need to save a separate thumbnail file
         // (saves disk + avoids a second lossy JPEG pass), hand the decode result
@@ -570,7 +613,17 @@ object Thumbs {
             bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 85, bos)
             bos.toByteArray()
         }
-        runCatching { disk.writeBytes(bytes) }
+        runCatching {
+            // Indexed and live work can finish concurrently for the same cache key.
+            val dir = diskDir(ctx)
+            val pending = File.createTempFile("thumb-", ".tmp", dir)
+            try {
+                pending.writeBytes(bytes)
+                pending.renameTo(File(dir, key))
+            } finally {
+                pending.delete()
+            }
+        }
         return bmp
     }
 

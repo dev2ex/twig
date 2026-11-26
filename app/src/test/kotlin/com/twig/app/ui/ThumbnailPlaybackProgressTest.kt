@@ -97,6 +97,20 @@ class ThumbnailPlaybackProgressTest {
     private fun image(holder: RecyclerView.ViewHolder, grid: Int) =
         holder.itemView.findViewById<ThumbnailImageView>(if (grid == 0) R.id.icon else R.id.thumb)
 
+    @Test fun `indexed results show cached thumbnails in list and grid when enabled`() {
+        val file = video.copy(scheme = "offline", path = "/cached.jpg")
+        seed(file)
+        val indexed = node(file).copy(indexBrowse = true)
+        for (grid in listOf(0, 1)) {
+            val adapter = adapter(grid = grid)
+            adapter.submitList(listOf(indexed))
+            assertTrue(image(bind(adapter), grid).drawable is BitmapDrawable)
+        }
+        val disabled = adapter(thumbs = false)
+        disabled.submitList(listOf(indexed))
+        assertFalse(image(bind(disabled), 0).drawable is BitmapDrawable)
+    }
+
     @Test fun `compact thumbnails ignore cached aspect shapes and recycled rows recover large previews`() {
         val file = video.copy(path = "/missing/compact.jpg")
         seed(file)
