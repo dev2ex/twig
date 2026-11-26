@@ -1517,7 +1517,7 @@ class FileAdapter(
             setMeta(null)
             b.icon.setImageResource(
                 when (node.id) {
-                    "index" -> R.drawable.ic_search
+                    "index" -> R.drawable.ic_file_index
                     "websites" -> R.drawable.ic_website
                     "fav" -> R.drawable.ic_star
                     "cmp" -> R.drawable.ic_compare_fav
