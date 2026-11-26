@@ -1302,7 +1302,6 @@
     <string name="index_other_entries">Otros elementos (%1$d)</string>
     <string name="index_read_failed">Error de lectura o acceso modificado. Vuelve a analizar.</string>
     <string name="index_known_bytes">Tamaño conocido (incompleto)</string>
-    <string name="index_unscaled">Elementos de tamaño cero</string>
 
     <string name="scan_exclusions">Exclusiones de carpetas</string>
     <string name="scan_exclusions_common">Reglas globales</string>

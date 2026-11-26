@@ -8,9 +8,17 @@ import com.twig.app.index.IndexSelection
 import java.text.DateFormat
 import java.util.Date
 
-internal fun IndexSelection.label(ctx: Context): String = buildList {
-    candidate.coveredMs?.let { add(ctx.getString(R.string.index_recorded,
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, ctx.resources.configuration.locales[0]).format(Date(it)))) }
+internal fun IndexSelection.label(
+    ctx: Context,
+    compact: Boolean = false,
+    showTime: Boolean = true,
+): String = buildList {
+    if (showTime) candidate.coveredMs?.let {
+        val time = DateFormat.getDateTimeInstance(
+            DateFormat.SHORT, DateFormat.SHORT, ctx.resources.configuration.locales[0],
+        ).format(Date(it))
+        add(if (compact) "${ctx.getString(R.string.index_title)} $time" else ctx.getString(R.string.index_recorded, time))
+    }
     if (candidate.scanState != IndexScanState.COMPLETE) add(ctx.getString(R.string.index_partial))
     if (candidate.lastAttempt == IndexAttempt.RUNNING) add(ctx.getString(R.string.index_updating))
     else if (candidate.lastAttempt != IndexAttempt.COMPLETE) add(ctx.getString(R.string.index_update_incomplete))

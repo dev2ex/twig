@@ -1301,7 +1301,6 @@
     <string name="index_other_entries">其他項目（%1$d）</string>
     <string name="index_read_failed">讀取失敗或存取權限已變更，請重新掃描。</string>
     <string name="index_known_bytes">已知大小（不完整）</string>
-    <string name="index_unscaled">大小為零的項目</string>
 
     <string name="scan_exclusions">目錄排除</string>
     <string name="scan_exclusions_common">全域規則</string>

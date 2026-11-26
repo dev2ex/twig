@@ -1302,7 +1302,6 @@
     <string name="index_other_entries">その他の項目（%1$d）</string>
     <string name="index_read_failed">読込に失敗したかアクセス権が変わりました。再スキャンしてください。</string>
     <string name="index_known_bytes">既知のサイズ（一部）</string>
-    <string name="index_unscaled">サイズがゼロの項目</string>
 
     <string name="scan_exclusions">ディレクトリの除外</string>
     <string name="scan_exclusions_common">グローバルルール</string>

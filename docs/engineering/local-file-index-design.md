@@ -516,8 +516,9 @@ remaining entries become one synthetic group conserving the recorded byte total.
 The renderer separately limits positive tiles to 2,000 plus a remainder group. Groups
 only offer parent reveal, never backend file operations.
 
-Zero-size entries remain available outside proportional tiles from the header
-menu. Source time and completion state are shown in search, properties and usage.
+Usage displays only positive-size tiles. The address bar's usage summary shows the
+index time at the analysis root and any index status messages at every level.
+Search and properties also display the index time and completion state.
 A complete index can supply a usage overlay in the ordinary file tree. Index-tree
 analysis displays sizes in the treemap and keeps the Index rows in their configured
 sort order. Reader closure belongs on workers, including cancellation, back

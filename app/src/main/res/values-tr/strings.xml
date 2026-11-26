@@ -1302,7 +1302,6 @@
     <string name="index_other_entries">Diğer öğeler (%1$d)</string>
     <string name="index_read_failed">Okuma başarısız veya erişim değişti. Yeniden tarayın.</string>
     <string name="index_known_bytes">Bilinen boyut (eksik)</string>
-    <string name="index_unscaled">Boyutu sıfır olan öğeler</string>
 
     <string name="scan_exclusions">Dizin dışlamaları</string>
     <string name="scan_exclusions_common">Genel kurallar</string>

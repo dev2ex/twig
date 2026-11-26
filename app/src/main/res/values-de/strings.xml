@@ -1302,7 +1302,6 @@
     <string name="index_other_entries">Weitere Einträge (%1$d)</string>
     <string name="index_read_failed">Lesefehler oder Zugriff geändert. Erneut scannen.</string>
     <string name="index_known_bytes">Bekannte Größe (unvollständig)</string>
-    <string name="index_unscaled">Einträge mit Größe null</string>
 
     <string name="scan_exclusions">Verzeichnisausschlüsse</string>
     <string name="scan_exclusions_common">Globale Regeln</string>

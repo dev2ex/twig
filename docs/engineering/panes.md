@@ -105,9 +105,10 @@ Recursive usage, properties and filename-search scans do not follow descendant
 symlinks; the links themselves remain searchable/indexed entries. This also applies
 to remote backends that report link metadata, including SFTP and FTP. An explicitly
 selected starting directory alias such as `/sdcard` remains
-traversable. Byte totals count regular-file contents; usage keeps links and special
-entries as zero-size leaves. Traversal coverage and optional index observations are
-documented in the [local file index reference](local-file-index-design.md).
+traversable. Byte totals count regular-file contents. Links and special entries
+contribute zero bytes and are omitted from the treemap. The
+[local file index reference](local-file-index-design.md) covers traversal coverage and
+optional index observations.
 
 Filename search, recursive properties and usage reuse only complete, unchanged coverage
 from a completed task at the selected directory or an ancestor. Missing, partial, failed,

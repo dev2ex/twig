@@ -1332,7 +1332,6 @@
     <string name="index_other_entries">其他项目（%1$d）</string>
     <string name="index_read_failed">读取失败或访问权限已变化，请重新扫描。</string>
     <string name="index_known_bytes">已知大小（不完整）</string>
-    <string name="index_unscaled">大小为零的项目</string>
 
     <string name="scan_exclusions">目录排除</string>
     <string name="scan_exclusions_common">全局规则</string>

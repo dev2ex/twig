@@ -1302,7 +1302,6 @@
     <string name="index_other_entries">Entri lain (%1$d)</string>
     <string name="index_read_failed">Gagal membaca atau akses berubah. Pindai lagi.</string>
     <string name="index_known_bytes">Ukuran diketahui (sebagian)</string>
-    <string name="index_unscaled">Entri berukuran nol</string>
 
     <string name="scan_exclusions">Pengecualian direktori</string>
     <string name="scan_exclusions_common">Aturan global</string>

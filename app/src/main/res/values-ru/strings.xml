@@ -1338,7 +1338,6 @@
     <string name="index_other_entries">Другие элементы (%1$d)</string>
     <string name="index_read_failed">Ошибка чтения или изменение доступа. Повторите сканирование.</string>
     <string name="index_known_bytes">Известный размер (неполный)</string>
-    <string name="index_unscaled">Элементы с нулевым размером</string>
 
     <string name="scan_exclusions">Исключение каталогов</string>
     <string name="scan_exclusions_common">Глобальные правила</string>

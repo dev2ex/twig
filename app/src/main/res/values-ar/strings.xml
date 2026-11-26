@@ -1306,7 +1306,6 @@
     <string name="index_other_entries">عناصر أخرى (%1$d)</string>
     <string name="index_read_failed">فشلت القراءة أو تغيّر الوصول. أعد الفحص.</string>
     <string name="index_known_bytes">الحجم المعروف (غير مكتمل)</string>
-    <string name="index_unscaled">عناصر بحجم صفري</string>
 
     <string name="scan_exclusions">استثناء المجلدات</string>
     <string name="scan_exclusions_common">القواعد العامة</string>

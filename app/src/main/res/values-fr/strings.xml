@@ -1302,7 +1302,6 @@
     <string name="index_other_entries">Autres éléments (%1$d)</string>
     <string name="index_read_failed">Échec de lecture ou accès modifié. Relancez le scan.</string>
     <string name="index_known_bytes">Taille connue (incomplète)</string>
-    <string name="index_unscaled">Éléments de taille nulle</string>
 
     <string name="scan_exclusions">Exclusions de dossiers</string>
     <string name="scan_exclusions_common">Règles globales</string>

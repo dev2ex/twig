@@ -1301,7 +1301,6 @@
     <string name="index_other_entries">Mục khác (%1$d)</string>
     <string name="index_read_failed">Đọc thất bại hoặc quyền truy cập đã đổi. Hãy quét lại.</string>
     <string name="index_known_bytes">Kích thước đã biết (chưa đủ)</string>
-    <string name="index_unscaled">Mục có kích thước bằng không</string>
 
     <string name="scan_exclusions">Loại trừ thư mục</string>
     <string name="scan_exclusions_common">Quy tắc toàn cục</string>

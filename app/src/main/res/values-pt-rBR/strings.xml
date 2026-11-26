@@ -1302,7 +1302,6 @@
     <string name="index_other_entries">Outros itens (%1$d)</string>
     <string name="index_read_failed">Falha na leitura ou acesso alterado. Verifique novamente.</string>
     <string name="index_known_bytes">Tamanho conhecido (incompleto)</string>
-    <string name="index_unscaled">Itens com tamanho zero</string>
 
     <string name="scan_exclusions">Exclusões de pastas</string>
     <string name="scan_exclusions_common">Regras globais</string>

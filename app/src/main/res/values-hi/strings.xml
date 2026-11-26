@@ -1302,7 +1302,6 @@
     <string name="index_other_entries">अन्य प्रविष्टियाँ (%1$d)</string>
     <string name="index_read_failed">पढ़ना विफल या पहुँच बदली। फिर से स्कैन करें।</string>
     <string name="index_known_bytes">ज्ञात आकार (अधूरा)</string>
-    <string name="index_unscaled">शून्य आकार की प्रविष्टियाँ</string>
 
     <string name="scan_exclusions">डायरेक्टरी अपवर्जन</string>
     <string name="scan_exclusions_common">वैश्विक नियम</string>

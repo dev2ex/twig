@@ -554,7 +554,7 @@ class PaneFragment : Fragment() {
 
     private fun render(s: PaneViewModel.State) {
         updateSelectionCount()
-        setPathText(s.currentDir)
+        if (!mapMode) setPathText(s.currentDir)
         b.ivPathIcon.setImageResource(
             s.currentDir?.let { pathIcon(it) } ?: R.drawable.ic_folder,
         )
@@ -1058,10 +1058,8 @@ class PaneFragment : Fragment() {
         host?.onClipTargetChanged()
         b.mapPanel.visibility = View.VISIBLE
         b.map.visibility = View.VISIBLE
-        b.mapStatus.setOnClickListener { usageOptions() }
-        showMapLoading()
+        showMapLoading(target)
         b.map.clear()
-        setPathText(target)
         b.map.onTapTile = { e ->
             if (e.isDir) {
                 navigateMap(e)
@@ -1106,10 +1104,10 @@ class PaneFragment : Fragment() {
         }
     }
 
-    private fun showMapLoading() {
+    private fun showMapLoading(file: XFile) {
+        setPathText(file)
         b.mapScanPath.visibility = View.GONE
         b.mapStatus.setText(R.string.info_loading)
-        b.mapStatus.isClickable = false
         b.mapStatus.visibility = View.VISIBLE
     }
 
@@ -1139,7 +1137,7 @@ class PaneFragment : Fragment() {
             if (!entry.children.isNullOrEmpty()) { mapStack.add(entry); renderMap() }
             return
         }
-        showMapLoading()
+        showMapLoading(entry.file)
         mapLoadJob = viewLifecycleOwner.lifecycleScope.launch {
             val scanner = TreemapScanner(requireContext().cacheDir)
             val ticker = launch { trackMapScan(scanner) }
@@ -1177,26 +1175,6 @@ class PaneFragment : Fragment() {
             .setNegativeButton(R.string.dialog_cancel, null).show()
     }
 
-    private fun usageOptions() {
-        val cur = mapStack.lastOrNull()
-        val unknown = cur?.children.orEmpty().filter { it.size == 0L }
-        val labels = if (unknown.isEmpty()) emptyList() else listOf(getString(R.string.index_unscaled))
-        if (labels.isEmpty()) return
-        AlertDialog.Builder(requireContext()).setTitle(R.string.strip_map).setItems(labels.toTypedArray()) { _, _ ->
-            when {
-                else -> AlertDialog.Builder(requireContext()).setTitle(R.string.index_unscaled)
-                    .setItems((unknown.take(2000).map { it.name } +
-                        if (unknown.size > 2000) listOf(getString(R.string.index_other_entries, unknown.size - 2000)) else emptyList()).toTypedArray()) { _, position ->
-                        if (position >= 2000) { revealInSibling(cur!!.file); return@setItems }
-                        val entry = unknown[position]
-                        if (entry.isDir) navigateMap(entry) else if (entry.aggregated == 0) {
-                            if (mapLibrary != null) withLiveSources(listOf(entry.file)) { open(entry.file) } else open(entry.file)
-                        } else showUsageGroup(entry)
-                    }.setNegativeButton(R.string.dialog_cancel, null).show()
-            }
-        }.setNegativeButton(R.string.dialog_cancel, null).show()
-    }
-
     private fun stopMapWork() {
         mapScanner?.stop = true
         mapScanner = null
@@ -1210,20 +1188,25 @@ class PaneFragment : Fragment() {
         val cur = mapStack.lastOrNull() ?: return
         b.mapScanPath.visibility = View.GONE
         b.map.show(cur)
-        val hasZeroEntries = cur.children.orEmpty().any { it.size == 0L }
-        b.mapStatus.text = buildList {
-            cur.index?.label(requireContext())?.let(::add)
-            if (cur.incomplete) add(getString(R.string.index_partial))
-            if (cur.children.isNullOrEmpty() && !cur.incomplete) add(getString(R.string.treemap_empty))
-            if (hasZeroEntries) add(getString(R.string.index_unscaled))
-        }.joinToString(" · ")
+        val index = cur.index
+        val indexLabel = index?.label(requireContext(), compact = true, showTime = mapStack.size == 1).orEmpty()
+        b.mapStatus.text = when {
+            cur.incomplete && (index == null || index.candidate.scanState == com.twig.app.index.IndexScanState.COMPLETE) ->
+                getString(R.string.index_partial)
+            !cur.incomplete && cur.children.isNullOrEmpty() -> getString(R.string.treemap_empty)
+            else -> ""
+        }
         b.mapStatus.visibility = if (b.mapStatus.text.isEmpty()) View.GONE else View.VISIBLE
-        b.mapStatus.isClickable = hasZeroEntries
-        b.tvPath.text =
-            getString(
+        val items = cur.children.orEmpty().sumOf { if (it.size > 0) it.aggregated.coerceAtLeast(1) else 0 }
+        val summary = buildString {
+            append(getString(
                 R.string.treemap_path_summary,
-                pathLabel(cur.file), Format.size(cur.size), cur.children.orEmpty().sumOf { if (it.aggregated > 0) it.aggregated else 1 },
-            )
+                pathLabel(cur.file), Format.size(cur.size), items,
+            ))
+            if (indexLabel.isNotEmpty()) append(" · ").append(indexLabel)
+        }
+        b.tvPath.text = summary
+        b.tvPath.contentDescription = summary
     }
 
     private fun exitTreemap() {

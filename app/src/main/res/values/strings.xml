@@ -1381,7 +1381,6 @@
     <string name="index_other_entries">Other entries (%1$d)</string>
     <string name="index_read_failed">Read failed or access changed. Scan again.</string>
     <string name="index_known_bytes">Known size (incomplete)</string>
-    <string name="index_unscaled">Zero-size entries</string>
 
     <string name="scan_exclusions">Directory exclusions</string>
     <string name="scan_exclusions_common">Global rules</string>
