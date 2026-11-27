@@ -50,6 +50,8 @@ class ZoomableImageView @JvmOverloads constructor(
     private var ignoreTouch = false
     private var pageDrag = false
     private var pageHorizontal = true
+    private var pannedHorizontally = false
+    private var pannedVertically = false
     private var pageDistance = 0f
     private var pageOffset = 0f
     private var pageDirection = 0
@@ -80,6 +82,41 @@ class ZoomableImageView @JvmOverloads constructor(
         }
         pageOffset = if (adjacent == null) pageDistance * 0.25f else pageDistance
         invalidate()
+    }
+
+    private fun panOrPage(dx: Float, dy: Float) {
+        val horizontal = pageHorizontal
+        var travel = if (horizontal) dx else dy
+        val reversing = pageDrag
+        if (pageDrag) {
+            travel += pageDistance
+            if (travel * pageDistance > 0f) {
+                dragPage(travel)
+                return
+            }
+            resetPaging()
+        }
+
+        // A drag that has already panned along this axis must end before it can page.
+        val panned = if (horizontal) pannedHorizontally else pannedVertically
+        val position = if (horizontal) tx else ty
+        val overflow = (if (horizontal) imgW else imgH) * scale - pageExtent
+        val remainingPan = if (travel > 0f) -position else position + overflow
+        val edgeTolerance = 12f * resources.displayMetrics.density
+        if (!panned && abs(travel) > 0.01f && (overflow <= 0f || remainingPan <= edgeTolerance)) {
+            pageDrag = true
+            dragPage(travel)
+            return
+        }
+
+        val oldX = tx
+        val oldY = ty
+        tx += if (horizontal) travel else if (reversing) 0f else dx
+        ty += if (!horizontal) travel else if (reversing) 0f else dy
+        clampAndApply()
+        pannedHorizontally = pannedHorizontally || tx != oldX
+        pannedVertically = pannedVertically || ty != oldY
+        if (tx != oldX || ty != oldY) notifyViewport()
     }
 
     private fun settlePage(commit: Boolean) {
@@ -189,17 +226,12 @@ class ZoomableImageView @JvmOverloads constructor(
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             if (scaleGesture.isInProgress || e2.pointerCount > 1) return true
-            if (!pageDrag && pagePreview != null && drawable != null && !scaledTouch &&
-                !suppressLongPress && e1 != null
-            ) {
-                pageHorizontal = abs(e2.x - e1.x) >= abs(e2.y - e1.y)
-                pageDrag = if (pageHorizontal) imgW * scale <= width + 1f else imgH * scale <= height + 1f
+            if (pagePreview != null && drawable != null && !scaledTouch && !suppressLongPress && e1 != null) {
+                if (!pageDrag) pageHorizontal = abs(e2.x - e1.x) >= abs(e2.y - e1.y)
+                panOrPage(-dx, -dy)
+            } else {
+                tx -= dx; ty -= dy; clampAndApply(); notifyViewport()
             }
-            if (pageDrag) {
-                dragPage(pageDistance - if (pageHorizontal) dx else dy)
-                return true
-            }
-            tx -= dx; ty -= dy; clampAndApply(); notifyViewport()
             return true
         }
 
@@ -217,7 +249,8 @@ class ZoomableImageView @JvmOverloads constructor(
             val horizontal = abs(vx) > abs(vy)
             val velocity = if (horizontal) vx else vy
             val fits = if (horizontal) imgW * scale <= width + 1f else imgH * scale <= height + 1f
-            if (fits && abs(velocity) > 500f) {
+            val panned = if (horizontal) pannedHorizontally else pannedVertically
+            if (fits && !panned && abs(velocity) > 500f) {
                 onPage?.invoke(if (velocity > 0) -1 else 1)
                 return true
             }
@@ -462,6 +495,8 @@ class ZoomableImageView @JvmOverloads constructor(
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             suppressLongPress = false
             scaledTouch = false
+            pannedHorizontally = false
+            pannedVertically = false
         }
         scaleGesture.onTouchEvent(event)
         gesture.onTouchEvent(event)

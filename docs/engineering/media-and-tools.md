@@ -21,10 +21,10 @@ below the picture. This follows the current font size and scale.
 When paging or playing a slideshow, the image viewer reapplies the current double-tap
 zoom mode (fit, fill, or actual size) to each image. The new image is centered and
 its scale is calculated from its own dimensions, independent of the previous image's
-pinch zoom and pan. A horizontal or vertical drag moves the current and cached
-adjacent images together with a 12 dp gap when the current image fits along that
-axis. A short drag returns to the current image unless released with a fling in
-the same direction.
+pinch zoom and pan. A horizontal or vertical drag pans the current image as far
+as its edge allows. An outward drag that starts within 12 dp of the image edge
+moves the current and cached adjacent images together with a 12 dp gap. A short page drag
+returns to the current image unless released with a fling in the same direction.
 Uncached images use the viewer's normal loading flow.
 
 The image viewer plays GIF and animated WebP on Android 9+ using the platform decoder;
