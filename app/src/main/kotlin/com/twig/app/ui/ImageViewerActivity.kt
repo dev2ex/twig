@@ -133,6 +133,7 @@ class ImageViewerActivity : TwigActivity() {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { showActions(); true }
         }
+        b.image.keepZoomMode = true
         b.image.onTap = { toggleControls() }
         b.image.onLongPress = { showActions() }
         b.image.onPage = { dir -> scheduleHide(); go(dir) }

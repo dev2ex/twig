@@ -92,6 +92,9 @@ class ZoomableImageView @JvmOverloads constructor(
     /** Which mode to use after changing the image, and where the double-tap cycle starts. Defaults to [MODE_FIT]. */
     var initialMode = MODE_FIT
 
+    /** Reapply the selected zoom mode when replacing the image. */
+    var keepZoomMode = false
+
     /** The double-tap cycle's stages. CROP is meaningless in compare scenarios, so it switches to cycling between "actual / fit". */
     private val modeCycle get() =
         if (initialMode == MODE_FIT_ACTUAL) intArrayOf(MODE_FIT_ACTUAL, MODE_FIT, MODE_ACTUAL)
@@ -161,30 +164,30 @@ class ZoomableImageView @JvmOverloads constructor(
     })
 
     /**
-     * Set a new image: reset to [initialMode].
+     * Set a new image, using [initialMode] unless [keepZoomMode] is enabled.
      * @param actual bitmap → original image pixels ratio (decoded down-sampling ratio),
      *   used by the "actual size" mode to render the image at its true size.
      */
     fun setImage(bmp: Bitmap, actual: Float = 1f, vector: Boolean = false) {
+        if (!keepZoomMode || imgW <= 0f) mode = initialMode
         animatedImage = false
         clearHiRes()
         setImageBitmap(bmp)
         imgW = bmp.width.toFloat(); imgH = bmp.height.toFloat()
         actualScale = actual
         vectorImage = vector
-        mode = initialMode
         if (width > 0) applyMode()
     }
 
     /** Animated frames share the ordinary pan/zoom matrix, without static region overlays. */
     fun setAnimatedImage(image: Drawable, actual: Float) {
+        if (!keepZoomMode || imgW <= 0f) mode = initialMode
         clearHiRes()
         animatedImage = true
         vectorImage = false
         setImageDrawable(image)
         imgW = image.intrinsicWidth.toFloat(); imgH = image.intrinsicHeight.toFloat()
         actualScale = actual
-        mode = initialMode
         if (width > 0) applyMode()
     }
 
