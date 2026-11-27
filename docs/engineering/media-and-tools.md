@@ -57,6 +57,9 @@ right, sharing control visibility and the music player's repeat icons. It defaul
 and survives activity recreation. Looping repeats the current video before auto-next;
 opening/ending skip marks apply on every pass. With looping off, auto-next follows its
 setting; otherwise playback stays open with controls visible, and Play restarts from zero.
+Without skip marks, single-video looping uses Media3 repeat-one to let the player buffer
+the next pass on the same playback pipeline. With skip marks, each loop seeks directly
+to the opening boundary.
 Continue Watching (`PlaybackStore`) retains a `pendingNext` destination after confirmed
 local/file-backend episode completion, including automatic ending skips. This is a zero-position
 destination, never watched progress: quick exits, buffering and failures leave it intact;

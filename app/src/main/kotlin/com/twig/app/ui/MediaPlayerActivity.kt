@@ -266,6 +266,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         syncLoopButton()
         b.btnLoop.setOnClickListener {
             loopVideo = !loopVideo
+            syncVideoRepeat()
             syncLoopButton()
         }
         b.toolbar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -468,6 +469,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player = p
+        syncVideoRepeat()
         // Metadata tracks (SCTE-35 ad insertion signaling, etc.) are never consumed by this player,
         // yet have crashed in practice: SCTE-35 data in some m2ts remuxes is non-conforming, and
         // media3's SpliceInfoDecoder throws IllegalStateException directly on out-of-bounds,
@@ -545,6 +547,18 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
+                if (player === p && p.repeatMode == Player.REPEAT_MODE_ONE &&
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                ) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (saveGate.canSave(now)) {
+                        skippedEnding = true
+                        saveProgress()
+                        skippedEnding = false
+                        episodeCompleted = false
+                    }
+                    saveGate.seek(now, p.isPlaying)
+                }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                     saveGate.seek(SystemClock.elapsedRealtime(), p.isPlaying)
                 }
@@ -1863,6 +1877,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
 
     private fun loadSkipMarks() {
         skipMarks = skipScope()?.let { MediaPrefStore.skipFor(this, it) } ?: EpisodeSkip()
+        syncVideoRepeat()
         headApplied = false
         skippedEnding = false
         tailArmed = true
@@ -1895,6 +1910,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             return
         }
         skipMarks = marks
+        syncVideoRepeat()
         // Setting a mark records the boundary without changing the current playback.
         if (head) headApplied = true else tailArmed = false
         MediaPrefStore.putSkip(this, key, marks)
@@ -1907,6 +1923,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private fun clearEpisodeSkip(head: Boolean) {
         val key = skipScope() ?: return
         skipMarks = if (head) skipMarks.copy(headMs = 0) else skipMarks.copy(tailMs = 0)
+        syncVideoRepeat()
         MediaPrefStore.putSkip(this, key, skipMarks)
         syncSkipMarks()
         showGestureHint(getString(R.string.player_skip_cleared,
@@ -1928,14 +1945,19 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         b.btnLoop.isSelected = loopVideo
     }
 
-    private fun restartVideo() {
+    private fun syncVideoRepeat() {
+        val repeat = isVideo && loopVideo && skipMarks.headMs == 0L && skipMarks.tailMs == 0L
+        player?.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
+    private fun restartVideo(skipOpening: Boolean = false) {
         val p = player ?: return
         skippedEnding = false
         episodeCompleted = false
-        headApplied = false
+        headApplied = skipOpening
         tailArmed = true
         playbackWanted = true
-        p.seekTo(0)
+        p.seekTo(if (skipOpening) skipMarks.headEnd(p.duration) else 0L)
         p.play()
     }
 
@@ -1943,7 +1965,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private fun completePlayback(): Boolean {
         saveProgress()
         if (isVideo && loopVideo) {
-            restartVideo()
+            restartVideo(skipOpening = true)
         } else if (com.twig.app.Prefs.autoNextEpisode(this) && queueIndex in 0 until queue.lastIndex) {
             playAt(queueIndex + 1)
             return true
