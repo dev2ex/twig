@@ -14,9 +14,12 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.animation.DecelerateInterpolator
+import android.widget.OverScroller
 import androidx.core.animation.doOnEnd
 import androidx.appcompat.widget.AppCompatImageView
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
  * Zoomable image view (modelled on SambaGallery interactions, self-drawn without
@@ -57,11 +60,13 @@ class ZoomableImageView @JvmOverloads constructor(
     private var pageDirection = 0
     private var adjacent: PagePreview? = null
     private var pageAnimator: ValueAnimator? = null
+    private val panScroller = OverScroller(context)
     private val pageRect = RectF()
     private val pageExtent get() = if (pageHorizontal) width else height
     private val pageStride get() = pageExtent + 12f * resources.displayMetrics.density
 
     fun resetPaging() {
+        panScroller.forceFinished(true)
         val animator = pageAnimator
         pageAnimator = null
         animator?.cancel()
@@ -254,9 +259,33 @@ class ZoomableImageView @JvmOverloads constructor(
                 onPage?.invoke(if (velocity > 0) -1 else 1)
                 return true
             }
-            return false
+            return pagePreview != null && flingPan(vx, vy)
         }
     })
+
+    private fun flingPan(vx: Float, vy: Float): Boolean {
+        val minX = floor(minOf(0f, width - imgW * scale)).toInt()
+        val minY = floor(minOf(0f, height - imgH * scale)).toInt()
+        val velocityX = if (minX < 0) vx.roundToInt() else 0
+        val velocityY = if (minY < 0) vy.roundToInt() else 0
+        if (velocityX == 0 && velocityY == 0) return false
+
+        panScroller.fling(
+            tx.roundToInt().coerceIn(minX, 0), ty.roundToInt().coerceIn(minY, 0),
+            velocityX, velocityY, minX, 0, minY, 0,
+        )
+        postInvalidateOnAnimation()
+        return true
+    }
+
+    override fun computeScroll() {
+        if (!panScroller.computeScrollOffset()) return
+        if (imgW * scale > width) tx = panScroller.currX.toFloat()
+        if (imgH * scale > height) ty = panScroller.currY.toFloat()
+        clampAndApply()
+        notifyViewport()
+        if (!panScroller.isFinished) postInvalidateOnAnimation()
+    }
 
     private val scaleGesture = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(d: ScaleGestureDetector): Boolean {
@@ -493,6 +522,7 @@ class ZoomableImageView @JvmOverloads constructor(
             if (pageDrag) resetPaging()
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            panScroller.forceFinished(true)
             suppressLongPress = false
             scaledTouch = false
             pannedHorizontally = false

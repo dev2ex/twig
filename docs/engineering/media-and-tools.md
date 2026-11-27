@@ -22,7 +22,8 @@ When paging or playing a slideshow, the image viewer reapplies the current doubl
 zoom mode (fit, fill, or actual size) to each image. The new image is centered and
 its scale is calculated from its own dimensions, independent of the previous image's
 pinch zoom and pan. A horizontal or vertical drag pans the current image as far
-as its edge allows. An outward drag that starts within 12 dp of the image edge
+as its edge allows. A fling within a zoomed image continues panning with inertia
+and stops at the image edge. An outward drag that starts within 12 dp of the image edge
 moves the current and cached adjacent images together with a 12 dp gap. A short page drag
 returns to the current image unless released with a fling in the same direction.
 Uncached images use the viewer's normal loading flow.
