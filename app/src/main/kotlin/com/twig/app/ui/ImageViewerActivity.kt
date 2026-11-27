@@ -69,7 +69,7 @@ class ImageViewerActivity : TwigActivity() {
     private var loadToken = 0                    // prevent stale loads from overwriting
     private var autoFit = true                   // rotate the image to fit the screen orientation
     private var currentLoading = false           // the current image is loading (downloading)
-    private var prefetching = false              // prefetching the next image
+    private val prefetching = mutableSetOf<String>()
     private var scanDone = true                  // whether the slideshow's recursive scan has finished (always true in fixed-list mode)
     private var wantAutoPlay = false              // slideshow mode: start playing automatically once an image is ready
     private var canSelect = true                 // Only same-directory browsing can sync selection back to the tree
@@ -137,6 +137,13 @@ class ImageViewerActivity : TwigActivity() {
         b.image.onTap = { toggleControls() }
         b.image.onLongPress = { showActions() }
         b.image.onPage = { dir -> scheduleHide(); go(dir) }
+        b.image.pagePreview = preview@{ dir ->
+            if (currentLoading || order.size < 2) return@preview null
+            val file = images[order[neighborPos(dir)]]
+            val image = cache.get(file.path) ?: return@preview null
+            val rotation = if (autoFit) screenFitRotation(image.bmp) else 0
+            ZoomableImageView.PagePreview(image.bmp, image.actual, rotation)
+        }
         b.image.onNeedHiRes = { rect, scale -> loadHiRes(rect, scale) }
         b.btnPrev.setOnClickListener { scheduleHide(); go(-1) }
         b.btnNext.setOnClickListener { scheduleHide(); go(1) }
@@ -268,13 +275,19 @@ class ImageViewerActivity : TwigActivity() {
 
     // ---- paging / loading ----
 
+    private fun neighborPos(delta: Int) = (pos + delta + order.size) % order.size
+
     private fun go(delta: Int) {
-        if (order.isEmpty()) return
-        pos = (pos + delta + order.size) % order.size
+        if (order.size < 2) {
+            if (playing) scheduleNext()
+            return
+        }
+        pos = neighborPos(delta)
         loadCurrent() // the next auto-play tick is scheduled in onCurrentReady only after the current image finishes loading
     }
 
     private fun loadCurrent() {
+        b.image.resetPaging()
         (animation?.drawable as? Animatable)?.stop()
         val idx = current
         val path = images[idx].path
@@ -308,11 +321,9 @@ class ImageViewerActivity : TwigActivity() {
         }
     }
 
-    /** Current image finished loading: only now do we schedule the next auto-play tick and prefetch the next image
-     *  (don't start downloading later images until the current one has finished loading). */
     private fun onCurrentReady() {
         if (playing) scheduleNext()
-        prefetchNext()
+        prefetchNeighbors()
     }
 
     /** Display the image: rotate to fit the screen orientation (don't change the screen orientation, only rotate the image content); pass in the actual size multiplier. */
@@ -353,23 +364,32 @@ class ImageViewerActivity : TwigActivity() {
         return if (imgLandscape == screenLandscape || width == height) 0 else 90
     }
 
-    /** Prefetch the next image into the cache (with spinner); if the current image is still loading, don't prefetch — avoid "downloading ahead". */
-    private fun prefetchNext() {
-        if (currentLoading || order.isEmpty()) return
-        val i = order[(pos + 1) % order.size]
-        if (animationCandidate(images[i])) return // Do not retain idle animation decoders.
-        val p = images[i].path
-        if (cache.get(p) != null) return
-        prefetching = true; updateSpinner()
+    /** Use the existing byte-bounded cache and prioritize the next slideshow image. */
+    private fun prefetchNeighbors() {
+        if (currentLoading || order.size < 2) return
+        val neighbors = listOf(images[order[neighborPos(1)]], images[order[neighborPos(-1)]]).distinct()
+        val token = loadToken
         lifecycleScope.launch {
-            val bmp = runCatching { withContext(Dispatchers.IO) { decodeImage(this@ImageViewerActivity, images[i]) } }.getOrNull()
-            prefetching = false; updateSpinner()
-            if (bmp != null && cache.get(p) == null) cache.put(p, bmp)
+            for (file in neighbors) {
+                if (token != loadToken) break
+                val path = file.path
+                if (animationCandidate(file) || cache.get(path) != null || !prefetching.add(path)) continue
+                updateSpinner()
+                try {
+                    val bmp = runCatching {
+                        withContext(Dispatchers.IO) { decodeImage(this@ImageViewerActivity, file) }
+                    }.getOrNull()
+                    if (bmp != null && token == loadToken && cache.get(path) == null) cache.put(path, bmp)
+                } finally {
+                    prefetching.remove(path)
+                    updateSpinner()
+                }
+            }
         }
     }
 
     private fun updateSpinner() {
-        b.loading.visibility = if (currentLoading || prefetching) View.VISIBLE else View.GONE
+        b.loading.visibility = if (currentLoading || prefetching.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun scheduleNext() {
@@ -395,11 +415,13 @@ class ImageViewerActivity : TwigActivity() {
 
     private fun toggleShuffle() {
         if (images.isEmpty()) return
+        b.image.resetPaging()
         val cur = current
         shuffle = !shuffle
         order = images.indices.toMutableList()
         if (shuffle) { order.shuffle(); order.remove(cur); order.add(0, cur) }
         pos = order.indexOf(cur).coerceAtLeast(0)
+        prefetchNeighbors()
         b.btnShuffle.alpha = if (shuffle) 1f else 0.5f
     }
 
@@ -533,6 +555,7 @@ class ImageViewerActivity : TwigActivity() {
     }
 
     override fun onPause() {
+        b.image.resetPaging()
         (animation?.drawable as? Animatable)?.stop()
         super.onPause()
         stop()
