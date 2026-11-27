@@ -36,9 +36,6 @@ import android.widget.SeekBar
 import androidx.appcompat.app.AlertDialog
 import com.twig.app.TwigActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -2098,19 +2095,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
 
     private fun immersive() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        val c = WindowCompat.getInsetsController(window, window.decorView)
-        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (com.twig.app.Prefs.fillCutout(this@MediaPlayerActivity)) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-                }
-            }
-        }
+        StatusBarFullscreen.configureImmersiveWindow(this, com.twig.app.Prefs.fillCutout(this))
     }
 
     override fun onResume() {

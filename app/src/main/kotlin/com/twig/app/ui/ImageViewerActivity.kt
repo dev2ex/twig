@@ -25,9 +25,7 @@ import androidx.appcompat.app.AlertDialog
 import com.twig.app.TwigActivity
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.twig.app.OpenFiles
@@ -122,7 +120,8 @@ class ImageViewerActivity : TwigActivity() {
         }
         b.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitControls() }
         ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, insets ->
-            controlsInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val fillCutout = Prefs.fillCutout(this)
+            controlsInsets = StatusBarFullscreen.immersiveInsets(insets, fillCutout)
             fitControls()
             insets
         }
@@ -207,10 +206,7 @@ class ImageViewerActivity : TwigActivity() {
     }
 
     private fun immersive() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        val c = WindowCompat.getInsetsController(window, window.decorView)
-        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
+        StatusBarFullscreen.configureImmersiveWindow(this, Prefs.fillCutout(this))
     }
 
     // ---- slideshow recursive scan (scan while playing) ----
