@@ -55,7 +55,11 @@ properties cards use their owner's depth. Grid cells retain their full width.
 Expanding a directory reuses its cached children immediately, then re-lists in the background
 (`relistQuietly`) on every backend, including server and favorite roots. Only changed listings
 update the rows. Expanded local directories stay live through inotify
-(`PaneFragment.syncObservers`); resume also re-lists the current directory on any backend.
+(`PaneFragment.syncObservers`); the watchers stay registered while the app is in the
+background, so a resume re-lists the current directory on any backend and re-lists the
+expanded local directories only when a watcher event was missed or the app was away for
+more than five seconds. Re-reading the whole tree on every return from a file cost a stat
+per file and made the file list feel slow to come back to.
 The tree always expands/collapses **in place**, it never "enters" a directory.
 `Prefs.allowMultipleExpandedNodes` defaults off; enabling it retains other expanded
 branches across folders, archives, sources and path navigation. Independent visible

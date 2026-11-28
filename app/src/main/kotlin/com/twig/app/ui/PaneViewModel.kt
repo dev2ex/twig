@@ -50,6 +50,8 @@ import com.twig.fs.smb.SmbConfig
 import com.twig.fs.smb.SmbFileSystem
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -884,44 +886,87 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         resolvePending() // Local positions resolve immediately; network ones retry inside the loop once the server is up.
         rebuild()
         viewModelScope.launch {
-            for (p in parsed) {
-                if (p.getOrNull(0) == "group") continue
-                // IO only retrieves data; the table writes happen on the main thread
-                // below — see the class header comment for the threading rule.
-                val fetched = withContext(io) {
-                    runCatching {
-                        when (p[0]) {
-                            "server" -> fetchServer(p[1])
-                            "file", "nestedfile" -> fetchDir(
-                                XFile("file", p[1], isDir = true),
-                                TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!,
-                            )
-                            // A saved app entry can be an APK explicitly opened as an archive.
-                            "apps" -> FsRegistry.of(AppsFileSystem.SCHEME).stat(p[1])?.let { fetchDir(it) }
-                            "conn" -> connFor(p[1])?.let { fetchDir(XFile(schemeForConn(it), p[2], isDir = true)) }
-                            "fav" -> fetchFavoriteById(p[1])
-                            else -> null
-                        }
-                    }.getOrNull()
+            // ★ Fetch the locations concurrently. Listing them one after another made the
+            // startup wait for the sum of all the reads instead of for the slowest one. The
+            // rows are still applied in the saved order, so the tree fills up as before.
+            //
+            // The local locations are plain directory reads and run side by side. The network
+            // ones share the connection tables (and a server may be connected twice), so they
+            // keep their order — they run one after another, next to the local reads.
+            val networkLock = kotlinx.coroutines.sync.Mutex()
+            val jobs = parsed.withIndex()
+                .filter { it.value.getOrNull(0) != "group" }
+                .associate { (index, p) ->
+                    index to async(io) {
+                        if (p[0] in LOCAL_DESCRIPTORS) fetchRestored(p)
+                        else networkLock.withLock { fetchRestored(p) }
+                    }
                 }
-                if (!restoring) return@launch // A collapse-all action abandoned this restoration.
-                fetched?.let {
-                    if (p[0] == "apps" && !it.file.isDir) forcedArchive.add(it.key)
-                    applyRestored(it)
+            try {
+                for ((index, job) in jobs) {
+                    val fetched = job.await()
+                    val p = parsed[index]
+                    if (!restoring) return@launch // A collapse-all action abandoned this restoration.
+                    fetched?.let {
+                        if (p[0] == "apps" && !it.file.isDir) forcedArchive.add(it.key)
+                        applyRestored(it)
+                    }
+                    when (p[0]) {
+                        "server" -> connecting.remove("s:${p[1]}")
+                        "file", "nestedfile" -> loadingKeys.remove(TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!)
+                        "apps" -> loadingKeys.remove(fileKey(XFile(AppsFileSystem.SCHEME, p[1], isDir = true)))
+                        "fav" -> connecting.remove("fav:${p[1]}")
+                        else -> Unit
+                    }
+                    resolvePending()
+                    scheduleRebuild()
                 }
-                when (p[0]) {
-                    "server" -> connecting.remove("s:${p[1]}")
-                    "file", "nestedfile" -> loadingKeys.remove(TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!)
-                    "apps" -> loadingKeys.remove(fileKey(XFile(AppsFileSystem.SCHEME, p[1], isDir = true)))
-                    "fav" -> connecting.remove("fav:${p[1]}")
-                    else -> Unit
-                }
-                resolvePending()
-                rebuild()
+            } finally {
+                // Abandoned restoration: the fetches that are still running are of no use.
+                jobs.values.forEach { it.cancel() }
             }
             upgradeContainerKey()
             restoring = false
             refreshRootItems() // Final rows also discard a location whose source was hidden during restoration.
+        }
+    }
+
+    /** Descriptors that point at a local directory: they can be listed side by side. */
+    private val LOCAL_DESCRIPTORS = setOf("file", "nestedfile", "apps")
+
+    /**
+     * One restore location, read on IO. The table writes happen on the main thread — see the
+     * class header comment for the threading rule.
+     */
+    private fun fetchRestored(p: List<String>): Restored? = runCatching {
+        when (p[0]) {
+            "server" -> fetchServer(p[1])
+            "file", "nestedfile" -> fetchDir(
+                XFile("file", p[1], isDir = true),
+                TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!,
+            )
+            // A saved app entry can be an APK explicitly opened as an archive.
+            "apps" -> FsRegistry.of(AppsFileSystem.SCHEME).stat(p[1])?.let { fetchDir(it) }
+            "conn" -> connFor(p[1])?.let { fetchDir(XFile(schemeForConn(it), p[2], isDir = true)) }
+            "fav" -> fetchFavoriteById(p[1])
+            else -> null
+        }
+    }.getOrNull()
+
+    /**
+     * Rebuild the rows, at most once per frame.
+     *
+     * ★ Restoring a saved tree applied one location after another, and every rebuild walks
+     * the whole tree and re-diffs the whole list, so a tree with many expanded locations
+     * paid for that once per location. The locations now arrive together (they are fetched
+     * concurrently), and one rebuild per frame is enough to show them.
+     */
+    private fun scheduleRebuild() {
+        if (rebuildScheduled) return
+        rebuildScheduled = true
+        rebuildHandler.post {
+            rebuildScheduled = false
+            rebuild()
         }
     }
 
@@ -2113,10 +2158,20 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         refreshQuietly(localRefreshTargets())
     }
 
-    /** onResume also checks the current directory on any backend, including server/favorite roots. */
-    fun refreshOnResume() {
+    /**
+     * onResume also checks the current directory on any backend, including server/favorite roots.
+     *
+     * ★ Expanded **local** directories are only re-read when [reReadExpanded] is set.
+     * Every expanded local directory already has a file watcher, so re-listing all of them
+     * on every resume meant reading the whole visible tree again (one stat per file) just
+     * to find nothing — that read is what made "coming back from a file" feel slow.
+     * Events that arrive while the app sits in the background are remembered by the pane
+     * and replayed here, so a change made in another app still shows up.
+     */
+    fun refreshOnResume(reReadExpanded: Boolean = false) {
         refreshTrashRoot()
-        val targets = localRefreshTargets().toMap(LinkedHashMap())
+        val targets = LinkedHashMap<String, XFile>()
+        if (reReadExpanded) localRefreshTargets().forEach { (key, file) -> targets[key] = file }
         expandedSnapshot().forEach { key ->
             keyFile[key]?.takeIf { it.scheme == "trash" && it.isDir }?.let { targets[key] = it }
         }
@@ -3547,7 +3602,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Building the tree ----
 
+    private val rebuildHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var rebuildScheduled = false
+
     private fun rebuild() {
+        // A scheduled rebuild is older than this one; drop it instead of rendering twice.
+        if (rebuildScheduled) {
+            rebuildScheduled = false
+            rebuildHandler.removeCallbacksAndMessages(null)
+        }
         pruneUsage()
         val trashEnabled = Prefs.trashEnabled(getApplication())
         if (trashEnabled && !trashPresenceLoaded && trashRefresh?.isActive != true) refreshTrashRoot()
