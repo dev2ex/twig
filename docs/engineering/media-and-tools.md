@@ -36,6 +36,16 @@ animation before playback starts. Pause playback when leaving the foreground or
 switching images; never overlay static hi-res regions on live frames.
 Rotation wraps the live drawable and forwards invalidations. Detach the previous
 drawable before wrapping it, so ImageView does not clear the new callback chain.
+
+**Which extensions count as an image is version-aware** (`OpenFiles`): HEIF
+(`.heic`, `.heif`) counts from Android 9 and AVIF (`.avif`) from Android 12, because
+that is when the platform decoder learned the format. Below that version the file
+stays outside the image type table — the built-in viewer could only report a load
+failure, while the system resolver can still hand it to an app that understands it.
+An AVIF sequence plays as an animation from Android 12; a still AVIF simply comes
+back as a non-animated drawable and takes the static decode path. The content
+sniffer recognizes the AVIF and HEIC brands (`FileSniff`) so extensionless files
+land in the same table.
 Music inside mounted restic repositories and archives uses an in-memory queue
 (`Playlist.TEMP`), with same-directory siblings and ordinary playback controls.
 These tracks cannot be favorited, saved into playlists or exported; player exit

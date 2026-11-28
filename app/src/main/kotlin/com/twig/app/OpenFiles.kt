@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.net.Uri
+import android.os.Build
 import android.webkit.MimeTypeMap
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
@@ -33,6 +34,22 @@ object OpenFiles {
     private val PREVIEW_EXT = setOf("md", "markdown", "html", "htm")
 
     private val IMAGE_EXT = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp", "svg")
+
+    /**
+     * Images the platform decoder only learned about in a later Android release:
+     * HEIF from Android 9 (API 28), AVIF from Android 12 (API 31).
+     *
+     * ★ Below that version the framework cannot decode the format **at all**, so the
+     * file must not be treated as an image there: the built-in viewer would only
+     * show "load failed", while the system resolver can still hand it to an app
+     * that does understand it (the gallery, the browser). So the type table is
+     * version-aware instead of listing every format unconditionally.
+     */
+    private val LATE_IMAGE_EXT = mapOf(
+        "heic" to 28,
+        "heif" to 28,
+        "avif" to 31,
+    )
     private val VIDEO_EXT = setOf("mp4", "mkv", "webm", "3gp", "m4v", "mov", "avi", "ts", "m2ts", "flv")
     private val AUDIO_EXT = setOf("mp3", "aac", "m4a", "flac", "ogg", "opus", "wav", "wma", "mid")
     private val DOC_EXT = setOf(
@@ -55,7 +72,11 @@ object OpenFiles {
     /** markdown/html: openable via [com.twig.app.ui.TextViewerActivity] preview mode (WebView render). */
     fun isPreviewable(file: XFile): Boolean = !file.isDir && file.extension in PREVIEW_EXT
 
-    fun isImage(file: XFile): Boolean = !file.isDir && file.extension in IMAGE_EXT
+    fun isImage(file: XFile): Boolean = !file.isDir && isImageExt(file.extension)
+
+    /** Whether [ext] names an image the running platform can decode. */
+    private fun isImageExt(ext: String): Boolean =
+        ext in IMAGE_EXT || (LATE_IMAGE_EXT[ext]?.let { Build.VERSION.SDK_INT >= it } == true)
 
     fun isVideo(file: XFile): Boolean = !file.isDir && file.extension in VIDEO_EXT
 
@@ -162,6 +183,14 @@ object OpenFiles {
         // Some devices' MimeTypeMap has no APK mapping; spell it out so the
         // installer is actually launched.
         if (ext == "apk") return "application/vnd.android.package-archive"
+        // MimeTypeMap only learned the modern still-image formats in later releases
+        // (AVIF in Android 12); without them the file would be shared and opened
+        // as an unknown blob.
+        when (ext) {
+            "avif" -> return "image/avif"
+            "heic" -> return "image/heic"
+            "heif" -> return "image/heif"
+        }
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
     }
 

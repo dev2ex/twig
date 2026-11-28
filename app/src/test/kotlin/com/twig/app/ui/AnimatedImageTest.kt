@@ -39,6 +39,16 @@ class AnimatedImageTest {
     @Test @Config(sdk = [24, 27]) fun olderAndroidKeepsStaticDecodePath() {
         assertFalse(animationCandidate(XFile("file", "/test.gif", isDir = false)))
         assertFalse(animationCandidate(XFile("file", "/test.webp", isDir = false)))
+        assertFalse(animationCandidate(XFile("file", "/test.avif", isDir = false)))
+    }
+
+    @Test @Config(sdk = [30]) fun avifSequencesNeedAndroid12() {
+        assertFalse(animationCandidate(XFile("file", "/test.avif", isDir = false)))
+    }
+
+    @Test @Config(sdk = [31]) fun avifSequencesArePlayedOnAndroid12() {
+        assertTrue(animationCandidate(XFile("file", "/test.avif", isDir = false)))
+        assertTrue(animationCandidate(XFile("file", "/test.gif", isDir = false)))
     }
 
     @Test fun rotationPreservesPixelsAndForwardsFrameInvalidation() {

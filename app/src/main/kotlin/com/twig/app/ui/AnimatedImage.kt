@@ -14,8 +14,22 @@ import java.io.File
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-internal fun animationCandidate(file: XFile): Boolean =
-    Build.VERSION.SDK_INT >= 28 && file.extension.lowercase() in setOf("gif", "webp")
+/**
+ * Whether the platform decoder may be asked for an animation instead of a still frame.
+ *
+ * GIF and WebP carry animations from Android 9 (ImageDecoder); AVIF sequences only
+ * from Android 12, where the AVIF decoder arrived.
+ */
+internal fun animationCandidate(file: XFile): Boolean {
+    if (Build.VERSION.SDK_INT < 28) return false
+    return when (file.extension.lowercase()) {
+        "gif", "webp" -> true
+        // A still AVIF simply comes back as a non-animated drawable and the caller
+        // falls back to the static decode path.
+        "avif" -> Build.VERSION.SDK_INT >= 31
+        else -> false
+    }
+}
 
 internal class AnimatedImage(val drawable: Drawable, val actual: Float)
 
