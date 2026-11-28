@@ -293,15 +293,9 @@
     directory, and re-reads the expanded local ones when a watcher event was missed or the app
     was away for more than five seconds. Do not stop the watchers in `onPause`: that was what
     made the missed-event flag impossible to set.
-  - The same resume dropped the file-association icon cache every time, so every visible row
-    with a generic type icon was re-bound and its app icon re-resolved through PackageManager
-    (query + icon load) for nothing. The system default for a file type can only change while
-    another app is in front, so the cache is dropped after an external launch only
-    (`FileIcons.noteExternalLaunch`).
-  - Restoring a saved tree listed its locations one after another and rebuilt the whole tree
-    per location. The locations are fetched concurrently now and the rebuilds are coalesced
-    into one per frame, so the startup waits for the slowest location instead of their sum.
-  Covered by `PaneResumeLocalRefreshTest` and `ExternalLaunchIconCacheTest`.
+  - Restore reads saved local locations concurrently and coalesces pending rebuilds.
+    Fetch and apply network locations in sequence because they share connection state.
+  Covered by `PaneResumeLocalRefreshTest`.
 
 - **Collapsing Apps / Installed crashed after restarting (2026-10-12)**: an app APK
   explicitly opened as an archive was saved as an `apps` expansion descriptor. Restore

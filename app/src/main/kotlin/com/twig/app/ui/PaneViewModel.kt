@@ -51,7 +51,6 @@ import com.twig.fs.smb.SmbFileSystem
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -886,26 +885,17 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         resolvePending() // Local positions resolve immediately; network ones retry inside the loop once the server is up.
         rebuild()
         viewModelScope.launch {
-            // ★ Fetch the locations concurrently. Listing them one after another made the
-            // startup wait for the sum of all the reads instead of for the slowest one. The
-            // rows are still applied in the saved order, so the tree fills up as before.
-            //
-            // The local locations are plain directory reads and run side by side. The network
-            // ones share the connection tables (and a server may be connected twice), so they
-            // keep their order — they run one after another, next to the local reads.
-            val networkLock = kotlinx.coroutines.sync.Mutex()
-            val jobs = parsed.withIndex()
-                .filter { it.value.getOrNull(0) != "group" }
-                .associate { (index, p) ->
-                    index to async(io) {
-                        if (p[0] in LOCAL_DESCRIPTORS) fetchRestored(p)
-                        else networkLock.withLock { fetchRestored(p) }
-                    }
-                }
+            // Start independent local reads together. Fetch network locations in the
+            // original order because they share connection and listing state.
+            val locations = parsed.withIndex().filter { it.value[0] != "group" }
+            val localReads = locations.filter { it.value[0] in LOCAL_DESCRIPTORS }
+                .associate { (index, p) -> index to async(io) { fetchRestored(p) } }
             try {
-                for ((index, job) in jobs) {
-                    val fetched = job.await()
-                    val p = parsed[index]
+                for ((index, p) in locations) {
+                    if (!restoring) return@launch
+                    val localRead = localReads[index]
+                    val fetched = if (localRead != null) localRead.await()
+                        else withContext(io) { fetchRestored(p) }
                     if (!restoring) return@launch // A collapse-all action abandoned this restoration.
                     fetched?.let {
                         if (p[0] == "apps" && !it.file.isDir) forcedArchive.add(it.key)
@@ -923,7 +913,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } finally {
                 // Abandoned restoration: the fetches that are still running are of no use.
-                jobs.values.forEach { it.cancel() }
+                localReads.values.forEach { it.cancel() }
             }
             upgradeContainerKey()
             restoring = false

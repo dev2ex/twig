@@ -287,22 +287,6 @@ object FileIcons {
         synchronized(cache) { cache.keys.removeAll { it.startsWith("ext:") } }
     }
 
-    /**
-     * The system default for a file type only changes while another app is in front (the
-     * user picks "always" in the resolver), so the icon cache is dropped after an external
-     * launch — not on every resume, which re-resolved the app icon of every visible row
-     * (a PackageManager query plus an icon load) without anything having changed.
-     */
-    private val externalLaunch = java.util.concurrent.atomic.AtomicBoolean(false)
-
-    /** An external app was started; the next resume drops the file-association icon cache. */
-    fun noteExternalLaunch() {
-        externalLaunch.set(true)
-    }
-
-    /** True once after an external app was started; the caller then clears the icon cache. */
-    fun consumeExternalLaunch(): Boolean = externalLaunch.getAndSet(false)
-
     private fun appPackageOf(file: XFile): String? =
         (runCatching { com.twig.core.FsRegistry.of(file) }.getOrNull() as? com.twig.app.AppsFileSystem)
             ?.packageOf(file)

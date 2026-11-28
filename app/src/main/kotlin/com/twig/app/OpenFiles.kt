@@ -286,7 +286,6 @@ object OpenFiles {
         } else intent
         return try {
             context.startActivity(target)
-            com.twig.app.ui.FileIcons.noteExternalLaunch()
             true
         } catch (_: ActivityNotFoundException) {
             false
@@ -322,7 +321,6 @@ object OpenFiles {
         intent.component = component
         return try {
             context.startActivity(intent)
-            com.twig.app.ui.FileIcons.noteExternalLaunch()
             true
         } catch (_: ActivityNotFoundException) {
             false

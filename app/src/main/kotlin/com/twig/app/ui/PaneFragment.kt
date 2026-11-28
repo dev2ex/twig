@@ -470,18 +470,12 @@ class PaneFragment : Fragment() {
         updatePathBarLayout()
         takeImageViewerResult()
         refreshSortAndView()
-        // The user may have just picked "Always" in the system resolver: clear the file-association icon cache and redraw so the icon follows.
-        // ★ Only after an external app was started — the system default for a file type can
-        // change nowhere else, and dropping the cache on every resume re-resolved the app
-        // icon of every visible row (PackageManager query + icon load) for nothing.
-        if (FileIcons.consumeExternalLaunch()) {
-            FileIcons.clearAppDefaults()
-            if (::adapter.isInitialized) adapter.refreshDefaultAppIcons()
-        }
+        FileIcons.clearAppDefaults()
         if (::adapter.isInitialized) {
             adapter.setDirectoryCountsActive(
                 Prefs.dualPane(requireContext()) ||
                     (host?.isPaneActive(this) ?: (paneIndex == 0)))
+            adapter.refreshDefaultAppIcons()
             adapter.refreshPlaybackProgress(requireContext())
         }
         // Re-read the current directory on every backend. The expanded local directories are
@@ -618,7 +612,7 @@ class PaneFragment : Fragment() {
         observers.keys.toList().forEach { p ->
             if (p !in wanted) observers.remove(p)?.stopWatching()
         }
-        val mask = android.os.FileObserver.CREATE or android.os.FileObserver.DELETE or
+        val mask = android.os.FileObserver.ATTRIB or android.os.FileObserver.CREATE or android.os.FileObserver.DELETE or
             android.os.FileObserver.MOVED_FROM or android.os.FileObserver.MOVED_TO or
             android.os.FileObserver.CLOSE_WRITE
         for (p in wanted) {
