@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Region
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.view.GestureDetector
@@ -43,10 +44,25 @@ class ZoomableImageView @JvmOverloads constructor(
     /** Long-press callback (pops up an action menu). */
     var onLongPress: (() -> Unit)? = null
 
-    /** Page-turn callback: dir=-1 previous, +1 next. */
-    var onPage: ((Int) -> Unit)? = null
+    /** dir=-1 previous, +1 next. A non-null axis requests a slide after loading. */
+    var onPage: ((Int, Boolean?) -> Unit)? = null
 
-    data class PagePreview(val bitmap: Bitmap, val actual: Float, val rotation: Int)
+    class PagePreview(
+        val image: Drawable,
+        val width: Int,
+        val height: Int,
+        val actual: Float,
+        val rotation: Int,
+    ) {
+        init {
+            image.setBounds(0, 0, width, height)
+        }
+    }
+
+    fun bitmapPage(bitmap: Bitmap, actual: Float, rotation: Int): PagePreview {
+        val image = BitmapDrawable(resources, bitmap).apply { isFilterBitmap = true }
+        return PagePreview(image, bitmap.width, bitmap.height, actual, rotation)
+    }
 
     /** When set, enables drag-to-page and supplies the adjacent page if it is cached. */
     var pagePreview: ((Int) -> PagePreview?)? = null
@@ -61,7 +77,6 @@ class ZoomableImageView @JvmOverloads constructor(
     private var adjacent: PagePreview? = null
     private var pageAnimator: ValueAnimator? = null
     private val panScroller = OverScroller(context)
-    private val pageRect = RectF()
     private val pageExtent get() = if (pageHorizontal) width else height
     private val pageStride get() = pageExtent + 12f * resources.displayMetrics.density
 
@@ -85,7 +100,7 @@ class ZoomableImageView @JvmOverloads constructor(
             pageDirection = direction
             adjacent = pagePreview?.invoke(direction)
         }
-        pageOffset = if (adjacent == null) pageDistance * 0.25f else pageDistance
+        pageOffset = if (adjacent == null) 0f else pageDistance
         invalidate()
     }
 
@@ -127,8 +142,32 @@ class ZoomableImageView @JvmOverloads constructor(
     private fun settlePage(commit: Boolean) {
         pageDrag = false
         val direction = pageDirection
+        if (!commit && pageOffset == 0f) {
+            resetPaging()
+            return
+        }
         if (commit) adjacent = pagePreview?.invoke(direction)
-        val target = if (commit && adjacent != null) -direction * pageStride else 0f
+        if (commit && adjacent == null) {
+            val horizontal = pageHorizontal
+            resetPaging()
+            onPage?.invoke(direction, horizontal)
+            return
+        }
+        animatePageOffset(if (commit) -direction * pageStride else 0f) { finished ->
+            if (finished && commit) onPage?.invoke(direction, null)
+        }
+    }
+
+    fun slideToLoadedPage(direction: Int, horizontal: Boolean, preview: PagePreview, show: () -> Unit) {
+        resetPaging()
+        pageDirection = direction
+        pageHorizontal = horizontal
+        adjacent = preview
+        // If interrupted by resizing or leaving the screen, display the already-loaded result.
+        animatePageOffset(-direction * pageStride) { show() }
+    }
+
+    private fun animatePageOffset(target: Float, onEnd: (Boolean) -> Unit) {
         val animator = ValueAnimator.ofFloat(pageOffset, target)
         pageAnimator = animator
         animator.duration = 180L
@@ -138,9 +177,12 @@ class ZoomableImageView @JvmOverloads constructor(
             invalidate()
         }
         animator.doOnEnd {
-            if (pageAnimator !== animator) return@doOnEnd
-            resetPaging()
-            if (commit) onPage?.invoke(direction)
+            val finished = pageAnimator === animator
+            if (finished) {
+                pageAnimator = null
+                resetPaging()
+            }
+            onEnd(finished)
         }
         animator.start()
     }
@@ -256,7 +298,7 @@ class ZoomableImageView @JvmOverloads constructor(
             val fits = if (horizontal) imgW * scale <= width + 1f else imgH * scale <= height + 1f
             val panned = if (horizontal) pannedHorizontally else pannedVertically
             if (fits && !panned && abs(velocity) > 500f) {
-                onPage?.invoke(if (velocity > 0) -1 else 1)
+                onPage?.invoke(if (velocity > 0) -1 else 1, horizontal)
                 return true
             }
             return pagePreview != null && flingPan(vx, vy)
@@ -366,10 +408,9 @@ class ZoomableImageView @JvmOverloads constructor(
         canvas.restore()
 
         val preview = adjacent ?: return
-        val bmp = preview.bitmap
         val rotated = preview.rotation != 0
-        val imageWidth = if (rotated) bmp.height else bmp.width
-        val imageHeight = if (rotated) bmp.width else bmp.height
+        val imageWidth = if (rotated) preview.height else preview.width
+        val imageHeight = if (rotated) preview.width else preview.height
         val fit = minOf(width.toFloat() / imageWidth, height.toFloat() / imageHeight)
         val previewScale = when (mode) {
             MODE_CROP -> maxOf(width.toFloat() / imageWidth, height.toFloat() / imageHeight)
@@ -384,10 +425,9 @@ class ZoomableImageView @JvmOverloads constructor(
         canvas.clipRect(left, top, left + width, top + height)
         canvas.translate(left + width / 2f, top + height / 2f)
         canvas.rotate(preview.rotation.toFloat())
-        val halfWidth = bmp.width * previewScale / 2f
-        val halfHeight = bmp.height * previewScale / 2f
-        pageRect.set(-halfWidth, -halfHeight, halfWidth, halfHeight)
-        canvas.drawBitmap(bmp, null, pageRect, hiResPaint)
+        canvas.scale(previewScale, previewScale)
+        canvas.translate(-preview.width / 2f, -preview.height / 2f)
+        preview.image.draw(canvas)
         canvas.restore()
     }
 

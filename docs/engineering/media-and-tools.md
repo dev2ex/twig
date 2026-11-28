@@ -26,12 +26,14 @@ as its edge allows. A fling within a zoomed image continues panning with inertia
 and stops at the image edge. An outward drag that starts within 12 dp of the image edge
 moves the current and cached adjacent images together with a 12 dp gap. A short page drag
 returns to the current image unless released with a fling in the same direction.
-Uncached images use the viewer's normal loading flow.
+For an uncached adjacent image, a committed swipe keeps the current image visible
+with a loading indicator, then slides in the new image when decoding finishes.
 
 The image viewer plays GIF and animated WebP on Android 9+ using the platform decoder;
-Android 7/8 and image comparison retain static frames. Only the displayed animation
-owns a decoder, outside the bitmap cache and prefetch. Pause it when leaving the
-foreground or switching images; never overlay static hi-res regions on live frames.
+Android 7/8 and image comparison retain static frames. Animation decoders stay
+outside the bitmap cache and prefetch. A swipe transition can draw the incoming
+animation before playback starts. Pause playback when leaving the foreground or
+switching images; never overlay static hi-res regions on live frames.
 Rotation wraps the live drawable and forwards invalidations. Detach the previous
 drawable before wrapping it, so ImageView does not clear the new callback chain.
 Music inside mounted restic repositories and archives uses an in-memory queue

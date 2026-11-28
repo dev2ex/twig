@@ -136,13 +136,17 @@ class ImageViewerActivity : TwigActivity() {
         b.image.keepZoomMode = true
         b.image.onTap = { toggleControls() }
         b.image.onLongPress = { showActions() }
-        b.image.onPage = { dir -> scheduleHide(); go(dir) }
+        b.image.onPage = { dir, axis ->
+            if (!currentLoading) {
+                scheduleHide()
+                go(dir, axis)
+            }
+        }
         b.image.pagePreview = preview@{ dir ->
             if (currentLoading || order.size < 2) return@preview null
             val file = images[order[neighborPos(dir)]]
             val image = cache.get(file.path) ?: return@preview null
-            val rotation = if (autoFit) screenFitRotation(image.bmp) else 0
-            ZoomableImageView.PagePreview(image.bmp, image.actual, rotation)
+            pagePreview(image)
         }
         b.image.onNeedHiRes = { rect, scale -> loadHiRes(rect, scale) }
         b.btnPrev.setOnClickListener { scheduleHide(); go(-1) }
@@ -277,34 +281,62 @@ class ImageViewerActivity : TwigActivity() {
 
     private fun neighborPos(delta: Int) = (pos + delta + order.size) % order.size
 
-    private fun go(delta: Int) {
+    private fun go(delta: Int, slideAxis: Boolean? = null) {
         if (order.size < 2) {
             if (playing) scheduleNext()
             return
         }
+        val previous = current
         pos = neighborPos(delta)
-        loadCurrent() // the next auto-play tick is scheduled in onCurrentReady only after the current image finishes loading
+        handler.removeCallbacks(advance)
+        loadCurrent(delta, slideAxis, previous)
     }
 
-    private fun loadCurrent() {
+    private fun loadCurrent(direction: Int = 0, slideAxis: Boolean? = null, previous: Int = -1) {
+        val token = ++loadToken
         b.image.resetPaging()
         (animation?.drawable as? Animatable)?.stop()
         val idx = current
-        val path = images[idx].path
+        val file = images[idx]
+        val path = file.path
         updateTitle()
-        val token = ++loadToken
+
+        fun display(bitmap: Decoded? = null, animated: AnimatedImage? = null) {
+            val preview = if (slideAxis != null && b.image.drawable != null && b.image.isShown &&
+                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            ) {
+                if (animated != null) {
+                    val drawable = animated.drawable
+                    val w = drawable.intrinsicWidth
+                    val h = drawable.intrinsicHeight
+                    val rotation = if (autoFit) screenFitRotation(w, h) else 0
+                    ZoomableImageView.PagePreview(drawable, w, h, animated.actual, rotation)
+                } else bitmap?.let(::pagePreview)
+            } else null
+            val showResult = {
+                if (token == loadToken) {
+                    currentLoading = false
+                    updateSpinner()
+                    if (animated != null) showAnimation(animated)
+                    else if (bitmap != null) show(bitmap)
+                    onCurrentReady()
+                }
+            }
+            if (slideAxis != null && preview != null) {
+                b.image.slideToLoadedPage(direction, slideAxis, preview, showResult)
+            } else {
+                showResult()
+            }
+        }
 
         cache.get(path)?.let {
-            currentLoading = false; updateSpinner()
-            show(it)
-            onCurrentReady()
+            display(bitmap = it)
             return
         }
         // Keep the current image (don't clear it); the spinner in the top-right shows it's downloading / loading
         currentLoading = true; updateSpinner()
         lifecycleScope.launch {
             val result = runCatching { withContext(Dispatchers.IO) {
-                val file = images[idx]
                 if (Build.VERSION.SDK_INT >= 28 && animationCandidate(file)) {
                     val local = OpenFiles.materialize(this@ImageViewerActivity, file)
                     val animated = runCatching { decodeAnimation(this@ImageViewerActivity, local) }.getOrNull()
@@ -313,11 +345,18 @@ class ImageViewerActivity : TwigActivity() {
                 } else decodeImage(this@ImageViewerActivity, file) to null
             } }.getOrNull()
             if (token != loadToken) return@launch // already switched to a different image
-            currentLoading = false; updateSpinner()
             val (bmp, animated) = result ?: (null to null)
-            if (animated != null) showAnimation(animated)
-            else if (bmp != null) { cache.put(path, bmp); show(bmp) }
-            onCurrentReady()
+            if (bmp == null && animated == null && slideAxis != null) {
+                val previousPos = order.indexOf(previous)
+                if (previousPos >= 0) pos = previousPos
+                updateTitle()
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    (animation?.drawable as? Animatable)?.start()
+                    Toast.makeText(this@ImageViewerActivity, getString(R.string.viewer_load_failed, file.name), Toast.LENGTH_SHORT).show()
+                }
+            }
+            if (bmp != null) cache.put(path, bmp)
+            display(bmp, animated)
         }
     }
 
@@ -337,7 +376,13 @@ class ImageViewerActivity : TwigActivity() {
         b.image.setImage(if (extra == 0) d.bmp else rotate(d.bmp, extra), d.actual, d.vector != null)
     }
 
+    private fun pagePreview(image: Decoded): ZoomableImageView.PagePreview {
+        val rotation = if (autoFit) screenFitRotation(image.bmp) else 0
+        return b.image.bitmapPage(image.bmp, image.actual, rotation)
+    }
+
     private fun redrawCurrent() {
+        b.image.resetPaging()
         animation?.let { showAnimation(it); return }
         shown?.let { show(it) }
     }
