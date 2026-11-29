@@ -694,6 +694,10 @@
     <string name="info_yes">Có</string>
     <string name="info_no">Không</string>
     <string name="info_default_app">Ứng dụng mặc định</string>
+    <string name="default_app_choose">Chọn ứng dụng mặc định</string>
+    <string name="default_app_matching">Loại phù hợp</string>
+    <string name="default_app_all">Mọi loại */*</string>
+    <string name="default_app_automatic">Khôi phục tự động chọn</string>
     <string name="info_dimensions">Kích thước ảnh</string>
     <string name="info_taken_at">Ngày chụp</string>
     <string name="info_camera">Máy ảnh</string>

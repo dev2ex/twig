@@ -296,33 +296,68 @@ object OpenFiles {
         context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
             .filter { it.activityInfo.packageName != context.packageName }
 
-    private fun componentOf(info: ResolveInfo): ComponentName =
+    internal fun componentOf(info: ResolveInfo): ComponentName =
         ComponentName(info.activityInfo.packageName, info.activityInfo.name)
 
+    private fun canOfferEditors(intent: Intent): Boolean =
+        intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
+
+    private fun editors(context: Context, intent: Intent): List<ResolveInfo> =
+        if (canOfferEditors(intent)) viewers(context, Intent(intent).setAction(Intent.ACTION_EDIT)) else emptyList()
+
     private fun editOnlyViewers(context: Context, intent: Intent): List<ResolveInfo> {
-        if (intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0) return emptyList()
+        val editors = editors(context, intent)
+        if (editors.isEmpty()) return emptyList()
         val viewComponents = viewers(context, intent).map(::componentOf).toSet()
-        return viewers(context, Intent(intent).setAction(Intent.ACTION_EDIT))
-            .filter { componentOf(it) !in viewComponents }.distinctBy(::componentOf)
+        return editors.filter { componentOf(it) !in viewComponents }.distinctBy(::componentOf)
     }
+
+    internal data class AppTarget(val component: ComponentName, val wildcard: Boolean)
+
+    internal fun withWildcardMime(intent: Intent): Intent =
+        Intent(intent).setDataAndType(intent.data, "*/*")
+
+    internal fun defaultAppIntent(context: Context, file: XFile, wildcard: Boolean): Intent {
+        val intent = externalIntent(context, file)
+        return if (wildcard) withWildcardMime(intent) else intent
+    }
+
+    internal fun resolveViewers(context: Context, intent: Intent): List<ResolveInfo> =
+        (viewers(context, intent) + editors(context, intent)).distinctBy(::componentOf)
+
+    internal fun resolveSystemViewer(context: Context, intent: Intent): ResolveInfo? {
+        val resolved = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) ?: return null
+        val component = componentOf(resolved)
+        return resolved.takeIf { viewers(context, intent).any { componentOf(it) == component } }
+    }
+
+    internal fun launchDefaultApp(context: Context, intent: Intent, component: ComponentName): Boolean =
+        launchComponent(context, intent, component, requireMatch = true)
 
     /** Readers first, followed by edit-only apps, with each component offered once. */
-    fun resolveViewers(context: Context, file: XFile): List<ResolveInfo> {
-        val intent = externalIntent(context, file)
-        return (viewers(context, intent) + editOnlyViewers(context, intent)).distinctBy(::componentOf)
-    }
+    fun resolveViewers(context: Context, file: XFile): List<ResolveInfo> =
+        resolveViewers(context, externalIntent(context, file))
 
-    /** Use EDIT only for writable documents and components that do not handle VIEW. */
-    fun openWithComponent(context: Context, file: XFile, component: ComponentName): Boolean {
-        val intent = externalIntent(context, file)
-        if (editOnlyViewers(context, intent).any { componentOf(it) == component }) {
-            intent.action = Intent.ACTION_EDIT
+    /** Pinned shortcuts can still try their explicit VIEW activity if its filter changed. */
+    fun openWithComponent(context: Context, file: XFile, component: ComponentName): Boolean =
+        launchComponent(context, externalIntent(context, file), component, requireMatch = false)
+
+    private fun launchComponent(context: Context, intent: Intent, component: ComponentName, requireMatch: Boolean): Boolean {
+        val target = Intent(intent).setComponent(component)
+        if ((requireMatch || canOfferEditors(intent)) && viewers(context, intent).none { componentOf(it) == component }) {
+            if (editors(context, intent).any { componentOf(it) == component }) {
+                target.action = Intent.ACTION_EDIT
+            } else if (requireMatch) {
+                return false
+            }
         }
-        intent.component = component
         return try {
-            context.startActivity(intent)
+            context.startActivity(target)
             true
         } catch (_: ActivityNotFoundException) {
+            false
+        } catch (error: SecurityException) {
+            if (!requireMatch) throw error
             false
         }
     }

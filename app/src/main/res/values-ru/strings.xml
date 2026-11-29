@@ -720,6 +720,10 @@
     <string name="info_yes">Да</string>
     <string name="info_no">Нет</string>
     <string name="info_default_app">Приложение по умолчанию</string>
+    <string name="default_app_choose">Выбрать приложение по умолчанию</string>
+    <string name="default_app_matching">Подходящий тип</string>
+    <string name="default_app_all">Все типы */*</string>
+    <string name="default_app_automatic">Восстановить автовыбор</string>
     <string name="info_dimensions">Размеры</string>
     <string name="info_taken_at">Дата съёмки</string>
     <string name="info_camera">Камера</string>

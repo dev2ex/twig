@@ -16,6 +16,10 @@ object Prefs {
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    internal const val DEFAULT_APP_PREFIX = "default_app."
+
+    internal fun defaultAppPreferences(ctx: Context) = sp(ctx)
+
     fun compressFormat(ctx: Context): ArchiveWriter.Format {
         val saved = sp(ctx).getString("compress_format", null)
         return ArchiveWriter.Format.entries.firstOrNull { it.name == saved } ?: ArchiveWriter.Format.ZIP

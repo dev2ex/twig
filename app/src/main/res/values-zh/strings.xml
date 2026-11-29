@@ -717,6 +717,10 @@
     <string name="info_yes">是</string>
     <string name="info_no">否</string>
     <string name="info_default_app">默认应用</string>
+    <string name="default_app_choose">选择默认应用</string>
+    <string name="default_app_matching">匹配类型</string>
+    <string name="default_app_all">所有类型 */*</string>
+    <string name="default_app_automatic">恢复自动选择</string>
     <string name="info_dimensions">尺寸</string>
     <string name="info_taken_at">拍摄时间</string>
     <string name="info_camera">相机</string>

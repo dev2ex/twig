@@ -227,6 +227,10 @@ held by an active preparation. "Open with" continues to stream.
 External file opens use `application/dwg` for DWG and `application/octet-stream` when
 the extension has no system mapping. These MIME rules apply to the open intent and
 its Twig stream URI. Share and picker URIs retain the ordinary system extension lookup.
+Twig's extension defaults (in backed-up `twig_prefs`) store the external activity
+and whether it came from the wildcard query. Wildcard launches use `*/*` on the
+intent while keeping the stream URI's file MIME and ordinary read/write grants.
+A missing or unusable activity falls back to the normal Twig opening flow.
 Incoming `content://` URIs are all carried by `ShareSourceFileSystem` (scheme `share`),
 whose `openRandom` seeks through `openFileDescriptor` — so archives are parsed
 streaming without materializing and video can seek.

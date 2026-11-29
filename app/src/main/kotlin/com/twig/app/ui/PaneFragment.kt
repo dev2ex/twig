@@ -252,6 +252,7 @@ class PaneFragment : Fragment() {
             when (node) {
                 is PaneViewModel.FileNode ->
                     if (node.expandable) {
+                        if (!keepOpen && DefaultApps.launchSaved(requireContext(), node.file)) return
                         if (keepOpen) viewModel.toggleKeepingOpen(node) else viewModel.toggle(node)
                     } else if (node.file.scheme != "trash" || node.file.canRead) open(node.file)
                 is PaneViewModel.WebsiteNode -> startActivity(WebsiteActivity.intent(requireContext(), node.site.id))
@@ -292,6 +293,8 @@ class PaneFragment : Fragment() {
             },
             onInfoTab = { node, idx -> viewModel.selectInfoTab(node, idx) },
             onInfoHash = { node -> viewModel.computeHash(node) },
+            propertiesScope = viewLifecycleOwner.lifecycleScope,
+            onDefaultApp = { node -> showDefaultApps(node) },
             onInfo = { node -> viewModel.toggleInfo(node) },
             onInfoLongClick = { node -> viewModel.showInfo(node.file, 1) },
             onSqliteCommand = { node, command -> viewModel.sqliteCommand(node, command) },
@@ -315,6 +318,7 @@ class PaneFragment : Fragment() {
             override fun getSpanSize(position: Int): Int =
                 if (adapter.isCellAt(position)) 1 else glm.spanCount
         }
+        Prefs.defaultAppPreferences(requireContext()).registerOnSharedPreferenceChangeListener(defaultAppListener)
         b.list.layoutManager = glm
         b.list.adapter = adapter
         treeIndentation = TreeIndentation(b.list, adapter) { Prefs.autoTreeIndent(requireContext()) }
@@ -475,7 +479,8 @@ class PaneFragment : Fragment() {
             adapter.setDirectoryCountsActive(
                 Prefs.dualPane(requireContext()) ||
                     (host?.isPaneActive(this) ?: (paneIndex == 0)))
-            adapter.refreshDefaultAppIcons()
+            adapter.refreshDefaultAppIcons(requireContext())
+            adapter.refreshDefaultAppProperties()
             adapter.refreshPlaybackProgress(requireContext())
         }
         // Re-read the current directory on every backend. The expanded local directories are
@@ -729,33 +734,44 @@ class PaneFragment : Fragment() {
 
     // ---- Open file ----
 
+    private var defaultAppPickerJob: kotlinx.coroutines.Job? = null
+
+    private fun showDefaultApps(node: PaneViewModel.InfoNode) {
+        val context = requireContext()
+        defaultAppPickerJob?.cancel()
+        defaultAppPickerJob = viewLifecycleOwner.lifecycleScope.launch {
+            DefaultApps.show(context, node.file, DefaultApps.displayedBuiltIn(node))
+        }
+    }
+
     private fun open(file: XFile) {
         if (host?.onPickFile(file) == true) return // Picker mode: tap selects, doesn't open.
         if (file.scheme.startsWith("git")) return openGitEntry(file)
         viewModel.noteChangedIn(XFile(file.scheme, file.parentPath, isDir = true))
+        if (DefaultApps.launchSaved(requireContext(), file)) return
         // No extension: nothing below can match by name, so read the head first (see FileSniff).
         if (com.twig.app.FileSniff.applies(file) && file.scheme != AppsFileSystem.SCHEME &&
             com.twig.app.Prefs.sniffTypes(requireContext())
         ) return openSniffed(file)
-        when {
-            // App entry: tapping launches the app (tapping "install yourself" is meaningless — the system would only say the same version is installed);
-            // entries without a launch entry (most system apps) fall back to the app info page so a tap never does nothing.
-            // App info / uninstall lives in the long-press menu.
-            file.scheme == AppsFileSystem.SCHEME -> launchApp(file, fallbackToInfo = true)
-            OpenFiles.canViewPdf(file) -> PdfViewerActivity.start(requireContext(), file)
-            OpenFiles.isText(file) -> TextViewerActivity.start(requireContext(), file)
-            OpenFiles.isImage(file) -> {
+        // Installed app rows launch the app or show its system details.
+        if (file.scheme == AppsFileSystem.SCHEME) {
+            launchApp(file, fallbackToInfo = true)
+            return
+        }
+        when (DefaultApps.builtIn(file)) {
+            DefaultApps.BuiltIn.PDF -> PdfViewerActivity.start(requireContext(), file)
+            DefaultApps.BuiltIn.TEXT -> TextViewerActivity.start(requireContext(), file)
+            DefaultApps.BuiltIn.IMAGE -> {
                 val (images, index) = viewModel.imageSiblings(file)
                 awaitingImageResult = true
                 ImageViewerActivity.start(requireContext(), images, index, selection = adapter.selectedItems())
             }
             // xapk/apks/apkm: base + splits in one zip, which the system installer cannot
             // take. Streamed into a PackageInstaller session instead, see ApkBundleInstall.
-            OpenFiles.isApkBundle(file) -> ApkBundleInstall.start(requireContext(), file)
-            OpenFiles.isAudio(file) -> openAudio(file)
-            OpenFiles.isPlaylist(file) -> openM3u(file)
-            OpenFiles.isVideo(file) ->
-                MediaPlayerActivity.start(requireContext(), file)
+            DefaultApps.BuiltIn.BUNDLE -> ApkBundleInstall.start(requireContext(), file)
+            DefaultApps.BuiltIn.AUDIO -> openAudio(file)
+            DefaultApps.BuiltIn.PLAYLIST -> openM3u(file)
+            DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
             // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the open-with dialog.
             else -> if (!OpenFiles.openWith(requireContext(), file)) chooseOpen(file)
         }
@@ -781,18 +797,17 @@ class PaneFragment : Fragment() {
                 if (i >= 0) adapter.notifyItemChanged(i)
             }
             val typed = ext?.let { com.twig.app.FileSniff.typedTwin(file, it) }
-            when {
-                typed == null -> if (!OpenFiles.openWith(ctx, file)) chooseOpen(file)
-                OpenFiles.canViewPdf(typed) -> PdfViewerActivity.start(ctx, file)
-                OpenFiles.isText(typed) -> TextViewerActivity.start(ctx, file)
-                OpenFiles.isImage(typed) -> {
+            when (typed?.let(DefaultApps::builtIn)) {
+                DefaultApps.BuiltIn.PDF -> PdfViewerActivity.start(ctx, file)
+                DefaultApps.BuiltIn.TEXT -> TextViewerActivity.start(ctx, file)
+                DefaultApps.BuiltIn.IMAGE -> {
                     awaitingImageResult = true
                     ImageViewerActivity.start(ctx, listOf(file), 0, selection = adapter.selectedItems())
                 }
                 // Straight to the player rather than the music queue: the queue is rebuilt
                 // from its tracks' names, which would not say "audio".
-                OpenFiles.isAudio(typed) -> MediaPlayerActivity.start(ctx, file)
-                OpenFiles.isVideo(typed) -> MediaPlayerActivity.start(ctx, file, asVideo = true)
+                DefaultApps.BuiltIn.AUDIO -> MediaPlayerActivity.start(ctx, file)
+                DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file, asVideo = true)
                 else -> if (!OpenFiles.openWith(ctx, file)) chooseOpen(file)
             }
         }
@@ -3594,6 +3609,17 @@ class PaneFragment : Fragment() {
         viewModel.refreshTree()
     }
 
+    private val defaultAppListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key?.startsWith(Prefs.DEFAULT_APP_PREFIX) == true) {
+            _b?.list?.post {
+                if (_b != null) {
+                    adapter.refreshDefaultAppIcons(requireContext(), key)
+                    adapter.refreshDefaultAppProperties(key)
+                }
+            }
+        }
+    }
+
     override fun onDestroyView() {
         renderedPath = null
         pathSegmentTouch = null
@@ -3601,6 +3627,7 @@ class PaneFragment : Fragment() {
         treeIndentation?.dispose()
         treeIndentation = null
         com.twig.app.WebsiteStore.preferences(requireContext()).unregisterOnSharedPreferenceChangeListener(websiteListener)
+        Prefs.defaultAppPreferences(requireContext()).unregisterOnSharedPreferenceChangeListener(defaultAppListener)
         super.onDestroyView()
         progressBox?.detach() // The transfer itself isn't affected — just no one's watching anymore (the notification is still there).
         stopObservers()

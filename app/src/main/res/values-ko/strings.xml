@@ -694,6 +694,10 @@
     <string name="info_yes">예</string>
     <string name="info_no">아니요</string>
     <string name="info_default_app">기본 앱</string>
+    <string name="default_app_choose">기본 앱 선택</string>
+    <string name="default_app_matching">일치하는 유형</string>
+    <string name="default_app_all">모든 유형 */*</string>
+    <string name="default_app_automatic">자동 선택 복원</string>
     <string name="info_dimensions">치수</string>
     <string name="info_taken_at">촬영 날짜</string>
     <string name="info_camera">카메라</string>

@@ -2,7 +2,6 @@ package com.twig.app.ui
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -22,6 +21,7 @@ import java.util.zip.ZipFile
 
 /**
  * File-list icons:
+ * - Pane files with a saved external opener use that activity's icon when it can open the file;
  * - Built-in openable types (video / audio / image / document / text) use coloured type icons;
  * - APKs use the in-package app icon (local files only, async resolution);
  * - For other types, if the system already has a default opener (one chosen as "always"), use that app's icon;
@@ -29,7 +29,7 @@ import java.util.zip.ZipFile
  *
  * Local package icons are cached by path, size and modification time; other icons use
  * "pkg:package" / "ext:extension". Resolution runs on a single background thread,
- * and view.tag is checked before filling back in to prevent RecyclerView reuse misalignment.
+ * and the request tag is checked before filling back in to prevent RecyclerView reuse misalignment.
  */
 object FileIcons {
 
@@ -203,23 +203,55 @@ object FileIcons {
         else -> R.drawable.ic_storage // local / unknown type
     }
 
+    // Pane thumbnails have their own request in the plain tag and take precedence once loaded.
+    private var ImageView.iconRequest: Any?
+        get() = if (this is ThumbnailImageView) getTag(R.id.file_icon_request) else tag
+        set(value) {
+            if (this is ThumbnailImageView) setTag(R.id.file_icon_request, value) else tag = value
+        }
+
+    private fun ImageView.canShowIcon(): Boolean = this !is ThumbnailImageView || !thumbnailReady
+
     /**
      * @param onTyped called (main thread, row still showing [file]) once a bind-time sniff has
      *   given an extensionless file a type — the row may now want a thumbnail, which only a
      *   rebind lays out.
      */
-    fun bind(view: ImageView, file: XFile, onTyped: (() -> Unit)? = null) {
+    fun bind(view: ImageView, file: XFile, onTyped: (() -> Unit)? = null, useSavedDefault: Boolean = false) {
+        if (!view.canShowIcon()) return
         val base = baseIconRes(file)
         view.setImageResource(base)
+        if (useSavedDefault) {
+            val target = DefaultApps.saved(view.context, file)
+            if (target != null) {
+                val request = Any()
+                view.iconRequest = request
+                val context = view.context.applicationContext
+                executor.execute {
+                    val icon = runCatching {
+                        DefaultApps.resolveSaved(context, file, target)?.let { info ->
+                            val key = "activity:${target.component.flattenToString()}:${info.resolvePackageName}:${info.iconResource}"
+                            loadCachedIcon(key) { info.loadIcon(context.packageManager) }
+                        }
+                    }.getOrNull()
+                    main.post {
+                        if (view.iconRequest !== request || !view.canShowIcon()) return@post
+                        if (icon != null) view.setImageDrawable(icon)
+                        else bind(view, file, onTyped)
+                    }
+                }
+                return
+            }
+        }
         val source = when {
             // "Apps" entry: ask PackageManager for the icon live; no need to parse the apk
             file.scheme == com.twig.app.AppsFileSystem.SCHEME ->
-                appPackageOf(file)?.let { "pkg:$it" } ?: run { view.tag = null; return }
+                appPackageOf(file)?.let { "pkg:$it" } ?: run { view.iconRequest = null; return }
             OpenFiles.isApk(file) && file.scheme == "file" -> file.path
             OpenFiles.isApkBundle(file) && file.scheme == "file" -> "bundle:${file.path}"
             base == R.drawable.ic_file && file.extension.isNotEmpty() -> "ext:${file.extension}"
             base == R.drawable.ic_file && sniffOnBind(view.context, file) -> return sniff(view, file, onTyped)
-            else -> { view.tag = null; return }
+            else -> { view.iconRequest = null; return }
         }
         // Use listing metadata without stat calls on the binding thread. Keep the
         // loader's path separate from the cache identity, including for async replies.
@@ -248,12 +280,12 @@ object FileIcons {
 
     private fun sniff(view: ImageView, file: XFile, onTyped: (() -> Unit)?) {
         val key = "sniff:${file.scheme}:${file.path}"
-        view.tag = key
+        view.iconRequest = key
         sniffPool.execute {
             if (com.twig.app.FileSniff.sniff(file) == null) return@execute
             val res = baseIconRes(file)
             main.post {
-                if (view.tag != key) return@post
+                if (view.iconRequest != key || !view.canShowIcon()) return@post
                 view.setImageResource(res)
                 onTyped?.invoke()
             }
@@ -266,8 +298,17 @@ object FileIcons {
      */
     fun bindApp(view: ImageView, pkg: String) = fill(view, "pkg:$pkg")
 
+    private fun loadCachedIcon(key: String, load: () -> Drawable?): Drawable? {
+        synchronized(cache) {
+            if (cache.containsKey(key)) return cache[key]
+        }
+        val icon = runCatching(load).getOrNull()
+        synchronized(cache) { cache[key] = icon }
+        return icon
+    }
+
     private fun fill(view: ImageView, key: String, source: String = key) {
-        view.tag = key
+        view.iconRequest = key
         synchronized(cache) {
             if (cache.containsKey(key)) {
                 cache[key]?.let { view.setImageDrawable(it) }
@@ -276,15 +317,16 @@ object FileIcons {
         }
         val ctx = view.context.applicationContext
         executor.execute {
-            val d = runCatching { load(ctx, source) }.getOrNull()
-            synchronized(cache) { cache[key] = d }
-            if (d != null) main.post { if (view.tag == key) view.setImageDrawable(d) }
+            val icon = loadCachedIcon(key) { load(ctx, source) }
+            if (icon != null) main.post {
+                if (view.iconRequest == key && view.canShowIcon()) view.setImageDrawable(icon)
+            }
         }
     }
 
-    /** The system's default app may change (user picks "always"); on returning to the foreground clear the associated icon cache. */
+    /** Refresh associations and activity icons when a pane returns from the system. */
     fun clearAppDefaults() {
-        synchronized(cache) { cache.keys.removeAll { it.startsWith("ext:") } }
+        synchronized(cache) { cache.keys.removeAll { it.startsWith("ext:") || it.startsWith("activity:") } }
     }
 
     private fun appPackageOf(file: XFile): String? =
@@ -312,11 +354,7 @@ object FileIcons {
             setDataAndType(Uri.parse("content://${ctx.packageName}.stream/probe/probe.$ext"), mime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val ai = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            ?.activityInfo ?: return null
-        // When there's no default, the system returns the resolver itself, which doesn't count as an associated app
-        if (ai.packageName == "android") return null
-        return ai.loadIcon(pm)
+        return OpenFiles.resolveSystemViewer(ctx, intent)?.loadIcon(pm)
     }
 
     /**

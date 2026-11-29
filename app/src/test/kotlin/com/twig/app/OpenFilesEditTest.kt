@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import androidx.test.core.app.ApplicationProvider
+import com.twig.app.ui.DefaultApps
 import com.twig.core.XFile
 import org.junit.After
 import org.junit.Assert.*
@@ -257,6 +258,31 @@ class OpenFilesEditTest {
         assertEquals(Intent.ACTION_VIEW, shadowOf(host).nextStartedActivity.action)
         assertTrue(OpenFiles.openWithComponent(host, file(), ComponentName("office.test", "EditOnly")))
         assertEquals(Intent.ACTION_EDIT, shadowOf(host).nextStartedActivity.action)
+    }
+
+    @Test fun `wildcard default follows the extension and preserves the file MIME and edit grant`() {
+        val host = activity()
+        val source = file()
+        val other = File(app.cacheDir, "other.XLSX").apply { writeText("other document") }
+        val sameType = XFile("file", other.path, false, other.length())
+        val target = OpenFiles.defaultAppIntent(host, sameType, wildcard = true)
+        handler(Intent(target).setAction(Intent.ACTION_EDIT), "WildcardEditor")
+        val component = ComponentName("office.test", "WildcardEditor")
+        Prefs.defaultAppPreferences(host).edit()
+            .putString(DefaultApps.key(source), "*|${component.flattenToString()}").apply()
+
+        assertTrue(DefaultApps.launchSaved(host, sameType))
+        val launched = shadowOf(host).nextStartedActivity
+        assertEquals(component, launched.component)
+        assertEquals(Intent.ACTION_EDIT, launched.action)
+        assertEquals("*/*", launched.type)
+        assertEquals(OpenFiles.openMimeOf(sameType.name), stream.getType(launched.data!!))
+        assertEquals(launched.data, launched.clipData!!.getItemAt(0).uri)
+        assertTrue(writable(launched))
+
+        assertFalse(DefaultApps.launchSaved(host, source))
+        assertFalse(DefaultApps.launchSaved(host, sameType.copy(displayName = "other.txt")))
+        assertNull(shadowOf(host).nextStartedActivity)
     }
 
     private class Documents(private val file: File) : ContentProvider() {

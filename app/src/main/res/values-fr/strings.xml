@@ -694,6 +694,10 @@
     <string name="info_yes">Oui</string>
     <string name="info_no">Non</string>
     <string name="info_default_app">Application par défaut</string>
+    <string name="default_app_choose">Choisir une application par défaut</string>
+    <string name="default_app_matching">Type compatible</string>
+    <string name="default_app_all">Tous les types */*</string>
+    <string name="default_app_automatic">Rétablir le choix automatique</string>
     <string name="info_dimensions">Dimensions</string>
     <string name="info_taken_at">Date de prise de vue</string>
     <string name="info_camera">Appareil photo</string>

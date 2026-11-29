@@ -694,6 +694,10 @@
     <string name="info_yes">Evet</string>
     <string name="info_no">Hayır</string>
     <string name="info_default_app">Varsayılan uygulama</string>
+    <string name="default_app_choose">Varsayılan uygulamayı seç</string>
+    <string name="default_app_matching">Eşleşen tür</string>
+    <string name="default_app_all">Tüm türler */*</string>
+    <string name="default_app_automatic">Otomatik seçime dön</string>
     <string name="info_dimensions">Ölçüler</string>
     <string name="info_taken_at">Çekim tarihi</string>
     <string name="info_camera">Kamera</string>

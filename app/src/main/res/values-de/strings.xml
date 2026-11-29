@@ -694,6 +694,10 @@
     <string name="info_yes">Ja</string>
     <string name="info_no">Nein</string>
     <string name="info_default_app">Standard-App</string>
+    <string name="default_app_choose">Standard-App auswählen</string>
+    <string name="default_app_matching">Passender Typ</string>
+    <string name="default_app_all">Alle Typen */*</string>
+    <string name="default_app_automatic">Automatische Auswahl</string>
     <string name="info_dimensions">Abmessungen</string>
     <string name="info_taken_at">Aufnahmedatum</string>
     <string name="info_camera">Kamera</string>

@@ -75,6 +75,52 @@
                 android:visibility="gone" />
         </FrameLayout>
 
+        <LinearLayout
+            android:id="@+id/default_app"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/default_app_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/info_default_app"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/default_app_value"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="end|center_vertical"
+                android:maxLines="2"
+                android:paddingStart="8dp"
+                android:paddingEnd="6dp"
+                android:textColor="@color/text_primary" />
+
+            <ImageView
+                android:id="@+id/default_app_icon"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no" />
+
+            <ImageView
+                android:id="@+id/default_app_chevron"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginStart="4dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/btn_hash"
             android:layout_width="wrap_content"

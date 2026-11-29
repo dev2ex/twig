@@ -694,6 +694,10 @@
     <string name="info_yes">はい</string>
     <string name="info_no">いいえ</string>
     <string name="info_default_app">既定のアプリ</string>
+    <string name="default_app_choose">既定のアプリを選択</string>
+    <string name="default_app_matching">対応する種類</string>
+    <string name="default_app_all">すべての種類 */*</string>
+    <string name="default_app_automatic">自動選択に戻す</string>
     <string name="info_dimensions">寸法</string>
     <string name="info_taken_at">撮影日時</string>
     <string name="info_camera">カメラ</string>

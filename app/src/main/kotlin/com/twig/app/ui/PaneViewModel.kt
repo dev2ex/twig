@@ -215,6 +215,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val dirStat: DirStat? = null,
         val scanning: Boolean = false,
         val selection: Boolean = false,
+        val expandableFile: Boolean = false,
+        val sqlite: Boolean = false,
     ) : Node {
         override val key: String get() = if (selection) "info:selection" else "info:${fileKey(file)}"
     }
@@ -3740,7 +3742,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val rowPrefix = if (keyPrefix.isEmpty() && depth > 0 && fileKey in storageShortcutKeys)
             TreeKeys.NESTED_STORAGE_PREFIX else keyPrefix
         val key = rowPrefix + fileKey
-        val expandable = file.isDir || expandableArchive(file, key) || isSqlite(file, key)
+        val sqlite = isSqlite(file, key)
+        val expandable = file.isDir || expandableArchive(file, key) || sqlite
         if (expandable) keyFile[key] = file
         val exp = expandable && expanded.contains(key)
         // A directory with a search result hangs shows the chevron as "expanded" (even if not actually expanded) — visually echoing the search-result virtual directory below; this only affects the icon, the actual children list is still only fetched/rendered when exp is true, so a collapsed directory that starts a search won't also show its original files/dirs below.
@@ -3754,8 +3757,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             hasVirtualChildren = searchState.containsKey(fileKey) || gitInfo.containsKey(fileKey) ||
                 resticRepos.contains(fileKey) || (AndroidDataAccess.isRoot(file) && file.path !in readableDataRoots),
         )
-        addAttachments(rows, file, depth)
-        if (exp && isSqlite(file, key)) {
+        addAttachments(rows, file, depth, expandableFile = expandable && !file.isDir, sqlite = sqlite)
+        if (exp && sqlite) {
             rows.addAll(sqliteTree.rows(key, depth + 1))
         } else if (exp) {
             // Put the git virtual root first, no need to dig through a pile of real files.
@@ -3799,7 +3802,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * Favorite rows don't go through [addFile], but their menu can still open
      * properties / start a search — so this method is shared between the two.
      */
-    private fun addAttachments(rows: MutableList<Node>, file: XFile, depth: Int) {
+    private fun addAttachments(
+        rows: MutableList<Node>,
+        file: XFile,
+        depth: Int,
+        expandableFile: Boolean = false,
+        sqlite: Boolean = false,
+    ) {
         val key = fileKey(file)
         // The same directory may appear multiple times in the tree (favorite + its
         // original position in the storage tree, the same directory in search results,
@@ -3814,6 +3823,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 hashing = hashing.contains(key),
                 dirStat = dirScan[key]?.stat,
                 scanning = dirScan[key]?.scanning == true,
+                expandableFile = expandableFile,
+                sqlite = sqlite,
             )
         }
         searchState[key]?.let { st ->

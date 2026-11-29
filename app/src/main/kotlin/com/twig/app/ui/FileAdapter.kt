@@ -48,6 +48,11 @@ import com.twig.app.databinding.ItemThumbCellBinding
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.core.UnixPermissions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The whole tree's adapter (files / directories / storages / groups / servers / action rows),
@@ -78,6 +83,8 @@ class FileAdapter(
     private val textSize: Int = density,
     private val onInfo: (PaneViewModel.FileNode) -> Unit = {},
     private val onInfoLongClick: (PaneViewModel.FileNode) -> Unit = {},
+    private val onDefaultApp: (PaneViewModel.InfoNode) -> Unit = {},
+    private val propertiesScope: CoroutineScope? = null,
     /** External multi-file picking always selects rows, regardless of the normal selection preference. */
     private val selectFilesByRow: Boolean = false,
     private val selection: PaneSelection = PaneSelection(),
@@ -462,6 +469,7 @@ class FileAdapter(
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         if (holder is SqliteDataVH) holder.release()
         if (holder is SqliteInfoVH) (holder.itemView as SqliteInfoView).release()
+        if (holder is InfoVH) holder.release()
         (holder.itemView as? InfoCardLayout)?.resetPage()
         if (holder is VH) {
             attachedCountRows.remove(holder)
@@ -541,12 +549,27 @@ class FileAdapter(
         if (itemCount > 0) notifyItemRangeChanged(0, itemCount, PAYLOAD_SELECTION)
     }
 
-    /** Returning from a resolver can change default openers; leave row geometry and thumbnails alone. */
-    fun refreshDefaultAppIcons() {
+    /** Rebind the icon slot after an opener changes, preserving row geometry and thumbnails. */
+    fun refreshDefaultAppIcons(context: Context, key: String? = null) {
         currentList.forEachIndexed { index, node ->
-            val file = (node as? PaneViewModel.FileNode)?.file ?: return@forEachIndexed
-            if (!file.isDir && file.extension.isNotEmpty() && FileIcons.baseIconRes(file) == R.drawable.ic_file &&
-                !(thumbs && Thumbs.canThumb(file))) notifyItemChanged(index, PAYLOAD_APP_ICON)
+            if (node !is PaneViewModel.FileNode || node.label != null) return@forEachIndexed
+            val file = node.file
+            if (file.isDir || file.extension.isEmpty()) return@forEachIndexed
+            val changed = if (key != null) {
+                DefaultApps.supports(file) && DefaultApps.key(file) == key
+            } else {
+                DefaultApps.saved(context, file) != null ||
+                    (FileIcons.baseIconRes(file) == R.drawable.ic_file && !(thumbs && Thumbs.canThumb(file)))
+            }
+            if (changed) notifyItemChanged(index, PAYLOAD_APP_ICON)
+        }
+    }
+
+    internal fun refreshDefaultAppProperties(key: String? = null) {
+        currentList.forEachIndexed { index, node ->
+            if (node is PaneViewModel.InfoNode && !node.selection && DefaultApps.supports(node.file) &&
+                (key == null || DefaultApps.key(node.file) == key)
+            ) notifyItemChanged(index)
         }
     }
 
@@ -585,7 +608,9 @@ class FileAdapter(
 
     /** Grid cell: square thumbnail + corner grey checkbox, file name is toggleable. Indentation is omitted; the parent is the directory row above. */
     inner class CellVH(private val b: ItemThumbCellBinding) : RecyclerView.ViewHolder(b.root) {
-        fun bindDefaultAppIcon(node: PaneViewModel.FileNode) { FileIcons.bind(b.thumb, node.file) }
+        fun bindDefaultAppIcon(node: PaneViewModel.FileNode) {
+            FileIcons.bind(b.thumb, node.file, useSavedDefault = true)
+        }
         fun bindPlaybackProgress(node: PaneViewModel.FileNode) {
             b.thumb.playbackFraction = playbackFraction(b.root.context, node.file)
         }
@@ -637,7 +662,7 @@ class FileAdapter(
             }
             node as PaneViewModel.FileNode
             if (gridNames) LinkTargets.bind(b.linkTarget, node.file)
-            FileIcons.bind(b.thumb, node.file, onTyped(this, node.file))
+            FileIcons.bind(b.thumb, node.file, onTyped(this, node.file), useSavedDefault = true)
             if (thumbs) Thumbs.bind(b.thumb, node.file)
             bindPlaybackProgress(node)
             b.cellCheck.visibility = View.VISIBLE
@@ -671,6 +696,12 @@ class FileAdapter(
      * left and right.
      */
     inner class InfoVH(private val b: ItemInfoCardBinding) : RecyclerView.ViewHolder(b.root) {
+        private var defaultAppJob: Job? = null
+
+        fun release() {
+            defaultAppJob?.cancel()
+        }
+
 
         init {
             // The copy icon at the end of the name / path rows is a ClickableSpan; rely on it to dispatch clicks
@@ -691,6 +722,7 @@ class FileAdapter(
         }
 
         private fun bindContent(node: PaneViewModel.InfoNode) {
+            release()
             val ctx = b.root.context
             val dpi = ctx.resources.displayMetrics.density
             (b.tabBar.layoutParams as LinearLayout.LayoutParams).marginStart =
@@ -698,6 +730,7 @@ class FileAdapter(
             b.infoBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 1.5f)
             b.infoBody.visibility = View.VISIBLE
             b.btnHash.visibility = View.GONE
+            b.defaultApp.visibility = View.GONE
             b.appGroups.visibility = View.GONE
             b.appGroups.removeAllViews()
             // Persistent spinner for directory stats or the currently selected section's metadata.
@@ -749,8 +782,32 @@ class FileAdapter(
                     rows.isEmpty() && section.appGroups.isEmpty() -> ctx.getString(R.string.info_failed)
                     else -> renderRows(rows)
                 }
+                if (sectionIndex == 0 && !node.selection && DefaultApps.supports(node.file)) {
+                    bindDefaultApp(node)
+                }
                 if (section.appGroups.isNotEmpty()) renderAppGroups(node, section.appGroups)
             }
+        }
+
+        private fun bindDefaultApp(node: PaneViewModel.InfoNode) {
+            val ctx = b.root.context
+            val kind = DefaultApps.displayedBuiltIn(node)
+            val fallbackIcon = ContextCompat.getDrawable(ctx, R.drawable.ic_open_with)
+            b.defaultAppChevron.rotation = if (b.root.layoutDirection == View.LAYOUT_DIRECTION_RTL) 180f else 0f
+            b.defaultAppLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 1.5f)
+            b.defaultAppValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 1.5f)
+            b.defaultAppValue.setText(R.string.info_loading)
+            b.defaultAppIcon.setImageDrawable(fallbackIcon)
+            b.defaultApp.visibility = View.VISIBLE
+            b.defaultApp.setOnClickListener { onDefaultApp(node) }
+            fun render(choice: DefaultApps.Choice) {
+                b.defaultAppValue.text = choice.label
+                b.defaultAppIcon.setImageDrawable(choice.icon ?: fallbackIcon)
+            }
+            defaultAppJob = propertiesScope?.launch {
+                render(withContext(Dispatchers.IO) { DefaultApps.current(ctx, node.file, kind) })
+            }
+            if (propertiesScope == null) render(DefaultApps.current(ctx, node.file, kind))
         }
 
         private fun renderAppGroups(node: PaneViewModel.InfoNode, groups: List<AppDetails.Group>) {
@@ -982,7 +1039,9 @@ class FileAdapter(
 
         fun refreshDirectoryCounts() { countNode?.let(::bindDirectoryCounts) }
 
-        fun bindDefaultAppIcon(node: PaneViewModel.FileNode) { FileIcons.bind(b.icon, node.file) }
+        fun bindDefaultAppIcon(node: PaneViewModel.FileNode) {
+            FileIcons.bind(b.icon, node.file, useSavedDefault = true)
+        }
         fun bindPlaybackProgress(node: PaneViewModel.FileNode) {
             b.icon.playbackFraction = playbackFraction(b.root.context, node.file)
         }
@@ -1030,7 +1089,7 @@ class FileAdapter(
             b.icon.resetThumbnail()
             b.icon.keptOpen = (node as? PaneViewModel.FileNode)?.keptOpen == true
             b.icon.symbolicLink = (node as? PaneViewModel.FileNode)?.file?.isSymbolicLink == true
-            b.icon.tag = null // cancel any async icon that hasn't filled in yet
+            b.icon.tag = null // Cancel any pending thumbnail or website icon.
             b.icon.setOnClickListener(null)
             b.icon.setOnTouchListener(null)
             b.icon.isClickable = false
@@ -1417,10 +1476,11 @@ class FileAdapter(
                     }
                 }
                 else -> {
-                    FileIcons.bind(b.icon, file, onTyped(this, file))
+                    val hasThumbnail = thumbs && Thumbs.canThumb(file)
+                    FileIcons.bind(b.icon, file, onTyped(this, file), useSavedDefault = true)
                     // Tree-style thumbnail (rows not handled by grid): the icon slot becomes a larger thumbnail;
                     // add minimum top/bottom margin so that thumbnails on adjacent rows don't touch when filenames are short
-                    if (thumbs && Thumbs.canThumb(file)) {
+                    if (hasThumbnail) {
                         if (!compact) {
                             size(b.icon, thumbDp, dpi)
                             iconVMargin(b.icon, dpi.toInt())

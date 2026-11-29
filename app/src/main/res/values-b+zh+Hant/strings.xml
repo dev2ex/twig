@@ -695,6 +695,10 @@
     <string name="info_yes">是</string>
     <string name="info_no">否</string>
     <string name="info_default_app">預設應用</string>
+    <string name="default_app_choose">選擇預設應用程式</string>
+    <string name="default_app_matching">相符類型</string>
+    <string name="default_app_all">所有類型 */*</string>
+    <string name="default_app_automatic">恢復自動選擇</string>
     <string name="info_dimensions">尺寸</string>
     <string name="info_taken_at">拍攝時間</string>
     <string name="info_camera">相機</string>

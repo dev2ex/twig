@@ -694,6 +694,10 @@
     <string name="info_yes">हाँ</string>
     <string name="info_no">नहीं</string>
     <string name="info_default_app">डिफ़ॉल्ट ऐप</string>
+    <string name="default_app_choose">डिफ़ॉल्ट ऐप चुनें</string>
+    <string name="default_app_matching">मेल खाता प्रकार</string>
+    <string name="default_app_all">सभी प्रकार */*</string>
+    <string name="default_app_automatic">स्वचालित चयन बहाल करें</string>
     <string name="info_dimensions">आयाम</string>
     <string name="info_taken_at">खींचने की तारीख</string>
     <string name="info_camera">कैमरा</string>

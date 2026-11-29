@@ -202,6 +202,14 @@ media track details are enumerated with media3's `MetadataRetriever`).
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.
 
+The Basic tab's Default app row shows the effective Twig or Android opener and
+opens a two-tab picker. Matching type lists the built-in opener first, when available,
+then external handlers for the file's open MIME. All types queries external handlers
+with `*/*`. Tapping an app sets the default for that extension across both panes. Restoring
+automatic selection returns to the built-in or Android opener. The row is hidden
+for extensionless files. For expandable files, the icon still browses the tree,
+even when the file row opens in a saved external app.
+
 ## Space map
 
 Space map (SpaceSniffer-style treemap): `TreemapView` (hand-written squarified layout;

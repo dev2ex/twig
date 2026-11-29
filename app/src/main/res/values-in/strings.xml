@@ -694,6 +694,10 @@
     <string name="info_yes">Ya</string>
     <string name="info_no">Tidak</string>
     <string name="info_default_app">Aplikasi bawaan</string>
+    <string name="default_app_choose">Pilih aplikasi bawaan</string>
+    <string name="default_app_matching">Jenis yang cocok</string>
+    <string name="default_app_all">Semua jenis */*</string>
+    <string name="default_app_automatic">Pulihkan pilihan otomatis</string>
     <string name="info_dimensions">Dimensi</string>
     <string name="info_taken_at">Tanggal pengambilan</string>
     <string name="info_camera">Kamera</string>

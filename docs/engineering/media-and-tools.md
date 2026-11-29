@@ -141,6 +141,10 @@ and a queue slot.
 Package directories in Android/data, Android/media, Android/obb and private app storage
 use the same installed-app icon cache (`AppPackageFolders` identifies direct children,
 including local aliases and external-storage SAF documents). Missing apps retain the folder icon.
+When a pane file uses an icon, an available external opener selected in Twig replaces
+its ordinary icon with the activity's icon. Changing or restoring the association
+refreshes that extension in both panes. A successful thumbnail replaces the icon;
+the application icon remains the placeholder while a thumbnail is pending or unavailable.
 
 ## Network video thumbnails
 

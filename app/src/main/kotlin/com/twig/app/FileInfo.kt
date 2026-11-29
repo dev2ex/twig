@@ -1,9 +1,7 @@
 package com.twig.app
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
@@ -20,7 +18,7 @@ import com.twig.core.UnixPermissions
 import java.io.ByteArrayInputStream
 
 /**
- * Data source for the properties card: basic info + open-with (default app / available apps) +
+ * Data source for the properties card: basic info +
  * EXIF (images) / media info (audio & video) / app info (apk) appended by type.
  * All via system APIs (ExifInterface / MediaMetadataRetriever / PackageManager), zero extra
  * dependencies; non-local sources are read via openInput stream or StreamProvider's content
@@ -171,7 +169,6 @@ object FileInfo {
         if (modified > 0) rows += s(ctx, R.string.info_modified) to Format.time(modified, ctx)
         if (trash == null) rows += s(ctx, R.string.info_writable) to
             s(ctx, if (file.canWrite) R.string.info_yes else R.string.info_no)
-        if (!file.isDir && file.canRead) rows += apps(ctx, file) // open-with merged into basic info
         return Section(s(ctx, R.string.info_section_basic), rows)
     }
 
@@ -209,21 +206,6 @@ object FileInfo {
         s(ctx, R.string.info_total_size) to
             s(ctx, R.string.info_size_value, Format.size(stat.bytes), "%,d".format(stat.bytes)),
     )
-
-    // ---- Open with ----
-
-    private fun apps(ctx: Context, file: XFile): List<Pair<String, String>> = runCatching {
-        val pm = ctx.packageManager
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(StreamProvider.uriFor(ctx, file), OpenFiles.openMimeOf(file.name))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val rows = ArrayList<Pair<String, String>>()
-        pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
-            ?.takeIf { it.packageName != "android" } // system returns the resolver itself when there's no default
-            ?.let { rows += s(ctx, R.string.info_default_app) to it.loadLabel(pm).toString() }
-        rows
-    }.getOrDefault(emptyList())
 
     // ---- Image EXIF ----
 

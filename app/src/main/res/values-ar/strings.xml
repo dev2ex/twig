@@ -694,6 +694,10 @@
     <string name="info_yes">نعم</string>
     <string name="info_no">لا</string>
     <string name="info_default_app">التطبيق الافتراضي</string>
+    <string name="default_app_choose">اختيار التطبيق التلقائي</string>
+    <string name="default_app_matching">النوع المطابق</string>
+    <string name="default_app_all">كل الأنواع */*</string>
+    <string name="default_app_automatic">استعادة الاختيار التلقائي</string>
     <string name="info_dimensions">الأبعاد</string>
     <string name="info_taken_at">تاريخ الالتقاط</string>
     <string name="info_camera">الكاميرا</string>

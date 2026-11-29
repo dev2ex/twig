@@ -737,6 +737,12 @@
     <string name="info_yes">Yes</string>
     <string name="info_no">No</string>
     <string name="info_default_app">Default app</string>
+    <string name="default_app_choose">Choose default app</string>
+    <string name="default_app_matching">Matching type</string>
+    <string name="default_app_all">All types */*</string>
+    <string name="default_app_automatic">Restore automatic</string>
+    <string name="default_app_pdf" translatable="false">PDF</string>
+    <string name="default_app_twig" translatable="false">Twig · %1$s</string>
     <string name="info_dimensions">Dimensions</string>
     <string name="info_taken_at">Date taken</string>
     <string name="info_camera">Camera</string>
