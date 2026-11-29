@@ -721,7 +721,8 @@ class TerminalActivity : TwigActivity() {
                 val rows = (b.terminal.mEmulator?.mRows ?: 24).coerceIn(6, 300)
                 runCatching { s.initializeEmulator(cols, rows) }
                     .onFailure { Log.e(TAG, "local shell", it) }
-                b.terminal.attachSession(s)
+                // Another session may have taken over the view while this shell was starting.
+                if (!isDestroyed && displayed === t) b.terminal.attachSession(s)
             }
             val em = s.getEmulator()
             if (em == null) {
