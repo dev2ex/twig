@@ -18,6 +18,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.util.ReflectionHelpers
 
 /**
@@ -41,7 +42,8 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [28])
 class StripWriteActionsTest {
 
-    private lateinit var activity: MainActivity
+    private lateinit var controller: ActivityController<MainActivity>
+    private val activity: MainActivity get() = controller.get()
 
     @Before
     fun setUp() {
@@ -49,7 +51,7 @@ class StripWriteActionsTest {
         // builds the panes -- sdk 28 is what keeps that on the grantable legacy check.
         shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
             .grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        activity = Robolectric.buildActivity(MainActivity::class.java).create().start().get()
+        controller = Robolectric.buildActivity(MainActivity::class.java).create().start()
         idle()
     }
 
@@ -216,6 +218,9 @@ class StripWriteActionsTest {
 
     @Test
     fun `holding any Up icon collapses expanded groups when no frame is offscreen`() {
+        // The toolbar posts listener binding when its views attach to the window.
+        controller.visible()
+        idle()
         val toolbar = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         val navigation = (0 until toolbar.childCount).map { toolbar.getChildAt(it) }
             .first { it is android.widget.ImageButton && it.drawable === toolbar.navigationIcon }
@@ -676,7 +681,7 @@ class StripWriteActionsTest {
         files(cancelDialog).performClick()
         val close = arrayListOf<View>()
         cancelDialog.window!!.decorView.findViewsWithText(
-            close, activity.getString(R.string.dialog_cancel), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
+            close, activity.getString(R.string.dialog_close), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
         )
         close.single().performClick()
         idle()
