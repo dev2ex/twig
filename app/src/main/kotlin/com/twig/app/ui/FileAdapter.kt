@@ -1049,7 +1049,7 @@ class FileAdapter(
         fun bind(node: PaneViewModel.Node, position: Int = RecyclerView.NO_POSITION) {
             resticSubtitle = null
             b.meta.contentDescription = null
-            countNode = node as? PaneViewModel.FileNode
+            countNode = (node as? PaneViewModel.FileNode)?.takeUnless { it.reordering }
             countPosition = position
             val ctx = b.root.context
             val dpi = ctx.resources.displayMetrics.density
@@ -1146,7 +1146,7 @@ class FileAdapter(
                 is PaneViewModel.SearchNode -> bindSearch(node)
                 is PaneViewModel.InfoNode -> Unit // routes to InfoVH, never reaches here
             }
-            if (node is PaneViewModel.FileNode) {
+            if (node is PaneViewModel.FileNode && !sortingItem) {
                 guardButtonClicks(b.root, b.infoToggle, b.check, b.icon, b.indicator)
                 guardButtonClicks(b.root, b.infoToggle, b.check, receiver = b.icon)
                 guardButtonClicks(b.root, b.infoToggle, b.check, receiver = b.indicator)
@@ -1253,8 +1253,7 @@ class FileAdapter(
             b.icon.setColorFilter(ContextCompat.getColor(ctx, R.color.primary))
             setIndicator(null)
             b.check.visibility = View.GONE
-            b.root.setOnClickListener { onClick(node) }
-            b.root.setOnLongClickListener { onLongClick(node); true }
+            bindItemActions(node)
         }
 
         private fun bindRestic(node: PaneViewModel.ResticNode) {
@@ -1494,6 +1493,13 @@ class FileAdapter(
                     }
                 }
             }
+            if (node.reordering) {
+                b.infoToggle.visibility = View.INVISIBLE
+                b.check.visibility = View.GONE
+                bindItemActions(node)
+                return
+            }
+
             bindPlaybackProgress(node)
             setIndicator(if (node.expandable) node.expanded else null)
             if (node.loading) {
@@ -1545,9 +1551,11 @@ class FileAdapter(
             setIndicator(node.expanded)
             b.check.visibility = View.GONE
             b.root.setOnClickListener { onClick(node) }
-            b.root.setOnLongClickListener {
-                if (node.id == "websites" || node.id == "fav") { onLongClick(node); true } else false
-            }
+            b.root.setOnLongClickListener(if (node.sortable) View.OnLongClickListener {
+                onLongClick(node)
+                true
+            } else null)
+            b.root.isLongClickable = node.sortable
         }
 
         private fun bindServer(node: PaneViewModel.ServerNode) {
@@ -1571,8 +1579,7 @@ class FileAdapter(
             setIndicator(node.expanded)
             if (node.connecting) { b.progress.visibility = View.VISIBLE; setIndicator(null) }
             b.check.visibility = View.GONE
-            b.root.setOnClickListener { onClick(node) }
-            b.root.setOnLongClickListener { onLongClick(node); true }
+            bindItemActions(node)
         }
 
         private fun bindWebsite(node: PaneViewModel.WebsiteNode) {

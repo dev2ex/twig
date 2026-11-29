@@ -131,11 +131,14 @@ and unlocks as needed, expands the repository chain, then matches snapshot rows 
 (their display names are dates). Favorites and Recent share the repository unlock resolver;
 a live unlocked repository needs no password prompt. Missing snapshots/listings report errors
 without changing the selected directory. Newer navigation or Collapse abandons pending restores.
-Favorites and websites keep their stored order. Long-pressing either heading offers
-inline reordering with drag handles; favorite children are temporarily hidden, websites
-temporarily use list rows even in grid mode, and drops
-save the order for both panes. A tap outside the drag handles or Back restores normal
-expansion; scrolling leaves sorting active.
+Favorites, websites, saved services, saved comparisons and document trees keep their
+stored order within each group. Long-press a heading and choose Sort to show inline
+drag handles. Jellyfin and Emby can be reordered together under media services.
+Expanded favorites, services and document trees temporarily hide their children.
+Websites use list rows even in grid mode. Document-tree order uses full document URIs.
+New grants appear after ordered trees, and revoked grants are skipped.
+Dropping an item saves its order for both panes. A tap outside the drag handles or
+Back restores normal expansion. Scrolling leaves sorting active.
 `SortDialog` provides separate sorting and view dialogs, each with defaults or overrides
 for the selected directory. Resetting one leaves the other unchanged.
 Defaults remain in `twig_sort` / `twig_prefs`; `DirectoryViewStore` stores only explicit

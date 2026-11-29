@@ -1127,8 +1127,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">ドラッグして並べ替え</string>
     <string name="root_reorder_hint">ハンドルをドラッグして両ペインのルート項目を並べ替えます。</string>
-    <string name="action_sort_favorites">お気に入りを並べ替え</string>
-    <string name="action_sort_websites">ウェブサイトを並べ替え</string>
     <string name="conn_section_login">ログイン情報</string>
     <string name="conn_section_options">オプション</string>
     <string name="music_import_playlist">プレイリストファイルから取り込み</string>

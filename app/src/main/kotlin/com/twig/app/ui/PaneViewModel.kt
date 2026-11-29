@@ -16,6 +16,8 @@ import com.twig.app.Connections
 import com.twig.app.DirectoryViewStore
 import com.twig.app.Favorite
 import com.twig.app.FavoritesStore
+import com.twig.app.WebsiteStore
+import com.twig.app.inSavedItemOrder
 import com.twig.app.Format
 import com.twig.app.GitFileSystem
 import com.twig.app.HistoryEntry
@@ -103,6 +105,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val key: String
         val depth: Int
         val reordering: Boolean get() = false
+        val sortId: String get() = key.substringAfter(':')
     }
 
     /** Real file/directory (also including the storage top-level nodes, SAF tree roots, archives). */
@@ -135,12 +138,19 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val usage: Usage? = null,
         /** This row itself was opened with the keep-branch gesture. */
         val keptOpen: Boolean = false,
+        override val reordering: Boolean = false,
     ) : Node {
         override val key: String get() = keyPrefix + fileKey(file)
+        override val sortId: String get() = file.path
     }
 
-    /** Virtual group: LAN / FTP / SAF. */
-    data class GroupNode(val id: String, val label: String, val expanded: Boolean) : Node {
+    /** A heading for saved items or document trees. */
+    data class GroupNode(
+        val id: String,
+        val label: String,
+        val expanded: Boolean,
+        val sortable: Boolean = false,
+    ) : Node {
         override val depth: Int get() = 0
         override val key: String get() = "g:$id"
     }
@@ -151,6 +161,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val expanded: Boolean,
         val connecting: Boolean,
         val info: String? = null,
+        override val reordering: Boolean = false,
     ) : Node {
         override val depth: Int get() = 1
         override val key: String get() = "s:${conn.label()}"
@@ -190,7 +201,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * [CompareActivity] for a fresh scan, and the long-press menu is a different one
      * (see `PaneFragment.compareFavMenu`).
      */
-    data class CompareNode(val session: CompareSession, override val depth: Int) : Node {
+    data class CompareNode(
+        val session: CompareSession,
+        override val depth: Int,
+        override val reordering: Boolean = false,
+    ) : Node {
         override val key: String get() = "cmp:${session.id}"
     }
 
@@ -2737,7 +2752,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun toggleFile(n: FileNode) {
-        if (!n.expandable) return
+        if (!n.expandable || n.reordering) return
         closeAllInfo()
         if (isSqlite(n.file, n.key)) { toggleSqlite(n); return }
         if (n.file.isDir) currentDir = n.file
@@ -2863,6 +2878,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun toggleServer(n: ServerNode) {
+        if (isSortingGroup(groupIdFor(n.conn))) return
         closeAllInfo()
         val key = n.key
         currentKey = key
@@ -3068,48 +3084,59 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private var favoriteSortOrder: List<String>? = null
-    private var websiteSortOrder: List<String>? = null
-    val sortingFavorites: Boolean get() = favoriteSortOrder != null
-    val sortingWebsites: Boolean get() = websiteSortOrder != null
-    val sortingItems: Boolean get() = sortingFavorites || sortingWebsites
+    private val connectionGroups = setOf("lan", "nfs", "ftp", "sftp", "dav", "s3", "media")
+    private var sortingGroup: String? = null
+    private var pendingItemOrder: List<String>? = null
+    val sortingItems: Boolean get() = sortingGroup != null
+
+    fun isSortingGroup(group: String): Boolean = sortingGroup == group
+
+    private fun canSortGroup(group: String): Boolean =
+        group == "fav" || group == "websites" || group == "cmp" || group == "saf" || group in connectionGroups
 
     fun startItemSorting(group: String) {
-        require(group == "fav" || group == "websites")
+        require(canSortGroup(group))
         saveItemOrder()
-        favoriteSortOrder = if (group == "fav") FavoritesStore.all(getApplication()).map { it.id } else null
-        websiteSortOrder = if (group == "websites") com.twig.app.WebsiteStore.all(getApplication()).map { it.id } else null
+        sortingGroup = group
         expanded.add("g:$group")
         rebuild()
     }
 
     fun finishItemSorting() {
         saveItemOrder()
-        favoriteSortOrder = null
-        websiteSortOrder = null
+        sortingGroup = null
         rebuild()
     }
 
     /** Move only after the adapter has caught up with the preceding tree update. */
     fun moveSortedItem(source: String, target: String, displayedKeys: List<String>): Boolean {
-        if (!sortingItems) return false
-        val nodes = state.value.rows.filter { it.reordering }
-        val keys = nodes.map { it.key }
-        if (keys != displayedKeys) return false
-        val from = keys.indexOf(source)
-        val to = keys.indexOf(target)
+        val items = state.value.rows.filter { it.reordering }
+        if (items.map { it.key } != displayedKeys) return false
+        val from = displayedKeys.indexOf(source)
+        val to = displayedKeys.indexOf(target)
         if (from < 0 || to < 0 || from == to) return false
-        val moved = nodes.toMutableList().apply { add(to, removeAt(from)) }
-        if (sortingFavorites) favoriteSortOrder = moved.filterIsInstance<FavoriteNode>().map { it.fav.id }
-        else websiteSortOrder = moved.filterIsInstance<WebsiteNode>().map { it.site.id }
+        pendingItemOrder = items.map { it.sortId }.toMutableList().apply { add(to, removeAt(from)) }
         rebuild()
         return true
     }
 
     /** Persist on drop; ordinary directory expansion never writes ordering. */
     fun saveItemOrder() {
-        favoriteSortOrder?.let { FavoritesStore.reorder(getApplication(), it) }
-        websiteSortOrder?.let { com.twig.app.WebsiteStore.reorder(getApplication(), it) }
+        val order = pendingItemOrder ?: return
+        val app = getApplication<Application>()
+        when (sortingGroup) {
+            "fav" -> FavoritesStore.reorder(app, order)
+            "websites" -> WebsiteStore.reorder(app, order)
+            "cmp" -> CompareStore.reorder(app, order)
+            "saf" -> Prefs.setDocumentTreeOrder(app, order)
+            in connectionGroups -> ConnectionStore.reorder(app, order)
+        }
+        pendingItemOrder = null
+    }
+
+    private fun <T> orderedGroupItems(group: String, items: List<T>, idOf: (T) -> String): List<T> {
+        val order = pendingItemOrder
+        return if (isSortingGroup(group) && order != null) items.inSavedItemOrder(order, idOf) else items
     }
 
     fun addFavorite(fav: Favorite) {
@@ -3181,7 +3208,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * dialog to retry).
      */
     fun toggleFavorite(node: FavoriteNode, password: String?, onResult: (Boolean, String?) -> Unit) {
-        if (sortingFavorites) return
+        if (isSortingGroup("fav")) return
         closeAllInfo()
         val key = node.key
         currentKey = key
@@ -3731,6 +3758,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         /** See [FileNode.keyPrefix]; the whole subtree must carry it, otherwise archive entries would clash with the row at their original location. */
         keyPrefix: String = "",
         gridMode: Int = -1,
+        reordering: Boolean = false,
     ) {
         // Storage shortcuts also occur below / at their real paths. Distinguish
         // that row from the shortcut so accordion ancestry and DiffUtil stay local.
@@ -3748,15 +3776,17 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val exp = expandable && expanded.contains(key)
         // A directory with a search result hangs shows the chevron as "expanded" (even if not actually expanded) — visually echoing the search-result virtual directory below; this only affects the icon, the actual children list is still only fetched/rendered when exp is true, so a collapsed directory that starts a search won't also show its original files/dirs below.
         rows += FileNode(
-            file, depth, expandable, exp || searchState.containsKey(key),
+            file, depth, expandable, !reordering && (exp || searchState.containsKey(key)),
             label, capacity ?: remoteCapacity(file), busy(key) || sqliteTree.loading(key), rowPrefix,
             DirectoryCounts.known(file, showHidden),
             if (usageOf(key) != null) 0 else gridMode,
             usage = usageOf(key),
             keptOpen = exp && key in keptOpen,
+            reordering = reordering,
             hasVirtualChildren = searchState.containsKey(fileKey) || gitInfo.containsKey(fileKey) ||
                 resticRepos.contains(fileKey) || (AndroidDataAccess.isRoot(file) && file.path !in readableDataRoots),
         )
+        if (reordering) return
         addAttachments(rows, file, depth, expandableFile = expandable && !file.isDir, sqlite = sqlite)
         if (exp && sqlite) {
             rows.addAll(sqliteTree.rows(key, depth + 1))
@@ -3887,58 +3917,44 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         if (id != "cmp" && !rootVisible(id)) return
         val key = "g:$id"
         val exp = expanded.contains(key)
-        rows += GroupNode(id, label, exp)
+        rows += GroupNode(id, label, exp, sortable = canSortGroup(id))
         if (!exp) return
         val app = getApplication<Application>()
         when (id) {
-            "lan", "nfs", "ftp", "sftp", "dav", "s3" -> {
-                val type = when (id) {
-                    "lan" -> "smb"
-                    "dav" -> "webdav"
-                    else -> id
+            in connectionGroups -> {
+                val saved = ConnectionStore.all(app).filter { groupIdFor(it) == id }
+                val sorting = isSortingGroup(id)
+                for (conn in orderedGroupItems(id, saved, SavedConnection::label)) addServer(rows, conn, sorting)
+                when (id) {
+                    "lan" -> rows += ActionNode("add_smb", str(R.string.action_add_smb))
+                    "nfs" -> rows += ActionNode("add_nfs", str(R.string.action_add_nfs))
+                    "ftp" -> rows += ActionNode("add_ftp", str(R.string.action_add_ftp))
+                    "sftp" -> rows += ActionNode("add_sftp", str(R.string.action_add_sftp))
+                    "s3" -> rows += ActionNode("add_s3", str(R.string.action_add_s3))
+                    "dav" -> {
+                        rows += ActionNode("add_webdav", str(R.string.action_add_webdav))
+                        rows += ActionNode("add_scan_twig", str(R.string.share_scan))
+                    }
+                    "media" -> {
+                        rows += ActionNode("add_jellyfin", str(R.string.action_add_jellyfin))
+                        rows += ActionNode("add_emby", str(R.string.action_add_emby))
+                    }
                 }
-                for (conn in ConnectionStore.all(app).filter { it.type == type }) addServer(rows, conn)
-                val label = when (type) {
-                    "smb" -> str(R.string.action_add_smb)
-                    "nfs" -> str(R.string.action_add_nfs)
-                    "ftp" -> str(R.string.action_add_ftp)
-                    "sftp" -> str(R.string.action_add_sftp)
-                    "s3" -> str(R.string.action_add_s3)
-                    else -> str(R.string.action_add_webdav)
-                }
-                rows += ActionNode("add_$type", label)
-                // Another Twig's WiFi sharing is WebDAV — scanning saves it directly as a WebDAV connection.
-                if (type == "webdav") rows += ActionNode("add_scan_twig", str(R.string.share_scan))
-            }
-            // The only group holding two types: Jellyfin and Emby endpoints share the
-            // same origin and the same FileSystem implementation; splitting them into
-            // two groups would just add a near-identical layer to the sidebar.
-            "media" -> {
-                for (conn in ConnectionStore.all(app).filter { it.isMediaServer() }) addServer(rows, conn)
-                rows += ActionNode("add_jellyfin", str(R.string.action_add_jellyfin))
-                rows += ActionNode("add_emby", str(R.string.action_add_emby))
             }
             "websites" -> {
-                val saved = com.twig.app.WebsiteStore.all(app)
-                val order = websiteSortOrder
-                val sites = if (order == null) saved else {
-                    val byId = saved.associateBy { it.id }
-                    (order + saved.map { it.id }).distinct().mapNotNull { byId[it] }
-                }
-                sites.forEach { rows += WebsiteNode(it, reordering = sortingWebsites) }
+                val sites = orderedGroupItems(id, WebsiteStore.all(app)) { it.id }
+                sites.forEach { rows += WebsiteNode(it, reordering = isSortingGroup(id)) }
                 rows += ActionNode("add_website", str(R.string.website_add))
             }
             "saf" -> {
-                safRoots().forEach { addFile(rows, it, 1) }
+                val sorting = isSortingGroup(id)
+                orderedGroupItems(id, safRoots(), XFile::path).forEach {
+                    addFile(rows, it, depth = 1, reordering = sorting)
+                }
                 rows += ActionNode("add_saf", str(R.string.action_add_saf))
             }
             "fav" -> {
-                val saved = FavoritesStore.all(app)
-                val order = favoriteSortOrder
-                val favs = if (order == null) saved else {
-                    val byId = saved.associateBy { it.id }
-                    (order + saved.map { it.id }).distinct().mapNotNull { byId[it] }
-                }
+                val favs = orderedGroupItems(id, FavoritesStore.all(app)) { it.id }
                 if (favs.isEmpty()) rows += ActionNode("fav_hint", str(R.string.fav_hint))
                 else {
                     val conns = ConnectionStore.all(app).associateBy { it.label() }
@@ -3946,13 +3962,14 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             "cmp" -> {
-                for (s in CompareStore.all(app)) rows += CompareNode(s, depth = 1)
+                val sessions = orderedGroupItems(id, CompareStore.all(app)) { it.id }
+                sessions.forEach { rows += CompareNode(it, depth = 1, reordering = isSortingGroup(id)) }
             }
         }
     }
 
     /**
-     * Authorized document trees, one row each (in the order the system returns them).
+     * Authorized document trees, one row each. New grants follow the saved order.
      *
      * Row names come in two flavors: **third-party app providers use the app name**
      * (see [SafFileSystem.providerApp] — their document id is a real path, with a
@@ -3974,7 +3991,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 Triple(file, SafFileSystem.providerApp(app, file)?.label, tail)
             }.getOrNull()
         }
-        return roots.map { (file, appLabel, tail) ->
+        val order = Prefs.documentTreeOrder(app).withIndex().associate { it.value to it.index }
+        return roots.sortedBy { order[it.first.path] ?: Int.MAX_VALUE }.map { (file, appLabel, tail) ->
             when {
                 appLabel == null -> file
                 roots.count { it.second == appLabel } > 1 -> file.copy(displayName = "$appLabel · $tail")
@@ -3991,6 +4009,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             "restic" -> conns[fav.repoConnLabel]
             else -> null
         }
+        val sortingFavorites = isSortingGroup("fav")
         rows += FavoriteNode(fav, conn, depth = 1, expanded = exp && !sortingFavorites,
             connecting = busy(key) && !sortingFavorites, reordering = sortingFavorites)
         if (sortingFavorites) return // Keep cached expansion state; only hide children while handles are shown.
@@ -4002,13 +4021,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun addServer(rows: MutableList<Node>, conn: SavedConnection) {
+    private fun addServer(rows: MutableList<Node>, conn: SavedConnection, reordering: Boolean) {
         val key = "s:${conn.label()}"
         val exp = expanded.contains(key)
         val dir = keyFile[key]
         val capacity = dir?.let { remoteCapacity(it) }
-        rows += ServerNode(conn, exp, busy(key), listOfNotNull(serverInfo[conn.label()], capacity)
-            .takeIf { it.isNotEmpty() }?.joinToString("  "))
+        rows += ServerNode(conn, exp && !reordering, busy(key) && !reordering,
+            listOfNotNull(serverInfo[conn.label()], capacity).takeIf { it.isNotEmpty() }?.joinToString("  "),
+            reordering = reordering)
+        if (reordering) return
         // Info cards / search results hang under it like a regular directory row (key based on the server root directory), same as [addFavorite].
         dir?.let { addAttachments(rows, it, depth = 1) }
         if (exp) {

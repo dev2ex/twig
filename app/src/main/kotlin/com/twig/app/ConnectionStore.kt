@@ -233,6 +233,7 @@ object ConnectionStore {
      * importing a backup — the backup strips `hostKey` / `token`, so the first expansion
      * of every server rewrote it and reshuffled the whole list.
      */
+    @Synchronized
     fun save(ctx: Context, conn: SavedConnection) {
         val list = all(ctx).toMutableList()
         val at = list.indexOfFirst { it.label() == conn.label() }
@@ -247,6 +248,7 @@ object ConnectionStore {
      * that collides with the new label is dropped, and when [old] is gone the connection
      * is simply appended.
      */
+    @Synchronized
     fun replace(ctx: Context, old: SavedConnection, conn: SavedConnection) {
         val list = all(ctx).toMutableList()
         val at = list.indexOfFirst { it.label() == old.label() }
@@ -260,11 +262,17 @@ object ConnectionStore {
         persist(ctx, list)
     }
 
+    @Synchronized
     fun remove(ctx: Context, conn: SavedConnection) {
         persist(ctx, all(ctx).filter { it.label() != conn.label() })
     }
 
+    @Synchronized
+    fun reorder(ctx: Context, labels: List<String>) =
+        reorderSavedItems(sp(ctx), KEY, labels) { SavedConnection.fromJson(it).label() }
+
     /** Replace the whole table (used by backup import): the caller passes plaintext, which is uniformly encrypted before persisting. */
+    @Synchronized
     fun replaceAll(ctx: Context, list: List<SavedConnection>) = persist(ctx, list)
 
     private fun persist(ctx: Context, list: List<SavedConnection>) {

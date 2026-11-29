@@ -1127,8 +1127,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">क्रम बदलने के लिए खींचें</string>
     <string name="root_reorder_hint">दोनों पैनल के रूट आइटम का क्रम बदलने के लिए हैंडल खींचें।</string>
-    <string name="action_sort_favorites">पसंदीदा का क्रम बदलें</string>
-    <string name="action_sort_websites">वेबसाइटों का क्रम बदलें</string>
     <string name="conn_section_login">साइन इन</string>
     <string name="conn_section_options">विकल्प</string>
     <string name="music_import_playlist">प्लेलिस्ट फ़ाइल से आयात करें</string>

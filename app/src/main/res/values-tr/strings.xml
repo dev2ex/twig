@@ -1127,8 +1127,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Sıralamak için sürükleyin</string>
     <string name="root_reorder_hint">Her iki bölmenin kök öğelerini sıralamak için tutamaçları sürükleyin.</string>
-    <string name="action_sort_favorites">Favorileri sırala</string>
-    <string name="action_sort_websites">Web sitelerini sırala</string>
     <string name="conn_section_login">Oturum açma</string>
     <string name="conn_section_options">Seçenekler</string>
     <string name="music_import_playlist">Çalma listesi dosyasından aktar</string>

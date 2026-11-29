@@ -109,6 +109,18 @@ object Prefs {
         sp(ctx).edit().putString("root_item_order", RootItems.ordered(ids).joinToString(",") { it.id }).apply()
     }
 
+    fun documentTreeOrder(ctx: Context): List<String> {
+        val raw = sp(ctx).getString("document_tree_order", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            List(array.length(), array::getString)
+        }.getOrDefault(emptyList())
+    }
+
+    fun setDocumentTreeOrder(ctx: Context, paths: List<String>) {
+        sp(ctx).edit().putString("document_tree_order", JSONArray(paths).toString()).apply()
+    }
+
     fun stripItemOrder(ctx: Context): List<StripItems.Item> =
         StripItems.ordered(sp(ctx).getString("strip_item_order", null)?.split(',').orEmpty())
 

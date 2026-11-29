@@ -2499,32 +2499,31 @@ class PaneFragment : Fragment() {
             is PaneViewModel.FileNode -> longClickFile(node)
             is PaneViewModel.ServerNode -> serverMenu(node)
             is PaneViewModel.FavoriteNode -> favoriteMenu(node)
-            is PaneViewModel.GroupNode -> if (node.id == "fav") {
-                val actions = ArrayList<MenuAct>()
-                actions.item(getString(R.string.action_sort_favorites), R.drawable.ic_sort) {
-                    viewModel.startItemSorting("fav")
-                    host?.refreshTrees()
-                }
-                showActionMenu(requireContext(), node.label, actions)
-            } else if (node.id == "websites") {
-                val actions = ArrayList<MenuAct>()
-                actions.item(getString(R.string.search_engine), R.drawable.ic_search) {
-                    WebSearch.configure(requireContext())
-                }
-                actions.item(getString(R.string.website_defaults), R.drawable.ic_edit) {
-                    WebsiteDialogs.defaults(requireContext())
-                }
-                actions.item(getString(R.string.action_sort_websites), R.drawable.ic_sort) {
-                    viewModel.startItemSorting("websites")
-                    host?.refreshTrees()
-                }
-                showActionMenu(requireContext(), node.label, actions)
-            }
+            is PaneViewModel.GroupNode -> groupMenu(node)
             is PaneViewModel.WebsiteNode -> WebsiteDialogs.menu(requireContext(), node.site)
             is PaneViewModel.CompareNode -> compareFavMenu(node)
             is PaneViewModel.SearchNode -> searchNodeMenu(node)
             else -> Unit
         }
+    }
+
+    private fun groupMenu(node: PaneViewModel.GroupNode) {
+        val actions = ArrayList<MenuAct>()
+        if (node.id == "websites") {
+            actions.item(getString(R.string.search_engine), R.drawable.ic_search) {
+                WebSearch.configure(requireContext())
+            }
+            actions.item(getString(R.string.website_defaults), R.drawable.ic_edit) {
+                WebsiteDialogs.defaults(requireContext())
+            }
+        }
+        if (node.sortable) {
+            actions.item(getString(R.string.action_sort), R.drawable.ic_sort) {
+                viewModel.startItemSorting(node.id)
+                host?.refreshTrees()
+            }
+        }
+        if (actions.isNotEmpty()) showActionMenu(requireContext(), node.label, actions)
     }
 
     /** Record each operated-on item's actual parent, even after another tree row became current. */

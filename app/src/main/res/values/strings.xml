@@ -1213,8 +1213,6 @@
     <string name="transfer_skip_failed">Skip this item</string>
     <string name="root_drag_to_reorder">Drag to reorder</string>
     <string name="root_reorder_hint">Drag the handles to reorder both panes.</string>
-    <string name="action_sort_favorites">Reorder favorites</string>
-    <string name="action_sort_websites">Reorder websites</string>
     <string name="conn_section_login">Sign-in</string>
     <string name="conn_section_options">Options</string>
     <string name="music_import_playlist">Import from playlist file</string>
