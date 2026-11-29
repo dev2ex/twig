@@ -65,8 +65,14 @@ those locks. Eviction, retention changes and cache clearing invalidate entries a
 clean up local files immediately, with remote reader closure on a single background
 worker so a slow backend cannot block the UI. Late opens cannot revive disposed entries.
 The video player has a session-only loop toggle floating below the toolbar at the
-right, sharing control visibility and the music player's repeat icons. It defaults off
-and survives activity recreation. Looping repeats the current video before auto-next;
+right, sharing control visibility and the music player's repeat icons.
+`Prefs.autoLoopVideoSeconds` defaults off and is included in `twig_prefs` backups.
+The available thresholds are 30 seconds, 60 seconds, 2 minutes, 5 minutes, and 10 minutes.
+Videos with a known positive duration at or below the selected threshold loop automatically.
+The player evaluates the full duration as its timeline becomes available for each video.
+Tapping Loop reverses the effective state and overrides the preference for the rest of
+the player session, including episode changes and activity recreation.
+Looping repeats the current video before auto-next;
 opening/ending skip marks apply on every pass. With looping off, auto-next follows its
 setting; otherwise playback stays open with controls visible, and Play restarts from zero.
 Without skip marks, single-video looping uses Media3 repeat-one to let the player buffer

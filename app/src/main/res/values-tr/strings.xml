@@ -1276,6 +1276,8 @@
     <string name="restic_location_snapshot">Anlık görüntü</string>
     <string name="settings_hide_toolbar">Araç çubuğunu gizle</string>
     <string name="settings_hide_toolbar_desc">Terminal, panel değiştirme, müzik ve menüyü eylem çubuğunun üstünde tek sütunda göster</string>
+    <string name="settings_auto_loop_short_videos">Kısa videoları otomatik tekrarla</string>
+    <string name="settings_auto_loop_short_videos_off">Kapalı</string>
     <string name="settings_start_videos_without_audio">Videoları sessiz başlat</string>
     <string name="settings_start_videos_without_audio_desc">Video açılırken ses parçalarını devre dışı bırak. Sesi açmak için ses parçası düğmesini kullanın.</string>
     <string name="settings_current_user_internal_storage_only">Yalnızca mevcut kullanıcının dahili depolamasını göster</string>

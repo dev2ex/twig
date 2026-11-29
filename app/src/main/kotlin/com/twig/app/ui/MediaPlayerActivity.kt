@@ -43,6 +43,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
@@ -60,6 +61,7 @@ import com.twig.app.EpisodeSkip
 import com.twig.app.FileInfo
 import com.twig.app.OpenFiles
 import com.twig.app.PlaybackStore
+import com.twig.app.Prefs
 import com.twig.app.R
 import com.twig.app.SubMemo
 import com.twig.app.TrackDesc
@@ -93,6 +95,8 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private lateinit var file: XFile
     private var isVideo = false
     private var loopVideo = false
+    private var manualLoopOverride: Boolean? = null
+    private var autoLoopVideoLimitMs = 0L
 
     private var player: ExoPlayer? = null
     private var fsSrc: RandomSource? = null // share a single SMB-dedicated connection, seek that reopens DataSource costs zero
@@ -262,12 +266,13 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         file = XFile(scheme, path, isDir = false, size = size, displayName = name)
         isVideo = intent.getBooleanExtra(EXTRA_AS_VIDEO, false) || OpenFiles.isVideo(file)
 
-        loopVideo = savedInstanceState?.getBoolean("loop_video") ?: false
+        manualLoopOverride = savedInstanceState?.takeIf { it.containsKey("loop_video") }?.getBoolean("loop_video")
+        if (isVideo) autoLoopVideoLimitMs = Prefs.autoLoopVideoSeconds(this) * 1_000L
+        updateVideoLoop()
         syncLoopButton()
         b.btnLoop.setOnClickListener {
-            loopVideo = !loopVideo
-            syncVideoRepeat()
-            syncLoopButton()
+            manualLoopOverride = !loopVideo
+            updateVideoLoop()
         }
         b.toolbar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             (b.btnLoop.layoutParams as android.widget.FrameLayout.LayoutParams).also {
@@ -490,6 +495,10 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         })
 
         p.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (player === p) updateVideoLoop(p.duration)
+            }
+
             override fun onVideoSizeChanged(size: VideoSize) {
                 videoW = size.width; videoH = size.height; resizeSurface()
             }
@@ -1932,8 +1941,16 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("loop_video", loopVideo)
+        manualLoopOverride?.let { outState.putBoolean("loop_video", it) }
         super.onSaveInstanceState(outState)
+    }
+
+    private fun updateVideoLoop(durationMs: Long = C.TIME_UNSET) {
+        val enabled = manualLoopOverride ?: (durationMs in 1L..autoLoopVideoLimitMs)
+        if (loopVideo == enabled) return
+        loopVideo = enabled
+        syncVideoRepeat()
+        syncLoopButton()
     }
 
     private fun syncLoopButton() {
@@ -2021,6 +2038,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         handler.removeCallbacks(ticker)
         player?.release()
         player = null
+        updateVideoLoop()
         prepared = false
         startedReported = false
         lastRemotePosition = 0L

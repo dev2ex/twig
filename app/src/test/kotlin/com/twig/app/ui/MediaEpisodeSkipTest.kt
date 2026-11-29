@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.view.View
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
@@ -157,6 +158,41 @@ class MediaEpisodeSkipTest {
 
         ReflectionHelpers.setField(activity, "loopVideo", false)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "syncVideoRepeat")
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+    }
+
+    @Test fun `short video loop uses the full duration and respects an explicit off override`() {
+        setup()
+        ReflectionHelpers.setField(activity, "skipMarks", EpisodeSkip())
+        val binding = ReflectionHelpers.getField<ActivityMediaPlayerBinding>(activity, "b")
+        fun update(durationMs: Long) {
+            ReflectionHelpers.callInstanceMethod<Unit>(activity, "updateVideoLoop",
+                ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType!!, durationMs))
+        }
+        update(60_000)
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+
+        ReflectionHelpers.setField(activity, "autoLoopVideoLimitMs", 60_000L)
+        update(C.TIME_UNSET)
+        assertFalse(binding.btnLoop.isSelected)
+        update(60_000)
+        assertTrue(binding.btnLoop.isSelected)
+        assertEquals(Player.REPEAT_MODE_ONE, repeatMode)
+        update(60_001)
+        assertFalse(binding.btnLoop.isSelected)
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+
+        ReflectionHelpers.setField(activity, "autoLoopVideoLimitMs", 120_000L)
+        update(120_000)
+        assertEquals(Player.REPEAT_MODE_ONE, repeatMode)
+        update(120_001)
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+
+        update(20_000)
+        ReflectionHelpers.setField(activity, "manualLoopOverride", false)
+        update(20_000)
+        update(30_000)
+        assertFalse(binding.btnLoop.isSelected)
         assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
     }
 

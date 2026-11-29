@@ -1280,6 +1280,8 @@
     <string name="restic_location_snapshot">اللقطة</string>
     <string name="settings_hide_toolbar">إخفاء شريط الأدوات</string>
     <string name="settings_hide_toolbar_desc">عرض الطرفية وتبديل اللوحات والموسيقى والقائمة في عمود واحد أعلى شريط الإجراءات</string>
+    <string name="settings_auto_loop_short_videos">تكرار الفيديوهات القصيرة تلقائيًا</string>
+    <string name="settings_auto_loop_short_videos_off">إيقاف</string>
     <string name="settings_start_videos_without_audio">بدء الفيديو بدون صوت</string>
     <string name="settings_start_videos_without_audio_desc">تعطيل المسارات الصوتية عند فتح الفيديو. استخدم زر المسار الصوتي لتشغيل الصوت.</string>
     <string name="settings_current_user_internal_storage_only">عرض وحدة التخزين الداخلية للمستخدم الحالي فقط</string>

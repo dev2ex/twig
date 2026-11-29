@@ -350,6 +350,12 @@ object Prefs {
         sp(ctx).edit().putBoolean("start_videos_without_audio", on).apply()
     }
 
+    fun autoLoopVideoSeconds(ctx: Context): Int = sp(ctx).getInt("auto_loop_video_seconds", 0)
+
+    fun setAutoLoopVideoSeconds(ctx: Context, seconds: Int) {
+        sp(ctx).edit().putInt("auto_loop_video_seconds", seconds).apply()
+    }
+
     /** Remember video playback position and resume next time, default on (records see [PlaybackStore]). */
     fun resumePlayback(ctx: Context): Boolean = sp(ctx).getBoolean("resume_playback", true)
 
