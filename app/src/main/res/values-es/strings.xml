@@ -6,13 +6,11 @@
     <string name="action_up">Subir</string>
     <string name="action_refresh">Actualizar</string>
     <string name="strip_up">Subir</string>
-    <string name="strip_refresh">Actualizar</string>
     <string name="strip_new_folder">Nuevo</string>
     <string name="strip_copy">Copiar</string>
     <string name="strip_move">Mover</string>
     <string name="strip_rename">Renombrar</string>
     <string name="strip_compress">Comprimir</string>
-    <string name="strip_delete">Eliminar</string>
     <string name="confirm_delete_server">¿Eliminar el servidor %1$s?</string>
     <string name="msg_pick_dir_first">Toca primero una carpeta para elegir el destino</string>
     <string name="msg_pick_other_dir_first">Toca primero una carpeta en el otro panel para elegir el destino</string>
@@ -73,7 +71,7 @@
     <string name="strip_term">Terminal</string>
     <string name="strip_swap">Paneles</string>
     <string name="strip_menu">Menú</string>
-    <string name="strip_search">Buscar</string>
+    <string name="action_search">Buscar</string>
     <string name="strip_pattern">Patrón</string>
     <string name="pattern_history">Patrones recientes</string>
     <string name="pattern_files">Archivos</string>
@@ -102,7 +100,6 @@
     <string name="err_goto_not_dir">%1$s no es una carpeta</string>
     <string name="action_add_favorite">Añadir a favoritos</string>
     <string name="action_remove_favorite">Quitar de favoritos</string>
-    <string name="action_rename_favorite">Renombrar</string>
     <string name="action_show_compare_paths">Mostrar ambas rutas</string>
     <string name="compare_paths_msg">Izquierda: %1$s\nDerecha: %2$s</string>
     <string name="action_clip_add">Copiar al portapapeles</string>
@@ -128,7 +125,7 @@
     <string name="shortcut_source_unavailable">Origen inaccesible; se abrirá Twig</string>
     <string name="confirm_remove_favorite">¿Quitar %1$s de favoritos?</string>
     <string name="action_rename">Renombrar</string>
-    <string name="hint_name">Nombre</string>
+    <string name="common_name">Nombre</string>
     <string name="dialog_ok">Aceptar</string>
     <string name="dialog_cancel">Cancelar</string>
     <string name="perm_needed_title">Se necesita acceso al almacenamiento</string>
@@ -172,13 +169,12 @@
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="conn_connect">Conectar</string>
-    <string name="conn_delete">Eliminar</string>
     <string name="no_saved_connections">No hay conexiones guardadas</string>
     <string name="saf_failed">Error al abrir SAF: %1$s</string>
     <string name="ftp_host">Servidor</string>
     <string name="ftp_port">Puerto</string>
-    <string name="ftp_user">Usuario</string>
-    <string name="ftp_pass">Contraseña</string>
+    <string name="common_username">Usuario</string>
+    <string name="common_password">Contraseña</string>
     <string name="conn_name">Nombre/nota (opcional)</string>
     <string name="sftp_pass_hint">Contraseña / frase de clave privada (opcional)</string>
     <string name="sftp_key">Archivo de clave privada (opcional)</string>
@@ -374,7 +370,6 @@
     <string name="viewer_theme">Esquema de colores</string>
     <string name="viewer_wrap">Ajuste de línea</string>
     <string name="viewer_line_numbers">Números de línea</string>
-    <string name="viewer_search">Buscar</string>
     <string name="viewer_load_external_resources">Cargar recursos externos</string>
     <string name="viewer_text_bigger">Texto más grande</string>
     <string name="viewer_text_smaller">Texto más pequeño</string>
@@ -423,7 +418,6 @@
     <string name="music_playlists">Listas de reproducción</string>
     <string name="music_new_playlist">Nueva lista de reproducción</string>
     <string name="music_new_playlist_hint">Nombre de la lista</string>
-    <string name="music_rename">Renombrar</string>
     <string name="music_export">Exportar</string>
     <string name="music_export_missing">La lista ya no existe</string>
     <string name="music_export_source_missing">Origen no disponible: %1$s</string>
@@ -474,7 +468,6 @@
     <string name="install_failed">Error al instalar: %1$s</string>
     <string name="install_done">Instaladas</string>
     <string name="install_need_permission">Twig necesita permiso para instalar apps desconocidas al instalar paquetes.</string>
-    <string name="install_settings">Ir a ajustes</string>
     <string name="capacity_format">%1$s libres / %2$s total</string>
     <string name="action_add_smb">Añadir servidor SMB…</string>
     <string name="action_add_ftp">Añadir servidor FTP…</string>
@@ -584,7 +577,7 @@
     <string name="settings_section_privileged">Acceso privilegiado</string>
     <string name="settings_privileged">Acceso elevado a archivos</string>
     <string name="settings_privileged_desc">Leer y escribir carpetas inaccesibles para la app, como /data y Android/data</string>
-    <string name="priv_mode_off">Desactivado</string>
+    <string name="common_off">Desactivado</string>
     <string name="priv_mode_root">Root (su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Desactivado</string>
@@ -677,7 +670,6 @@
     <string name="info_section_media">Multimedia</string>
     <string name="info_section_app">Aplicación</string>
     <string name="info_selected">Seleccionados</string>
-    <string name="info_name">Nombre</string>
     <string name="info_path">Ruta</string>
     <string name="info_copied">Copiado</string>
     <string name="info_source">Origen</string>
@@ -687,13 +679,17 @@
     <string name="info_contains_value">%1$d carpetas, %2$d archivos</string>
     <string name="info_contains_all">Contiene (todo)</string>
     <string name="info_total_size">Tamaño total</string>
-    <string name="info_size">Tamaño</string>
+    <string name="common_size">Tamaño</string>
     <string name="info_size_value">%1$s (%2$s bytes)</string>
     <string name="info_modified">Modificado</string>
     <string name="info_writable">Se puede escribir</string>
     <string name="info_yes">Sí</string>
     <string name="info_no">No</string>
     <string name="info_default_app">App predeterminada</string>
+    <string name="default_app_choose">Elegir aplicación predeterminada</string>
+    <string name="default_app_matching">Tipo compatible</string>
+    <string name="default_app_all">Todos los tipos */*</string>
+    <string name="default_app_automatic">Restaurar selección automática</string>
     <string name="info_dimensions">Dimensiones</string>
     <string name="info_taken_at">Fecha de captura</string>
     <string name="info_camera">Cámara</string>
@@ -774,19 +770,14 @@
     <string name="share_scan_found">Dispositivos encontrados</string>
     <string name="share_scan_added">Añadido %s</string>
     <string name="share_web_sources">Todos los orígenes</string>
-    <string name="share_web_name">Nombre</string>
-    <string name="share_web_size">Tamaño</string>
     <string name="share_web_modified">Modificado</string>
     <string name="share_web_empty">Esta carpeta está vacía</string>
     <string name="share_web_upload">Subir</string>
-    <string name="share_web_new_folder">Nueva carpeta</string>
     <string name="share_web_drop_hint">Suelta archivos aquí para subirlos</string>
     <string name="share_web_readonly">Este recurso compartido es de solo lectura.</string>
     <string name="share_web_confirm_delete">¿Eliminar?</string>
     <string name="share_web_parent">Carpeta superior</string>
     <string name="share_web_download">Descargar</string>
-    <string name="share_web_rename">Renombrar</string>
-    <string name="share_web_delete">Eliminar</string>
     <string name="share_web_delete_selected">Eliminar seleccionados</string>
     <string name="share_web_new_name">Nuevo nombre</string>
     <string name="share_web_filter">Filtrar…</string>
@@ -799,8 +790,6 @@
     <string name="action_add_emby">Añadir servidor Emby…</string>
     <string name="group_media">Servidores multimedia</string>
     <string name="jf_url">URL del servidor (http(s)://host:8096)</string>
-    <string name="jf_user">Usuario</string>
-    <string name="jf_pass">Contraseña</string>
     <string name="jf_api_key">Clave API (opcional; sustituye contraseña)</string>
     <string name="jf_api_key_hint">Con clave API, el usuario solo elige el estado de visualización; vacío = primer usuario.</string>
     <string name="media_resume">Seguir viendo</string>
@@ -948,7 +937,6 @@
     <string name="website_advanced">Avanzado</string>
     <string name="website_basic_auth">Autenticación HTTP Basic (opcional)</string>
     <string name="website_basic_auth_username">Usuario</string>
-    <string name="website_basic_auth_password">Contraseña</string>
     <string name="website_basic_auth_invalid">El usuario no puede contener dos puntos; las credenciales no pueden contener caracteres de control.</string>
     <string name="website_download_location">Elegir otra ubicación</string>
     <string name="website_download_name">Nombre del archivo</string>
@@ -1206,7 +1194,6 @@
     <string name="sqlite_open_as">Abrir como SQLite</string>
     <string name="sqlite_columns">Columnas</string>
     <string name="sqlite_copy">Copiar</string>
-    <string name="sqlite_name">Nombre</string>
     <string name="sqlite_type">Tipo</string>
     <string name="sqlite_not_null">No nulo</string>
     <string name="sqlite_default">Predeterminado</string>
@@ -1272,6 +1259,7 @@
     <string name="restic_location_snapshot">Instantánea</string>
     <string name="settings_hide_toolbar">Ocultar la barra de herramientas</string>
     <string name="settings_hide_toolbar_desc">Mostrar terminal, cambio de panel, música y menú en una columna al inicio de la barra de acciones</string>
+    <string name="settings_auto_loop_short_videos">Repetir vídeos cortos automáticamente</string>
     <string name="settings_start_videos_without_audio">Iniciar vídeos sin audio</string>
     <string name="settings_start_videos_without_audio_desc">Desactivar las pistas de audio al abrir un vídeo. Usa el botón de pista de audio para activar el sonido.</string>
     <string name="settings_current_user_internal_storage_only">Mostrar solo el almacenamiento interno del usuario actual</string>

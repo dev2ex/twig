@@ -10,6 +10,7 @@
          The default tag is already used by Thumbs for async backfill staleness checks, so a separate id is needed. -->
     <item name="thumb_grow" type="id" />
     <item name="thumb_fixed_size" type="id" />
+    <item name="file_icon_request" type="id" />
     <!-- Tag on a row's meta TextView: which entry the pending size probe belongs to, so a
          recycled row never gets another row's number written into it (SizeProbes). -->
     <item name="size_probe" type="id" />

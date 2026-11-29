@@ -31,11 +31,14 @@ class FileSniffTest {
     }
 
     @Test
-    fun `iso media brands split video, audio and unsupported images`() {
+    fun `iso media brands split video, audio and images`() {
         assertEquals("mp4", FileSniff.detect(ftyp("isom")))
         assertEquals("mov", FileSniff.detect(ftyp("qt  ")))
         assertEquals("m4a", FileSniff.detect(ftyp("M4A ")))
-        assertNull(FileSniff.detect(ftyp("heic")))
+        assertEquals("heic", FileSniff.detect(ftyp("heic")))
+        assertEquals("avif", FileSniff.detect(ftyp("avif")))
+        // The generic HEIF brands say nothing about the format.
+        assertNull(FileSniff.detect(ftyp("mif1")))
     }
 
     @Test

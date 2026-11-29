@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.net.Uri
+import android.os.Build
 import android.webkit.MimeTypeMap
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
@@ -33,6 +34,22 @@ object OpenFiles {
     private val PREVIEW_EXT = setOf("md", "markdown", "html", "htm")
 
     private val IMAGE_EXT = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp", "svg")
+
+    /**
+     * Images the platform decoder only learned about in a later Android release:
+     * HEIF from Android 9 (API 28), AVIF from Android 12 (API 31).
+     *
+     * ★ Below that version the framework cannot decode the format **at all**, so the
+     * file must not be treated as an image there: the built-in viewer would only
+     * show "load failed", while the system resolver can still hand it to an app
+     * that does understand it (the gallery, the browser). So the type table is
+     * version-aware instead of listing every format unconditionally.
+     */
+    private val LATE_IMAGE_EXT = mapOf(
+        "heic" to 28,
+        "heif" to 28,
+        "avif" to 31,
+    )
     private val VIDEO_EXT = setOf("mp4", "mkv", "webm", "3gp", "m4v", "mov", "avi", "ts", "m2ts", "flv")
     private val AUDIO_EXT = setOf("mp3", "aac", "m4a", "flac", "ogg", "opus", "wav", "wma", "mid")
     private val DOC_EXT = setOf(
@@ -55,7 +72,11 @@ object OpenFiles {
     /** markdown/html: openable via [com.twig.app.ui.TextViewerActivity] preview mode (WebView render). */
     fun isPreviewable(file: XFile): Boolean = !file.isDir && file.extension in PREVIEW_EXT
 
-    fun isImage(file: XFile): Boolean = !file.isDir && file.extension in IMAGE_EXT
+    fun isImage(file: XFile): Boolean = !file.isDir && isImageExt(file.extension)
+
+    /** Whether [ext] names an image the running platform can decode. */
+    private fun isImageExt(ext: String): Boolean =
+        ext in IMAGE_EXT || (LATE_IMAGE_EXT[ext]?.let { Build.VERSION.SDK_INT >= it } == true)
 
     fun isVideo(file: XFile): Boolean = !file.isDir && file.extension in VIDEO_EXT
 
@@ -162,8 +183,23 @@ object OpenFiles {
         // Some devices' MimeTypeMap has no APK mapping; spell it out so the
         // installer is actually launched.
         if (ext == "apk") return "application/vnd.android.package-archive"
+        // MimeTypeMap only learned the modern still-image formats in later releases
+        // (AVIF in Android 12); without them the file would be shared and opened
+        // as an unknown blob.
+        when (ext) {
+            "avif" -> return "image/avif"
+            "heic" -> return "image/heic"
+            "heif" -> return "image/heif"
+        }
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
     }
+
+    internal fun knownOpenMimeOf(name: String): String? {
+        if (name.endsWith(".dwg", ignoreCase = true)) return "application/dwg"
+        return mimeOf(name).takeUnless { it == "*/*" }
+    }
+
+    internal fun openMimeOf(name: String): String = knownOpenMimeOf(name) ?: "application/octet-stream"
 
     private const val DIRECT_SHARE_LIMIT = 512L * 1024
 
@@ -227,8 +263,10 @@ object OpenFiles {
                 edit = true
             }
         }
+        val mime = openMimeOf(file.name)
+        target = StreamProvider.withOpenMime(context, target, mime)
         return Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(target, mimeOf(file.name))
+            setDataAndType(target, mime)
             clipData = ClipData.newRawUri(file.name, target)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (edit) addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -258,33 +296,68 @@ object OpenFiles {
         context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
             .filter { it.activityInfo.packageName != context.packageName }
 
-    private fun componentOf(info: ResolveInfo): ComponentName =
+    internal fun componentOf(info: ResolveInfo): ComponentName =
         ComponentName(info.activityInfo.packageName, info.activityInfo.name)
 
+    private fun canOfferEditors(intent: Intent): Boolean =
+        intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
+
+    private fun editors(context: Context, intent: Intent): List<ResolveInfo> =
+        if (canOfferEditors(intent)) viewers(context, Intent(intent).setAction(Intent.ACTION_EDIT)) else emptyList()
+
     private fun editOnlyViewers(context: Context, intent: Intent): List<ResolveInfo> {
-        if (intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0) return emptyList()
+        val editors = editors(context, intent)
+        if (editors.isEmpty()) return emptyList()
         val viewComponents = viewers(context, intent).map(::componentOf).toSet()
-        return viewers(context, Intent(intent).setAction(Intent.ACTION_EDIT))
-            .filter { componentOf(it) !in viewComponents }.distinctBy(::componentOf)
+        return editors.filter { componentOf(it) !in viewComponents }.distinctBy(::componentOf)
     }
+
+    internal data class AppTarget(val component: ComponentName, val wildcard: Boolean)
+
+    internal fun withWildcardMime(intent: Intent): Intent =
+        Intent(intent).setDataAndType(intent.data, "*/*")
+
+    internal fun defaultAppIntent(context: Context, file: XFile, wildcard: Boolean): Intent {
+        val intent = externalIntent(context, file)
+        return if (wildcard) withWildcardMime(intent) else intent
+    }
+
+    internal fun resolveViewers(context: Context, intent: Intent): List<ResolveInfo> =
+        (viewers(context, intent) + editors(context, intent)).distinctBy(::componentOf)
+
+    internal fun resolveSystemViewer(context: Context, intent: Intent): ResolveInfo? {
+        val resolved = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) ?: return null
+        val component = componentOf(resolved)
+        return resolved.takeIf { viewers(context, intent).any { componentOf(it) == component } }
+    }
+
+    internal fun launchDefaultApp(context: Context, intent: Intent, component: ComponentName): Boolean =
+        launchComponent(context, intent, component, requireMatch = true)
 
     /** Readers first, followed by edit-only apps, with each component offered once. */
-    fun resolveViewers(context: Context, file: XFile): List<ResolveInfo> {
-        val intent = externalIntent(context, file)
-        return (viewers(context, intent) + editOnlyViewers(context, intent)).distinctBy(::componentOf)
-    }
+    fun resolveViewers(context: Context, file: XFile): List<ResolveInfo> =
+        resolveViewers(context, externalIntent(context, file))
 
-    /** Use EDIT only for writable documents and components that do not handle VIEW. */
-    fun openWithComponent(context: Context, file: XFile, component: ComponentName): Boolean {
-        val intent = externalIntent(context, file)
-        if (editOnlyViewers(context, intent).any { componentOf(it) == component }) {
-            intent.action = Intent.ACTION_EDIT
+    /** Pinned shortcuts can still try their explicit VIEW activity if its filter changed. */
+    fun openWithComponent(context: Context, file: XFile, component: ComponentName): Boolean =
+        launchComponent(context, externalIntent(context, file), component, requireMatch = false)
+
+    private fun launchComponent(context: Context, intent: Intent, component: ComponentName, requireMatch: Boolean): Boolean {
+        val target = Intent(intent).setComponent(component)
+        if ((requireMatch || canOfferEditors(intent)) && viewers(context, intent).none { componentOf(it) == component }) {
+            if (editors(context, intent).any { componentOf(it) == component }) {
+                target.action = Intent.ACTION_EDIT
+            } else if (requireMatch) {
+                return false
+            }
         }
-        intent.component = component
         return try {
-            context.startActivity(intent)
+            context.startActivity(target)
             true
         } catch (_: ActivityNotFoundException) {
+            false
+        } catch (error: SecurityException) {
+            if (!requireMatch) throw error
             false
         }
     }

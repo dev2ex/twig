@@ -26,7 +26,7 @@ object DeleteUi {
             setTint(ContextCompat.getColor(context, R.color.menu_icon_danger))
         }
         return AlertDialog.Builder(context)
-            .setTitle(R.string.strip_delete)
+            .setTitle(R.string.action_delete)
             .setIcon(icon)
             .setMessage(if (names.size == 1) names.single() else context.getString(R.string.title_selected_count, names.size))
             .setNegativeButton(R.string.dialog_cancel, null)
@@ -75,7 +75,7 @@ object DeleteUi {
             confirmation(context, plan.map { it.file.name })
                 .setView(content)
                 .setOnDismissListener { onDismiss?.invoke() }
-                .setPositiveButton(R.string.strip_delete) { _, _ ->
+                .setPositiveButton(R.string.action_delete) { _, _ ->
                     val recycle = useTrash?.isChecked == true
                     runConfirmed(context, scope, Transfers.Work.Delete(plan, recycle), onFinished)
                 }.show()
@@ -90,7 +90,7 @@ object DeleteUi {
         if (work.items.isEmpty()) return
         val app = context.applicationContext
         val session = Transfers.Session(
-            work, R.string.strip_delete,
+            work, R.string.action_delete,
             context.getString(R.string.title_selected_count, work.items.size), R.drawable.ic_delete,
             CopyEngine.Plan(0, work.items.count { !it.isDir }, work.items.count { it.isDir }),
         )

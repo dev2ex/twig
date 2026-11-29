@@ -52,7 +52,7 @@ class TrashDialogs(private val ctx: Context, private val owner: LifecycleOwner, 
                     actions += extraActions
                     actions.item(ctx.getString(R.string.trash_delete_permanently), R.drawable.ic_delete, DANGER) {
                         DeleteUi.confirmation(ctx, listOf(file.name))
-                            .setPositiveButton(R.string.strip_delete) { _, _ ->
+                            .setPositiveButton(R.string.action_delete) { _, _ ->
                                 DeleteUi.runConfirmed(ctx, owner.lifecycleScope, Transfers.Work.Purge(listOf(file to item))) { changed() }
                             }
                             .show().track()

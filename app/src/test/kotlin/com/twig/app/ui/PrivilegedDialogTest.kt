@@ -96,7 +96,7 @@ class PrivilegedDialogTest {
             isShown(dialog, listView),
         )
         assertEquals("should be a choice of three: Off / Root / Shizuku", 3, listView.adapter.count)
-        assertEquals(activity.getString(R.string.priv_mode_off), listView.adapter.getItem(0).toString())
+        assertEquals(activity.getString(R.string.common_off), listView.adapter.getItem(0).toString())
         assertEquals(activity.getString(R.string.priv_mode_shizuku), listView.adapter.getItem(2).toString())
     }
 

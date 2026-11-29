@@ -87,7 +87,7 @@ class DeleteProgressTest {
 
     private fun session(vararg names: String) = Transfers.Session(
         Transfers.Work.Delete(names.map { TrashStore.Target(XFile("delete-test", "/$it", false), null) }, false),
-        R.string.strip_delete, "batch", R.drawable.ic_delete, null,
+        R.string.action_delete, "batch", R.drawable.ic_delete, null,
     )
 
     @Test fun `deletion survives its starting screen and notification restores the progress dialog`() {
@@ -194,7 +194,7 @@ class DeleteProgressTest {
         File(folder, "nested/data").writeText("delete")
         val keep = File(directory, "keep").apply { writeText("keep") }
         val target = TrashStore.Target(XFile("file", folder.path, true), null)
-        val session = Transfers.Session(Transfers.Work.Delete(listOf(target), false), R.string.strip_delete, "", R.drawable.ic_delete, null)
+        val session = Transfers.Session(Transfers.Work.Delete(listOf(target), false), R.string.action_delete, "", R.drawable.ic_delete, null)
         assertTrue(Transfers.start(app, session))
         Thread { Transfers.execute(app, session) {} }.start()
         waitFor { Transfers.active == null }
@@ -203,7 +203,7 @@ class DeleteProgressTest {
         assertEquals("keep", keep.readText())
         assertEquals(0, session.dirsLeft)
         val notification = shadowOf(app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications.single()
-        assertEquals(app.getString(R.string.strip_delete), notification.extras.getString("android.title"))
+        assertEquals(app.getString(R.string.action_delete), notification.extras.getString("android.title"))
         assertEquals(app.getString(R.string.msg_done), notification.extras.getString("android.text"))
     }
 }

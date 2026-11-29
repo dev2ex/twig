@@ -1,9 +1,7 @@
 package com.twig.app
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
@@ -20,7 +18,7 @@ import com.twig.core.UnixPermissions
 import java.io.ByteArrayInputStream
 
 /**
- * Data source for the properties card: basic info + open-with (default app / available apps) +
+ * Data source for the properties card: basic info +
  * EXIF (images) / media info (audio & video) / app info (apk) appended by type.
  * All via system APIs (ExifInterface / MediaMetadataRetriever / PackageManager), zero extra
  * dependencies; non-local sources are read via openInput stream or StreamProvider's content
@@ -73,7 +71,7 @@ object FileInfo {
         totals: com.twig.app.index.IndexTotals? = null,
         directCounts: Pair<Long, Long>? = null): Details {
         val rows = buildList {
-            add(s(ctx, R.string.info_name) to name)
+            add(s(ctx, R.string.common_name) to name)
             add(s(ctx, R.string.info_path) to file.path)
             if (file.scheme != "index") add(s(ctx, R.string.info_source) to Format.schemeLabel(file.scheme))
             add(s(ctx, R.string.info_type) to (if (file.isSymbolicLink) s(ctx, R.string.info_symbolic_link) else if (file.isDir) s(ctx, R.string.info_folder) else OpenFiles.mimeOf(file.name)))
@@ -89,7 +87,7 @@ object FileInfo {
                 add(s(ctx, if (totals.exact) R.string.info_total_size else R.string.index_known_bytes) to
                     s(ctx, R.string.info_size_value, Format.size(totals.knownBytes), "%,d".format(totals.knownBytes)))
             } else if (!file.isDir && file.size >= 0) {
-                add(s(ctx, R.string.info_size) to s(ctx, R.string.info_size_value, Format.size(file.size), "%,d".format(file.size)))
+                add(s(ctx, R.string.common_size) to s(ctx, R.string.info_size_value, Format.size(file.size), "%,d".format(file.size)))
             }
             if (!file.isDir) add(modified)
         }
@@ -149,7 +147,7 @@ object FileInfo {
 
     private fun basic(ctx: Context, file: XFile, remote: MediaDetails? = null, includeContents: Boolean = true, unix: UnixMetadata? = null): Section {
         val rows = ArrayList<Pair<String, String>>()
-        rows += s(ctx, R.string.info_name) to file.name
+        rows += s(ctx, R.string.common_name) to file.name
         val trash = if (file.scheme == "trash" && file.path != "/") (FsRegistry.of(file) as TrashFileSystem).let { fs ->
             val item = fs.item(file)
             val payload = fs.store.payload(item.entry, item.relative)
@@ -193,7 +191,7 @@ object FileInfo {
             // specifically — use the real value when available
             val bytes = remote?.size?.takeIf { it > 0 } ?: file.size
             if (bytes > 0 || Format.sizeOrNull(file) != null) {
-                rows += s(ctx, R.string.info_size) to
+                rows += s(ctx, R.string.common_size) to
                     s(ctx, R.string.info_size_value, Format.size(bytes), "%,d".format(bytes))
             }
         }
@@ -201,7 +199,6 @@ object FileInfo {
         if (modified > 0) rows += s(ctx, R.string.info_modified) to Format.time(modified, ctx)
         if (trash == null) rows += s(ctx, R.string.info_writable) to
             s(ctx, if (file.canWrite) R.string.info_yes else R.string.info_no)
-        if (!file.isDir && file.canRead) rows += apps(ctx, file) // open-with merged into basic info
         return Section(s(ctx, R.string.info_section_basic), rows)
     }
 
@@ -240,21 +237,6 @@ object FileInfo {
         s(ctx, if (stat.incomplete) R.string.index_known_bytes else R.string.info_total_size) to
             s(ctx, R.string.info_size_value, Format.size(stat.bytes), "%,d".format(stat.bytes)),
     )
-
-    // ---- Open with ----
-
-    private fun apps(ctx: Context, file: XFile): List<Pair<String, String>> = runCatching {
-        val pm = ctx.packageManager
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(StreamProvider.uriFor(ctx, file), OpenFiles.mimeOf(file.name))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val rows = ArrayList<Pair<String, String>>()
-        pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
-            ?.takeIf { it.packageName != "android" } // system returns the resolver itself when there's no default
-            ?.let { rows += s(ctx, R.string.info_default_app) to it.loadLabel(pm).toString() }
-        rows
-    }.getOrDefault(emptyList())
 
     // ---- Image EXIF ----
 

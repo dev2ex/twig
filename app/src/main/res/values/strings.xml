@@ -6,13 +6,11 @@
     <string name="action_up">Up</string>
     <string name="action_refresh">Refresh</string>
     <string name="strip_up">Up</string>
-    <string name="strip_refresh">Refresh</string>
     <string name="strip_new_folder">New</string>
     <string name="strip_copy">Copy</string>
     <string name="strip_move">Move</string>
     <string name="strip_rename">Rename</string>
     <string name="strip_compress">Compress</string>
-    <string name="strip_delete">Delete</string>
     <string name="confirm_delete_server">Delete server %1$s?</string>
     <string name="msg_pick_dir_first">Tap a folder first to set it as the target</string>
     <string name="msg_pick_other_dir_first">Tap a folder in the other pane first to set it as the target</string>
@@ -74,7 +72,7 @@
     <string name="strip_term">Term</string>
     <string name="strip_swap">Panes</string>
     <string name="strip_menu">Menu</string>
-    <string name="strip_search">Search</string>
+    <string name="action_search">Search</string>
     <string name="strip_pattern">Pattern</string>
     <string name="pattern_history">Recent patterns</string>
     <string name="pattern_files">Files</string>
@@ -104,7 +102,6 @@
     <string name="err_goto_not_dir">%1$s is not a folder</string>
     <string name="action_add_favorite">Add to favorites</string>
     <string name="action_remove_favorite">Remove from favorites</string>
-    <string name="action_rename_favorite">Rename</string>
     <string name="action_show_compare_paths">Show both paths</string>
     <string name="compare_paths_msg">Left: %1$s\nRight: %2$s</string>
     <string name="action_clip_add">Copy to clipboard</string>
@@ -130,7 +127,7 @@
     <string name="shortcut_source_unavailable">Couldn\'t reach this file\'s source; opening Twig instead</string>
     <string name="confirm_remove_favorite">Remove %1$s from favorites?</string>
     <string name="action_rename">Rename</string>
-    <string name="hint_name">Name</string>
+    <string name="common_name">Name</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancel</string>
     <string name="perm_needed_title">Storage access needed</string>
@@ -191,13 +188,12 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_oled">Black (OLED)</string>
     <string name="conn_connect">Connect</string>
-    <string name="conn_delete">Delete</string>
     <string name="no_saved_connections">No saved connections</string>
     <string name="saf_failed">SAF open failed: %1$s</string>
     <string name="ftp_host">Host</string>
     <string name="ftp_port">Port</string>
-    <string name="ftp_user">Username</string>
-    <string name="ftp_pass">Password</string>
+    <string name="common_username">Username</string>
+    <string name="common_password">Password</string>
     <string name="conn_name">Name/note (optional)</string>
     <string name="sftp_pass_hint">Password / private key passphrase (optional)</string>
     <string name="sftp_key">Private key file (optional)</string>
@@ -397,7 +393,6 @@
     <string name="viewer_theme">Color scheme</string>
     <string name="viewer_wrap">Word wrap</string>
     <string name="viewer_line_numbers">Line numbers</string>
-    <string name="viewer_search">Search</string>
     <string name="viewer_load_external_resources">Load external resources</string>
     <string name="viewer_text_bigger">Larger text</string>
     <string name="viewer_text_smaller">Smaller text</string>
@@ -448,7 +443,6 @@
     <string name="music_playlists">Playlists</string>
     <string name="music_new_playlist">New playlist</string>
     <string name="music_new_playlist_hint">Playlist name</string>
-    <string name="music_rename">Rename</string>
     <string name="music_export">Export</string>
     <string name="music_export_missing">Playlist no longer exists</string>
     <string name="music_export_source_missing">Source unavailable: %1$s</string>
@@ -506,7 +500,6 @@
     <string name="install_failed">Install failed: %1$s</string>
     <string name="install_done">Installed</string>
     <string name="install_need_permission">Installing an app bundle needs the \"install unknown apps\" permission for Twig.</string>
-    <string name="install_settings">Go to settings</string>
     <string name="capacity_format">%1$s free / %2$s total</string>
     <string name="action_add_smb">Add SMB server…</string>
     <string name="action_add_ftp">Add FTP server…</string>
@@ -620,7 +613,7 @@
     <string name="settings_section_privileged">Privileged access</string>
     <string name="settings_privileged">Elevated file access</string>
     <string name="settings_privileged_desc">Read and write directories the app cannot reach on its own, such as /data and Android/data</string>
-    <string name="priv_mode_off">Off</string>
+    <string name="common_off">Off</string>
     <string name="priv_mode_root">Root (su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Off</string>
@@ -720,7 +713,6 @@
     <string name="info_section_media">Media</string>
     <string name="info_section_app">App</string>
     <string name="info_selected">Selected</string>
-    <string name="info_name">Name</string>
     <string name="info_path">Path</string>
     <string name="info_copied">Copied</string>
     <string name="info_source">Source</string>
@@ -730,13 +722,19 @@
     <string name="info_contains_value">%1$d folders, %2$d files</string>
     <string name="info_contains_all">Contains (all)</string>
     <string name="info_total_size">Total size</string>
-    <string name="info_size">Size</string>
+    <string name="common_size">Size</string>
     <string name="info_size_value">%1$s (%2$s bytes)</string>
     <string name="info_modified">Modified</string>
     <string name="info_writable">Writable</string>
     <string name="info_yes">Yes</string>
     <string name="info_no">No</string>
     <string name="info_default_app">Default app</string>
+    <string name="default_app_choose">Choose default app</string>
+    <string name="default_app_matching">Matching type</string>
+    <string name="default_app_all">All types */*</string>
+    <string name="default_app_automatic">Restore automatic</string>
+    <string name="default_app_pdf" translatable="false">PDF</string>
+    <string name="default_app_twig" translatable="false">Twig · %1$s</string>
     <string name="info_dimensions">Dimensions</string>
     <string name="info_taken_at">Date taken</string>
     <string name="info_camera">Camera</string>
@@ -822,19 +820,14 @@
 
     <!-- Pages served to the browser -->
     <string name="share_web_sources">All sources</string>
-    <string name="share_web_name">Name</string>
-    <string name="share_web_size">Size</string>
     <string name="share_web_modified">Modified</string>
     <string name="share_web_empty">This folder is empty</string>
     <string name="share_web_upload">Upload</string>
-    <string name="share_web_new_folder">New folder</string>
     <string name="share_web_drop_hint">Drop files here to upload</string>
     <string name="share_web_readonly">This share is read-only.</string>
     <string name="share_web_confirm_delete">Delete?</string>
     <string name="share_web_parent">Parent folder</string>
     <string name="share_web_download">Download</string>
-    <string name="share_web_rename">Rename</string>
-    <string name="share_web_delete">Delete</string>
     <string name="share_web_delete_selected">Delete selected</string>
     <string name="share_web_new_name">New name</string>
     <string name="share_web_filter">Filter…</string>
@@ -847,8 +840,6 @@
     <string name="action_add_emby">Add Emby server…</string>
     <string name="group_media">Media servers</string>
     <string name="jf_url">Server URL (http(s)://host:8096)</string>
-    <string name="jf_user">Username</string>
-    <string name="jf_pass">Password</string>
     <string name="jf_api_key">API key (optional; used instead of the password)</string>
     <string name="jf_api_key_hint">With an API key, the username only selects whose watch state to use — leave it empty to take the first user.</string>
     <string name="media_resume">Continue watching</string>
@@ -1019,7 +1010,6 @@
     <string name="website_advanced">Advanced</string>
     <string name="website_basic_auth">HTTP Basic authentication (optional)</string>
     <string name="website_basic_auth_username">Username</string>
-    <string name="website_basic_auth_password">Password</string>
     <string name="website_basic_auth_invalid">The username cannot contain a colon; credentials cannot contain control characters.</string>
     <string name="website_download_location">Choose another location</string>
     <string name="website_download_name">File name</string>
@@ -1285,7 +1275,6 @@
     <string name="sqlite_open_as">Open as SQLite</string>
     <string name="sqlite_columns">Columns</string>
     <string name="sqlite_copy">Copy</string>
-    <string name="sqlite_name">Name</string>
     <string name="sqlite_type">Type</string>
     <string name="sqlite_not_null">Not null</string>
     <string name="sqlite_default">Default</string>
@@ -1351,6 +1340,7 @@
     <string name="restic_location_snapshot">Snapshot</string>
     <string name="settings_hide_toolbar">Hide toolbar</string>
     <string name="settings_hide_toolbar_desc">Move terminal, pane switch, music and menu actions to the top of the action strip in a single column</string>
+    <string name="settings_auto_loop_short_videos">Auto-loop short videos</string>
     <string name="settings_start_videos_without_audio">Start videos with audio off</string>
     <string name="settings_start_videos_without_audio_desc">Disable audio tracks when opening a video. Use the audio-track button to turn sound on.</string>
     <string name="settings_current_user_internal_storage_only">Only show current user’s internal storage</string>

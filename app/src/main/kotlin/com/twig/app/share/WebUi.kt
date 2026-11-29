@@ -133,8 +133,8 @@ class WebUi(
         val acts = buildString {
             if (!isDir) append(act("dl", "i-dl", str(R.string.share_web_download), href = href))
             if (writable) {
-                append(act("rn", "i-pen", str(R.string.share_web_rename), name = name))
-                append(act("del", "i-x", str(R.string.share_web_delete), name = name))
+                append(act("rn", "i-pen", str(R.string.action_rename), name = name))
+                append(act("del", "i-x", str(R.string.action_delete), name = name))
             }
         }
         val check = if (writable) {
@@ -205,7 +205,7 @@ class WebUi(
             """
             <div class="tools">
               <button id="pick" class="primary">${icon("i-up-arrow")}${html(str(R.string.share_web_upload))}</button>
-              <button id="mk">${icon("i-plus")}${html(str(R.string.share_web_new_folder))}</button>
+              <button id="mk">${icon("i-plus")}${html(str(R.string.action_new_folder))}</button>
               <button id="delsel" class="danger" hidden>${icon("i-x")}<span></span></button>
               <input type="file" id="files" multiple hidden>
             </div>
@@ -245,8 +245,8 @@ class WebUi(
                   <thead><tr>
                     $selHead
                     <th class="ic"></th>
-                    <th class="s" data-k="name"><span>${html(str(R.string.share_web_name))}</span></th>
-                    <th class="s sz" data-k="size"><span>${html(str(R.string.share_web_size))}</span></th>
+                    <th class="s" data-k="name"><span>${html(str(R.string.common_name))}</span></th>
+                    <th class="s sz" data-k="size"><span>${html(str(R.string.common_size))}</span></th>
                     <th class="s dt" data-k="time"><span>${html(str(R.string.share_web_modified))}</span></th>
                     <th class="ac"></th>
                   </tr></thead>
@@ -287,7 +287,7 @@ class WebUi(
         ${'$'}('#pick').onclick=function(){input.click();};
         input.onchange=function(){upload(input.files);input.value='';};
         ${'$'}('#mk').onclick=function(){
-          var n=prompt(${jsStr(str(R.string.share_web_new_folder))});if(!n)return;
+          var n=prompt(${jsStr(str(R.string.action_new_folder))});if(!n)return;
           var fd=new FormData();fd.append('name',n);post('mkdir',fd);};
         ['dragenter','dragover'].forEach(function(e){
           document.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add('over');});});

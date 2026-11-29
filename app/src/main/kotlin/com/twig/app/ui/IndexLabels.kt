@@ -26,7 +26,7 @@ internal fun com.twig.app.index.IndexFilter.label(ctx: Context, sizeInput: Pair<
     if (minBytes != null || maxBytes != null) {
         val from = sizeInput?.first ?: minBytes?.toString().orEmpty()
         val to = sizeInput?.second ?: maxBytes?.toString().orEmpty()
-        add("${ctx.getString(R.string.info_size)}: ${"$from .. $to".trim()}")
+        add("${ctx.getString(R.string.common_size)}: ${"$from .. $to".trim()}")
     }
     if (minMtimeMs != null || maxMtimeMs != null) {
         val format = searchDateFormat()

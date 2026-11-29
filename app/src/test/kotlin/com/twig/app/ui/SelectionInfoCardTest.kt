@@ -64,7 +64,7 @@ class SelectionInfoCardTest {
         assertFalse(info.scanning)
         val fields = info.details!!.sections.single().rows.toMap()
         assertEquals("2", fields[app.getString(R.string.info_selected)])
-        assertFalse(fields.containsKey(app.getString(R.string.info_name)))
+        assertFalse(fields.containsKey(app.getString(R.string.common_name)))
         assertEquals(app.getString(R.string.info_contains_value, 0, 2), fields[app.getString(R.string.info_contains)])
         assertEquals(app.getString(R.string.info_size_value, "8 B", "8"), fields[app.getString(R.string.info_total_size)])
         assertEquals(2, rows.filterIsInstance<PaneViewModel.InfoNode>().map { it.key }.toSet().size)

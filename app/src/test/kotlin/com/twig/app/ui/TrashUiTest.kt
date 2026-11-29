@@ -96,7 +96,7 @@ class TrashUiTest {
             DeleteUi.confirm(host.get(), host.get(), listOf(file())) { fail("cancel must not delete") }
             val cancel = dialogAfter(before)
             assertEquals(original.name, cancel.findViewById<TextView>(android.R.id.message)!!.text)
-            assertEquals(app.getString(R.string.strip_delete), cancel.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text)
+            assertEquals(app.getString(R.string.action_delete), cancel.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text)
             cancel.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
             assertEquals("keep me", original.readText())
             val finished = AtomicBoolean()
@@ -450,7 +450,7 @@ class TrashUiTest {
             longClick.invoke(fragment, dirNode)
             val dirMenu = dialogAfter(menu)
             val dirLabels = (0 until dirMenu.listView.adapter.count).map { dirMenu.listView.adapter.getItem(it).toString() }
-            listOf(R.string.file_info, R.string.action_refresh, R.string.strip_search, R.string.strip_map,
+            listOf(R.string.file_info, R.string.action_refresh, R.string.action_search, R.string.strip_map,
                 R.string.strip_copy, R.string.strip_compress).forEach { assertTrue(app.getString(it) in dirLabels) }
             assertFalse(app.getString(R.string.open_with_external) in dirLabels)
             dirMenu.dismiss()

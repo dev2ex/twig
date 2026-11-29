@@ -53,6 +53,7 @@ import com.twig.fs.smb.SmbFileSystem
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -229,6 +230,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val dirStat: DirStat? = null,
         val scanning: Boolean = false,
         val selection: Boolean = false,
+        val expandableFile: Boolean = false,
+        val sqlite: Boolean = false,
     ) : Node {
         override val key: String get() = if (selection) "info:selection" else "info:${fileKey(file)}"
     }
@@ -918,44 +921,78 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         resolvePending() // Local positions resolve immediately; network ones retry inside the loop once the server is up.
         rebuild()
         viewModelScope.launch {
-            for (p in parsed) {
-                if (p.getOrNull(0) == "group") continue
-                // IO only retrieves data; the table writes happen on the main thread
-                // below — see the class header comment for the threading rule.
-                val fetched = withContext(io) {
-                    runCatching {
-                        when (p[0]) {
-                            "server" -> fetchServer(p[1])
-                            "file", "nestedfile" -> fetchDir(
-                                XFile("file", p[1], isDir = true),
-                                TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!,
-                            )
-                            // A saved app entry can be an APK explicitly opened as an archive.
-                            "apps" -> FsRegistry.of(AppsFileSystem.SCHEME).stat(p[1])?.let { fetchDir(it) }
-                            "conn" -> connFor(p[1])?.let { fetchDir(XFile(schemeForConn(it), p[2], isDir = true)) }
-                            "fav" -> fetchFavoriteById(p[1])
-                            else -> null
-                        }
-                    }.getOrNull()
+            // Start independent local reads together. Fetch network locations in the
+            // original order because they share connection and listing state.
+            val locations = parsed.withIndex().filter { it.value[0] != "group" }
+            val localReads = locations.filter { it.value[0] in LOCAL_DESCRIPTORS }
+                .associate { (index, p) -> index to async(io) { fetchRestored(p) } }
+            try {
+                for ((index, p) in locations) {
+                    if (!restoring) return@launch
+                    val localRead = localReads[index]
+                    val fetched = if (localRead != null) localRead.await()
+                        else withContext(io) { fetchRestored(p) }
+                    if (!restoring) return@launch // A collapse-all action abandoned this restoration.
+                    fetched?.let {
+                        if (p[0] == "apps" && !it.file.isDir) forcedArchive.add(it.key)
+                        applyRestored(it)
+                    }
+                    when (p[0]) {
+                        "server" -> connecting.remove("s:${p[1]}")
+                        "file", "nestedfile" -> loadingKeys.remove(TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!)
+                        "apps" -> loadingKeys.remove(fileKey(XFile(AppsFileSystem.SCHEME, p[1], isDir = true)))
+                        "fav" -> connecting.remove("fav:${p[1]}")
+                        else -> Unit
+                    }
+                    resolvePending()
+                    scheduleRebuild()
                 }
-                if (!restoring) return@launch // A collapse-all action abandoned this restoration.
-                fetched?.let {
-                    if (p[0] == "apps" && !it.file.isDir) forcedArchive.add(it.key)
-                    applyRestored(it)
-                }
-                when (p[0]) {
-                    "server" -> connecting.remove("s:${p[1]}")
-                    "file", "nestedfile" -> loadingKeys.remove(TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!)
-                    "apps" -> loadingKeys.remove(fileKey(XFile(AppsFileSystem.SCHEME, p[1], isDir = true)))
-                    "fav" -> connecting.remove("fav:${p[1]}")
-                    else -> Unit
-                }
-                resolvePending()
-                rebuild()
+            } finally {
+                // Abandoned restoration: the fetches that are still running are of no use.
+                localReads.values.forEach { it.cancel() }
             }
             upgradeContainerKey()
             restoring = false
             refreshRootItems() // Final rows also discard a location whose source was hidden during restoration.
+        }
+    }
+
+    /** Descriptors that point at a local directory: they can be listed side by side. */
+    private val LOCAL_DESCRIPTORS = setOf("file", "nestedfile", "apps")
+
+    /**
+     * One restore location, read on IO. The table writes happen on the main thread — see the
+     * class header comment for the threading rule.
+     */
+    private fun fetchRestored(p: List<String>): Restored? = runCatching {
+        when (p[0]) {
+            "server" -> fetchServer(p[1])
+            "file", "nestedfile" -> fetchDir(
+                XFile("file", p[1], isDir = true),
+                TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!,
+            )
+            // A saved app entry can be an APK explicitly opened as an archive.
+            "apps" -> FsRegistry.of(AppsFileSystem.SCHEME).stat(p[1])?.let { fetchDir(it) }
+            "conn" -> connFor(p[1])?.let { fetchDir(XFile(schemeForConn(it), p[2], isDir = true)) }
+            "fav" -> fetchFavoriteById(p[1])
+            else -> null
+        }
+    }.getOrNull()
+
+    /**
+     * Rebuild the rows, at most once per frame.
+     *
+     * ★ Restoring a saved tree applied one location after another, and every rebuild walks
+     * the whole tree and re-diffs the whole list, so a tree with many expanded locations
+     * paid for that once per location. The locations now arrive together (they are fetched
+     * concurrently), and one rebuild per frame is enough to show them.
+     */
+    private fun scheduleRebuild() {
+        if (rebuildScheduled) return
+        rebuildScheduled = true
+        rebuildHandler.post {
+            rebuildScheduled = false
+            rebuild()
         }
     }
 
@@ -2206,9 +2243,19 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         refreshQuietly(localRefreshTargets())
     }
 
-    /** onResume also checks the current directory on any backend, including server/favorite roots. */
     private var propertiesIndexPolicy = com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(getApplication())
-    fun refreshOnResume() {
+
+    /**
+     * onResume also checks the current directory on any backend, including server/favorite roots.
+     *
+     * ★ Expanded **local** directories are only re-read when [reReadExpanded] is set.
+     * Every expanded local directory already has a file watcher, so re-listing all of them
+     * on every resume meant reading the whole visible tree again (one stat per file) just
+     * to find nothing — that read is what made "coming back from a file" feel slow.
+     * Events that arrive while the app sits in the background are remembered by the pane
+     * and replayed here, so a change made in another app still shows up.
+     */
+    fun refreshOnResume(reReadExpanded: Boolean = false) {
         reloadIndexBrowser(clearBeforeRead = true)
         val policy = com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(getApplication())
         if (policy != propertiesIndexPolicy) {
@@ -2217,7 +2264,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 .distinctBy { if (it.selection) "selection" else fileKey(it.file) }.forEach { updateInfoStats(it) }
         }
         refreshTrashRoot()
-        val targets = localRefreshTargets().toMap(LinkedHashMap())
+        val targets = LinkedHashMap<String, XFile>()
+        if (reReadExpanded) localRefreshTargets().forEach { (key, file) -> targets[key] = file }
         expandedSnapshot().forEach { key ->
             keyFile[key]?.takeIf { it.scheme == "trash" && it.isDir }?.let { targets[key] = it }
         }
@@ -3990,7 +4038,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Building the tree ----
 
+    private val rebuildHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var rebuildScheduled = false
+
     private fun rebuild() {
+        // A scheduled rebuild is older than this one; drop it instead of rendering twice.
+        if (rebuildScheduled) {
+            rebuildScheduled = false
+            rebuildHandler.removeCallbacksAndMessages(null)
+        }
         pruneUsage()
         val trashEnabled = Prefs.trashEnabled(getApplication())
         if (trashEnabled && !trashPresenceLoaded && trashRefresh?.isActive != true) refreshTrashRoot()
@@ -4133,7 +4189,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val rowPrefix = if (keyPrefix.isEmpty() && depth > 0 && fileKey in storageShortcutKeys)
             TreeKeys.NESTED_STORAGE_PREFIX else keyPrefix
         val key = rowPrefix + fileKey
-        val expandable = file.isDir || expandableArchive(file, key) || isSqlite(file, key)
+        val sqlite = isSqlite(file, key)
+        val expandable = file.isDir || expandableArchive(file, key) || sqlite
         if (expandable) keyFile[key] = file
         val exp = expandable && expanded.contains(key)
         // A directory with a search result hangs shows the chevron as "expanded" (even if not actually expanded) — visually echoing the search-result virtual directory below; this only affects the icon, the actual children list is still only fetched/rendered when exp is true, so a collapsed directory that starts a search won't also show its original files/dirs below.
@@ -4147,8 +4204,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             hasVirtualChildren = searchState.containsKey(fileKey) || gitInfo.containsKey(fileKey) ||
                 resticRepos.contains(fileKey) || (AndroidDataAccess.isRootHint(file) && file.path !in readableDataRoots),
         )
-        addAttachments(rows, file, depth)
-        if (exp && isSqlite(file, key)) {
+        addAttachments(rows, file, depth, expandableFile = expandable && !file.isDir, sqlite = sqlite)
+        if (exp && sqlite) {
             rows.addAll(sqliteTree.rows(key, depth + 1))
         } else if (exp) {
             // Put the git virtual root first, no need to dig through a pile of real files.
@@ -4170,7 +4227,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 rows += ActionNode(AndroidDataAccess.ACTION_PREFIX + file.path,
                     str(R.string.android_data_grant), depth + 1)
             }
-            if (resticRepos.contains(fileKey(file))) addRestic(rows, file, depth + 1)
+            addResticIfDetected(rows, file, depth + 1)
         }
     }
 
@@ -4192,7 +4249,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * Favorite rows don't go through [addFile], but their menu can still open
      * properties / start a search — so this method is shared between the two.
      */
-    private fun addAttachments(rows: MutableList<Node>, file: XFile, depth: Int) {
+    private fun addAttachments(
+        rows: MutableList<Node>,
+        file: XFile,
+        depth: Int,
+        expandableFile: Boolean = false,
+        sqlite: Boolean = false,
+    ) {
         val key = fileKey(file)
         // The same directory may appear multiple times in the tree (favorite + its
         // original position in the storage tree, the same directory in search results,
@@ -4207,6 +4270,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 hashing = hashing.contains(key),
                 dirStat = dirScan[key]?.stat,
                 scanning = dirScan[key]?.scanning == true,
+                expandableFile = expandableFile,
+                sqlite = sqlite,
             )
         }
         searchState[key]?.let { st ->
@@ -4251,8 +4316,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         return Listing.Git(key, dir, scheme, label, cheap)
     }
 
-    private fun addRestic(rows: MutableList<Node>, repoDir: XFile, depth: Int) {
-        val nodeKey = "restic:${fileKey(repoDir)}"
+    private fun addResticIfDetected(rows: MutableList<Node>, dir: XFile?, depth: Int) {
+        if (dir == null) return
+        val dirKey = fileKey(dir)
+        if (dirKey !in resticRepos) return
+        val nodeKey = "restic:$dirKey"
         // "Unlocked" = the repo is open **AND** the snapshot list was also fetched.
         // If we only checked resticScheme, a single "open succeeded, list snapshots
         // failed" would pin this row as unlocked forever, yet tapping it expands to
@@ -4260,7 +4328,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         // re-walks the unlock path on tap, self-healing.
         val unlocked = resticScheme.containsKey(nodeKey) && children.containsKey(nodeKey)
         val exp = expanded.contains(nodeKey)
-        rows += ResticNode(repoDir, depth, exp, unlocked, busy(nodeKey))
+        rows += ResticNode(dir, depth, exp, unlocked, busy(nodeKey))
         if (exp && unlocked) {
             // fs-restic is a pure JVM module with no string resources available, so
             // the "latest" virtual directory (path=="/latest") only carries the raw,
@@ -4391,23 +4459,23 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         keyFile[key]?.let { dir -> addAttachments(rows, dir, depth = 1) }
         if (exp) {
             addListedFiles(rows, key, 2)
-            // The favorite's directory itself is a restic repo root (fav.kind is
-            // local/conn, not yet through resolveFavorite's restic branch for unlock):
-            // consistent with regular browsing, add a "restic repository" hint row
-            // to allow expand-to-unlock.
-            keyFile[key]?.let { dir -> if (resticRepos.contains(fileKey(dir))) addRestic(rows, dir, 2) }
+            addResticIfDetected(rows, keyFile[key], 2)
         }
     }
 
     private fun addServer(rows: MutableList<Node>, conn: SavedConnection) {
         val key = "s:${conn.label()}"
         val exp = expanded.contains(key)
-        val capacity = keyFile[key]?.let { remoteCapacity(it) }
+        val dir = keyFile[key]
+        val capacity = dir?.let { remoteCapacity(it) }
         rows += ServerNode(conn, exp, busy(key), listOfNotNull(serverInfo[conn.label()], capacity)
             .takeIf { it.isNotEmpty() }?.joinToString("  "))
         // Info cards / search results hang under it like a regular directory row (key based on the server root directory), same as [addFavorite].
-        keyFile[key]?.let { dir -> addAttachments(rows, dir, depth = 1) }
-        if (exp) addListedFiles(rows, key, 2)
+        dir?.let { addAttachments(rows, it, depth = 1) }
+        if (exp) {
+            addListedFiles(rows, key, 2)
+            addResticIfDetected(rows, dir, 2)
+        }
     }
 
     // ---- Utilities ----

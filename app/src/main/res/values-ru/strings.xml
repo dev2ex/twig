@@ -6,13 +6,11 @@
     <string name="action_up">Вверх</string>
     <string name="action_refresh">Обновить</string>
     <string name="strip_up">Вверх</string>
-    <string name="strip_refresh">Обновить</string>
     <string name="strip_new_folder">Новая</string>
     <string name="strip_copy">Копировать</string>
     <string name="strip_move">Переместить</string>
     <string name="strip_rename">Переименовать</string>
     <string name="strip_compress">Сжать</string>
-    <string name="strip_delete">Удалить</string>
     <string name="confirm_delete_server">Удалить сервер %1$s?</string>
     <string name="msg_pick_dir_first">Сначала нажмите на папку, чтобы выбрать её как целевую</string>
     <string name="msg_pick_other_dir_first">Сначала нажмите на папку в другой панели, чтобы выбрать её как целевую</string>
@@ -74,7 +72,7 @@
     <string name="strip_term">Терминал</string>
     <string name="strip_swap">Панели</string>
     <string name="strip_menu">Меню</string>
-    <string name="strip_search">Поиск</string>
+    <string name="action_search">Поиск</string>
     <string name="strip_pattern">Маска</string>
     <string name="pattern_history">Недавние маски</string>
     <string name="pattern_files">Файлы</string>
@@ -104,7 +102,6 @@
     <string name="err_goto_not_dir">%1$s не является папкой</string>
     <string name="action_add_favorite">Добавить в избранное</string>
     <string name="action_remove_favorite">Удалить из избранного</string>
-    <string name="action_rename_favorite">Переименовать</string>
     <string name="action_show_compare_paths">Показать оба пути</string>
     <string name="compare_paths_msg">Слева: %1$s\nСправа: %2$s</string>
     <string name="action_clip_add">Копировать в буфер обмена</string>
@@ -130,7 +127,7 @@
     <string name="shortcut_source_unavailable">Не удалось получить доступ к источнику этого файла; вместо этого открывается Twig</string>
     <string name="confirm_remove_favorite">Удалить %1$s из избранного?</string>
     <string name="action_rename">Переименовать</string>
-    <string name="hint_name">Имя</string>
+    <string name="common_name">Имя</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Отмена</string>
     <string name="perm_needed_title">Требуется доступ к хранилищу</string>
@@ -174,13 +171,12 @@
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
     <string name="conn_connect">Подключиться</string>
-    <string name="conn_delete">Удалить</string>
     <string name="no_saved_connections">Нет сохраненных подключений</string>
     <string name="saf_failed">Открытие SAF не удалось: %1$s</string>
     <string name="ftp_host">Хост</string>
     <string name="ftp_port">Порт</string>
-    <string name="ftp_user">Имя пользователя</string>
-    <string name="ftp_pass">Пароль</string>
+    <string name="common_username">Имя пользователя</string>
+    <string name="common_password">Пароль</string>
     <string name="conn_name">Название/примечание (опционально)</string>
     <string name="sftp_pass_hint">Пароль / пароль-фраза приватного ключа (опционально)</string>
     <string name="sftp_key">Файл приватного ключа (опционально)</string>
@@ -380,7 +376,6 @@
     <string name="viewer_theme">Цветовая схема</string>
     <string name="viewer_wrap">Перенос слов</string>
     <string name="viewer_line_numbers">Номера строк</string>
-    <string name="viewer_search">Поиск</string>
     <string name="viewer_load_external_resources">Загрузить внешние ресурсы</string>
     <string name="viewer_text_bigger">Увеличить текст</string>
     <string name="viewer_text_smaller">Уменьшить текст</string>
@@ -431,7 +426,6 @@
     <string name="music_playlists">Плейлисты</string>
     <string name="music_new_playlist">Новый плейлист</string>
     <string name="music_new_playlist_hint">Название плейлиста</string>
-    <string name="music_rename">Переименовать</string>
     <string name="music_export">Экспорт</string>
     <string name="music_export_missing">Плейлист больше не существует</string>
     <string name="music_export_source_missing">Источник недоступен: %1$s</string>
@@ -489,7 +483,6 @@
     <string name="install_failed">Установка не удалась: %1$s</string>
     <string name="install_done">Установлено</string>
     <string name="install_need_permission">Для установки пакета приложений требуется разрешение Twig на \"установку неизвестных приложений\".</string>
-    <string name="install_settings">Перейти в настройки</string>
     <string name="capacity_format">%1$s свободно / %2$s всего</string>
     <string name="action_add_smb">Добавить SMB сервер…</string>
     <string name="action_add_ftp">Добавить FTP сервер…</string>
@@ -603,7 +596,7 @@
     <string name="settings_section_privileged">Привилегированный доступ</string>
     <string name="settings_privileged">Расширенный доступ к файлам</string>
     <string name="settings_privileged_desc">Чтение и запись в каталоги, к которым приложение не может получить доступ самостоятельно, например /data и Android/data</string>
-    <string name="priv_mode_off">Выключен</string>
+    <string name="common_off">Выключен</string>
     <string name="priv_mode_root">Root (su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Выключен</string>
@@ -703,7 +696,6 @@
     <string name="info_section_media">Медиа</string>
     <string name="info_section_app">Приложение</string>
     <string name="info_selected">Выбрано</string>
-    <string name="info_name">Имя</string>
     <string name="info_path">Путь</string>
     <string name="info_copied">Скопировано</string>
     <string name="info_source">Источник</string>
@@ -713,13 +705,17 @@
     <string name="info_contains_value">%1$d папок, %2$d файлов</string>
     <string name="info_contains_all">Содержит (всё)</string>
     <string name="info_total_size">Общий размер</string>
-    <string name="info_size">Размер</string>
+    <string name="common_size">Размер</string>
     <string name="info_size_value">%1$s (%2$s байт)</string>
     <string name="info_modified">Изменено</string>
     <string name="info_writable">Доступно для записи</string>
     <string name="info_yes">Да</string>
     <string name="info_no">Нет</string>
     <string name="info_default_app">Приложение по умолчанию</string>
+    <string name="default_app_choose">Выбрать приложение по умолчанию</string>
+    <string name="default_app_matching">Подходящий тип</string>
+    <string name="default_app_all">Все типы */*</string>
+    <string name="default_app_automatic">Восстановить автовыбор</string>
     <string name="info_dimensions">Размеры</string>
     <string name="info_taken_at">Дата съёмки</string>
     <string name="info_camera">Камера</string>
@@ -805,19 +801,14 @@
 
     <!-- Pages served to the browser -->
     <string name="share_web_sources">Все источники</string>
-    <string name="share_web_name">Имя</string>
-    <string name="share_web_size">Размер</string>
     <string name="share_web_modified">Изменено</string>
     <string name="share_web_empty">Эта папка пуста</string>
     <string name="share_web_upload">Загрузить</string>
-    <string name="share_web_new_folder">Новая папка</string>
     <string name="share_web_drop_hint">Перетащите файлы сюда для загрузки</string>
     <string name="share_web_readonly">Этот ресурс только для чтения.</string>
     <string name="share_web_confirm_delete">Удалить?</string>
     <string name="share_web_parent">Родительская папка</string>
     <string name="share_web_download">Скачать</string>
-    <string name="share_web_rename">Переименовать</string>
-    <string name="share_web_delete">Удалить</string>
     <string name="share_web_delete_selected">Удалить выбранное</string>
     <string name="share_web_new_name">Новое название</string>
     <string name="share_web_filter">Фильтр…</string>
@@ -830,8 +821,6 @@
     <string name="action_add_emby">Добавить Emby сервер…</string>
     <string name="group_media">Медиасерверы</string>
     <string name="jf_url">URL сервера (http(s)://host:8096)</string>
-    <string name="jf_user">Имя пользователя</string>
-    <string name="jf_pass">Пароль</string>
     <string name="jf_api_key">API ключ (опционально; используется вместо пароля)</string>
     <string name="jf_api_key_hint">При наличии ключа API имя пользователя определяет лишь то, чьи данные о просмотре следует использовать — оставьте поле пустым, чтобы выбрать первого пользователя.</string>
     <string name="media_resume">Продолжить просмотр</string>
@@ -982,7 +971,6 @@
     <string name="website_advanced">Дополнительно</string>
     <string name="website_basic_auth">Аутентификация HTTP Basic (необязательно)</string>
     <string name="website_basic_auth_username">Имя пользователя</string>
-    <string name="website_basic_auth_password">Пароль</string>
     <string name="website_basic_auth_invalid">Имя пользователя не может содержать двоеточие; учетные данные не могут содержать управляющие символы.</string>
     <string name="website_download_location">Выбрать другое место</string>
     <string name="website_download_name">Имя файла</string>
@@ -1242,7 +1230,6 @@
     <string name="sqlite_open_as">Открыть как SQLite</string>
     <string name="sqlite_columns">Столбцы</string>
     <string name="sqlite_copy">Копировать</string>
-    <string name="sqlite_name">Имя</string>
     <string name="sqlite_type">Тип</string>
     <string name="sqlite_not_null">Не NULL</string>
     <string name="sqlite_default">По умолчанию</string>
@@ -1308,6 +1295,7 @@
     <string name="restic_location_snapshot">Снимок</string>
     <string name="settings_hide_toolbar">Скрывать панель инструментов</string>
     <string name="settings_hide_toolbar_desc">Показывать терминал, переключение панелей, музыку и меню в один столбец вверху панели действий</string>
+    <string name="settings_auto_loop_short_videos">Автоповтор коротких видео</string>
     <string name="settings_start_videos_without_audio">Открывать видео без звука</string>
     <string name="settings_start_videos_without_audio_desc">Отключать аудиодорожки при открытии видео. Звук можно включить кнопкой выбора аудиодорожки.</string>
     <string name="settings_current_user_internal_storage_only">Только внутренняя память текущего пользователя</string>

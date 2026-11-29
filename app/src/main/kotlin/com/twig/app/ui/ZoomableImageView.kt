@@ -1,5 +1,6 @@
 package com.twig.app.ui
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -7,12 +8,19 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Region
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.animation.DecelerateInterpolator
+import android.widget.OverScroller
+import androidx.core.animation.doOnEnd
 import androidx.appcompat.widget.AppCompatImageView
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
  * Zoomable image view (modelled on SambaGallery interactions, self-drawn without
@@ -36,8 +44,148 @@ class ZoomableImageView @JvmOverloads constructor(
     /** Long-press callback (pops up an action menu). */
     var onLongPress: (() -> Unit)? = null
 
-    /** Page-turn callback: dir=-1 previous, +1 next. */
-    var onPage: ((Int) -> Unit)? = null
+    /** dir=-1 previous, +1 next. A non-null axis requests a slide after loading. */
+    var onPage: ((Int, Boolean?) -> Unit)? = null
+
+    class PagePreview(
+        val image: Drawable,
+        val width: Int,
+        val height: Int,
+        val actual: Float,
+        val rotation: Int,
+    ) {
+        init {
+            image.setBounds(0, 0, width, height)
+        }
+    }
+
+    fun bitmapPage(bitmap: Bitmap, actual: Float, rotation: Int): PagePreview {
+        val image = BitmapDrawable(resources, bitmap).apply { isFilterBitmap = true }
+        return PagePreview(image, bitmap.width, bitmap.height, actual, rotation)
+    }
+
+    /** When set, enables drag-to-page and supplies the adjacent page if it is cached. */
+    var pagePreview: ((Int) -> PagePreview?)? = null
+    private var ignoreTouch = false
+    private var pageDrag = false
+    private var pageHorizontal = true
+    private var pannedHorizontally = false
+    private var pannedVertically = false
+    private var pageDistance = 0f
+    private var pageOffset = 0f
+    private var pageDirection = 0
+    private var adjacent: PagePreview? = null
+    private var pageAnimator: ValueAnimator? = null
+    private val panScroller = OverScroller(context)
+    private val pageExtent get() = if (pageHorizontal) width else height
+    private val pageStride get() = pageExtent + 12f * resources.displayMetrics.density
+
+    fun resetPaging() {
+        panScroller.forceFinished(true)
+        val animator = pageAnimator
+        pageAnimator = null
+        animator?.cancel()
+        pageDrag = false
+        pageDistance = 0f
+        pageOffset = 0f
+        pageDirection = 0
+        adjacent = null
+        invalidate()
+    }
+
+    private fun dragPage(distance: Float) {
+        pageDistance = distance.coerceIn(-pageStride, pageStride)
+        val direction = if (pageDistance > 0f) -1 else 1
+        if (direction != pageDirection || adjacent == null) {
+            pageDirection = direction
+            adjacent = pagePreview?.invoke(direction)
+        }
+        pageOffset = if (adjacent == null) 0f else pageDistance
+        invalidate()
+    }
+
+    private fun panOrPage(dx: Float, dy: Float) {
+        val horizontal = pageHorizontal
+        var travel = if (horizontal) dx else dy
+        val reversing = pageDrag
+        if (pageDrag) {
+            travel += pageDistance
+            if (travel * pageDistance > 0f) {
+                dragPage(travel)
+                return
+            }
+            resetPaging()
+        }
+
+        // A drag that has already panned along this axis must end before it can page.
+        val panned = if (horizontal) pannedHorizontally else pannedVertically
+        val position = if (horizontal) tx else ty
+        val overflow = (if (horizontal) imgW else imgH) * scale - pageExtent
+        val remainingPan = if (travel > 0f) -position else position + overflow
+        val edgeTolerance = 12f * resources.displayMetrics.density
+        if (!panned && abs(travel) > 0.01f && (overflow <= 0f || remainingPan <= edgeTolerance)) {
+            pageDrag = true
+            dragPage(travel)
+            return
+        }
+
+        val oldX = tx
+        val oldY = ty
+        tx += if (horizontal) travel else if (reversing) 0f else dx
+        ty += if (!horizontal) travel else if (reversing) 0f else dy
+        clampAndApply()
+        pannedHorizontally = pannedHorizontally || tx != oldX
+        pannedVertically = pannedVertically || ty != oldY
+        if (tx != oldX || ty != oldY) notifyViewport()
+    }
+
+    private fun settlePage(commit: Boolean) {
+        pageDrag = false
+        val direction = pageDirection
+        if (!commit && pageOffset == 0f) {
+            resetPaging()
+            return
+        }
+        if (commit) adjacent = pagePreview?.invoke(direction)
+        if (commit && adjacent == null) {
+            val horizontal = pageHorizontal
+            resetPaging()
+            onPage?.invoke(direction, horizontal)
+            return
+        }
+        animatePageOffset(if (commit) -direction * pageStride else 0f) { finished ->
+            if (finished && commit) onPage?.invoke(direction, null)
+        }
+    }
+
+    fun slideToLoadedPage(direction: Int, horizontal: Boolean, preview: PagePreview, show: () -> Unit) {
+        resetPaging()
+        pageDirection = direction
+        pageHorizontal = horizontal
+        adjacent = preview
+        // If interrupted by resizing or leaving the screen, display the already-loaded result.
+        animatePageOffset(-direction * pageStride) { show() }
+    }
+
+    private fun animatePageOffset(target: Float, onEnd: (Boolean) -> Unit) {
+        val animator = ValueAnimator.ofFloat(pageOffset, target)
+        pageAnimator = animator
+        animator.duration = 180L
+        animator.interpolator = DecelerateInterpolator()
+        animator.addUpdateListener {
+            pageOffset = it.animatedValue as Float
+            invalidate()
+        }
+        animator.doOnEnd {
+            val finished = pageAnimator === animator
+            if (finished) {
+                pageAnimator = null
+                resetPaging()
+            }
+            onEnd(finished)
+        }
+        animator.start()
+    }
 
     /**
      * Need a hi-res region: parameter is the visible area (with padding) as a rect
@@ -92,6 +240,9 @@ class ZoomableImageView @JvmOverloads constructor(
     /** Which mode to use after changing the image, and where the double-tap cycle starts. Defaults to [MODE_FIT]. */
     var initialMode = MODE_FIT
 
+    /** Reapply the selected zoom mode when replacing the image. */
+    var keepZoomMode = false
+
     /** The double-tap cycle's stages. CROP is meaningless in compare scenarios, so it switches to cycling between "actual / fit". */
     private val modeCycle get() =
         if (initialMode == MODE_FIT_ACTUAL) intArrayOf(MODE_FIT_ACTUAL, MODE_FIT, MODE_ACTUAL)
@@ -122,23 +273,61 @@ class ZoomableImageView @JvmOverloads constructor(
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             if (scaleGesture.isInProgress || e2.pointerCount > 1) return true
-            tx -= dx; ty -= dy; clampAndApply(); notifyViewport()
+            if (pagePreview != null && drawable != null && !scaledTouch && !suppressLongPress && e1 != null) {
+                if (!pageDrag) pageHorizontal = abs(e2.x - e1.x) >= abs(e2.y - e1.y)
+                panOrPage(-dx, -dy)
+            } else {
+                tx -= dx; ty -= dy; clampAndApply(); notifyViewport()
+            }
             return true
         }
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             if (scaledTouch) return true // Scaling may already have ended while processing this UP.
-            // Preserve panning when the image overflows along the swipe axis.
-            val horizontal = kotlin.math.abs(vx) > kotlin.math.abs(vy)
-            val velocity = if (horizontal) vx else vy
-            val fits = if (horizontal) imgW * scale <= width + 1f else imgH * scale <= height + 1f
-            if (fits && kotlin.math.abs(velocity) > 500f) {
-                onPage?.invoke(if (velocity > 0) -1 else 1)
+            if (pageDrag) {
+                val velocity = if (pageHorizontal) vx else vy
+                val crossVelocity = if (pageHorizontal) vy else vx
+                if (velocity * pageDistance > 0 && abs(velocity) > maxOf(abs(crossVelocity), 500f)) {
+                    settlePage(commit = true)
+                }
                 return true
             }
-            return false
+            // Preserve panning when the image overflows along the swipe axis.
+            val horizontal = abs(vx) > abs(vy)
+            val velocity = if (horizontal) vx else vy
+            val fits = if (horizontal) imgW * scale <= width + 1f else imgH * scale <= height + 1f
+            val panned = if (horizontal) pannedHorizontally else pannedVertically
+            if (fits && !panned && abs(velocity) > 500f) {
+                onPage?.invoke(if (velocity > 0) -1 else 1, horizontal)
+                return true
+            }
+            return pagePreview != null && flingPan(vx, vy)
         }
     })
+
+    private fun flingPan(vx: Float, vy: Float): Boolean {
+        val minX = floor(minOf(0f, width - imgW * scale)).toInt()
+        val minY = floor(minOf(0f, height - imgH * scale)).toInt()
+        val velocityX = if (minX < 0) vx.roundToInt() else 0
+        val velocityY = if (minY < 0) vy.roundToInt() else 0
+        if (velocityX == 0 && velocityY == 0) return false
+
+        panScroller.fling(
+            tx.roundToInt().coerceIn(minX, 0), ty.roundToInt().coerceIn(minY, 0),
+            velocityX, velocityY, minX, 0, minY, 0,
+        )
+        postInvalidateOnAnimation()
+        return true
+    }
+
+    override fun computeScroll() {
+        if (!panScroller.computeScrollOffset()) return
+        if (imgW * scale > width) tx = panScroller.currX.toFloat()
+        if (imgH * scale > height) ty = panScroller.currY.toFloat()
+        clampAndApply()
+        notifyViewport()
+        if (!panScroller.isFinished) postInvalidateOnAnimation()
+    }
 
     private val scaleGesture = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(d: ScaleGestureDetector): Boolean {
@@ -161,30 +350,32 @@ class ZoomableImageView @JvmOverloads constructor(
     })
 
     /**
-     * Set a new image: reset to [initialMode].
+     * Set a new image, using [initialMode] unless [keepZoomMode] is enabled.
      * @param actual bitmap → original image pixels ratio (decoded down-sampling ratio),
      *   used by the "actual size" mode to render the image at its true size.
      */
     fun setImage(bmp: Bitmap, actual: Float = 1f, vector: Boolean = false) {
+        resetPaging()
+        if (!keepZoomMode || imgW <= 0f) mode = initialMode
         animatedImage = false
         clearHiRes()
         setImageBitmap(bmp)
         imgW = bmp.width.toFloat(); imgH = bmp.height.toFloat()
         actualScale = actual
         vectorImage = vector
-        mode = initialMode
         if (width > 0) applyMode()
     }
 
     /** Animated frames share the ordinary pan/zoom matrix, without static region overlays. */
     fun setAnimatedImage(image: Drawable, actual: Float) {
+        resetPaging()
+        if (!keepZoomMode || imgW <= 0f) mode = initialMode
         clearHiRes()
         animatedImage = true
         vectorImage = false
         setImageDrawable(image)
         imgW = image.intrinsicWidth.toFloat(); imgH = image.intrinsicHeight.toFloat()
         actualScale = actual
-        mode = initialMode
         if (width > 0) applyMode()
     }
 
@@ -203,8 +394,45 @@ class ZoomableImageView @JvmOverloads constructor(
         hiResScale = 0f
     }
 
-    @Suppress("DEPRECATION") // DIFFERENCE clipping also works on API 24/25, before clipOutRect.
     override fun onDraw(canvas: Canvas) {
+        if (pageOffset == 0f) {
+            drawCurrent(canvas)
+            return
+        }
+        canvas.save()
+        val dx = if (pageHorizontal) pageOffset else 0f
+        val dy = if (pageHorizontal) 0f else pageOffset
+        canvas.translate(dx, dy)
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+        drawCurrent(canvas)
+        canvas.restore()
+
+        val preview = adjacent ?: return
+        val rotated = preview.rotation != 0
+        val imageWidth = if (rotated) preview.height else preview.width
+        val imageHeight = if (rotated) preview.width else preview.height
+        val fit = minOf(width.toFloat() / imageWidth, height.toFloat() / imageHeight)
+        val previewScale = when (mode) {
+            MODE_CROP -> maxOf(width.toFloat() / imageWidth, height.toFloat() / imageHeight)
+            MODE_ACTUAL -> preview.actual
+            MODE_FIT_ACTUAL -> minOf(fit, preview.actual)
+            else -> fit
+        }
+        val step = pageDirection * pageStride
+        val left = if (pageHorizontal) dx + step else 0f
+        val top = if (pageHorizontal) 0f else dy + step
+        canvas.save()
+        canvas.clipRect(left, top, left + width, top + height)
+        canvas.translate(left + width / 2f, top + height / 2f)
+        canvas.rotate(preview.rotation.toFloat())
+        canvas.scale(previewScale, previewScale)
+        canvas.translate(-preview.width / 2f, -preview.height / 2f)
+        preview.image.draw(canvas)
+        canvas.restore()
+    }
+
+    @Suppress("DEPRECATION") // DIFFERENCE clipping also works on API 24/25, before clipOutRect.
+    private fun drawCurrent(canvas: Canvas) {
         val h = hiRes
         val r = hiResRect
         if (vectorImage && h != null && r != null) {
@@ -256,6 +484,7 @@ class ZoomableImageView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
+        resetPaging()
         if (imgW > 0) applyMode()
     }
 
@@ -326,12 +555,26 @@ class ZoomableImageView @JvmOverloads constructor(
         ) {
             return false
         }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) ignoreTouch = pageAnimator != null
+        if (ignoreTouch) return true
+        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            scaledTouch = true
+            if (pageDrag) resetPaging()
+        }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            panScroller.forceFinished(true)
             suppressLongPress = false
             scaledTouch = false
+            pannedHorizontally = false
+            pannedVertically = false
         }
         scaleGesture.onTouchEvent(event)
         gesture.onTouchEvent(event)
+        if (pageDrag && event.actionMasked == MotionEvent.ACTION_UP) {
+            settlePage(commit = abs(pageDistance) >= pageExtent * 0.25f)
+        } else if (pageDrag && event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            settlePage(commit = false)
+        }
         // Allow pan after zoom-in, prevent parent interception
         if (imgW * scale > width + 1f || imgH * scale > height + 1f)
             parent?.requestDisallowInterceptTouchEvent(true)

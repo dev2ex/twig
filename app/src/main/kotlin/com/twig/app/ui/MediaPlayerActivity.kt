@@ -36,9 +36,6 @@ import android.widget.SeekBar
 import androidx.appcompat.app.AlertDialog
 import com.twig.app.TwigActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -46,6 +43,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
@@ -63,6 +61,7 @@ import com.twig.app.EpisodeSkip
 import com.twig.app.FileInfo
 import com.twig.app.OpenFiles
 import com.twig.app.PlaybackStore
+import com.twig.app.Prefs
 import com.twig.app.R
 import com.twig.app.SubMemo
 import com.twig.app.TrackDesc
@@ -96,6 +95,8 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private lateinit var file: XFile
     private var isVideo = false
     private var loopVideo = false
+    private var manualLoopOverride: Boolean? = null
+    private var autoLoopVideoLimitMs = 0L
 
     private var player: ExoPlayer? = null
     private var fsSrc: RandomSource? = null // share a single SMB-dedicated connection, seek that reopens DataSource costs zero
@@ -265,11 +266,13 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         file = XFile(scheme, path, isDir = false, size = size, displayName = name)
         isVideo = intent.getBooleanExtra(EXTRA_AS_VIDEO, false) || OpenFiles.isVideo(file)
 
-        loopVideo = savedInstanceState?.getBoolean("loop_video") ?: false
+        manualLoopOverride = savedInstanceState?.takeIf { it.containsKey("loop_video") }?.getBoolean("loop_video")
+        if (isVideo) autoLoopVideoLimitMs = Prefs.autoLoopVideoSeconds(this) * 1_000L
+        updateVideoLoop()
         syncLoopButton()
         b.btnLoop.setOnClickListener {
-            loopVideo = !loopVideo
-            syncLoopButton()
+            manualLoopOverride = !loopVideo
+            updateVideoLoop()
         }
         b.toolbar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             (b.btnLoop.layoutParams as android.widget.FrameLayout.LayoutParams).also {
@@ -471,6 +474,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player = p
+        syncVideoRepeat()
         // Metadata tracks (SCTE-35 ad insertion signaling, etc.) are never consumed by this player,
         // yet have crashed in practice: SCTE-35 data in some m2ts remuxes is non-conforming, and
         // media3's SpliceInfoDecoder throws IllegalStateException directly on out-of-bounds,
@@ -491,6 +495,10 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         })
 
         p.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (player === p) updateVideoLoop(p.duration)
+            }
+
             override fun onVideoSizeChanged(size: VideoSize) {
                 videoW = size.width; videoH = size.height; resizeSurface()
             }
@@ -548,6 +556,18 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
+                if (player === p && p.repeatMode == Player.REPEAT_MODE_ONE &&
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                ) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (saveGate.canSave(now)) {
+                        skippedEnding = true
+                        saveProgress()
+                        skippedEnding = false
+                        episodeCompleted = false
+                    }
+                    saveGate.seek(now, p.isPlaying)
+                }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                     saveGate.seek(SystemClock.elapsedRealtime(), p.isPlaying)
                 }
@@ -1866,6 +1886,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
 
     private fun loadSkipMarks() {
         skipMarks = skipScope()?.let { MediaPrefStore.skipFor(this, it) } ?: EpisodeSkip()
+        syncVideoRepeat()
         headApplied = false
         skippedEnding = false
         tailArmed = true
@@ -1898,6 +1919,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             return
         }
         skipMarks = marks
+        syncVideoRepeat()
         // Setting a mark records the boundary without changing the current playback.
         if (head) headApplied = true else tailArmed = false
         MediaPrefStore.putSkip(this, key, marks)
@@ -1910,6 +1932,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private fun clearEpisodeSkip(head: Boolean) {
         val key = skipScope() ?: return
         skipMarks = if (head) skipMarks.copy(headMs = 0) else skipMarks.copy(tailMs = 0)
+        syncVideoRepeat()
         MediaPrefStore.putSkip(this, key, skipMarks)
         syncSkipMarks()
         showGestureHint(getString(R.string.player_skip_cleared,
@@ -1918,8 +1941,16 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("loop_video", loopVideo)
+        manualLoopOverride?.let { outState.putBoolean("loop_video", it) }
         super.onSaveInstanceState(outState)
+    }
+
+    private fun updateVideoLoop(durationMs: Long = C.TIME_UNSET) {
+        val enabled = manualLoopOverride ?: (durationMs in 1L..autoLoopVideoLimitMs)
+        if (loopVideo == enabled) return
+        loopVideo = enabled
+        syncVideoRepeat()
+        syncLoopButton()
     }
 
     private fun syncLoopButton() {
@@ -1931,14 +1962,19 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         b.btnLoop.isSelected = loopVideo
     }
 
-    private fun restartVideo() {
+    private fun syncVideoRepeat() {
+        val repeat = isVideo && loopVideo && skipMarks.headMs == 0L && skipMarks.tailMs == 0L
+        player?.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
+    private fun restartVideo(skipOpening: Boolean = false) {
         val p = player ?: return
         skippedEnding = false
         episodeCompleted = false
-        headApplied = false
+        headApplied = skipOpening
         tailArmed = true
         playbackWanted = true
-        p.seekTo(0)
+        p.seekTo(if (skipOpening) skipMarks.headEnd(p.duration) else 0L)
         p.play()
     }
 
@@ -1946,7 +1982,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private fun completePlayback(): Boolean {
         saveProgress()
         if (isVideo && loopVideo) {
-            restartVideo()
+            restartVideo(skipOpening = true)
         } else if (com.twig.app.Prefs.autoNextEpisode(this) && queueIndex in 0 until queue.lastIndex) {
             playAt(queueIndex + 1)
             return true
@@ -2002,6 +2038,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         handler.removeCallbacks(ticker)
         player?.release()
         player = null
+        updateVideoLoop()
         prepared = false
         startedReported = false
         lastRemotePosition = 0L
@@ -2098,19 +2135,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
 
     private fun immersive() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        val c = WindowCompat.getInsetsController(window, window.decorView)
-        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (com.twig.app.Prefs.fillCutout(this@MediaPlayerActivity)) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-                }
-            }
-        }
+        StatusBarFullscreen.configureImmersiveWindow(this, com.twig.app.Prefs.fillCutout(this))
     }
 
     override fun onResume() {

@@ -95,7 +95,7 @@ class DateFormatTest {
         assertEquals(day, parseSearchDate("4.10.2026", searchDateFormat()))
         assertThrows(IllegalArgumentException::class.java) { parseSearchDate("31.2.2026", searchDateFormat()) }
         val size = searchFilters(1536, 2L shl 20)
-        assertEquals("${ctx.getString(R.string.info_size)}: 1.50K .. 2m", size.label(ctx, "1.50K" to "2m"))
+        assertEquals("${ctx.getString(R.string.common_size)}: 1.50K .. 2m", size.label(ctx, "1.50K" to "2m"))
     }
 
     @Test

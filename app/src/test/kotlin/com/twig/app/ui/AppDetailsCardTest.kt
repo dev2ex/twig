@@ -262,7 +262,7 @@ class AppDetailsCardTest {
         val basicTitle = app.getString(R.string.info_section_basic)
         val unixTitle = app.getString(R.string.info_section_unix)
         val details = FileInfo.Details(listOf(
-            FileInfo.Section(basicTitle, listOf(app.getString(R.string.info_name) to "file.bin")),
+            FileInfo.Section(basicTitle, listOf(app.getString(R.string.common_name) to "file.bin")),
             FileInfo.Section(unixTitle, listOf(app.getString(R.string.info_permissions) to "rwxr-xr-x (0755)",
                 app.getString(R.string.info_uid) to "10001")),
         ))
@@ -286,7 +286,7 @@ class AppDetailsCardTest {
     @Test fun `basic EXIF media and hash tabs share wrapped-value alignment and keep copy actions`() {
         val longValue = "1234567890ABCDEF:".repeat(15) + "\n" + "FEDCBA0987654321:".repeat(8)
         val original = node().copy(details = FileInfo.Details(listOf(
-            FileInfo.Section("Basic", listOf(app.getString(R.string.info_name) to longValue)),
+            FileInfo.Section("Basic", listOf(app.getString(R.string.common_name) to longValue)),
             FileInfo.Section("EXIF", listOf("Camera" to longValue)),
             FileInfo.Section("Media", listOf("Track" to longValue)))), hashRows = listOf("SHA-256" to longValue))
         val adapter = adapter()
@@ -324,7 +324,7 @@ class AppDetailsCardTest {
         for (name in names) {
             val path = "/storage/emulated/0/Download/$name"
             val info = node().copy(details = FileInfo.Details(listOf(FileInfo.Section("Basic", listOf(
-                app.getString(R.string.info_name) to name, app.getString(R.string.info_path) to path,
+                app.getString(R.string.common_name) to name, app.getString(R.string.info_path) to path,
                 app.getString(R.string.info_link_target) to "../target/$name")))))
             submitAndAwait(adapter, listOf(info))
             adapter.bindViewHolder(holder, 0)
@@ -351,7 +351,7 @@ class AppDetailsCardTest {
 
     @Test @Config(qualifiers = "zh")
     fun `Chinese property labels stay together before long values`() {
-        val keys = listOf(app.getString(R.string.info_name), app.getString(R.string.info_path), "修改时间")
+        val keys = listOf(app.getString(R.string.common_name), app.getString(R.string.info_path), "修改时间")
         val values = listOf("a.txt", "Make.Zhonghe.Great.Again.2026.2160p.HQ.WEB-DL.H265.HDR.60fps.DTS5.1-CHDWEB.mkv",
             "a".repeat(120), "长名称".repeat(30))
         val adapter = adapter()

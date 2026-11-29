@@ -55,7 +55,12 @@ properties cards use their owner's depth. Grid cells retain their full width.
 Expanding a directory reuses its cached children immediately, then re-lists in the background
 (`relistQuietly`) on every backend, including server and favorite roots. Only changed listings
 update the rows. Expanded local directories stay live through inotify
-(`PaneFragment.syncObservers`); resume also re-lists the current directory on any backend.
+(`PaneFragment.syncObservers`), including attribute-only changes such as timestamp updates.
+The watchers stay registered while the app is in the
+background, so a resume re-lists the current directory on any backend and re-lists the
+expanded local directories only when a watcher event was missed or the app was away for
+more than five seconds. Re-reading the whole tree on every return from a file cost a stat
+per file and made the file list feel slow to come back to.
 The tree always expands/collapses **in place**, it never "enters" a directory.
 `Prefs.allowMultipleExpandedNodes` defaults off; enabling it retains other expanded
 branches across folders, archives, sources and path navigation. Independent visible
@@ -153,6 +158,8 @@ ordinary listings even with counts disabled; extra nonlocal probes remain opt-in
 
 Persistence: connections in `ConnectionStore`, favorites in `FavoritesStore`,
 preferences in `Prefs` — all SharedPreferences.
+When an expanded directory, saved connection root or favorite points to a restic
+repository, the pane shows a repository row. Tap it to unlock and browse snapshots.
 Recent locations also record directories used inside restic snapshots, storing the repository
 connection/path, snapshot selector and internal path rather than a session scheme. Fixed
 snapshot metadata is frozen for display; `latest` remains a dynamic alias. Restoring reconnects
@@ -230,6 +237,14 @@ media track details are enumerated with media3's `MetadataRetriever`).
 **No-full-read rule**: anything requiring a full file read is not fetched automatically
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.
+
+The Basic tab's Default app row shows the effective Twig or Android opener and
+opens a two-tab picker. Matching type lists the built-in opener first, when available,
+then external handlers for the file's open MIME. All types queries external handlers
+with `*/*`. Tapping an app sets the default for that extension across both panes. Restoring
+automatic selection returns to the built-in or Android opener. The row is hidden
+for extensionless files. For expandable files, the icon still browses the tree,
+even when the file row opens in a saved external app.
 
 ## Space map
 

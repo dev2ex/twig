@@ -298,6 +298,16 @@
   unconditional `adapter.notifyDataSetChanged()` on resume: it rebinds unchanged thumbnail rows
   and resets their geometry. Default-opener icons use a separate icon-only payload.
   Covered by `PaneDirectoryRefreshTest`, `ResumeIconRefreshTest` and `SlowExpandRaceTest`.
+  - **Refined (2026-11-28)**: re-reading *every* expanded local directory on every resume was
+    the fix's other half, and it made coming back from a file slow — one stat per file in the
+    whole visible tree, on every return. The watchers now stay registered while the app is in
+    the background (an inotify watch each, no polling), so the resume only re-reads the current
+    directory, and re-reads the expanded local ones when a watcher event was missed or the app
+    was away for more than five seconds. Do not stop the watchers in `onPause`: that was what
+    made the missed-event flag impossible to set.
+  - Restore reads saved local locations concurrently and coalesces pending rebuilds.
+    Fetch and apply network locations in sequence because they share connection state.
+  Covered by `PaneResumeLocalRefreshTest`.
 
 - **Collapsing Apps / Installed crashed after restarting (2026-10-12)**: an app APK
   explicitly opened as an archive was saved as an `apps` expansion descriptor. Restore

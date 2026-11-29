@@ -35,7 +35,7 @@ class SqliteInfoView(context: Context) : LinearLayout(context) {
 
     fun bind(node: SqliteInfoNode, tabTextSp: Float = 12f, command: (SqliteCommand) -> Unit) {
         val state = node.state
-        val headings = listOf(R.string.sqlite_name, R.string.sqlite_type, R.string.sqlite_not_null,
+        val headings = listOf(R.string.common_name, R.string.sqlite_type, R.string.sqlite_not_null,
             R.string.sqlite_default, R.string.sqlite_primary_key, R.string.sqlite_hidden).map(context::getString)
         val rows = state.table.columns.map { c ->
             listOf(c.name, c.type, if (c.notNull) "1" else "0", c.defaultValue ?: "—",

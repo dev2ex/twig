@@ -126,10 +126,19 @@ object FileSniff {
         }
     }
 
-    /** ISO BMFF: audio-only brands are m4a; HEIF/AVIF are images we do not decode everywhere. */
+    /**
+     * ISO BMFF: audio-only brands are m4a; HEIF/AVIF are images.
+     *
+     * The generic HEIF brands ("mif1", "msf1") stay unrecognised — an AVIF file may
+     * carry them as its major brand, so they say nothing about the format.
+     */
     private fun ftyp(brand: String): String? = when (brand) {
         "M4A ", "M4B ", "M4P " -> "m4a"
-        "heic", "heix", "hevc", "mif1", "msf1", "avif", "avis" -> null
+        "avif", "avis" -> "avif"
+        "heic", "heix", "hevc", "hevx" -> "heic"
+        // The generic HEIF brands say nothing about the format (an AVIF file may
+        // carry them as its major brand), so they stay unrecognised.
+        "mif1", "msf1" -> null
         "qt  " -> "mov"
         else -> "mp4"
     }
