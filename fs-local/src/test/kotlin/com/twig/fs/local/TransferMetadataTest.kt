@@ -8,6 +8,8 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.FileTime
 
 class TransferMetadataTest {
@@ -35,8 +37,41 @@ class TransferMetadataTest {
                 attributes.modified?.let { Files.setLastModifiedTime(Path.of(path), FileTime.fromMillis(it)) }
             }
             MetadataResult(owner, attributes.modified != null && !current.isSymbolicLink)
-        }, writeLink = { path, target -> Files.createSymbolicLink(Path.of(path), Path.of(target)); true })
+        }, writeLink = { path, target -> Files.createSymbolicLink(Path.of(path), Path.of(target)); true },
+            openExclusiveOutput = { Files.newOutputStream(it.toPath(), CREATE_NEW, WRITE) })
         FsRegistry.register(fs)
+    }
+
+    @Test fun newLocalCopyWritesDirectlyAndCleansAnIncompleteOutput() {
+        val source = tmp.newFile("source").apply { writeText("payload") }
+        val out = tmp.newFolder("out")
+        val file = fs.resolve(source.path)
+        val dest = fs.resolve(out.path)
+        val checkpoint = TransferCheckpoint()
+        val target = File(out, source.name)
+
+        val failure = assertThrows(FsException::class.java) {
+            CopyEngine.transfer(listOf(file.copy(size = file.size + 1)), dest, false, checkpoint = checkpoint)
+        }
+        assertTrue(failure.message.orEmpty().contains("Short copy"))
+        assertFalse(target.exists())
+        assertTrue(checkpoint.partials.isEmpty())
+        assertTrue(source.exists())
+
+        CopyEngine.transfer(listOf(file), dest, false, checkpoint = checkpoint)
+        assertEquals("payload", target.readText())
+        assertEquals(listOf(source.name), out.list()!!.toList())
+        assertTrue(checkpoint.partials.isEmpty())
+    }
+
+    @Test fun exclusiveNewWriteCannotTruncateAnExistingFile() {
+        val out = tmp.newFolder("out")
+        val victim = File(out, "existing").apply { writeText("external") }
+
+        assertThrows(java.nio.file.FileAlreadyExistsException::class.java) {
+            fs.writeNewFile(fs.resolve(out.path), victim.name) { it.write(0) }
+        }
+        assertEquals("external", victim.readText())
     }
 
     @Test fun disabledPermissionsSkipSourceMetadataAndKeepTimestamps() {

@@ -174,7 +174,15 @@ Successful same-filesystem moves update the transfer's destination index when th
 backend can refresh the moved name directly. Native moves that decline recheck the
 requested name before falling back to the normal conflict and copy flow.
 Long-press transfers remain immediate for valid targets;
-otherwise choose a target or show confirmation. Source-size planning is shared across recreation.
+otherwise choose a target or show confirmation. Source-size planning is shared across recreation. Native planning reads type and
+size without sorting or checking per-entry access. A local directory copy can
+start before size planning finishes, showing bytes copied without a percentage
+when totals are unavailable. Source enumeration for copying defers access probes.
+New local-to-local copies up to
+8 MiB per file can write to an exclusively created final name on API 26 and later.
+Writes validate the byte count and remove incomplete outputs on cancellation or a
+handled failure. The final name is visible during the write. Existing targets,
+larger files and owned partials use the existing resumable staging path.
 
 The archive context menu opens a dedicated **Extract to…** confirmation with
 extraction progress. It shares the destination draft, clickable path field and

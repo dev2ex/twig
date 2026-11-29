@@ -46,6 +46,20 @@ class UnixMetadataTest {
         assertEquals(listOf(target.path, target.path), checks)
     }
 
+    @Test fun `named staging lookups preserve size and defer access checks`() {
+        val target = tmp.newFile("partial").apply { writeText("payload") }
+        val root = XFile("file", tmp.root.path, true)
+        var checks = 0
+        val fs = LocalFileSystem(tmp.root, readUnix = ::stat,
+            hasReadWriteAccess = { checks++; true })
+
+        val entry = fs.findWriteEntries(root, setOf("partial", "missing")).single()
+        assertEquals(target.length(), entry.size)
+        assertEquals(0, checks)
+        assertTrue(entry.isWritable)
+        assertEquals(1, checks)
+    }
+
     @Test fun `precise native metadata is reused while symlinks report target timestamps`() {
         val target = tmp.newFile("target")
         val targetTime = 1600000000123L

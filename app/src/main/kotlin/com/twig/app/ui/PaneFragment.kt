@@ -1859,7 +1859,8 @@ class PaneFragment : Fragment() {
             toast(getString(R.string.msg_no_selection)); return
         }
         noteSourceDirs(sel)
-        performCopy(sel, move, allowMove = selectionOrCurrent().containsAll(sel), immediate = immediate)
+        val allowMove = move || selectionOrCurrent().toHashSet().containsAll(sel)
+        performCopy(sel, move, allowMove = allowMove, immediate = immediate)
     }
 
     private fun performCopy(selected: List<XFile>, move: Boolean, allowMove: Boolean = true, immediate: Boolean = false) {
@@ -2018,7 +2019,7 @@ class PaneFragment : Fragment() {
             toast(getString(R.string.msg_no_selection)); return
         }
         noteSourceDirs(sel)
-        performCompress(sel, allowMove = selectionOrCurrent().containsAll(sel), immediate = immediate)
+        performCompress(sel, allowMove = selectionOrCurrent().toHashSet().containsAll(sel), immediate = immediate)
     }
 
     /** Compression shares destination selection with copy/move, retaining its own form fields. */

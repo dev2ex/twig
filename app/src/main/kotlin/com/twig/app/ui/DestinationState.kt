@@ -85,8 +85,9 @@ class DestinationState : ViewModel() {
                     extraction.folderName?.let { "$it/$name" } ?: name
                 } + if (probe.complete) "" else "\n…"
             }
+            val paths = outputPaths()
             return sources.take(4).joinToString("\n") {
-                val path = outputPaths()[it.toUri()]?.ifEmpty { "./" } ?: it.name
+                val path = paths[it.toUri()]?.ifEmpty { "./" } ?: it.name
                 extraction?.folderName?.let { folder -> "$folder/$path" } ?: path
             } + if (sources.size > 4) "\n…" else ""
         }
@@ -110,8 +111,10 @@ class DestinationState : ViewModel() {
             FileClipboard.pasteBlockReason(destination, sources,
                 allowSameDirectory = compression != null || extraction != null || keepStructure)?.let { return it }
             if (compression == null && keepStructure && destination.path.startsWith("/")) {
+                val paths = outputPaths()
+                val prefix = destination.path.trimEnd('/') + "/"
                 if (sources.any { source -> source.scheme == destination.scheme &&
-                    destination.path.trimEnd('/') + "/" + outputPaths()[source.toUri()] == source.path })
+                    prefix + paths[source.toUri()] == source.path })
                     return R.string.clip_same_dir
             }
             return null

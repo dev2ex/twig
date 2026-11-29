@@ -1,5 +1,7 @@
 package com.twig.fs.local
 
+import com.twig.core.CopyListingSource
+import com.twig.core.DirectNewFileWrite
 import com.twig.core.FileSystem
 import com.twig.core.FsRegistry
 import com.twig.core.FsException
@@ -35,7 +37,8 @@ class LocalFileSystem(
     private val readContext: (String) -> String? = { selinuxContextReader?.invoke(it) },
     private val unixModifiedHasMillis: Boolean = false,
     private val hasReadWriteAccess: (String) -> Boolean = { false },
-) : FileSystem, com.twig.core.ResumableWrite, UnixMetadataSource, UnixMetadataWrite {
+    private val openExclusiveOutput: ((File) -> OutputStream?)? = null,
+) : FileSystem, com.twig.core.ResumableWrite, UnixMetadataSource, UnixMetadataWrite, CopyListingSource, DirectNewFileWrite {
 
     override val scheme: String = SCHEME
     override val ownershipDomain = "local"
@@ -64,25 +67,38 @@ class LocalFileSystem(
         return if (maybeHidden(f)) fallback?.stat(path) else null
     }
 
-    override fun list(dir: XFile): List<XFile> = list(dir, deferAccess = false)
+    override fun list(dir: XFile): List<XFile> = readChildren(dir, order = true, readEntry = ::toXFile)
 
     /** Native children retain metadata for sorting; access is queried when the pane needs it. */
-    fun listForBrowsing(dir: XFile): List<XFile> = list(dir, deferAccess = true)
+    fun listForBrowsing(dir: XFile): List<XFile> = readChildren(dir, order = true) { toXFile(it, deferAccess = true) }
 
-    private fun list(dir: XFile, deferAccess: Boolean): List<XFile> {
+    override fun listForCopy(directory: XFile): List<XFile> = listForBrowsing(directory)
+
+    override fun listForCopyPlan(directory: XFile): List<XFile> = readChildren(directory) { file ->
+        val path = file.absolutePath
+        val unix = readUnix(path)
+        if (unix != null && !unix.isSymbolicLink) {
+            val isDir = unix.isDirectory
+            XFile(scheme, path, isDir, size = if (isDir) 0 else unix.size)
+        } else {
+            val isDir = file.isDirectory
+            val link = unix?.isSymbolicLink ?: (readLink(path) != null)
+            XFile(scheme, path, isDir, size = if (isDir) 0 else file.length(), isSymbolicLink = link)
+        }
+    }
+
+    private fun readChildren(dir: XFile, order: Boolean = false, readEntry: (File) -> XFile): List<XFile> {
         documents(dir)?.let { return it.list(dir) }
         val f = File(dir.path)
-        // isDirectory needs a successful stat(2); on a path we may traverse but not
-        // inspect it comes back false, which is indistinguishable from "not a
-        // directory". Ask the elevated shell before believing it.
-        if (!f.isDirectory) {
-            elevated(dir.path)?.let { return sorted(it) }
-            throw FsException("Not a directory: ${dir.path}")
+        // An inaccessible native directory may still be listable through elevation.
+        val entries = if (!f.isDirectory) {
+            elevated(dir.path) ?: throw FsException("Not a directory: ${dir.path}")
+        } else {
+            val children = f.listFiles()
+            children?.map { documents(it.path)?.stat(it.path) ?: readEntry(it) }
+                ?: elevated(dir.path) ?: throw FsException("Cannot read directory (permission?): ${dir.path}")
         }
-        val children = f.listFiles()
-            ?: return elevated(dir.path)?.let { sorted(it) }
-                ?: throw FsException("Cannot read directory (permission?): ${dir.path}")
-        return sorted(children.map { documents(it.path)?.stat(it.path) ?: toXFile(it, deferAccess) })
+        return if (order) sorted(entries) else entries
     }
 
     /**
@@ -197,8 +213,26 @@ class LocalFileSystem(
         if (!parent.isDirectory || !parent.canRead()) return list(directory).filter { it.name in names }
         return names.mapNotNull { name ->
             val child = File(parent, name)
-            if (child.exists() || readLink(child.path) != null) toXFile(child) else null
+            if (child.exists() || readLink(child.path) != null) toXFile(child, deferAccess = true) else null
         }
+    }
+
+    override fun writeNewFile(directory: XFile, name: String, write: (OutputStream) -> Unit): XFile? {
+        val open = openExclusiveOutput ?: return null
+        if (!canResumeWrites(directory)) return null
+        val target = File(directory.path, name)
+        if (documents(target.path) != null) return null
+        val output = open(target) ?: return null
+        try {
+            output.use(write)
+        } catch (failure: Throwable) {
+            if (!target.delete() && target.exists()) {
+                failure.addSuppressed(IOException("Cannot remove incomplete file: ${target.path}"))
+            }
+            throw failure
+        }
+        changed?.invoke(target.absolutePath)
+        return XFile(scheme, target.absolutePath, isDir = false)
     }
 
     override fun appendPartial(file: XFile): OutputStream = openOutput(file, true)

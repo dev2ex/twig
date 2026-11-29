@@ -67,7 +67,8 @@ object CopyEngine {
                 dirs++
                 val fs = FsRegistry.of(f)
                 val reader = if (fs is ReadBatchSource) readers.getOrPut(f.scheme) { fs.openReadBatch() } else fs
-                for (c in reader.list(f)) walk(c)
+                val children = (reader as? CopyListingSource)?.listForCopyPlan(f) ?: reader.list(f)
+                for (c in children) walk(c)
             } else {
                 files++
                 bytes += f.size
@@ -350,7 +351,8 @@ object CopyEngine {
             else destFs.mkdir(destDir, attempt.targetName).also { siblings[it.name] = it }
             attempt.targetName = newDir.name
             var complete = true
-            for (child in task.order(srcFs.list(src), newDir)) {
+            val sourceChildren = (srcFs as? CopyListingSource)?.listForCopy(src) ?: srcFs.list(src)
+            for (child in task.order(sourceChildren, newDir)) {
                 if (!copyRecursive(child, newDir, task)) complete = false
                 if (task.cancelled.isCancelled() || task.aborted) return false
             }
@@ -414,7 +416,19 @@ object CopyEngine {
         // "overwrite" a folder of the same name that way.
         if (replacing?.isDir == true && !replacing.isSymbolicLink) throw FsException("A folder named ${src.name} is in the way")
         val target = try {
-            if (checkpoint != null && key != null && destFs is ResumableWrite && destFs.canResumeWrites(destDir) && src.size > 0 && src.lastModified > 0) {
+            val direct = if (!task.move && task.sequential == null && replacing == null &&
+                rememberedPartial == null && checkpoint != null && src.scheme == destDir.scheme &&
+                src.size in 1..DIRECT_NEW_FILE_MAX_SIZE && src.lastModified > 0
+            ) {
+                (destFs as? DirectNewFileWrite)?.writeNewFile(destDir, name) { output ->
+                    srcFs.openInput(src).use { input ->
+                        val copied = pump(input, output, task, src.size)
+                        if (copied < 0) throw CopyCancelled()
+                        if (copied != src.size) throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                    }
+                }
+            } else null
+            direct ?: if (checkpoint != null && key != null && destFs is ResumableWrite && destFs.canResumeWrites(destDir) && src.size > 0 && src.lastModified > 0) {
                 var partial = checkpoint.partials[key]
                 if (partial == null) {
                     val tmp = destFs.createFile(destDir, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}")
@@ -650,5 +664,7 @@ object CopyEngine {
 
     private const val DEFAULT_BUFFER_SIZE = 1 shl 20 // 1 MB: SMB3 single-read ceiling is usually >= 1 MB; large blocks amortise round trips
     private const val PIPE_DEPTH = 3               // pipeline buffer chunk count (peak memory ~3 MB)
+    // Keep resumable staging for larger files, where restarting after an interruption is costly.
+    private const val DIRECT_NEW_FILE_MAX_SIZE = 8L * 1024 * 1024
     private const val SMALL_FILE_SIZE = 64L * 1024
 }
