@@ -187,6 +187,8 @@ class LocalFileSystem(
     override fun canResumeWrites(directory: XFile): Boolean =
         directory.scheme == scheme && documents(directory) == null
 
+    override fun supportsDirectWriteLookup(directory: XFile): Boolean = canResumeWrites(directory)
+
     override fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> {
         documents(directory)?.let { fs -> return fs.list(directory).filter { it.name in names } }
         val parent = File(directory.path)
@@ -337,7 +339,7 @@ class LocalFileSystem(
         // based on a directory listing snapshot — the destination dir may have been
         // mutated externally in the meantime — so as a final safety net we bail
         // back to "copy + delete source", where the full conflict prompt runs.
-        if (to.exists()) return false
+        if (to.exists() || readLink(to.path) != null) return false
         val ok = runCatching { from.renameTo(to) }.getOrDefault(false)
         if (ok) {
             changed?.invoke(from.absolutePath)

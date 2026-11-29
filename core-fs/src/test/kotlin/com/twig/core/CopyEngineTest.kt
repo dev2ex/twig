@@ -62,6 +62,15 @@ class CopyEngineTest {
         /** Toggles the "in-place move within the same filesystem" fast path (off by default, so the generic copy+delete-source path runs). */
         var moveWithinSupported = false
         var moveWithinCalls = 0
+        var beforeMove: (() -> Unit)? = null
+        val listedDirectories = mutableListOf<String>()
+
+        override fun supportsDirectWriteLookup(directory: XFile) = true
+        override fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> =
+            names.mapNotNull { name ->
+                val path = join(directory.path, name)
+                if (path in files || path in dirs) resolve(path) else null
+            }
 
         /**
          * Simulates a backend that reports a failed read as a clean EOF (the privileged
@@ -92,6 +101,7 @@ class CopyEngineTest {
         }
 
         override fun list(dir: XFile): List<XFile> {
+            listedDirectories += dir.path
             val prefix = if (dir.path.endsWith("/")) dir.path else "${dir.path}/"
             return (dirs + files.keys)
                 .filter { it != dir.path && it.startsWith(prefix) && '/' !in it.removePrefix(prefix) }
@@ -153,6 +163,8 @@ class CopyEngineTest {
             if (!moveWithinSupported) return false
             moveWithinCalls++
             val to = join(destDir.path, newName)
+            beforeMove?.invoke()
+            if (to in files || to in dirs) return false
             if (src.isDir) {
                 val prefix = "${src.path}/"
                 for (k in files.keys.toList()) {
@@ -300,6 +312,49 @@ class CopyEngineTest {
         assertEquals(1, src.moveWithinCalls)
         assertEquals("hello", src.text("/target/a.txt"))
         assertFalse(src.files.containsKey("/a.txt"))
+    }
+
+    @Test
+    fun nativeMovesReuseTheDestinationIndexAndDetectBatchConflicts() {
+        src.moveWithinSupported = true
+        repeat(600) { src.put("/target/existing-$it.txt", "existing") }
+        src.put("/first/a.txt", "first")
+        src.put("/second/a.txt", "second")
+        src.put("/first/b.txt", "third")
+        val conflicts = mutableListOf<String>()
+
+        CopyEngine.transfer(
+            listOf(srcFile("/first/a.txt"), srcFile("/second/a.txt"), srcFile("/first/b.txt")),
+            src.resolve("/target"),
+            move = true,
+            resolver = { _, existing -> conflicts += existing.path; CopyEngine.Decision.SKIP },
+        )
+
+        assertEquals(listOf("/target"), src.listedDirectories)
+        assertEquals(listOf("/target/a.txt"), conflicts)
+        assertEquals(2, src.moveWithinCalls)
+        assertEquals("first", src.text("/target/a.txt"))
+        assertEquals("second", src.text("/second/a.txt"))
+        assertEquals("third", src.text("/target/b.txt"))
+    }
+
+    @Test
+    fun nativeMoveRechecksAConflictCreatedAfterTheInitialListing() {
+        src.moveWithinSupported = true
+        src.put("/a.txt", "source")
+        src.dirs += "/target"
+        src.beforeMove = { src.put("/target/a.txt", "external") }
+        val conflicts = mutableListOf<String>()
+
+        CopyEngine.transfer(
+            listOf(srcFile("/a.txt")), src.resolve("/target"), move = true,
+            resolver = { _, existing -> conflicts += existing.path; CopyEngine.Decision.SKIP },
+        )
+
+        assertEquals(listOf("/target"), src.listedDirectories)
+        assertEquals(listOf("/target/a.txt"), conflicts)
+        assertEquals("external", src.text("/target/a.txt"))
+        assertEquals("source", src.text("/a.txt"))
     }
 
     // ---- Conflict decisions ----

@@ -59,6 +59,8 @@ access checks for ordinary entries until an action or destination eligibility ne
 Each row snapshot shares its first access result between checks. SAF, privileged listings,
 symlinks, and ordinary filesystem listings keep their existing access checks. Expanded local directories stay live through inotify
 (`PaneFragment.syncObservers`), including attribute-only changes such as timestamp updates.
+Watcher-triggered refreshes wait for an active copy or move into a local destination
+to finish. Transfer completion refreshes both panes, including after cancellation or failure.
 The watchers stay registered while the app is in the
 background, so a resume re-lists the current directory on any backend and re-lists the
 expanded local directories only when a watcher event was missed or the app was away for

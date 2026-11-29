@@ -643,7 +643,10 @@ class PaneFragment : Fragment() {
                 missedLocalEvents = true
                 return@postDelayed
             }
-            viewModel.refreshLocal()
+            val copy = Transfers.active?.work as? Transfers.Work.Copy
+            // finishTransfer refreshes both panes, including on cancellation or failure.
+            // Avoid repeatedly enumerating a growing local destination during the copy.
+            if (copy?.dest?.scheme != "file") viewModel.refreshLocal()
         }, 400)
     }
 

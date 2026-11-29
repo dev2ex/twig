@@ -7,6 +7,9 @@ interface ResumableWrite {
     fun canResumeWrites(directory: XFile): Boolean = true
     fun appendPartial(file: XFile): OutputStream
 
+    /** True when named lookups in this directory can avoid enumerating its children. */
+    fun supportsDirectWriteLookup(directory: XFile): Boolean = false
+
     /** Exact child lookups for staging validation; listing failures must propagate. */
     fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> =
         (this as FileSystem).list(directory).filter { it.name in names }

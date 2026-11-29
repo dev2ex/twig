@@ -252,16 +252,33 @@ object CopyEngine {
                             directory.path.startsWith(item.path.trimEnd('/') + "/")))
                         throw FsException("Cannot copy a directory into itself: ${item.name}")
                     val targetName = parts.last()
-                    val existing = childrenOf(task, destFs, directory)[targetName]
+                    val entries = childrenOf(task, destFs, directory)
+                    val existing = entries[targetName]
                     if (existing?.toUri() == item.toUri()) throw FsException("Source and destination are the same: ${item.name}")
-                    if (move && item.scheme == directory.scheme &&
-                        existing == null &&
-                        destFs.moveWithin(item, directory, targetName)
-                    ) {
-                        task.listed.remove(directory.toUri())
-                        checkpoint?.let { it.complete("root:" + it.key(item, destDir)) }
-                        listener?.onItemDone(item.isDir && !item.isSymbolicLink)
-                        continue
+                    if (move && item.scheme == directory.scheme && existing == null) {
+                        val moved = destFs.moveWithin(item, directory, targetName)
+                        val lookup = (destFs as? ResumableWrite)?.takeIf { it.supportsDirectWriteLookup(directory) }
+                        if (moved) {
+                            // The move is already committed: a failed refresh must not make a retry repeat it.
+                            val landed = runCatching { lookup?.findWriteEntries(directory, setOf(targetName))?.singleOrNull() }.getOrNull()
+                            if (landed == null) task.listed.remove(directory.toUri())
+                            else entries[targetName] = landed
+                            val sourceParent = item.copy(path = item.parentPath).toUri()
+                            task.listed[sourceParent]?.let { siblings ->
+                                if (siblings[item.name]?.path == item.path) siblings.remove(item.name)
+                            }
+                            if (item.isDir) {
+                                val source = item.toUri().trimEnd('/')
+                                task.listed.keys.removeAll { it == source || it.startsWith("$source/") }
+                            }
+                            checkpoint?.let { it.complete("root:" + it.key(item, destDir)) }
+                            listener?.onItemDone(item.isDir && !item.isSymbolicLink)
+                            continue
+                        }
+                        // A native move can refuse an entry created after the directory snapshot.
+                        lookup?.findWriteEntries(directory, setOf(targetName))?.singleOrNull()?.let {
+                            entries[targetName] = it
+                        }
                     }
                     val priorKey = checkpoint?.key(item, directory)
                     val needsRefresh = checkpoint != null &&

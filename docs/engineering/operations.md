@@ -170,6 +170,9 @@ restoration fails. Attribute writes never chmod or touch a symbolic link's targe
 cannot modify the link inode itself, so differing link ownership is reported as unpreserved.
 SFTP modification times are recorded at server precision in completion checkpoints to
 avoid retransferring completed files merely because a local timestamp had milliseconds.
+Successful same-filesystem moves update the transfer's destination index when the
+backend can refresh the moved name directly. Native moves that decline recheck the
+requested name before falling back to the normal conflict and copy flow.
 Long-press transfers remain immediate for valid targets;
 otherwise choose a target or show confirmation. Source-size planning is shared across recreation.
 
