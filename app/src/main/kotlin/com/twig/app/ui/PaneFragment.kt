@@ -254,7 +254,7 @@ class PaneFragment : Fragment() {
                     if (node.expandable) {
                         if (!keepOpen && DefaultApps.launchSaved(requireContext(), node.file)) return
                         if (keepOpen) viewModel.toggleKeepingOpen(node) else viewModel.toggle(node)
-                    } else if (node.file.scheme != "trash" || node.file.canRead) open(node.file)
+                    } else if (node.file.scheme != "trash" || node.file.isReadable) open(node.file)
                 is PaneViewModel.WebsiteNode -> startActivity(WebsiteActivity.intent(requireContext(), node.site.id))
                 is PaneViewModel.ActionNode ->
                     if (node.id == "add_website") WebsiteDialogs.edit(requireContext())
@@ -946,7 +946,7 @@ class PaneFragment : Fragment() {
     fun actionRefreshThumbnails() {
         val targets = selectionOrCurrent(readOnly = true)
         if (targets.isEmpty()) return toast(getString(R.string.msg_no_selection))
-        if (targets.all { it.canRead } && targets.any { it.isDir || Thumbs.canThumb(it) })
+        if (targets.all { it.isReadable } && targets.any { it.isDir || Thumbs.canThumb(it) })
             refreshThumb(targets)
     }
 
@@ -2612,7 +2612,7 @@ class PaneFragment : Fragment() {
         }
         actions.item(getString(R.string.file_info), R.drawable.ic_info) { viewModel.toggleInfo(node) }
         actions.item(getString(R.string.action_select), R.drawable.ic_sel_check) { adapter.toggleSelection(node) }
-        if (!file.canRead) return actions // A deleted symlink can be inspected/restored, never followed.
+        if (!file.isReadable) return actions // A deleted symlink can be inspected/restored, never followed.
         if (file.isDir || Thumbs.canThumb(file)) {
             actions.item(getString(R.string.action_refresh_thumb), R.drawable.ic_file_image) {
                 refreshThumb(listOf(file))
@@ -2657,22 +2657,22 @@ class PaneFragment : Fragment() {
             pendingSelectionInfoScroll = true
             viewModel.toggleSelectionInfo(targets, infoAnchor?.key)
         }
-        if (targets.all { it.canRead } && targets.none { it.isDir }) {
+        if (targets.all { it.isReadable } && targets.none { it.isDir }) {
             actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFiles(targets) }
         }
-        if (targets.all { it.canRead } && targets.any { it.isDir || Thumbs.canThumb(it) }) {
+        if (targets.all { it.isReadable } && targets.any { it.isDir || Thumbs.canThumb(it) }) {
             actions.item(getString(R.string.action_refresh_thumb), R.drawable.ic_file_image) {
                 refreshThumb(targets)
             }
         }
-        if (targets.all { it.canRead }) actions.item(getString(R.string.action_clip_add), R.drawable.ic_clipboard) { addToClipboard(targets) }
+        if (targets.all { it.isReadable }) actions.item(getString(R.string.action_clip_add), R.drawable.ic_clipboard) { addToClipboard(targets) }
         // Same as commonFileActions: copy / compress are pure read-source and always allowed; move / delete require *every* source to be mutable.
         val mutable = targets.all { it.isMutable() }
-        if (targets.all { it.canRead }) actions.item(getString(R.string.strip_copy), R.drawable.ic_copy) { performCopy(targets, move = false) }
+        if (targets.all { it.isReadable }) actions.item(getString(R.string.strip_copy), R.drawable.ic_copy) { performCopy(targets, move = false) }
         if (targets.all { it.isMovableSource() }) {
             actions.item(getString(R.string.strip_move), R.drawable.ic_move) { performCopy(targets, move = true) }
         }
-        if (targets.all { it.canRead }) actions.item(getString(R.string.strip_compress), R.drawable.ic_compress) { performCompressFromMenu(targets, anchor) }
+        if (targets.all { it.isReadable }) actions.item(getString(R.string.strip_compress), R.drawable.ic_compress) { performCompressFromMenu(targets, anchor) }
         if (mutable) {
             actions.item(getString(R.string.batch_rename), R.drawable.ic_rename) { performBatchRename(targets) }
             actions.item(getString(R.string.action_delete), R.drawable.ic_delete, DANGER) { performDelete(targets) }
@@ -2789,7 +2789,7 @@ class PaneFragment : Fragment() {
                 performCopy(listOf(file), move = false)
             }
             val archiveScheme = com.twig.fs.archive.Archives.schemeFor(file)
-            if (file.canRead && archiveScheme != null &&
+            if (file.isReadable && archiveScheme != null &&
                 runCatching { FsRegistry.of(archiveScheme) is com.twig.fs.archive.ArchiveFileSystem }.getOrDefault(false)) {
                 actions.item(getString(R.string.extract_to), R.drawable.ic_file_archive) { performExtract(file) }
             }

@@ -54,7 +54,10 @@ properties cards use their owner's depth. Grid cells retain their full width.
 `uiSignature` and is backed up with `twig_prefs`. Actual node depths never change.
 Expanding a directory reuses its cached children immediately, then re-lists in the background
 (`relistQuietly`) on every backend, including server and favorite roots. Only changed listings
-update the rows. Expanded local directories stay live through inotify
+update the rows. Native pane listings retain Unix mode and sort metadata while deferring
+access checks for ordinary entries until an action or destination eligibility needs them.
+Each row snapshot shares its first access result between checks. SAF, privileged listings,
+symlinks, and ordinary filesystem listings keep their existing access checks. Expanded local directories stay live through inotify
 (`PaneFragment.syncObservers`), including attribute-only changes such as timestamp updates.
 The watchers stay registered while the app is in the
 background, so a resume re-lists the current directory on any backend and re-lists the

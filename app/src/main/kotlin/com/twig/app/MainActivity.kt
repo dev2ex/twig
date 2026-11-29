@@ -848,7 +848,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private fun checkedComparePair(): List<XFile>? {
         val checked = (0..1).flatMap { paneAt(it)?.checkedFiles().orEmpty() }
             .distinctBy { PaneViewModel.fileKey(it) }
-        return checked.takeIf { it.size == 2 && it.all { file -> !file.isDir && file.canRead } }
+        return checked.takeIf { it.size == 2 && it.all { file -> !file.isDir && file.isReadable } }
     }
 
     private fun startCompare(reversed: Boolean = false) {

@@ -132,7 +132,7 @@ interface FileSystem {
 
     /**
      * Whether this whole file system supports writing (a different question from
-     * an individual entry's [XFile.canWrite] — the latter is computed by
+     * an individual entry's [XFile.isWritable] — the latter is computed by
      * resolve()/list(), but some call sites such as favorites bypass them and
      * assemble XFile directly, in which case this "per-scheme" judgment is the
      * fallback that catches them). Sources that are read-only end-to-end, such

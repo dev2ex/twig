@@ -51,7 +51,7 @@ internal object DefaultApps {
     }
 
     fun supports(file: XFile): Boolean =
-        !file.isDir && file.canRead && file.extension.isNotEmpty() &&
+        !file.isDir && file.isReadable && file.extension.isNotEmpty() &&
             file.scheme != AppsFileSystem.SCHEME && !file.scheme.startsWith("git")
 
     fun builtIn(file: XFile): BuiltIn? = when {

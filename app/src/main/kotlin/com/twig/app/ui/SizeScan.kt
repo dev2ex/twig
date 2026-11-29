@@ -42,6 +42,6 @@ private fun localSizeEntry(file: File): XFile = try {
 internal fun sizeScanActionFile(file: XFile): XFile {
     val fs = FsRegistry.of(file)
     return if (fs is LocalFileSystem) {
-        fs.stat(file.path) ?: file.copy(canRead = false, canWrite = false)
+        fs.stat(file.path) ?: file.copy(canRead = false, canWrite = false, accessProbe = null)
     } else file
 }

@@ -36,6 +36,7 @@ import com.twig.core.FsException
 import com.twig.core.FsRegistry
 import com.twig.core.StorageSpaceSource
 import com.twig.core.XFile
+import com.twig.fs.local.LocalFileSystem
 import com.twig.fs.archive.ArchiveFileSystem
 import com.twig.fs.archive.ArchivePasswordException
 import com.twig.fs.archive.Archives
@@ -2277,7 +2278,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 for (file in (roots + listOfNotNull(selected)).distinct()) {
                     if (file.scheme !in setOf("file", "saf")) continue
                     metadata[file] = runCatching { FsRegistry.of(file).stat(file.path) }.getOrNull()
-                        ?: file.copy(canRead = false, canWrite = false)
+                        ?: file.copy(canRead = false, canWrite = false, accessProbe = null)
                 }
                 for ((key, file) in targets) runCatching { fresh[key] = listChildren(file) }
             }
@@ -3379,19 +3380,19 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             if (file.scheme == "file" && file.path == PrivateSpace.directory(app).path) {
                 PrivateSpace.ensureDirectory(app)
             }
-            val listed = runCatching { fs.list(file) }
+            val listed = runCatching { if (fs is LocalFileSystem) fs.listForBrowsing(file) else fs.list(file) }
             // Android can deny enumerating / while allowing direct access to known children.
             // These are navigation shortcuts only: filesystem listings must still fail for
             // copy, comparison and recursive scans rather than pretending this is a complete root.
             val rootShortcuts = if (file.scheme == "file" && file.path == "/" && listed.getOrNull().isNullOrEmpty()) {
                 listOf("/system", "/vendor", "/product", "/system_ext", "/apex", "/odm", "/oem", "/proc", "/mnt", "/storage", "/etc")
-                    .mapNotNull { path -> runCatching { fs.stat(path) }.getOrNull()?.takeIf { it.isDir && it.canRead } }
+                    .mapNotNull { path -> runCatching { fs.stat(path) }.getOrNull()?.takeIf { it.isDir && it.isReadable } }
             } else emptyList()
             val granted = if (AndroidDataAccess.isRoot(file)) AndroidDataAccess.instance?.let { access ->
                 (listOfNotNull(access.ownFolder(file)) + access.grantedFolders(file)).distinctBy { it.path }
             }.orEmpty() else emptyList()
             val ownChild = if (file.scheme == "file") PrivateSpace.navigationChild(app, file.path)?.takeIf {
-                runCatching { fs.stat(app.applicationInfo.dataDir) }.getOrNull()?.let { own -> own.isDir && own.canRead } == true
+                runCatching { fs.stat(app.applicationInfo.dataDir) }.getOrNull()?.let { own -> own.isDir && own.isReadable } == true
             } else null
             val kids = when {
                 rootShortcuts.isNotEmpty() -> rootShortcuts

@@ -52,9 +52,10 @@ class AndroidDataAccess(private val ctx: Context) {
     }
 
     fun route(path: String): FileSystem? {
-        if (grants.isEmpty()) return null
+        val snapshot = grants
+        if (snapshot.all { it.direct }) return null
         val normalized = runCatching { File(path).canonicalPath }.getOrNull() ?: return null
-        val grant = grants.firstOrNull { normalized == it.path || normalized.startsWith(it.path + "/") } ?: return null
+        val grant = snapshot.firstOrNull { normalized == it.path || normalized.startsWith(it.path + "/") } ?: return null
         if (grant.direct) return null
         val relative = documentId(normalized)?.substringAfter(':')
         val own = "Android/data/${ctx.packageName}"
@@ -153,7 +154,7 @@ class AndroidDataAccess(private val ctx: Context) {
             val path = File(grant.path, suffix).canonicalPath
             if (path != grant.path && !path.startsWith(grant.path + "/")) throw FsException(ctx.getString(R.string.android_data_wrong_folder))
             return file.copy(scheme = scheme, path = path, displayName = null, canRead = true,
-                canWrite = grant.write && file.canWrite)
+                canWrite = grant.write && file.isWritable)
         }
         override fun root() = local(saf.rootOf(grant.uri))
         override fun resolve(path: String) = stat(path) ?: throw FsException(ctx.getString(R.string.err_read_failed, File(path).name))

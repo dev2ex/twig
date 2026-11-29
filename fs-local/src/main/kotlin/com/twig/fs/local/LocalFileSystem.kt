@@ -33,6 +33,8 @@ class LocalFileSystem(
     private val writeMetadata: (String, TransferAttributes) -> MetadataResult? = { path, attributes -> unixMetadataWriter?.invoke(path, attributes) },
     private val writeLink: (String, String) -> Boolean = { path, target -> symbolicLinkWriter?.invoke(path, target) ?: false },
     private val readContext: (String) -> String? = { selinuxContextReader?.invoke(it) },
+    private val unixModifiedHasMillis: Boolean = false,
+    private val hasReadWriteAccess: (String) -> Boolean = { false },
 ) : FileSystem, com.twig.core.ResumableWrite, UnixMetadataSource, UnixMetadataWrite {
 
     override val scheme: String = SCHEME
@@ -62,7 +64,12 @@ class LocalFileSystem(
         return if (maybeHidden(f)) fallback?.stat(path) else null
     }
 
-    override fun list(dir: XFile): List<XFile> {
+    override fun list(dir: XFile): List<XFile> = list(dir, deferAccess = false)
+
+    /** Native children retain metadata for sorting; access is queried when the pane needs it. */
+    fun listForBrowsing(dir: XFile): List<XFile> = list(dir, deferAccess = true)
+
+    private fun list(dir: XFile, deferAccess: Boolean): List<XFile> {
         documents(dir)?.let { return it.list(dir) }
         val f = File(dir.path)
         // isDirectory needs a successful stat(2); on a path we may traverse but not
@@ -75,7 +82,7 @@ class LocalFileSystem(
         val children = f.listFiles()
             ?: return elevated(dir.path)?.let { sorted(it) }
                 ?: throw FsException("Cannot read directory (permission?): ${dir.path}")
-        return sorted(children.map { documents(it.path)?.stat(it.path) ?: toXFile(it) })
+        return sorted(children.map { documents(it.path)?.stat(it.path) ?: toXFile(it, deferAccess) })
     }
 
     /**
@@ -371,21 +378,34 @@ class LocalFileSystem(
         inCanonicalDir.canonicalFile != inCanonicalDir.absoluteFile
     }.getOrDefault(false)
 
-    private fun toXFile(f: File): XFile {
-        val unix = readUnix(f.absolutePath)
-        val target = if (unix == null || unix.isSymbolicLink) readLink(f.absolutePath) else null
+    private fun access(f: File, combine: Boolean): XFile.Access {
+        val readWrite = combine && hasReadWriteAccess(f.absolutePath)
+        return XFile.Access(readWrite || f.canRead(), readWrite || f.canWrite())
+    }
+
+    private val browseAccess = XFile.AccessProbe { access(File(it), combine = true) }
+
+    private fun toXFile(f: File): XFile = toXFile(f, deferAccess = false)
+
+    private fun toXFile(f: File, deferAccess: Boolean): XFile {
+        val path = f.absolutePath
+        val unix = readUnix(path)
+        val target = if (unix == null || unix.isSymbolicLink) readLink(path) else null
         val link = unix?.isSymbolicLink ?: (target != null)
         val directory = if (unix != null && !link) unix.isDirectory else f.isDirectory
+        val probe = browseAccess.takeIf { deferAccess && unix != null && !link }
+        val access = if (probe == null) access(f, combine = unix != null && !link) else null
         return XFile(
             scheme = SCHEME,
-            path = f.absolutePath,
+            path = path,
             isDir = directory,
             // Streams follow links, so their byte count must still describe the target.
             size = if (directory) 0L else if (unix != null && !link) unix.size else f.length(),
             // Preserve java.io.File's millisecond precision for resume checks and thumbnail keys.
-            lastModified = f.lastModified(),
-            canRead = f.canRead(),
-            canWrite = f.canWrite(),
+            lastModified = if (unixModifiedHasMillis && unix != null && !link) unix.modified else f.lastModified(),
+            canRead = access?.read ?: false,
+            canWrite = access?.write ?: false,
+            accessProbe = probe,
             isSymbolicLink = link,
             linkTarget = target,
             unixMode = unix?.mode, unixUid = unix?.uid, unixGid = unix?.gid,
