@@ -37,7 +37,7 @@ Folders **expand and collapse in place**. Ancestors and other branches can remai
 
 ## Title bar and pane switching
 
-When the title bar is hidden, Terminal, Music, Panes and Menu move to a fixed area above the scrolling action strip. Their long-press actions work in either position.
+Terminal, Music, Panes and Menu are in the title bar by default. When the title bar is hidden, all visible actions share the scrolling action strip in the configured order. These four shortcuts come first by default. Long presses work in either position.
 
 | Icon / control | Tap | Long press |
 |---|---|---|
@@ -54,7 +54,7 @@ The main menu includes Settings, View, Thumbnails, Remember location, Fullscreen
 
 ## File action strip
 
-The strip scrolls and normally has one column in portrait and two in landscape. Use **Menu → Action strip** to reorder or hide entries. Duplicate, Properties and Exit are hidden by default.
+The strip scrolls and normally has one column in portrait and two in landscape. Use **Menu → Action strip** to reorder entries, toggle **Show**, and move shortcuts to the **Toolbar**. The Menu shortcut is always visible. Duplicate, Properties and Exit are hidden by default. Swipe across the title-bar icons if they exceed the available width.
 
 “—” means there is no separate long-press shortcut. Availability depends on the source and current state; see [Missing or disabled buttons](#missing-or-disabled-buttons).
 
@@ -315,7 +315,7 @@ With this option enabled, Twig handles the second tap. Disable it to retain the 
 | Symptom | What to check |
 |---|---|
 | An action-strip button is missing | Scroll the strip, then check Menu → Action strip. Duplicate, Properties and Exit are hidden by default. |
-| Terminal, Music or Panes is missing | When the title bar is hidden, look in the fixed area above the action strip. |
+| Terminal, Music or Panes is missing | Check visibility and placement under Menu → Action strip. |
 | File actions are dimmed or menu entries absent | Check the selected items, source capabilities, destination write access and whether destination selection is active. Archives and media servers have different capabilities. |
 | Long-press Copy still opens a dialog | The other pane needs a valid writable destination; otherwise selection or confirmation is still required. |
 | Long-press Delete still asks | Recycling is disabled or at least one selected item cannot be recycled. |

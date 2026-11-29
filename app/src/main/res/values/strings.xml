@@ -1227,7 +1227,9 @@
     <string name="music_import_source_unsupported">This source cannot be saved in a playlist</string>
     <string name="info_track_number">Track no.</string>
     <string name="settings_action_strip">Action panel</string>
-    <string name="strip_reorder_hint">Drag the handles to reorder actions. Uncheck actions to hide them.</string>
+    <string name="strip_reorder_hint">Drag the handles to reorder actions.</string>
+    <string name="strip_column_toolbar">Toolbar</string>
+    <string name="strip_column_visible">Show</string>
     <string name="info_symbolic_link">Symbolic link</string>
     <string name="info_link_target">Points to</string>
     <string name="info_unavailable">Unavailable</string>

@@ -97,7 +97,7 @@
   `Prefs.paneLayout` selects Follow screen orientation (the existing default), Single
   pane or Dual pane. `Prefs.dualPane` is the shared visibility decision for Main,
   both picker hosts, `PaneLayout`, touch/swipe handling and count subscriptions.
-  Orientation still controls toolbar visibility, pinned actions and strip columns.
+  Orientation still controls toolbar visibility and strip columns.
   Single-pane mode keeps its continuous sliding track in either orientation;
   dual-pane mode keeps both sides visible around the middle strip. Hidden panes
   cannot receive keyboard or accessibility focus. Picker resume reapplies changed
@@ -467,9 +467,9 @@
 - **Landscape Terminal button disappeared without a session (2026-10-12)**: the
   portrait toolbar always offered Terminal, but the landscape strip still removed
   the button when the session list was empty. That rule predates local sessions:
-  Terminal now creates a local shell when no session exists. Keep all four pinned
-  buttons present, ordered Terminal / Panes, then Music / Menu. `IssueOneLayoutTest`
-  checks the empty-session case and the actual two-row geometry.
+  Terminal now creates a local shell when no session exists. Keep Terminal available
+  without sessions when enabled in the action panel. `IssueOneLayoutTest` checks
+  that Terminal follows the saved order alongside the other visible actions.
 
 - **Fullscreen retained an empty band above the toolbar on cutout screens (2026-10-12)**:
   hiding the status bar alone allowed the window manager to reserve the cutout area.

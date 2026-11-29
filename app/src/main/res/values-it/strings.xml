@@ -1141,7 +1141,9 @@
     <string name="music_import_source_unsupported">Questa sorgente non può essere salvata in una playlist</string>
     <string name="info_track_number">Numero traccia</string>
     <string name="settings_action_strip">Pannello azioni</string>
-    <string name="strip_reorder_hint">Trascina le maniglie per riordinare le azioni. Deselezionale per nasconderle.</string>
+    <string name="strip_reorder_hint">Trascina le maniglie per cambiare ordine.</string>
+    <string name="strip_column_toolbar">Barra del titolo</string>
+    <string name="strip_column_visible">Mostra</string>
     <string name="info_symbolic_link">Collegamento simbolico</string>
     <string name="info_link_target">Destinazione</string>
     <string name="info_unavailable">Non disponibile</string>

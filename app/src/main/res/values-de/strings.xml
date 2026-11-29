@@ -1141,7 +1141,9 @@
     <string name="music_import_source_unsupported">Diese Quelle kann nicht in einer Playlist gespeichert werden</string>
     <string name="info_track_number">Titelnummer</string>
     <string name="settings_action_strip">Aktionsleiste</string>
-    <string name="strip_reorder_hint">Ziehe die Griffe, um Aktionen neu anzuordnen. Entferne das Häkchen, um sie auszublenden.</string>
+    <string name="strip_reorder_hint">Zum Sortieren an den Griffen ziehen.</string>
+    <string name="strip_column_toolbar">Titelleiste</string>
+    <string name="strip_column_visible">Anzeigen</string>
     <string name="info_symbolic_link">Symbolischer Link</string>
     <string name="info_link_target">Verweist auf</string>
     <string name="info_unavailable">Nicht verfügbar</string>

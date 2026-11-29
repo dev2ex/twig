@@ -5,50 +5,6 @@
     android:background="?attr/twigBar"
     android:orientation="vertical">
 
-    <!-- Top fixed area: when the title bar is hidden, the buttons that were
-         on its right (terminal/music/swap panels/menu) move here and do not scroll with
-         the action strip below. MainActivity hides this block while the title bar is visible. -->
-    <com.twig.app.ui.StripGrid
-        android:id="@+id/as_top"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:columnCount="2"
-        android:orientation="horizontal"
-        android:visibility="gone">
-
-        <LinearLayout android:id="@+id/as_term" style="@style/StripItem">
-            <ImageView style="@style/StripIcon" android:src="@drawable/ic_terminal"
-                android:contentDescription="@null" />
-            <TextView style="@style/StripLabel" android:text="@string/strip_term" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/as_swap" style="@style/StripItem">
-            <ImageView android:id="@+id/as_swap_icon" style="@style/StripIcon"
-                android:src="@drawable/ic_pane_to_right"
-                android:contentDescription="@null" />
-            <TextView style="@style/StripLabel" android:text="@string/strip_swap" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/as_music" style="@style/StripItem">
-            <ImageView style="@style/StripIcon" android:src="@drawable/ic_music_note"
-                android:contentDescription="@null" />
-            <TextView style="@style/StripLabel" android:text="@string/music_menu" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/as_menu" style="@style/StripItem">
-            <ImageView style="@style/StripIcon" android:src="@drawable/ic_more_vert"
-                android:contentDescription="@null" />
-            <TextView style="@style/StripLabel" android:text="@string/strip_menu" />
-        </LinearLayout>
-    </com.twig.app.ui.StripGrid>
-
-    <View
-        android:id="@+id/as_top_divider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="?attr/twigDivider"
-        android:visibility="gone" />
-
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -173,6 +129,31 @@
             <ImageView style="@style/StripIcon" android:src="@drawable/ic_exit"
                 android:contentDescription="@null" />
             <TextView style="@style/StripLabel" android:text="@string/action_exit" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/as_term" style="@style/StripItem">
+            <ImageView style="@style/StripIcon" android:src="@drawable/ic_terminal"
+                android:contentDescription="@null" />
+            <TextView style="@style/StripLabel" android:text="@string/strip_term" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/as_swap" style="@style/StripItem">
+            <ImageView android:id="@+id/as_swap_icon" style="@style/StripIcon"
+                android:src="@drawable/ic_pane_to_right"
+                android:contentDescription="@null" />
+            <TextView style="@style/StripLabel" android:text="@string/strip_swap" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/as_music" style="@style/StripItem">
+            <ImageView style="@style/StripIcon" android:src="@drawable/ic_music_note"
+                android:contentDescription="@null" />
+            <TextView style="@style/StripLabel" android:text="@string/music_menu" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/as_menu" style="@style/StripItem">
+            <ImageView style="@style/StripIcon" android:src="@drawable/ic_more_vert"
+                android:contentDescription="@null" />
+            <TextView style="@style/StripLabel" android:text="@string/strip_menu" />
         </LinearLayout>
     </com.twig.app.ui.StripGrid>
     </ScrollView>

@@ -1145,7 +1145,9 @@
     <string name="music_import_source_unsupported">لا يمكن حفظ هذا المصدر في قائمة تشغيل</string>
     <string name="info_track_number">رقم المقطع</string>
     <string name="settings_action_strip">لوحة الإجراءات</string>
-    <string name="strip_reorder_hint">اسحب المقابض لإعادة ترتيب الإجراءات. أزل علامة الاختيار لإخفائها.</string>
+    <string name="strip_reorder_hint">اسحب المقابض لتغيير الترتيب.</string>
+    <string name="strip_column_toolbar">شريط العنوان</string>
+    <string name="strip_column_visible">إظهار</string>
     <string name="info_symbolic_link">رابط رمزي</string>
     <string name="info_link_target">يشير إلى</string>
     <string name="info_unavailable">غير متاح</string>

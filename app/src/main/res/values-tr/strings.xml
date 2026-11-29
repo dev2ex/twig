@@ -1141,7 +1141,9 @@
     <string name="music_import_source_unsupported">Bu kaynak çalma listesine kaydedilemez</string>
     <string name="info_track_number">Parça numarası</string>
     <string name="settings_action_strip">İşlem paneli</string>
-    <string name="strip_reorder_hint">İşlemleri yeniden sıralamak için tutamaçları sürükleyin. Gizlemek için işaretlerini kaldırın.</string>
+    <string name="strip_reorder_hint">Sıralamak için tutamaçları sürükleyin.</string>
+    <string name="strip_column_toolbar">Başlık çubuğu</string>
+    <string name="strip_column_visible">Göster</string>
     <string name="info_symbolic_link">Sembolik bağlantı</string>
     <string name="info_link_target">Hedef</string>
     <string name="info_unavailable">Kullanılamıyor</string>

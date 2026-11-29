@@ -1141,7 +1141,9 @@
     <string name="music_import_source_unsupported">Sumber ini tidak dapat disimpan dalam daftar putar</string>
     <string name="info_track_number">Nomor lagu</string>
     <string name="settings_action_strip">Panel tindakan</string>
-    <string name="strip_reorder_hint">Seret pegangan untuk mengurutkan tindakan. Hapus centang untuk menyembunyikannya.</string>
+    <string name="strip_reorder_hint">Seret pegangan untuk mengubah urutan.</string>
+    <string name="strip_column_toolbar">Bilah judul</string>
+    <string name="strip_column_visible">Tampil</string>
     <string name="info_symbolic_link">Tautan simbolis</string>
     <string name="info_link_target">Mengarah ke</string>
     <string name="info_unavailable">Tidak tersedia</string>
