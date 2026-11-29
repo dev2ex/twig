@@ -18,7 +18,8 @@ becomes a filled fan while the service runs (`syncShareIcon`, refresh all three 
 bars), and the shared scope defaults to the green-highlighted
 `PaneViewModel.currentDir` — there is no directory picker in the dialog because the
 entry point sits next to the file tree and the location was already chosen before the
-dialog opened. A few settled decisions:
+dialog opened. The close icon in the configuration/status dialog's title bar
+dismisses the dialog while any active share continues running. A few settled decisions:
 - **Read-only by default**; every write method's check funnels through
   `ShareHandler.requireWrite` in one place, not scattered across handlers.
 - **In "all backends" mode top-level segments are stable source addresses**, such as

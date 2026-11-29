@@ -11,9 +11,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.core.view.ViewCompat
 import androidx.core.widget.doAfterTextChanged
 import com.twig.app.Prefs
 import com.twig.app.R
@@ -71,22 +69,7 @@ internal object PatternSelectionDialog {
         }
         fun selectedTypes() = Prefs.PatternSelectionTypes(files.isChecked, folders.isChecked)
 
-        val title = TextView(context).apply {
-            setText(R.string.strip_pattern)
-            setTextAppearance(androidx.appcompat.R.style.TextAppearance_AppCompat_Title)
-            ViewCompat.setAccessibilityHeading(this, true)
-        }
-        val close = ImageButton(context, null, android.R.attr.borderlessButtonStyle).apply {
-            setImageResource(R.drawable.ic_close)
-            setColorFilter(title.currentTextColor)
-            contentDescription = context.getString(R.string.dialog_cancel)
-        }
-        val titleRow = LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPaddingRelative((24 * density).toInt(), (8 * density).toInt(), (12 * density).toInt(), 0)
-            addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(close, LinearLayout.LayoutParams(touchSize, touchSize))
-        }
+        val title = ClosableDialogTitle(context, R.string.strip_pattern)
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             val padding = (24 * density).toInt()
@@ -98,7 +81,7 @@ internal object PatternSelectionDialog {
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         val dialog = AlertDialog.Builder(context)
-            .setCustomTitle(titleRow)
+            .setCustomTitle(title)
             .setView(ScrollView(context).apply { addView(content) })
             .setNeutralButton(R.string.pattern_invert) { _, _ -> apply(Action.INVERT, null, selectedTypes()) }
             .setNegativeButton(R.string.action_unselect) { _, _ -> apply(Action.DESELECT, input.text.toString().trim(), selectedTypes()) }
@@ -115,7 +98,7 @@ internal object PatternSelectionDialog {
             deselect.isEnabled = canMatch
             invert.isEnabled = hasTypes
         }
-        close.setOnClickListener { dialog.cancel() }
+        title.closeDialogOnClick(dialog)
         files.setOnCheckedChangeListener { _, _ -> updateActions() }
         folders.setOnCheckedChangeListener { _, _ -> updateActions() }
         input.doAfterTextChanged { updateActions() }

@@ -34,6 +34,14 @@ screens for theme changes; do not apply palettes or patch window colors there.
 OLED has separate opaque and translucent styles. Keep its window background as a
 resource reference: older `PhoneWindow` versions cannot use an inline color there.
 
+## Dialog close button
+
+For an `AlertDialog` that needs a close icon at the end of its title bar, reuse
+`ui/ClosableDialogTitle`. Pass it to `AlertDialog.Builder.setCustomTitle`, then call
+`title.closeDialogOnClick(dialog)` after creating the dialog. The icon calls
+`dialog.cancel()`, like pressing Back. `PatternSelectionDialog` and `ShareDialogs`
+use this component.
+
 ## Action panel
 
 Action panel: `StripItems` defines stable action identities. The main menu's
