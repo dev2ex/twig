@@ -117,7 +117,7 @@ object FileInfo {
 
     private fun basic(ctx: Context, file: XFile, remote: MediaDetails? = null, includeContents: Boolean = true, unix: UnixMetadata? = null): Section {
         val rows = ArrayList<Pair<String, String>>()
-        rows += s(ctx, R.string.info_name) to file.name
+        rows += s(ctx, R.string.common_name) to file.name
         val trash = if (file.scheme == "trash" && file.path != "/") (FsRegistry.of(file) as TrashFileSystem).let { fs ->
             val item = fs.item(file)
             val payload = fs.store.payload(item.entry, item.relative)
@@ -161,7 +161,7 @@ object FileInfo {
             // specifically — use the real value when available
             val bytes = remote?.size?.takeIf { it > 0 } ?: file.size
             if (bytes > 0 || Format.sizeOrNull(file) != null) {
-                rows += s(ctx, R.string.info_size) to
+                rows += s(ctx, R.string.common_size) to
                     s(ctx, R.string.info_size_value, Format.size(bytes), "%,d".format(bytes))
             }
         }

@@ -6,13 +6,11 @@
     <string name="action_up">Ke atas</string>
     <string name="action_refresh">Segarkan</string>
     <string name="strip_up">Ke atas</string>
-    <string name="strip_refresh">Segarkan</string>
     <string name="strip_new_folder">Baru</string>
     <string name="strip_copy">Salin</string>
     <string name="strip_move">Pindahkan</string>
     <string name="strip_rename">Ubah nama</string>
     <string name="strip_compress">Kompres</string>
-    <string name="strip_delete">Hapus</string>
     <string name="confirm_delete_server">Hapus server %1$s?</string>
     <string name="msg_pick_dir_first">Ketuk folder dahulu untuk memilih tujuan</string>
     <string name="msg_pick_other_dir_first">Ketuk folder di panel lain dahulu untuk memilih tujuan</string>
@@ -73,7 +71,7 @@
     <string name="strip_term">Terminal</string>
     <string name="strip_swap">Panel</string>
     <string name="strip_menu">Menu</string>
-    <string name="strip_search">Cari</string>
+    <string name="action_search">Cari</string>
     <string name="strip_pattern">Pola</string>
     <string name="pattern_history">Pola terbaru</string>
     <string name="pattern_files">File</string>
@@ -102,7 +100,6 @@
     <string name="err_goto_not_dir">%1$s bukan folder</string>
     <string name="action_add_favorite">Tambah ke favorit</string>
     <string name="action_remove_favorite">Hapus dari favorit</string>
-    <string name="action_rename_favorite">Ubah nama</string>
     <string name="action_show_compare_paths">Tampilkan kedua jalur</string>
     <string name="compare_paths_msg">Kiri: %1$s\nKanan: %2$s</string>
     <string name="action_clip_add">Salin ke papan klip</string>
@@ -128,7 +125,7 @@
     <string name="shortcut_source_unavailable">Sumber tidak tersedia; membuka Twig</string>
     <string name="confirm_remove_favorite">Hapus %1$s dari favorit?</string>
     <string name="action_rename">Ubah nama</string>
-    <string name="hint_name">Nama</string>
+    <string name="common_name">Nama</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Batal</string>
     <string name="perm_needed_title">Perlu akses penyimpanan</string>
@@ -172,13 +169,12 @@
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
     <string name="conn_connect">Hubungkan</string>
-    <string name="conn_delete">Hapus</string>
     <string name="no_saved_connections">Tidak ada koneksi tersimpan</string>
     <string name="saf_failed">Gagal membuka SAF: %1$s</string>
     <string name="ftp_host">Host</string>
     <string name="ftp_port">Port</string>
-    <string name="ftp_user">Nama pengguna</string>
-    <string name="ftp_pass">Kata sandi</string>
+    <string name="common_username">Nama pengguna</string>
+    <string name="common_password">Kata sandi</string>
     <string name="conn_name">Nama/catatan (opsional)</string>
     <string name="sftp_pass_hint">Kata sandi / frasa sandi kunci privat (opsional)</string>
     <string name="sftp_key">File kunci privat (opsional)</string>
@@ -374,7 +370,6 @@
     <string name="viewer_theme">Skema warna</string>
     <string name="viewer_wrap">Bungkus teks</string>
     <string name="viewer_line_numbers">Nomor baris</string>
-    <string name="viewer_search">Cari</string>
     <string name="viewer_load_external_resources">Muat sumber daya eksternal</string>
     <string name="viewer_text_bigger">Perbesar teks</string>
     <string name="viewer_text_smaller">Perkecil teks</string>
@@ -423,7 +418,6 @@
     <string name="music_playlists">Daftar putar</string>
     <string name="music_new_playlist">Daftar putar baru</string>
     <string name="music_new_playlist_hint">Nama daftar putar</string>
-    <string name="music_rename">Ubah nama</string>
     <string name="music_export">Ekspor</string>
     <string name="music_export_missing">Daftar putar sudah tidak ada</string>
     <string name="music_export_source_missing">Sumber tidak tersedia: %1$s</string>
@@ -474,7 +468,6 @@
     <string name="install_failed">Pemasangan gagal: %1$s</string>
     <string name="install_done">Terinstal</string>
     <string name="install_need_permission">Twig memerlukan izin memasang aplikasi tidak dikenal untuk bundel aplikasi.</string>
-    <string name="install_settings">Buka pengaturan</string>
     <string name="capacity_format">%1$s kosong / %2$s total</string>
     <string name="action_add_smb">Tambah server SMB…</string>
     <string name="action_add_ftp">Tambah server FTP…</string>
@@ -584,7 +577,7 @@
     <string name="settings_section_privileged">Akses istimewa</string>
     <string name="settings_privileged">Akses file istimewa</string>
     <string name="settings_privileged_desc">Baca dan tulis folder yang tak dapat diakses aplikasi, seperti /data dan Android/data</string>
-    <string name="priv_mode_off">Nonaktif</string>
+    <string name="common_off">Nonaktif</string>
     <string name="priv_mode_root">Root (su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Nonaktif</string>
@@ -677,7 +670,6 @@
     <string name="info_section_media">Media</string>
     <string name="info_section_app">Aplikasi</string>
     <string name="info_selected">Dipilih</string>
-    <string name="info_name">Nama</string>
     <string name="info_path">Jalur</string>
     <string name="info_copied">Disalin</string>
     <string name="info_source">Sumber</string>
@@ -687,7 +679,7 @@
     <string name="info_contains_value">%1$d folder, %2$d file</string>
     <string name="info_contains_all">Berisi (semua)</string>
     <string name="info_total_size">Ukuran total</string>
-    <string name="info_size">Ukuran</string>
+    <string name="common_size">Ukuran</string>
     <string name="info_size_value">%1$s (%2$s byte)</string>
     <string name="info_modified">Diubah</string>
     <string name="info_writable">Dapat ditulis</string>
@@ -778,19 +770,14 @@
     <string name="share_scan_found">Perangkat ditemukan</string>
     <string name="share_scan_added">%s ditambahkan</string>
     <string name="share_web_sources">Semua sumber</string>
-    <string name="share_web_name">Nama</string>
-    <string name="share_web_size">Ukuran</string>
     <string name="share_web_modified">Diubah</string>
     <string name="share_web_empty">Folder ini kosong</string>
     <string name="share_web_upload">Unggah</string>
-    <string name="share_web_new_folder">Folder baru</string>
     <string name="share_web_drop_hint">Letakkan file di sini untuk mengunggah</string>
     <string name="share_web_readonly">Berbagi ini hanya baca.</string>
     <string name="share_web_confirm_delete">Hapus?</string>
     <string name="share_web_parent">Folder induk</string>
     <string name="share_web_download">Unduh</string>
-    <string name="share_web_rename">Ubah nama</string>
-    <string name="share_web_delete">Hapus</string>
     <string name="share_web_delete_selected">Hapus pilihan</string>
     <string name="share_web_new_name">Nama baru</string>
     <string name="share_web_filter">Saring…</string>
@@ -803,8 +790,6 @@
     <string name="action_add_emby">Tambah server Emby…</string>
     <string name="group_media">Server media</string>
     <string name="jf_url">URL server (http(s)://host:8096)</string>
-    <string name="jf_user">Nama pengguna</string>
-    <string name="jf_pass">Kata sandi</string>
     <string name="jf_api_key">Kunci API (opsional; menggantikan kata sandi)</string>
     <string name="jf_api_key_hint">Dengan kunci API, nama hanya memilih status tontonan; kosong = pengguna pertama.</string>
     <string name="media_resume">Lanjut menonton</string>
@@ -952,7 +937,6 @@
     <string name="website_advanced">Lanjutan</string>
     <string name="website_basic_auth">Autentikasi HTTP Basic (opsional)</string>
     <string name="website_basic_auth_username">Nama pengguna</string>
-    <string name="website_basic_auth_password">Kata sandi</string>
     <string name="website_basic_auth_invalid">Nama pengguna tidak boleh mengandung titik dua; kredensial tidak boleh mengandung karakter kontrol.</string>
     <string name="website_download_location">Pilih lokasi lain</string>
     <string name="website_download_name">Nama berkas</string>
@@ -1210,7 +1194,6 @@
     <string name="sqlite_open_as">Buka sebagai SQLite</string>
     <string name="sqlite_columns">Kolom</string>
     <string name="sqlite_copy">Salin</string>
-    <string name="sqlite_name">Nama</string>
     <string name="sqlite_type">Tipe</string>
     <string name="sqlite_not_null">Tidak null</string>
     <string name="sqlite_default">Bawaan</string>
@@ -1277,7 +1260,6 @@
     <string name="settings_hide_toolbar">Sembunyikan bilah alat</string>
     <string name="settings_hide_toolbar_desc">Tampilkan terminal, pengalih panel, musik, dan menu dalam satu kolom di bagian atas bilah tindakan</string>
     <string name="settings_auto_loop_short_videos">Ulangi video pendek secara otomatis</string>
-    <string name="settings_auto_loop_short_videos_off">Nonaktif</string>
     <string name="settings_start_videos_without_audio">Mulai video tanpa audio</string>
     <string name="settings_start_videos_without_audio_desc">Nonaktifkan trek audio saat membuka video. Gunakan tombol trek audio untuk mengaktifkan suara.</string>
     <string name="settings_current_user_internal_storage_only">Hanya tampilkan penyimpanan internal pengguna saat ini</string>

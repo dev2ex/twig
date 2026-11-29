@@ -179,7 +179,7 @@ class TextViewerActivity : TwigActivity() {
         b.scroll.hsv = b.hscroll
         b.hscroll.setOnScrollChangeListener { _, _, _, _, _ -> b.scroll.invalidate() }
 
-        searchMenuItem = b.toolbar.menu.add(R.string.viewer_search).apply {
+        searchMenuItem = b.toolbar.menu.add(R.string.action_search).apply {
             setIcon(R.drawable.ic_search)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(true); true }

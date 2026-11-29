@@ -1195,7 +1195,7 @@ class PaneFragment : Fragment() {
         // The tile menu's own Delete (with the size confirmation dialog) also has to check whether the source is mutable — the common
         // delete in commonFileActions has already checked it; this one is a separate path, missing the check leaves a delete entry on read-only sources.
         if (e.file.isMutable()) {
-            actions.item(getString(R.string.strip_delete), R.drawable.ic_delete, DANGER) { confirmDeleteEntry(e) }
+            actions.item(getString(R.string.action_delete), R.drawable.ic_delete, DANGER) { confirmDeleteEntry(e) }
         }
         showActionMenu(requireContext(), e.name, actions) {
             noteSourceDirs(listOf(e.file))
@@ -1278,7 +1278,7 @@ class PaneFragment : Fragment() {
             setSelection(text.length)
         }
         AlertDialog.Builder(requireContext())
-            .setTitle(getString(R.string.strip_search))
+            .setTitle(getString(R.string.action_search))
             .setView(input)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.dialog_ok) { _, _ ->
@@ -1354,7 +1354,7 @@ class PaneFragment : Fragment() {
             setSelection(text.length)
         }
         AlertDialog.Builder(requireContext())
-            .setTitle(listOfNotNull(getString(R.string.strip_search), table).joinToString(" · "))
+            .setTitle(listOfNotNull(getString(R.string.action_search), table).joinToString(" · "))
             .setView(input)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.dialog_ok) { _, _ ->
@@ -1369,7 +1369,7 @@ class PaneFragment : Fragment() {
     private fun sqliteSearchMenu(node: SqliteSearchNode) {
         val source = adapter.currentList.filterIsInstance<PaneViewModel.FileNode>().firstOrNull { it.key == node.owner } ?: return
         val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.strip_search), R.drawable.ic_search) { promptSqliteSearch(source, node.query, node.table) }
+        actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSqliteSearch(source, node.query, node.table) }
         if (node.table != null) {
             val table = adapter.currentList.filterIsInstance<SqliteTableNode>()
                 .firstOrNull { it.owner == node.owner && it.state.table.name == node.table }
@@ -1479,7 +1479,7 @@ class PaneFragment : Fragment() {
 
     /** Create a folder directly inside [dir], independent of currentDir — used by the directory long-press menu; works even if the directory hasn't been expanded or selected. */
     private fun performNewFolder(dir: XFile) {
-        val input = EditText(requireContext()).apply { hint = getString(R.string.hint_name) }
+        val input = EditText(requireContext()).apply { hint = getString(R.string.common_name) }
         AlertDialog.Builder(requireContext())
             .setTitle(R.string.action_new_folder)
             .setView(input)
@@ -1502,7 +1502,7 @@ class PaneFragment : Fragment() {
     private fun performNewTextFile(dir: XFile) {
         val preset = getString(R.string.new_text_default)
         val input = EditText(requireContext()).apply {
-            hint = getString(R.string.hint_name)
+            hint = getString(R.string.common_name)
             setText(preset)
         }
         AlertDialog.Builder(requireContext())
@@ -2483,7 +2483,7 @@ class PaneFragment : Fragment() {
                     promptSqliteSql(source, table = node.state.table.name)
                 }
                 actions.item(getString(R.string.sqlite_export_csv), R.drawable.ic_save) { exportSqliteCsv(node) }
-                actions.item(getString(R.string.strip_search), R.drawable.ic_search) {
+                actions.item(getString(R.string.action_search), R.drawable.ic_search) {
                     val source = adapter.currentList.filterIsInstance<PaneViewModel.FileNode>()
                         .firstOrNull { it.key == node.owner } ?: return@item
                     promptSqliteSearch(source, node.state.query ?: lastSqliteQuery, node.state.table.name)
@@ -2550,7 +2550,7 @@ class PaneFragment : Fragment() {
         if (node.file.isDir && node.file.scheme.startsWith("git")) {
             val actions = ArrayList<MenuAct>()
             actions.item(getString(R.string.action_refresh), R.drawable.ic_refresh) { viewModel.refreshNode(node) }
-            actions.item(getString(R.string.strip_search), R.drawable.ic_search) { promptSearch(node.file) }
+            actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSearch(node.file) }
             showActionMenu(requireContext(), node.file.name, actions)
             return
         }
@@ -2572,7 +2572,7 @@ class PaneFragment : Fragment() {
         }
         if (viewModel.isSqlite(node.file, node.key)) {
             actions.item(getString(R.string.sqlite_sql_query), R.drawable.ic_terminal) { promptSqliteSql(node) }
-            actions.item(getString(R.string.strip_search), R.drawable.ic_search) { promptSqliteSearch(node) }
+            actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSqliteSearch(node) }
         }
         if (!node.file.isDir && OpenFiles.isInstallable(node.file)) {
             actions.item(getString(R.string.open_as_archive), R.drawable.ic_file_archive) {
@@ -2592,7 +2592,7 @@ class PaneFragment : Fragment() {
                 }
             }
             actions.item(getString(R.string.strip_map), R.drawable.ic_treemap) { enterTreemap(node.file) }
-            actions.item(getString(R.string.strip_search), R.drawable.ic_search) { promptSearch(node.file) }
+            actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSearch(node.file) }
         }
         actions += commonFileActions(node.file, sourceNode = node)
         showActionMenu(requireContext(), node.file.name, actions) {
@@ -2621,7 +2621,7 @@ class PaneFragment : Fragment() {
         }
         if (file.isDir) {
             actions.item(getString(R.string.action_refresh), R.drawable.ic_refresh) { viewModel.refreshNode(node) }
-            actions.item(getString(R.string.strip_search), R.drawable.ic_search) { promptSearch(file) }
+            actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSearch(file) }
             actions.item(getString(R.string.strip_map), R.drawable.ic_treemap) { enterTreemap(file) }
         } else {
             actions.item(getString(R.string.open_with_external), R.drawable.ic_open_with) { openExternal(file) }
@@ -2676,7 +2676,7 @@ class PaneFragment : Fragment() {
         if (targets.all { it.canRead }) actions.item(getString(R.string.strip_compress), R.drawable.ic_compress) { performCompressFromMenu(targets, anchor) }
         if (mutable) {
             actions.item(getString(R.string.batch_rename), R.drawable.ic_rename) { performBatchRename(targets) }
-            actions.item(getString(R.string.strip_delete), R.drawable.ic_delete, DANGER) { performDelete(targets) }
+            actions.item(getString(R.string.action_delete), R.drawable.ic_delete, DANGER) { performDelete(targets) }
         }
         showActionMenu(requireContext(), getString(R.string.title_selected_count, targets.size), actions) {
             noteSourceDirs(targets)
@@ -2808,7 +2808,7 @@ class PaneFragment : Fragment() {
             if (mutable) {
                 actions.item(getString(R.string.strip_rename), R.drawable.ic_rename) { performRename(file) }
                 if (includeDelete) {
-                    actions.item(getString(R.string.strip_delete), R.drawable.ic_delete, DANGER) {
+                    actions.item(getString(R.string.action_delete), R.drawable.ic_delete, DANGER) {
                         performDelete(listOf(file))
                     }
                 }
@@ -3045,7 +3045,7 @@ class PaneFragment : Fragment() {
             actions.item(getString(R.string.action_new_text), R.drawable.ic_file_doc) { performNewTextFile(target) }
         }
         actions.item(getString(R.string.strip_map), R.drawable.ic_treemap) { enterTreemap(target) }
-        actions.item(getString(R.string.strip_search), R.drawable.ic_search) { promptSearch(target) }
+        actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSearch(target) }
         if (supportsGoto(target, viewModel.connOf(target.scheme))) {
             actions.item(getString(R.string.action_goto_path), R.drawable.ic_goto) {
                 promptGoto(node.key, target)
@@ -3132,7 +3132,7 @@ class PaneFragment : Fragment() {
             }
         }
         val label = favoriteDisplayName(node.fav, node.conn)
-        actions.item(getString(R.string.action_rename_favorite), R.drawable.ic_rename) {
+        actions.item(getString(R.string.action_rename), R.drawable.ic_rename) {
             promptRenameFavorite(node.fav, label)
         }
         actions.item(getString(R.string.action_remove_favorite), R.drawable.ic_star, DANGER) {
@@ -3178,7 +3178,7 @@ class PaneFragment : Fragment() {
     }
 
     private fun promptRenameFavorite(fav: com.twig.app.Favorite, current: String) {
-        promptRenameLabel(R.string.action_rename_favorite, current) { viewModel.renameFavorite(fav, it) }
+        promptRenameLabel(R.string.action_rename, current) { viewModel.renameFavorite(fav, it) }
     }
 
     /**
@@ -3202,8 +3202,8 @@ class PaneFragment : Fragment() {
                 )
             }
         }
-        actions.item(getString(R.string.action_rename_favorite), R.drawable.ic_rename) {
-            promptRenameLabel(R.string.action_rename_favorite, s.label) { name -> viewModel.renameCompare(s, name) }
+        actions.item(getString(R.string.action_rename), R.drawable.ic_rename) {
+            promptRenameLabel(R.string.action_rename, s.label) { name -> viewModel.renameCompare(s, name) }
         }
         actions.item(getString(R.string.compare_remove), R.drawable.ic_delete, DANGER) {
             confirmRemoveCompare(s)

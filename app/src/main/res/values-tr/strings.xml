@@ -6,13 +6,11 @@
     <string name="action_up">Üst klasör</string>
     <string name="action_refresh">Yenile</string>
     <string name="strip_up">Üst</string>
-    <string name="strip_refresh">Yenile</string>
     <string name="strip_new_folder">Yeni</string>
     <string name="strip_copy">Kopyala</string>
     <string name="strip_move">Taşı</string>
     <string name="strip_rename">Yeniden adlandır</string>
     <string name="strip_compress">Sıkıştır</string>
-    <string name="strip_delete">Sil</string>
     <string name="confirm_delete_server">%1$s sunucusu silinsin mi?</string>
     <string name="msg_pick_dir_first">Önce hedef olarak bir klasöre dokunun</string>
     <string name="msg_pick_other_dir_first">Önce diğer panelde hedef olarak bir klasöre dokunun</string>
@@ -73,7 +71,7 @@
     <string name="strip_term">Terminal</string>
     <string name="strip_swap">Paneller</string>
     <string name="strip_menu">Menü</string>
-    <string name="strip_search">Ara</string>
+    <string name="action_search">Ara</string>
     <string name="strip_pattern">Desen</string>
     <string name="pattern_history">Son desenler</string>
     <string name="pattern_files">Dosyalar</string>
@@ -102,7 +100,6 @@
     <string name="err_goto_not_dir">%1$s bir klasör değil</string>
     <string name="action_add_favorite">Sık kullanılanlara ekle</string>
     <string name="action_remove_favorite">Sık kullanılanlardan kaldır</string>
-    <string name="action_rename_favorite">Yeniden adlandır</string>
     <string name="action_show_compare_paths">İki yolu göster</string>
     <string name="compare_paths_msg">Sol: %1$s\nSağ: %2$s</string>
     <string name="action_clip_add">Panoya kopyala</string>
@@ -128,7 +125,7 @@
     <string name="shortcut_source_unavailable">Dosya kaynağına erişilemiyor; Twig açılıyor</string>
     <string name="confirm_remove_favorite">%1$s sık kullanılanlardan kaldırılsın mı?</string>
     <string name="action_rename">Yeniden adlandır</string>
-    <string name="hint_name">Ad</string>
+    <string name="common_name">Ad</string>
     <string name="dialog_ok">Tamam</string>
     <string name="dialog_cancel">İptal</string>
     <string name="perm_needed_title">Depolama erişimi gerekli</string>
@@ -172,13 +169,12 @@
     <string name="theme_light">Açık</string>
     <string name="theme_dark">Koyu</string>
     <string name="conn_connect">Bağlan</string>
-    <string name="conn_delete">Sil</string>
     <string name="no_saved_connections">Kayıtlı bağlantı yok</string>
     <string name="saf_failed">SAF açılamadı: %1$s</string>
     <string name="ftp_host">Ana makine</string>
     <string name="ftp_port">Bağlantı noktası</string>
-    <string name="ftp_user">Kullanıcı adı</string>
-    <string name="ftp_pass">Parola</string>
+    <string name="common_username">Kullanıcı adı</string>
+    <string name="common_password">Parola</string>
     <string name="conn_name">Ad/not (isteğe bağlı)</string>
     <string name="sftp_pass_hint">Parola / özel anahtar parolası (isteğe bağlı)</string>
     <string name="sftp_key">Özel anahtar dosyası (isteğe bağlı)</string>
@@ -374,7 +370,6 @@
     <string name="viewer_theme">Renk şeması</string>
     <string name="viewer_wrap">Satır kaydırma</string>
     <string name="viewer_line_numbers">Satır numaraları</string>
-    <string name="viewer_search">Ara</string>
     <string name="viewer_load_external_resources">Dış kaynakları yükle</string>
     <string name="viewer_text_bigger">Metni büyüt</string>
     <string name="viewer_text_smaller">Metni küçült</string>
@@ -423,7 +418,6 @@
     <string name="music_playlists">Çalma listeleri</string>
     <string name="music_new_playlist">Yeni çalma listesi</string>
     <string name="music_new_playlist_hint">Çalma listesi adı</string>
-    <string name="music_rename">Yeniden adlandır</string>
     <string name="music_export">Dışa aktar</string>
     <string name="music_export_missing">Çalma listesi artık yok</string>
     <string name="music_export_source_missing">Kaynak kullanılamıyor: %1$s</string>
@@ -474,7 +468,6 @@
     <string name="install_failed">Yükleme başarısız: %1$s</string>
     <string name="install_done">Yüklü</string>
     <string name="install_need_permission">Uygulama paketi yüklemek için Twig’e bilinmeyen uygulamaları yükleme izni gerekir.</string>
-    <string name="install_settings">Ayarları aç</string>
     <string name="capacity_format">%1$s boş / %2$s toplam</string>
     <string name="action_add_smb">SMB sunucusu ekle…</string>
     <string name="action_add_ftp">FTP sunucusu ekle…</string>
@@ -584,7 +577,7 @@
     <string name="settings_section_privileged">Yetkili erişim</string>
     <string name="settings_privileged">Yükseltilmiş dosya erişimi</string>
     <string name="settings_privileged_desc">Uygulamanın erişemediği /data ve Android/data gibi dizinleri oku ve yaz</string>
-    <string name="priv_mode_off">Kapalı</string>
+    <string name="common_off">Kapalı</string>
     <string name="priv_mode_root">Root (su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Kapalı</string>
@@ -677,7 +670,6 @@
     <string name="info_section_media">Medya</string>
     <string name="info_section_app">Uygulama</string>
     <string name="info_selected">Seçili</string>
-    <string name="info_name">Ad</string>
     <string name="info_path">Yol</string>
     <string name="info_copied">Kopyalandı</string>
     <string name="info_source">Kaynak</string>
@@ -687,7 +679,7 @@
     <string name="info_contains_value">%1$d klasör, %2$d dosya</string>
     <string name="info_contains_all">İçerik (tümü)</string>
     <string name="info_total_size">Toplam boyut</string>
-    <string name="info_size">Boyut</string>
+    <string name="common_size">Boyut</string>
     <string name="info_size_value">%1$s (%2$s bayt)</string>
     <string name="info_modified">Değiştirilme</string>
     <string name="info_writable">Yazılabilir</string>
@@ -778,19 +770,14 @@
     <string name="share_scan_found">Bulunan cihazlar</string>
     <string name="share_scan_added">%s eklendi</string>
     <string name="share_web_sources">Tüm kaynaklar</string>
-    <string name="share_web_name">Ad</string>
-    <string name="share_web_size">Boyut</string>
     <string name="share_web_modified">Değiştirilme</string>
     <string name="share_web_empty">Bu klasör boş</string>
     <string name="share_web_upload">Yükle</string>
-    <string name="share_web_new_folder">Yeni klasör</string>
     <string name="share_web_drop_hint">Yüklemek için dosyaları buraya bırakın</string>
     <string name="share_web_readonly">Bu paylaşım salt okunur.</string>
     <string name="share_web_confirm_delete">Silinsin mi?</string>
     <string name="share_web_parent">Üst klasör</string>
     <string name="share_web_download">İndir</string>
-    <string name="share_web_rename">Yeniden adlandır</string>
-    <string name="share_web_delete">Sil</string>
     <string name="share_web_delete_selected">Seçileni sil</string>
     <string name="share_web_new_name">Yeni ad</string>
     <string name="share_web_filter">Filtrele…</string>
@@ -803,8 +790,6 @@
     <string name="action_add_emby">Emby sunucusu ekle…</string>
     <string name="group_media">Medya sunucuları</string>
     <string name="jf_url">Sunucu URL’si (http(s)://host:8096)</string>
-    <string name="jf_user">Kullanıcı adı</string>
-    <string name="jf_pass">Parola</string>
     <string name="jf_api_key">API anahtarı (isteğe bağlı; parola yerine)</string>
     <string name="jf_api_key_hint">API anahtarıyla ad yalnızca izleme durumunun sahibini seçer; boş bırakılırsa ilk kullanıcı.</string>
     <string name="media_resume">İzlemeye devam et</string>
@@ -952,7 +937,6 @@
     <string name="website_advanced">Gelişmiş</string>
     <string name="website_basic_auth">HTTP Basic kimlik doğrulaması (isteğe bağlı)</string>
     <string name="website_basic_auth_username">Kullanıcı adı</string>
-    <string name="website_basic_auth_password">Parola</string>
     <string name="website_basic_auth_invalid">Kullanıcı adı iki nokta üst üste; kimlik bilgileri kontrol karakterleri içeremez.</string>
     <string name="website_download_location">Başka konum seç</string>
     <string name="website_download_name">Dosya adı</string>
@@ -1210,7 +1194,6 @@
     <string name="sqlite_open_as">SQLite olarak aç</string>
     <string name="sqlite_columns">Sütunlar</string>
     <string name="sqlite_copy">Kopyala</string>
-    <string name="sqlite_name">Ad</string>
     <string name="sqlite_type">Tür</string>
     <string name="sqlite_not_null">NULL olamaz</string>
     <string name="sqlite_default">Varsayılan</string>
@@ -1277,7 +1260,6 @@
     <string name="settings_hide_toolbar">Araç çubuğunu gizle</string>
     <string name="settings_hide_toolbar_desc">Terminal, panel değiştirme, müzik ve menüyü eylem çubuğunun üstünde tek sütunda göster</string>
     <string name="settings_auto_loop_short_videos">Kısa videoları otomatik tekrarla</string>
-    <string name="settings_auto_loop_short_videos_off">Kapalı</string>
     <string name="settings_start_videos_without_audio">Videoları sessiz başlat</string>
     <string name="settings_start_videos_without_audio_desc">Video açılırken ses parçalarını devre dışı bırak. Sesi açmak için ses parçası düğmesini kullanın.</string>
     <string name="settings_current_user_internal_storage_only">Yalnızca mevcut kullanıcının dahili depolamasını göster</string>

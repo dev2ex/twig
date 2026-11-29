@@ -437,7 +437,7 @@ class SettingsActivity : TwigActivity() {
         section(getString(R.string.settings_section_privileged))
         actionRow(getString(R.string.settings_privileged), privilegedSubtitle()) { sub ->
             val options = arrayOf(
-                getString(R.string.priv_mode_off),
+                getString(R.string.common_off),
                 getString(R.string.priv_mode_root),
                 getString(R.string.priv_mode_shizuku),
             )
@@ -502,7 +502,7 @@ class SettingsActivity : TwigActivity() {
         section(getString(R.string.settings_section_player))
         val autoLoopSeconds = listOf(0, 30, 60, 120, 300, 600)
         val autoLoopOptions = arrayOf(
-            getString(R.string.settings_auto_loop_short_videos_off), "30s", "60s", "2m", "5m", "10m",
+            getString(R.string.common_off), "30s", "60s", "2m", "5m", "10m",
         )
         choiceRow(
             getString(R.string.settings_auto_loop_short_videos),

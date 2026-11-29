@@ -927,7 +927,7 @@ class FileAdapter(
             val ctx = b.root.context
             val label = ContextCompat.getColor(ctx, R.color.text_secondary)
             val linkTarget = ctx.getString(R.string.info_link_target)
-            val copyable = setOf(ctx.getString(R.string.info_name), ctx.getString(R.string.info_path), linkTarget)
+            val copyable = setOf(ctx.getString(R.string.common_name), ctx.getString(R.string.info_path), linkTarget)
             val sb = SpannableStringBuilder()
             rows.forEachIndexed { i, (k, v) ->
                 if (i > 0) sb.append("\n")

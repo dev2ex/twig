@@ -6,13 +6,11 @@
     <string name="action_up">Lên trên</string>
     <string name="action_refresh">Làm mới</string>
     <string name="strip_up">Lên</string>
-    <string name="strip_refresh">Làm mới</string>
     <string name="strip_new_folder">Mới</string>
     <string name="strip_copy">Sao chép</string>
     <string name="strip_move">Di chuyển</string>
     <string name="strip_rename">Đổi tên</string>
     <string name="strip_compress">Nén</string>
-    <string name="strip_delete">Xóa</string>
     <string name="confirm_delete_server">Xóa máy chủ %1$s?</string>
     <string name="msg_pick_dir_first">Chạm vào thư mục để chọn đích trước</string>
     <string name="msg_pick_other_dir_first">Chạm vào một thư mục ở ngăn bên kia để chọn đích trước</string>
@@ -73,7 +71,7 @@
     <string name="strip_term">Dòng lệnh</string>
     <string name="strip_swap">Khung</string>
     <string name="strip_menu">Menu</string>
-    <string name="strip_search">Tìm</string>
+    <string name="action_search">Tìm</string>
     <string name="strip_pattern">Mẫu</string>
     <string name="pattern_history">Mẫu gần đây</string>
     <string name="pattern_files">Tệp</string>
@@ -102,7 +100,6 @@
     <string name="err_goto_not_dir">%1$s không phải thư mục</string>
     <string name="action_add_favorite">Thêm vào yêu thích</string>
     <string name="action_remove_favorite">Bỏ khỏi yêu thích</string>
-    <string name="action_rename_favorite">Đổi tên</string>
     <string name="action_show_compare_paths">Hiện cả hai đường dẫn</string>
     <string name="compare_paths_msg">Trái: %1$s\nPhải: %2$s</string>
     <string name="action_clip_add">Sao chép vào bộ nhớ tạm</string>
@@ -128,7 +125,7 @@
     <string name="shortcut_source_unavailable">Không truy cập được nguồn tệp; mở Twig</string>
     <string name="confirm_remove_favorite">Bỏ %1$s khỏi yêu thích?</string>
     <string name="action_rename">Đổi tên</string>
-    <string name="hint_name">Tên</string>
+    <string name="common_name">Tên</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Hủy</string>
     <string name="perm_needed_title">Cần quyền truy cập bộ nhớ</string>
@@ -172,13 +169,12 @@
     <string name="theme_light">Sáng</string>
     <string name="theme_dark">Tối</string>
     <string name="conn_connect">Kết nối</string>
-    <string name="conn_delete">Xóa</string>
     <string name="no_saved_connections">Không có kết nối đã lưu</string>
     <string name="saf_failed">Không mở được SAF: %1$s</string>
     <string name="ftp_host">Máy chủ</string>
     <string name="ftp_port">Cổng</string>
-    <string name="ftp_user">Tên người dùng</string>
-    <string name="ftp_pass">Mật khẩu</string>
+    <string name="common_username">Tên người dùng</string>
+    <string name="common_password">Mật khẩu</string>
     <string name="conn_name">Tên/ghi chú (tùy chọn)</string>
     <string name="sftp_pass_hint">Mật khẩu / cụm mật khẩu khóa riêng (tùy chọn)</string>
     <string name="sftp_key">Tệp khóa riêng (tùy chọn)</string>
@@ -374,7 +370,6 @@
     <string name="viewer_theme">Bảng màu</string>
     <string name="viewer_wrap">Ngắt dòng</string>
     <string name="viewer_line_numbers">Số dòng</string>
-    <string name="viewer_search">Tìm</string>
     <string name="viewer_load_external_resources">Tải tài nguyên ngoài</string>
     <string name="viewer_text_bigger">Tăng cỡ chữ</string>
     <string name="viewer_text_smaller">Giảm cỡ chữ</string>
@@ -423,7 +418,6 @@
     <string name="music_playlists">Danh sách phát</string>
     <string name="music_new_playlist">Danh sách phát mới</string>
     <string name="music_new_playlist_hint">Tên danh sách phát</string>
-    <string name="music_rename">Đổi tên</string>
     <string name="music_export">Xuất</string>
     <string name="music_export_missing">Danh sách phát không còn tồn tại</string>
     <string name="music_export_source_missing">Nguồn không khả dụng: %1$s</string>
@@ -474,7 +468,6 @@
     <string name="install_failed">Cài thất bại: %1$s</string>
     <string name="install_done">Đã cài</string>
     <string name="install_need_permission">Twig cần quyền cài ứng dụng không rõ nguồn gốc để cài gói ứng dụng.</string>
-    <string name="install_settings">Mở cài đặt</string>
     <string name="capacity_format">Trống %1$s / tổng %2$s</string>
     <string name="action_add_smb">Thêm máy chủ SMB…</string>
     <string name="action_add_ftp">Thêm máy chủ FTP…</string>
@@ -584,7 +577,7 @@
     <string name="settings_section_privileged">Truy cập đặc quyền</string>
     <string name="settings_privileged">Truy cập tệp nâng quyền</string>
     <string name="settings_privileged_desc">Đọc ghi thư mục ứng dụng không tự truy cập được, như /data và Android/data</string>
-    <string name="priv_mode_off">Tắt</string>
+    <string name="common_off">Tắt</string>
     <string name="priv_mode_root">Root (su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Tắt</string>
@@ -677,7 +670,6 @@
     <string name="info_section_media">Đa phương tiện</string>
     <string name="info_section_app">Ứng dụng</string>
     <string name="info_selected">Đã chọn</string>
-    <string name="info_name">Tên</string>
     <string name="info_path">Đường dẫn</string>
     <string name="info_copied">Đã sao chép</string>
     <string name="info_source">Nguồn</string>
@@ -687,7 +679,7 @@
     <string name="info_contains_value">%1$d thư mục, %2$d tệp</string>
     <string name="info_contains_all">Chứa (tất cả)</string>
     <string name="info_total_size">Tổng kích thước</string>
-    <string name="info_size">Kích thước</string>
+    <string name="common_size">Kích thước</string>
     <string name="info_size_value">%1$s (%2$s byte)</string>
     <string name="info_modified">Sửa đổi</string>
     <string name="info_writable">Có thể ghi</string>
@@ -778,19 +770,14 @@
     <string name="share_scan_found">Thiết bị tìm thấy</string>
     <string name="share_scan_added">Đã thêm %s</string>
     <string name="share_web_sources">Mọi nguồn</string>
-    <string name="share_web_name">Tên</string>
-    <string name="share_web_size">Kích thước</string>
     <string name="share_web_modified">Sửa đổi</string>
     <string name="share_web_empty">Thư mục này trống</string>
     <string name="share_web_upload">Tải lên</string>
-    <string name="share_web_new_folder">Thư mục mới</string>
     <string name="share_web_drop_hint">Thả tệp vào đây để tải lên</string>
     <string name="share_web_readonly">Chia sẻ này chỉ đọc.</string>
     <string name="share_web_confirm_delete">Xóa?</string>
     <string name="share_web_parent">Thư mục cha</string>
     <string name="share_web_download">Tải xuống</string>
-    <string name="share_web_rename">Đổi tên</string>
-    <string name="share_web_delete">Xóa</string>
     <string name="share_web_delete_selected">Xóa mục đã chọn</string>
     <string name="share_web_new_name">Tên mới</string>
     <string name="share_web_filter">Lọc…</string>
@@ -803,8 +790,6 @@
     <string name="action_add_emby">Thêm máy chủ Emby…</string>
     <string name="group_media">Máy chủ đa phương tiện</string>
     <string name="jf_url">URL máy chủ (http(s)://host:8096)</string>
-    <string name="jf_user">Tên người dùng</string>
-    <string name="jf_pass">Mật khẩu</string>
     <string name="jf_api_key">Khóa API (tùy chọn; thay mật khẩu)</string>
     <string name="jf_api_key_hint">Với khóa API, tên chỉ chọn trạng thái xem của ai; để trống dùng người dùng đầu tiên.</string>
     <string name="media_resume">Xem tiếp</string>
@@ -951,7 +936,6 @@
     <string name="website_advanced">Nâng cao</string>
     <string name="website_basic_auth">Xác thực HTTP Basic (tùy chọn)</string>
     <string name="website_basic_auth_username">Tên người dùng</string>
-    <string name="website_basic_auth_password">Mật khẩu</string>
     <string name="website_basic_auth_invalid">Tên người dùng không được chứa dấu hai chấm; thông tin đăng nhập không được chứa ký tự điều khiển.</string>
     <string name="website_download_location">Chọn vị trí khác</string>
     <string name="website_download_name">Tên tệp</string>
@@ -1209,7 +1193,6 @@
     <string name="sqlite_open_as">Mở dưới dạng SQLite</string>
     <string name="sqlite_columns">Cột</string>
     <string name="sqlite_copy">Sao chép</string>
-    <string name="sqlite_name">Tên</string>
     <string name="sqlite_type">Kiểu</string>
     <string name="sqlite_not_null">Không null</string>
     <string name="sqlite_default">Mặc định</string>
@@ -1276,7 +1259,6 @@
     <string name="settings_hide_toolbar">Ẩn thanh công cụ</string>
     <string name="settings_hide_toolbar_desc">Hiển thị thiết bị đầu cuối, chuyển ngăn, nhạc và menu thành một cột ở đầu thanh thao tác</string>
     <string name="settings_auto_loop_short_videos">Tự động lặp lại video ngắn</string>
-    <string name="settings_auto_loop_short_videos_off">Tắt</string>
     <string name="settings_start_videos_without_audio">Mở video không có âm thanh</string>
     <string name="settings_start_videos_without_audio_desc">Tắt các bản âm thanh khi mở video. Dùng nút bản âm thanh để bật tiếng.</string>
     <string name="settings_current_user_internal_storage_only">Chỉ hiển thị bộ nhớ trong của người dùng hiện tại</string>

@@ -38,7 +38,7 @@
             android:importantForAutofill="no"
             android:inputType="text"
             style="@style/ConnectionField"
-            android:hint="@string/jf_user" />
+            android:hint="@string/common_username" />
         <EditText
             android:id="@+id/et_pass"
             android:layout_width="match_parent"
@@ -46,7 +46,7 @@
             android:importantForAutofill="no"
             android:inputType="textPassword"
             style="@style/ConnectionField"
-            android:hint="@string/jf_pass" />
+            android:hint="@string/common_password" />
         <TextView
             android:text="@string/conn_section_options"
             style="@style/ConnectionSection" />

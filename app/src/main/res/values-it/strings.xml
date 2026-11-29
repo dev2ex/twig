@@ -6,13 +6,11 @@
     <string name="action_up">Cartella superiore</string>
     <string name="action_refresh">Aggiorna</string>
     <string name="strip_up">Su</string>
-    <string name="strip_refresh">Aggiorna</string>
     <string name="strip_new_folder">Nuovo</string>
     <string name="strip_copy">Copia</string>
     <string name="strip_move">Sposta</string>
     <string name="strip_rename">Rinomina</string>
     <string name="strip_compress">Comprimi</string>
-    <string name="strip_delete">Elimina</string>
     <string name="confirm_delete_server">Eliminare il server %1$s?</string>
     <string name="msg_pick_dir_first">Tocca prima una cartella come destinazione</string>
     <string name="msg_pick_other_dir_first">Tocca prima una cartella nell’altro pannello come destinazione</string>
@@ -73,7 +71,7 @@
     <string name="strip_term">Terminale</string>
     <string name="strip_swap">Pannelli</string>
     <string name="strip_menu">Menu</string>
-    <string name="strip_search">Cerca</string>
+    <string name="action_search">Cerca</string>
     <string name="strip_pattern">Schema</string>
     <string name="pattern_history">Schemi recenti</string>
     <string name="pattern_files">File</string>
@@ -102,7 +100,6 @@
     <string name="err_goto_not_dir">%1$s non è una cartella</string>
     <string name="action_add_favorite">Aggiungi ai preferiti</string>
     <string name="action_remove_favorite">Rimuovi dai preferiti</string>
-    <string name="action_rename_favorite">Rinomina</string>
     <string name="action_show_compare_paths">Mostra entrambi i percorsi</string>
     <string name="compare_paths_msg">Sinistra: %1$s\nDestra: %2$s</string>
     <string name="action_clip_add">Copia negli appunti</string>
@@ -128,7 +125,7 @@
     <string name="shortcut_source_unavailable">Origine non raggiungibile; apertura di Twig</string>
     <string name="confirm_remove_favorite">Rimuovere %1$s dai preferiti?</string>
     <string name="action_rename">Rinomina</string>
-    <string name="hint_name">Nome</string>
+    <string name="common_name">Nome</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Annulla</string>
     <string name="perm_needed_title">Accesso alla memoria necessario</string>
@@ -172,13 +169,12 @@
     <string name="theme_light">Chiaro</string>
     <string name="theme_dark">Scuro</string>
     <string name="conn_connect">Connetti</string>
-    <string name="conn_delete">Elimina</string>
     <string name="no_saved_connections">Nessuna connessione salvata</string>
     <string name="saf_failed">Apertura SAF non riuscita: %1$s</string>
     <string name="ftp_host">Host</string>
     <string name="ftp_port">Porta</string>
-    <string name="ftp_user">Nome utente</string>
-    <string name="ftp_pass">Password</string>
+    <string name="common_username">Nome utente</string>
+    <string name="common_password">Password</string>
     <string name="conn_name">Nome/nota (facoltativo)</string>
     <string name="sftp_pass_hint">Password / passphrase della chiave privata (facoltativa)</string>
     <string name="sftp_key">File della chiave privata (facoltativo)</string>
@@ -374,7 +370,6 @@
     <string name="viewer_theme">Schema colori</string>
     <string name="viewer_wrap">A capo automatico</string>
     <string name="viewer_line_numbers">Numeri di riga</string>
-    <string name="viewer_search">Cerca</string>
     <string name="viewer_load_external_resources">Carica risorse esterne</string>
     <string name="viewer_text_bigger">Ingrandisci testo</string>
     <string name="viewer_text_smaller">Riduci testo</string>
@@ -423,7 +418,6 @@
     <string name="music_playlists">Playlist</string>
     <string name="music_new_playlist">Nuova playlist</string>
     <string name="music_new_playlist_hint">Nome playlist</string>
-    <string name="music_rename">Rinomina</string>
     <string name="music_export">Esporta</string>
     <string name="music_export_missing">La playlist non esiste più</string>
     <string name="music_export_source_missing">Origine non disponibile: %1$s</string>
@@ -474,7 +468,6 @@
     <string name="install_failed">Installazione non riuscita: %1$s</string>
     <string name="install_done">Installate</string>
     <string name="install_need_permission">Twig richiede il permesso di installare app sconosciute per i pacchetti.</string>
-    <string name="install_settings">Apri impostazioni</string>
     <string name="capacity_format">%1$s liberi / %2$s totali</string>
     <string name="action_add_smb">Aggiungi server SMB…</string>
     <string name="action_add_ftp">Aggiungi server FTP…</string>
@@ -584,7 +577,7 @@
     <string name="settings_section_privileged">Accesso privilegiato</string>
     <string name="settings_privileged">Accesso elevato ai file</string>
     <string name="settings_privileged_desc">Leggi e scrivi cartelle non accessibili all’app, come /data e Android/data</string>
-    <string name="priv_mode_off">Disattivato</string>
+    <string name="common_off">Disattivato</string>
     <string name="priv_mode_root">Root (su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Disattivato</string>
@@ -677,7 +670,6 @@
     <string name="info_section_media">Media</string>
     <string name="info_section_app">App</string>
     <string name="info_selected">Selezionati</string>
-    <string name="info_name">Nome</string>
     <string name="info_path">Percorso</string>
     <string name="info_copied">Copiato</string>
     <string name="info_source">Origine</string>
@@ -687,7 +679,7 @@
     <string name="info_contains_value">%1$d cartelle, %2$d file</string>
     <string name="info_contains_all">Contiene (tutto)</string>
     <string name="info_total_size">Dimensione totale</string>
-    <string name="info_size">Dimensione</string>
+    <string name="common_size">Dimensione</string>
     <string name="info_size_value">%1$s (%2$s byte)</string>
     <string name="info_modified">Modificato</string>
     <string name="info_writable">Scrivibile</string>
@@ -778,19 +770,14 @@
     <string name="share_scan_found">Dispositivi trovati</string>
     <string name="share_scan_added">Aggiunto %s</string>
     <string name="share_web_sources">Tutte le origini</string>
-    <string name="share_web_name">Nome</string>
-    <string name="share_web_size">Dimensione</string>
     <string name="share_web_modified">Modificato</string>
     <string name="share_web_empty">Questa cartella è vuota</string>
     <string name="share_web_upload">Carica</string>
-    <string name="share_web_new_folder">Nuova cartella</string>
     <string name="share_web_drop_hint">Trascina qui i file da caricare</string>
     <string name="share_web_readonly">Questa condivisione è di sola lettura.</string>
     <string name="share_web_confirm_delete">Eliminare?</string>
     <string name="share_web_parent">Cartella superiore</string>
     <string name="share_web_download">Scarica</string>
-    <string name="share_web_rename">Rinomina</string>
-    <string name="share_web_delete">Elimina</string>
     <string name="share_web_delete_selected">Elimina selezionati</string>
     <string name="share_web_new_name">Nuovo nome</string>
     <string name="share_web_filter">Filtra…</string>
@@ -803,8 +790,6 @@
     <string name="action_add_emby">Aggiungi server Emby…</string>
     <string name="group_media">Server multimediali</string>
     <string name="jf_url">URL del server (http(s)://host:8096)</string>
-    <string name="jf_user">Nome utente</string>
-    <string name="jf_pass">Password</string>
     <string name="jf_api_key">Chiave API (facoltativa; sostituisce la password)</string>
     <string name="jf_api_key_hint">Con chiave API, il nome sceglie solo lo stato di visione; vuoto = primo utente.</string>
     <string name="media_resume">Continua a guardare</string>
@@ -952,7 +937,6 @@
     <string name="website_advanced">Avanzate</string>
     <string name="website_basic_auth">Autenticazione HTTP Basic (facoltativa)</string>
     <string name="website_basic_auth_username">Nome utente</string>
-    <string name="website_basic_auth_password">Password</string>
     <string name="website_basic_auth_invalid">Il nome utente non può contenere due punti; le credenziali non possono contenere caratteri di controllo.</string>
     <string name="website_download_location">Scegli altra posizione</string>
     <string name="website_download_name">Nome del file</string>
@@ -1210,7 +1194,6 @@
     <string name="sqlite_open_as">Apri come SQLite</string>
     <string name="sqlite_columns">Colonne</string>
     <string name="sqlite_copy">Copia</string>
-    <string name="sqlite_name">Nome</string>
     <string name="sqlite_type">Tipo</string>
     <string name="sqlite_not_null">Non nullo</string>
     <string name="sqlite_default">Predefinito</string>
@@ -1277,7 +1260,6 @@
     <string name="settings_hide_toolbar">Nascondi la barra degli strumenti</string>
     <string name="settings_hide_toolbar_desc">Mostra terminale, cambio pannello, musica e menu in una colonna in cima alla barra delle azioni</string>
     <string name="settings_auto_loop_short_videos">Ripeti automaticamente i video brevi</string>
-    <string name="settings_auto_loop_short_videos_off">Disattivato</string>
     <string name="settings_start_videos_without_audio">Avvia video senza audio</string>
     <string name="settings_start_videos_without_audio_desc">Disattiva le tracce audio quando apri un video. Usa il pulsante della traccia audio per attivare il suono.</string>
     <string name="settings_current_user_internal_storage_only">Mostra solo la memoria interna dell’utente attuale</string>

@@ -6,13 +6,11 @@
     <string name="action_up">上一级</string>
     <string name="action_refresh">刷新</string>
     <string name="strip_up">上级</string>
-    <string name="strip_refresh">刷新</string>
     <string name="strip_new_folder">新建</string>
     <string name="strip_copy">复制</string>
     <string name="strip_move">移动</string>
     <string name="strip_rename">改名</string>
     <string name="strip_compress">压缩</string>
-    <string name="strip_delete">删除</string>
     <string name="confirm_delete_server">删除服务器 %1$s?</string>
     <string name="msg_pick_dir_first">请先点击一个目录作为目标</string>
     <string name="msg_pick_other_dir_first">请先点击对侧的一个目录作为目标</string>
@@ -74,7 +72,7 @@
     <string name="strip_term">终端</string>
     <string name="strip_swap">切换</string>
     <string name="strip_menu">菜单</string>
-    <string name="strip_search">搜索</string>
+    <string name="action_search">搜索</string>
     <string name="strip_pattern">按模式</string>
     <string name="pattern_history">最近使用的模式</string>
     <string name="pattern_files">文件</string>
@@ -104,7 +102,6 @@
     <string name="err_goto_not_dir">%1$s 不是目录</string>
     <string name="action_add_favorite">添加到收藏</string>
     <string name="action_remove_favorite">取消收藏</string>
-    <string name="action_rename_favorite">重命名</string>
     <string name="action_show_compare_paths">显示两个目录的路径</string>
     <string name="compare_paths_msg">左:%1$s\n右:%2$s</string>
     <string name="action_clip_add">复制到剪贴板</string>
@@ -130,7 +127,7 @@
     <string name="shortcut_source_unavailable">无法连接到该文件的来源,已改为打开 Twig</string>
     <string name="confirm_remove_favorite">从收藏移除 %1$s?</string>
     <string name="action_rename">重命名</string>
-    <string name="hint_name">名称</string>
+    <string name="common_name">名称</string>
     <string name="dialog_ok">确定</string>
     <string name="dialog_cancel">取消</string>
     <string name="perm_needed_title">需要文件访问权限</string>
@@ -175,13 +172,12 @@
     <string name="theme_dark">深色</string>
     <string name="theme_oled">纯黑（OLED）</string>
     <string name="conn_connect">连接</string>
-    <string name="conn_delete">删除</string>
     <string name="no_saved_connections">暂无已保存连接</string>
     <string name="saf_failed">SAF 打开失败:%1$s</string>
     <string name="ftp_host">主机(host)</string>
     <string name="ftp_port">端口</string>
-    <string name="ftp_user">用户名</string>
-    <string name="ftp_pass">密码</string>
+    <string name="common_username">用户名</string>
+    <string name="common_password">密码</string>
     <string name="conn_name">名称/备注(可选)</string>
     <string name="sftp_pass_hint">密码 / 私钥口令(可空)</string>
     <string name="sftp_key">私钥文件(可选)</string>
@@ -378,7 +374,6 @@
     <string name="viewer_theme">配色</string>
     <string name="viewer_wrap">自动换行</string>
     <string name="viewer_line_numbers">行号</string>
-    <string name="viewer_search">搜索</string>
     <string name="viewer_load_external_resources">加载外部资源</string>
     <string name="viewer_text_bigger">增大字号</string>
     <string name="viewer_text_smaller">减小字号</string>
@@ -429,7 +424,6 @@
     <string name="music_playlists">播放列表</string>
     <string name="music_new_playlist">新建列表</string>
     <string name="music_new_playlist_hint">列表名称</string>
-    <string name="music_rename">重命名</string>
     <string name="music_export">导出</string>
     <string name="music_export_missing">播放列表已不存在</string>
     <string name="music_export_source_missing">来源不可用：%1$s</string>
@@ -487,7 +481,6 @@
     <string name="install_failed">安装失败:%1$s</string>
     <string name="install_done">安装完成</string>
     <string name="install_need_permission">安装应用包需要先允许 Twig「安装未知应用」。</string>
-    <string name="install_settings">去设置</string>
     <string name="capacity_format">可用 %1$s / %2$s</string>
     <string name="action_add_smb">添加 SMB 服务器…</string>
     <string name="action_add_ftp">添加 FTP 服务器…</string>
@@ -601,7 +594,7 @@
     <string name="settings_section_privileged">特权访问</string>
     <string name="settings_privileged">提权文件访问</string>
     <string name="settings_privileged_desc">读写应用自己够不着的目录,如 /data 与 Android/data</string>
-    <string name="priv_mode_off">关闭</string>
+    <string name="common_off">关闭</string>
     <string name="priv_mode_root">Root(su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">已关闭</string>
@@ -700,7 +693,6 @@
     <string name="info_section_media">媒体</string>
     <string name="info_section_app">应用</string>
     <string name="info_selected">已选择</string>
-    <string name="info_name">名称</string>
     <string name="info_path">路径</string>
     <string name="info_copied">已复制</string>
     <string name="info_source">来源</string>
@@ -710,7 +702,7 @@
     <string name="info_contains_value">%1$d 个文件夹,%2$d 个文件</string>
     <string name="info_contains_all">递归包含</string>
     <string name="info_total_size">总大小</string>
-    <string name="info_size">大小</string>
+    <string name="common_size">大小</string>
     <string name="info_size_value">%1$s(%2$s 字节)</string>
     <string name="info_modified">修改时间</string>
     <string name="info_writable">可写</string>
@@ -806,19 +798,14 @@
 
     <!-- Pages served to the browser -->
     <string name="share_web_sources">所有来源</string>
-    <string name="share_web_name">名称</string>
-    <string name="share_web_size">大小</string>
     <string name="share_web_modified">修改时间</string>
     <string name="share_web_empty">这个目录是空的</string>
     <string name="share_web_upload">上传</string>
-    <string name="share_web_new_folder">新建文件夹</string>
     <string name="share_web_drop_hint">把文件拖到这里上传</string>
     <string name="share_web_readonly">此共享为只读。</string>
     <string name="share_web_confirm_delete">确定删除?</string>
     <string name="share_web_parent">上级目录</string>
     <string name="share_web_download">下载</string>
-    <string name="share_web_rename">重命名</string>
-    <string name="share_web_delete">删除</string>
     <string name="share_web_delete_selected">删除所选</string>
     <string name="share_web_new_name">新名称</string>
     <string name="share_web_filter">筛选…</string>
@@ -831,8 +818,6 @@
     <string name="action_add_emby">添加 Emby 服务器…</string>
     <string name="group_media">媒体服务器</string>
     <string name="jf_url">服务器地址(http(s)://主机:8096)</string>
-    <string name="jf_user">用户名</string>
-    <string name="jf_pass">密码</string>
     <string name="jf_api_key">API Key(可选;填了就不用密码)</string>
     <string name="jf_api_key_hint">用 API Key 时,用户名只用来指定看谁的观看记录——留空则取第一个用户。</string>
     <string name="media_resume">继续观看</string>
@@ -983,7 +968,6 @@
     <string name="website_advanced">高级</string>
     <string name="website_basic_auth">HTTP Basic 认证（可选）</string>
     <string name="website_basic_auth_username">用户名</string>
-    <string name="website_basic_auth_password">密码</string>
     <string name="website_basic_auth_invalid">用户名不能包含冒号，用户名和密码不能包含控制字符。</string>
     <string name="website_download_location">另选位置</string>
     <string name="website_download_name">文件名</string>
@@ -1240,7 +1224,6 @@
     <string name="sqlite_open_as">作为 SQLite 打开</string>
     <string name="sqlite_columns">列信息</string>
     <string name="sqlite_copy">复制</string>
-    <string name="sqlite_name">名称</string>
     <string name="sqlite_type">类型</string>
     <string name="sqlite_not_null">非空</string>
     <string name="sqlite_default">默认值</string>
@@ -1307,7 +1290,6 @@
     <string name="settings_hide_toolbar">隐藏工具栏</string>
     <string name="settings_hide_toolbar_desc">将终端、切换面板、音乐和菜单按钮移到操作栏顶部，单列显示</string>
     <string name="settings_auto_loop_short_videos">自动循环短视频</string>
-    <string name="settings_auto_loop_short_videos_off">关闭</string>
     <string name="settings_start_videos_without_audio">打开视频时关闭音轨</string>
     <string name="settings_start_videos_without_audio_desc">打开视频时不播放音轨，可通过音轨按钮恢复声音。</string>
     <string name="settings_current_user_internal_storage_only">仅显示当前用户的内部存储</string>

@@ -6,13 +6,11 @@
     <string name="action_up">ऊपर</string>
     <string name="action_refresh">रीफ़्रेश</string>
     <string name="strip_up">ऊपर</string>
-    <string name="strip_refresh">रीफ़्रेश</string>
     <string name="strip_new_folder">नया</string>
     <string name="strip_copy">कॉपी</string>
     <string name="strip_move">स्थानांतरित करें</string>
     <string name="strip_rename">नाम बदलें</string>
     <string name="strip_compress">संपीड़ित करें</string>
-    <string name="strip_delete">हटाएँ</string>
     <string name="confirm_delete_server">सर्वर %1$s हटाएँ?</string>
     <string name="msg_pick_dir_first">पहले किसी फ़ोल्डर पर टैप करके गंतव्य चुनें</string>
     <string name="msg_pick_other_dir_first">पहले दूसरे पैनल में किसी फ़ोल्डर पर टैप करके गंतव्य चुनें</string>
@@ -73,7 +71,7 @@
     <string name="strip_term">टर्मिनल</string>
     <string name="strip_swap">पैनल</string>
     <string name="strip_menu">मेन्यू</string>
-    <string name="strip_search">खोजें</string>
+    <string name="action_search">खोजें</string>
     <string name="strip_pattern">पैटर्न</string>
     <string name="pattern_history">हाल के पैटर्न</string>
     <string name="pattern_files">फ़ाइलें</string>
@@ -102,7 +100,6 @@
     <string name="err_goto_not_dir">%1$s फ़ोल्डर नहीं है</string>
     <string name="action_add_favorite">पसंदीदा में जोड़ें</string>
     <string name="action_remove_favorite">पसंदीदा से हटाएँ</string>
-    <string name="action_rename_favorite">नाम बदलें</string>
     <string name="action_show_compare_paths">दोनों पथ दिखाएँ</string>
     <string name="compare_paths_msg">बाएँ: %1$s\nदाएँ: %2$s</string>
     <string name="action_clip_add">क्लिपबोर्ड पर कॉपी करें</string>
@@ -128,7 +125,7 @@
     <string name="shortcut_source_unavailable">फ़ाइल का स्रोत उपलब्ध नहीं; Twig खुलेगा</string>
     <string name="confirm_remove_favorite">%1$s को पसंदीदा से हटाएँ?</string>
     <string name="action_rename">नाम बदलें</string>
-    <string name="hint_name">नाम</string>
+    <string name="common_name">नाम</string>
     <string name="dialog_ok">ठीक</string>
     <string name="dialog_cancel">रद्द करें</string>
     <string name="perm_needed_title">स्टोरेज की अनुमति चाहिए</string>
@@ -172,13 +169,12 @@
     <string name="theme_light">हल्का</string>
     <string name="theme_dark">गहरा</string>
     <string name="conn_connect">कनेक्ट करें</string>
-    <string name="conn_delete">हटाएँ</string>
     <string name="no_saved_connections">कोई सहेजा कनेक्शन नहीं</string>
     <string name="saf_failed">SAF खोलना विफल: %1$s</string>
     <string name="ftp_host">होस्ट</string>
     <string name="ftp_port">पोर्ट</string>
-    <string name="ftp_user">उपयोगकर्ता नाम</string>
-    <string name="ftp_pass">पासवर्ड</string>
+    <string name="common_username">उपयोगकर्ता नाम</string>
+    <string name="common_password">पासवर्ड</string>
     <string name="conn_name">नाम/नोट (वैकल्पिक)</string>
     <string name="sftp_pass_hint">पासवर्ड / निजी कुंजी पासफ़्रेज़ (वैकल्पिक)</string>
     <string name="sftp_key">निजी कुंजी फ़ाइल (वैकल्पिक)</string>
@@ -374,7 +370,6 @@
     <string name="viewer_theme">रंग योजना</string>
     <string name="viewer_wrap">पंक्ति लपेटें</string>
     <string name="viewer_line_numbers">पंक्ति नंबर</string>
-    <string name="viewer_search">खोजें</string>
     <string name="viewer_load_external_resources">बाहरी संसाधन लोड करें</string>
     <string name="viewer_text_bigger">बड़ा टेक्स्ट</string>
     <string name="viewer_text_smaller">छोटा टेक्स्ट</string>
@@ -423,7 +418,6 @@
     <string name="music_playlists">प्लेलिस्ट</string>
     <string name="music_new_playlist">नई प्लेलिस्ट</string>
     <string name="music_new_playlist_hint">प्लेलिस्ट का नाम</string>
-    <string name="music_rename">नाम बदलें</string>
     <string name="music_export">निर्यात करें</string>
     <string name="music_export_missing">प्लेलिस्ट अब मौजूद नहीं है</string>
     <string name="music_export_source_missing">स्रोत उपलब्ध नहीं: %1$s</string>
@@ -474,7 +468,6 @@
     <string name="install_failed">इंस्टॉल विफल: %1$s</string>
     <string name="install_done">इंस्टॉल किए गए</string>
     <string name="install_need_permission">ऐप बंडल इंस्टॉल करने के लिए Twig को अज्ञात ऐप इंस्टॉल करने की अनुमति चाहिए।</string>
-    <string name="install_settings">सेटिंग खोलें</string>
     <string name="capacity_format">%1$s खाली / %2$s कुल</string>
     <string name="action_add_smb">SMB सर्वर जोड़ें…</string>
     <string name="action_add_ftp">FTP सर्वर जोड़ें…</string>
@@ -584,7 +577,7 @@
     <string name="settings_section_privileged">विशेषाधिकार पहुँच</string>
     <string name="settings_privileged">उन्नत फ़ाइल पहुँच</string>
     <string name="settings_privileged_desc">/data और Android/data जैसे फ़ोल्डर पढ़ें और लिखें जहाँ ऐप स्वयं नहीं पहुँच सकता</string>
-    <string name="priv_mode_off">बंद</string>
+    <string name="common_off">बंद</string>
     <string name="priv_mode_root">Root (su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">बंद</string>
@@ -677,7 +670,6 @@
     <string name="info_section_media">मीडिया</string>
     <string name="info_section_app">ऐप</string>
     <string name="info_selected">चयनित</string>
-    <string name="info_name">नाम</string>
     <string name="info_path">पथ</string>
     <string name="info_copied">कॉपी हुआ</string>
     <string name="info_source">स्रोत</string>
@@ -687,7 +679,7 @@
     <string name="info_contains_value">%1$d फ़ोल्डर, %2$d फ़ाइलें</string>
     <string name="info_contains_all">सामग्री (सभी)</string>
     <string name="info_total_size">कुल आकार</string>
-    <string name="info_size">आकार</string>
+    <string name="common_size">आकार</string>
     <string name="info_size_value">%1$s (%2$s बाइट)</string>
     <string name="info_modified">बदला गया</string>
     <string name="info_writable">लिखने योग्य</string>
@@ -778,19 +770,14 @@
     <string name="share_scan_found">मिले डिवाइस</string>
     <string name="share_scan_added">%s जोड़ा गया</string>
     <string name="share_web_sources">सभी स्रोत</string>
-    <string name="share_web_name">नाम</string>
-    <string name="share_web_size">आकार</string>
     <string name="share_web_modified">बदला गया</string>
     <string name="share_web_empty">यह फ़ोल्डर खाली है</string>
     <string name="share_web_upload">अपलोड करें</string>
-    <string name="share_web_new_folder">नया फ़ोल्डर</string>
     <string name="share_web_drop_hint">अपलोड करने के लिए फ़ाइलें यहाँ छोड़ें</string>
     <string name="share_web_readonly">यह शेयर केवल पढ़ने योग्य है।</string>
     <string name="share_web_confirm_delete">हटाएँ?</string>
     <string name="share_web_parent">मूल फ़ोल्डर</string>
     <string name="share_web_download">डाउनलोड करें</string>
-    <string name="share_web_rename">नाम बदलें</string>
-    <string name="share_web_delete">हटाएँ</string>
     <string name="share_web_delete_selected">चुने आइटम हटाएँ</string>
     <string name="share_web_new_name">नया नाम</string>
     <string name="share_web_filter">फ़िल्टर…</string>
@@ -803,8 +790,6 @@
     <string name="action_add_emby">Emby सर्वर जोड़ें…</string>
     <string name="group_media">मीडिया सर्वर</string>
     <string name="jf_url">सर्वर URL (http(s)://host:8096)</string>
-    <string name="jf_user">उपयोगकर्ता नाम</string>
-    <string name="jf_pass">पासवर्ड</string>
     <string name="jf_api_key">API कुंजी (वैकल्पिक; पासवर्ड के बजाय)</string>
     <string name="jf_api_key_hint">API कुंजी के साथ नाम केवल उपयोगकर्ता का देखने का रिकॉर्ड चुनता है; खाली हो तो पहला उपयोगकर्ता।</string>
     <string name="media_resume">देखना जारी रखें</string>
@@ -952,7 +937,6 @@
     <string name="website_advanced">उन्नत</string>
     <string name="website_basic_auth">HTTP Basic प्रमाणीकरण (वैकल्पिक)</string>
     <string name="website_basic_auth_username">उपयोगकर्ता नाम</string>
-    <string name="website_basic_auth_password">पासवर्ड</string>
     <string name="website_basic_auth_invalid">उपयोगकर्ता नाम में कोलन और क्रेडेंशियल में नियंत्रण वर्ण नहीं हो सकते।</string>
     <string name="website_download_location">दूसरा स्थान चुनें</string>
     <string name="website_download_name">फ़ाइल का नाम</string>
@@ -1210,7 +1194,6 @@
     <string name="sqlite_open_as">SQLite के रूप में खोलें</string>
     <string name="sqlite_columns">कॉलम</string>
     <string name="sqlite_copy">कॉपी करें</string>
-    <string name="sqlite_name">नाम</string>
     <string name="sqlite_type">प्रकार</string>
     <string name="sqlite_not_null">NULL नहीं</string>
     <string name="sqlite_default">डिफ़ॉल्ट</string>
@@ -1277,7 +1260,6 @@
     <string name="settings_hide_toolbar">टूलबार छिपाएँ</string>
     <string name="settings_hide_toolbar_desc">टर्मिनल, पैनल बदलने, संगीत और मेन्यू के बटन ऐक्शन बार के ऊपर एक कॉलम में दिखाएँ</string>
     <string name="settings_auto_loop_short_videos">छोटे वीडियो अपने आप दोहराएँ</string>
-    <string name="settings_auto_loop_short_videos_off">बंद</string>
     <string name="settings_start_videos_without_audio">वीडियो बिना आवाज़ के शुरू करें</string>
     <string name="settings_start_videos_without_audio_desc">वीडियो खोलते समय ऑडियो ट्रैक बंद करें। आवाज़ चालू करने के लिए ऑडियो ट्रैक बटन का उपयोग करें।</string>
     <string name="settings_current_user_internal_storage_only">केवल मौजूदा उपयोगकर्ता का आंतरिक स्टोरेज दिखाएँ</string>
