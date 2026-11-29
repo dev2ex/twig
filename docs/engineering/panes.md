@@ -62,6 +62,9 @@ expanded local directories only when a watcher event was missed or the app was a
 more than five seconds. Re-reading the whole tree on every return from a file cost a stat
 per file and made the file list feel slow to come back to.
 The tree always expands/collapses **in place**, it never "enters" a directory.
+When retained row keys stay in order, the adapter computes insertions, removals and
+content changes in linear time and dispatches adjacent updates as ranges. Reordering
+retains the move-aware diff.
 `Prefs.allowMultipleExpandedNodes` defaults off; enabling it retains other expanded
 branches across folders, archives, sources and path navigation. Independent visible
 loads can finish without replacing the selected destination; folding an ancestor or

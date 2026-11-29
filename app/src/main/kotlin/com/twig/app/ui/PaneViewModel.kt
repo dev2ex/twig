@@ -140,7 +140,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val keptOpen: Boolean = false,
         override val reordering: Boolean = false,
     ) : Node {
-        override val key: String get() = keyPrefix + fileKey(file)
+        override val key: String = keyPrefix + fileKey(file)
         override val sortId: String get() = file.path
     }
 

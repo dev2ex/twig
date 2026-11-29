@@ -7,6 +7,8 @@ import android.graphics.Typeface
 import android.graphics.Rect
 import android.graphics.Outline
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
@@ -28,8 +30,8 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.appcompat.widget.PopupMenu
+import androidx.recyclerview.widget.AdapterListUpdateCallback
 import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.twig.app.AppDetails
 import com.twig.app.FileInfo
@@ -99,7 +101,52 @@ class FileAdapter(
      * branch it opens survives the accordion.
      */
     private val onIconClick: ((PaneViewModel.Node) -> Unit)? = null,
-) : ListAdapter<PaneViewModel.Node, RecyclerView.ViewHolder>(DIFF) {
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    var currentList: List<PaneViewModel.Node> = emptyList()
+        private set
+    private var listGeneration = 0
+    private val listUpdates = AdapterListUpdateCallback(this)
+
+    override fun getItemCount(): Int = currentList.size
+    private fun getItem(position: Int) = currentList[position]
+
+    fun submitList(rows: List<PaneViewModel.Node>?, onCommitted: (() -> Unit)? = null) {
+        val previous = currentList
+        val next = rows ?: emptyList()
+        val generation = ++listGeneration
+        if (previous === next) {
+            onCommitted?.invoke()
+            return
+        }
+        fun commit(dispatch: () -> Unit) {
+            currentList = next
+            dispatch()
+            reconcileSelection(next)
+            onCommitted?.invoke()
+        }
+        if (previous.isEmpty()) {
+            commit { notifyItemRangeInserted(0, next.size) }
+        } else if (next.isEmpty()) {
+            commit { notifyItemRangeRemoved(0, previous.size) }
+        } else {
+            listExecutor.execute {
+                val ordered = OrderedRowUpdates.calculate(previous, next)
+                val diff = if (ordered == null) DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                    override fun getOldListSize() = previous.size
+                    override fun getNewListSize() = next.size
+                    override fun areItemsTheSame(old: Int, new: Int) = previous[old].key == next[new].key
+                    override fun areContentsTheSame(old: Int, new: Int) = previous[old] == next[new]
+                }) else null
+                mainHandler.post {
+                    if (generation == listGeneration) commit {
+                        if (ordered != null) ordered.dispatchTo(listUpdates)
+                        else diff!!.dispatchUpdatesTo(listUpdates)
+                    }
+                }
+            }
+        }
+    }
 
     var onItemDrag: ((RecyclerView.ViewHolder) -> Unit)? = null
 
@@ -369,11 +416,7 @@ class FileAdapter(
     private val appExpanded = HashMap<String, MutableSet<AppDetails.Kind>>()
 
     /** Folding a branch clears its checks; other visible branches keep their selection. */
-    override fun onCurrentListChanged(
-        previousList: MutableList<PaneViewModel.Node>,
-        currentList: MutableList<PaneViewModel.Node>,
-    ) {
-        super.onCurrentListChanged(previousList, currentList)
+    private fun reconcileSelection(currentList: List<PaneViewModel.Node>) {
         appExpanded.keys.retainAll(currentList.filterIsInstance<PaneViewModel.InfoNode>().mapTo(HashSet()) { it.key })
         val files = currentList.filterIsInstance<PaneViewModel.FileNode>()
         val liveKeys = files.mapTo(HashSet()) { selectionKey(it) }
@@ -1755,9 +1798,7 @@ class FileAdapter(
         private val PAYLOAD_APP_ICON = Any()
         private val PAYLOAD_PLAYBACK_PROGRESS = Any()
 
-        private val DIFF = object : DiffUtil.ItemCallback<PaneViewModel.Node>() {
-            override fun areItemsTheSame(a: PaneViewModel.Node, b: PaneViewModel.Node) = a.key == b.key
-            override fun areContentsTheSame(a: PaneViewModel.Node, b: PaneViewModel.Node) = a == b
-        }
+        private val listExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
+        private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     }
 }
