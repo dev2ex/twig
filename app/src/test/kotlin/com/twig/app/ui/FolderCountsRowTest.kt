@@ -175,19 +175,25 @@ class FolderCountsRowTest {
         assertNotNull(file.compoundDrawablesRelative[0])
     }
 
-    @Test fun `index rows keep static icons without source sniff apk or thumbnail jobs`() {
-        val adapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {}, thumbs=true)
-        val files = listOf(dir.copy(path="/offline/photo.jpg",isDir=false,size=123),
-            dir.copy(path="/offline/package.apk",isDir=false,size=123),
-            dir.copy(path="/offline/unknown",isDir=false,size=123),
-            dir.copy(path="/offline/link",isDir=false,size=123,isSymbolicLink=true))
-        adapter.submitList(files.map { PaneViewModel.FileNode(it,1,false,false,indexBrowse=true) })
-        val holder = adapter.createViewHolder(parent(),adapter.getItemViewType(0))
-        files.indices.forEach { index ->
-            adapter.onBindViewHolder(holder,index)
-            val icon=holder.itemView.findViewById<android.widget.ImageView>(R.id.icon)
-            assertNull("Index icon binding must not enqueue source work",icon.tag)
-            assertEquals(View.VISIBLE,holder.itemView.findViewById<View>(R.id.info_toggle).visibility)
+    @Test fun `index rows route preview candidates through the indexed thumbnail loader`() {
+        val adapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {}, thumbs = true)
+        val files = listOf(
+            dir.copy(path = "/offline/photo.jpg", isDir = false, size = 123) to true,
+            dir.copy(path = "/offline/unknown", isDir = false, size = 123) to true,
+            dir.copy(path = "/offline/link", isDir = false, size = 123, isSymbolicLink = true) to true,
+            dir.copy(path = "/offline/package.apk", isDir = false, size = 123) to false,
+        )
+        adapter.submitList(files.map { (file, _) -> PaneViewModel.FileNode(file, 1, false, false, indexBrowse = true) })
+        val holder = adapter.createViewHolder(parent(), adapter.getItemViewType(0))
+        files.forEachIndexed { index, (file, preview) ->
+            adapter.onBindViewHolder(holder, index)
+            val icon = holder.itemView.findViewById<android.widget.ImageView>(R.id.icon)
+            if (preview) {
+                assertTrue("Expected an indexed preview request for ${file.name}", (icon.tag as? String)?.startsWith("index:") == true)
+            } else {
+                assertNull("Indexed APKs keep their static icon", icon.tag)
+            }
+            assertEquals(View.VISIBLE, holder.itemView.findViewById<View>(R.id.info_toggle).visibility)
         }
     }
 

@@ -44,7 +44,7 @@ class ConfigurationResetTest {
                     list.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY))
                     list.layout(0, 0, 900, 1400)
-                    assertEquals(if (roots) "fav" else "up", list.findViewHolderForAdapterPosition(0)!!.itemView.tag)
+                    assertEquals(if (roots) "fav" else "terminal", list.findViewHolderForAdapterPosition(0)!!.itemView.tag)
                 }
                 val canceled = show()
                 reset(canceled)
