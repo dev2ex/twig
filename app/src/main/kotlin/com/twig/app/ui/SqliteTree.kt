@@ -116,7 +116,11 @@ internal class SqliteTree(private val context: Context, private val scope: Corou
         try { withContext(io()) { block(signal) } } finally { watcher.cancel() }
     }
 
-    fun open(key: String, file: XFile, parent: XFile? = null, remembered: Map<String, SqliteTableState> = emptyMap(), query: String? = null, searchTable: String? = null) {
+    fun open(
+        key: String, file: XFile, parent: XFile? = null,
+        remembered: Map<String, SqliteTableState> = emptyMap(), query: String? = null, searchTable: String? = null,
+        onOpenFailure: (() -> Unit)? = null,
+    ) {
         if (hosts.containsKey(key)) return
         verified.remove(key)
         val host = Host(file, parent).apply { search = query?.let { Search(it, searchTable) } }
@@ -160,6 +164,7 @@ internal class SqliteTree(private val context: Context, private val scope: Corou
                 host.error = e.message ?: context.getString(R.string.sqlite_open_failed)
                 host.loading = false
                 changed()
+                if (key !in verified && hosts[key] === host) onOpenFailure?.invoke()
             } finally {
                 withContext(NonCancellable + io()) { session?.close() }
             }

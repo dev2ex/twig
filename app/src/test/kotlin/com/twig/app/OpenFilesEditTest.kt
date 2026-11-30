@@ -79,6 +79,23 @@ class OpenFilesEditTest {
         shadowOf(app.packageManager).addResolveInfoForIntent(intent, this)
     }
 
+    @Test fun `typed chooser uses the chosen MIME while retaining the original content URI`() {
+        val activity = activity()
+        val normal = OpenFiles.externalIntent(activity, file())
+        for (mime in listOf("image/*", "*/*")) {
+            val typed = OpenFiles.externalIntent(activity, file(), mime)
+            handler(typed, "Viewer")
+            assertTrue(OpenFiles.openWith(activity, file(), forceChooser = true, mime = mime))
+            val chooser = shadowOf(activity).nextStartedActivity
+            assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+            @Suppress("DEPRECATION")
+            val target = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+            assertEquals(mime, target.type)
+            assertEquals(normal.data!!.encodedPath, target.data!!.encodedPath)
+            assertEquals(target.data, target.clipData!!.getItemAt(0).uri)
+        }
+    }
+
     @Test fun `local document grants editing and writes the original file`() {
         val intent = OpenFiles.externalIntent(app, file())
         assertEquals(Intent.ACTION_VIEW, intent.action)
@@ -231,7 +248,7 @@ class OpenFilesEditTest {
         assertTrue(OpenFiles.openWith(host, file, forceChooser = true))
         val chooser = shadowOf(host).nextStartedActivity
         assertNull(chooser.getParcelableArrayExtra(Intent.EXTRA_INITIAL_INTENTS))
-        assertTrue(OpenFiles.resolveViewers(host, file).isEmpty())
+        assertTrue(OpenFiles.resolveViewers(host, OpenFiles.externalIntent(host, file)).isEmpty())
     }
 
     @Test fun `apps handling only VIEW can still open writable documents`() {
@@ -253,11 +270,25 @@ class OpenFilesEditTest {
         handler(Intent(edit).setAction(Intent.ACTION_VIEW), "Editor")
         handler(Intent(edit).setAction(Intent.ACTION_VIEW), "Viewer")
         handler(edit, "EditOnly")
-        assertEquals(listOf("Editor", "Viewer", "EditOnly"), OpenFiles.resolveViewers(host, file()).map { it.activityInfo.name })
+        assertEquals(listOf("Editor", "Viewer", "EditOnly"), OpenFiles.resolveViewers(host, OpenFiles.externalIntent(host, file())).map { it.activityInfo.name })
         assertTrue(OpenFiles.openWithComponent(host, file(), ComponentName("office.test", "Editor")))
         assertEquals(Intent.ACTION_VIEW, shadowOf(host).nextStartedActivity.action)
         assertTrue(OpenFiles.openWithComponent(host, file(), ComponentName("office.test", "EditOnly")))
         assertEquals(Intent.ACTION_EDIT, shadowOf(host).nextStartedActivity.action)
+    }
+
+    @Test fun `wildcard shortcut opens the chosen component with the wildcard MIME`() {
+        val host = activity()
+        val file = file()
+        val intent = OpenFiles.defaultAppIntent(host, file, wildcard = true).setAction(Intent.ACTION_EDIT)
+        val editor = OpenFiles.componentOf(handler(intent, "WildcardEditor"))
+
+        assertTrue(OpenFiles.openWithComponent(host, file, editor, wildcard = true))
+        val launched = shadowOf(host).nextStartedActivity
+        assertEquals(editor, launched.component)
+        assertEquals("*/*", launched.type)
+        assertEquals(Intent.ACTION_EDIT, launched.action)
+        assertTrue(writable(launched))
     }
 
     @Test fun `wildcard default follows the extension and preserves the file MIME and edit grant`() {

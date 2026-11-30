@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">Verknüpfung zum Startbildschirm hinzufügen</string>
     <string name="pin_shortcut_unsupported">Dieser Launcher unterstützt keine angehefteten Verknüpfungen</string>
     <string name="shortcut_open_mode_title">Verknüpfung öffnen mit</string>
-    <string name="shortcut_open_auto">Automatisch (wie Antippen)</string>
     <string name="shortcut_source_unavailable">Dateiquelle nicht erreichbar; Twig wird geöffnet</string>
     <string name="confirm_remove_favorite">%1$s aus Favoriten entfernen?</string>
     <string name="action_rename">Umbenennen</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">Gespeicherten Vergleich %1$s löschen?</string>
     <string name="compare_save_unsupported">Quelle nicht speicherbar (Restic-Snapshots und Archive lassen sich später nicht erneut öffnen)</string>
     <string name="compare_open_failed">Eine Seite nicht erreichbar</string>
-    <string name="open_how">Öffnen mit</string>
-    <string name="open_with_app">Andere App</string>
+    <string name="open_as">Öffnen als…</string>
+    <string name="open_type_hex">Hexadezimal</string>
+    <string name="open_type_audio">Audio</string>
+    <string name="open_type_archive">Archiv</string>
+    <string name="open_type_webpage">Webseite</string>
+    <string name="open_type_any">Beliebiger Typ (*/*)</string>
+    <string name="shortcut_open_other_app">Andere App</string>
     <string name="open_with_external">Mit anderer App öffnen</string>
-    <string name="open_hex">Als Hex anzeigen</string>
-    <string name="open_text">Als Text anzeigen</string>
-    <string name="open_video">Als Video anzeigen</string>
-    <string name="open_as_archive">Als Archiv öffnen</string>
     <string name="viewer_theme">Farbschema</string>
     <string name="viewer_wrap">Zeilenumbruch</string>
     <string name="viewer_line_numbers">Zeilennummern</string>
@@ -1127,8 +1127,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Zum Sortieren ziehen</string>
     <string name="root_reorder_hint">Ziehe die Griffe, um die Stammeinträge in beiden Bereichen zu sortieren.</string>
-    <string name="action_sort_favorites">Favoriten sortieren</string>
-    <string name="action_sort_websites">Websites sortieren</string>
     <string name="conn_section_login">Anmeldung</string>
     <string name="conn_section_options">Optionen</string>
     <string name="music_import_playlist">Aus Playlist-Datei importieren</string>
@@ -1141,7 +1139,9 @@
     <string name="music_import_source_unsupported">Diese Quelle kann nicht in einer Playlist gespeichert werden</string>
     <string name="info_track_number">Titelnummer</string>
     <string name="settings_action_strip">Aktionsleiste</string>
-    <string name="strip_reorder_hint">Ziehe die Griffe, um Aktionen neu anzuordnen. Entferne das Häkchen, um sie auszublenden.</string>
+    <string name="strip_reorder_hint">Zum Sortieren an den Griffen ziehen.</string>
+    <string name="strip_column_toolbar">Titelleiste</string>
+    <string name="strip_column_visible">Anzeigen</string>
     <string name="info_symbolic_link">Symbolischer Link</string>
     <string name="info_link_target">Verweist auf</string>
     <string name="info_unavailable">Nicht verfügbar</string>
@@ -1191,7 +1191,6 @@
     <string name="settings_auto_tree_indent_desc">Einzug sanft verringern, wenn übergeordnete Ordner aus dem Bild scrollen.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Als SQLite öffnen</string>
     <string name="sqlite_columns">Spalten</string>
     <string name="sqlite_copy">Kopieren</string>
     <string name="sqlite_type">Typ</string>

@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">Tambah pintasan ke layar utama</string>
     <string name="pin_shortcut_unsupported">Peluncur ini tidak mendukung pintasan yang disematkan</string>
     <string name="shortcut_open_mode_title">Buka pintasan dengan</string>
-    <string name="shortcut_open_auto">Otomatis (seperti mengetuknya)</string>
     <string name="shortcut_source_unavailable">Sumber tidak tersedia; membuka Twig</string>
     <string name="confirm_remove_favorite">Hapus %1$s dari favorit?</string>
     <string name="action_rename">Ubah nama</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">Hapus perbandingan tersimpan %1$s?</string>
     <string name="compare_save_unsupported">Sumber tidak dapat disimpan (snapshot restic dan arsip tidak dapat dibuka ulang nanti)</string>
     <string name="compare_open_failed">Salah satu sisi tidak dapat diakses</string>
-    <string name="open_how">Buka dengan</string>
-    <string name="open_with_app">Aplikasi lain</string>
+    <string name="open_as">Buka sebagai…</string>
+    <string name="open_type_hex">Heksadesimal</string>
+    <string name="open_type_audio">Audio</string>
+    <string name="open_type_archive">Arsip</string>
+    <string name="open_type_webpage">Halaman web</string>
+    <string name="open_type_any">Jenis apa pun (*/*)</string>
+    <string name="shortcut_open_other_app">Aplikasi lain</string>
     <string name="open_with_external">Buka dengan aplikasi lain</string>
-    <string name="open_hex">Lihat heksadesimal</string>
-    <string name="open_text">Lihat sebagai teks</string>
-    <string name="open_video">Lihat sebagai video</string>
-    <string name="open_as_archive">Buka sebagai arsip</string>
     <string name="viewer_theme">Skema warna</string>
     <string name="viewer_wrap">Bungkus teks</string>
     <string name="viewer_line_numbers">Nomor baris</string>
@@ -1127,8 +1127,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Seret untuk mengurutkan</string>
     <string name="root_reorder_hint">Seret pegangan untuk mengurutkan item akar di kedua panel.</string>
-    <string name="action_sort_favorites">Urutkan favorit</string>
-    <string name="action_sort_websites">Urutkan situs web</string>
     <string name="conn_section_login">Masuk</string>
     <string name="conn_section_options">Opsi</string>
     <string name="music_import_playlist">Impor dari berkas daftar putar</string>
@@ -1141,7 +1139,9 @@
     <string name="music_import_source_unsupported">Sumber ini tidak dapat disimpan dalam daftar putar</string>
     <string name="info_track_number">Nomor lagu</string>
     <string name="settings_action_strip">Panel tindakan</string>
-    <string name="strip_reorder_hint">Seret pegangan untuk mengurutkan tindakan. Hapus centang untuk menyembunyikannya.</string>
+    <string name="strip_reorder_hint">Seret pegangan untuk mengubah urutan.</string>
+    <string name="strip_column_toolbar">Bilah judul</string>
+    <string name="strip_column_visible">Tampil</string>
     <string name="info_symbolic_link">Tautan simbolis</string>
     <string name="info_link_target">Mengarah ke</string>
     <string name="info_unavailable">Tidak tersedia</string>
@@ -1191,7 +1191,6 @@
     <string name="settings_auto_tree_indent_desc">Kurangi indentasi secara halus saat folder induk bergulir keluar layar.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Buka sebagai SQLite</string>
     <string name="sqlite_columns">Kolom</string>
     <string name="sqlite_copy">Salin</string>
     <string name="sqlite_type">Tipe</string>

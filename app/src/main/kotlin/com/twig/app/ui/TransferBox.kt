@@ -92,17 +92,16 @@ class TransferBox(
         if (s.isShare || singleFile) {
             pb.barFile.isIndeterminate = s.fileSize <= 0
         }
-        if (s.isShare) {
-            pb.barTotal.isIndeterminate = s.plan == null || s.plan?.bytes == 0L
-        }
+        val plan = s.plan
+        pb.barTotal.isIndeterminate = plan == null || (s.isShare && plan.bytes == 0L)
         pb.barFile.progress = s.fileProgress
         pb.barTotal.progress = s.totalProgress
-        val plan = s.plan
         pb.tvDirs.text = if (plan == null) "…" else s.dirsLeft.toString()
         pb.tvFiles.text = if (plan == null) "…" else s.filesLeft.toString()
         pb.tvTotalSize.text =
-            if (plan == null) "…" else if (s.isShare && plan.bytes == 0L) Format.size(s.copiedBytes)
-            else ctx.getString(R.string.copy_total_size, Format.size(plan.bytes))
+            if (plan == null || (s.isShare && plan.bytes == 0L)) {
+                if (s.copiedBytes > 0L) Format.size(s.copiedBytes) else "…"
+            } else ctx.getString(R.string.copy_total_size, Format.size(plan.bytes))
         pb.tvSpeed.text =
             if (s.speed > 1) ctx.getString(R.string.copy_speed, Format.size(s.speed.toLong())) else ""
         pb.tvEta.text = if (s.etaSeconds >= 0) formatEta(s.etaSeconds) else ""

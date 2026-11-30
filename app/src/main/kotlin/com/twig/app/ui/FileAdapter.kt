@@ -7,6 +7,8 @@ import android.graphics.Typeface
 import android.graphics.Rect
 import android.graphics.Outline
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
@@ -28,8 +30,8 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.appcompat.widget.PopupMenu
+import androidx.recyclerview.widget.AdapterListUpdateCallback
 import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.twig.app.AppDetails
 import com.twig.app.FileInfo
@@ -89,6 +91,7 @@ class FileAdapter(
     private val selectFilesByRow: Boolean = false,
     private val selection: PaneSelection = PaneSelection(),
     private val onSqliteCommand: (SqliteNode, SqliteCommand) -> Unit = { _, _ -> },
+    private val onSqliteFocus: (SqliteDataNode) -> Unit = {},
     private val onSqlitePage: (SqliteDataNode, Int) -> Unit = { _, _ -> },
     private val onSqliteFilter: (SqliteDataNode, Int) -> Unit = { _, _ -> },
     private val onSqliteSort: (SqliteDataNode, Int) -> Unit = { _, _ -> },
@@ -99,7 +102,52 @@ class FileAdapter(
      * branch it opens survives the accordion.
      */
     private val onIconClick: ((PaneViewModel.Node) -> Unit)? = null,
-) : ListAdapter<PaneViewModel.Node, RecyclerView.ViewHolder>(DIFF) {
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    var currentList: List<PaneViewModel.Node> = emptyList()
+        private set
+    private var listGeneration = 0
+    private val listUpdates = AdapterListUpdateCallback(this)
+
+    override fun getItemCount(): Int = currentList.size
+    private fun getItem(position: Int) = currentList[position]
+
+    fun submitList(rows: List<PaneViewModel.Node>?, onCommitted: (() -> Unit)? = null) {
+        val previous = currentList
+        val next = rows ?: emptyList()
+        val generation = ++listGeneration
+        if (previous === next) {
+            onCommitted?.invoke()
+            return
+        }
+        fun commit(dispatch: () -> Unit) {
+            currentList = next
+            dispatch()
+            reconcileSelection(next)
+            onCommitted?.invoke()
+        }
+        if (previous.isEmpty()) {
+            commit { notifyItemRangeInserted(0, next.size) }
+        } else if (next.isEmpty()) {
+            commit { notifyItemRangeRemoved(0, previous.size) }
+        } else {
+            listExecutor.execute {
+                val ordered = OrderedRowUpdates.calculate(previous, next)
+                val diff = if (ordered == null) DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                    override fun getOldListSize() = previous.size
+                    override fun getNewListSize() = next.size
+                    override fun areItemsTheSame(old: Int, new: Int) = previous[old].key == next[new].key
+                    override fun areContentsTheSame(old: Int, new: Int) = previous[old] == next[new]
+                }) else null
+                mainHandler.post {
+                    if (generation == listGeneration) commit {
+                        if (ordered != null) ordered.dispatchTo(listUpdates)
+                        else diff!!.dispatchUpdatesTo(listUpdates)
+                    }
+                }
+            }
+        }
+    }
 
 
     var onItemDrag: ((RecyclerView.ViewHolder) -> Unit)? = null
@@ -370,11 +418,7 @@ class FileAdapter(
     private val appExpanded = HashMap<String, MutableSet<AppDetails.Kind>>()
 
     /** Folding a branch clears its checks; other visible branches keep their selection. */
-    override fun onCurrentListChanged(
-        previousList: MutableList<PaneViewModel.Node>,
-        currentList: MutableList<PaneViewModel.Node>,
-    ) {
-        super.onCurrentListChanged(previousList, currentList)
+    private fun reconcileSelection(currentList: List<PaneViewModel.Node>) {
         appExpanded.keys.retainAll(currentList.filterIsInstance<PaneViewModel.InfoNode>().mapTo(HashSet()) { it.key })
         val files = currentList.filterIsInstance<PaneViewModel.FileNode>()
         val liveKeys = files.mapTo(HashSet()) { selectionKey(it) }
@@ -433,7 +477,13 @@ class FileAdapter(
     }
 
     private inner class SqliteDataVH(private val binding: ItemSqliteDataBinding) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(node: SqliteDataNode) = binding.sqliteGrid.bind(node, { onSqlitePage(node, it) }, { row, column -> onSqliteCell(node, row, column) }, { onSqliteSort(node, it) }, { onSqliteFilter(node, it) })
+        fun bind(node: SqliteDataNode) = binding.sqliteGrid.bind(node,
+            load = { onSqlitePage(node, it) },
+            cell = { row, column -> onSqliteCell(node, row, column) },
+            header = { onSqliteSort(node, it) },
+            filter = { onSqliteFilter(node, it) },
+            focus = { onSqliteFocus(node) },
+        )
         fun release() = binding.sqliteGrid.release()
     }
     private inner class SqliteInfoVH(private val card: SqliteInfoView) : RecyclerView.ViewHolder(card) {
@@ -707,6 +757,9 @@ class FileAdapter(
      */
     inner class InfoVH(private val b: ItemInfoCardBinding) : RecyclerView.ViewHolder(b.root) {
         private var defaultAppJob: Job? = null
+        // The pane stays LTR, so use the localized context for the properties alignment.
+        private val rtlLocale =
+            b.root.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
 
         fun release() {
             defaultAppJob?.cancel()
@@ -716,6 +769,11 @@ class FileAdapter(
         init {
             // The copy icon at the end of the name / path rows is a ClickableSpan; rely on it to dispatch clicks
             b.infoBody.movementMethod = LinkMovementMethod.getInstance()
+            if (rtlLocale) {
+                b.infoBody.textAlignment = View.TEXT_ALIGNMENT_VIEW_END
+                b.defaultApp.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                b.defaultAppValue.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            }
         }
 
         fun bind(node: PaneViewModel.InfoNode) {
@@ -810,7 +868,7 @@ class FileAdapter(
             val ctx = b.root.context
             val kind = DefaultApps.displayedBuiltIn(node)
             val fallbackIcon = ContextCompat.getDrawable(ctx, R.drawable.ic_open_with)
-            b.defaultAppChevron.rotation = if (b.root.layoutDirection == View.LAYOUT_DIRECTION_RTL) 180f else 0f
+            b.defaultAppChevron.rotation = if (rtlLocale) 180f else 0f
             b.defaultAppLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 1.5f)
             b.defaultAppValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 1.5f)
             b.defaultAppValue.setText(R.string.info_loading)
@@ -838,6 +896,7 @@ class FileAdapter(
             }.resourceId
             fun textView(text: CharSequence, actionable: Boolean = false) = android.widget.TextView(ctx).apply {
                 this.text = text
+                if (rtlLocale) textAlignment = View.TEXT_ALIGNMENT_VIEW_END
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, b.infoBody.textSize)
                 setTextColor(b.infoBody.textColors)
                 breakStrategy = b.infoBody.breakStrategy
@@ -944,10 +1003,15 @@ class FileAdapter(
             val ctx = b.root.context
             val label = ContextCompat.getColor(ctx, R.color.text_secondary)
             val linkTarget = ctx.getString(R.string.info_link_target)
-            val copyable = setOf(ctx.getString(R.string.common_name), ctx.getString(R.string.info_path), linkTarget)
+            val path = ctx.getString(R.string.info_path)
+            val copyable = setOf(ctx.getString(R.string.common_name), path, linkTarget)
             val sb = SpannableStringBuilder()
             rows.forEachIndexed { i, (k, v) ->
                 if (i > 0) sb.append("\n")
+                val rowStart = sb.length
+                // The replacement span hides the label's strong direction from the bidi algorithm.
+                // Anchor the paragraph before the label so an LTR value cannot move the label left.
+                if (rtlLocale) sb.append('\u200F')
                 val s = sb.length
                 // Keep the value attached to its key; long unbroken values must split on this line.
                 sb.append(k).append("\u00A0\u00A0")
@@ -969,15 +1033,28 @@ class FileAdapter(
                     }
                 }, s, s + k.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 val indent = kotlin.math.ceil(android.text.Layout.getDesiredWidth(sb, s, sb.length, b.infoBody.paint).toDouble()).toInt()
-                sb.append(v)
-                if (k in copyable && v.isNotEmpty() &&
-                    (k != linkTarget || v != ctx.getString(R.string.info_unavailable))) appendCopyIcon(sb, v)
+                val canCopy = k in copyable && v.isNotEmpty() &&
+                    (k != linkTarget || v != ctx.getString(R.string.info_unavailable))
+                val leadingCopy = rtlLocale && canCopy
+                val hexValue = !canCopy && plainHex.matches(v)
+                val fingerprint = !canCopy && colonSeparatedHex.matches(v)
+                val isolate = leadingCopy || (rtlLocale && (hexValue || fingerprint))
+                if (isolate) sb.append('\u2066')
+                if (leadingCopy) appendCopyIcon(sb, v, leading = true)
+                // Give long hexadecimal runs wrap points while keeping the label on the first line.
+                sb.append(when {
+                    fingerprint -> v.replace(":", ":\u200B")
+                    hexValue && v.length > 8 -> v.chunked(4).joinToString("\u200B")
+                    else -> v
+                })
+                if (isolate) sb.append('\u2069')
+                else if (canCopy) appendCopyIcon(sb, v)
                 // Explicit value newlines need indentation on their first line too.
-                var start = s
+                var start = rowStart
                 while (start < sb.length) {
                     val newline = sb.indexOf("\n", start)
                     val end = if (newline < 0) sb.length else newline + 1
-                    sb.setSpan(LeadingMarginSpan.Standard(if (start == s) 0 else indent, indent),
+                    sb.setSpan(LeadingMarginSpan.Standard(if (start == rowStart) 0 else indent, indent),
                         start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     start = end
                 }
@@ -986,15 +1063,28 @@ class FileAdapter(
         }
 
         /**
-         * Append a "copy" icon after the value: `ImageSpan` draws the icon + `ClickableSpan` catches clicks.
-         * It shares a span and touch target with the final grapheme so it cannot wrap onto a line by itself.
+         * RTL rows place the icon before the value in its LTR isolate. LTR rows
+         * attach it to the final grapheme so it cannot wrap onto a line by itself.
          */
-        private fun appendCopyIcon(sb: SpannableStringBuilder, value: String) {
+        private fun appendCopyIcon(sb: SpannableStringBuilder, value: String, leading: Boolean = false) {
             val ctx = b.root.context
             val icon = ContextCompat.getDrawable(ctx, R.drawable.ic_copy)?.mutate() ?: return
             val size = (b.infoBody.textSize * 1.15f).toInt()
             icon.setBounds(0, 0, size, size)
             icon.setTint(ContextCompat.getColor(ctx, R.color.primary))
+            val copy = object : ClickableSpan() {
+                override fun onClick(widget: View) = copyValue(value)
+                override fun updateDrawState(ds: TextPaint) {
+                    ds.isUnderlineText = false
+                }
+            }
+            if (leading) {
+                val start = sb.length
+                sb.append("\uFFFC\u00A0")
+                sb.setSpan(ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(copy, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                return
+            }
             val valueEnd = sb.length
             val tailStart = if (value.endsWith("\n")) valueEnd else {
                 val boundary = android.icu.text.BreakIterator.getCharacterInstance().apply { setText(value) }
@@ -1014,16 +1104,7 @@ class FileAdapter(
                     super.draw(canvas, text, start, end, x + textWidth(paint), top, y, bottom, paint)
                 }
             }, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(
-                object : ClickableSpan() {
-                    override fun onClick(widget: View) = copyValue(value)
-                    // No link underline under the icon; the colour is already pinned by setTint
-                    override fun updateDrawState(ds: TextPaint) {
-                        ds.isUnderlineText = false
-                    }
-                },
-                tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
+            sb.setSpan(copy, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
         private fun copyValue(value: String) {
@@ -1066,7 +1147,7 @@ class FileAdapter(
         fun bind(node: PaneViewModel.Node, position: Int = RecyclerView.NO_POSITION) {
             resticSubtitle = null
             b.meta.contentDescription = null
-            countNode = node as? PaneViewModel.FileNode
+            countNode = (node as? PaneViewModel.FileNode)?.takeUnless { it.reordering }
             countPosition = position
             val ctx = b.root.context
             val dpi = ctx.resources.displayMetrics.density
@@ -1163,7 +1244,7 @@ class FileAdapter(
                 is PaneViewModel.SearchNode -> bindSearch(node)
                 is PaneViewModel.InfoNode -> Unit // routes to InfoVH, never reaches here
             }
-            if (node is PaneViewModel.FileNode) {
+            if (node is PaneViewModel.FileNode && !sortingItem) {
                 guardButtonClicks(b.root, b.infoToggle, b.check, b.icon, b.indicator)
                 guardButtonClicks(b.root, b.infoToggle, b.check, receiver = b.icon)
                 guardButtonClicks(b.root, b.infoToggle, b.check, receiver = b.indicator)
@@ -1270,8 +1351,7 @@ class FileAdapter(
             b.icon.setColorFilter(ContextCompat.getColor(ctx, R.color.primary))
             setIndicator(null)
             b.check.visibility = View.GONE
-            b.root.setOnClickListener { onClick(node) }
-            b.root.setOnLongClickListener { onLongClick(node); true }
+            bindItemActions(node)
         }
 
         private fun bindRestic(node: PaneViewModel.ResticNode) {
@@ -1546,6 +1626,13 @@ class FileAdapter(
                     }
                 }
             }
+            if (node.reordering) {
+                b.infoToggle.visibility = View.INVISIBLE
+                b.check.visibility = View.GONE
+                bindItemActions(node)
+                return
+            }
+
             bindPlaybackProgress(node)
             setIndicator(if (node.expandable) node.expanded else null)
             if (node.loading) {
@@ -1598,9 +1685,11 @@ class FileAdapter(
             setIndicator(node.expanded)
             b.check.visibility = View.GONE
             b.root.setOnClickListener { onClick(node) }
-            b.root.setOnLongClickListener {
-                if (node.id == "websites" || node.id == "fav" || node.id == "index") { onLongClick(node); true } else false
-            }
+            b.root.setOnLongClickListener(if (node.sortable) View.OnLongClickListener {
+                onLongClick(node)
+                true
+            } else null)
+            b.root.isLongClickable = node.sortable
         }
 
         private fun bindServer(node: PaneViewModel.ServerNode) {
@@ -1624,8 +1713,7 @@ class FileAdapter(
             setIndicator(node.expanded)
             if (node.connecting) { b.progress.visibility = View.VISIBLE; setIndicator(null) }
             b.check.visibility = View.GONE
-            b.root.setOnClickListener { onClick(node) }
-            b.root.setOnLongClickListener { onLongClick(node); true }
+            bindItemActions(node)
         }
 
         private fun bindWebsite(node: PaneViewModel.WebsiteNode) {
@@ -1785,6 +1873,8 @@ class FileAdapter(
     }
 
     companion object {
+        private val plainHex = Regex("[0-9A-Fa-f]{8,}")
+        private val colonSeparatedHex = Regex("[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){7,}")
         /** Row icon edge length (dp), scales with the row-height tier; the action-column icons also use this so both sides match. */
         fun rowIconDp(density: Int): Int = intArrayOf(22, 26, 30)[density]
 
@@ -1801,9 +1891,7 @@ class FileAdapter(
         private val PAYLOAD_APP_ICON = Any()
         private val PAYLOAD_PLAYBACK_PROGRESS = Any()
 
-        private val DIFF = object : DiffUtil.ItemCallback<PaneViewModel.Node>() {
-            override fun areItemsTheSame(a: PaneViewModel.Node, b: PaneViewModel.Node) = a.key == b.key
-            override fun areContentsTheSame(a: PaneViewModel.Node, b: PaneViewModel.Node) = a == b
-        }
+        private val listExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
+        private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     }
 }

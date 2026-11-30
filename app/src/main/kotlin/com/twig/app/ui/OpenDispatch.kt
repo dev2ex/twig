@@ -10,6 +10,7 @@ import com.twig.app.PlaylistStore
 import com.twig.app.PlaylistTrack
 import com.twig.app.ShareSourceFileSystem
 import com.twig.app.SortSpec
+import com.twig.app.sqlite.SqliteSession
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 
@@ -30,6 +31,8 @@ object OpenDispatch {
      */
     fun open(ctx: Context, file: XFile, mime: String? = null) {
         when {
+            SqliteSession.recognizesMime(mime) || SqliteSession.recognizes(file) ->
+                ctx.startActivity(MainActivity.typedMountIntent(ctx, file, OpenType.SQLITE))
             // APK is also a zip, but the tree by default doesn't expand it as an archive
             // (see PaneViewModel.expandableArchive); mounting it would just yield a dead
             // row you can't open. Handing it to the system installer fits the use case better.

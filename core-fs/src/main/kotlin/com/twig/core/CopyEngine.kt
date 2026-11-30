@@ -67,7 +67,8 @@ object CopyEngine {
                 dirs++
                 val fs = FsRegistry.of(f)
                 val reader = if (fs is ReadBatchSource) readers.getOrPut(f.scheme) { fs.openReadBatch() } else fs
-                for (c in reader.list(f)) walk(c)
+                val children = (reader as? CopyListingSource)?.listForCopyPlan(f) ?: reader.list(f)
+                for (c in children) walk(c)
             } else {
                 files++
                 bytes += f.size
@@ -252,16 +253,33 @@ object CopyEngine {
                             directory.path.startsWith(item.path.trimEnd('/') + "/")))
                         throw FsException("Cannot copy a directory into itself: ${item.name}")
                     val targetName = parts.last()
-                    val existing = childrenOf(task, destFs, directory)[targetName]
+                    val entries = childrenOf(task, destFs, directory)
+                    val existing = entries[targetName]
                     if (existing?.toUri() == item.toUri()) throw FsException("Source and destination are the same: ${item.name}")
-                    if (move && item.scheme == directory.scheme &&
-                        existing == null &&
-                        destFs.moveWithin(item, directory, targetName)
-                    ) {
-                        task.listed.remove(directory.toUri())
-                        checkpoint?.let { it.complete("root:" + it.key(item, destDir)) }
-                        listener?.onItemDone(item.isDir && !item.isSymbolicLink)
-                        continue
+                    if (move && item.scheme == directory.scheme && existing == null) {
+                        val moved = destFs.moveWithin(item, directory, targetName)
+                        val lookup = (destFs as? ResumableWrite)?.takeIf { it.supportsDirectWriteLookup(directory) }
+                        if (moved) {
+                            // The move is already committed: a failed refresh must not make a retry repeat it.
+                            val landed = runCatching { lookup?.findWriteEntries(directory, setOf(targetName))?.singleOrNull() }.getOrNull()
+                            if (landed == null) task.listed.remove(directory.toUri())
+                            else entries[targetName] = landed
+                            val sourceParent = item.copy(path = item.parentPath).toUri()
+                            task.listed[sourceParent]?.let { siblings ->
+                                if (siblings[item.name]?.path == item.path) siblings.remove(item.name)
+                            }
+                            if (item.isDir) {
+                                val source = item.toUri().trimEnd('/')
+                                task.listed.keys.removeAll { it == source || it.startsWith("$source/") }
+                            }
+                            checkpoint?.let { it.complete("root:" + it.key(item, destDir)) }
+                            listener?.onItemDone(item.isDir && !item.isSymbolicLink)
+                            continue
+                        }
+                        // A native move can refuse an entry created after the directory snapshot.
+                        lookup?.findWriteEntries(directory, setOf(targetName))?.singleOrNull()?.let {
+                            entries[targetName] = it
+                        }
                     }
                     val priorKey = checkpoint?.key(item, directory)
                     val needsRefresh = checkpoint != null &&
@@ -333,7 +351,8 @@ object CopyEngine {
             else destFs.mkdir(destDir, attempt.targetName).also { siblings[it.name] = it }
             attempt.targetName = newDir.name
             var complete = true
-            for (child in task.order(srcFs.list(src), newDir)) {
+            val sourceChildren = (srcFs as? CopyListingSource)?.listForCopy(src) ?: srcFs.list(src)
+            for (child in task.order(sourceChildren, newDir)) {
                 if (!copyRecursive(child, newDir, task)) complete = false
                 if (task.cancelled.isCancelled() || task.aborted) return false
             }
@@ -397,7 +416,19 @@ object CopyEngine {
         // "overwrite" a folder of the same name that way.
         if (replacing?.isDir == true && !replacing.isSymbolicLink) throw FsException("A folder named ${src.name} is in the way")
         val target = try {
-            if (checkpoint != null && key != null && destFs is ResumableWrite && destFs.canResumeWrites(destDir) && src.size > 0 && src.lastModified > 0) {
+            val direct = if (!task.move && task.sequential == null && replacing == null &&
+                rememberedPartial == null && checkpoint != null && src.scheme == destDir.scheme &&
+                src.size in 1..DIRECT_NEW_FILE_MAX_SIZE && src.lastModified > 0
+            ) {
+                (destFs as? DirectNewFileWrite)?.writeNewFile(destDir, name) { output ->
+                    srcFs.openInput(src).use { input ->
+                        val copied = pump(input, output, task, src.size)
+                        if (copied < 0) throw CopyCancelled()
+                        if (copied != src.size) throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                    }
+                }
+            } else null
+            direct ?: if (checkpoint != null && key != null && destFs is ResumableWrite && destFs.canResumeWrites(destDir) && src.size > 0 && src.lastModified > 0) {
                 var partial = checkpoint.partials[key]
                 if (partial == null) {
                     val tmp = destFs.createFile(destDir, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}")
@@ -633,5 +664,7 @@ object CopyEngine {
 
     private const val DEFAULT_BUFFER_SIZE = 1 shl 20 // 1 MB: SMB3 single-read ceiling is usually >= 1 MB; large blocks amortise round trips
     private const val PIPE_DEPTH = 3               // pipeline buffer chunk count (peak memory ~3 MB)
+    // Keep resumable staging for larger files, where restarting after an interruption is costly.
+    private const val DIRECT_NEW_FILE_MAX_SIZE = 8L * 1024 * 1024
     private const val SMALL_FILE_SIZE = 64L * 1024
 }

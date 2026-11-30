@@ -109,16 +109,35 @@ object Prefs {
         sp(ctx).edit().putString("root_item_order", RootItems.ordered(ids).joinToString(",") { it.id }).apply()
     }
 
+    fun documentTreeOrder(ctx: Context): List<String> {
+        val raw = sp(ctx).getString("document_tree_order", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            List(array.length(), array::getString)
+        }.getOrDefault(emptyList())
+    }
+
+    fun setDocumentTreeOrder(ctx: Context, paths: List<String>) {
+        sp(ctx).edit().putString("document_tree_order", JSONArray(paths).toString()).apply()
+    }
+
     fun stripItemOrder(ctx: Context): List<StripItems.Item> =
         StripItems.ordered(sp(ctx).getString("strip_item_order", null)?.split(',').orEmpty())
 
-    fun stripItemVisible(ctx: Context, id: String): Boolean =
-        sp(ctx).getBoolean("strip_item_$id", StripItems.all.first { it.id == id }.visibleByDefault)
+    fun stripItemVisible(ctx: Context, id: String): Boolean {
+        val item = StripItems.all.first { it.id == id }
+        return !item.canHide || sp(ctx).getBoolean("strip_item_$id", item.visibleByDefault)
+    }
 
-    fun setStripItems(ctx: Context, ids: List<String>, visible: Set<String>) {
+    fun toolbarItems(ctx: Context): Set<String> =
+        sp(ctx).getStringSet("strip_toolbar_items", null)?.minus("up")
+            ?: StripItems.toolbarDefaults
+
+    fun setStripItems(ctx: Context, ids: List<String>, visible: Set<String>, toolbar: Set<String> = toolbarItems(ctx)) {
         val items = StripItems.ordered(ids)
         val edit = sp(ctx).edit().putString("strip_item_order", items.joinToString(",") { it.id })
-        items.forEach { edit.putBoolean("strip_item_${it.id}", it.id in visible) }
+            .putStringSet("strip_toolbar_items", toolbar - "up")
+        items.forEach { edit.putBoolean("strip_item_${it.id}", !it.canHide || it.id in visible) }
         edit.apply()
     }
 

@@ -112,11 +112,26 @@ class ToolbarPlacementTest {
             assertTrue(clipboard.height > 0)
             assertTrue(clipboard.bottom <= toolbar.top)
             assertTrue(root.findViewById<View>(R.id.browser).bottom <= clipboard.top)
-            val switch = (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it) }
-                .single { it.title == activity.getString(R.string.menu_swap_pane) }
-            switch.actionView!!.performClick()
+            val switch = toolbar.findViewById<ViewGroup>(R.id.toolbar_actions).findViewWithTag<View>("swap")
+            assertTrue(switch.width > 0)
+            switch.performClick()
             val right = activity.supportFragmentManager.findFragmentByTag("pane1") as PaneFragment
             assertTrue(activity.isPaneActive(right))
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun `title bar shows visible shortcuts in the saved order`() {
+        Prefs.setStripItems(app, listOf("refresh", "menu", "music", "swap"),
+            setOf("refresh", "music", "terminal"), setOf("refresh", "menu", "swap", "terminal"))
+        val controller = Robolectric.buildActivity(MainActivity::class.java)
+        try {
+            controller.setup()
+            val toolbar = controller.get().findViewById<Toolbar>(R.id.toolbar)
+            val actions = toolbar.findViewById<ViewGroup>(R.id.toolbar_actions)
+            layout(toolbar.parent as ViewGroup)
+            assertEquals(listOf("refresh", "menu", "terminal"),
+                (0 until actions.childCount).map { actions.getChildAt(it).tag })
+            assertTrue(actions.getChildAt(0).width > 0)
         } finally { controller.pause().stop().destroy() }
     }
 

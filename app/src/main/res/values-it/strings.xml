@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">Aggiungi scorciatoia alla schermata iniziale</string>
     <string name="pin_shortcut_unsupported">Questo launcher non supporta scorciatoie fissate</string>
     <string name="shortcut_open_mode_title">Apri scorciatoia con</string>
-    <string name="shortcut_open_auto">Automatico (come al tocco)</string>
     <string name="shortcut_source_unavailable">Origine non raggiungibile; apertura di Twig</string>
     <string name="confirm_remove_favorite">Rimuovere %1$s dai preferiti?</string>
     <string name="action_rename">Rinomina</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">Eliminare il confronto salvato %1$s?</string>
     <string name="compare_save_unsupported">Origine non salvabile (snapshot restic e archivi non riapribili in seguito)</string>
     <string name="compare_open_failed">Uno dei lati non è raggiungibile</string>
-    <string name="open_how">Apri con</string>
-    <string name="open_with_app">Altra app</string>
+    <string name="open_as">Apri come…</string>
+    <string name="open_type_hex">Esadecimale</string>
+    <string name="open_type_audio">Audio</string>
+    <string name="open_type_archive">Archivio</string>
+    <string name="open_type_webpage">Pagina web</string>
+    <string name="open_type_any">Qualsiasi tipo (*/*)</string>
+    <string name="shortcut_open_other_app">Altra app</string>
     <string name="open_with_external">Apri con altra app</string>
-    <string name="open_hex">Visualizza esadecimale</string>
-    <string name="open_text">Visualizza testo</string>
-    <string name="open_video">Visualizza video</string>
-    <string name="open_as_archive">Apri come archivio</string>
     <string name="viewer_theme">Schema colori</string>
     <string name="viewer_wrap">A capo automatico</string>
     <string name="viewer_line_numbers">Numeri di riga</string>
@@ -1127,8 +1127,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Trascina per riordinare</string>
     <string name="root_reorder_hint">Trascina le maniglie per riordinare gli elementi radice di entrambi i pannelli.</string>
-    <string name="action_sort_favorites">Riordina preferiti</string>
-    <string name="action_sort_websites">Riordina siti web</string>
     <string name="conn_section_login">Accesso</string>
     <string name="conn_section_options">Opzioni</string>
     <string name="music_import_playlist">Importa da file playlist</string>
@@ -1141,7 +1139,9 @@
     <string name="music_import_source_unsupported">Questa sorgente non può essere salvata in una playlist</string>
     <string name="info_track_number">Numero traccia</string>
     <string name="settings_action_strip">Pannello azioni</string>
-    <string name="strip_reorder_hint">Trascina le maniglie per riordinare le azioni. Deselezionale per nasconderle.</string>
+    <string name="strip_reorder_hint">Trascina le maniglie per cambiare ordine.</string>
+    <string name="strip_column_toolbar">Barra del titolo</string>
+    <string name="strip_column_visible">Mostra</string>
     <string name="info_symbolic_link">Collegamento simbolico</string>
     <string name="info_link_target">Destinazione</string>
     <string name="info_unavailable">Non disponibile</string>
@@ -1191,7 +1191,6 @@
     <string name="settings_auto_tree_indent_desc">Riduce gradualmente il rientro quando le cartelle superiori escono dallo schermo.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Apri come SQLite</string>
     <string name="sqlite_columns">Colonne</string>
     <string name="sqlite_copy">Copia</string>
     <string name="sqlite_type">Tipo</string>

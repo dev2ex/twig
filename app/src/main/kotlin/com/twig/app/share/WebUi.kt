@@ -65,7 +65,7 @@ class WebUi(
             )
             return
         }
-        val writable = !cfg.readOnly && root.writable(dir) && dir.canWrite
+        val writable = !cfg.readOnly && root.writable(dir) && dir.isWritable
         val sorted = children.sortedWith(
             compareByDescending<XFile> { it.isDir }.thenBy { it.name.lowercase() },
         )
@@ -332,7 +332,7 @@ class WebUi(
     fun post(req: HttpRequest, res: HttpResponder) {
         val dir = root.resolve(req.path)
         if (dir == null || !dir.isDir) { res.sendText(404, "Not found"); return }
-        if (!root.writable(dir) || !dir.canWrite) { res.sendText(403, "Read-only"); return }
+        if (!root.writable(dir) || !dir.isWritable) { res.sendText(403, "Read-only"); return }
         val boundary = boundaryOf(req.header("content-type"))
             ?: run { res.sendText(400, "Expected multipart/form-data"); return }
         val fs = FsRegistry.of(dir)

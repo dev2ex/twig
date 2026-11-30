@@ -12,6 +12,7 @@ positions in Main and both pickers. Text retains Android's bidirectional renderi
 including Arabic file names. Row titles, including root/group names, saved server
 names and Add actions, align to the left edge of their title box regardless of text
 direction. Other screens keep their locale-directed layout.
+The size and date text aligns to the right edge of the metadata row.
 
 App list rows keep the version to the right of the name. `AppTitleRow` caps the
 version at one third of the available title width with end ellipsis, preserving
@@ -28,9 +29,12 @@ separator, using one column in portrait and two in landscape. Action-strip densi
 still follows orientation. Hiding the toolbar disables and dims its bottom-placement
 setting without clearing the saved placement; showing it restores that setting immediately.
 Both settings participate in `uiSignature` and
-configuration backups. `Prefs.hidePathBarSinglePane` defaults off and hides the address
-bar whenever the effective layout is single-pane, including both pickers. Dual-pane
-layouts retain it. The setting participates in `uiSignature` and configuration backups.
+configuration backups. `Prefs.hidePathBarSinglePane` defaults off. In single-pane
+layouts, including both pickers, it hides a pane's address bar while that pane has
+no selection and temporarily shows it below the file list with the count when items
+are selected.
+Dual-pane layouts always show both address bars. The setting participates in
+`uiSignature` and configuration backups.
 `Prefs.pathBarAtBottom` defaults off and places each pane’s address bar below its file
 list in Main and both pickers, independently of toolbar placement and path-bar hiding.
 Its settings row follows single-pane path-bar hiding; it participates in `uiSignature`
@@ -47,6 +51,11 @@ real tree keys and mount roots, retaining child segments when selecting a parent
 replacing them on another branch. `selectPathSegment` opens the selected directory with
 only its direct children visible and all child directories collapsed, keeping ancestors
 open; never split SAF/media-server paths. Long press and double tap still edit paths.
+When a SQLite database or one of its virtual rows is selected, the bar shows its
+database location. Incoming content URIs display the filename. In the expanded
+bar the database is the last segment. Up from a SQLite table or result frames its
+database row. Up from that row frames its containing directory when available.
+Filesystem operations resume when a filesystem row is selected.
 `TreeIndentation` subtracts the shallowest visible depth from display indentation,
 with a shared 250 ms transition; partially visible rows retain their depth, and
 properties cards use their owner's depth. Grid cells retain their full width.
@@ -54,14 +63,24 @@ properties cards use their owner's depth. Grid cells retain their full width.
 `uiSignature` and is backed up with `twig_prefs`. Actual node depths never change.
 Expanding a directory reuses its cached children immediately, then re-lists in the background
 (`relistQuietly`) on every backend, including server and favorite roots. Only changed listings
-update the rows. Expanded local directories stay live through inotify
+update the rows. Native pane listings retain Unix mode and sort metadata while deferring
+access checks for ordinary entries until an action or destination eligibility needs them.
+Each row snapshot shares its first access result between checks. SAF, privileged listings,
+symlinks, and ordinary filesystem listings keep their existing access checks. Expanded local directories stay live through inotify
 (`PaneFragment.syncObservers`), including attribute-only changes such as timestamp updates.
+Watcher-triggered refreshes wait for an active copy or move into a local destination
+to finish. Transfer completion refreshes both panes, including after cancellation or failure.
+During a batch deleting local entries, each watching pane defers its refresh and
+catches up once the deletion session ends.
 The watchers stay registered while the app is in the
 background, so a resume re-lists the current directory on any backend and re-lists the
 expanded local directories only when a watcher event was missed or the app was away for
 more than five seconds. Re-reading the whole tree on every return from a file cost a stat
 per file and made the file list feel slow to come back to.
 The tree always expands/collapses **in place**, it never "enters" a directory.
+When retained row keys stay in order, the adapter computes insertions, removals and
+content changes in linear time and dispatches adjacent updates as ranges. Reordering
+retains the move-aware diff.
 `Prefs.allowMultipleExpandedNodes` defaults off; enabling it retains other expanded
 branches across folders, archives, sources and path navigation. Independent visible
 loads can finish without replacing the selected destination; folding an ancestor or
@@ -167,11 +186,14 @@ and unlocks as needed, expands the repository chain, then matches snapshot rows 
 (their display names are dates). Favorites and Recent share the repository unlock resolver;
 a live unlocked repository needs no password prompt. Missing snapshots/listings report errors
 without changing the selected directory. Newer navigation or Collapse abandons pending restores.
-Favorites and websites keep their stored order. Long-pressing either heading offers
-inline reordering with drag handles; favorite children are temporarily hidden, websites
-temporarily use list rows even in grid mode, and drops
-save the order for both panes. A tap outside the drag handles or Back restores normal
-expansion; scrolling leaves sorting active.
+Favorites, websites, saved services, saved comparisons and document trees keep their
+stored order within each group. Long-press a heading and choose Sort to show inline
+drag handles. Jellyfin and Emby can be reordered together under media services.
+Expanded favorites, services and document trees temporarily hide their children.
+Websites use list rows even in grid mode. Document-tree order uses full document URIs.
+New grants appear after ordered trees, and revoked grants are skipped.
+Dropping an item saves its order for both panes. A tap outside the drag handles or
+Back restores normal expansion. Scrolling leaves sorting active.
 `SortDialog` provides separate sorting and view dialogs, each with defaults or overrides
 for the selected directory. Resetting one leaves the other unchanged.
 Defaults remain in `twig_sort` / `twig_prefs`; `DirectoryViewStore` stores only explicit
@@ -234,6 +256,9 @@ Info card: long-press → "Properties" inserts a tab card below the file's row
 (`PaneViewModel.InfoNode` + a second viewType in FileAdapter); the content comes from
 `FileInfo` using system APIs only (EXIF / MediaMetadataRetriever / PackageManager;
 media track details are enumerated with media3's `MetadataRetriever`).
+In RTL locales, property labels start on the right, including rows with LTR values.
+Copy icons sit to the left of their values, with separate spans for text and icon.
+Hex digests read left to right and wrap at invisible boundaries within the value.
 **No-full-read rule**: anything requiring a full file read is not fetched automatically
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.

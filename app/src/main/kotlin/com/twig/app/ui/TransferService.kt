@@ -182,6 +182,8 @@ object Transfers {
             pendingConflict?.answer(null) // If we're stuck on the conflict dialog, release it so the transfer thread sees the cancel flag
         }
 
+        internal val deletesLocalEntries = (work as? Work.Delete)?.items?.any { it.scheme == "file" } == true
+
         val isShare: Boolean get() = work is Work.Share
         val isDelete: Boolean get() = work is Work.Delete || work is Work.Purge
         val isCompress: Boolean get() = work is Work.Compress
@@ -269,16 +271,24 @@ object Transfers {
     internal fun execute(ctx: Context, s: Session, onComplete: () -> Unit = {}, onTick: () -> Unit) {
         s.tick = onTick
         val listener = object : CopyEngine.ProgressListener {
+            private var lastProgressPost = -200L
             private var lastUi = 0L
             private var lastBytes = 0L
             private var lastT = android.os.SystemClock.elapsedRealtime()
+
+            private fun publishProgress() {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastProgressPost < 200) return
+                lastProgressPost = now
+                post(s)
+            }
 
             override fun onFile(file: XFile) {
                 if (s.work is Work.Download) s.plan = CopyEngine.Plan(file.size, 1, 0)
                 s.fileName = file.name
                 s.fileSize = file.size
                 s.fileProgress = 0
-                post(s)
+                publishProgress()
             }
 
             override fun onFileBytes(copied: Long, size: Long) {
@@ -297,19 +307,19 @@ object Transfers {
                 lastUi = now; lastT = now; lastBytes = copiedTotal
                 s.totalProgress = if (totalBytes > 0) ((copiedTotal * 1000) / totalBytes).toInt() else 0
                 s.etaSeconds = if (s.speed > 1) (totalBytes - copiedTotal) / s.speed else -1.0
-                post(s)
+                publishProgress()
             }
 
             override fun onRefused(file: XFile) {
                 s.refused++
-                post(s)
+                publishProgress()
             }
 
             override fun onMetadataNotPreserved(file: XFile) { s.metadataFailures++ }
 
             override fun onItemDone(isDir: Boolean) {
                 if (isDir) { if (s.dirsLeft > 0) s.dirsLeft-- } else { if (s.filesLeft > 0) s.filesLeft-- }
-                post(s)
+                publishProgress()
             }
         }
 
@@ -341,7 +351,14 @@ object Transfers {
             val remaining = if (pairs.isEmpty()) s.work.items else pairs.filter { (src, dest) ->
                 "root:" + s.checkpoint.key(src, dest) !in s.checkpoint.completed
             }.map { it.first }
-            val plan = if (streamingTar != null) CopyEngine.Plan(0, 0, 0) else s.plan
+            // If the confirmation's optional size scan is still running, start a native
+            // directory copy without repeating that scan just to determine progress totals.
+            val copy = s.work as? Work.Copy
+            val copyWithoutTotals = s.plan == null && copy != null && !copy.move &&
+                copyDestination?.scheme == "file" && remaining.all { it.scheme == "file" } &&
+                remaining.any { it.isDir && !it.isSymbolicLink }
+            val totalsUnknown = streamingTar != null || copyWithoutTotals
+            val plan = if (totalsUnknown) CopyEngine.Plan(0, 0, 0) else s.plan
                 ?: s.work.takeIf { s.isDelete }?.let { w ->
                     CopyEngine.Plan(0, w.items.count { !it.isDir }, w.items.count { it.isDir })
                 }
@@ -351,7 +368,7 @@ object Transfers {
                     else CopyEngine.plan(remaining)
                 }.getOrNull()
                 ?: CopyEngine.Plan(0, 0, 0)
-            s.plan = plan.takeIf { streamingTar == null }
+            s.plan = plan.takeUnless { totalsUnknown }
             s.dirsLeft = plan.dirs
             s.filesLeft = plan.files
             post(s)
@@ -469,9 +486,8 @@ object Transfers {
                 if (firstError == null) firstError = it
                 failed++
             }
-            listener.onItemDone(file.isDir)
             s.totalProgress = ((index + 1L) * 1000 / items.size).toInt()
-            post(s)
+            listener.onItemDone(file.isDir)
         }
         if (failed > 0) throw java.io.IOException(
             ctx.getString(R.string.compare_sync_delete_failed, failed) + "\n" +

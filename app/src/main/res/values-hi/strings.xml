@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">होम स्क्रीन पर शॉर्टकट जोड़ें</string>
     <string name="pin_shortcut_unsupported">यह लॉन्चर शॉर्टकट पिन करना समर्थित नहीं करता</string>
     <string name="shortcut_open_mode_title">शॉर्टकट खोलने का तरीका</string>
-    <string name="shortcut_open_auto">स्वचालित (टैप करने जैसा)</string>
     <string name="shortcut_source_unavailable">फ़ाइल का स्रोत उपलब्ध नहीं; Twig खुलेगा</string>
     <string name="confirm_remove_favorite">%1$s को पसंदीदा से हटाएँ?</string>
     <string name="action_rename">नाम बदलें</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">सहेजी तुलना %1$s हटाएँ?</string>
     <string name="compare_save_unsupported">यह स्रोत नहीं सहेज सकते (restic स्नैपशॉट और आर्काइव बाद में दोबारा नहीं खोल सकते)</string>
     <string name="compare_open_failed">किसी एक पक्ष तक पहुँच नहीं हो सकी</string>
-    <string name="open_how">इससे खोलें</string>
-    <string name="open_with_app">दूसरा ऐप</string>
+    <string name="open_as">इस रूप में खोलें…</string>
+    <string name="open_type_hex">हेक्स</string>
+    <string name="open_type_audio">ऑडियो</string>
+    <string name="open_type_archive">आर्काइव</string>
+    <string name="open_type_webpage">वेब पेज</string>
+    <string name="open_type_any">कोई भी प्रकार (*/*)</string>
+    <string name="shortcut_open_other_app">दूसरा ऐप</string>
     <string name="open_with_external">दूसरे ऐप से खोलें</string>
-    <string name="open_hex">हेक्स के रूप में देखें</string>
-    <string name="open_text">टेक्स्ट के रूप में देखें</string>
-    <string name="open_video">वीडियो के रूप में देखें</string>
-    <string name="open_as_archive">आर्काइव के रूप में खोलें</string>
     <string name="viewer_theme">रंग योजना</string>
     <string name="viewer_wrap">पंक्ति लपेटें</string>
     <string name="viewer_line_numbers">पंक्ति नंबर</string>
@@ -1127,8 +1127,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">क्रम बदलने के लिए खींचें</string>
     <string name="root_reorder_hint">दोनों पैनल के रूट आइटम का क्रम बदलने के लिए हैंडल खींचें।</string>
-    <string name="action_sort_favorites">पसंदीदा का क्रम बदलें</string>
-    <string name="action_sort_websites">वेबसाइटों का क्रम बदलें</string>
     <string name="conn_section_login">साइन इन</string>
     <string name="conn_section_options">विकल्प</string>
     <string name="music_import_playlist">प्लेलिस्ट फ़ाइल से आयात करें</string>
@@ -1141,7 +1139,9 @@
     <string name="music_import_source_unsupported">इस स्रोत को प्लेलिस्ट में सहेजा नहीं जा सकता</string>
     <string name="info_track_number">ट्रैक नंबर</string>
     <string name="settings_action_strip">कार्रवाई पैनल</string>
-    <string name="strip_reorder_hint">कार्रवाइयों का क्रम बदलने के लिए हैंडल खींचें। छिपाने के लिए चेक हटाएँ।</string>
+    <string name="strip_reorder_hint">क्रम बदलने के लिए हैंडल खींचें।</string>
+    <string name="strip_column_toolbar">शीर्षक पट्टी</string>
+    <string name="strip_column_visible">दिखाएँ</string>
     <string name="info_symbolic_link">प्रतीकात्मक लिंक</string>
     <string name="info_link_target">लक्ष्य</string>
     <string name="info_unavailable">अनुपलब्ध</string>
@@ -1191,7 +1191,6 @@
     <string name="settings_auto_tree_indent_desc">मूल फ़ोल्डर स्क्रीन से बाहर स्क्रॉल होने पर इंडेंट धीरे से कम करें।</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">SQLite के रूप में खोलें</string>
     <string name="sqlite_columns">कॉलम</string>
     <string name="sqlite_copy">कॉपी करें</string>
     <string name="sqlite_type">प्रकार</string>

@@ -20,7 +20,7 @@ data class XFile(
     val isDir: Boolean,
     val size: Long = 0L,
     val lastModified: Long = 0L,
-    /** Whether it can be read / written; the UI can grey out operations accordingly. true when unknown. */
+    /** Eager access snapshot. Use [isReadable] and [isWritable] for operation checks. */
     val canRead: Boolean = true,
     val canWrite: Boolean = true,
     /**
@@ -39,7 +39,25 @@ data class XFile(
     /** Numeric owners describe the source namespace; transfers must not assume remote IDs are portable. */
     val unixUid: Long? = null,
     val unixGid: Long? = null,
+    private val accessProbe: AccessProbe? = null,
 ) {
+    data class Access(val read: Boolean, val write: Boolean)
+
+    /** Marks an unevaluated local access check, independent of the filesystem instance. */
+    class AccessProbe(private val query: (String) -> Access) {
+        fun check(path: String): Access = query(path)
+        override fun equals(other: Any?): Boolean = other is AccessProbe
+        override fun hashCode(): Int = AccessProbe::class.java.hashCode()
+    }
+
+    // A listing snapshot shares its access result across menu and selection checks.
+    // Keep the result out of equality so probing a row cannot invalidate a diff.
+    private val deferredAccess = accessProbe?.let { probe -> lazy { probe.check(path) } }
+
+    /** May query the filesystem on first use for a pane listing entry. */
+    val isReadable: Boolean get() = deferredAccess?.value?.read ?: canRead
+    val isWritable: Boolean get() = deferredAccess?.value?.write ?: canWrite
+
     /** File name; prefer [displayName], otherwise the last segment of `path`; returns "/" for the root. */
     val name: String
         get() {
@@ -73,14 +91,14 @@ data class XFile(
 
 /**
  * Whether this is a "real writable directory" that can be used as the destination of
- * copy / move / share: the entry's own [XFile.canWrite] (computed by resolve()/list(),
+ * copy / move / share: the entry's own [XFile.isWritable] (computed by resolve()/list(),
  * unreliable in scenarios like favorites that bypass them and assemble XFile
  * directly) + the owning [FileSystem.writable] (the fallback for "does this whole
  * source support writing", which is what keeps sources that are read-only end-to-end
  * such as restic / 7z / RAR / git view out).
  */
 fun XFile.isWritableDir(): Boolean =
-    isDir && canWrite && runCatching { FsRegistry.of(this).writable() }.getOrDefault(false)
+    isDir && isWritable && runCatching { FsRegistry.of(this).writable() }.getOrDefault(false)
 
 /**
  * Whether this entry **itself** can be modified — renamed, deleted, and the
@@ -96,4 +114,4 @@ fun XFile.isWritableDir(): Boolean =
  * offering them just lets the user tap something that fails with an error.
  */
 fun XFile.isMutable(): Boolean =
-    canWrite && runCatching { FsRegistry.of(this).writable() }.getOrDefault(false)
+    isWritable && runCatching { FsRegistry.of(this).writable() }.getOrDefault(false)

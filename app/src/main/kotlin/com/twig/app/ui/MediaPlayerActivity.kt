@@ -264,7 +264,11 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         // judged false (no surface bound, only sound remains), and MediaSources's `twig:///media.<ext>`
         // also loses its extension (container recognition degrades to sniff order)
         file = XFile(scheme, path, isDir = false, size = size, displayName = name)
-        isVideo = intent.getBooleanExtra(EXTRA_AS_VIDEO, false) || OpenFiles.isVideo(file)
+        isVideo = when (intent.getStringExtra(EXTRA_FALLBACK_MIME)) {
+            "audio/*" -> false
+            "video/*" -> true
+            else -> intent.getBooleanExtra(EXTRA_AS_VIDEO, false) || OpenFiles.isVideo(file)
+        }
 
         manualLoopOverride = savedInstanceState?.takeIf { it.containsKey("loop_video") }?.getBoolean("loop_video")
         if (isVideo) autoLoopVideoLimitMs = Prefs.autoLoopVideoSeconds(this) * 1_000L
@@ -479,8 +483,11 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         // yet have crashed in practice: SCTE-35 data in some m2ts remuxes is non-conforming, and
         // media3's SpliceInfoDecoder throws IllegalStateException directly on out-of-bounds,
         // bringing down the whole player. Since we don't use it, disable it directly.
-        p.trackSelectionParameters =
-            p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_METADATA, true).build()
+        val requestedMime = intent.getStringExtra(EXTRA_FALLBACK_MIME)
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_METADATA, true)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, requestedMime == "audio/*")
+            .build()
 
         p.addAnalyticsListener(object : AnalyticsListener {
             override fun onVideoInputFormatChanged(
@@ -514,6 +521,14 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                 when (state) {
                     Player.STATE_BUFFERING -> b.loading.visibility = View.VISIBLE
                     Player.STATE_READY -> {
+                        val requestedTrack = when (requestedMime) {
+                            "audio/*" -> C.TRACK_TYPE_AUDIO
+                            "video/*" -> C.TRACK_TYPE_VIDEO
+                            else -> null
+                        }
+                        if (requestedTrack != null && !p.currentTracks.isTypeSupported(requestedTrack) &&
+                            tryExternalMedia(requestedMime)
+                        ) return
                         handler.removeCallbacks(connectTimeout)
                         sourceReady = true
                         sourceFailed = false
@@ -628,6 +643,9 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                 handler.removeCallbacks(reconnect)
                 b.loading.visibility = View.GONE
                 b.toolbar.subtitle = getString(R.string.viewer_load_failed, error.errorCodeName)
+                if (error.errorCode in PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED..
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                ) tryExternalMedia(requestedMime)
             }
             override fun onCues(cueGroup: CueGroup) {
                 if (cues.isNotEmpty() || !subEnabled) {
@@ -665,6 +683,15 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         })
 
         loadSource(p, holder, disableAudio, resumePositionMs)
+    }
+
+    private fun tryExternalMedia(mime: String?): Boolean {
+        if (mime == null || isFinishing || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            return false
+        }
+        if (!OpenFiles.openWith(this, file, forceChooser = true, mime = mime)) return false
+        finish()
+        return true
     }
 
     private fun cancelSourceLoad() {
@@ -2265,6 +2292,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         private const val EXTRA_PATH = "path"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_SIZE = "size"
+        private const val EXTRA_FALLBACK_MIME = "fallbackMime"
         private const val EXTRA_AS_VIDEO = "asVideo"
         private const val EXTRA_FROM_START = "fromStart"
         private const val EXTRA_HISTORY_CONNECTION = "historyConnection"
@@ -2275,6 +2303,12 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
          * by extension, so the file is not among them. */
         fun start(context: Context, file: XFile, asVideo: Boolean = false, fromStart: Boolean = false) {
             context.startActivity(playerIntent(context, file, asVideo, fromStart))
+        }
+
+        fun startAsMedia(context: Context, file: XFile, video: Boolean) {
+            context.startActivity(playerIntent(context, file, asVideo = video, fromStart = false).apply {
+                putExtra(EXTRA_FALLBACK_MIME, if (video) "video/*" else "audio/*")
+            })
         }
 
         /** Start immediately; the activity resolves the connection and real metadata behind its spinner. */

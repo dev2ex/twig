@@ -54,7 +54,10 @@ Twig WebDAV uses it for the immediate source rows of a marked all-sources endpoi
 
 `UnixMetadataSource` (`core-fs/UnixMetadata.kt`) is a read-only capability for Unix properties.
 Local storage uses an injected Android `lstat` reader, with root/Shizuku fallback only for
-failed reads. SFTP exposes lstat mode, numeric UID/GID, size and access/modification times;
+failed reads. On API 27 and later, ordinary native entries reuse the millisecond
+modification time from lstat. A combined read/write access check handles fully
+accessible entries, with separate checks when either permission is missing.
+Symlink listing sizes and timestamps still describe the target. SFTP exposes lstat mode, numeric UID/GID, size and access/modification times;
 its unavailable inode change time is null. `UnixMetadataSource.linkTarget()` supplies raw
 symlink contents; bulk callers pass `includeContext=false` to avoid unused SELinux reads.
 `XFile.unixUid`/`unixGid` carry numeric ownership when listings or archive headers already

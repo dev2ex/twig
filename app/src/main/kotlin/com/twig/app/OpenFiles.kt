@@ -10,6 +10,7 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
 import android.webkit.MimeTypeMap
+import com.twig.app.sqlite.SqliteSession
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import java.io.File
@@ -196,7 +197,24 @@ object OpenFiles {
 
     internal fun knownOpenMimeOf(name: String): String? {
         if (name.endsWith(".dwg", ignoreCase = true)) return "application/dwg"
+        val extension = name.substringAfterLast('.', "").lowercase()
+        if (SqliteSession.recognizesExtension(extension)) {
+            return SqliteSession.MIME_TYPE
+        }
         return mimeOf(name).takeUnless { it == "*/*" }
+    }
+
+    internal fun archiveMime(extension: String): String = when (extension) {
+        "zip", "xapk", "apks", "apkm", "apk" -> "application/zip"
+        "rar" -> "application/vnd.rar"
+        "7z" -> "application/x-7z-compressed"
+        "tar" -> "application/x-tar"
+        "jar" -> "application/java-archive"
+        "gz", "tgz" -> "application/gzip"
+        "xz", "txz" -> "application/x-xz"
+        "bz2", "tbz", "tbz2" -> "application/x-bzip2"
+        "zst" -> "application/zstd"
+        else -> "application/x-archive"
     }
 
     internal fun openMimeOf(name: String): String = knownOpenMimeOf(name) ?: "application/octet-stream"
@@ -246,7 +264,7 @@ object OpenFiles {
      * Build one hand-off policy for the resolver, pinned shortcuts and explicit apps.
      * Editing is limited to documents and text whose original local/SAF handle accepts writes.
      */
-    internal fun externalIntent(context: Context, file: XFile): Intent {
+    internal fun externalIntent(context: Context, file: XFile, mime: String = openMimeOf(file.name)): Intent {
         var target = StreamProvider.uriFor(context, file)
         var edit = false
         if (isDoc(file) || isText(file)) {
@@ -263,7 +281,6 @@ object OpenFiles {
                 edit = true
             }
         }
-        val mime = openMimeOf(file.name)
         target = StreamProvider.withOpenMime(context, target, mime)
         return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(target, mime)
@@ -274,14 +291,21 @@ object OpenFiles {
     }
 
     /** VIEW keeps readers visible; writable documents also offer edit-only components. */
-    fun openWith(context: Context, file: XFile, forceChooser: Boolean = false): Boolean {
-        val intent = externalIntent(context, file)
+    fun openWith(context: Context, file: XFile, forceChooser: Boolean = false, mime: String? = null): Boolean {
+        val intent = externalIntent(context, file, mime ?: openMimeOf(file.name))
         val target = if (forceChooser) {
+            val editors = editOnlyViewers(context, intent)
+            if (mime != null && editors.isEmpty() && viewers(context, intent).isEmpty()) return false
             Intent.createChooser(intent, context.getString(R.string.open_with_external)).apply {
-                val editors = editOnlyViewers(context, intent).map {
+                val editorIntents = editors.map {
                     Intent(intent).setAction(Intent.ACTION_EDIT).setComponent(componentOf(it))
                 }
-                if (editors.isNotEmpty()) putExtra(Intent.EXTRA_INITIAL_INTENTS, editors.toTypedArray())
+                if (editorIntents.isNotEmpty()) putExtra(Intent.EXTRA_INITIAL_INTENTS, editorIntents.toTypedArray())
+                if (mime != null) {
+                    putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(
+                        ComponentName(context, com.twig.app.ui.ViewIntentActivity::class.java),
+                    ))
+                }
             }
         } else intent
         return try {
@@ -322,6 +346,7 @@ object OpenFiles {
         return if (wildcard) withWildcardMime(intent) else intent
     }
 
+    /** Readers first, followed by edit-only apps, with each component offered once. */
     internal fun resolveViewers(context: Context, intent: Intent): List<ResolveInfo> =
         (viewers(context, intent) + editors(context, intent)).distinctBy(::componentOf)
 
@@ -334,13 +359,9 @@ object OpenFiles {
     internal fun launchDefaultApp(context: Context, intent: Intent, component: ComponentName): Boolean =
         launchComponent(context, intent, component, requireMatch = true)
 
-    /** Readers first, followed by edit-only apps, with each component offered once. */
-    fun resolveViewers(context: Context, file: XFile): List<ResolveInfo> =
-        resolveViewers(context, externalIntent(context, file))
-
     /** Pinned shortcuts can still try their explicit VIEW activity if its filter changed. */
-    fun openWithComponent(context: Context, file: XFile, component: ComponentName): Boolean =
-        launchComponent(context, externalIntent(context, file), component, requireMatch = false)
+    fun openWithComponent(context: Context, file: XFile, component: ComponentName, wildcard: Boolean = false): Boolean =
+        launchComponent(context, defaultAppIntent(context, file, wildcard), component, requireMatch = false)
 
     private fun launchComponent(context: Context, intent: Intent, component: ComponentName, requireMatch: Boolean): Boolean {
         val target = Intent(intent).setComponent(component)

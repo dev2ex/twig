@@ -7,9 +7,24 @@ interface ResumableWrite {
     fun canResumeWrites(directory: XFile): Boolean = true
     fun appendPartial(file: XFile): OutputStream
 
+    /** True when named lookups in this directory can avoid enumerating its children. */
+    fun supportsDirectWriteLookup(directory: XFile): Boolean = false
+
     /** Exact child lookups for staging validation; listing failures must propagate. */
     fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> =
         (this as FileSystem).list(directory).filter { it.name in names }
+}
+
+/** Optional source listings tailored to transfer planning and execution. */
+interface CopyListingSource {
+    fun listForCopyPlan(directory: XFile): List<XFile>
+    fun listForCopy(directory: XFile): List<XFile>
+}
+
+/** Optional exclusive creation of a new final file, with cleanup on write failure. */
+interface DirectNewFileWrite {
+    /** Returns null only if direct creation is unavailable before any write. */
+    fun writeNewFile(directory: XFile, name: String, write: (OutputStream) -> Unit): XFile?
 }
 
 /** Owned by one transfer, reused only by its manual retries. Never infer completion from file size. */

@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">إضافة اختصار إلى الشاشة الرئيسية</string>
     <string name="pin_shortcut_unsupported">المشغل الحالي لا يدعم تثبيت الاختصارات</string>
     <string name="shortcut_open_mode_title">فتح الاختصار باستخدام</string>
-    <string name="shortcut_open_auto">تلقائي (مثل الضغط عليه)</string>
     <string name="shortcut_source_unavailable">تعذر الوصول إلى مصدر الملف؛ سيتم فتح Twig</string>
     <string name="confirm_remove_favorite">إزالة %1$s من المفضلة؟</string>
     <string name="action_rename">إعادة تسمية</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">حذف المقارنة المحفوظة %1$s؟</string>
     <string name="compare_save_unsupported">لا يمكن حفظ هذا المصدر (لقطات restic والأرشيفات لا يمكن إعادة فتحها لاحقا)</string>
     <string name="compare_open_failed">تعذر الوصول إلى أحد الجانبين</string>
-    <string name="open_how">فتح باستخدام</string>
-    <string name="open_with_app">تطبيق آخر</string>
+    <string name="open_as">فتح كـ…</string>
+    <string name="open_type_hex">سداسي عشري</string>
+    <string name="open_type_audio">الصوت</string>
+    <string name="open_type_archive">أرشيف</string>
+    <string name="open_type_webpage">صفحة ويب</string>
+    <string name="open_type_any">أي نوع (*/*)</string>
+    <string name="shortcut_open_other_app">تطبيق آخر</string>
     <string name="open_with_external">فتح بتطبيق آخر</string>
-    <string name="open_hex">عرض سداسي عشري</string>
-    <string name="open_text">عرض كنص</string>
-    <string name="open_video">عرض كفيديو</string>
-    <string name="open_as_archive">فتح كأرشيف</string>
     <string name="viewer_theme">نظام الألوان</string>
     <string name="viewer_wrap">التفاف النص</string>
     <string name="viewer_line_numbers">أرقام الأسطر</string>
@@ -1131,8 +1131,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">اسحب لإعادة الترتيب</string>
     <string name="root_reorder_hint">اسحب المقابض لإعادة ترتيب عناصر الجذر في كلتا اللوحتين.</string>
-    <string name="action_sort_favorites">إعادة ترتيب المفضلة</string>
-    <string name="action_sort_websites">إعادة ترتيب المواقع</string>
     <string name="conn_section_login">تسجيل الدخول</string>
     <string name="conn_section_options">الخيارات</string>
     <string name="music_import_playlist">استيراد من ملف قائمة تشغيل</string>
@@ -1145,7 +1143,9 @@
     <string name="music_import_source_unsupported">لا يمكن حفظ هذا المصدر في قائمة تشغيل</string>
     <string name="info_track_number">رقم المقطع</string>
     <string name="settings_action_strip">لوحة الإجراءات</string>
-    <string name="strip_reorder_hint">اسحب المقابض لإعادة ترتيب الإجراءات. أزل علامة الاختيار لإخفائها.</string>
+    <string name="strip_reorder_hint">اسحب المقابض لتغيير الترتيب.</string>
+    <string name="strip_column_toolbar">شريط العنوان</string>
+    <string name="strip_column_visible">إظهار</string>
     <string name="info_symbolic_link">رابط رمزي</string>
     <string name="info_link_target">يشير إلى</string>
     <string name="info_unavailable">غير متاح</string>
@@ -1195,7 +1195,6 @@
     <string name="settings_auto_tree_indent_desc">تقليل المسافة البادئة بسلاسة عندما تخرج المجلدات الأصلية من الشاشة بالتمرير.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">فتح كقاعدة SQLite</string>
     <string name="sqlite_columns">الأعمدة</string>
     <string name="sqlite_copy">نسخ</string>
     <string name="sqlite_type">النوع</string>

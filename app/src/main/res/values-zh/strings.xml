@@ -123,7 +123,6 @@
     <string name="action_pin_shortcut">添加快捷方式到桌面</string>
     <string name="pin_shortcut_unsupported">当前桌面不支持添加快捷方式</string>
     <string name="shortcut_open_mode_title">快捷方式的打开方式</string>
-    <string name="shortcut_open_auto">自动识别(与点按一致)</string>
     <string name="shortcut_source_unavailable">无法连接到该文件的来源,已改为打开 Twig</string>
     <string name="confirm_remove_favorite">从收藏移除 %1$s?</string>
     <string name="action_rename">重命名</string>
@@ -364,13 +363,14 @@
     <string name="compare_remove_confirm">删除保存的对比 %1$s?</string>
     <string name="compare_save_unsupported">该来源无法保存(restic 快照与压缩包下次打不开)</string>
     <string name="compare_open_failed">两侧中有一侧连不上</string>
-    <string name="open_how">打开方式</string>
-    <string name="open_with_app">用其他应用</string>
+    <string name="open_as">打开为…</string>
+    <string name="open_type_hex">十六进制</string>
+    <string name="open_type_audio">音频</string>
+    <string name="open_type_archive">压缩包</string>
+    <string name="open_type_webpage">网页</string>
+    <string name="open_type_any">任意类型 (*/*)</string>
+    <string name="shortcut_open_other_app">用其他应用</string>
     <string name="open_with_external">用其他应用打开</string>
-    <string name="open_hex">十六进制查看</string>
-    <string name="open_text">文本查看</string>
-    <string name="open_video">视频播放</string>
-    <string name="open_as_archive">以压缩包方式打开</string>
     <string name="viewer_theme">配色</string>
     <string name="viewer_wrap">自动换行</string>
     <string name="viewer_line_numbers">行号</string>
@@ -1162,8 +1162,6 @@
     <string name="transfer_skip_failed">跳过此项</string>
     <string name="root_drag_to_reorder">拖动排序</string>
     <string name="root_reorder_hint">拖动把手调整两栏的根项目顺序。</string>
-    <string name="action_sort_favorites">排序收藏项</string>
-    <string name="action_sort_websites">排序网站</string>
     <string name="conn_section_login">登录信息</string>
     <string name="conn_section_options">更多选项</string>
     <string name="music_import_playlist">导入-播放列表</string>
@@ -1176,7 +1174,9 @@
     <string name="music_import_source_unsupported">此来源无法保存到播放列表</string>
     <string name="info_track_number">曲号</string>
     <string name="settings_action_strip">操作栏</string>
-    <string name="strip_reorder_hint">拖动把手调整操作顺序，取消勾选即可隐藏。</string>
+    <string name="strip_reorder_hint">拖动把手调整顺序。</string>
+    <string name="strip_column_toolbar">标题栏</string>
+    <string name="strip_column_visible">显示</string>
     <string name="info_symbolic_link">符号链接</string>
     <string name="info_link_target">指向</string>
     <string name="info_unavailable">无法获取</string>
@@ -1221,7 +1221,6 @@
     <string name="settings_auto_tree_indent_desc">父目录滚出屏幕后，平滑收回子级缩进。</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">作为 SQLite 打开</string>
     <string name="sqlite_columns">列信息</string>
     <string name="sqlite_copy">复制</string>
     <string name="sqlite_type">类型</string>

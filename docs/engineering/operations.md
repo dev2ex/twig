@@ -171,8 +171,19 @@ restoration fails. Attribute writes never chmod or touch a symbolic link's targe
 cannot modify the link inode itself, so differing link ownership is reported as unpreserved.
 SFTP modification times are recorded at server precision in completion checkpoints to
 avoid retransferring completed files merely because a local timestamp had milliseconds.
+Successful same-filesystem moves update the transfer's destination index when the
+backend can refresh the moved name directly. Native moves that decline recheck the
+requested name before falling back to the normal conflict and copy flow.
 Long-press transfers remain immediate for valid targets;
-otherwise choose a target or show confirmation. Source-size planning is shared across recreation.
+otherwise choose a target or show confirmation. Source-size planning is shared across recreation. Native planning reads type and
+size without sorting or checking per-entry access. A local directory copy can
+start before size planning finishes, showing bytes copied without a percentage
+when totals are unavailable. Source enumeration for copying defers access probes.
+New local-to-local copies up to
+8 MiB per file can write to an exclusively created final name on API 26 and later.
+Writes validate the byte count and remove incomplete outputs on cancellation or a
+handled failure. The final name is visible during the write. Existing targets,
+larger files and owned partials use the existing resumable staging path.
 
 The archive context menu opens a dedicated **Extract to…** confirmation with
 extraction progress. It shares the destination draft, clickable path field and
@@ -224,9 +235,23 @@ and path/directory selections keep their existing streaming/path behavior.
 Completed files are reused by scheme/path/name/size/mtime when size and time are
 known; partial files are removed on failure/cancellation. Cache hits refresh the
 24-hour idle retention, and the next preparation prunes expired files except those
-held by an active preparation. "Open with" continues to stream.
-External file opens use `application/dwg` for DWG and `application/octet-stream` when
-the extension has no system mapping. These MIME rules apply to the open intent and
+held by an active preparation. **Open with other app** continues to stream.
+
+**Open as…** lets the caller pick a viewer for a file regardless of its suffix.
+Text opens the source, while Web page and Markdown force their respective previews.
+Archive opening probes the header before falling back to the suffix and mounts supported
+archives in the tree. SQLite follows the usual read-only tree path. External fallbacks
+use the selected category's MIME type. **Any type** immediately offers external
+apps with `*/*`.
+
+File launcher shortcuts offer the built-in types plus **Default app** and **Other app**.
+Default app uses the app configured for the file extension when available, then falls
+back to automatic opening.
+Other app uses the default-app picker with matching and all-app lists. The shortcut
+stores the chosen app and MIME mode without changing the file type's default app.
+Archive and SQLite shortcuts open a temporary row in the file manager.
+External file opens use `application/dwg` for DWG, `application/vnd.sqlite3` for
+SQLite suffixes, and `application/octet-stream` when the extension has no system mapping. These MIME rules apply to the open intent and
 its Twig stream URI. Share and picker URIs retain the ordinary system extension lookup.
 Twig's extension defaults (in backed-up `twig_prefs`) store the external activity
 and whether it came from the wildcard query. Wildcard launches use `*/*` on the
@@ -249,8 +274,12 @@ main UI present.
 
 Trash: `TrashStore` keeps local shared-storage deletions on their original volume;
 `DeleteUi` distinguishes recoverable and permanent deletion across pane/viewer/compare
-entry points. Confirmed deletions and trash purges use `Transfers` / `TransferService`
-for background progress; cancellation stops between backend calls. `TrashFileSystem` expands in the pane; `TrashDialogs` restores or purges entries. No privileged, SAF or
+entry points. Deletion planning folds selected descendants into their selected local
+ancestor and shares parent-directory checks within the batch. With trash disabled,
+it skips recycle eligibility checks. Confirmed deletions and trash purges use `Transfers` / `TransferService`
+for background progress; cancellation stops between backend calls. `TrashFileSystem`
+expands in the pane. Child listings validate the payload directory once and reuse
+one no-follow stat per child for display metadata. `TrashDialogs` restores or purges entries. No privileged, SAF or
 network fallback for recycling. See [trash safety](../lessons/trash.md).
 
 ## Transfer retries

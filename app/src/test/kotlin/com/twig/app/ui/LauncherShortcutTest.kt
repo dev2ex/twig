@@ -36,7 +36,7 @@ class LauncherShortcutTest {
     fun `factory returns a directly launchable action without pinning an icon`() {
         val act = Robolectric.buildActivity(CreateShortcutActivity::class.java).get()
         val file = XFile("file", "/storage/emulated/0/note.txt", false)
-        val target = OpenShortcutActivity.intent(act, file, OpenShortcutActivity.MODE_TEXT)
+        val target = OpenShortcutActivity.intent(act, file, OpenType.TEXT.id)
         act.shortcutResult(ShortcutInfoCompat.Builder(act, "test_file")
             .setShortLabel("Note")
             .setIcon(ShortcutIcons.of(act, R.drawable.ic_shortcut_terminal))

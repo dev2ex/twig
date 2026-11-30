@@ -67,6 +67,22 @@ class ConnectionStoreOrderTest {
     }
 
     @Test
+    fun `reordering media servers keeps other groups in place and retains a token write`() {
+        val jellyfin = conn("jellyfin")
+        val emby = conn("emby").copy(type = "emby")
+        val smb = SavedConnection(type = "smb", host = "nas")
+        ConnectionStore.replaceAll(ctx, listOf(jellyfin, smb, emby))
+
+        val updated = emby.copy(token = "latest", userId = "uid")
+        ConnectionStore.save(ctx, updated)
+        ConnectionStore.reorder(ctx, listOf(emby.label(), jellyfin.label()))
+
+        assertEquals(listOf(updated, smb, jellyfin), ConnectionStore.all(ctx))
+        ConnectionStore.save(ctx, jellyfin.copy(token = "new"))
+        assertEquals(listOf(emby.host, smb.host, jellyfin.host), labels())
+    }
+
+    @Test
     fun `a genuinely new connection still goes to the end`() {
         ConnectionStore.save(ctx, conn("d"))
         assertEquals(listOf("http://a", "http://b", "http://c", "http://d"), labels())

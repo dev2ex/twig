@@ -1040,9 +1040,8 @@ class CopyDestinationTest {
         pane().viewModel.currentDir = original
         open()
         launchPicker()
-        val toolbar = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
-        val switch = (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it) }
-            .single { it.title == activity.getString(R.string.menu_swap_pane) }.actionView!!
+        val switch = activity.findViewById<android.view.ViewGroup>(R.id.toolbar_actions)
+            .findViewWithTag<android.view.View>("swap")
         switch.performLongClick()
         activity.findViewById<android.view.View>(R.id.as_swap).performLongClick()
         idle()

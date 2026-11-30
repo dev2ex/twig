@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">Ana ekrana kısayol ekle</string>
     <string name="pin_shortcut_unsupported">Bu başlatıcı kısayol sabitlemeyi desteklemiyor</string>
     <string name="shortcut_open_mode_title">Kısayol açma yöntemi</string>
-    <string name="shortcut_open_auto">Otomatik (dokunmakla aynı)</string>
     <string name="shortcut_source_unavailable">Dosya kaynağına erişilemiyor; Twig açılıyor</string>
     <string name="confirm_remove_favorite">%1$s sık kullanılanlardan kaldırılsın mı?</string>
     <string name="action_rename">Yeniden adlandır</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">Kayıtlı %1$s karşılaştırması silinsin mi?</string>
     <string name="compare_save_unsupported">Bu kaynak kaydedilemez (restic anlık görüntüleri ve arşivler sonradan yeniden açılamaz)</string>
     <string name="compare_open_failed">Taraflardan birine erişilemedi</string>
-    <string name="open_how">Şununla aç</string>
-    <string name="open_with_app">Başka uygulama</string>
+    <string name="open_as">Şu türde aç…</string>
+    <string name="open_type_hex">Onaltılık</string>
+    <string name="open_type_audio">Ses</string>
+    <string name="open_type_archive">Arşiv</string>
+    <string name="open_type_webpage">Web sayfası</string>
+    <string name="open_type_any">Herhangi bir tür (*/*)</string>
+    <string name="shortcut_open_other_app">Başka uygulama</string>
     <string name="open_with_external">Başka uygulamayla aç</string>
-    <string name="open_hex">Onaltılık görüntüle</string>
-    <string name="open_text">Metin olarak görüntüle</string>
-    <string name="open_video">Video olarak görüntüle</string>
-    <string name="open_as_archive">Arşiv olarak aç</string>
     <string name="viewer_theme">Renk şeması</string>
     <string name="viewer_wrap">Satır kaydırma</string>
     <string name="viewer_line_numbers">Satır numaraları</string>
@@ -1127,8 +1127,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Sıralamak için sürükleyin</string>
     <string name="root_reorder_hint">Her iki bölmenin kök öğelerini sıralamak için tutamaçları sürükleyin.</string>
-    <string name="action_sort_favorites">Favorileri sırala</string>
-    <string name="action_sort_websites">Web sitelerini sırala</string>
     <string name="conn_section_login">Oturum açma</string>
     <string name="conn_section_options">Seçenekler</string>
     <string name="music_import_playlist">Çalma listesi dosyasından aktar</string>
@@ -1141,7 +1139,9 @@
     <string name="music_import_source_unsupported">Bu kaynak çalma listesine kaydedilemez</string>
     <string name="info_track_number">Parça numarası</string>
     <string name="settings_action_strip">İşlem paneli</string>
-    <string name="strip_reorder_hint">İşlemleri yeniden sıralamak için tutamaçları sürükleyin. Gizlemek için işaretlerini kaldırın.</string>
+    <string name="strip_reorder_hint">Sıralamak için tutamaçları sürükleyin.</string>
+    <string name="strip_column_toolbar">Başlık çubuğu</string>
+    <string name="strip_column_visible">Göster</string>
     <string name="info_symbolic_link">Sembolik bağlantı</string>
     <string name="info_link_target">Hedef</string>
     <string name="info_unavailable">Kullanılamıyor</string>
@@ -1191,7 +1191,6 @@
     <string name="settings_auto_tree_indent_desc">Üst klasörler ekran dışına kaydırıldığında girintiyi yumuşakça azaltır.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">SQLite olarak aç</string>
     <string name="sqlite_columns">Sütunlar</string>
     <string name="sqlite_copy">Kopyala</string>
     <string name="sqlite_type">Tür</string>

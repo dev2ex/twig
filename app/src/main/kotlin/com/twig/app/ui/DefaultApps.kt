@@ -38,8 +38,8 @@ internal object DefaultApps {
         AUDIO(R.string.info_track_audio),
         PLAYLIST(R.string.music_playlists),
         VIDEO(R.string.info_track_video),
-        ARCHIVE(R.string.open_as_archive),
-        SQLITE(R.string.sqlite_open_as),
+        ARCHIVE(R.string.open_type_archive),
+        SQLITE(R.string.open_type_sqlite),
     }
 
     class Choice(
@@ -51,7 +51,7 @@ internal object DefaultApps {
     }
 
     fun supports(file: XFile): Boolean =
-        !file.isDir && file.canRead && file.extension.isNotEmpty() &&
+        !file.isDir && file.isReadable && file.extension.isNotEmpty() &&
             file.scheme != AppsFileSystem.SCHEME && !file.scheme.startsWith("git")
 
     fun builtIn(file: XFile): BuiltIn? = when {
@@ -128,6 +128,30 @@ internal object DefaultApps {
         kind: BuiltIn?,
     ) {
         if (!supports(file)) return
+        showPicker(context, file, kind, R.string.default_app_choose,
+            onAutomatic = { save(context, file, null) },
+            onSelect = { save(context, file, it) },
+        )
+    }
+
+    suspend fun pickExternal(
+        context: Context,
+        file: XFile,
+        onSelect: (OpenFiles.AppTarget) -> Unit,
+    ) {
+        showPicker(context, file, kind = null, title = R.string.shortcut_open_other_app,
+            onSelect = { target -> target?.let(onSelect) },
+        )
+    }
+
+    private suspend fun showPicker(
+        context: Context,
+        file: XFile,
+        kind: BuiltIn?,
+        title: Int,
+        onAutomatic: (() -> Unit)? = null,
+        onSelect: (OpenFiles.AppTarget?) -> Unit,
+    ) {
         val internal = kind?.let { builtInChoice(context, it) }
         val (matching, all) = withContext(Dispatchers.IO) {
             val intent = OpenFiles.externalIntent(context, file)
@@ -183,10 +207,12 @@ internal object DefaultApps {
             list.dp(280), (context.resources.displayMetrics.heightPixels * 0.34f).toInt(),
         )))
         val dialog = AlertDialog.Builder(context)
-            .setTitle(R.string.default_app_choose)
+            .setTitle(title)
             .setView(body)
             .setNegativeButton(R.string.dialog_cancel, null)
-            .setNeutralButton(R.string.default_app_automatic) { _, _ -> save(context, file, null) }
+            .apply {
+                onAutomatic?.let { reset -> setNeutralButton(R.string.default_app_automatic) { _, _ -> reset() } }
+            }
             .create()
 
         fun render(wildcard: Boolean) {
@@ -209,8 +235,8 @@ internal object DefaultApps {
                 }
             }
             list.setOnItemClickListener { _, _, position, _ ->
-                save(context, file, choices[position].target)
                 dialog.dismiss()
+                onSelect(choices[position].target)
             }
         }
 

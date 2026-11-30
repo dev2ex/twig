@@ -2,12 +2,15 @@
 
 SQLite databases expand inside the existing tree. Their tables are dedicated UI
 nodes, not filesystem directories: copying or deleting a table must never become a
-file operation. Only one table per database is expanded at a time, matching directory
+file operation. While a table or result has focus, file action buttons are disabled
+and the pane cannot serve as a transfer destination. Cell copy, CSV export and SQLite
+search are available in their usual places. Only one table per database is expanded at a time, matching directory
 accordion behavior; switching tables cancels the previous table's page reads and drops
 its data cache. Database files retain their ordinary file actions. Recognized suffixes
 are `.db`, `.db3`, `.sqlite`, `.sqlite3` and `.s3db`; unknown file types have an explicit
-**Open as SQLite** action inside **Open with**. Database browsing leases are temporary and are not restored
-as directory paths after process death.
+**SQLite** option in **Open as…**. Database browsing leases are temporary and are not restored
+as directory paths after process death. Android **Open with Twig** accepts SQLite MIME
+types and expands the database as a temporary row at the top of the active pane.
 
 ## Responsibilities
 
@@ -53,6 +56,11 @@ journals, and reject detected size/time/WAL/journal changes during copying. Thes
 are best effort, not an atomic backup of a live remote database: export a database copy
 from its writer when it is changing or metadata is unreliable. Large or unknown-size
 nonlocal sources use the existing materialization confirmation flow.
+
+A single `content://` file sent through **Open with Twig** supplies only the
+granted database bytes. Twig takes a private snapshot for read-only browsing and does not
+probe for sibling URIs. Any changes available only in an unshared WAL are outside
+that snapshot.
 
 Android 7/8 cannot reliably open read-only WAL databases. Local WAL databases on those
 versions also use a disposable snapshot. A private snapshot may be opened read/write

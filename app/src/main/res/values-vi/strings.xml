@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">Thêm lối tắt vào màn hình chính</string>
     <string name="pin_shortcut_unsupported">Trình khởi chạy này không hỗ trợ ghim lối tắt</string>
     <string name="shortcut_open_mode_title">Cách mở lối tắt</string>
-    <string name="shortcut_open_auto">Tự động (như khi chạm)</string>
     <string name="shortcut_source_unavailable">Không truy cập được nguồn tệp; mở Twig</string>
     <string name="confirm_remove_favorite">Bỏ %1$s khỏi yêu thích?</string>
     <string name="action_rename">Đổi tên</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">Xóa so sánh đã lưu %1$s?</string>
     <string name="compare_save_unsupported">Không lưu được nguồn này (ảnh chụp restic và tệp nén không thể mở lại sau)</string>
     <string name="compare_open_failed">Không truy cập được một trong hai bên</string>
-    <string name="open_how">Mở bằng</string>
-    <string name="open_with_app">Ứng dụng khác</string>
+    <string name="open_as">Mở dưới dạng…</string>
+    <string name="open_type_hex">Hệ thập lục phân</string>
+    <string name="open_type_audio">Âm thanh</string>
+    <string name="open_type_archive">Tệp nén</string>
+    <string name="open_type_webpage">Trang web</string>
+    <string name="open_type_any">Mọi loại (*/*)</string>
+    <string name="shortcut_open_other_app">Ứng dụng khác</string>
     <string name="open_with_external">Mở bằng ứng dụng khác</string>
-    <string name="open_hex">Xem hệ 16</string>
-    <string name="open_text">Xem dạng văn bản</string>
-    <string name="open_video">Xem dạng video</string>
-    <string name="open_as_archive">Mở như tệp nén</string>
     <string name="viewer_theme">Bảng màu</string>
     <string name="viewer_wrap">Ngắt dòng</string>
     <string name="viewer_line_numbers">Số dòng</string>
@@ -1126,8 +1126,6 @@
     <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Kéo để sắp xếp lại</string>
     <string name="root_reorder_hint">Kéo tay cầm để sắp xếp lại các mục gốc của cả hai ngăn.</string>
-    <string name="action_sort_favorites">Sắp xếp mục yêu thích</string>
-    <string name="action_sort_websites">Sắp xếp trang web</string>
     <string name="conn_section_login">Đăng nhập</string>
     <string name="conn_section_options">Tùy chọn</string>
     <string name="music_import_playlist">Nhập từ tệp danh sách phát</string>
@@ -1140,7 +1138,9 @@
     <string name="music_import_source_unsupported">Không thể lưu nguồn này vào danh sách phát</string>
     <string name="info_track_number">Số thứ tự bài</string>
     <string name="settings_action_strip">Bảng thao tác</string>
-    <string name="strip_reorder_hint">Kéo tay cầm để sắp xếp lại thao tác. Bỏ chọn để ẩn thao tác.</string>
+    <string name="strip_reorder_hint">Kéo tay cầm để đổi thứ tự.</string>
+    <string name="strip_column_toolbar">Thanh tiêu đề</string>
+    <string name="strip_column_visible">Hiện</string>
     <string name="info_symbolic_link">Liên kết tượng trưng</string>
     <string name="info_link_target">Trỏ đến</string>
     <string name="info_unavailable">Không khả dụng</string>
@@ -1190,7 +1190,6 @@
     <string name="settings_auto_tree_indent_desc">Giảm thụt lề mượt mà khi thư mục cha cuộn ra khỏi màn hình.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Mở dưới dạng SQLite</string>
     <string name="sqlite_columns">Cột</string>
     <string name="sqlite_copy">Sao chép</string>
     <string name="sqlite_type">Kiểu</string>

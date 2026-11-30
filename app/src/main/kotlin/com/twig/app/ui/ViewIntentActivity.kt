@@ -14,7 +14,7 @@ import java.io.File
 /**
  * "Open with Twig" entry point: catches ACTION_VIEW from other apps, wraps
  * file:// / content:// URIs into [XFile], then dispatches to the built-in viewers
- * (text/image/audio/video) or to the main screen (archives are mounted in place
+ * (text/image/audio/video) or to the main screen (archives and SQLite databases are mounted in place
  * and expanded).
  *
  * Displays no UI itself (transparent theme) and finishes immediately after dispatch.
@@ -37,13 +37,13 @@ class ViewIntentActivity : TwigActivity() {
             finish(); return
         }
         // If the master password is on, unlock first: this path can open viewers and
-        // also mount archives onto the main screen tree; skipping it would mean the
+        // also mount files onto the main screen tree; skipping it would mean the
         // master password only locks the front door
         SecurityUi.gate(this) {
             // Dispatch by filename extension (same OpenFiles rules as tapping a file in
             // the pane); when unrecognised (content:// display names may lack a suffix)
-            // OpenDispatch falls back to the caller's MIME major type.
-            OpenDispatch.open(this, file, intent.type)
+            // OpenDispatch also checks the caller's MIME type.
+            OpenDispatch.open(this, file, intent.type ?: runCatching { contentResolver.getType(uri) }.getOrNull())
             finish()
         }
     }

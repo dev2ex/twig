@@ -50,7 +50,11 @@ class TwigApp : Application() {
             LocalFileSystem.unixMetadataWriter = UnixFiles::apply
             LocalFileSystem.symbolicLinkWriter = UnixFiles::symlink
             LocalFileSystem.selinuxContextReader = UnixFiles::context
-            FsRegistry.register(LocalFileSystem())
+            FsRegistry.register(LocalFileSystem(
+                unixModifiedHasMillis = android.os.Build.VERSION.SDK_INT >= 27,
+                hasReadWriteAccess = UnixFiles::hasReadWriteAccess,
+                openExclusiveOutput = if (android.os.Build.VERSION.SDK_INT >= 26) UnixFiles::openExclusiveOutput else null,
+            ))
             FsRegistry.register(ZipFileSystem { TextCodec.preferred })
             FsRegistry.register(SevenZFileSystem())
             FsRegistry.register(TarFileSystem())

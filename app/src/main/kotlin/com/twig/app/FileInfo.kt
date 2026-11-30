@@ -47,7 +47,7 @@ object FileInfo {
         val unixTitle = s(ctx, R.string.info_section_unix)
         return buildList {
             addAll(pages.filter { it.title != unixTitle })
-            if (!selection && !file.isDir && file.canRead) add(Tab(s(ctx, R.string.info_tab_hash), null))
+            if (!selection && !file.isDir && file.isReadable) add(Tab(s(ctx, R.string.info_tab_hash), null))
             addAll(pages.filter { it.title == unixTitle })
         }
     }
@@ -97,7 +97,7 @@ object FileInfo {
     /** Listing metadata first; no file reads or directory listings before the card appears. */
     fun initial(ctx: Context, file: XFile): Details = Details(buildList {
         add(basic(ctx, file, includeContents = false))
-        if (!file.isDir && file.canRead && (OpenFiles.isVideo(file) || OpenFiles.isAudio(file)))
+        if (!file.isDir && file.isReadable && (OpenFiles.isVideo(file) || OpenFiles.isAudio(file)))
             add(Section(s(ctx, R.string.info_section_media), emptyList(), loading = true))
         if (supportsUnix(file)) add(unixSection(ctx, file, null).copy(loading = true))
     })
@@ -125,7 +125,7 @@ object FileInfo {
             } else (FsRegistry.of(file) as? UnixMetadataSource)?.unixMetadata(file)
         }.getOrNull()
         sections += basic(ctx, inspected, remote, unix = unix)
-        if (!file.isDir && file.canRead) {
+        if (!file.isDir && file.isReadable) {
             when {
                 remote != null -> remoteMedia(ctx, remote)?.let { sections += it }
                 OpenFiles.isImage(file) -> exif(ctx, file)?.let { sections += it }
@@ -198,7 +198,7 @@ object FileInfo {
         val modified = unix?.modified ?: trash?.st_mtime?.times(1000) ?: file.lastModified
         if (modified > 0) rows += s(ctx, R.string.info_modified) to Format.time(modified, ctx)
         if (trash == null) rows += s(ctx, R.string.info_writable) to
-            s(ctx, if (file.canWrite) R.string.info_yes else R.string.info_no)
+            s(ctx, if (file.isWritable) R.string.info_yes else R.string.info_no)
         return Section(s(ctx, R.string.info_section_basic), rows)
     }
 

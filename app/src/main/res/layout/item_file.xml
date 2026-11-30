@@ -145,7 +145,7 @@
                     android:singleLine="true"
                     android:scrollHorizontally="false"
                     android:ellipsize="start"
-                    android:gravity="end"
+                    android:textAlignment="viewEnd"
                     android:textColor="@color/text_secondary"
                     android:textSize="10sp" />
             </com.twig.app.ui.MetadataRow>

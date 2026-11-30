@@ -67,26 +67,49 @@ object FileSniff {
     fun sniff(file: XFile): String? {
         if (!applies(file)) return null
         cached(file)?.let { return it.ifEmpty { null } }
+        val head = readHead(file, HEAD_BYTES) ?: return null
+        val ext = detect(head)
+        cache[keyOf(file)] = Entry(file.size, file.lastModified, ext)
+        return ext
+    }
+
+    /** Explicit archive opening probes the bytes even when the name has a suffix. */
+    internal fun archiveExtension(file: XFile): String? {
+        val head = readHead(file, 512) ?: return null
+        fun magic(vararg bytes: Int) =
+            head.size >= bytes.size && bytes.indices.all { head[it].toInt() and 0xff == bytes[it] }
+
+        return when {
+            magic(0x50, 0x4b, 3, 4) || magic(0x50, 0x4b, 5, 6) -> "zip"
+            magic(0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c) -> "7z"
+            magic(0x52, 0x61, 0x72, 0x21, 0x1a, 7) -> "rar"
+            magic(0x1f, 0x8b) -> "gz"
+            magic(0xfd, 0x37, 0x7a, 0x58, 0x5a, 0) -> "xz"
+            magic(0x42, 0x5a, 0x68) -> "bz2"
+            magic(0x28, 0xb5, 0x2f, 0xfd) -> "zst"
+            head.size >= 262 && String(head, 257, 5, Charsets.US_ASCII) == "ustar" -> "tar"
+            else -> null
+        }
+    }
+
+    private fun readHead(file: XFile, maxBytes: Int): ByteArray? {
         // ★ A FIFO or device node is "a file with no extension" too, and opening one blocks
         // forever — on the single icon thread that would stall every icon after it.
         if (file.scheme == "file" && !java.io.File(file.path).isFile) return null
         // A failed read is not cached: it says nothing about the bytes, and a dropped
         // connection would otherwise pin "unrecognised" on the file until it changes.
-        val head = runCatching {
+        return runCatching {
             FsRegistry.of(file).openInput(file).use { input ->
-                val buf = ByteArray(HEAD_BYTES)
+                val buf = ByteArray(maxBytes)
                 var n = 0
                 while (n < buf.size) {
                     val r = input.read(buf, n, buf.size - n)
-                    if (r < 0) break
+                    if (r <= 0) break
                     n += r
                 }
                 buf.copyOf(n)
             }
-        }.getOrNull() ?: return null
-        val ext = detect(head)
-        cache[keyOf(file)] = Entry(file.size, file.lastModified, ext)
-        return ext
+        }.getOrNull()
     }
 
     /** Magic-byte table. Pure; returns null when nothing is recognised. */

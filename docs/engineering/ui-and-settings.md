@@ -34,15 +34,32 @@ screens for theme changes; do not apply palettes or patch window colors there.
 OLED has separate opaque and translucent styles. Keep its window background as a
 resource reference: older `PhoneWindow` versions cannot use an inline color there.
 
+## Dialog close button
+
+For an `AlertDialog` that needs a close icon at the end of its title bar, reuse
+`ui/ClosableDialogTitle`. Pass it to `AlertDialog.Builder.setCustomTitle`, then call
+`title.closeDialogOnClick(dialog)` after creating the dialog. The icon calls
+`dialog.cancel()`, like pressing Back. `PatternSelectionDialog` and `ShareDialogs`
+use this component.
+
 ## Action panel
 
-Action panel: `StripItems` defines stable action identities; `StripItemsDialog` in
-the main menu uses drag handles and shared visibility choices.
-Order and visibility live in `twig_prefs` and are included in configuration backups. `StripGrid.applyItems`
-reorders existing views while resetting GridLayout specs; retain listeners and
-orientation changes. `StripGrid` assigns cells from visible order during measurement:
-GridLayout's automatic placement counts GONE children and leaves gaps. Main and picker screens apply the same configuration, with
-pickers filtering unsupported actions. Pinned landscape navigation stays fixed.
+Action panel: `StripItems` defines stable action identities. The main menu's
+`StripItemsDialog` uses drag handles, a visibility column and a title-bar column.
+Menu always stays visible. Terminal, Music, Panes and Menu start in the title bar.
+The title bar also has a fixed parent-directory arrow before the app title.
+A visible action assigned to the title bar moves out of the side strip while the
+title bar is shown. MainActivity's title-bar buttons delegate clicks and long presses
+to the existing strip actions and mirror their enabled state. The title bar scrolls
+horizontally if the buttons exceed its width. With the title bar hidden, all visible
+actions share one scrolling strip in the configured order. By default, the four
+title-bar actions come first. Clearing the title-bar choice puts any shortcut into
+that strip.
+The shared order, visibility and title-bar choices live in `twig_prefs` and are
+included in configuration backups. Pickers use the shared order and visibility and
+filter to their supported actions. `StripGrid` resets GridLayout specs when moving
+existing views and assigns cells from visible order during measurement, since
+automatic placement counts GONE children.
 Duplicate defaults to hidden; tapping confirms editable copy names, while holding
 copies selected entries immediately into their own parents with `_1`, `_2`, … suffixes.
 Holding Rename applies the same numbering as an immediate rename of the originals.

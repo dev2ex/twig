@@ -127,6 +127,8 @@ SFTP repositories run git remotely over exec via `SshGitData`.
 
 ## Terminal to pane navigation
 
+The terminal's extra-key rows keep their left-to-right key order in every locale.
+
 **Terminal → pane** (`TerminalActivity.locateCurrentDir`): "Locate current directory" takes one of
 two routes, and which one depends on whether the directory is in the pane's tree at all.
 **In it** — a local path, or a remote one inside the subdirectory the SFTP connection mounts —

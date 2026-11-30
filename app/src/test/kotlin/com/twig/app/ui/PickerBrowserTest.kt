@@ -158,11 +158,10 @@ class PickerBrowserTest {
             val right = pane(activity, 1)
             val toolbar = activity.findViewById<Toolbar>(R.id.toolbar)
             val strip = activity.findViewById<View>(if (Prefs.dualPane(activity)) R.id.strip_mid else R.id.strip_right)
-            val stripTop = strip.findViewById<View>(R.id.as_top)
-            val swap = stripTop.findViewById<View>(R.id.as_swap)
+            val swap = strip.findViewById<View>(R.id.as_swap)
             val confirm = activity.findViewById<View>(R.id.btn_confirm)
             assertEquals(View.GONE, toolbar.visibility)
-            assertEquals(View.VISIBLE, stripTop.visibility)
+            assertEquals(View.VISIBLE, swap.visibility)
             val dir = XFile("file", app.cacheDir.path, true)
             left.viewModel.currentDir = dir
             left.viewModel.refreshTree()

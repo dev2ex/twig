@@ -117,6 +117,28 @@ class TrashStoreTest {
         assertEquals("b", File(root, "remaining/b.txt").readText())
     }
 
+    @Test fun `large payload listing validates its directory once and stats each child once`() {
+        val names = (1..128).map { "file-$it.txt" }
+        names.forEach { file("folder/nested/$it", "text") }
+        val entry = trash(File(root, "folder"))
+        val fs = TrashFileSystem(app, store)
+        val nested = fs.list(fs.list(fs.root()).single()).single()
+        val data = File(entry.directory, "data")
+        val dir = File(data, "nested")
+        val reads = mutableListOf<String>()
+
+        TrashOsShadow.onLstat.set { reads += it }
+        val rows = try { fs.list(nested) } finally { TrashOsShadow.onLstat.remove() }
+
+        assertEquals(names.toSet(), rows.map { it.name }.toSet())
+        assertEquals(1, reads.count { it == entry.directory.path })
+        assertEquals(1, reads.count { it == data.path })
+        assertEquals(1, reads.count { it == dir.path })
+        assertEquals(names.map { File(dir, it).path }.toSet(), reads.filter { it.startsWith(dir.path + "/") }.toSet())
+        assertEquals(names.size, reads.count { it.startsWith(dir.path + "/") })
+        assertTrue(rows.all { it.canRead && !it.canWrite && it.size == 4L })
+    }
+
     @Test fun `virtual trash cannot traverse symlinks or escape a deleted directory`() {
         file("outside/keep.txt", "safe")
         file("folder/plain.txt")
@@ -132,6 +154,7 @@ class TrashStoreTest {
         assertEquals(app.getString(R.string.info_symbolic_link), properties[app.getString(R.string.info_type)])
         assertEquals(File(root, "outside").path, properties[app.getString(R.string.info_link_target)])
         assertThrows(IOException::class.java) { fs.openInput(link) }
+        assertThrows(IOException::class.java) { fs.list(link) }
         assertThrows(IOException::class.java) { store.payload(entry, "link/keep.txt") }
         assertThrows(IOException::class.java) { store.purgeItem(entry, "../info.json") }
         store.purgeItem(entry, "link")
@@ -259,6 +282,22 @@ class TrashStoreTest {
         val later = trash(file("second.txt"))
         store.empty(confirmed)
         assertEquals(listOf(later.directory), store.snapshot().entries.map { it.directory })
+    }
+
+    @Test fun `permanent deletion skips recycle probes and prunes selected descendants`() {
+        val folder = File(root, "folder").apply { mkdir() }
+        val child = file("folder/child")
+        val alias = File(root, "alias")
+        Files.createSymbolicLink(alias.toPath(), folder.toPath())
+        val unrelated = (1..5000).map { XFile("file", File(root, "file-$it").path, false) }
+        val permanent = TrashStore(app, volumes = { error("Permanent deletion must not inspect volumes") })
+        LocalFileSystem.documentAccess = { error("Permanent deletion must not probe recycle routing") }
+
+        val planned = permanent.plan(unrelated + listOf(xf(folder), xf(child), xf(File(alias, child.name))),
+            checkRecycle = false)
+
+        assertEquals(unrelated.map { it.path } + folder.path, planned.map { it.file.path })
+        assertTrue(planned.all { it.volume == null })
     }
 
     @Test fun `plans prune nested selections and exclude remote SAF protected and trash paths`() {

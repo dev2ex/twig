@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.app.Activity
 import android.app.DatePickerDialog
 import android.content.Intent
-import android.content.pm.ResolveInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -36,6 +35,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
+import com.twig.app.ShareSourceFileSystem
+import com.twig.app.sqlite.SqliteSession
 import com.twig.app.AppsFileSystem
 import com.twig.app.AndroidDataAccess
 import com.twig.app.CompareStore
@@ -242,7 +243,7 @@ class PaneFragment : Fragment() {
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?,
     ): View {
         _b = FragmentPaneBinding.inflate(inflater, container, false)
-        updatePathBarLayout()
+        updatePathBarLayout(b.pathBar, viewModel.selection.keys.isNotEmpty())
         return b.root
     }
 
@@ -262,7 +263,7 @@ class PaneFragment : Fragment() {
                     if (node.expandable) {
                         if (!keepOpen && DefaultApps.launchSaved(requireContext(), node.file)) return
                         if (keepOpen) viewModel.toggleKeepingOpen(node) else viewModel.toggle(node)
-                    } else if (node.file.scheme != "trash" || node.file.canRead) {
+                    } else if (node.file.scheme != "trash" || node.file.isReadable) {
                         if (node.indexBrowse) withLiveSources(listOf(node.file)) { open(node.file, node) } else open(node.file, node)
                     }
                 is PaneViewModel.WebsiteNode -> startActivity(WebsiteActivity.intent(requireContext(), node.site.id))
@@ -308,6 +309,10 @@ class PaneFragment : Fragment() {
             onInfo = { node -> viewModel.toggleInfo(node) },
             onInfoLongClick = { node -> if (node.indexBrowse) viewModel.toggleInfo(node) else viewModel.showInfo(node.file, 1) },
             onSqliteCommand = { node, command -> viewModel.sqliteCommand(node, command) },
+            onSqliteFocus = { node ->
+                host?.onPaneTouched(this)
+                if (viewModel.state.value.currentKey != node.key) viewModel.highlightNode(node)
+            },
             onSqlitePage = { node, offset -> viewModel.sqlitePage(node, offset) },
             onSqliteFilter = { node, column -> showSqliteFilter(node, column) },
             onSqliteSort = { node, column -> viewModel.sqliteSort(node, column) },
@@ -369,7 +374,7 @@ class PaneFragment : Fragment() {
         }
         b.tvSelectionCount.setOnClickListener { if (!mapMode) showCheckedItems() }
         b.tvPath.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-            if (right - left != oldRight - oldLeft && !mapMode) setPathText(viewModel.state.value.currentDir)
+            if (right - left != oldRight - oldLeft && !mapMode) renderAddressBar(viewModel.state.value)
         }
         b.pathBar.setOnClickListener {
             host?.onPaneTouched(this)
@@ -486,7 +491,6 @@ class PaneFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        updatePathBarLayout()
         // Apply tree viewer targets after foreground refresh starts. Index reauthorization
         // temporarily removes directory rows, so the old list cannot consume the target.
         val returningTreeImage = awaitingImageResult && awaitingTreeImages != null
@@ -494,6 +498,7 @@ class PaneFragment : Fragment() {
         refreshSortAndView()
         FileIcons.clearAppDefaults()
         if (::adapter.isInitialized) {
+            updateSelectionCount()
             adapter.setDirectoryCountsActive(
                 Prefs.dualPane(requireContext()) ||
                     (host?.isPaneActive(this) ?: (paneIndex == 0)))
@@ -516,17 +521,16 @@ class PaneFragment : Fragment() {
         syncObservers(viewModel.state.value.rows)
     }
 
-    private fun updatePathBarLayout() {
-        val ctx = requireContext()
-        val bar = _b?.pathBar ?: return
-        bar.visibility = if (Prefs.hidePathBarSinglePane(ctx) && !Prefs.dualPane(ctx))
-            View.GONE else View.VISIBLE
+    private fun updatePathBarLayout(bar: View, hasSelection: Boolean) {
+        val ctx = bar.context
+        val showOnlyWithSelection = Prefs.hidePathBarSinglePane(ctx) && !Prefs.dualPane(ctx)
         val parent = bar.parent as ViewGroup
-        val index = if (Prefs.pathBarAtBottom(ctx)) parent.childCount - 1 else 0
+        val index = if (showOnlyWithSelection || Prefs.pathBarAtBottom(ctx)) parent.childCount - 1 else 0
         if (parent.indexOfChild(bar) != index) {
             parent.removeView(bar)
             parent.addView(bar, index)
         }
+        bar.visibility = if (showOnlyWithSelection && !hasSelection) View.GONE else View.VISIBLE
     }
 
     /**
@@ -566,16 +570,14 @@ class PaneFragment : Fragment() {
         bb.tvSelectionCount.text = if (count > 0) count.toString() else ""
         bb.tvSelectionCount.contentDescription = if (count > 0) getString(R.string.title_selected_count, count) else null
         bb.tvSelectionCount.visibility = if (count > 0) View.VISIBLE else View.GONE
+        updatePathBarLayout(bb.pathBar, count > 0)
     }
 
     private var pendingSqliteQueryScroll: String? = null
 
     private fun render(s: PaneViewModel.State) {
         updateSelectionCount()
-        if (!mapMode) setPathText(s.currentDir)
-        b.ivPathIcon.setImageResource(
-            s.currentDir?.let { pathIcon(it) } ?: R.drawable.ic_folder,
-        )
+        if (!mapMode) renderAddressBar(s)
         adapter.currentKey = s.currentKey
         adapter.submitList(s.rows) {
             val bb = _b ?: return@submitList
@@ -625,6 +627,10 @@ class PaneFragment : Fragment() {
             viewModel.dismissError()
             toast(it)
         }
+        s.openAsFallback?.let { (file, mime) ->
+            viewModel.dismissOpenAsFallback()
+            openExternal(file, mime)
+        }
         s.passwordFor?.let { askArchivePassword(it) }
         s.dataAccessFor?.let { file ->
             viewModel.dismissDataAccessRequest()
@@ -669,7 +675,16 @@ class PaneFragment : Fragment() {
                 missedLocalEvents = true
                 return@postDelayed
             }
-            viewModel.refreshLocal()
+            val transfer = Transfers.active
+            if (transfer?.deletesLocalEntries == true) {
+                // Each affected pane must catch up, including deletions started by another UI.
+                scheduleLocalRefresh()
+                return@postDelayed
+            }
+            val copy = transfer?.work as? Transfers.Work.Copy
+            // finishTransfer refreshes both panes, including on cancellation or failure.
+            // Avoid repeatedly enumerating a growing local destination during the copy.
+            if (copy?.dest?.scheme != "file") viewModel.refreshLocal()
         }, 400)
     }
 
@@ -684,9 +699,19 @@ class PaneFragment : Fragment() {
         observers.clear()
     }
 
+    private fun renderAddressBar(state: PaneViewModel.State) {
+        val sqlite = viewModel.sqlitePathTarget(state)
+        val file = sqlite?.file ?: state.currentDir
+        setPathText(file)
+        b.ivPathIcon.setImageResource(
+            if (sqlite != null) R.drawable.ic_sqlite_database else file?.let(::pathIcon) ?: R.drawable.ic_folder,
+        )
+    }
+
     /** Match history and directory settings, retaining this pane's server lookup. */
     private fun pathLabel(f: XFile): String =
-        Format.pathLabel(f, viewModel.connOf(f.scheme) ?: Connections.ofScheme(f.scheme))
+        if (f.scheme == ShareSourceFileSystem.SCHEME) f.name
+        else Format.pathLabel(f, viewModel.connOf(f.scheme) ?: Connections.ofScheme(f.scheme))
 
     private fun setPathText(file: XFile?) {
         val full = file?.let(::pathLabel).orEmpty()
@@ -706,8 +731,10 @@ class PaneFragment : Fragment() {
         val expanded = viewModel.pathBarExpanded && !mapMode
         b.tvPath.visibility = if (expanded) View.GONE else View.VISIBLE
         b.pathScroll.visibility = if (expanded) View.VISIBLE else View.GONE
-        val segments = viewModel.pathSegments()
-        val signature = segments to viewModel.state.value.currentKey
+        val state = viewModel.state.value
+        val sqlite = viewModel.sqlitePathTarget(state)
+        val segments = viewModel.pathSegments(sqlite)
+        val signature = segments to (sqlite?.key ?: state.currentKey)
         if (!expanded || signature == renderedPath) return
         renderedPath = signature
         b.pathSegments.removeAllViews()
@@ -801,8 +828,8 @@ class PaneFragment : Fragment() {
             DefaultApps.BuiltIn.AUDIO -> openAudio(file)
             DefaultApps.BuiltIn.PLAYLIST -> openM3u(file)
             DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
-            // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the open-with dialog.
-            else -> if (!OpenFiles.openWith(requireContext(), file)) chooseOpen(file)
+            // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the Open as menu.
+            else -> if (!OpenFiles.openWith(requireContext(), file)) showOpenAsMenu(file)
         }
     }
 
@@ -839,7 +866,7 @@ class PaneFragment : Fragment() {
                 // from its tracks' names, which would not say "audio".
                 DefaultApps.BuiltIn.AUDIO -> MediaPlayerActivity.start(ctx, file)
                 DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file, asVideo = true)
-                else -> if (!OpenFiles.openWith(ctx, file)) chooseOpen(file)
+                else -> if (!OpenFiles.openWith(ctx, file)) showOpenAsMenu(file)
             }
         }
     }
@@ -898,31 +925,39 @@ class PaneFragment : Fragment() {
         }
     }
 
-    private fun chooseOpen(file: XFile, sourceNode: PaneViewModel.FileNode? = null) {
-        val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.open_with_app), R.drawable.ic_open_with) { openExternal(file) }
-        // preview = false: this entry means "show me the text", even for markdown/html,
-        // which TextViewerActivity otherwise opens rendered.
-        actions.item(getString(R.string.open_text), R.drawable.ic_file_doc) {
-            TextViewerActivity.start(requireContext(), file, preview = false)
-        }
-        actions.item(getString(R.string.open_hex), R.drawable.ic_file) {
-            HexViewerActivity.start(requireContext(), file)
-        }
-        actions.item(getString(R.string.open_video), R.drawable.ic_file_video) {
-            MediaPlayerActivity.start(requireContext(), file, asVideo = true)
-        }
+    private fun showOpenAsMenu(file: XFile, sourceNode: PaneViewModel.FileNode? = null) {
+        val context = requireContext()
         val node = sourceNode ?: viewModel.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
             .firstOrNull { it.file.scheme == file.scheme && it.file.path == file.path }
-        if (node != null && !file.isDir && file.scheme != "trash" &&
-            !viewModel.isSqlite(file, node.key) && FileIcons.baseIconRes(file) == R.drawable.ic_file) {
-            actions.item(getString(R.string.sqlite_open_as), R.drawable.ic_sqlite_database) { viewModel.openAsSqlite(node) }
+        val actions = ArrayList<MenuAct>()
+        for (type in OpenType.entries) {
+            actions.item(getString(type.label), type.icon) {
+                type.open(context, file,
+                    image = {
+                        awaitingImageResult = true
+                        ImageViewerActivity.start(context, listOf(file), 0, selection = adapter.selectedItems(), asImage = true)
+                    },
+                    tree = {
+                        when {
+                            it == OpenType.SQLITE && file.scheme != "trash" -> {
+                                if (node == null) mountTypedFile(file, it, parent = null)
+                                else viewModel.openAsSqlite(node)
+                            }
+                            it == OpenType.ARCHIVE && node != null && file.scheme != "trash" ->
+                                viewModel.openAsArchive(node)
+                            it == OpenType.ARCHIVE -> openExternal(file, OpenFiles.archiveMime(file.extension))
+                            else -> openExternal(file, SqliteSession.MIME_TYPE)
+                        }
+                    },
+                    external = { openExternal(file, it) },
+                )
+            }
         }
-        showActionMenu(requireContext(), getString(R.string.open_how), actions)
+        showActionMenu(context, getString(R.string.open_as), actions)
     }
 
-    private fun openExternal(file: XFile) {
-        if (!OpenFiles.openWith(requireContext(), file, forceChooser = true)) {
+    private fun openExternal(file: XFile, mime: String? = null) {
+        if (!OpenFiles.openWith(requireContext(), file, forceChooser = true, mime = mime)) {
             toast(getString(R.string.open_no_app))
         }
     }
@@ -945,6 +980,7 @@ class PaneFragment : Fragment() {
 
     fun actionUp() {
         if (mapMode) { handleBack(); return }
+        if (viewModel.sqlitePathTarget() != null) pendingScrollToCurrent = true
         viewModel.up()
     }
 
@@ -977,7 +1013,7 @@ class PaneFragment : Fragment() {
     fun actionRefreshThumbnails() {
         val targets = selectionOrCurrent(readOnly = true)
         if (targets.isEmpty()) return toast(getString(R.string.msg_no_selection))
-        if (targets.all { it.canRead } && targets.any { it.isDir || Thumbs.canThumb(it) })
+        if (targets.all { it.isReadable } && targets.any { it.isDir || Thumbs.canThumb(it) })
             refreshThumb(targets)
     }
 
@@ -1002,6 +1038,12 @@ class PaneFragment : Fragment() {
         if (mapMode) exitTreemap()
         pendingScrollToCurrent = true
         viewModel.mountExternal(archive)
+    }
+
+    internal fun mountTypedFile(file: XFile, type: OpenType, parent: XFile?) {
+        if (mapMode) exitTreemap()
+        pendingScrollToCurrent = true
+        viewModel.mountTypedFile(file, type, parent)
     }
 
     /** A terminal session's directory, pinned on top until the user goes back (see [PaneViewModel.mountLocated]). */
@@ -1074,7 +1116,7 @@ class PaneFragment : Fragment() {
     /** Action bar "Treemap" toggle: for the green-highlighted directory / archive (current directory when nothing is highlighted). */
     fun actionTreemap() {
         if (mapMode) { exitTreemap(); return }
-        val t = viewModel.currentSelection() ?: viewModel.currentDir
+        val t = viewModel.currentSelection() ?: operationDirectory()
         if (t == null || (!t.isDir && !com.twig.fs.archive.Archives.isArchive(t))) {
             toast(getString(R.string.msg_pick_dir_first)); return
         }
@@ -1147,6 +1189,7 @@ class PaneFragment : Fragment() {
 
     private fun showMapLoading(file: XFile) {
         setPathText(file)
+        b.ivPathIcon.setImageResource(pathIcon(file))
         b.mapScanPath.visibility = View.GONE
         b.mapStatus.setText(R.string.info_loading)
         b.mapStatus.visibility = View.VISIBLE
@@ -1370,7 +1413,7 @@ class PaneFragment : Fragment() {
 
     fun actionPatternSelection(invert: Boolean = false) {
         if (!isReady() || mapMode || host?.isChoosingDestination() == true) return
-        val dir = viewModel.currentDir ?: return
+        val dir = operationDirectory() ?: return
         val folder = viewModel.openDirectoryRow(adapter.currentList) ?: return
         val ctx = requireContext()
         if (invert) {
@@ -1380,7 +1423,7 @@ class PaneFragment : Fragment() {
         }
         PatternSelectionDialog.show(ctx) { action, pattern, types ->
             if (!isReady() || mapMode || host?.isChoosingDestination() == true) return@show
-            val current = viewModel.currentDir ?: return@show
+            val current = operationDirectory() ?: return@show
             if (current.scheme != dir.scheme || current.path != dir.path) return@show
             val target = viewModel.openDirectoryRow(adapter.currentList)?.takeIf { it.key == folder.key }
                 ?: return@show
@@ -1419,7 +1462,7 @@ class PaneFragment : Fragment() {
             promptSqliteSearch(database, query, table)
             return
         }
-        val t = viewModel.currentSelection() ?: viewModel.currentDir
+        val t = viewModel.currentSelection() ?: operationDirectory()
         if (t == null || !t.isDir) {
             toast(getString(R.string.msg_pick_dir_first)); return
         }
@@ -1752,12 +1795,12 @@ class PaneFragment : Fragment() {
     }
 
     fun actionNewTextFile() {
-        val dir = viewModel.currentDir ?: return toast(getString(R.string.msg_pick_dir_first))
+        val dir = operationDirectory() ?: return toast(getString(R.string.msg_pick_dir_first))
         if (canCreateHere()) performNewTextFile(dir)
     }
 
     fun actionTerminal() {
-        val dir = viewModel.currentDir ?: return toast(getString(R.string.msg_pick_dir_first))
+        val dir = operationDirectory() ?: return toast(getString(R.string.msg_pick_dir_first))
         when {
             dir.scheme == "file" -> TerminalActivity.startLocal(requireContext(), dir.path)
             FsRegistry.of(dir) is com.twig.fs.network.SftpFileSystem ->
@@ -1767,7 +1810,7 @@ class PaneFragment : Fragment() {
     }
 
     fun actionNewFolder() {
-        val dir = viewModel.currentDir ?: return toast(getString(R.string.msg_pick_dir_first))
+        val dir = operationDirectory() ?: return toast(getString(R.string.msg_pick_dir_first))
         if (canCreateHere()) performNewFolder(dir)
     }
 
@@ -1858,6 +1901,7 @@ class PaneFragment : Fragment() {
     }.getOrNull()
 
     private fun selectionOrCurrent(readOnly: Boolean = false): List<XFile> {
+        if (hasSqliteVirtualSelection()) return emptyList()
         // Reading may include a favorite or storage root; mutation keeps the VM's root protections.
         val current = viewModel.currentSelection() ?: viewModel.currentDir.takeIf { readOnly }?.let {
             // A filesystem root is readable, but '/' is not a valid destination entry name.
@@ -1912,10 +1956,11 @@ class PaneFragment : Fragment() {
 
     /** Check source availability without IO; transfer destinations are validated when clicked. */
     fun stripActions(): StripActions {
+        if (hasSqliteVirtualSelection()) return StripActions(search = viewModel.sqliteSearchTarget() != null)
         val sources = selectionOrCurrent()
         val modify = sources.isNotEmpty() && sources.all { it.isMutable() }
         val transfer = selectionOrCurrent(readOnly = true).isNotEmpty()
-        val target = viewModel.currentSelection() ?: viewModel.currentDir
+        val target = viewModel.currentSelection() ?: operationDirectory()
         return StripActions(
             create = canCreateHere(),
             copy = transfer,
@@ -1929,7 +1974,12 @@ class PaneFragment : Fragment() {
         )
     }
 
-    fun canCreateHere(): Boolean = !viewModel.isIndexBrowsing() && viewModel.currentDir?.isWritableDir() == true
+    internal fun hasSqliteVirtualSelection(): Boolean = !mapMode && viewModel.hasSqliteVirtualSelection()
+
+    internal fun operationDirectory(): XFile? =
+        viewModel.currentDir.takeUnless { hasSqliteVirtualSelection() }
+
+    fun canCreateHere(): Boolean = !viewModel.isIndexBrowsing() && operationDirectory()?.isWritableDir() == true
 
     fun actionDuplicate(immediate: Boolean = false) {
         val files = selectionOrCurrent().distinctBy { it.scheme to it.path }
@@ -2135,7 +2185,7 @@ class PaneFragment : Fragment() {
      * This pane's paste target = the green-highlighted current directory. In treemap mode the green frame is invisible,
      * so return null and let the bar prompt to pick a directory — otherwise we'd paste to somewhere the user can't see right now.
      */
-    fun clipTarget(): XFile? = if (mapMode) null else viewModel.currentDir
+    fun clipTarget(): XFile? = if (mapMode) null else operationDirectory()
 
     /** Paste-target display text (the line on the bar); null when there is no target. */
     fun clipTargetLabel(): String? = clipTarget()?.let { pathLabel(it) }
@@ -2185,7 +2235,7 @@ class PaneFragment : Fragment() {
             toast(getString(R.string.msg_no_selection)); return
         }
         noteSourceDirs(sel)
-        val allowMove=selectionOrCurrent().containsAll(sel)
+        val allowMove = move || selectionOrCurrent().toHashSet().containsAll(sel)
         withLiveSources(sel) { performCopy(sel, move, allowMove = allowMove, immediate = immediate) }
     }
 
@@ -2205,7 +2255,7 @@ class PaneFragment : Fragment() {
             return
         }
         val sibling = host?.siblingOf(this)
-        val dest = sibling?.viewModel?.currentDir
+        val dest = sibling?.operationDirectory()
         if (immediate && dest?.isWritableDir() == true && FileClipboard.pasteBlockReason(dest, sel) == null) {
             startTransfer(sel, dest, move, null)
             return
@@ -2345,7 +2395,7 @@ class PaneFragment : Fragment() {
             toast(getString(R.string.msg_no_selection)); return
         }
         noteSourceDirs(sel)
-        val allowMove=selectionOrCurrent().containsAll(sel)
+        val allowMove = selectionOrCurrent().toHashSet().containsAll(sel)
         withLiveSources(sel) { performCompress(sel, allowMove = allowMove, immediate = immediate) }
     }
 
@@ -2359,7 +2409,7 @@ class PaneFragment : Fragment() {
     private fun prepareCompression(selected: List<XFile>, allowMove: Boolean, immediate: Boolean, nameFrom: XFile? = null) {
         val sel = normalizedSources(selected)
         if (childFragmentManager.findFragmentByTag(DestinationState.CONFIRMATION_TAG) != null) return
-        val dest = host?.siblingOf(this)?.viewModel?.currentDir
+        val dest = host?.siblingOf(this)?.operationDirectory()
         val format = Prefs.compressFormat(requireContext())
         val level = Prefs.compressLevel(requireContext())
         val paths = sourcePaths(sel)
@@ -2526,7 +2576,7 @@ class PaneFragment : Fragment() {
                     performExtract(sources.single(), original)
                     return@launch
                 }
-                val dest = host?.siblingOf(this@PaneFragment)?.viewModel?.currentDir
+                val dest = host?.siblingOf(this@PaneFragment)?.operationDirectory()
                 val sourceDirectory = (viewModel.renameParent(original) ?: withContext(Dispatchers.IO) {
                     FsRegistry.of(original).parentOf(original)
                 })?.takeIf { it.isWritableDir() }
@@ -2562,7 +2612,8 @@ class PaneFragment : Fragment() {
         if (materializeDialogFor == key) return
         val ctx = context ?: return
         materializeDialogFor = key
-        val msg = if (viewModel.isSqlite(file)) {
+        val rowKey = viewModel.state.value.currentKey ?: PaneViewModel.fileKey(file)
+        val msg = if (viewModel.isSqlite(file, rowKey)) {
             getString(R.string.sqlite_snapshot_confirm, file.name)
         } else if (file.size > 0) {
             getString(R.string.archive_confirm_materialize, file.name, Format.size(file.size))
@@ -2830,29 +2881,7 @@ class PaneFragment : Fragment() {
             is PaneViewModel.FileNode -> if(node.indexBrowse) indexNodeMenu(node) else longClickFile(node)
             is PaneViewModel.ServerNode -> serverMenu(node)
             is PaneViewModel.FavoriteNode -> favoriteMenu(node)
-            is PaneViewModel.GroupNode -> if(node.id == "index") {
-                indexNodeMenu(null)
-            } else if (node.id == "fav") {
-                val actions = ArrayList<MenuAct>()
-                actions.item(getString(R.string.action_sort_favorites), R.drawable.ic_sort) {
-                    viewModel.startItemSorting("fav")
-                    host?.refreshTrees()
-                }
-                showActionMenu(requireContext(), node.label, actions)
-            } else if (node.id == "websites") {
-                val actions = ArrayList<MenuAct>()
-                actions.item(getString(R.string.search_engine), R.drawable.ic_search) {
-                    WebSearch.configure(requireContext())
-                }
-                actions.item(getString(R.string.website_defaults), R.drawable.ic_edit) {
-                    WebsiteDialogs.defaults(requireContext())
-                }
-                actions.item(getString(R.string.action_sort_websites), R.drawable.ic_sort) {
-                    viewModel.startItemSorting("websites")
-                    host?.refreshTrees()
-                }
-                showActionMenu(requireContext(), node.label, actions)
-            }
+            is PaneViewModel.GroupNode -> groupMenu(node)
             is PaneViewModel.WebsiteNode -> WebsiteDialogs.menu(requireContext(), node.site)
             is PaneViewModel.CompareNode -> compareFavMenu(node)
             is PaneViewModel.SearchNode -> searchNodeMenu(node)
@@ -2964,6 +2993,29 @@ class PaneFragment : Fragment() {
             }.show()
     }
 
+    private fun groupMenu(node: PaneViewModel.GroupNode) {
+        if (node.id == "index") {
+            indexNodeMenu(null)
+            return
+        }
+        val actions = ArrayList<MenuAct>()
+        if (node.id == "websites") {
+            actions.item(getString(R.string.search_engine), R.drawable.ic_search) {
+                WebSearch.configure(requireContext())
+            }
+            actions.item(getString(R.string.website_defaults), R.drawable.ic_edit) {
+                WebsiteDialogs.defaults(requireContext())
+            }
+        }
+        if (node.sortable) {
+            actions.item(getString(R.string.action_sort), R.drawable.ic_sort) {
+                viewModel.startItemSorting(node.id)
+                host?.refreshTrees()
+            }
+        }
+        if (actions.isNotEmpty()) showActionMenu(requireContext(), node.label, actions)
+    }
+
     /** Record each operated-on item's actual parent, even after another tree row became current. */
     private fun noteSourceDirs(files: List<XFile>) {
         files.distinctBy { it.scheme to it.parentPath }.forEach { file ->
@@ -3000,7 +3052,7 @@ class PaneFragment : Fragment() {
             showBatchMenu(selItems, node.file)
             return
         }
-        // Tree-node-only items (Select / Properties / Refresh / Open as archive) + the generic items shared with the treemap.
+        // Tree-node-only items (Select / Properties / Refresh) + the generic items shared with the treemap.
         val actions = ArrayList<MenuAct>()
         actions.item(getString(R.string.action_select), R.drawable.ic_sel_check) { adapter.toggleSelection(node) }
         actions.item(getString(R.string.file_info), R.drawable.ic_info) { viewModel.toggleInfo(node) }
@@ -3010,11 +3062,6 @@ class PaneFragment : Fragment() {
         if (viewModel.isSqlite(node.file, node.key)) {
             actions.item(getString(R.string.sqlite_sql_query), R.drawable.ic_terminal) { promptSqliteSql(node) }
             actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSqliteSearch(node) }
-        }
-        if (!node.file.isDir && OpenFiles.isInstallable(node.file)) {
-            actions.item(getString(R.string.open_as_archive), R.drawable.ic_file_archive) {
-                viewModel.openAsArchive(node)
-            }
         }
         if (node.file.isDir) {
             // Operate directly on this directory, independent of currentDir — works even if not yet expanded / not yet selected (so we can create / run treemap analysis here).
@@ -3050,7 +3097,7 @@ class PaneFragment : Fragment() {
         }
         actions.item(getString(R.string.file_info), R.drawable.ic_info) { viewModel.toggleInfo(node) }
         actions.item(getString(R.string.action_select), R.drawable.ic_sel_check) { adapter.toggleSelection(node) }
-        if (!file.canRead) return actions // A deleted symlink can be inspected/restored, never followed.
+        if (!file.isReadable) return actions // A deleted symlink can be inspected/restored, never followed.
         if (file.isDir || Thumbs.canThumb(file)) {
             actions.item(getString(R.string.action_refresh_thumb), R.drawable.ic_file_image) {
                 refreshThumb(listOf(file))
@@ -3062,7 +3109,7 @@ class PaneFragment : Fragment() {
             actions.item(getString(R.string.strip_map), R.drawable.ic_treemap) { enterTreemap(file) }
         } else {
             actions.item(getString(R.string.open_with_external), R.drawable.ic_open_with) { openExternal(file) }
-            actions.item(getString(R.string.open_how), R.drawable.ic_tune) { chooseOpen(file) }
+            actions.item(getString(R.string.open_as), R.drawable.ic_tune) { showOpenAsMenu(file) }
             actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFile(file) }
         }
         actions.item(getString(R.string.action_clip_add), R.drawable.ic_clipboard) { addToClipboard(listOf(file)) }
@@ -3095,22 +3142,22 @@ class PaneFragment : Fragment() {
             pendingSelectionInfoScroll = true
             viewModel.toggleSelectionInfo(targets, infoAnchor?.key)
         }
-        if (targets.all { it.canRead } && targets.none { it.isDir }) {
+        if (targets.all { it.isReadable } && targets.none { it.isDir }) {
             actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFiles(targets) }
         }
-        if (targets.all { it.canRead } && targets.any { it.isDir || Thumbs.canThumb(it) }) {
+        if (targets.all { it.isReadable } && targets.any { it.isDir || Thumbs.canThumb(it) }) {
             actions.item(getString(R.string.action_refresh_thumb), R.drawable.ic_file_image) {
                 refreshThumb(targets)
             }
         }
-        if (targets.all { it.canRead }) actions.item(getString(R.string.action_clip_add), R.drawable.ic_clipboard) { addToClipboard(targets) }
+        if (targets.all { it.isReadable }) actions.item(getString(R.string.action_clip_add), R.drawable.ic_clipboard) { addToClipboard(targets) }
         // Same as commonFileActions: copy / compress are pure read-source and always allowed; move / delete require *every* source to be mutable.
         val mutable = targets.all { it.isMutable() }
-        if (targets.all { it.canRead }) actions.item(getString(R.string.strip_copy), R.drawable.ic_copy) { performCopy(targets, move = false) }
+        if (targets.all { it.isReadable }) actions.item(getString(R.string.strip_copy), R.drawable.ic_copy) { performCopy(targets, move = false) }
         if (targets.all { it.isMovableSource() }) {
             actions.item(getString(R.string.strip_move), R.drawable.ic_move) { performCopy(targets, move = true) }
         }
-        if (targets.all { it.canRead }) actions.item(getString(R.string.strip_compress), R.drawable.ic_compress) { performCompressFromMenu(targets, anchor) }
+        if (targets.all { it.isReadable }) actions.item(getString(R.string.strip_compress), R.drawable.ic_compress) { performCompressFromMenu(targets, anchor) }
         if (mutable) {
             actions.item(getString(R.string.batch_rename), R.drawable.ic_rename) { performBatchRename(targets) }
             actions.item(getString(R.string.action_delete), R.drawable.ic_delete, DANGER) { performDelete(targets) }
@@ -3208,7 +3255,7 @@ class PaneFragment : Fragment() {
             }
         } else {
             actions.item(getString(R.string.open_with_external), R.drawable.ic_open_with) { openExternal(file) }
-            actions.item(getString(R.string.open_how), R.drawable.ic_tune) { chooseOpen(file, sourceNode) }
+            actions.item(getString(R.string.open_as), R.drawable.ic_tune) { showOpenAsMenu(file, sourceNode) }
             actions.item(getString(R.string.action_pin_shortcut), R.drawable.ic_shortcut) { pinFileOpenShortcut(file) }
             actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFile(file) }
         }
@@ -3235,7 +3282,7 @@ class PaneFragment : Fragment() {
                 performCopy(listOf(file), move = false)
             }
             val archiveScheme = com.twig.fs.archive.Archives.schemeFor(file)
-            if (file.canRead && archiveScheme != null &&
+            if (file.isReadable && archiveScheme != null &&
                 runCatching { FsRegistry.of(archiveScheme) is com.twig.fs.archive.ArchiveFileSystem }.getOrDefault(false)) {
                 actions.item(getString(R.string.extract_to), R.drawable.ic_file_archive) { performExtract(file) }
             }
@@ -3342,9 +3389,8 @@ class PaneFragment : Fragment() {
     /**
      * Desktop shortcut for a single file: unlike [pinFileShortcut] (which just reveals a
      * directory in the tree), tapping this one opens the file directly — so first ask how:
-     * automatic dispatch (the default), as text, as hex, as video, or with one specific app chosen
-     * right now ([pickAppForShortcut] — not the in-app "Open with" menu's resolver, which
-     * can re-ask on every tap; a shortcut can't do that, so the choice is made once here).
+     * the default app, a file type, or a specific app chosen
+     * at creation time ([pickAppForShortcut]).
      */
     private fun pinFileOpenShortcut(file: XFile) {
         val ctx = requireContext()
@@ -3352,74 +3398,48 @@ class PaneFragment : Fragment() {
             toast(getString(R.string.pin_shortcut_unsupported)); return
         }
         val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.shortcut_open_auto), R.drawable.ic_shortcut) {
+        actions.item(getString(R.string.info_default_app), R.drawable.ic_shortcut) {
             pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_AUTO)
         }
-        actions.item(getString(R.string.open_text), R.drawable.ic_file_doc) {
-            pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_TEXT)
+        for (type in OpenType.entries.filterNot { it == OpenType.ANY }) {
+            actions.item(getString(type.label), type.icon) { pinFileShortcutWithMode(file, type.id) }
         }
-        actions.item(getString(R.string.open_hex), R.drawable.ic_file) {
-            pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_HEX)
-        }
-        actions.item(getString(R.string.open_video), R.drawable.ic_file_video) {
-            pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_VIDEO)
-        }
-        actions.item(getString(R.string.open_with_app), R.drawable.ic_open_with) {
+        actions.item(getString(R.string.shortcut_open_other_app), R.drawable.ic_open_with) {
             pickAppForShortcut(file)
         }
         showActionMenu(ctx, getString(R.string.shortcut_open_mode_title), actions)
     }
 
-    /**
-     * "With this app" mode: a pinned shortcut has no chance to show the system resolver's
-     * "just once / always" dialog on every tap the way the in-app "Open with" menu does —
-     * the app has to be picked once, now, and baked into the shortcut ([OpenFiles.resolveViewers]
-     * / [OpenFiles.openWithComponent]). Skips straight to pinning when there's only one candidate.
-     */
     private fun pickAppForShortcut(file: XFile) {
-        val ctx = requireContext()
-        val candidates = OpenFiles.resolveViewers(ctx, file)
-        if (candidates.isEmpty()) { toast(getString(R.string.open_no_app)); return }
-        if (candidates.size == 1) {
-            pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_EXTERNAL, candidates[0].componentOf())
-            return
-        }
-        val pm = ctx.packageManager
-        val adapter = object : ArrayAdapter<ResolveInfo>(
-            ctx, R.layout.item_menu_action, R.id.label, candidates,
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent)
-                val ri = getItem(position) ?: return v
-                v.findViewById<TextView>(R.id.label).text = ri.loadLabel(pm)
-                v.findViewById<ImageView>(R.id.icon).apply {
-                    imageTintList = null // real app icons, don't tint them like our own vectors
-                    setImageDrawable(ri.loadIcon(pm))
-                }
-                return v
+        val context = requireContext()
+        defaultAppPickerJob?.cancel()
+        defaultAppPickerJob = viewLifecycleOwner.lifecycleScope.launch {
+            DefaultApps.pickExternal(context, file) { target ->
+                pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_EXTERNAL, target.component, target.wildcard)
             }
         }
-        AlertDialog.Builder(ctx)
-            .setTitle(getString(R.string.open_with_app))
-            .setAdapter(adapter) { _, w -> pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_EXTERNAL, candidates[w].componentOf()) }
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .show()
     }
-
-    private fun ResolveInfo.componentOf() = ComponentName(activityInfo.packageName, activityInfo.name)
 
     /** Icon: the row's thumbnail if thumbnails are on and one is already cached (no fresh
      * generation triggered — see [Thumbs.cached]), otherwise the same type icon the row itself
      * falls back to. */
-    private fun pinFileShortcutWithMode(file: XFile, mode: String, component: ComponentName? = null) {
+    private fun pinFileShortcutWithMode(
+        file: XFile,
+        mode: String,
+        component: ComponentName? = null,
+        wildcard: Boolean = false,
+    ) {
         val ctx = requireContext()
         val id = "shortcut_" + (file.scheme + ":" + file.path).hashCode()
         val thumb = if (Prefs.thumbs(ctx) && Thumbs.canThumb(file)) Thumbs.cached(file) else null
         val icon = if (thumb != null) ShortcutIcons.of(ctx, thumb) else ShortcutIcons.of(ctx, FileIcons.baseIconRes(file))
+        val parent = if (mode == OpenType.SQLITE.id && file.scheme == SafFileSystem.SCHEME) {
+            viewModel.renameParent(file)
+        } else null
         val shortcut = ShortcutInfoCompat.Builder(ctx, id)
             .setShortLabel(file.name.ifEmpty { file.path })
             .setIcon(icon)
-            .setIntent(OpenShortcutActivity.intent(ctx, file, mode, component))
+            .setIntent(OpenShortcutActivity.intent(ctx, file, mode, component, parent, wildcard))
             .build()
         deliverShortcut(shortcut)
     }

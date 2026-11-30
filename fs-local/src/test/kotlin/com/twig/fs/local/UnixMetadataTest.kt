@@ -25,6 +25,62 @@ class UnixMetadataTest {
             time("lastModifiedTime"), time("lastAccessTime"), time("ctime"))
     }
 
+    @Test fun `browsing checks access only when requested and keeps listing equality stable`() {
+        val target = tmp.newFile("target")
+        val root = XFile("file", tmp.root.path, true)
+        val checks = mutableListOf<String>()
+        val fs = LocalFileSystem(tmp.root, readUnix = ::stat,
+            hasReadWriteAccess = { checks.add(it); true })
+        val first = fs.listForBrowsing(root).single()
+        val second = fs.listForBrowsing(root).single()
+        assertEquals(stat(target.path).mode, first.unixMode)
+        assertTrue(checks.isEmpty())
+
+        assertTrue(first.isReadable)
+        assertTrue(first.isWritable)
+        assertEquals(listOf(target.path), checks)
+        assertEquals(first, second)
+        assertEquals(first.hashCode(), second.hashCode())
+
+        assertTrue(fs.list(root).single().canWrite)
+        assertEquals(listOf(target.path, target.path), checks)
+    }
+
+    @Test fun `named staging lookups preserve size and defer access checks`() {
+        val target = tmp.newFile("partial").apply { writeText("payload") }
+        val root = XFile("file", tmp.root.path, true)
+        var checks = 0
+        val fs = LocalFileSystem(tmp.root, readUnix = ::stat,
+            hasReadWriteAccess = { checks++; true })
+
+        val entry = fs.findWriteEntries(root, setOf("partial", "missing")).single()
+        assertEquals(target.length(), entry.size)
+        assertEquals(0, checks)
+        assertTrue(entry.isWritable)
+        assertEquals(1, checks)
+    }
+
+    @Test fun `precise native metadata is reused while symlinks report target timestamps`() {
+        val target = tmp.newFile("target")
+        val targetTime = 1600000000123L
+        val snapshotTime = 1600000000456L
+        Files.setLastModifiedTime(target.toPath(), FileTime.fromMillis(targetTime))
+        val link = File(tmp.root, "link")
+        Files.createSymbolicLink(link.toPath(), target.toPath())
+        val accessChecks = mutableListOf<String>()
+        val fs = LocalFileSystem(tmp.root,
+            readUnix = { stat(it).copy(modified = snapshotTime) },
+            readLink = { Files.readSymbolicLink(File(it).toPath()).toString() },
+            unixModifiedHasMillis = true,
+            hasReadWriteAccess = { accessChecks.add(it); true },
+        )
+
+        val listed = fs.list(XFile("file", tmp.root.path, true)).associateBy { it.name }
+        assertEquals(snapshotTime, listed.getValue("target").lastModified)
+        assertEquals(targetTime, listed.getValue("link").lastModified)
+        assertEquals(listOf(target.path), accessChecks)
+    }
+
     @Test fun `ordinary listings use stat without context reads and links retain stream sizes`() {
         val target = tmp.newFile("target").apply { writeText("target bytes are longer than the link") }
         val preciseTime = 1600000000123L

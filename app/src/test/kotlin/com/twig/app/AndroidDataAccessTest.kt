@@ -73,6 +73,22 @@ class AndroidDataAccessTest {
         AndroidDataAccess.instance!!.refresh()
     }
 
+    @Test fun `only the Android data directory and its aliases are grant roots`() {
+        val data = File(Environment.getExternalStorageDirectory(), "Android/data").apply { mkdirs() }
+        val child = File(data, "ordinary").apply { mkdirs() }
+        val alias = File(data, "alias")
+        java.nio.file.Files.createSymbolicLink(alias.toPath(), data.toPath())
+        try {
+            assertTrue(AndroidDataAccess.isRoot(XFile("file", data.path, true)))
+            assertTrue(AndroidDataAccess.isRoot(XFile("file", child.path + "/..", true)))
+            assertTrue(AndroidDataAccess.isRoot(XFile("file", alias.path, true, isSymbolicLink = true)))
+            assertFalse(AndroidDataAccess.isRoot(XFile("file", child.path, true)))
+            assertFalse(AndroidDataAccess.isRoot(XFile("file", data.path, false)))
+        } finally {
+            java.nio.file.Files.delete(alias.toPath())
+        }
+    }
+
     @Test fun `grants map only their exact subtree and retain real SAF children`() {
         assertNull(AndroidDataAccess.instance!!.route(root.path))
         grant()

@@ -37,6 +37,26 @@ class SqliteSessionTest {
     }
     @After fun cleanup() { dir.deleteRecursively(); FsRegistry.unregister("sqlite-test") }
 
+    @Test fun `incoming content URI opens a standalone snapshot without looking for siblings`() {
+        writer().use { it.execSQL("CREATE TABLE incoming(value TEXT)") }
+        val original = file.readBytes()
+        val uri = android.net.Uri.parse("content://sqlite.test/opaque-id")
+        val resolver = org.robolectric.Shadows.shadowOf(context.contentResolver)
+        resolver.registerInputStreamSupplier(uri) { file.inputStream() }
+        val share = com.twig.app.ShareSourceFileSystem(context)
+        val previous = FsRegistry.all().firstOrNull { it.scheme == share.scheme }
+        FsRegistry.register(share)
+        try {
+            val source = share.wrap(uri, "opaque-id", original.size.toLong())
+            SqliteSession.open(context, source, signal()).use {
+                assertTrue(it.tables(signal()).any { table -> table.name == "incoming" })
+            }
+            assertArrayEquals(original, file.readBytes())
+        } finally {
+            if (previous != null) FsRegistry.register(previous) else FsRegistry.unregister(share.scheme)
+        }
+    }
+
     @Test fun `sorting applies before paging and agrees with filtered cells blobs and CSV`() {
         writer().use { db ->
             db.execSQL("CREATE TABLE entries(id INTEGER PRIMARY KEY, score INTEGER, label TEXT, payload BLOB)")

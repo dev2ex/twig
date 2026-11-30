@@ -87,6 +87,9 @@ object CompareStore {
 
     fun add(ctx: Context, s: CompareSession) = persist(ctx, all(ctx).filter { it.id != s.id } + s)
 
+    fun reorder(ctx: Context, ids: List<String>) =
+        reorderSavedItems(sp(ctx), KEY, ids) { CompareSession.fromJson(it).id }
+
     fun remove(ctx: Context, s: CompareSession) = persist(ctx, all(ctx).filter { it.id != s.id })
 
     /** Rename (the saved comparison's label is itself the user-visible display name, so just overwrite). */

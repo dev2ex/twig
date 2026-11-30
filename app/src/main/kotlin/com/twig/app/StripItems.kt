@@ -1,10 +1,22 @@
 package com.twig.app
 
-/** Stable identities for configurable actions; pinned landscape navigation stays available. */
+/** Stable identities shared by the strip and the main toolbar. */
 object StripItems {
-    data class Item(val id: String, val viewId: Int, val label: Int, val icon: Int, val visibleByDefault: Boolean = true)
+    data class Item(
+        val id: String,
+        val viewId: Int,
+        val label: Int,
+        val icon: Int,
+        val visibleByDefault: Boolean = true,
+    ) {
+        val canHide get() = id != "menu"
+    }
 
     val all = listOf(
+        Item("terminal", R.id.as_term, R.string.strip_term, R.drawable.ic_terminal),
+        Item("music", R.id.as_music, R.string.music_menu, R.drawable.ic_music_note),
+        Item("swap", R.id.as_swap, R.string.menu_swap_pane, R.drawable.ic_pane_to_right),
+        Item("menu", R.id.as_menu, R.string.strip_menu, R.drawable.ic_more_vert),
         Item("up", R.id.as_up, R.string.strip_up, R.drawable.ic_parent_directory),
         Item("sort", R.id.as_sort, R.string.action_sort, R.drawable.ic_sort),
         Item("refresh", R.id.as_refresh, R.string.action_refresh, R.drawable.ic_refresh),
@@ -24,8 +36,10 @@ object StripItems {
         Item("share", R.id.as_share, R.string.strip_share, R.drawable.ic_share_wifi),
         Item("exit", R.id.as_exit, R.string.action_exit, R.drawable.ic_exit, visibleByDefault = false),
     )
+    val toolbarDefaults = setOf("terminal", "music", "swap", "menu")
+    val ids = all.mapTo(linkedSetOf()) { it.id }
     private val byId = all.associateBy { it.id }
 
     fun ordered(ids: List<String>): List<Item> =
-        (ids + all.map { it.id }).distinct().mapNotNull { byId[it] }
+        (ids + StripItems.ids).distinct().mapNotNull { byId[it] }
 }

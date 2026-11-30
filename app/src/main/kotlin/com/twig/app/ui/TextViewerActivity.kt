@@ -237,11 +237,12 @@ class TextViewerActivity : TwigActivity() {
                 true
             }
         }
-        lang = CodeHighlighter.langFor(name)
+        val previewFormat = intent.getStringExtra(EXTRA_PREVIEW_FORMAT)
+        lang = CodeHighlighter.langFor(previewFormat?.let { "preview.$it" } ?: name)
         if (lang != null) {
             themeMenuItem = b.toolbar.menu.add(R.string.viewer_theme).setOnMenuItemClickListener { pickTheme(); true }
         }
-        val ext = name.substringAfterLast('.', "").lowercase()
+        val ext = previewFormat ?: name.substringAfterLast('.', "").lowercase()
         isHtml = ext == "html" || ext == "htm"
         isPreviewable = isHtml || lang?.markdown == true
         b.scroll.post { applyWrap() } // wait for layout to complete to get viewport width
@@ -668,7 +669,8 @@ class TextViewerActivity : TwigActivity() {
                         TextEncodingStore.put(this@TextViewerActivity, currentFile, cs)
                     }
                     fileName = currentFile.name
-                    intent.putExtra(EXTRA_SCHEME, currentFile.scheme).putExtra(EXTRA_PATH, currentFile.path)
+                    intent.removeExtra(EXTRA_PREVIEW_FORMAT)
+            intent.putExtra(EXTRA_SCHEME, currentFile.scheme).putExtra(EXTRA_PATH, currentFile.path)
                         .putExtra(EXTRA_NAME, fileName)
                     raw = text
                     rawLower = text.lowercase()
@@ -995,6 +997,7 @@ class TextViewerActivity : TwigActivity() {
         private const val EXTRA_PATH = "path"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_PREVIEW = "preview"
+        private const val EXTRA_PREVIEW_FORMAT = "previewFormat"
         private const val EXTRA_EDIT = "edit"
         private const val EXTRA_SAVE_PARENT = "save_parent"
         private const val MAX_BYTES = 1L * 1024 * 1024 // 1 MB cap, to avoid OOM
@@ -1015,7 +1018,7 @@ class TextViewerActivity : TwigActivity() {
          * [preview]: markdown/html open **rendered by default** — that is what you want to see
          * nine times out of ten, and the pencil in the action bar takes you to the source.
          * Pass `false` explicitly for the entry points that mean "show me the text"
-         * (`chooseOpen`'s open-as-text).
+         * (the Text option in Open as…).
          *
          * [edit]: go straight into edit mode once loaded (used when opening a newly-created empty file, saves one tap).
          */
@@ -1024,13 +1027,15 @@ class TextViewerActivity : TwigActivity() {
             file: XFile,
             preview: Boolean = OpenFiles.isPreviewable(file),
             edit: Boolean = false,
+            previewFormat: String? = null,
         ) {
             context.startActivity(
                 Intent(context, TextViewerActivity::class.java).apply {
                     putExtra(EXTRA_SCHEME, file.scheme)
                     putExtra(EXTRA_PATH, file.path)
                     putExtra(EXTRA_NAME, file.name)
-                    if (preview) putExtra(EXTRA_PREVIEW, true)
+                    if (preview || previewFormat != null) putExtra(EXTRA_PREVIEW, true)
+                    if (previewFormat != null) putExtra(EXTRA_PREVIEW_FORMAT, previewFormat)
                     if (edit) putExtra(EXTRA_EDIT, true)
                 },
             )

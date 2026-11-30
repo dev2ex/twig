@@ -124,10 +124,10 @@ object ShareDialogs {
             }
         }
 
+        val title = ClosableDialogTitle(ctx, R.string.share_title)
         val dialog = AlertDialog.Builder(ctx)
-            .setTitle(R.string.share_title)
+            .setCustomTitle(title)
             .setView(b.root)
-            .setNegativeButton(R.string.dialog_close, null)
             .setPositiveButton(
                 if (running != null) R.string.share_stop else R.string.share_start,
                 null, // We take over the click ourselves, so a validation failure doesn't still dismiss the dialog.
@@ -138,6 +138,7 @@ object ShareDialogs {
             )
             .create()
 
+        title.closeDialogOnClick(dialog)
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (running != null) {
