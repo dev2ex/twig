@@ -44,7 +44,8 @@ object DeleteUi {
         val app = context.applicationContext
         scope.launch {
             val store = TrashStore(app)
-            val planned = withContext(Dispatchers.IO) { runCatching { store.plan(files) } }
+            val enabled = Prefs.trashEnabled(app)
+            val planned = withContext(Dispatchers.IO) { runCatching { store.plan(files, checkRecycle = enabled) } }
             val plan = planned.getOrElse {
                 Toast.makeText(context, it.message?.takeIf { message -> message.isNotBlank() } ?: context.getString(R.string.err_failed), Toast.LENGTH_LONG).show()
                 return@launch
@@ -52,7 +53,6 @@ object DeleteUi {
             if (plan.isEmpty()) return@launch
             if (context is LifecycleOwner && !context.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
                 return@launch
-            val enabled = Prefs.trashEnabled(app)
             if (skipTrashConfirmation && enabled && plan.all { it.volume != null }) {
                 runConfirmed(context, scope, Transfers.Work.Delete(plan, true), onFinished)
                 return@launch

@@ -182,6 +182,8 @@ object Transfers {
             pendingConflict?.answer(null) // If we're stuck on the conflict dialog, release it so the transfer thread sees the cancel flag
         }
 
+        internal val deletesLocalEntries = (work as? Work.Delete)?.items?.any { it.scheme == "file" } == true
+
         val isShare: Boolean get() = work is Work.Share
         val isDelete: Boolean get() = work is Work.Delete || work is Work.Purge
         val isCompress: Boolean get() = work is Work.Compress
@@ -484,9 +486,8 @@ object Transfers {
                 if (firstError == null) firstError = it
                 failed++
             }
-            listener.onItemDone(file.isDir)
             s.totalProgress = ((index + 1L) * 1000 / items.size).toInt()
-            post(s)
+            listener.onItemDone(file.isDir)
         }
         if (failed > 0) throw java.io.IOException(
             ctx.getString(R.string.compare_sync_delete_failed, failed) + "\n" +

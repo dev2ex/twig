@@ -261,6 +261,22 @@ class TrashStoreTest {
         assertEquals(listOf(later.directory), store.snapshot().entries.map { it.directory })
     }
 
+    @Test fun `permanent deletion skips recycle probes and prunes selected descendants`() {
+        val folder = File(root, "folder").apply { mkdir() }
+        val child = file("folder/child")
+        val alias = File(root, "alias")
+        Files.createSymbolicLink(alias.toPath(), folder.toPath())
+        val unrelated = (1..5000).map { XFile("file", File(root, "file-$it").path, false) }
+        val permanent = TrashStore(app, volumes = { error("Permanent deletion must not inspect volumes") })
+        LocalFileSystem.documentAccess = { error("Permanent deletion must not probe recycle routing") }
+
+        val planned = permanent.plan(unrelated + listOf(xf(folder), xf(child), xf(File(alias, child.name))),
+            checkRecycle = false)
+
+        assertEquals(unrelated.map { it.path } + folder.path, planned.map { it.file.path })
+        assertTrue(planned.all { it.volume == null })
+    }
+
     @Test fun `plans prune nested selections and exclude remote SAF protected and trash paths`() {
         val original = file("folder/child.txt")
         val plan = store.plan(listOf(xf(original.parentFile!!), xf(original)))

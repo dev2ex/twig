@@ -259,7 +259,9 @@ main UI present.
 
 Trash: `TrashStore` keeps local shared-storage deletions on their original volume;
 `DeleteUi` distinguishes recoverable and permanent deletion across pane/viewer/compare
-entry points. Confirmed deletions and trash purges use `Transfers` / `TransferService`
+entry points. Deletion planning folds selected descendants into their selected local
+ancestor and shares parent-directory checks within the batch. With trash disabled,
+it skips recycle eligibility checks. Confirmed deletions and trash purges use `Transfers` / `TransferService`
 for background progress; cancellation stops between backend calls. `TrashFileSystem` expands in the pane; `TrashDialogs` restores or purges entries. No privileged, SAF or
 network fallback for recycling. See [trash safety](../lessons/trash.md).
 

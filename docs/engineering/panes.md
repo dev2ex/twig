@@ -61,6 +61,8 @@ symlinks, and ordinary filesystem listings keep their existing access checks. Ex
 (`PaneFragment.syncObservers`), including attribute-only changes such as timestamp updates.
 Watcher-triggered refreshes wait for an active copy or move into a local destination
 to finish. Transfer completion refreshes both panes, including after cancellation or failure.
+During a batch deleting local entries, each watching pane defers its refresh and
+catches up once the deletion session ends.
 The watchers stay registered while the app is in the
 background, so a resume re-lists the current directory on any backend and re-lists the
 expanded local directories only when a watcher event was missed or the app was away for
