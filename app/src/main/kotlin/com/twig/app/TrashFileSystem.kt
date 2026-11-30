@@ -2,11 +2,10 @@ package com.twig.app
 
 import android.content.Context
 import android.net.Uri
-import android.system.Os
 import android.system.OsConstants
+import android.system.StructStat
 import com.twig.core.FileSystem
 import com.twig.core.XFile
-import java.io.File
 import java.io.IOException
 
 /** Read-only view of recovery payloads, rendered by the ordinary expandable pane tree. */
@@ -26,56 +25,65 @@ class TrashFileSystem(private val ctx: Context, val store: TrashStore = TrashSto
         entries[file.path.removePrefix("/").substringBefore('/')]?.deletedAt?.takeIf { it > 0 }
         else null
 
-    fun item(file: XFile): Item {
+    fun item(file: XFile): Item = locate(file).also { store.payload(it.entry, it.relative) }
+
+    private fun locate(file: XFile): Item {
         if (file.scheme != scheme || file.path == "/") failure(file.path)
         val parts = file.path.removePrefix("/").split('/', limit = 2)
         val entry = entries[parts[0]] ?: store.snapshot().entries.associateBy(::token).let {
             entries = it
             it[parts[0]] ?: failure(file.path)
         }
-        return Item(entry, parts.getOrElse(1) { "" }).also { store.payload(it.entry, it.relative) }
+        return Item(entry, parts.getOrElse(1) { "" })
     }
-    private fun node(entry: TrashStore.Entry, relative: String): XFile {
-        val payload = store.payload(entry, relative)
-        val st = Os.lstat(payload.path)
-        val directory = OsConstants.S_ISDIR(st.st_mode)
-        return XFile(scheme, "/${token(entry)}" + if (relative.isEmpty()) "" else "/$relative",
-            directory, size = if (directory) 0 else st.st_size, lastModified = st.st_mtime * 1000,
-            canRead = directory || OsConstants.S_ISREG(st.st_mode), canWrite = false,
-            displayName = if (relative.isEmpty()) entry.name else File(relative).name)
+
+    private fun path(entry: TrashStore.Entry, relative: String): String =
+        "/${token(entry)}" + if (relative.isEmpty()) "" else "/$relative"
+
+    private fun node(path: String, name: String, stat: StructStat): XFile {
+        val directory = OsConstants.S_ISDIR(stat.st_mode)
+        return XFile(scheme, path, directory, size = if (directory) 0 else stat.st_size,
+            lastModified = stat.st_mtime * 1000,
+            canRead = directory || OsConstants.S_ISREG(stat.st_mode), canWrite = false,
+            displayName = name)
     }
+
     override fun resolve(path: String): XFile {
         if (path == "/") return root()
-        val item = item(XFile(scheme, path, false))
-        return node(item.entry, item.relative)
+        val (entry, relative) = locate(XFile(scheme, path, false))
+        val payload = store.inspectPayload(entry, relative)
+        return node(path(entry, relative), if (relative.isEmpty()) entry.name else payload.file.name, payload.stat)
     }
+
     override fun list(dir: XFile): List<XFile> {
         if (dir.path == "/") {
             val snapshot = store.snapshot()
             entries = snapshot.entries.associateBy(::token)
             notices = snapshot.damaged.map { ctx.getString(R.string.trash_invalid, it) }
-            return snapshot.entries.map { node(it, "") }.sortedWith(order)
+            return snapshot.entries.map { entry ->
+                node(path(entry, ""), entry.name, store.inspectPayload(entry, "").stat)
+            }.sortedWith(order)
         }
-        val item = item(dir)
-        val payload = store.payload(item.entry, item.relative)
-        if (!OsConstants.S_ISDIR(Os.lstat(payload.path).st_mode)) failure(dir.path)
-        return (payload.listFiles() ?: failure(dir.path)).map {
-            node(item.entry, if (item.relative.isEmpty()) it.name else "${item.relative}/${it.name}")
+        val (entry, relative) = locate(dir)
+        val parentPath = path(entry, relative)
+        return store.listPayload(entry, relative).map { (child, stat) ->
+            node("$parentPath/${child.name}", child.name, stat)
         }.sortedWith(order)
     }
-    override fun openInput(file: XFile): java.io.InputStream {
-        val item = item(file)
-        val payload = store.payload(item.entry, item.relative)
-        if (!OsConstants.S_ISREG(Os.lstat(payload.path).st_mode)) failure(file.path)
-        return payload.inputStream()
+
+    private fun regularPayload(file: XFile): TrashStore.Payload {
+        val (entry, relative) = locate(file)
+        val payload = store.inspectPayload(entry, relative)
+        if (!OsConstants.S_ISREG(payload.stat.st_mode)) failure(file.path)
+        return payload
     }
+
+    override fun openInput(file: XFile): java.io.InputStream = regularPayload(file).file.inputStream()
+
     /** Local decoder input only; retain the original name for type detection and thumbnail keys. */
-    fun thumbnailSource(file: XFile): XFile {
-        val item = item(file)
-        val payload = store.payload(item.entry, item.relative)
-        if (!OsConstants.S_ISREG(Os.lstat(payload.path).st_mode)) failure(file.path)
-        return file.copy(scheme = "file", path = payload.path, displayName = file.name)
-    }
+    fun thumbnailSource(file: XFile): XFile =
+        file.copy(scheme = "file", path = regularPayload(file).file.path, displayName = file.name)
+
     override fun exists(file: XFile) = runCatching { resolve(file.path) }.isSuccess
     override fun writable() = false
     override fun openOutput(file: XFile, append: Boolean): java.io.OutputStream = failure(file.path)

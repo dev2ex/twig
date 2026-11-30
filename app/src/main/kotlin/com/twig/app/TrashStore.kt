@@ -5,6 +5,7 @@ import android.os.Environment
 import android.system.Os
 import android.system.OsConstants
 import android.system.ErrnoException
+import android.system.StructStat
 import android.util.AtomicFile
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
@@ -172,8 +173,12 @@ class TrashStore(
         if (!validDirectory(entry.directory, bucket)) fail(entry.directory.path)
     }
 
+    internal data class Payload(val file: File, val stat: StructStat)
+
+    fun payload(entry: Entry, relative: String = ""): File = inspectPayload(entry, relative).file
+
     /** Validate every ancestor without following links; a final symlink may only be moved or purged. */
-    fun payload(entry: Entry, relative: String = ""): File = synchronized(lock) {
+    internal fun inspectPayload(entry: Entry, relative: String): Payload = synchronized(lock) {
         checkEntry(entry)
         val root = File(entry.directory, PAYLOAD)
         var current = root
@@ -185,8 +190,15 @@ class TrashStore(
                 current = File(current, part)
             }
         }
-        if (!exists(current)) fail(current.path)
-        current
+        Payload(current, stat(current) ?: fail(current.path))
+    }
+
+    /** Validate the directory once, then lstat its immediate children without following links. */
+    internal fun listPayload(entry: Entry, relative: String): List<Payload> = synchronized(lock) {
+        val directory = inspectPayload(entry, relative)
+        if (!OsConstants.S_ISDIR(directory.stat.st_mode)) fail(directory.file.path)
+        val children = directory.file.listFiles() ?: fail(directory.file.path)
+        children.map { child -> Payload(child, stat(child) ?: fail(child.path)) }
     }
 
     fun originalPath(entry: Entry, relative: String = ""): String = synchronized(lock) {

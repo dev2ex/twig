@@ -262,7 +262,9 @@ Trash: `TrashStore` keeps local shared-storage deletions on their original volum
 entry points. Deletion planning folds selected descendants into their selected local
 ancestor and shares parent-directory checks within the batch. With trash disabled,
 it skips recycle eligibility checks. Confirmed deletions and trash purges use `Transfers` / `TransferService`
-for background progress; cancellation stops between backend calls. `TrashFileSystem` expands in the pane; `TrashDialogs` restores or purges entries. No privileged, SAF or
+for background progress; cancellation stops between backend calls. `TrashFileSystem`
+expands in the pane. Child listings validate the payload directory once and reuse
+one no-follow stat per child for display metadata. `TrashDialogs` restores or purges entries. No privileged, SAF or
 network fallback for recycling. See [trash safety](../lessons/trash.md).
 
 ## Transfer retries
