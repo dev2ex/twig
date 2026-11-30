@@ -777,7 +777,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         }
         val draft = source?.destinationState?.draft ?: return null
-        val target = siblingOf(source)?.viewModel?.currentDir
+        val target = siblingOf(source)?.operationDirectory()
         val reason = if (target == null) R.string.msg_dest_not_writable else draft.blockReason(target)
         b.tvCopyDestinationLabel.setText(when {
             draft.extraction != null -> R.string.extract_to
@@ -884,14 +884,15 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun startCompare(reversed: Boolean = false) {
+        if (activePane()?.hasSqliteVirtualSelection() == true) return
         checkedComparePair()?.let { pair ->
             val (left, right) = if (reversed) pair.asReversed() else pair
             val title = if (left.name == right.name) left.name else "${left.name} ↔ ${right.name}"
             startActivity(CompareActivity.filePairIntent(this, left, right, title))
             return
         }
-        val l = paneAt(0)?.viewModel?.currentDir
-        val r = paneAt(1)?.viewModel?.currentDir
+        val l = paneAt(0)?.operationDirectory()
+        val r = paneAt(1)?.operationDirectory()
         if (l == null || r == null) {
             android.widget.Toast.makeText(this, R.string.compare_need_two, android.widget.Toast.LENGTH_SHORT).show()
             return
@@ -989,7 +990,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         val pane = activePane()?.takeIf { it.isReady() }
         val actions = pane?.stripActions() ?: PaneFragment.StripActions()
         val choosing = destinationSource() != null
-        val compare = pane?.viewModel?.currentDir?.isDir == true || checkedComparePair() != null
+        val compare = pane?.hasSqliteVirtualSelection() != true &&
+            (pane?.operationDirectory()?.isDir == true || checkedComparePair() != null)
         for (s in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) {
             setStripEnabled(s.asNewFolder, actions.create)
             setStripEnabled(s.asPattern, actions.pattern && !choosing)

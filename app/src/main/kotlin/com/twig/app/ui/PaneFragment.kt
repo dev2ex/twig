@@ -299,6 +299,10 @@ class PaneFragment : Fragment() {
             onInfo = { node -> viewModel.toggleInfo(node) },
             onInfoLongClick = { node -> viewModel.showInfo(node.file, 1) },
             onSqliteCommand = { node, command -> viewModel.sqliteCommand(node, command) },
+            onSqliteFocus = { node ->
+                host?.onPaneTouched(this)
+                if (viewModel.state.value.currentKey != node.key) viewModel.highlightNode(node)
+            },
             onSqlitePage = { node, offset -> viewModel.sqlitePage(node, offset) },
             onSqliteFilter = { node, column -> showSqliteFilter(node, column) },
             onSqliteSort = { node, column -> viewModel.sqliteSort(node, column) },
@@ -945,6 +949,7 @@ class PaneFragment : Fragment() {
 
     fun actionUp() {
         if (mapMode) { handleBack(); return }
+        if (viewModel.sqlitePathTarget() != null) pendingScrollToCurrent = true
         viewModel.up()
     }
 
@@ -1075,7 +1080,7 @@ class PaneFragment : Fragment() {
     /** Action bar "Treemap" toggle: for the green-highlighted directory / archive (current directory when nothing is highlighted). */
     fun actionTreemap() {
         if (mapMode) { exitTreemap(); return }
-        val t = viewModel.currentSelection() ?: viewModel.currentDir
+        val t = viewModel.currentSelection() ?: operationDirectory()
         if (t == null || (!t.isDir && !com.twig.fs.archive.Archives.isArchive(t))) {
             toast(getString(R.string.msg_pick_dir_first)); return
         }
@@ -1255,7 +1260,7 @@ class PaneFragment : Fragment() {
 
     fun actionPatternSelection(invert: Boolean = false) {
         if (!isReady() || mapMode || host?.isChoosingDestination() == true) return
-        val dir = viewModel.currentDir ?: return
+        val dir = operationDirectory() ?: return
         val folder = viewModel.openDirectoryRow(adapter.currentList) ?: return
         val ctx = requireContext()
         if (invert) {
@@ -1265,7 +1270,7 @@ class PaneFragment : Fragment() {
         }
         PatternSelectionDialog.show(ctx) { action, pattern, types ->
             if (!isReady() || mapMode || host?.isChoosingDestination() == true) return@show
-            val current = viewModel.currentDir ?: return@show
+            val current = operationDirectory() ?: return@show
             if (current.scheme != dir.scheme || current.path != dir.path) return@show
             val target = viewModel.openDirectoryRow(adapter.currentList)?.takeIf { it.key == folder.key }
                 ?: return@show
@@ -1300,7 +1305,7 @@ class PaneFragment : Fragment() {
             promptSqliteSearch(database, query, table)
             return
         }
-        val t = viewModel.currentSelection() ?: viewModel.currentDir
+        val t = viewModel.currentSelection() ?: operationDirectory()
         if (t == null || !t.isDir) {
             toast(getString(R.string.msg_pick_dir_first)); return
         }
@@ -1496,12 +1501,12 @@ class PaneFragment : Fragment() {
     }
 
     fun actionNewTextFile() {
-        val dir = viewModel.currentDir ?: return toast(getString(R.string.msg_pick_dir_first))
+        val dir = operationDirectory() ?: return toast(getString(R.string.msg_pick_dir_first))
         if (dir.isWritableDir()) performNewTextFile(dir)
     }
 
     fun actionTerminal() {
-        val dir = viewModel.currentDir ?: return toast(getString(R.string.msg_pick_dir_first))
+        val dir = operationDirectory() ?: return toast(getString(R.string.msg_pick_dir_first))
         when {
             dir.scheme == "file" -> TerminalActivity.startLocal(requireContext(), dir.path)
             FsRegistry.of(dir) is com.twig.fs.network.SftpFileSystem ->
@@ -1511,7 +1516,7 @@ class PaneFragment : Fragment() {
     }
 
     fun actionNewFolder() {
-        val dir = viewModel.currentDir ?: return toast(getString(R.string.msg_pick_dir_first))
+        val dir = operationDirectory() ?: return toast(getString(R.string.msg_pick_dir_first))
         performNewFolder(dir)
     }
 
@@ -1600,6 +1605,7 @@ class PaneFragment : Fragment() {
     }.getOrNull()
 
     private fun selectionOrCurrent(readOnly: Boolean = false): List<XFile> {
+        if (hasSqliteVirtualSelection()) return emptyList()
         // Reading may include a favorite or storage root; mutation keeps the VM's root protections.
         val current = viewModel.currentSelection() ?: viewModel.currentDir.takeIf { readOnly }?.let {
             // A filesystem root is readable, but '/' is not a valid destination entry name.
@@ -1639,10 +1645,11 @@ class PaneFragment : Fragment() {
 
     /** Check source availability without IO; transfer destinations are validated when clicked. */
     fun stripActions(): StripActions {
+        if (hasSqliteVirtualSelection()) return StripActions(search = viewModel.sqliteSearchTarget() != null)
         val sources = selectionOrCurrent()
         val modify = sources.isNotEmpty() && sources.all { it.isMutable() }
         val transfer = selectionOrCurrent(readOnly = true).isNotEmpty()
-        val target = viewModel.currentSelection() ?: viewModel.currentDir
+        val target = viewModel.currentSelection() ?: operationDirectory()
         return StripActions(
             create = canCreateHere(),
             copy = transfer,
@@ -1656,7 +1663,12 @@ class PaneFragment : Fragment() {
         )
     }
 
-    fun canCreateHere(): Boolean = viewModel.currentDir?.isWritableDir() == true
+    internal fun hasSqliteVirtualSelection(): Boolean = !mapMode && viewModel.hasSqliteVirtualSelection()
+
+    internal fun operationDirectory(): XFile? =
+        viewModel.currentDir.takeUnless { hasSqliteVirtualSelection() }
+
+    fun canCreateHere(): Boolean = operationDirectory()?.isWritableDir() == true
 
     fun actionDuplicate(immediate: Boolean = false) {
         val files = selectionOrCurrent().distinctBy { it.scheme to it.path }
@@ -1862,7 +1874,7 @@ class PaneFragment : Fragment() {
      * This pane's paste target = the green-highlighted current directory. In treemap mode the green frame is invisible,
      * so return null and let the bar prompt to pick a directory — otherwise we'd paste to somewhere the user can't see right now.
      */
-    fun clipTarget(): XFile? = if (mapMode) null else viewModel.currentDir
+    fun clipTarget(): XFile? = if (mapMode) null else operationDirectory()
 
     /** Paste-target display text (the line on the bar); null when there is no target. */
     fun clipTargetLabel(): String? = clipTarget()?.let { pathLabel(it) }
@@ -1914,7 +1926,7 @@ class PaneFragment : Fragment() {
             return
         }
         val sibling = host?.siblingOf(this)
-        val dest = sibling?.viewModel?.currentDir
+        val dest = sibling?.operationDirectory()
         if (immediate && dest?.isWritableDir() == true && FileClipboard.pasteBlockReason(dest, sel) == null) {
             startTransfer(sel, dest, move, null)
             return
@@ -2067,7 +2079,7 @@ class PaneFragment : Fragment() {
     private fun prepareCompression(selected: List<XFile>, allowMove: Boolean, immediate: Boolean, nameFrom: XFile? = null) {
         val sel = normalizedSources(selected)
         if (childFragmentManager.findFragmentByTag(DestinationState.CONFIRMATION_TAG) != null) return
-        val dest = host?.siblingOf(this)?.viewModel?.currentDir
+        val dest = host?.siblingOf(this)?.operationDirectory()
         val format = Prefs.compressFormat(requireContext())
         val level = Prefs.compressLevel(requireContext())
         val paths = sourcePaths(sel)
@@ -2234,7 +2246,7 @@ class PaneFragment : Fragment() {
                     performExtract(sources.single(), original)
                     return@launch
                 }
-                val dest = host?.siblingOf(this@PaneFragment)?.viewModel?.currentDir
+                val dest = host?.siblingOf(this@PaneFragment)?.operationDirectory()
                 val sourceDirectory = (viewModel.renameParent(original) ?: withContext(Dispatchers.IO) {
                     FsRegistry.of(original).parentOf(original)
                 })?.takeIf { it.isWritableDir() }

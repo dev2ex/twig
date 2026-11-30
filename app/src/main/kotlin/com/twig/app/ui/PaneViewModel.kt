@@ -503,6 +503,14 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sqliteCsvWriter(node: SqliteNode, columns: Set<String>) = sqliteTree.csvWriter(node, columns)
 
+    internal fun hasSqliteVirtualSelection(): Boolean {
+        val state = state.value
+        return when (state.rows.firstOrNull { it.key == state.currentKey }) {
+            is SqliteNode, is SqliteSearchNode, is SqliteQueryNode -> true
+            else -> false
+        }
+    }
+
     /** Resolve SQLite rows for address-bar display without changing the current directory. */
     internal fun sqlitePathTarget(state: State = this.state.value): FileNode? {
         return when (val selected = state.rows.firstOrNull { it.key == state.currentKey }) {
@@ -2099,6 +2107,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun up() {
         val key = currentKey ?: return
+        val sqlite = sqlitePathTarget()
+        if (sqlite != null) {
+            upFromSqlite(key, sqlite)
+            return
+        }
         when {
             key.startsWith("g:") -> {
                 clearExpansionBelow(key)
@@ -2131,6 +2144,47 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
         closeAllInfo()
         rebuild()
+    }
+
+    private fun upFromSqlite(key: String, database: FileNode) {
+        if (key != database.key) {
+            closeAllInfo()
+            currentKey = database.key
+            scrollKey = database.key
+            rebuild()
+            return
+        }
+
+        // Follow this row's visible branch first. The same file may also appear under a favorite
+        // or a temporary mount, and currentDir can belong to a different open branch.
+        val ancestors = ancestorKeysOf(database)
+        val rows = state.value.rows
+        val parent = rows.asReversed().firstNotNullOfOrNull { row ->
+            val listed = row.key in ancestors && children[row.key]?.any {
+                it.scheme == database.file.scheme && it.path == database.file.path
+            } == true
+            if (listed) {
+                (mountRoots[row.key] ?: keyFile[row.key])?.takeIf { it.isDir }?.let { row.key to it }
+            } else null
+        } ?: parentRow(database.file)?.takeIf { (parentKey, _) -> rows.any { it.key == parentKey } }
+            ?.let { (parentKey, file) -> parentKey to (mountRoots[parentKey] ?: file) }
+
+        if (parent != null) {
+            clearExpansionBelow(database.key)
+            closeAllInfo()
+            currentKey = parent.first
+            currentDir = parent.second
+            scrollKey = parent.first
+            rebuild()
+        } else {
+            val directory = mountedSqliteParent?.takeIf { fileKey(it.first) == fileKey(database.file) }?.second
+                ?: runCatching { FsRegistry.of(database.file).parentOf(database.file) }.getOrNull()
+                ?: return
+            clearExpansionBelow(database.key)
+            closeAllInfo()
+            rebuild()
+            revealPath(directory)
+        }
     }
 
     /**

@@ -48,6 +48,7 @@ class SqliteGridView @JvmOverloads constructor(context: Context, attrs: Attribut
     private var rowAt: (Int) -> List<SqliteCell>? = { null }
     private var errorAt: (Int) -> String? = { null }
     private var requestRow: (Int) -> Unit = {}
+    private var onGridFocus: () -> Unit = {}
     private var onCell: (Int, Int) -> Unit = { _, _ -> }
     private var onHeader: ((Int) -> Unit)? = null
     private var onHeaderLongClick: ((Int) -> Unit)? = null
@@ -171,7 +172,8 @@ class SqliteGridView @JvmOverloads constructor(context: Context, attrs: Attribut
         minimumHeight = (rowHeight * 3).toInt()
     }
 
-    fun bind(node: SqliteDataNode, load: (Int) -> Unit, cell: (Int, Int) -> Unit, header: (Int) -> Unit = {}, filter: (Int) -> Unit = {}) {
+    fun bind(node: SqliteDataNode, load: (Int) -> Unit, cell: (Int, Int) -> Unit,
+        header: (Int) -> Unit = {}, filter: (Int) -> Unit = {}, focus: () -> Unit = {}) {
         val state = node.state
         bind(node.key, state.table.visibleColumns.map { it.name }, state.rowCount, state.viewport,
             rowAt = { row -> state.pages[row / state.pageSize * state.pageSize]
@@ -185,7 +187,7 @@ class SqliteGridView @JvmOverloads constructor(context: Context, attrs: Attribut
                 i.takeUnless { col.type.contains("BLOB", ignoreCase = true) }
             }.toSet(), filteredColumns = state.table.visibleColumns.mapIndexedNotNull { i, col ->
                 i.takeIf { state.filters.any { it.column == col.name } }
-            }.toSet())
+            }.toSet(), focus = focus)
     }
 
     fun bind(key: String, headings: List<String>, count: Int, viewport: SqliteViewport,
@@ -193,7 +195,7 @@ class SqliteGridView @JvmOverloads constructor(context: Context, attrs: Attribut
         request: (Int) -> Unit = {}, cell: (Int, Int) -> Unit = { _, _ -> },
         header: ((Int) -> Unit)? = null, sort: SqliteSort? = null,
         headerLongClick: ((Int) -> Unit)? = null, filterableColumns: Set<Int> = emptySet(),
-        filteredColumns: Set<Int> = emptySet()) {
+        filteredColumns: Set<Int> = emptySet(), focus: () -> Unit = {}) {
         if (owner != key || this.sort != sort || position !== viewport) scroller.abortAnimation()
         owner = key
         position = viewport
@@ -202,6 +204,7 @@ class SqliteGridView @JvmOverloads constructor(context: Context, attrs: Attribut
         this.rowAt = rowAt
         this.errorAt = errorAt
         requestRow = request
+        onGridFocus = focus
         onCell = cell
         onHeader = header
         onHeaderLongClick = headerLongClick
@@ -223,6 +226,7 @@ class SqliteGridView @JvmOverloads constructor(context: Context, attrs: Attribut
         owner = null
         headers = emptyList(); widths = emptyList(); rows = 0
         rowAt = { null }; errorAt = { null }; requestRow = {}; onCell = { _, _ -> }
+        onGridFocus = {}
         onHeader = null; onHeaderLongClick = null; filterable = emptySet(); filtered = emptySet()
         sort = null
         position = SqliteViewport()
@@ -347,6 +351,7 @@ class SqliteGridView @JvmOverloads constructor(context: Context, attrs: Attribut
         position.selectedRow = row
         invalidate()
         accessibility.invalidateRoot()
+        onGridFocus()
     }
 
     private fun activate(row: Int, column: Int, longPress: Boolean) {

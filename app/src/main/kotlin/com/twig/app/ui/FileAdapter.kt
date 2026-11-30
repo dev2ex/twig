@@ -91,6 +91,7 @@ class FileAdapter(
     private val selectFilesByRow: Boolean = false,
     private val selection: PaneSelection = PaneSelection(),
     private val onSqliteCommand: (SqliteNode, SqliteCommand) -> Unit = { _, _ -> },
+    private val onSqliteFocus: (SqliteDataNode) -> Unit = {},
     private val onSqlitePage: (SqliteDataNode, Int) -> Unit = { _, _ -> },
     private val onSqliteFilter: (SqliteDataNode, Int) -> Unit = { _, _ -> },
     private val onSqliteSort: (SqliteDataNode, Int) -> Unit = { _, _ -> },
@@ -475,7 +476,13 @@ class FileAdapter(
     }
 
     private inner class SqliteDataVH(private val binding: ItemSqliteDataBinding) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(node: SqliteDataNode) = binding.sqliteGrid.bind(node, { onSqlitePage(node, it) }, { row, column -> onSqliteCell(node, row, column) }, { onSqliteSort(node, it) }, { onSqliteFilter(node, it) })
+        fun bind(node: SqliteDataNode) = binding.sqliteGrid.bind(node,
+            load = { onSqlitePage(node, it) },
+            cell = { row, column -> onSqliteCell(node, row, column) },
+            header = { onSqliteSort(node, it) },
+            filter = { onSqliteFilter(node, it) },
+            focus = { onSqliteFocus(node) },
+        )
         fun release() = binding.sqliteGrid.release()
     }
     private inner class SqliteInfoVH(private val card: SqliteInfoView) : RecyclerView.ViewHolder(card) {

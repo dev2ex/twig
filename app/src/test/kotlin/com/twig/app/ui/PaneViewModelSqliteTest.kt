@@ -90,6 +90,19 @@ class PaneViewModelSqliteTest {
             advanceUntilIdle()
             assertTrue(vm.state.value.rows.none { it is SqliteQueryNode })
             assertTrue(vm.expandedDescriptors().none { "sqlite-query" in it || "query_result" in it })
+            val rootKey = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+                .first { it.file.path == root.path && it.expanded }.key
+            val table = vm.state.value.rows.filterIsInstance<SqliteTableNode>().single { it.state.table.name == "entries" }
+            vm.currentDir = com.twig.core.XFile("file", "/different-branch", isDir = true)
+            vm.toggle(table)
+            advanceUntilIdle()
+            vm.up()
+            assertEquals(database().key, vm.state.value.currentKey)
+            assertTrue(database().expanded)
+            vm.up()
+            assertEquals(rootKey, vm.state.value.currentKey)
+            assertEquals(root.path, vm.state.value.currentDir?.path)
+            assertFalse(database().expanded)
         } finally {
             store.clear()
             advanceUntilIdle()

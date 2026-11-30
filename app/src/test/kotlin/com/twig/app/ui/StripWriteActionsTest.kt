@@ -321,6 +321,48 @@ class StripWriteActionsTest {
         assertEquals("the rows never landed, so a selection over them could not be asserted", size, adapter.currentList.size)
     }
 
+    @Test fun `SQLite virtual selection disables file actions without using the containing directory`() {
+        val pane = pane0()
+        val vm = pane.viewModel
+        val directory = XFile("file", "/source", true)
+        val database = PaneViewModel.FileNode(XFile("file", "/source/example.db", false), 1, true, true)
+        val schema = com.twig.app.sqlite.SqliteTable("entries", "", emptyList(),
+            com.twig.app.sqlite.SqliteIdentity(null, emptyList()))
+        val table = SqliteTableNode(database.key, 2, SqliteTableState(schema))
+        val data = SqliteDataNode(database.key, 3, table.state)
+        val query = SqliteQueryNode(database.key, 2, "run", "SELECT 1", true, false, 0L, null, null)
+        val state = ReflectionHelpers.getField<kotlinx.coroutines.flow.MutableStateFlow<PaneViewModel.State>>(vm, "_state")
+        ReflectionHelpers.setField(activity, "activeIndex", 0)
+        ReflectionHelpers.getField<MutableMap<String, XFile>>(vm, "keyFile")[database.key] = database.file
+        vm.currentDir = directory
+
+        fun select(node: PaneViewModel.Node) {
+            ReflectionHelpers.setField(vm, "currentKey", node.key)
+            state.value = state.value.copy(rows = listOf(database, table, data, query),
+                currentKey = node.key, currentDir = directory)
+            idle()
+            activity.onClipTargetChanged()
+        }
+
+        select(database)
+        assertStrip(R.id.as_copy, true)
+        for (node in listOf(table, data, query)) {
+            select(node)
+            for (button in listOf(R.id.as_copy, R.id.as_compress, R.id.as_move, R.id.as_delete,
+                R.id.as_rename, R.id.as_duplicate, R.id.as_new_folder, R.id.as_compare, R.id.as_pattern,
+                R.id.as_map, R.id.as_info)) {
+                assertStrip(button, false)
+            }
+            assertEquals(null, pane.clipTarget())
+            assertEquals(directory, vm.currentDir)
+            pane.actionCopy(move = false)
+            assertEquals(null, pane.destinationState.draft)
+        }
+        select(database)
+        assertStrip(R.id.as_copy, true)
+        assertEquals(directory, pane.clipTarget())
+    }
+
     @Test fun `search strip follows the framed database before and after collapse and opens LIKE search`() {
         val pane = pane0()
         val vm = pane.viewModel

@@ -2,7 +2,9 @@
 
 SQLite databases expand inside the existing tree. Their tables are dedicated UI
 nodes, not filesystem directories: copying or deleting a table must never become a
-file operation. Only one table per database is expanded at a time, matching directory
+file operation. While a table or result has focus, file action buttons are disabled
+and the pane cannot serve as a transfer destination. Cell copy, CSV export and SQLite
+search are available in their usual places. Only one table per database is expanded at a time, matching directory
 accordion behavior; switching tables cancels the previous table's page reads and drops
 its data cache. Database files retain their ordinary file actions. Recognized suffixes
 are `.db`, `.db3`, `.sqlite`, `.sqlite3` and `.s3db`; unknown file types have an explicit
