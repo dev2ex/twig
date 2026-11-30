@@ -249,8 +249,8 @@ back to automatic opening.
 Other app uses the default-app picker with matching and all-app lists. The shortcut
 stores the chosen app and MIME mode without changing the file type's default app.
 Archive and SQLite shortcuts open a temporary row in the file manager.
-External file opens use `application/dwg` for DWG and `application/octet-stream` when
-the extension has no system mapping. These MIME rules apply to the open intent and
+External file opens use `application/dwg` for DWG, `application/vnd.sqlite3` for
+SQLite suffixes, and `application/octet-stream` when the extension has no system mapping. These MIME rules apply to the open intent and
 its Twig stream URI. Share and picker URIs retain the ordinary system extension lookup.
 Twig's extension defaults (in backed-up `twig_prefs`) store the external activity
 and whether it came from the wildcard query. Wildcard launches use `*/*` on the

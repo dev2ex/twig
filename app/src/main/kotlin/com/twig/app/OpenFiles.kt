@@ -10,6 +10,7 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
 import android.webkit.MimeTypeMap
+import com.twig.app.sqlite.SqliteSession
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import java.io.File
@@ -196,6 +197,10 @@ object OpenFiles {
 
     internal fun knownOpenMimeOf(name: String): String? {
         if (name.endsWith(".dwg", ignoreCase = true)) return "application/dwg"
+        val extension = name.substringAfterLast('.', "").lowercase()
+        if (SqliteSession.recognizesExtension(extension)) {
+            return SqliteSession.MIME_TYPE
+        }
         return mimeOf(name).takeUnless { it == "*/*" }
     }
 

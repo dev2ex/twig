@@ -51,6 +51,10 @@ real tree keys and mount roots, retaining child segments when selecting a parent
 replacing them on another branch. `selectPathSegment` opens the selected directory with
 only its direct children visible and all child directories collapsed, keeping ancestors
 open; never split SAF/media-server paths. Long press and double tap still edit paths.
+When a SQLite database or one of its virtual rows is selected, the bar shows its
+database location. Incoming content URIs display the filename. In the expanded
+bar the database is the last segment, and filesystem operations continue to use
+the current directory.
 `TreeIndentation` subtracts the shallowest visible depth from display indentation,
 with a shared 250 ms transition; partially visible rows retain their depth, and
 properties cards use their owner's depth. Grid cells retain their full width.

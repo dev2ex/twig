@@ -81,16 +81,22 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         private const val EXTRA_MOUNT_SCHEME = "mount_scheme"
         private const val EXTRA_MOUNT_PATH = "mount_path"
         private const val EXTRA_MOUNT_NAME = "mount_name"
-        private const val EXTRA_SHORTCUT_MOUNT = "shortcut_mount"
-        private data class ShortcutMount(val file: XFile, val type: OpenType, val parent: XFile?)
-        private var shortcutMount: Pair<String, ShortcutMount>? = null
+        private const val EXTRA_TYPED_MOUNT = "typed_mount"
+        private data class TypedMount(val file: XFile, val type: OpenType, val parent: XFile?)
+        private var typedMount: Pair<String, TypedMount>? = null
 
-        internal fun shortcutMountIntent(ctx: Context, file: XFile, type: OpenType, parent: XFile?): Intent {
+        internal fun typedMountIntent(ctx: Context, file: XFile, type: OpenType, parent: XFile? = null): Intent {
             val token = java.util.UUID.randomUUID().toString()
-            shortcutMount = token to ShortcutMount(file, type, parent)
+            typedMount = token to TypedMount(file, type, parent)
             return Intent(ctx, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_SHORTCUT_MOUNT, token)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_TYPED_MOUNT, token)
+                .apply {
+                    if (file.scheme == ShareSourceFileSystem.SCHEME && file.path.startsWith("content://")) {
+                        data = Uri.parse(file.path)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
         }
 
         private const val EXTRA_MOUNT_SIZE = "mount_size"
@@ -178,7 +184,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private var pendingRevealFile: XFile? = null
     /** External archive waiting to mount (see [mountIntent]); same — wait until the pane is ready before mounting. */
     private var pendingMount: XFile? = null
-    private var pendingShortcutMount: ShortcutMount? = null
+    private var pendingTypedMount: TypedMount? = null
     private var pendingLocate: XFile? = null
     private var pendingLocateLabel: String? = null
     /** Returning from a notification tap: re-attach the transfer progress dialog once the pane is ready (see [transferIntent]). */
@@ -360,12 +366,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun readMountExtras(intent: Intent?) {
-        // MainActivity is exported. The token only resolves to a file supplied by the internal shortcut relay.
-        val token = intent?.getStringExtra(EXTRA_SHORTCUT_MOUNT)
-        val request = shortcutMount
+        // MainActivity is exported. The token only resolves to a file supplied by a Twig relay.
+        val token = intent?.getStringExtra(EXTRA_TYPED_MOUNT)
+        val request = typedMount
         if (request != null && request.first == token) {
-            shortcutMount = null
-            pendingShortcutMount = request.second
+            typedMount = null
+            pendingTypedMount = request.second
             return
         }
         val scheme = intent?.getStringExtra(EXTRA_MOUNT_SCHEME) ?: return
@@ -383,9 +389,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             pendingShowTransfer = false
             activePane()?.showTransferBox()
         }
-        pendingShortcutMount?.let { (file, type, parent) ->
-            pendingShortcutMount = null
-            activePane()?.mountShortcutFile(file, type, parent)
+        pendingTypedMount?.let { (file, type, parent) ->
+            pendingTypedMount = null
+            activePane()?.mountTypedFile(file, type, parent)
         }
         pendingMount?.let {
             pendingMount = null
@@ -939,7 +945,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         applyLayoutMode()
         // Wait for the fragment transaction to land and the panes to be ready.
-        if (pendingReveal != null || pendingMount != null || pendingShortcutMount != null || pendingLocate != null) {
+        if (pendingReveal != null || pendingMount != null || pendingTypedMount != null || pendingLocate != null) {
             b.root.post { applyPendingReveal() }
         }
     }

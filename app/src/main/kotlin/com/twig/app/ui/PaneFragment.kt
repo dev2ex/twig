@@ -33,6 +33,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
+import com.twig.app.ShareSourceFileSystem
+import com.twig.app.sqlite.SqliteSession
 import com.twig.app.AppsFileSystem
 import com.twig.app.AndroidDataAccess
 import com.twig.app.CompareStore
@@ -358,7 +360,7 @@ class PaneFragment : Fragment() {
         }
         b.tvSelectionCount.setOnClickListener { if (!mapMode) showCheckedItems() }
         b.tvPath.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-            if (right - left != oldRight - oldLeft && !mapMode) setPathText(viewModel.state.value.currentDir)
+            if (right - left != oldRight - oldLeft && !mapMode) renderAddressBar(viewModel.state.value)
         }
         b.pathBar.setOnClickListener {
             host?.onPaneTouched(this)
@@ -549,10 +551,7 @@ class PaneFragment : Fragment() {
 
     private fun render(s: PaneViewModel.State) {
         updateSelectionCount()
-        setPathText(s.currentDir)
-        b.ivPathIcon.setImageResource(
-            s.currentDir?.let { pathIcon(it) } ?: R.drawable.ic_folder,
-        )
+        if (!mapMode) renderAddressBar(s)
         adapter.currentKey = s.currentKey
         adapter.submitList(s.rows) {
             val bb = _b ?: return@submitList
@@ -670,9 +669,19 @@ class PaneFragment : Fragment() {
         observers.clear()
     }
 
+    private fun renderAddressBar(state: PaneViewModel.State) {
+        val sqlite = viewModel.sqlitePathTarget(state)
+        val file = sqlite?.file ?: state.currentDir
+        setPathText(file)
+        b.ivPathIcon.setImageResource(
+            if (sqlite != null) R.drawable.ic_sqlite_database else file?.let(::pathIcon) ?: R.drawable.ic_folder,
+        )
+    }
+
     /** Match history and directory settings, retaining this pane's server lookup. */
     private fun pathLabel(f: XFile): String =
-        Format.pathLabel(f, viewModel.connOf(f.scheme) ?: Connections.ofScheme(f.scheme))
+        if (f.scheme == ShareSourceFileSystem.SCHEME) f.name
+        else Format.pathLabel(f, viewModel.connOf(f.scheme) ?: Connections.ofScheme(f.scheme))
 
     private fun setPathText(file: XFile?) {
         val full = file?.let(::pathLabel).orEmpty()
@@ -692,8 +701,10 @@ class PaneFragment : Fragment() {
         val expanded = viewModel.pathBarExpanded && !mapMode
         b.tvPath.visibility = if (expanded) View.GONE else View.VISIBLE
         b.pathScroll.visibility = if (expanded) View.VISIBLE else View.GONE
-        val segments = viewModel.pathSegments()
-        val signature = segments to viewModel.state.value.currentKey
+        val state = viewModel.state.value
+        val sqlite = viewModel.sqlitePathTarget(state)
+        val segments = viewModel.pathSegments(sqlite)
+        val signature = segments to (sqlite?.key ?: state.currentKey)
         if (!expanded || signature == renderedPath) return
         renderedPath = signature
         b.pathSegments.removeAllViews()
@@ -892,10 +903,16 @@ class PaneFragment : Fragment() {
                         ImageViewerActivity.start(context, listOf(file), 0, selection = adapter.selectedItems(), asImage = true)
                     },
                     tree = {
-                        if (node == null || file.scheme == "trash") {
-                            openExternal(file, if (it == OpenType.ARCHIVE) OpenFiles.archiveMime(file.extension) else "application/vnd.sqlite3")
-                        } else if (it == OpenType.ARCHIVE) viewModel.openAsArchive(node)
-                        else viewModel.openAsSqlite(node)
+                        when {
+                            it == OpenType.SQLITE && file.scheme != "trash" -> {
+                                if (node == null) mountTypedFile(file, it, parent = null)
+                                else viewModel.openAsSqlite(node)
+                            }
+                            it == OpenType.ARCHIVE && node != null && file.scheme != "trash" ->
+                                viewModel.openAsArchive(node)
+                            it == OpenType.ARCHIVE -> openExternal(file, OpenFiles.archiveMime(file.extension))
+                            else -> openExternal(file, SqliteSession.MIME_TYPE)
+                        }
                     },
                     external = { openExternal(file, it) },
                 )
@@ -987,10 +1004,10 @@ class PaneFragment : Fragment() {
         viewModel.mountExternal(archive)
     }
 
-    internal fun mountShortcutFile(file: XFile, type: OpenType, parent: XFile?) {
+    internal fun mountTypedFile(file: XFile, type: OpenType, parent: XFile?) {
         if (mapMode) exitTreemap()
         pendingScrollToCurrent = true
-        viewModel.mountShortcutFile(file, type, parent)
+        viewModel.mountTypedFile(file, type, parent)
     }
 
     /** A terminal session's directory, pinned on top until the user goes back (see [PaneViewModel.mountLocated]). */
@@ -1076,6 +1093,7 @@ class PaneFragment : Fragment() {
         b.mapStatus.visibility = View.VISIBLE
         b.map.clear()
         setPathText(target)
+        b.ivPathIcon.setImageResource(pathIcon(target))
         b.map.onTapTile = { e ->
             if (e.isDir) {
                 if (!e.children.isNullOrEmpty()) { mapStack.add(e); renderMap() }

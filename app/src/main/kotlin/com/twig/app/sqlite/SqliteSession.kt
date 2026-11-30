@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.os.CancellationSignal
 import android.os.Build
+import com.twig.app.ShareSourceFileSystem
 import com.twig.app.R
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
@@ -195,8 +196,14 @@ class SqliteSession private constructor(private val path: File, private val temp
         /** A wide table must not multiply the eight-page cache into hundreds of MB. */
         fun pageSize(table: SqliteTable) = (4096 / table.visibleColumns.size.coerceAtLeast(1)).coerceIn(1, PAGE_SIZE)
         private val activeSnapshots = HashSet<File>()
+        const val MIME_TYPE = "application/vnd.sqlite3"
+        private val extensions = setOf("db", "db3", "sqlite", "sqlite3", "s3db")
+        private val mimeTypes = setOf(MIME_TYPE, "application/x-sqlite3", "application/x-sqlite",
+            "application/sqlite3", "application/sqlite")
+        fun recognizesExtension(extension: String) = extension in extensions
+        fun recognizesMime(mime: String?) = mime?.lowercase() in mimeTypes
         fun recognizes(file: XFile) = !file.isDir && file.scheme != "trash" &&
-            file.extension in setOf("db", "db3", "sqlite", "sqlite3", "s3db")
+            recognizesExtension(file.extension)
         fun quote(name: String) = "\"${name.replace("\"", "\"\"")}\""
         private fun selection(table: SqliteTable, query: String?, filters: List<SqliteFilter>): Pair<String, Array<String>?> {
             val args = arguments(query)?.toMutableList() ?: mutableListOf()
@@ -296,8 +303,13 @@ class SqliteSession private constructor(private val path: File, private val temp
             try {
                 // Listing failure is unknown, never evidence that a required WAL is absent.
                 // The tree supplies the real containing directory for opaque SAF identifiers.
-                val directory = parent ?: fs.parentOf(file) ?: error(context.getString(R.string.sqlite_open_failed))
-                val siblings = fs.list(directory)
+                // ACTION_VIEW grants a single detached content URI. Snapshot the granted bytes
+                // without guessing sibling URIs or assuming access to its live directory.
+                val detached = file.scheme == ShareSourceFileSystem.SCHEME
+                val directory = if (detached) null else {
+                    parent ?: fs.parentOf(file) ?: error(context.getString(R.string.sqlite_open_failed))
+                }
+                val siblings = directory?.let(fs::list).orEmpty()
                 val wal = siblings.firstOrNull { it.name == file.name + "-wal" }
                 val journal = siblings.firstOrNull { it.name == file.name + "-journal" && it.size != 0L }
                 check(journal == null) { context.getString(R.string.sqlite_journal_active) }
@@ -315,18 +327,20 @@ class SqliteSession private constructor(private val path: File, private val temp
                     } }
                     check(source.size <= 0 || target.length() == source.size) { context.getString(R.string.sqlite_source_changed) }
                 }
-                val after = fs.list(directory)
-                for (source in sources) {
-                    val latest = after.firstOrNull { it.path == source.path }
-                    check(latest != null && latest.size == source.size && latest.lastModified == source.lastModified) {
+                if (directory != null) {
+                    val after = fs.list(directory)
+                    for (source in sources) {
+                        val latest = after.firstOrNull { it.path == source.path }
+                        check(latest != null && latest.size == source.size && latest.lastModified == source.lastModified) {
+                            context.getString(R.string.sqlite_source_changed)
+                        }
+                    }
+                    check(after.any { it.name == file.name + "-wal" } == (wal != null)) {
                         context.getString(R.string.sqlite_source_changed)
                     }
-                }
-                check(after.any { it.name == file.name + "-wal" } == (wal != null)) {
-                    context.getString(R.string.sqlite_source_changed)
-                }
-                check(after.none { it.name == file.name + "-journal" && it.size != 0L }) {
-                    context.getString(R.string.sqlite_source_changed)
+                    check(after.none { it.name == file.name + "-journal" && it.size != 0L }) {
+                        context.getString(R.string.sqlite_source_changed)
+                    }
                 }
                 return SqliteSession(File(dir, "database"), dir, context.getString(R.string.sqlite_read_failed))
             } catch (e: Throwable) {

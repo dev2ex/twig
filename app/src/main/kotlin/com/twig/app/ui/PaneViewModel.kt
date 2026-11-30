@@ -7,6 +7,8 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.twig.app.sqlite.SqliteSession
+import com.twig.app.ShareSourceFileSystem
 import com.twig.app.AndroidDataAccess
 import com.twig.app.AppsFileSystem
 import com.twig.app.CompareSession
@@ -394,7 +396,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Archive handed in by an external App, pinned at the top of the tree temporarily (see [mountExternal]); only one at a time. */
     private var externalMount: XFile? = null
-    private var shortcutSqliteParent: Pair<XFile, XFile>? = null
+    private var mountedSqliteParent: Pair<XFile, XFile>? = null
 
     /** Row label for [externalMount]; a located directory names itself by its full path, an archive by its file name. */
     private var externalLabel: String? = null
@@ -482,7 +484,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     fun isSqlite(file: XFile, key: String = fileKey(file)): Boolean =
         key in forcedSqlite || (!forcedArchiveSchemes.containsKey(fileKey(file)) &&
-            com.twig.app.sqlite.SqliteSession.recognizes(file))
+            SqliteSession.recognizes(file))
 
     fun sqliteCommand(node: SqliteNode, command: SqliteCommand) {
         if (command == SqliteCommand.TOGGLE) closeAllInfo()
@@ -501,18 +503,21 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sqliteCsvWriter(node: SqliteNode, columns: Set<String>) = sqliteTree.csvWriter(node, columns)
 
-    /** Resolve virtual table/result selections without exposing them to filesystem actions. */
-    fun sqliteSearchTarget(): FileNode? {
-        val rows = state.value.rows
-        val key = when (val selected = rows.firstOrNull { it.key == currentKey }) {
-            is SqliteNode -> selected.owner
-            is SqliteSearchNode -> selected.owner
-            is SqliteQueryNode -> selected.owner
-            is FileNode -> selected.key.takeIf { isSqlite(selected.file, it) }
+    /** Resolve SQLite rows for address-bar display without changing the current directory. */
+    internal fun sqlitePathTarget(state: State = this.state.value): FileNode? {
+        return when (val selected = state.rows.firstOrNull { it.key == state.currentKey }) {
+            is FileNode -> selected.takeIf { isSqlite(it.file, it.key) }
+            is SqliteNode -> sqliteOwnerRow(state.rows, selected.owner)
+            is SqliteSearchNode -> sqliteOwnerRow(state.rows, selected.owner)
+            is SqliteQueryNode -> sqliteOwnerRow(state.rows, selected.owner)
             else -> null
-        } ?: return null
-        return rows.filterIsInstance<FileNode>().firstOrNull { it.key == key && sqliteTree.canSearch(key) }
+        }
     }
+
+    private fun sqliteOwnerRow(rows: List<Node>, key: String): FileNode? =
+        rows.firstOrNull { it.key == key } as? FileNode
+
+    fun sqliteSearchTarget(): FileNode? = sqlitePathTarget()?.takeIf { sqliteTree.canSearch(it.key) }
 
     fun startSqliteSql(node: FileNode, sql: String) {
         if (sql.isBlank()) return
@@ -548,14 +553,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
     }
 
-    fun openAsSqlite(node: FileNode) {
+    fun openAsSqlite(node: FileNode, offerExternalFallback: Boolean = true) {
         if (node.reordering || loadingKeys.contains(node.key)) return
         if (collapseBranch(node.key)) {
             sqliteTree.close(node.key)
             leaveArchiveTarget(node)
         }
         forcedSqlite.add(node.key)
-        pendingSqliteFallback.add(node.key)
+        if (offerExternalFallback) pendingSqliteFallback.add(node.key)
+        else pendingSqliteFallback.remove(node.key)
         toggleFile(node.copy(expandable = true))
     }
 
@@ -574,10 +580,10 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             }
             accordionExpand(key)
             val fallback = if (pendingSqliteFallback.remove(key)) {
-                { requestOpenAsFallback(node.file, "application/vnd.sqlite3") }
+                { requestOpenAsFallback(node.file, SqliteSession.MIME_TYPE) }
             } else null
             val parent = parentRow(node.file)?.let { mountRoots[it.first] ?: it.second }
-                ?: shortcutSqliteParent?.takeIf { key.startsWith(EXTERNAL_KEY_PREFIX) && fileKey(it.first) == fileKey(node.file) }?.second
+                ?: mountedSqliteParent?.takeIf { key.startsWith(EXTERNAL_KEY_PREFIX) && fileKey(it.first) == fileKey(node.file) }?.second
             sqliteTree.open(key, node.file, parent, onOpenFailure = fallback)
             pendingSqliteSearch.remove(key)?.let { (query, table) -> sqliteTree.search(key, query, table) }
             pendingSqliteSql.remove(key)?.let { sqliteTree.execute(key, it) }
@@ -1273,15 +1279,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private var pathTrail = emptyList<PathSegment>()
 
     /** Use tree identities, including mount roots, rather than splitting opaque backend paths. */
-    fun pathSegments(): List<PathSegment> {
-        val selected = currentKey
-        if (currentDir == null || selected == null) {
+    fun pathSegments(sqlite: FileNode? = sqlitePathTarget()): List<PathSegment> {
+        val selected = sqlite?.key ?: currentKey
+        if (selected == null || (currentDir == null && sqlite == null)) {
             pathTrail = emptyList()
             return pathTrail
         }
         val keys = ancestorKeysOf(selected) + selected
         val chain = state.value.rows.filter { it.key in keys }.mapNotNull { node ->
-            val file = mountRoots[node.key] ?: keyFile[node.key]?.takeIf { it.isDir }
+            val file = sqlite?.file?.takeIf { node.key == sqlite.key }
+                ?: mountRoots[node.key] ?: keyFile[node.key]?.takeIf { it.isDir }
                 ?: return@mapNotNull null
             val label = when (node) {
                 is FileNode -> node.label ?: node.file.name
@@ -1310,6 +1317,10 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         pathTrail.take(index).forEach { expanded.add(it.key) }
         rebuild()
         val node = state.value.rows.firstOrNull { it.key == key } ?: return
+        if (node is FileNode && isSqlite(node.file, key)) {
+            if (key in expanded) highlightNode(node) else toggleSqlite(node)
+            return
+        }
         val file = mountRoots[key] ?: keyFile[key]?.takeIf { it.isDir } ?: return
         clearExpansionBelow(key, includeRoot = false)
         if (key !in expanded && node is FileNode) {
@@ -1469,14 +1480,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun mountExternal(archive: XFile) = mountAt(archive, null)
 
-    internal fun mountShortcutFile(file: XFile, type: OpenType, parent: XFile?) {
-        shortcutSqliteParent = parent?.let { file to it }
+    internal fun mountTypedFile(file: XFile, type: OpenType, parent: XFile?) {
+        mountedSqliteParent = parent?.let { file to it }
         externalMount = file
         externalLabel = null
         rebuild()
         val key = EXTERNAL_KEY_PREFIX + fileKey(file)
         val node = state.value.rows.filterIsInstance<FileNode>().firstOrNull { it.key == key } ?: return
-        if (type == OpenType.SQLITE) openAsSqlite(node) else openAsArchive(node)
+        if (type == OpenType.SQLITE) {
+            openAsSqlite(node, offerExternalFallback = file.scheme != ShareSourceFileSystem.SCHEME)
+        } else openAsArchive(node)
     }
 
     /**

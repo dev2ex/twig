@@ -91,7 +91,7 @@ class PaneViewModelArchiveTargetTest {
         val renamed = File(ext, "shortcut.dat")
         assertTrue(archive.renameTo(renamed))
         try {
-            vm.mountShortcutFile(XFile("file", renamed.path, isDir = false), OpenType.ARCHIVE, parent = null)
+            vm.mountTypedFile(XFile("file", renamed.path, isDir = false), OpenType.ARCHIVE, parent = null)
             advanceUntilIdle()
             assertTrue(nodeFor(renamed.path).expanded)
             assertEquals(ZipFileSystem.SCHEME, vm.state.value.currentDir?.scheme)

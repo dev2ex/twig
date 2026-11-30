@@ -35,9 +35,11 @@ class PaneViewModelSqliteTest {
         try {
             FsRegistry.register(LocalFileSystem())
             SQLiteDatabase.openOrCreateDatabase(file, null).use { it.execSQL("CREATE TABLE entries(id INTEGER)") }
-            vm.mountShortcutFile(com.twig.core.XFile("file", file.path, isDir = false), OpenType.SQLITE, parent = null)
+            vm.mountTypedFile(com.twig.core.XFile("file", file.path, isDir = false), OpenType.SQLITE, parent = null)
             advanceUntilIdle()
             assertTrue(vm.state.value.rows.any { it is SqliteTableNode && it.state.table.name == "entries" })
+            assertEquals(file.path, vm.sqlitePathTarget()?.file?.path)
+            assertEquals(listOf(file.name), vm.pathSegments().map { it.label })
             assertNull(vm.state.value.openAsFallback)
         } finally {
             store.clear()
@@ -63,6 +65,7 @@ class PaneViewModelSqliteTest {
             advanceUntilIdle()
             fun database() = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.file.path == file.path }
             assertFalse(database().expanded)
+            val directory = vm.state.value.currentDir
             vm.startSqliteSql(database(), "SELECT 42 AS value")
             advanceUntilIdle()
             val query = vm.state.value.rows.filterIsInstance<SqliteQueryNode>().single()
@@ -70,7 +73,13 @@ class PaneViewModelSqliteTest {
             assertNull(query.error)
             assertEquals(1L, query.state!!.count)
             assertEquals(database().key, vm.sqliteSearchTarget()!!.key)
+            assertEquals(database().file, vm.sqlitePathTarget()?.file)
+            assertEquals(database().file, vm.pathSegments().last().file)
+            assertEquals(directory, vm.state.value.currentDir)
             assertNull(vm.currentSelection())
+            vm.selectPathSegment(database().key)
+            assertEquals(database().key, vm.state.value.currentKey)
+            assertEquals(directory, vm.state.value.currentDir)
             assertEquals("42", vm.sqliteCell(vm.state.value.rows.filterIsInstance<SqliteDataNode>().single(), 0, 0)!!.text)
             vm.toggle(query)
             advanceUntilIdle()
