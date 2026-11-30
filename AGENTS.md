@@ -47,6 +47,9 @@ read it when present. Keep one shared guide rather than per-agent copies.
   a compile/build check, such as `:app:compileFullReleaseKotlin`.
 - Default combined APKs contain `arm64-v8a` + `x86_64`; per-ABI releases also support
   `armeabi-v7a`. See the build reference for split options.
+- The server-side index generator is a standalone Rust CLI, not an Android module.
+  Build its static ARM64 binary with `tools/twig-index/build-arm64.sh`; it needs
+  `cargo-zigbuild` and `zig`. See [tools/twig-index/README.md](tools/twig-index/README.md).
 - Keep the configured signing key. Release reads `keystore.properties`; without it
   the APK is unsigned, with no silent debug-key fallback. `debugSign` in
   `local.properties` selects debug signing; `-PdebugSign=true|false` overrides it.

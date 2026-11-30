@@ -17,6 +17,17 @@ cargo build --release --locked
 The executable must match the server's CPU and libc. ARM64 Linux builds can use
 `aarch64-unknown-linux-musl` for a statically linked executable.
 
+### Cross-compile for ARM64
+
+```sh
+tools/twig-index/build-arm64.sh
+```
+
+The script needs the Rust target (`rustup target add aarch64-unknown-linux-musl`),
+`cargo-zigbuild` (`cargo install cargo-zigbuild`) and `zig` (Arch:
+`pacman -S zig`). It writes `tools/twig-index/target/dist/twig-index-linux-arm64`
+plus its `.sha256` file.
+
 ```cron
 0 3 * * * /usr/local/bin/twig-index /srv/media
 ```
