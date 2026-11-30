@@ -740,6 +740,9 @@ class FileAdapter(
      */
     inner class InfoVH(private val b: ItemInfoCardBinding) : RecyclerView.ViewHolder(b.root) {
         private var defaultAppJob: Job? = null
+        // The pane stays LTR, so use the localized context for the properties alignment.
+        private val rtlLocale =
+            b.root.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
 
         fun release() {
             defaultAppJob?.cancel()
@@ -749,6 +752,11 @@ class FileAdapter(
         init {
             // The copy icon at the end of the name / path rows is a ClickableSpan; rely on it to dispatch clicks
             b.infoBody.movementMethod = LinkMovementMethod.getInstance()
+            if (rtlLocale) {
+                b.infoBody.textAlignment = View.TEXT_ALIGNMENT_VIEW_END
+                b.defaultApp.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                b.defaultAppValue.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            }
         }
 
         fun bind(node: PaneViewModel.InfoNode) {
@@ -836,7 +844,7 @@ class FileAdapter(
             val ctx = b.root.context
             val kind = DefaultApps.displayedBuiltIn(node)
             val fallbackIcon = ContextCompat.getDrawable(ctx, R.drawable.ic_open_with)
-            b.defaultAppChevron.rotation = if (b.root.layoutDirection == View.LAYOUT_DIRECTION_RTL) 180f else 0f
+            b.defaultAppChevron.rotation = if (rtlLocale) 180f else 0f
             b.defaultAppLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 1.5f)
             b.defaultAppValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 1.5f)
             b.defaultAppValue.setText(R.string.info_loading)
@@ -864,6 +872,7 @@ class FileAdapter(
             }.resourceId
             fun textView(text: CharSequence, actionable: Boolean = false) = android.widget.TextView(ctx).apply {
                 this.text = text
+                if (rtlLocale) textAlignment = View.TEXT_ALIGNMENT_VIEW_END
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, b.infoBody.textSize)
                 setTextColor(b.infoBody.textColors)
                 breakStrategy = b.infoBody.breakStrategy
@@ -970,10 +979,15 @@ class FileAdapter(
             val ctx = b.root.context
             val label = ContextCompat.getColor(ctx, R.color.text_secondary)
             val linkTarget = ctx.getString(R.string.info_link_target)
-            val copyable = setOf(ctx.getString(R.string.common_name), ctx.getString(R.string.info_path), linkTarget)
+            val path = ctx.getString(R.string.info_path)
+            val copyable = setOf(ctx.getString(R.string.common_name), path, linkTarget)
             val sb = SpannableStringBuilder()
             rows.forEachIndexed { i, (k, v) ->
                 if (i > 0) sb.append("\n")
+                val rowStart = sb.length
+                // The replacement span hides the label's strong direction from the bidi algorithm.
+                // Anchor the paragraph before the label so an LTR value cannot move the label left.
+                if (rtlLocale) sb.append('\u200F')
                 val s = sb.length
                 // Keep the value attached to its key; long unbroken values must split on this line.
                 sb.append(k).append("\u00A0\u00A0")
@@ -995,15 +1009,28 @@ class FileAdapter(
                     }
                 }, s, s + k.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 val indent = kotlin.math.ceil(android.text.Layout.getDesiredWidth(sb, s, sb.length, b.infoBody.paint).toDouble()).toInt()
-                sb.append(v)
-                if (k in copyable && v.isNotEmpty() &&
-                    (k != linkTarget || v != ctx.getString(R.string.info_unavailable))) appendCopyIcon(sb, v)
+                val canCopy = k in copyable && v.isNotEmpty() &&
+                    (k != linkTarget || v != ctx.getString(R.string.info_unavailable))
+                val leadingCopy = rtlLocale && canCopy
+                val hexValue = !canCopy && plainHex.matches(v)
+                val fingerprint = !canCopy && colonSeparatedHex.matches(v)
+                val isolate = leadingCopy || (rtlLocale && (hexValue || fingerprint))
+                if (isolate) sb.append('\u2066')
+                if (leadingCopy) appendCopyIcon(sb, v, leading = true)
+                // Give long hexadecimal runs wrap points while keeping the label on the first line.
+                sb.append(when {
+                    fingerprint -> v.replace(":", ":\u200B")
+                    hexValue && v.length > 8 -> v.chunked(4).joinToString("\u200B")
+                    else -> v
+                })
+                if (isolate) sb.append('\u2069')
+                else if (canCopy) appendCopyIcon(sb, v)
                 // Explicit value newlines need indentation on their first line too.
-                var start = s
+                var start = rowStart
                 while (start < sb.length) {
                     val newline = sb.indexOf("\n", start)
                     val end = if (newline < 0) sb.length else newline + 1
-                    sb.setSpan(LeadingMarginSpan.Standard(if (start == s) 0 else indent, indent),
+                    sb.setSpan(LeadingMarginSpan.Standard(if (start == rowStart) 0 else indent, indent),
                         start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     start = end
                 }
@@ -1012,15 +1039,28 @@ class FileAdapter(
         }
 
         /**
-         * Append a "copy" icon after the value: `ImageSpan` draws the icon + `ClickableSpan` catches clicks.
-         * It shares a span and touch target with the final grapheme so it cannot wrap onto a line by itself.
+         * RTL rows place the icon before the value in its LTR isolate. LTR rows
+         * attach it to the final grapheme so it cannot wrap onto a line by itself.
          */
-        private fun appendCopyIcon(sb: SpannableStringBuilder, value: String) {
+        private fun appendCopyIcon(sb: SpannableStringBuilder, value: String, leading: Boolean = false) {
             val ctx = b.root.context
             val icon = ContextCompat.getDrawable(ctx, R.drawable.ic_copy)?.mutate() ?: return
             val size = (b.infoBody.textSize * 1.15f).toInt()
             icon.setBounds(0, 0, size, size)
             icon.setTint(ContextCompat.getColor(ctx, R.color.primary))
+            val copy = object : ClickableSpan() {
+                override fun onClick(widget: View) = copyValue(value)
+                override fun updateDrawState(ds: TextPaint) {
+                    ds.isUnderlineText = false
+                }
+            }
+            if (leading) {
+                val start = sb.length
+                sb.append("\uFFFC\u00A0")
+                sb.setSpan(ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(copy, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                return
+            }
             val valueEnd = sb.length
             val tailStart = if (value.endsWith("\n")) valueEnd else {
                 val boundary = android.icu.text.BreakIterator.getCharacterInstance().apply { setText(value) }
@@ -1040,16 +1080,7 @@ class FileAdapter(
                     super.draw(canvas, text, start, end, x + textWidth(paint), top, y, bottom, paint)
                 }
             }, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(
-                object : ClickableSpan() {
-                    override fun onClick(widget: View) = copyValue(value)
-                    // No link underline under the icon; the colour is already pinned by setTint
-                    override fun updateDrawState(ds: TextPaint) {
-                        ds.isUnderlineText = false
-                    }
-                },
-                tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
+            sb.setSpan(copy, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
         private fun copyValue(value: String) {
@@ -1782,6 +1813,8 @@ class FileAdapter(
     }
 
     companion object {
+        private val plainHex = Regex("[0-9A-Fa-f]{8,}")
+        private val colonSeparatedHex = Regex("[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){7,}")
         /** Row icon edge length (dp), scales with the row-height tier; the action-column icons also use this so both sides match. */
         fun rowIconDp(density: Int): Int = intArrayOf(22, 26, 30)[density]
 

@@ -12,6 +12,7 @@ positions in Main and both pickers. Text retains Android's bidirectional renderi
 including Arabic file names. Row titles, including root/group names, saved server
 names and Add actions, align to the left edge of their title box regardless of text
 direction. Other screens keep their locale-directed layout.
+The size and date text aligns to the right edge of the metadata row.
 
 App list rows keep the version to the right of the name. `AppTitleRow` caps the
 version at one third of the available title width with end ellipsis, preserving
@@ -214,6 +215,9 @@ Info card: long-press → "Properties" inserts a tab card below the file's row
 (`PaneViewModel.InfoNode` + a second viewType in FileAdapter); the content comes from
 `FileInfo` using system APIs only (EXIF / MediaMetadataRetriever / PackageManager;
 media track details are enumerated with media3's `MetadataRetriever`).
+In RTL locales, property labels start on the right, including rows with LTR values.
+Copy icons sit to the left of their values, with separate spans for text and icon.
+Hex digests read left to right and wrap at invisible boundaries within the value.
 **No-full-read rule**: anything requiring a full file read is not fetched automatically
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.
