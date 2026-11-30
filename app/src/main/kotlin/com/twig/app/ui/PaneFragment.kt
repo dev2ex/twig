@@ -234,7 +234,7 @@ class PaneFragment : Fragment() {
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?,
     ): View {
         _b = FragmentPaneBinding.inflate(inflater, container, false)
-        updatePathBarLayout()
+        updatePathBarLayout(b.pathBar, viewModel.selection.keys.isNotEmpty())
         return b.root
     }
 
@@ -471,11 +471,11 @@ class PaneFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        updatePathBarLayout()
         takeImageViewerResult()
         refreshSortAndView()
         FileIcons.clearAppDefaults()
         if (::adapter.isInitialized) {
+            updateSelectionCount()
             adapter.setDirectoryCountsActive(
                 Prefs.dualPane(requireContext()) ||
                     (host?.isPaneActive(this) ?: (paneIndex == 0)))
@@ -494,17 +494,16 @@ class PaneFragment : Fragment() {
         syncObservers(viewModel.state.value.rows)
     }
 
-    private fun updatePathBarLayout() {
-        val ctx = requireContext()
-        val bar = _b?.pathBar ?: return
-        bar.visibility = if (Prefs.hidePathBarSinglePane(ctx) && !Prefs.dualPane(ctx))
-            View.GONE else View.VISIBLE
+    private fun updatePathBarLayout(bar: View, hasSelection: Boolean) {
+        val ctx = bar.context
+        val showOnlyWithSelection = Prefs.hidePathBarSinglePane(ctx) && !Prefs.dualPane(ctx)
         val parent = bar.parent as ViewGroup
-        val index = if (Prefs.pathBarAtBottom(ctx)) parent.childCount - 1 else 0
+        val index = if (showOnlyWithSelection || Prefs.pathBarAtBottom(ctx)) parent.childCount - 1 else 0
         if (parent.indexOfChild(bar) != index) {
             parent.removeView(bar)
             parent.addView(bar, index)
         }
+        bar.visibility = if (showOnlyWithSelection && !hasSelection) View.GONE else View.VISIBLE
     }
 
     /**
@@ -544,6 +543,7 @@ class PaneFragment : Fragment() {
         bb.tvSelectionCount.text = if (count > 0) count.toString() else ""
         bb.tvSelectionCount.contentDescription = if (count > 0) getString(R.string.title_selected_count, count) else null
         bb.tvSelectionCount.visibility = if (count > 0) View.VISIBLE else View.GONE
+        updatePathBarLayout(bb.pathBar, count > 0)
     }
 
     private var pendingSqliteQueryScroll: String? = null

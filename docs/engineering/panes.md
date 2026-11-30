@@ -28,9 +28,12 @@ separator, using one column in portrait and two in landscape. Action-strip densi
 still follows orientation. Hiding the toolbar disables and dims its bottom-placement
 setting without clearing the saved placement; showing it restores that setting immediately.
 Both settings participate in `uiSignature` and
-configuration backups. `Prefs.hidePathBarSinglePane` defaults off and hides the address
-bar whenever the effective layout is single-pane, including both pickers. Dual-pane
-layouts retain it. The setting participates in `uiSignature` and configuration backups.
+configuration backups. `Prefs.hidePathBarSinglePane` defaults off. In single-pane
+layouts, including both pickers, it hides a pane's address bar while that pane has
+no selection and temporarily shows it below the file list with the count when items
+are selected.
+Dual-pane layouts always show both address bars. The setting participates in
+`uiSignature` and configuration backups.
 `Prefs.pathBarAtBottom` defaults off and places each pane’s address bar below its file
 list in Main and both pickers, independently of toolbar placement and path-bar hiding.
 Its settings row follows single-pane path-bar hiding; it participates in `uiSignature`
