@@ -123,7 +123,6 @@
     <string name="action_pin_shortcut">Добавить ярлык на главный экран</string>
     <string name="pin_shortcut_unsupported">Текущий лаунчер не поддерживает закрепление ярлыков</string>
     <string name="shortcut_open_mode_title">Ярлык открывается с помощью</string>
-    <string name="shortcut_open_auto">Автоматически (аналогично нажатию)</string>
     <string name="shortcut_source_unavailable">Не удалось получить доступ к источнику этого файла; вместо этого открывается Twig</string>
     <string name="confirm_remove_favorite">Удалить %1$s из избранного?</string>
     <string name="action_rename">Переименовать</string>
@@ -366,13 +365,14 @@
     <string name="compare_remove_confirm">Удалить сохранённое сравнение %1$s?</string>
     <string name="compare_save_unsupported">Этот источник нельзя сохранить (снимки и архивы restic нельзя будет открыть повторно)</string>
     <string name="compare_open_failed">Не удалось связаться с одной из двух сторон</string>
-    <string name="open_how">Открыть с помощью</string>
-    <string name="open_with_app">Другое приложение</string>
+    <string name="open_as">Открыть как…</string>
+    <string name="open_type_hex">Шестнадцатеричный вид</string>
+    <string name="open_type_audio">Аудио</string>
+    <string name="open_type_archive">Архив</string>
+    <string name="open_type_webpage">Веб-страница</string>
+    <string name="open_type_any">Любой тип (*/*)</string>
+    <string name="shortcut_open_other_app">Другое приложение</string>
     <string name="open_with_external">Открыть в другом приложении</string>
-    <string name="open_hex">Посмотреть как hex</string>
-    <string name="open_text">Посмотреть как текст</string>
-    <string name="open_video">Посмотреть как видео</string>
-    <string name="open_as_archive">Открыть как архив</string>
     <string name="viewer_theme">Цветовая схема</string>
     <string name="viewer_wrap">Перенос слов</string>
     <string name="viewer_line_numbers">Номера строк</string>
@@ -1227,7 +1227,6 @@
     <string name="settings_auto_tree_indent_desc">Плавно уменьшать отступ, когда родительские папки уходят за пределы экрана.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Открыть как SQLite</string>
     <string name="sqlite_columns">Столбцы</string>
     <string name="sqlite_copy">Копировать</string>
     <string name="sqlite_type">Тип</string>

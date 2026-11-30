@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">Thêm lối tắt vào màn hình chính</string>
     <string name="pin_shortcut_unsupported">Trình khởi chạy này không hỗ trợ ghim lối tắt</string>
     <string name="shortcut_open_mode_title">Cách mở lối tắt</string>
-    <string name="shortcut_open_auto">Tự động (như khi chạm)</string>
     <string name="shortcut_source_unavailable">Không truy cập được nguồn tệp; mở Twig</string>
     <string name="confirm_remove_favorite">Bỏ %1$s khỏi yêu thích?</string>
     <string name="action_rename">Đổi tên</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">Xóa so sánh đã lưu %1$s?</string>
     <string name="compare_save_unsupported">Không lưu được nguồn này (ảnh chụp restic và tệp nén không thể mở lại sau)</string>
     <string name="compare_open_failed">Không truy cập được một trong hai bên</string>
-    <string name="open_how">Mở bằng</string>
-    <string name="open_with_app">Ứng dụng khác</string>
+    <string name="open_as">Mở dưới dạng…</string>
+    <string name="open_type_hex">Hệ thập lục phân</string>
+    <string name="open_type_audio">Âm thanh</string>
+    <string name="open_type_archive">Tệp nén</string>
+    <string name="open_type_webpage">Trang web</string>
+    <string name="open_type_any">Mọi loại (*/*)</string>
+    <string name="shortcut_open_other_app">Ứng dụng khác</string>
     <string name="open_with_external">Mở bằng ứng dụng khác</string>
-    <string name="open_hex">Xem hệ 16</string>
-    <string name="open_text">Xem dạng văn bản</string>
-    <string name="open_video">Xem dạng video</string>
-    <string name="open_as_archive">Mở như tệp nén</string>
     <string name="viewer_theme">Bảng màu</string>
     <string name="viewer_wrap">Ngắt dòng</string>
     <string name="viewer_line_numbers">Số dòng</string>
@@ -1190,7 +1190,6 @@
     <string name="settings_auto_tree_indent_desc">Giảm thụt lề mượt mà khi thư mục cha cuộn ra khỏi màn hình.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Mở dưới dạng SQLite</string>
     <string name="sqlite_columns">Cột</string>
     <string name="sqlite_copy">Sao chép</string>
     <string name="sqlite_type">Kiểu</string>

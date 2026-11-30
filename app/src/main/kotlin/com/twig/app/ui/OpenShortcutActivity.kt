@@ -52,19 +52,20 @@ class OpenShortcutActivity : TwigActivity() {
         private const val EXTRA_NAME = "name"
         private const val EXTRA_SIZE = "size"
         private const val EXTRA_MODE = "mode"
+        private const val EXTRA_PARENT = "parent"
+        private const val EXTRA_WILDCARD = "wildcard"
         private const val EXTRA_COMPONENT = "component"
 
         const val MODE_AUTO = "auto"
-        const val MODE_TEXT = "text"
-        const val MODE_HEX = "hex"
-        const val MODE_VIDEO = "video"
         /** Always opens with the one app chosen when the shortcut was pinned (see
-         * [PaneFragment.pickAppForShortcut]) — a shortcut has no chance to show the system
-         * resolver on every tap, so that choice is made once, up front, not at open time. */
+         * [PaneFragment.pickAppForShortcut]) — the selected component is saved with the shortcut. */
         const val MODE_EXTERNAL = "external"
 
         /** [component] is required for [MODE_EXTERNAL] (the app chosen when pinning); unused otherwise. */
-        fun intent(ctx: Context, file: XFile, mode: String, component: ComponentName? = null): Intent =
+        fun intent(
+            ctx: Context, file: XFile, mode: String, component: ComponentName? = null,
+            parent: XFile? = null, wildcard: Boolean = false,
+        ): Intent =
             Intent(ctx, OpenShortcutActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
                 // The launcher runs as a different app/task; without this the taskAffinity
@@ -75,7 +76,9 @@ class OpenShortcutActivity : TwigActivity() {
                 putExtra(EXTRA_NAME, file.name)
                 putExtra(EXTRA_SIZE, file.size)
                 putExtra(EXTRA_MODE, mode)
+                parent?.let { putExtra(EXTRA_PARENT, it.path) }
                 component?.let { putExtra(EXTRA_COMPONENT, it.flattenToString()) }
+                if (wildcard) putExtra(EXTRA_WILDCARD, true)
             }
     }
 
@@ -131,21 +134,36 @@ class OpenShortcutActivity : TwigActivity() {
     }
 
     private fun dispatch(file: XFile, mode: String, component: ComponentName?) {
+        val type = OpenType.entries.firstOrNull { it.id == mode }
+        if (type != null) {
+            type.open(this, file,
+                image = { ImageViewerActivity.start(this, listOf(file), 0, allowSelect = false, asImage = true) },
+                tree = {
+                    val parent = intent.getStringExtra(EXTRA_PARENT)?.let { path ->
+                        XFile(file.scheme, path, isDir = true)
+                    }
+                    startActivity(MainActivity.shortcutMountIntent(this, file, it, parent))
+                },
+                external = { mime ->
+                    if (!OpenFiles.openWith(this, file, forceChooser = true, mime = mime)) {
+                        Toast.makeText(this, R.string.open_no_app, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+            return
+        }
         when (mode) {
-            MODE_TEXT -> TextViewerActivity.start(this, file, preview = false)
-            MODE_HEX -> HexViewerActivity.start(this, file)
-            MODE_VIDEO -> MediaPlayerActivity.start(this, file, asVideo = true)
             // component is always set when this shortcut was pinned through the picker; the
             // chooser fallback only covers a shortcut somehow pinned without one.
             MODE_EXTERNAL -> {
                 val opened = if (component != null) {
-                    OpenFiles.openWithComponent(this, file, component)
+                    OpenFiles.openWithComponent(this, file, component, intent.getBooleanExtra(EXTRA_WILDCARD, false))
                 } else {
                     OpenFiles.openWith(this, file, forceChooser = true)
                 }
                 if (!opened) Toast.makeText(this, R.string.open_no_app, Toast.LENGTH_SHORT).show()
             }
-            else -> OpenDispatch.open(this, file)
+            else -> if (!DefaultApps.launchSaved(this, file)) OpenDispatch.open(this, file)
         }
     }
 }

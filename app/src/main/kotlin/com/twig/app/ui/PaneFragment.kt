@@ -3,7 +3,6 @@ package com.twig.app.ui
 import android.content.ComponentName
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.ResolveInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -599,6 +598,10 @@ class PaneFragment : Fragment() {
             viewModel.dismissError()
             toast(it)
         }
+        s.openAsFallback?.let { (file, mime) ->
+            viewModel.dismissOpenAsFallback()
+            openExternal(file, mime)
+        }
         s.passwordFor?.let { askArchivePassword(it) }
         s.dataAccessFor?.let { file ->
             viewModel.dismissDataAccessRequest()
@@ -781,8 +784,8 @@ class PaneFragment : Fragment() {
             DefaultApps.BuiltIn.AUDIO -> openAudio(file)
             DefaultApps.BuiltIn.PLAYLIST -> openM3u(file)
             DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
-            // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the open-with dialog.
-            else -> if (!OpenFiles.openWith(requireContext(), file)) chooseOpen(file)
+            // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the Open as menu.
+            else -> if (!OpenFiles.openWith(requireContext(), file)) showOpenAsMenu(file)
         }
     }
 
@@ -817,7 +820,7 @@ class PaneFragment : Fragment() {
                 // from its tracks' names, which would not say "audio".
                 DefaultApps.BuiltIn.AUDIO -> MediaPlayerActivity.start(ctx, file)
                 DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file, asVideo = true)
-                else -> if (!OpenFiles.openWith(ctx, file)) chooseOpen(file)
+                else -> if (!OpenFiles.openWith(ctx, file)) showOpenAsMenu(file)
             }
         }
     }
@@ -876,31 +879,33 @@ class PaneFragment : Fragment() {
         }
     }
 
-    private fun chooseOpen(file: XFile, sourceNode: PaneViewModel.FileNode? = null) {
-        val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.open_with_app), R.drawable.ic_open_with) { openExternal(file) }
-        // preview = false: this entry means "show me the text", even for markdown/html,
-        // which TextViewerActivity otherwise opens rendered.
-        actions.item(getString(R.string.open_text), R.drawable.ic_file_doc) {
-            TextViewerActivity.start(requireContext(), file, preview = false)
-        }
-        actions.item(getString(R.string.open_hex), R.drawable.ic_file) {
-            HexViewerActivity.start(requireContext(), file)
-        }
-        actions.item(getString(R.string.open_video), R.drawable.ic_file_video) {
-            MediaPlayerActivity.start(requireContext(), file, asVideo = true)
-        }
+    private fun showOpenAsMenu(file: XFile, sourceNode: PaneViewModel.FileNode? = null) {
+        val context = requireContext()
         val node = sourceNode ?: viewModel.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
             .firstOrNull { it.file.scheme == file.scheme && it.file.path == file.path }
-        if (node != null && !file.isDir && file.scheme != "trash" &&
-            !viewModel.isSqlite(file, node.key) && FileIcons.baseIconRes(file) == R.drawable.ic_file) {
-            actions.item(getString(R.string.sqlite_open_as), R.drawable.ic_sqlite_database) { viewModel.openAsSqlite(node) }
+        val actions = ArrayList<MenuAct>()
+        for (type in OpenType.entries) {
+            actions.item(getString(type.label), type.icon) {
+                type.open(context, file,
+                    image = {
+                        awaitingImageResult = true
+                        ImageViewerActivity.start(context, listOf(file), 0, selection = adapter.selectedItems(), asImage = true)
+                    },
+                    tree = {
+                        if (node == null || file.scheme == "trash") {
+                            openExternal(file, if (it == OpenType.ARCHIVE) OpenFiles.archiveMime(file.extension) else "application/vnd.sqlite3")
+                        } else if (it == OpenType.ARCHIVE) viewModel.openAsArchive(node)
+                        else viewModel.openAsSqlite(node)
+                    },
+                    external = { openExternal(file, it) },
+                )
+            }
         }
-        showActionMenu(requireContext(), getString(R.string.open_how), actions)
+        showActionMenu(context, getString(R.string.open_as), actions)
     }
 
-    private fun openExternal(file: XFile) {
-        if (!OpenFiles.openWith(requireContext(), file, forceChooser = true)) {
+    private fun openExternal(file: XFile, mime: String? = null) {
+        if (!OpenFiles.openWith(requireContext(), file, forceChooser = true, mime = mime)) {
             toast(getString(R.string.open_no_app))
         }
     }
@@ -980,6 +985,12 @@ class PaneFragment : Fragment() {
         if (mapMode) exitTreemap()
         pendingScrollToCurrent = true
         viewModel.mountExternal(archive)
+    }
+
+    internal fun mountShortcutFile(file: XFile, type: OpenType, parent: XFile?) {
+        if (mapMode) exitTreemap()
+        pendingScrollToCurrent = true
+        viewModel.mountShortcutFile(file, type, parent)
     }
 
     /** A terminal session's directory, pinned on top until the user goes back (see [PaneViewModel.mountLocated]). */
@@ -2241,7 +2252,8 @@ class PaneFragment : Fragment() {
         if (materializeDialogFor == key) return
         val ctx = context ?: return
         materializeDialogFor = key
-        val msg = if (viewModel.isSqlite(file)) {
+        val rowKey = viewModel.state.value.currentKey ?: PaneViewModel.fileKey(file)
+        val msg = if (viewModel.isSqlite(file, rowKey)) {
             getString(R.string.sqlite_snapshot_confirm, file.name)
         } else if (file.size > 0) {
             getString(R.string.archive_confirm_materialize, file.name, Format.size(file.size))
@@ -2572,7 +2584,7 @@ class PaneFragment : Fragment() {
             showBatchMenu(selItems, node.file)
             return
         }
-        // Tree-node-only items (Select / Properties / Refresh / Open as archive) + the generic items shared with the treemap.
+        // Tree-node-only items (Select / Properties / Refresh) + the generic items shared with the treemap.
         val actions = ArrayList<MenuAct>()
         actions.item(getString(R.string.action_select), R.drawable.ic_sel_check) { adapter.toggleSelection(node) }
         actions.item(getString(R.string.file_info), R.drawable.ic_info) { viewModel.toggleInfo(node) }
@@ -2582,11 +2594,6 @@ class PaneFragment : Fragment() {
         if (viewModel.isSqlite(node.file, node.key)) {
             actions.item(getString(R.string.sqlite_sql_query), R.drawable.ic_terminal) { promptSqliteSql(node) }
             actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSqliteSearch(node) }
-        }
-        if (!node.file.isDir && OpenFiles.isInstallable(node.file)) {
-            actions.item(getString(R.string.open_as_archive), R.drawable.ic_file_archive) {
-                viewModel.openAsArchive(node)
-            }
         }
         if (node.file.isDir) {
             // Operate directly on this directory, independent of currentDir — works even if not yet expanded / not yet selected (so we can create / run treemap analysis here).
@@ -2634,7 +2641,7 @@ class PaneFragment : Fragment() {
             actions.item(getString(R.string.strip_map), R.drawable.ic_treemap) { enterTreemap(file) }
         } else {
             actions.item(getString(R.string.open_with_external), R.drawable.ic_open_with) { openExternal(file) }
-            actions.item(getString(R.string.open_how), R.drawable.ic_tune) { chooseOpen(file) }
+            actions.item(getString(R.string.open_as), R.drawable.ic_tune) { showOpenAsMenu(file) }
             actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFile(file) }
         }
         actions.item(getString(R.string.action_clip_add), R.drawable.ic_clipboard) { addToClipboard(listOf(file)) }
@@ -2772,7 +2779,7 @@ class PaneFragment : Fragment() {
             }
         } else {
             actions.item(getString(R.string.open_with_external), R.drawable.ic_open_with) { openExternal(file) }
-            actions.item(getString(R.string.open_how), R.drawable.ic_tune) { chooseOpen(file, sourceNode) }
+            actions.item(getString(R.string.open_as), R.drawable.ic_tune) { showOpenAsMenu(file, sourceNode) }
             actions.item(getString(R.string.action_pin_shortcut), R.drawable.ic_shortcut) { pinFileOpenShortcut(file) }
             actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFile(file) }
         }
@@ -2906,9 +2913,8 @@ class PaneFragment : Fragment() {
     /**
      * Desktop shortcut for a single file: unlike [pinFileShortcut] (which just reveals a
      * directory in the tree), tapping this one opens the file directly — so first ask how:
-     * automatic dispatch (the default), as text, as hex, as video, or with one specific app chosen
-     * right now ([pickAppForShortcut] — not the in-app "Open with" menu's resolver, which
-     * can re-ask on every tap; a shortcut can't do that, so the choice is made once here).
+     * the default app, a file type, or a specific app chosen
+     * at creation time ([pickAppForShortcut]).
      */
     private fun pinFileOpenShortcut(file: XFile) {
         val ctx = requireContext()
@@ -2916,74 +2922,48 @@ class PaneFragment : Fragment() {
             toast(getString(R.string.pin_shortcut_unsupported)); return
         }
         val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.shortcut_open_auto), R.drawable.ic_shortcut) {
+        actions.item(getString(R.string.info_default_app), R.drawable.ic_shortcut) {
             pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_AUTO)
         }
-        actions.item(getString(R.string.open_text), R.drawable.ic_file_doc) {
-            pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_TEXT)
+        for (type in OpenType.entries.filterNot { it == OpenType.ANY }) {
+            actions.item(getString(type.label), type.icon) { pinFileShortcutWithMode(file, type.id) }
         }
-        actions.item(getString(R.string.open_hex), R.drawable.ic_file) {
-            pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_HEX)
-        }
-        actions.item(getString(R.string.open_video), R.drawable.ic_file_video) {
-            pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_VIDEO)
-        }
-        actions.item(getString(R.string.open_with_app), R.drawable.ic_open_with) {
+        actions.item(getString(R.string.shortcut_open_other_app), R.drawable.ic_open_with) {
             pickAppForShortcut(file)
         }
         showActionMenu(ctx, getString(R.string.shortcut_open_mode_title), actions)
     }
 
-    /**
-     * "With this app" mode: a pinned shortcut has no chance to show the system resolver's
-     * "just once / always" dialog on every tap the way the in-app "Open with" menu does —
-     * the app has to be picked once, now, and baked into the shortcut ([OpenFiles.resolveViewers]
-     * / [OpenFiles.openWithComponent]). Skips straight to pinning when there's only one candidate.
-     */
     private fun pickAppForShortcut(file: XFile) {
-        val ctx = requireContext()
-        val candidates = OpenFiles.resolveViewers(ctx, file)
-        if (candidates.isEmpty()) { toast(getString(R.string.open_no_app)); return }
-        if (candidates.size == 1) {
-            pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_EXTERNAL, candidates[0].componentOf())
-            return
-        }
-        val pm = ctx.packageManager
-        val adapter = object : ArrayAdapter<ResolveInfo>(
-            ctx, R.layout.item_menu_action, R.id.label, candidates,
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent)
-                val ri = getItem(position) ?: return v
-                v.findViewById<TextView>(R.id.label).text = ri.loadLabel(pm)
-                v.findViewById<ImageView>(R.id.icon).apply {
-                    imageTintList = null // real app icons, don't tint them like our own vectors
-                    setImageDrawable(ri.loadIcon(pm))
-                }
-                return v
+        val context = requireContext()
+        defaultAppPickerJob?.cancel()
+        defaultAppPickerJob = viewLifecycleOwner.lifecycleScope.launch {
+            DefaultApps.pickExternal(context, file) { target ->
+                pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_EXTERNAL, target.component, target.wildcard)
             }
         }
-        AlertDialog.Builder(ctx)
-            .setTitle(getString(R.string.open_with_app))
-            .setAdapter(adapter) { _, w -> pinFileShortcutWithMode(file, OpenShortcutActivity.MODE_EXTERNAL, candidates[w].componentOf()) }
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .show()
     }
-
-    private fun ResolveInfo.componentOf() = ComponentName(activityInfo.packageName, activityInfo.name)
 
     /** Icon: the row's thumbnail if thumbnails are on and one is already cached (no fresh
      * generation triggered — see [Thumbs.cached]), otherwise the same type icon the row itself
      * falls back to. */
-    private fun pinFileShortcutWithMode(file: XFile, mode: String, component: ComponentName? = null) {
+    private fun pinFileShortcutWithMode(
+        file: XFile,
+        mode: String,
+        component: ComponentName? = null,
+        wildcard: Boolean = false,
+    ) {
         val ctx = requireContext()
         val id = "shortcut_" + (file.scheme + ":" + file.path).hashCode()
         val thumb = if (Prefs.thumbs(ctx) && Thumbs.canThumb(file)) Thumbs.cached(file) else null
         val icon = if (thumb != null) ShortcutIcons.of(ctx, thumb) else ShortcutIcons.of(ctx, FileIcons.baseIconRes(file))
+        val parent = if (mode == OpenType.SQLITE.id && file.scheme == SafFileSystem.SCHEME) {
+            viewModel.renameParent(file)
+        } else null
         val shortcut = ShortcutInfoCompat.Builder(ctx, id)
             .setShortLabel(file.name.ifEmpty { file.path })
             .setIcon(icon)
-            .setIntent(OpenShortcutActivity.intent(ctx, file, mode, component))
+            .setIntent(OpenShortcutActivity.intent(ctx, file, mode, component, parent, wildcard))
             .build()
         deliverShortcut(shortcut)
     }

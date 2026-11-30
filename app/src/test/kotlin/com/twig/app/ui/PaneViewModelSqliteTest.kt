@@ -24,6 +24,29 @@ import java.util.UUID
 @Config(sdk = [34])
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class PaneViewModelSqliteTest {
+    @Test fun `SQLite shortcut opens a renamed database in a temporary tree row`() = runTest {
+        val app: Application = ApplicationProvider.getApplicationContext()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val store = ViewModelStore()
+        val file = File(app.cacheDir, "shortcut-${UUID.randomUUID()}.dat")
+        val vm = PaneViewModel(app).apply { io = dispatcher }
+        store.put("shortcut", vm)
+        try {
+            FsRegistry.register(LocalFileSystem())
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { it.execSQL("CREATE TABLE entries(id INTEGER)") }
+            vm.mountShortcutFile(com.twig.core.XFile("file", file.path, isDir = false), OpenType.SQLITE, parent = null)
+            advanceUntilIdle()
+            assertTrue(vm.state.value.rows.any { it is SqliteTableNode && it.state.table.name == "entries" })
+            assertNull(vm.state.value.openAsFallback)
+        } finally {
+            store.clear()
+            advanceUntilIdle()
+            Dispatchers.resetMain()
+            file.delete()
+        }
+    }
+
     @Test fun `SQL opens a collapsed database and never becomes a filesystem selection or auto-runs on reopen`() = runTest {
         val app: Application = ApplicationProvider.getApplicationContext()
         val dispatcher = StandardTestDispatcher(testScheduler)

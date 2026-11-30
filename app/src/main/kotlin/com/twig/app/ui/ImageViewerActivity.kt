@@ -35,6 +35,7 @@ import com.twig.app.databinding.ActivityImageViewerBinding
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -335,17 +336,26 @@ class ImageViewerActivity : TwigActivity() {
         }
         // Keep the current image (don't clear it); the spinner in the top-right shows it's downloading / loading
         currentLoading = true; updateSpinner()
+        val explicit = intent.getBooleanExtra(EXTRA_AS_IMAGE, false)
         lifecycleScope.launch {
             val result = runCatching { withContext(Dispatchers.IO) {
-                if (Build.VERSION.SDK_INT >= 28 && animationCandidate(file)) {
+                if (Build.VERSION.SDK_INT >= 28 && (explicit || animationCandidate(file))) {
                     val local = OpenFiles.materialize(this@ImageViewerActivity, file)
                     val animated = runCatching { decodeAnimation(this@ImageViewerActivity, local) }.getOrNull()
                     if (animated != null) null to animated
                     else decodeImage(this@ImageViewerActivity, file, local) to null
                 } else decodeImage(this@ImageViewerActivity, file) to null
             } }.getOrNull()
+            ensureActive()
             if (token != loadToken) return@launch // already switched to a different image
             val (bmp, animated) = result ?: (null to null)
+            if (explicit && bmp == null && animated == null && !isFinishing &&
+                lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                OpenFiles.openWith(this@ImageViewerActivity, file, forceChooser = true, mime = "image/*")
+            ) {
+                finish()
+                return@launch
+            }
             if (bmp == null && animated == null && slideAxis != null) {
                 val previousPos = order.indexOf(previous)
                 if (previousPos >= 0) pos = previousPos
@@ -620,6 +630,7 @@ class ImageViewerActivity : TwigActivity() {
         private const val EXTRA_SCHEME = "scheme"
         private const val EXTRA_ROOT_PATH = "root_path"
         private const val EXTRA_INDEX = "index"
+        private const val EXTRA_AS_IMAGE = "asImage"
         private const val EXTRA_ALLOW_SELECT = "allow_select"
         private const val MODE_FIXED = 0
         private const val MODE_SCAN = 1
@@ -658,6 +669,7 @@ class ImageViewerActivity : TwigActivity() {
             startIndex: Int,
             allowSelect: Boolean = true,
             selection: List<XFile> = emptyList(),
+            asImage: Boolean = false,
         ) {
             if (images.isEmpty()) return
             pendingImages = PendingImages(images, selection)
@@ -667,6 +679,7 @@ class ImageViewerActivity : TwigActivity() {
                     putExtra(EXTRA_MODE, MODE_FIXED)
                     putExtra(EXTRA_INDEX, startIndex)
                     putExtra(EXTRA_ALLOW_SELECT, allowSelect)
+                    if (asImage) putExtra(EXTRA_AS_IMAGE, true)
                 },
             )
         }

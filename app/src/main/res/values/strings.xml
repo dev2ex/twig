@@ -123,7 +123,6 @@
     <string name="action_pin_shortcut">Add shortcut to home screen</string>
     <string name="pin_shortcut_unsupported">Current launcher doesn\'t support pinning shortcuts</string>
     <string name="shortcut_open_mode_title">Shortcut opens with</string>
-    <string name="shortcut_open_auto">Automatic (same as tapping it)</string>
     <string name="shortcut_source_unavailable">Couldn\'t reach this file\'s source; opening Twig instead</string>
     <string name="confirm_remove_favorite">Remove %1$s from favorites?</string>
     <string name="action_rename">Rename</string>
@@ -383,13 +382,16 @@
     <string name="compare_remove_confirm">Delete the saved comparison %1$s?</string>
     <string name="compare_save_unsupported">This source can\'t be saved (restic snapshots and archives can\'t be reopened later)</string>
     <string name="compare_open_failed">Couldn\'t reach one of the two sides</string>
-    <string name="open_how">Open with</string>
-    <string name="open_with_app">Other app</string>
+    <string name="open_as">Open as…</string>
+    <string name="open_type_hex">Hex</string>
+    <string name="open_type_audio">Audio</string>
+    <string name="open_type_archive">Archive</string>
+    <string name="open_type_webpage">Web page</string>
+    <string name="open_type_any">Any type (*/*)</string>
+    <string name="open_type_markdown" translatable="false">Markdown</string>
+    <string name="open_type_sqlite" translatable="false">SQLite</string>
+    <string name="shortcut_open_other_app">Other app</string>
     <string name="open_with_external">Open with other app</string>
-    <string name="open_hex">View as hex</string>
-    <string name="open_text">View as text</string>
-    <string name="open_video">View as video</string>
-    <string name="open_as_archive">Open as archive</string>
     <string name="viewer_theme">Color scheme</string>
     <string name="viewer_wrap">Word wrap</string>
     <string name="viewer_line_numbers">Line numbers</string>
@@ -1272,7 +1274,6 @@
     <string name="settings_auto_tree_indent_desc">Smoothly reduce indentation when parent folders scroll off screen.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Open as SQLite</string>
     <string name="sqlite_columns">Columns</string>
     <string name="sqlite_copy">Copy</string>
     <string name="sqlite_type">Type</string>

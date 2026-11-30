@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">Añadir acceso directo a la pantalla de inicio</string>
     <string name="pin_shortcut_unsupported">Este lanzador no admite accesos directos fijados</string>
     <string name="shortcut_open_mode_title">Abrir acceso directo con</string>
-    <string name="shortcut_open_auto">Automático (igual que al tocar)</string>
     <string name="shortcut_source_unavailable">Origen inaccesible; se abrirá Twig</string>
     <string name="confirm_remove_favorite">¿Quitar %1$s de favoritos?</string>
     <string name="action_rename">Renombrar</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">¿Eliminar la comparación guardada %1$s?</string>
     <string name="compare_save_unsupported">Origen no guardable (instantáneas restic y archivos comprimidos no se pueden reabrir después)</string>
     <string name="compare_open_failed">No se pudo acceder a uno de los lados</string>
-    <string name="open_how">Abrir con</string>
-    <string name="open_with_app">Otra app</string>
+    <string name="open_as">Abrir como…</string>
+    <string name="open_type_hex">Hexadecimal</string>
+    <string name="open_type_audio">Audio</string>
+    <string name="open_type_archive">Archivo comprimido</string>
+    <string name="open_type_webpage">Página web</string>
+    <string name="open_type_any">Cualquier tipo (*/*)</string>
+    <string name="shortcut_open_other_app">Otra app</string>
     <string name="open_with_external">Abrir con otra app</string>
-    <string name="open_hex">Ver en hexadecimal</string>
-    <string name="open_text">Ver como texto</string>
-    <string name="open_video">Ver como vídeo</string>
-    <string name="open_as_archive">Abrir como archivo comprimido</string>
     <string name="viewer_theme">Esquema de colores</string>
     <string name="viewer_wrap">Ajuste de línea</string>
     <string name="viewer_line_numbers">Números de línea</string>
@@ -1191,7 +1191,6 @@
     <string name="settings_auto_tree_indent_desc">Reduce suavemente la sangría cuando las carpetas superiores salen de la pantalla.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Abrir como SQLite</string>
     <string name="sqlite_columns">Columnas</string>
     <string name="sqlite_copy">Copiar</string>
     <string name="sqlite_type">Tipo</string>

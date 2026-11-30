@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">新增快捷方式到桌面</string>
     <string name="pin_shortcut_unsupported">當前桌面不支援新增快捷方式</string>
     <string name="shortcut_open_mode_title">快捷方式的開啟方式</string>
-    <string name="shortcut_open_auto">自動識別(與點按一致)</string>
     <string name="shortcut_source_unavailable">無法連線到該檔案的來源,已改為開啟 Twig</string>
     <string name="confirm_remove_favorite">從收藏移除 %1$s?</string>
     <string name="action_rename">重新命名</string>
@@ -361,13 +360,14 @@
     <string name="compare_remove_confirm">刪除儲存的對比 %1$s?</string>
     <string name="compare_save_unsupported">該來源無法儲存(restic 快照與壓縮包下次打不開)</string>
     <string name="compare_open_failed">兩側中有一側連不上</string>
-    <string name="open_how">開啟方式</string>
-    <string name="open_with_app">用其他應用</string>
+    <string name="open_as">開啟為…</string>
+    <string name="open_type_hex">十六進位</string>
+    <string name="open_type_audio">音訊</string>
+    <string name="open_type_archive">壓縮檔</string>
+    <string name="open_type_webpage">網頁</string>
+    <string name="open_type_any">任意類型 (*/*)</string>
+    <string name="shortcut_open_other_app">用其他應用</string>
     <string name="open_with_external">用其他應用開啟</string>
-    <string name="open_hex">十六進位制檢視</string>
-    <string name="open_text">文本檢視</string>
-    <string name="open_video">影片播放</string>
-    <string name="open_as_archive">以壓縮包方式開啟</string>
     <string name="viewer_theme">配色</string>
     <string name="viewer_wrap">自動換行</string>
     <string name="viewer_line_numbers">行號</string>
@@ -1190,7 +1190,6 @@
     <string name="settings_auto_tree_indent_desc">父目錄捲出畫面後，平順收回子層級縮排。</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">以 SQLite 開啟</string>
     <string name="sqlite_columns">欄位資訊</string>
     <string name="sqlite_copy">複製</string>
     <string name="sqlite_type">類型</string>

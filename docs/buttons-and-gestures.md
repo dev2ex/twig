@@ -94,7 +94,7 @@ Copy, Move and Compare icons mirror with the active pane; the table shows one di
 | Folder row or expansion arrow | Tap | Normally expand or collapse in place. With Tap rows to select enabled and items already checked, an ordinary folder row toggles selection instead; its arrow still expands or collapses. Confirmed empty folders may have no arrow. |
 | Folder icon | Tap | Expand or collapse the folder **and keep the branch open**: expanding another folder afterwards does not fold this one away. See [Keep a branch open](#keep-a-branch-open) below. |
 | File row or icon | Tap | Normally open the file. With Tap rows to select enabled and items already checked, the row toggles selection instead; the icon still opens it. |
-| File or folder | Long press | Open its context menu, with actions such as Open with, Share, Favourite, Copy and Properties as supported by the source. |
+| File or folder | Long press | Open its context menu, with actions such as Open as…, Open with other app, Share, Favourite, Copy and Properties as supported by the source. |
 | Checkbox | Tap | Check or uncheck. In the list, an expanded folder with children cycles through selecting the folder itself → its direct children → clearing that branch’s selection. |
 | Checkbox | Long press | Repeat the last check or uncheck action across a range. Both endpoints must share a directory, depth and tree branch. |
 | Transparent area at the far left of a file row | Tap / long press | Toggle that row's properties / open its second tab. See [Hidden properties button](#hidden-properties-button-at-the-left-edge) below for its location. |

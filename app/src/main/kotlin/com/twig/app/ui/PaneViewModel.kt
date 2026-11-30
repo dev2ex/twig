@@ -302,6 +302,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         /** Preferred target row when restoring position (the file last opened); when it doesn't resolve, the UI falls back to [currentKey]. */
         val scrollKey: String? = null,
         val dataAccessFor: XFile? = null,
+        val openAsFallback: Pair<XFile, String>? = null,
     )
 
     // ---- State ----
@@ -393,6 +394,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Archive handed in by an external App, pinned at the top of the tree temporarily (see [mountExternal]); only one at a time. */
     private var externalMount: XFile? = null
+    private var shortcutSqliteParent: Pair<XFile, XFile>? = null
 
     /** Row label for [externalMount]; a located directory names itself by its full path, an archive by its file name. */
     private var externalLabel: String? = null
@@ -469,14 +471,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private val abandoned: MutableSet<String> = ConcurrentHashMap.newKeySet()
     /** Apk default: a tap installs it directly, not expand it as an archive; once the user picks "Open as archive" we record it here and only from that node onward is browsing the archive contents allowed. */
     private val forcedArchive = HashSet<String>()
+    private val forcedArchiveSchemes = ConcurrentHashMap<String, String>()
+    private val pendingArchiveFallback = HashMap<String, String>()
     private val forcedSqlite = HashSet<String>()
+    private val pendingSqliteFallback = HashSet<String>()
     private val pendingSqliteSql = HashMap<String, String>()
     private val pendingSqliteSearch = HashMap<String, Pair<String, String?>>()
     private val sqliteTreeState = lazy { SqliteTree(getApplication(), viewModelScope, { io }, ::rebuild) }
     private val sqliteTree by sqliteTreeState
 
     fun isSqlite(file: XFile, key: String = fileKey(file)): Boolean =
-        com.twig.app.sqlite.SqliteSession.recognizes(file) || key in forcedSqlite
+        key in forcedSqlite || (!forcedArchiveSchemes.containsKey(fileKey(file)) &&
+            com.twig.app.sqlite.SqliteSession.recognizes(file))
 
     fun sqliteCommand(node: SqliteNode, command: SqliteCommand) {
         if (command == SqliteCommand.TOGGLE) closeAllInfo()
@@ -543,8 +549,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openAsSqlite(node: FileNode) {
+        if (node.reordering || loadingKeys.contains(node.key)) return
+        if (collapseBranch(node.key)) {
+            sqliteTree.close(node.key)
+            leaveArchiveTarget(node)
+        }
         forcedSqlite.add(node.key)
-        if (node.key in expanded) expanded.remove(node.key)
+        pendingSqliteFallback.add(node.key)
         toggleFile(node.copy(expandable = true))
     }
 
@@ -562,7 +573,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
             accordionExpand(key)
-            sqliteTree.open(key, node.file, parentRow(node.file)?.let { mountRoots[it.first] ?: it.second })
+            val fallback = if (pendingSqliteFallback.remove(key)) {
+                { requestOpenAsFallback(node.file, "application/vnd.sqlite3") }
+            } else null
+            val parent = parentRow(node.file)?.let { mountRoots[it.first] ?: it.second }
+                ?: shortcutSqliteParent?.takeIf { key.startsWith(EXTERNAL_KEY_PREFIX) && fileKey(it.first) == fileKey(node.file) }?.second
+            sqliteTree.open(key, node.file, parent, onOpenFailure = fallback)
             pendingSqliteSearch.remove(key)?.let { (query, table) -> sqliteTree.search(key, query, table) }
             pendingSqliteSql.remove(key)?.let { sqliteTree.execute(key, it) }
         }
@@ -857,7 +873,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * manually picked "Open as archive".
      */
     private fun expandableArchive(f: XFile, key: String = fileKey(f)): Boolean =
-        !f.isDir && f.scheme != "trash" && Archives.isArchive(f) &&
+        !f.isDir && f.scheme != "trash" && archiveSchemeFor(f) != null &&
             (!OpenFiles.isInstallable(f) || forcedArchive.contains(key))
 
     private val _state = MutableStateFlow(State())
@@ -1418,6 +1434,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissError() { _state.value = _state.value.copy(error = null) }
 
+    fun dismissOpenAsFallback() { _state.value = _state.value.copy(openAsFallback = null) }
+
+    private fun requestOpenAsFallback(file: XFile, mime: String) {
+        _state.value = _state.value.copy(openAsFallback = file to mime)
+    }
+
     fun revealGrantedDataFolder(file: XFile) {
         // Cached parent listings may predate this grant (and must not keep hiding the new entry).
         val root = file.path.substringBefore("/Android/data") + "/Android/data"
@@ -1446,6 +1468,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * directory, keeping a history would just pile up at the top.
      */
     fun mountExternal(archive: XFile) = mountAt(archive, null)
+
+    internal fun mountShortcutFile(file: XFile, type: OpenType, parent: XFile?) {
+        shortcutSqliteParent = parent?.let { file to it }
+        externalMount = file
+        externalLabel = null
+        rebuild()
+        val key = EXTERNAL_KEY_PREFIX + fileKey(file)
+        val node = state.value.rows.filterIsInstance<FileNode>().firstOrNull { it.key == key } ?: return
+        if (type == OpenType.SQLITE) openAsSqlite(node) else openAsArchive(node)
+    }
 
     /**
      * Mount [dir] on top of the tree for a terminal session's "Locate current directory", remembering
@@ -2705,10 +2737,40 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
     }
 
-    /** Long-press menu "Open as archive": APKs aren't expandable by default; here we let it through and mount as a normal archive. */
-    fun openAsArchive(n: FileNode) {
-        forcedArchive.add(n.key)
-        toggleFile(n.copy(expandable = true))
+    fun openAsArchive(node: FileNode) {
+        val file = node.file
+        val key = node.key
+        viewModelScope.launch {
+            val detected = withContext(io) { com.twig.app.FileSniff.archiveExtension(file) }
+            val live = state.value.rows.filterIsInstance<FileNode>().firstOrNull { it.key == key }
+                ?: return@launch
+            val named = Archives.schemeFor(file)
+            val detectedScheme = detected?.let { Archives.schemeFor(com.twig.app.FileSniff.typedTwin(file, it)) }
+            val scheme = detectedScheme ?: named
+            val extension = if (detected != null && detectedScheme != named) detected else file.extension
+            val mime = OpenFiles.archiveMime(extension)
+            if (scheme == null || runCatching { FsRegistry.of(scheme) }.isFailure) {
+                requestOpenAsFallback(file, mime)
+                return@launch
+            }
+            if (live.reordering || loadingKeys.contains(key)) return@launch
+            val previousScheme = archiveSchemeFor(file)
+            val wasSqlite = isSqlite(file, key)
+            if (scheme != named) forcedArchiveSchemes[fileKey(file)] = scheme
+            else forcedArchiveSchemes.remove(fileKey(file))
+            forcedSqlite.remove(key)
+            pendingSqliteFallback.remove(key)
+            sqliteTree.close(key)
+            forcedArchive.add(key)
+            if (previousScheme != scheme || wasSqlite) {
+                if (collapseBranch(key)) leaveArchiveTarget(live)
+                children.remove(key)
+                mountRoots.remove(key)
+            }
+            if (key in expanded) return@launch
+            if (!children.containsKey(key)) pendingArchiveFallback[key] = mime
+            toggleFile(live.copy(expandable = true))
+        }
     }
 
     /**
@@ -2741,7 +2803,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     // render with the empty cache, flashing the "registered-at-load
                     // time" branch name before the new one lands.
                     (FsRegistry.of(n.file) as? GitFileSystem)?.invalidate()
-                    if (isExpanded) listChildren(n.file) else null
+                    if (isExpanded) listChildren(n.file, key) else null
                 }
             }
             loadingKeys.remove(key)
@@ -2749,6 +2811,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 { it?.let { l -> putListing(key, l) }; rebuild() }, // Rebuild even when collapsed: the header may have updated with the invalidate.
                 { rebuild(); emitFailure(it, n.file) },
             )
+        }
+    }
+
+    private fun leaveArchiveTarget(node: FileNode) {
+        if (mountRoots.containsKey(node.key)) {
+            runCatching { FsRegistry.of(node.file).parentOf(node.file) }.getOrNull()
+                ?.let { currentDir = it }
         }
     }
 
@@ -2793,10 +2862,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 searchState.remove(key)?.job?.cancel()
                 // Collapsing an archive: paste target must not stay inside the
                 // archive — fall back to the containing directory.
-                if (mountRoots.containsKey(key)) {
-                    runCatching { FsRegistry.of(n.file).parentOf(n.file) }.getOrNull()
-                        ?.let { currentDir = it }
-                }
+                leaveArchiveTarget(n)
                 rebuild()
             }
             searchState.containsKey(key) -> {
@@ -2845,6 +2911,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     // expands instantly), but no auto-expand, no currentDir move,
                     // no error dialog (see pendingExpand).
                     val mine = landExpand(key)
+                    val fallback = pendingArchiveFallback.remove(key)
                     r.fold(
                         {
                             putListing(key, it)
@@ -2867,7 +2934,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                             val keepOpen = mine && AndroidDataAccess.isRoot(n.file)
                             if (keepOpen) accordionExpand(key)
                             rebuild()
-                            if (mine && !keepOpen) emitFailure(it, n.file)
+                            if (mine && !keepOpen) {
+                                if (fallback != null && it !is ArchivePasswordException && !AndroidDataAccess.supports(n.file)) {
+                                    requestOpenAsFallback(n.file, fallback)
+                                } else emitFailure(it, n.file)
+                            }
                         },
                     )
                     // The branch didn't end up open (abandoned or failed): an icon
@@ -3490,12 +3561,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     /** Password storage key: use the **file the user tapped** (not the cache copy's path), so changing device cache doesn't break it. */
     private fun archivePwKey(file: XFile): String = "${file.scheme}:${file.path}"
 
+    private fun archiveSchemeFor(file: XFile): String? =
+        if (file.isDir) null else forcedArchiveSchemes[fileKey(file)] ?: Archives.schemeFor(file)
+
     /**
      * Archive file → (matching ArchiveFileSystem, the XFile that actually gets mounted).
      * Materialization rules match [listChildren] exactly — extracted because both places need them. IO thread.
      */
     private fun archiveTarget(file: XFile, rowKey: String? = null): Pair<ArchiveFileSystem, XFile> {
-        val scheme = Archives.schemeFor(file) ?: throw FsException(str(R.string.err_unsupported_type))
+        val scheme = archiveSchemeFor(file) ?: throw FsException(str(R.string.err_unsupported_type))
         val afs = FsRegistry.of(scheme) as ArchiveFileSystem
         val needLocal = needsLocalMaterialization(file)
         return afs to if (needLocal) localArchive(file, rowKey) else file
@@ -3521,7 +3595,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun materializeConfirmNeeded(file: XFile, rowKey: String): XFile? {
         if (rowKey in confirmedMaterialize) return null
-        Archives.schemeFor(file) ?: return null
+        archiveSchemeFor(file) ?: return null
         if (!needsLocalMaterialization(file)) return null
         if (file.size in 1 until materializeConfirmBytes) return null
         val out = archiveCacheFile(file)
@@ -3547,12 +3621,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun answerMaterializeConfirm(file: XFile, proceed: Boolean) {
         _state.value = _state.value.copy(confirmMaterialize = null)
+        val fileKey = fileKey(file)
+        val key = currentKey?.takeIf { it == EXTERNAL_KEY_PREFIX + fileKey } ?: fileKey
         if (!proceed) {
-            pendingSqliteSearch.remove(fileKey(file))
-            pendingSqliteSql.remove(fileKey(file))
+            pendingArchiveFallback.remove(key)
+            pendingSqliteFallback.remove(key)
+            pendingSqliteSearch.remove(key)
+            pendingSqliteSql.remove(key)
             return
         }
-        confirmedMaterialize.add(fileKey(file))
+        confirmedMaterialize.add(key)
         expandFileNode(file)
     }
 
@@ -3560,13 +3638,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private fun expandFileNode(file: XFile) {
         val key = fileKey(file)
         if (externalMount?.let { fileKey(it) } == key) {
-            mountExternal(file) // It uses the EXTERNAL_KEY_PREFIX key family internally.
+            val external = state.value.rows.filterIsInstance<FileNode>()
+                .firstOrNull { it.key == EXTERNAL_KEY_PREFIX + key }
+            if (external != null && (isSqlite(file, external.key) || pendingArchiveFallback.containsKey(external.key))) {
+                expanded.remove(external.key)
+                toggleFile(external.copy(expandable = true))
+            } else mountExternal(file)
             return
         }
         val node = _state.value.rows.filterIsInstance<FileNode>().firstOrNull { it.key == key }
         if (node != null) {
             expanded.remove(key) // toggleFile toggles; ensure it starts collapsed.
-            toggleFile(node)
+            toggleFile(node.copy(expandable = node.expandable || isSqlite(file, key) || pendingArchiveFallback.containsKey(key)))
         }
     }
 
@@ -3747,7 +3830,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val databases = rows.filterIsInstance<FileNode>().filter { isSqlite(it.file, it.key) }
         sqliteTree.retain(databases.filter { it.expanded }.mapTo(HashSet()) { it.key }, databases.mapTo(HashSet()) { it.key })
         _state.value = State(rows, currentDir, currentKey, _state.value.error, null, null,
-            restoring || revealLoadingKey != null, revealLoadingKey ?: scrollKey)
+            restoring || revealLoadingKey != null, revealLoadingKey ?: scrollKey,
+            openAsFallback = _state.value.openAsFallback)
     }
 
     private fun addFile(

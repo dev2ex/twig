@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">ホーム画面にショートカットを追加</string>
     <string name="pin_shortcut_unsupported">このランチャーはショートカットの追加に対応していません</string>
     <string name="shortcut_open_mode_title">ショートカットの開き方</string>
-    <string name="shortcut_open_auto">自動（タップ時と同じ）</string>
     <string name="shortcut_source_unavailable">ファイルの接続先にアクセスできないため、Twigを開きます</string>
     <string name="confirm_remove_favorite">%1$s をお気に入りから削除しますか？</string>
     <string name="action_rename">名前変更</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">保存した比較 %1$s を削除しますか？</string>
     <string name="compare_save_unsupported">このソースは保存できません（resticスナップショットとアーカイブは後で再オープンできません）</string>
     <string name="compare_open_failed">片側の接続先にアクセスできません</string>
-    <string name="open_how">開く方法</string>
-    <string name="open_with_app">別のアプリ</string>
+    <string name="open_as">形式を指定して開く…</string>
+    <string name="open_type_hex">16 進数</string>
+    <string name="open_type_audio">音声</string>
+    <string name="open_type_archive">アーカイブ</string>
+    <string name="open_type_webpage">ウェブページ</string>
+    <string name="open_type_any">すべての形式 (*/*)</string>
+    <string name="shortcut_open_other_app">別のアプリ</string>
     <string name="open_with_external">別のアプリで開く</string>
-    <string name="open_hex">16進数で表示</string>
-    <string name="open_text">テキストで表示</string>
-    <string name="open_video">動画として再生</string>
-    <string name="open_as_archive">アーカイブとして開く</string>
     <string name="viewer_theme">配色</string>
     <string name="viewer_wrap">折り返し</string>
     <string name="viewer_line_numbers">行番号</string>
@@ -1191,7 +1191,6 @@
     <string name="settings_auto_tree_indent_desc">親フォルダが画面外にスクロールすると、字下げを滑らかに縮めます。</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">SQLite として開く</string>
     <string name="sqlite_columns">列情報</string>
     <string name="sqlite_copy">コピー</string>
     <string name="sqlite_type">型</string>

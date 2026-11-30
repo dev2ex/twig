@@ -234,7 +234,21 @@ and path/directory selections keep their existing streaming/path behavior.
 Completed files are reused by scheme/path/name/size/mtime when size and time are
 known; partial files are removed on failure/cancellation. Cache hits refresh the
 24-hour idle retention, and the next preparation prunes expired files except those
-held by an active preparation. "Open with" continues to stream.
+held by an active preparation. **Open with other app** continues to stream.
+
+**Open as…** lets the caller pick a viewer for a file regardless of its suffix.
+Text opens the source, while Web page and Markdown force their respective previews.
+Archive opening probes the header before falling back to the suffix and mounts supported
+archives in the tree. SQLite follows the usual read-only tree path. External fallbacks
+use the selected category's MIME type. **Any type** immediately offers external
+apps with `*/*`.
+
+File launcher shortcuts offer the built-in types plus **Default app** and **Other app**.
+Default app uses the app configured for the file extension when available, then falls
+back to automatic opening.
+Other app uses the default-app picker with matching and all-app lists. The shortcut
+stores the chosen app and MIME mode without changing the file type's default app.
+Archive and SQLite shortcuts open a temporary row in the file manager.
 External file opens use `application/dwg` for DWG and `application/octet-stream` when
 the extension has no system mapping. These MIME rules apply to the open intent and
 its Twig stream URI. Share and picker URIs retain the ordinary system extension lookup.

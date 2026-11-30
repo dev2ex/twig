@@ -35,6 +35,7 @@ import com.twig.app.databinding.DialogWebdavBinding
 import com.twig.app.ui.CompareActivity
 import com.twig.app.ui.FileClipboard
 import com.twig.app.share.WebShare
+import com.twig.app.ui.OpenType
 import com.twig.app.ui.PaneFragment
 import com.twig.app.ui.PaneViewModel
 import com.twig.app.ui.DestinationState
@@ -80,6 +81,18 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         private const val EXTRA_MOUNT_SCHEME = "mount_scheme"
         private const val EXTRA_MOUNT_PATH = "mount_path"
         private const val EXTRA_MOUNT_NAME = "mount_name"
+        private const val EXTRA_SHORTCUT_MOUNT = "shortcut_mount"
+        private data class ShortcutMount(val file: XFile, val type: OpenType, val parent: XFile?)
+        private var shortcutMount: Pair<String, ShortcutMount>? = null
+
+        internal fun shortcutMountIntent(ctx: Context, file: XFile, type: OpenType, parent: XFile?): Intent {
+            val token = java.util.UUID.randomUUID().toString()
+            shortcutMount = token to ShortcutMount(file, type, parent)
+            return Intent(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_SHORTCUT_MOUNT, token)
+        }
+
         private const val EXTRA_MOUNT_SIZE = "mount_size"
         private const val EXTRA_LOCATE_SCHEME = "locate_scheme"
         private const val EXTRA_LOCATE_PATH = "locate_path"
@@ -165,6 +178,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private var pendingRevealFile: XFile? = null
     /** External archive waiting to mount (see [mountIntent]); same — wait until the pane is ready before mounting. */
     private var pendingMount: XFile? = null
+    private var pendingShortcutMount: ShortcutMount? = null
     private var pendingLocate: XFile? = null
     private var pendingLocateLabel: String? = null
     /** Returning from a notification tap: re-attach the transfer progress dialog once the pane is ready (see [transferIntent]). */
@@ -346,6 +360,14 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun readMountExtras(intent: Intent?) {
+        // MainActivity is exported. The token only resolves to a file supplied by the internal shortcut relay.
+        val token = intent?.getStringExtra(EXTRA_SHORTCUT_MOUNT)
+        val request = shortcutMount
+        if (request != null && request.first == token) {
+            shortcutMount = null
+            pendingShortcutMount = request.second
+            return
+        }
         val scheme = intent?.getStringExtra(EXTRA_MOUNT_SCHEME) ?: return
         val path = intent.getStringExtra(EXTRA_MOUNT_PATH) ?: return
         pendingMount = XFile(
@@ -360,6 +382,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         if (pendingShowTransfer) {
             pendingShowTransfer = false
             activePane()?.showTransferBox()
+        }
+        pendingShortcutMount?.let { (file, type, parent) ->
+            pendingShortcutMount = null
+            activePane()?.mountShortcutFile(file, type, parent)
         }
         pendingMount?.let {
             pendingMount = null
@@ -913,7 +939,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         applyLayoutMode()
         // Wait for the fragment transaction to land and the panes to be ready.
-        if (pendingReveal != null || pendingMount != null || pendingLocate != null) {
+        if (pendingReveal != null || pendingMount != null || pendingShortcutMount != null || pendingLocate != null) {
             b.root.post { applyPendingReveal() }
         }
     }

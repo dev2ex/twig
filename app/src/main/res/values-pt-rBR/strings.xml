@@ -121,7 +121,6 @@
     <string name="action_pin_shortcut">Adicionar atalho à tela inicial</string>
     <string name="pin_shortcut_unsupported">Este launcher não permite fixar atalhos</string>
     <string name="shortcut_open_mode_title">Abrir atalho com</string>
-    <string name="shortcut_open_auto">Automático (como ao tocar)</string>
     <string name="shortcut_source_unavailable">Origem indisponível; abrindo Twig</string>
     <string name="confirm_remove_favorite">Remover %1$s dos favoritos?</string>
     <string name="action_rename">Renomear</string>
@@ -360,13 +359,14 @@
     <string name="compare_remove_confirm">Excluir a comparação salva %1$s?</string>
     <string name="compare_save_unsupported">Origem não pode ser salva (snapshots restic e arquivos compactados não podem ser reabertos depois)</string>
     <string name="compare_open_failed">Um dos lados está inacessível</string>
-    <string name="open_how">Abrir com</string>
-    <string name="open_with_app">Outro app</string>
+    <string name="open_as">Abrir como…</string>
+    <string name="open_type_hex">Hexadecimal</string>
+    <string name="open_type_audio">Áudio</string>
+    <string name="open_type_archive">Arquivo compactado</string>
+    <string name="open_type_webpage">Página da web</string>
+    <string name="open_type_any">Qualquer tipo (*/*)</string>
+    <string name="shortcut_open_other_app">Outro app</string>
     <string name="open_with_external">Abrir com outro app</string>
-    <string name="open_hex">Ver em hexadecimal</string>
-    <string name="open_text">Ver como texto</string>
-    <string name="open_video">Ver como vídeo</string>
-    <string name="open_as_archive">Abrir como arquivo compactado</string>
     <string name="viewer_theme">Esquema de cores</string>
     <string name="viewer_wrap">Quebra de linha</string>
     <string name="viewer_line_numbers">Números de linha</string>
@@ -1191,7 +1191,6 @@
     <string name="settings_auto_tree_indent_desc">Reduz suavemente o recuo quando as pastas superiores saem da tela.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Abrir como SQLite</string>
     <string name="sqlite_columns">Colunas</string>
     <string name="sqlite_copy">Copiar</string>
     <string name="sqlite_type">Tipo</string>
