@@ -220,7 +220,15 @@ class AndroidDataAccess(private val ctx: Context) {
             return if (relative == "Android/data" || relative.startsWith("Android/data/")) "$volume:$relative" else null
         }
         fun supports(file: XFile) = Build.VERSION.SDK_INT >= 30 && file.scheme == "file" && documentId(file.path) != null
-        fun isRoot(file: XFile) = supports(file) && documentId(file.path)?.substringAfter(':') == "Android/data"
+        fun isRoot(file: XFile): Boolean {
+            if (Build.VERSION.SDK_INT < 30 || file.scheme != "file" || !file.isDir) return false
+            val path = file.path.trimEnd('/')
+            // A regular descendant keeps its final path component after canonicalization.
+            // Avoid filesystem calls for those rows when rendering large search results.
+            if (!path.endsWith("/Android/data") && !file.isSymbolicLink &&
+                !path.endsWith("/.") && !path.endsWith("/..")) return false
+            return documentId(path)?.substringAfter(':') == "Android/data"
+        }
         fun initialUri(file: XFile): Uri {
             val id = documentId(file.path)!!
             val volume = DocumentsContract.buildTreeDocumentUri(AUTHORITY, id.substringBefore(':') + ":")

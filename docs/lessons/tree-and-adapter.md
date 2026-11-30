@@ -276,6 +276,12 @@
   timestamp TextView must use maxLines/ellipsize: singleLine with end gravity can leave a
   horizontally scrolling text layout wider than its visible bounds and hide the date.
 
+- **Searching Android/data froze the pane on large result sets (2026-11-30)**:
+  the ANR trace showed row construction repeatedly canonicalizing ordinary descendant
+  paths to decide whether to show the Android/data authorization action. Reject
+  non-root candidates from their row metadata and path before touching the filesystem,
+  and reuse the result when building an expanded row and its authorization action.
+
 - **Cached remote directories stayed stale after reopening or returning from another Activity
   (2026-10-14)**: only local directory expansion ran a quiet re-list, and onResume only refreshed
   local directories. All cached directory expansions (including server and favorite roots) now

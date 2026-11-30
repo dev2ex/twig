@@ -3775,6 +3775,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val expandable = file.isDir || expandableArchive(file, key) || sqlite
         if (expandable) keyFile[key] = file
         val exp = expandable && expanded.contains(key)
+        val needsDataGrant = file.path !in readableDataRoots && AndroidDataAccess.isRoot(file)
         // A directory with a search result hangs shows the chevron as "expanded" (even if not actually expanded) — visually echoing the search-result virtual directory below; this only affects the icon, the actual children list is still only fetched/rendered when exp is true, so a collapsed directory that starts a search won't also show its original files/dirs below.
         rows += FileNode(
             file, depth, expandable, !reordering && (exp || searchState.containsKey(key)),
@@ -3785,7 +3786,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             keptOpen = exp && key in keptOpen,
             reordering = reordering,
             hasVirtualChildren = searchState.containsKey(fileKey) || gitInfo.containsKey(fileKey) ||
-                resticRepos.contains(fileKey) || (AndroidDataAccess.isRoot(file) && file.path !in readableDataRoots),
+                resticRepos.contains(fileKey) || needsDataGrant,
         )
         if (reordering) return
         addAttachments(rows, file, depth, expandableFile = expandable && !file.isDir, sqlite = sqlite)
@@ -3807,7 +3808,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     rows += ActionNode("trash_notice:$key:$index", text, depth + 1, informational = true)
                 }
             }
-            if (AndroidDataAccess.isRoot(file) && file.path !in readableDataRoots) {
+            if (needsDataGrant) {
                 rows += ActionNode(AndroidDataAccess.ACTION_PREFIX + file.path,
                     str(R.string.android_data_grant), depth + 1)
             }
