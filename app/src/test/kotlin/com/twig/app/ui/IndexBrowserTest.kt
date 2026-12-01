@@ -321,12 +321,66 @@ class IndexBrowserTest {
     }
 
     @Test fun searchAllWorksBeforeOpeningTheIndexAndAttachesResultsToItsOwnBranch()=runTest(dispatcher) {
+        assertFalse(group().expanded)
         vm.startIndexSearch(null,"*.mp3"); advanceUntilIdle()
         val result=vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single()
         assertEquals("index",result.root.scheme)
         assertEquals(2,result.matchedFiles)
         assertFalse(result.scanning)
+        assertTrue(group().expanded)
+        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.indexRecords })
         assertEquals(2,vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().count { !it.file.isDir })
+
+        vm.toggle(group())
+        advanceUntilIdle()
+        assertFalse(group().expanded)
+        assertFalse(vm.state.value.rows.any { it is PaneViewModel.SearchNode || it is PaneViewModel.FileNode && it.indexBrowse })
+    }
+
+    @Test fun tappingAnIndexedDirectoryClosesItsSearchWithOrWithoutAnOpenListing() = runTest(dispatcher) {
+        vm.toggle(group())
+        advanceUntilIdle()
+        vm.toggle(source())
+        advanceUntilIdle()
+        fun directory() = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+            .single { it.indexEntry?.entry?.path == "/a" }
+
+        vm.toggle(directory())
+        advanceUntilIdle()
+        for (expanded in listOf(true, false)) {
+            assertEquals(expanded, directory().expanded)
+            vm.startIndexSearch(directory(), "*.mp3")
+            advanceUntilIdle()
+            assertEquals(1, vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single().matchedFiles)
+            assertTrue(directory().expanded)
+            assertEquals(expanded, vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+                .any { it.indexEntry?.entry?.path == "/a/large.bin" })
+
+            vm.toggle(directory())
+            advanceUntilIdle()
+            assertFalse(directory().expanded)
+            assertFalse(vm.state.value.rows.any { it is PaneViewModel.SearchNode })
+            assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.path == "/a/song.mp3" })
+        }
+
+        vm.toggle(directory())
+        advanceUntilIdle()
+        assertTrue(directory().expanded)
+    }
+
+    @Test fun storedSearchAppliesSizeBoundsAndRetainsTheEnteredFilter() = runTest(dispatcher) {
+        val filter = com.twig.app.index.IndexFilter(minBytes = 4, maxBytes = 5)
+        val sizeInput = "4" to "5"
+        vm.startIndexSearch(null, "*.mp3", filter, sizeInput)
+        advanceUntilIdle()
+
+        val search = vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>().single()
+        assertEquals(filter, search.filter)
+        assertEquals(sizeInput, search.sizeInput)
+        assertEquals(1, search.matchedFiles)
+        val hit = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.indexBrowse }
+        assertEquals("/b/other.mp3", hit.file.path)
+        assertNull(hit.indexEntry?.indexedMs)
     }
 
     @Test fun disconnectedSourceCanBrowseSearchExcludeAndAnalyzeOnlyItsDatabase()=runTest(dispatcher) {

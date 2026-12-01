@@ -3117,7 +3117,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun toggleIndexRoot(node: GroupNode) {
         currentKey = node.key; currentDir = null
-        if (collapseBranch(node.key)) { rebuild(); return }
+        if (collapseIndexBranch(node.key, indexSearchRoot)) return
         claimExpand(node.key)
         accordionExpand(node.key)
         rebuild()
@@ -3137,11 +3137,14 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Keep same-session rows stable; foreground re-entry discards them before reauthorization. */
     fun reloadIndexBrowser(clearBeforeRead: Boolean = false) {
-        val opened=state.value.rows.filterIsInstance<FileNode>().filter { it.indexBrowse && it.expanded }
+        val opened=state.value.rows.filterIsInstance<FileNode>().filter { it.indexBrowse && it.key in expanded }
         val epoch=++indexEpoch
         indexReload?.cancel()
         if (clearBeforeRead) indexChildren.clear()
-        if("g:index" !in expanded) { indexReloading = false; return }
+        if (!indexBranchOpen()) {
+            indexReloading = false
+            return
+        }
         indexReloading = true
         rebuild()
         indexReload = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -3190,11 +3193,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun addIndexedFile(rows: MutableList<Node>, node: FileNode) {
         val key = node.key
+        val exp = key in expanded
+        val anchor = indexAnchor(node)
         val readOnlyFile = if (node.file.canWrite) node.file.copy(canWrite = false) else node.file
         keyFile[key] = readOnlyFile
-        rows += node.copy(file = readOnlyFile, expanded = key in expanded, loading = key in loadingKeys)
-        addAttachments(rows,indexAnchor(node),node.depth)
-        if(key in expanded) {
+        rows += node.copy(file = readOnlyFile, expanded = exp || fileKey(anchor) in searchState, loading = key in loadingKeys)
+        addAttachments(rows, anchor, node.depth)
+        if (exp) {
             val children = indexChildren[key].orEmpty().map { row ->
                 val file = row.entry.toFile(node.file.scheme)
                 FileNode(file,node.depth+1,file.isDir && !file.isSymbolicLink,false,
@@ -3209,7 +3214,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private fun toggleIndexedFile(node: FileNode) {
         if(!node.expandable) return
         currentKey=node.key; currentDir=null
-        if(collapseBranch(node.key)) { rebuild(); return }
+        if (collapseIndexBranch(node.key, indexAnchor(node))) return
         claimExpand(node.key)
         if(!loadingKeys.add(node.key)) { rebuild(); return }
         rebuild()
@@ -3240,6 +3245,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun indexAnchor(node: FileNode) = XFile("index",node.key,true,displayName=node.label ?: node.file.name,canWrite=false)
 
+    private fun indexBranchOpen() = "g:index" in expanded || fileKey(indexSearchRoot) in searchState
+
+    private fun collapseIndexBranch(rowKey: String, searchAnchor: XFile): Boolean {
+        val collapsed = collapseBranch(rowKey)
+        val search = searchState.remove(fileKey(searchAnchor))
+        if (!collapsed && search == null) return false
+        search?.job?.cancel()
+        keptOpen.remove(rowKey)
+        rebuild()
+        return true
+    }
+
     internal fun indexSearchNode(root: XFile): FileNode? = state.value.rows.filterIsInstance<FileNode>().firstOrNull { it.key==root.path && it.indexBrowse }
 
     fun isIndexBrowsing(): Boolean = when (val selected = state.value.rows.firstOrNull { it.key == currentKey }) {
@@ -3264,12 +3281,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Search the stored facts only, across all current libraries or one directory. */
-    fun startIndexSearch(node: FileNode?, pattern: String) {
-        if (node == null) { claimExpand("g:index"); accordionExpand("g:index") }
+    fun startIndexSearch(
+        node: FileNode?,
+        pattern: String,
+        filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+        sizeInput: Pair<String, String>? = null,
+    ) {
         val root=node?.let(::indexAnchor) ?: indexSearchRoot
         val key=fileKey(root)
         searchState.remove(key)?.job?.cancel()
-        val search=SearchState(pattern)
+        val search=SearchState(pattern, filter = filter, sizeInput = sizeInput)
         searchState[key]=search
         currentKey="search:$key"; currentDir=null
         rebuild()
@@ -3287,6 +3308,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     for(target in targets) {
                         val library=checkNotNull(target.indexLibrary)
                         runtime.searchStored(library,target.file,pattern,{ scanContext.ensureActive() }) { file ->
+                            if (!filter.accepts(file)) return@searchStored true
                             if(seen.add(fileKey(file))) { found += file; libraries[fileKey(file)]=library }
                             found.size<5000
                         }
@@ -4317,7 +4339,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         searchState.keys.toList().forEach { k ->
             // Reauthorization hides index owners temporarily; their searches must survive
             // until the final list can distinguish a reload from an actual collapse.
-            val reloadingIndex = indexReloading && "g:index" in expanded && k.startsWith("f:index:")
+            val reloadingIndex = indexReloading && k.startsWith("f:index:") && indexBranchOpen()
             if (k !in liveSearch && !reloadingIndex) {
                 searchState.remove(k)?.job?.cancel()
                 if (currentKey == "search:$k") currentKey = null // The highlight used to point at it; if the row is gone, don't leave it dangling.
@@ -4527,7 +4549,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         if (id != "cmp" && !rootVisible(id)) return
         val key = "g:$id"
         val exp = expanded.contains(key)
-        rows += GroupNode(id, label, exp, sortable = id == "index" || canSortGroup(id))
+        val hasSearch = id == "index" && fileKey(indexSearchRoot) in searchState
+        rows += GroupNode(id, label, exp || hasSearch, sortable = id == "index" || canSortGroup(id))
         if (id == "index") addAttachments(rows, indexSearchRoot, 0)
         if (!exp) return
         val app = getApplication<Application>()

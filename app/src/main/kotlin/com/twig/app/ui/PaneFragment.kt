@@ -1476,6 +1476,17 @@ class PaneFragment : Fragment() {
         initialPattern: String = lastSearchPattern,
         initialFilter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
         initialSizeInput: Pair<String, String>? = null,
+    ) = showSearchDialog(R.string.action_search, dir, initialPattern, initialFilter, initialSizeInput) { pattern, filter, sizeInput, live ->
+        viewModel.startSearch(dir, pattern, forceLive = live, filter = filter, sizeInput = sizeInput)
+    }
+
+    private fun showSearchDialog(
+        title: Int,
+        dir: XFile?,
+        initialPattern: String,
+        initialFilter: com.twig.app.index.IndexFilter,
+        initialSizeInput: Pair<String, String>?,
+        onSearch: (String, com.twig.app.index.IndexFilter, Pair<String, String>, Boolean) -> Unit,
     ) {
         val ctx = requireContext()
         fun dp(value: Int) = (value * ctx.resources.displayMetrics.density + .5f).toInt()
@@ -1580,33 +1591,35 @@ class PaneFragment : Fragment() {
             if (pattern.isNotEmpty()) {
                 lastSearchPattern = pattern
                 val sizeInput = minSize.text.toString().trim() to maxSize.text.toString().trim()
-                viewModel.startSearch(dir, pattern, forceLive = live, filter = filter, sizeInput = sizeInput)
+                onSearch(pattern, filter, sizeInput, live)
                 return true
             }
             input.error = getString(R.string.search_hint)
             return false
         }
         val dialog = AlertDialog.Builder(ctx)
-            .setTitle(getString(R.string.action_search))
+            .setTitle(title)
             .setView(android.widget.ScrollView(ctx).apply { addView(fields) })
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.dialog_ok, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (start(source.visibility != View.VISIBLE || !source.isChecked)) dialog.dismiss() }
-        val load = viewLifecycleOwner.lifecycleScope.launch {
-            val coverage = withContext(Dispatchers.IO) {
-                try { com.twig.app.index.FileIndexes.runtime(ctx).openRead(dir)?.use { it.selection } }
-                catch (e: java.util.concurrent.CancellationException) { throw e }
-                catch (_: Exception) { null }
-            }
-            if (dialog.isShowing && coverage != null) {
-                coverage.candidate.coveredMs?.let { source.append(" · ${Format.dateTime(it, ctx)}") }
-                source.visibility = View.VISIBLE
+        val load = dir?.let { liveDir ->
+            viewLifecycleOwner.lifecycleScope.launch {
+                val coverage = withContext(Dispatchers.IO) {
+                    try { com.twig.app.index.FileIndexes.runtime(ctx).openRead(liveDir)?.use { it.selection } }
+                    catch (e: java.util.concurrent.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                }
+                if (dialog.isShowing && coverage != null) {
+                    coverage.candidate.coveredMs?.let { source.append(" · ${Format.dateTime(it, ctx)}") }
+                    source.visibility = View.VISIBLE
+                }
             }
         }
         dialog.setOnDismissListener {
             picker?.dismiss()
-            load.cancel()
+            load?.cancel()
         }
     }
 
@@ -1755,9 +1768,11 @@ class PaneFragment : Fragment() {
     private fun searchNodeMenu(node: PaneViewModel.SearchNode) {
         if(node.root.scheme=="index") {
             val actions=ArrayList<MenuAct>()
-            actions.item(getString(R.string.action_search),R.drawable.ic_search) { promptIndexSearch(viewModel.indexSearchNode(node.root)) }
+            actions.item(getString(R.string.action_search),R.drawable.ic_search) {
+                promptIndexSearch(viewModel.indexSearchNode(node.root), node.pattern, node.filter, node.sizeInput)
+            }
             actions.item(getString(R.string.file_info),R.drawable.ic_info) { showSearchStats(node) }
-            showActionMenu(requireContext(),getString(R.string.index_title),actions)
+            showActionMenu(requireContext(),getString(R.string.search_result_title, node.matchedFiles + node.matchedDirs),actions)
             return
         }
         val actions = ArrayList<MenuAct>()
@@ -2983,14 +2998,16 @@ class PaneFragment : Fragment() {
         }
     }
 
-    private fun promptIndexSearch(node: PaneViewModel.FileNode?) {
-        val input=EditText(requireContext()).apply { hint=getString(R.string.search_hint); setText(lastSearchPattern) }
-        AlertDialog.Builder(requireContext()).setTitle(if(node==null) R.string.index_search_all else R.string.action_search)
-            .setView(input).setNegativeButton(R.string.dialog_cancel,null)
-            .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                val pattern=input.text.toString().trim()
-                if(pattern.isNotEmpty()) { lastSearchPattern=pattern; viewModel.startIndexSearch(node,pattern) }
-            }.show()
+    private fun promptIndexSearch(
+        node: PaneViewModel.FileNode?,
+        initialPattern: String = lastSearchPattern,
+        initialFilter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+        initialSizeInput: Pair<String, String>? = null,
+    ) {
+        val title = if (node == null) R.string.index_search_all else R.string.action_search
+        showSearchDialog(title, null, initialPattern, initialFilter, initialSizeInput) { pattern, filter, sizeInput, _ ->
+            viewModel.startIndexSearch(node, pattern, filter, sizeInput)
+        }
     }
 
     private fun groupMenu(node: PaneViewModel.GroupNode) {

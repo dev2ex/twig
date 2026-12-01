@@ -85,13 +85,17 @@ explicit scan roots, otherwise filesystem mtime. Explicit scan roots
 show the record's finish/start time in green; other entries retain their filesystem mtime.
 Source headings and record occurrences have distinct tree keys, including overlapping
 records. Searches stay attached to the index branch and read only stored facts, with the
-ordinary 5,000-result cap. Search uses stored paths and skips mount alias entries in the
-scope. When the selected search directory resolves through a mount alias, only that starting
+ordinary 5,000-result cap. An owner with search results shows an expanded chevron.
+The ordinary listing stays hidden if it was closed when the search started. Tapping the
+Index heading, source or directory that owns a search closes its results and folds any
+open listing. Search uses stored paths and skips mount alias entries in the scope.
+When the selected search directory resolves through a mount alias, only that starting
 path is resolved and matching paths are mapped back under it. Independent records without a
 learned parent remain searchable.
 Long-pressing the Index heading offers Search all libraries.
 The action-strip Search follows the selected Index heading, source, directory or index
-search-result heading, using the same stored-data search dialog.
+search-result heading. Stored-data search shares the filename, size and modification-date
+fields of ordinary search. The date filter and result rows use filesystem mtime.
 
 Index directories offer search, index deletion, usage, generation, slideshow, copy, compression
 and navigation. Navigation mounts the selected directory (or a file's containing directory)

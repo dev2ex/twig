@@ -70,6 +70,11 @@ class IndexSearchUiTest {
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         assertEquals(activity.getString(R.string.index_search_all),
             dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
+        val views = (dialog.window!!.decorView as ViewGroup).descendants.toList()
+        assertEquals(5, views.filterIsInstance<EditText>().size)
+        assertEquals(2, views.filterIsInstance<ImageButton>()
+            .count { it.contentDescription == activity.getString(R.string.sort_date) })
+        assertFalse(views.filterIsInstance<android.widget.CheckBox>().any { it.visibility != android.view.View.GONE })
     }
 
     @Test fun readonlyIndexDirectoryDisablesCreationAndDirectActionsOpenNoDialogs() {
