@@ -45,9 +45,11 @@ import com.twig.app.ui.sizeIconsLikeRows
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.core.isWritableDir
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * X-plore-style dual pane:
@@ -268,6 +270,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             title = { com.twig.app.ui.AboutDialog.show(this) },
         )
         TwigApp.registerBaseFs(this) // Base sources (local / archive / SAF / apps / content://)
+        volumeRevision = StorageVolumes.revision
+        grantRevision = AndroidDataAccess.instance?.revision
 
         uiSig = Prefs.uiSignature(this)
         wireStrip(b.browser.stripLeft)
@@ -439,8 +443,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         for (s in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) applyStripState(s, hideTitleBar)
         applyToolbarItems()
         // SD cards / USB drives are usually inserted/removed while the app isn't in the foreground; rescan on return — only refresh the tree if something changed
-        rescanVolumes()
-        if (AndroidDataAccess.instance?.refresh() == true) onSafGrantsChanged()
+        rescanVolumes(checkGrants = true)
         pollVolumes()
     }
 
@@ -462,19 +465,40 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         override fun onReceive(context: Context?, intent: Intent?) = consumeFinishedTransfer()
     }
 
-    /** Rescan removable volumes, refresh the volume row on both trees when something changed. One binder IPC, done on the main thread. */
-    private fun rescanVolumes() {
-        if (StorageVolumes.refresh(this)) {
-            AndroidDataAccess.instance?.refresh()
-            refreshTrees()
-            onSafGrantsChanged()
+    private var volumeScan: Job? = null
+    private var pendingGrantCheck: Boolean? = null
+    private var volumeRevision = 0L
+    private var grantRevision: Long? = null
+
+    /** Coalesce requests that arrive during a scan, keeping any pending resume grant check. */
+    private fun rescanVolumes(checkGrants: Boolean = false) {
+        pendingGrantCheck = checkGrants || pendingGrantCheck == true
+        if (volumeScan?.isActive == true) return
+        volumeScan = lifecycleScope.launch {
+            val app = applicationContext
+            while (true) {
+                val check = pendingGrantCheck ?: break
+                pendingGrantCheck = null
+                val previousVolumes = volumeRevision
+                val volumes = withContext(Dispatchers.IO) {
+                    StorageVolumes.refresh(app)
+                    val volumes = StorageVolumes.revision
+                    if (check || volumes != previousVolumes) AndroidDataAccess.instance?.refresh()
+                    volumes
+                }
+                // This refresh also rebuilds both trees after updating their storage metadata.
+                if (volumes != volumeRevision || AndroidDataAccess.instance?.revision != grantRevision) {
+                    volumeRevision = volumes
+                    onSafGrantsChanged()
+                }
+            }
         }
     }
 
     /** Plug/unplug while in foreground: refresh the volume row on both trees when something changed.
      *  ★ Registration goes at the very top of onResume: several paths below early-return (locked / recreate on layout change) but still walk into onPause, so a missed registration would unregister a never-registered receiver there. */
     private val volumeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) = rescanVolumes()
+        override fun onReceive(c: Context?, i: Intent?) { rescanVolumes() }
     }
 
     /**
@@ -487,7 +511,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
      * event paths were tried, none fired once, while `getStorageVolumes()` does return
      * that volume. So those two channels stay to cover ordinary SD cards; the actual
      * fallback for "plug-in shows up immediately" is here.
-     * Cost is one binder IPC, and it auto-stops outside RESUMED.
+     * Poll requests stop outside RESUMED. An in-flight scan can finish and publish
+     * its result so the next resume cannot miss a change already recorded in the cache.
      */
     private var volumePoll: Job? = null
 
@@ -990,6 +1015,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     override fun onSafGrantsChanged() {
+        grantRevision = AndroidDataAccess.instance?.revision
         paneAt(0)?.viewModel?.refreshDocumentAccess()
         paneAt(1)?.viewModel?.refreshDocumentAccess()
     }

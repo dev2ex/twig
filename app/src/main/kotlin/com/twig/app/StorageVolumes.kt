@@ -48,7 +48,7 @@ data class RemovableVolume(val path: String, val label: String, val initialUri: 
  * logs that such a volume actually exists.
  *
  * ★ **The volume list must be cached, not rescanned inside
- * `PaneViewModel.rebuild()`** — `storageVolumes` is one binder IPC, while
+ * `PaneViewModel.rebuild()`** — volume discovery uses system services and filesystem probes, while
  * rebuild is a hot path that runs on every tick / expansion / render. A
  * rescan only happens in [refresh] (back to foreground, plug/unplug
  * broadcasts, and a periodic poll every few seconds in the foreground).
@@ -59,12 +59,17 @@ object StorageVolumes {
 
     @Volatile private var cache: List<RemovableVolume>? = null
     @Volatile private var internalCache: List<String>? = null
+    private val cacheLock = Any()
+    @Volatile internal var revision = 0L
+        private set
 
     /** Internal shortcuts; discover shared profiles only when the setting permits it. */
     fun internalRoots(ctx: Context): List<String> = if (Prefs.currentUserInternalStorageOnly(ctx)) {
         // Do not cache this restricted result: disabling the setting must discover profiles immediately.
         internalCache?.take(1) ?: listOf(Environment.getExternalStorageDirectory().absolutePath)
-    } else internalCache ?: scanInternalRoots(ctx).also { internalCache = it }
+    } else internalCache ?: scanInternalRoots(ctx).let { scanned ->
+        synchronized(cacheLock) { internalCache ?: scanned.also { internalCache = it } }
+    }
 
     /** Protect roots reached through Root directory even when profile discovery is disabled. */
     fun isInternalRoot(path: String): Boolean =
@@ -103,10 +108,13 @@ object StorageVolumes {
             .forEach { add(it.absolutePath) }
     }
 
-    /** Cached volume list (the first call performs a scan). One binder IPC, callable from the main thread. */
-    fun cached(ctx: Context): List<RemovableVolume> = cache ?: scan(ctx).also { cache = it }
+    /** Cached volume list. The first caller may scan before a refresh has populated the cache. */
+    fun cached(ctx: Context): List<RemovableVolume> = cache ?: scan(ctx).let { scanned ->
+        synchronized(cacheLock) { cache ?: scanned.also { cache = it } }
+    }
 
     /** Rescan internal and removable roots; return whether either list changed. */
+    @Synchronized
     fun refresh(ctx: Context): Boolean {
         // ★ Take "what we already have", not cached() — it would opportunistically
         // scan the first time, so the very first call always reports "no change"
@@ -117,14 +125,18 @@ object StorageVolumes {
         // Keep previously known identities for protection, but perform no profile discovery
         // while hidden, including during the periodic foreground poll.
         val nowInternal = if (currentUserOnly) internalRoots(ctx)
-            else scanInternalRoots(ctx).also { internalCache = it }
+            else scanInternalRoots(ctx).also { scanned ->
+                synchronized(cacheLock) { internalCache = scanned }
+            }
         val now = scan(ctx)
-        cache = now
+        synchronized(cacheLock) { cache = now }
         // Log only on change: this line is what tells "card plugged in but nothing
         // showed up" apart from "we didn't scan"
         if (now != before) Log.i(TAG, "volumes -> ${now.map { it.path }}")
         if (nowInternal != beforeInternal) Log.i(TAG, "internal roots -> $nowInternal")
-        return now != before || nowInternal != beforeInternal
+        val changed = now != before || nowInternal != beforeInternal
+        if (changed) revision++
+        return changed
     }
 
     /** Is this path the root of a removable volume (treated like internal storage / root, to prevent accidental whole-volume deletes)? */
@@ -137,6 +149,7 @@ object StorageVolumes {
     fun reset() {
         cache = null
         internalCache = null
+        revision = 0L
     }
 
     /**

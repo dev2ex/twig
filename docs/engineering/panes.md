@@ -77,6 +77,9 @@ background, so a resume re-lists the current directory on any backend and re-lis
 expanded local directories only when a watcher event was missed or the app was away for
 more than five seconds. Re-reading the whole tree on every return from a file cost a stat
 per file and made the file list feel slow to come back to.
+The main activity checks storage volumes and persisted local SAF routes on IO
+when resuming. Volume broadcasts and the foreground poll share this scan path;
+both panes refresh their access metadata and trees when the result changes.
 The tree always expands/collapses **in place**, it never "enters" a directory.
 When retained row keys stay in order, the adapter computes insertions, removals and
 content changes in linear time and dispatches adjacent updates as ranges. Reordering
