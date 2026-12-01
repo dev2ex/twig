@@ -1019,9 +1019,9 @@ class FileAdapter(
                 val canCopy = k in copyable && v.isNotEmpty() &&
                     (k != linkTarget || v != ctx.getString(R.string.info_unavailable))
                 val leadingCopy = rtlLocale && canCopy
-                val hexValue = !canCopy && plainHex.matches(v)
-                val fingerprint = !canCopy && colonSeparatedHex.matches(v)
-                val isolate = leadingCopy || (rtlLocale && (hexValue || fingerprint))
+                val hexValue = rtlLocale && !canCopy && plainHex.matches(v)
+                val fingerprint = rtlLocale && !canCopy && colonSeparatedHex.matches(v)
+                val isolate = leadingCopy || hexValue || fingerprint
                 if (isolate) sb.append('\u2066')
                 if (leadingCopy) appendCopyIcon(sb, v, leading = true)
                 // Give long hexadecimal runs wrap points while keeping the label on the first line.
