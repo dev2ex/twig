@@ -206,6 +206,7 @@ class FileAdapter(
         val previous = playbackProgress.orEmpty()
         val next = playbackSnapshot(ctx)
         playbackProgress = next
+        if (previous == next) return
         currentList.forEachIndexed { index, node ->
             val file = (node as? PaneViewModel.FileNode)?.file ?: return@forEachIndexed
             if (videoFile(file)) {

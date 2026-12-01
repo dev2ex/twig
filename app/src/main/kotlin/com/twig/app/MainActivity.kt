@@ -487,10 +487,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                     volumes
                 }
                 // This refresh also rebuilds both trees after updating their storage metadata.
-                if (volumes != volumeRevision || AndroidDataAccess.instance?.revision != grantRevision) {
+                val volumesChanged = volumes != volumeRevision
+                if (volumesChanged || AndroidDataAccess.instance?.revision != grantRevision) {
                     volumeRevision = volumes
                     onSafGrantsChanged()
                 }
+                if (check || volumesChanged) refreshTrashAfterVolumeScan()
             }
         }
     }
@@ -948,6 +950,14 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     // ---- Host ----
 
     override fun siblingOf(self: PaneFragment): PaneFragment? = paneAt(1 - self.paneIndex)
+
+    override val sharesTrashResumeRefresh: Boolean get() = true
+
+    private fun refreshTrashAfterVolumeScan() {
+        val left = paneAt(0)?.viewModel
+        val right = paneAt(1)?.viewModel
+        if (left != null) left.refreshTrashOnResume(right) else right?.refreshTrashOnResume()
+    }
 
     override fun focusPane(pane: PaneFragment) = setActiveIndex(pane.paneIndex)
 

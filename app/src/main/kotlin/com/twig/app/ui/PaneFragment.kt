@@ -87,6 +87,7 @@ class PaneFragment : Fragment() {
         fun onPaneTouched(self: PaneFragment)
         fun onPaneSwipe(velocityX: Float)
         fun refreshTrees()
+        val sharesTrashResumeRefresh: Boolean get() = false
         fun isPaneActive(self: PaneFragment): Boolean
         /** Main-screen copies can choose directly in the other resident pane. */
         fun chooseDestination(source: PaneFragment): Boolean = false
@@ -494,7 +495,7 @@ class PaneFragment : Fragment() {
         // a file cost a stat per file and made the file list feel slow to come back to.
         val away = if (backgroundedAt == 0L) 0L else SystemClock.elapsedRealtime() - backgroundedAt
         val reReadExpanded = missedLocalEvents || away > RESUME_REREAD_AFTER_MS
-        viewModel.refreshOnResume(reReadExpanded)
+        viewModel.refreshOnResume(reReadExpanded, checkTrashRoot = host?.sharesTrashResumeRefresh != true)
         missedLocalEvents = false
         syncObservers(viewModel.state.value.rows)
     }

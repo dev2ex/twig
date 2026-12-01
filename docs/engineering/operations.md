@@ -278,7 +278,9 @@ ancestor and shares parent-directory checks within the batch. With trash disable
 it skips recycle eligibility checks. Confirmed deletions and trash purges use `Transfers` / `TransferService`
 for background progress; cancellation stops between backend calls. `TrashFileSystem`
 expands in the pane. Child listings validate the payload directory once and reuse
-one no-follow stat per child for display metadata. `TrashDialogs` restores or purges entries. No privileged, SAF or
+one no-follow stat per child for display metadata. The resident panes share a root
+probe on resume after volume discovery. A root probe rebuilds rows only when it
+changes what a pane displays. `TrashDialogs` restores or purges entries. No privileged, SAF or
 network fallback for recycling. See [trash safety](../lessons/trash.md).
 
 ## Transfer retries
