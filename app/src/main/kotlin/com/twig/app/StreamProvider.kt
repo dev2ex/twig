@@ -71,7 +71,11 @@ class StreamProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String {
         val name = uri.lastPathSegment.orEmpty()
-        return if (uri.getQueryParameter(OPEN_MIME) == "1") OpenFiles.openMimeOf(name) else OpenFiles.mimeOf(name)
+        return when (val mime = uri.getQueryParameter(OPEN_MIME)) {
+            null -> OpenFiles.mimeOf(name)
+            "1" -> OpenFiles.openMimeOf(name)
+            else -> mime
+        }
     }
 
     override fun query(
@@ -225,7 +229,7 @@ class StreamProvider : ContentProvider() {
             if (uri.authority != "${context.packageName}.stream" || mime == OpenFiles.mimeOf(uri.lastPathSegment.orEmpty())) {
                 return uri
             }
-            return uri.buildUpon().appendQueryParameter(OPEN_MIME, "1").build()
+            return uri.buildUpon().appendQueryParameter(OPEN_MIME, mime).build()
         }
 
         /** A separate signed capability; ordinary share/view URIs remain read-only. */

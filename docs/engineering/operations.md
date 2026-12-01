@@ -240,8 +240,8 @@ held by an active preparation. **Open with other app** continues to stream.
 Text opens the source, while Web page and Markdown force their respective previews.
 Archive opening probes the header before falling back to the suffix and mounts supported
 archives in the tree. SQLite follows the usual read-only tree path. External fallbacks
-use the selected category's MIME type. **Any type** immediately offers external
-apps with `*/*`.
+use the selected category's MIME type on both the intent and its Twig stream URI.
+**Any type** immediately offers external apps with `*/*`.
 
 File launcher shortcuts offer the built-in types plus **Default app** and **Other app**.
 Default app uses the app configured for the file extension when available, then falls
