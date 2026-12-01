@@ -909,7 +909,7 @@ class PaneFragment : Fragment() {
                     tree = {
                         when {
                             it == OpenType.SQLITE && file.scheme != "trash" -> {
-                                if (node == null) mountTypedFile(file, it, parent = null)
+                                if (node == null) mountFile(file, it, parent = null)
                                 else viewModel.openAsSqlite(node)
                             }
                             it == OpenType.ARCHIVE && node != null && file.scheme != "trash" ->
@@ -1002,17 +1002,12 @@ class PaneFragment : Fragment() {
         viewModel.revealPath(target, focus)
     }
 
-    /** Archive from external App "Open with Twig": mount at the top of the tree and expand (see [PaneViewModel.mountExternal]). */
-    fun mountExternal(archive: XFile) {
+    /** Mount an externally opened file at the top of the tree and scroll to it. */
+    internal fun mountFile(file: XFile, openAs: OpenType?, parent: XFile?) {
         if (mapMode) exitTreemap()
         pendingScrollToCurrent = true
-        viewModel.mountExternal(archive)
-    }
-
-    internal fun mountTypedFile(file: XFile, type: OpenType, parent: XFile?) {
-        if (mapMode) exitTreemap()
-        pendingScrollToCurrent = true
-        viewModel.mountTypedFile(file, type, parent)
+        if (openAs == null) viewModel.mountExternal(file)
+        else viewModel.mountTypedFile(file, openAs, parent)
     }
 
     /** A terminal session's directory, pinned on top until the user goes back (see [PaneViewModel.mountLocated]). */

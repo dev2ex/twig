@@ -142,7 +142,7 @@ class OpenShortcutActivity : TwigActivity() {
                     val parent = intent.getStringExtra(EXTRA_PARENT)?.let { path ->
                         XFile(file.scheme, path, isDir = true)
                     }
-                    startActivity(MainActivity.typedMountIntent(this, file, it, parent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    startActivity(MainActivity.mountIntent(this, file, it, parent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 },
                 external = { mime ->
                     if (!OpenFiles.openWith(this, file, forceChooser = true, mime = mime)) {

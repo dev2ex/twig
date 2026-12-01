@@ -78,19 +78,17 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         private const val EXTRA_REVEAL_PATH = "reveal_path"
         private const val EXTRA_REVEAL_FILE = "reveal_file"
 
-        private const val EXTRA_MOUNT_SCHEME = "mount_scheme"
-        private const val EXTRA_MOUNT_PATH = "mount_path"
-        private const val EXTRA_MOUNT_NAME = "mount_name"
-        private const val EXTRA_TYPED_MOUNT = "typed_mount"
-        private data class TypedMount(val file: XFile, val type: OpenType, val parent: XFile?)
-        private var typedMount: Pair<String, TypedMount>? = null
+        private const val EXTRA_MOUNT = "typed_mount"
+        private data class MountRequest(val file: XFile, val openAs: OpenType?, val parent: XFile?)
+        private var mountRequest: Pair<String, MountRequest>? = null
 
-        internal fun typedMountIntent(ctx: Context, file: XFile, type: OpenType, parent: XFile? = null): Intent {
+        /** A null [openAs] opens a recognized archive using its file name. The relay's read grant stays with its task. */
+        internal fun mountIntent(ctx: Context, file: XFile, openAs: OpenType? = null, parent: XFile? = null): Intent {
             val token = java.util.UUID.randomUUID().toString()
-            typedMount = token to TypedMount(file, type, parent)
+            mountRequest = token to MountRequest(file, openAs, parent)
             return Intent(ctx, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_TYPED_MOUNT, token)
+                .putExtra(EXTRA_MOUNT, token)
                 .apply {
                     if (file.scheme == ShareSourceFileSystem.SCHEME && file.path.startsWith("content://")) {
                         data = Uri.parse(file.path)
@@ -99,7 +97,6 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 }
         }
 
-        private const val EXTRA_MOUNT_SIZE = "mount_size"
         private const val EXTRA_LOCATE_SCHEME = "locate_scheme"
         private const val EXTRA_LOCATE_PATH = "locate_path"
         private const val EXTRA_LOCATE_LABEL = "locate_label"
@@ -108,22 +105,6 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
         /** Interval (ms) for polling removable volumes while in the foreground (see [pollVolumes]). */
         private const val VOLUME_POLL_MS = 3000L
-
-
-        /**
-         * "Open with Twig" for an archive ([ui.ViewIntentActivity]): mount it at the top of
-         * the current pane as a row that expands in place. ★ Don't add FLAG_ACTIVITY_NEW_TASK
-         * — the temporary read grant on a content:// follows the receiving task stack, so
-         * a new stack wouldn't be able to read it (see ViewIntentActivity's class comment).
-         */
-        fun mountIntent(ctx: Context, file: XFile): Intent =
-            Intent(ctx, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(EXTRA_MOUNT_SCHEME, file.scheme)
-                putExtra(EXTRA_MOUNT_PATH, file.path)
-                putExtra(EXTRA_MOUNT_NAME, file.name)
-                putExtra(EXTRA_MOUNT_SIZE, file.size)
-            }
 
         /**
          * Jump to the file manager and locate a directory in the tree (used by the music
@@ -182,9 +163,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private var pendingReveal: XFile? = null
     /** File inside the pending target to scroll to (optional, see [revealIntent]). */
     private var pendingRevealFile: XFile? = null
-    /** External archive waiting to mount (see [mountIntent]); same — wait until the pane is ready before mounting. */
-    private var pendingMount: XFile? = null
-    private var pendingTypedMount: TypedMount? = null
+    private var pendingMount: MountRequest? = null
     private var pendingLocate: XFile? = null
     private var pendingLocateLabel: String? = null
     /** Returning from a notification tap: re-attach the transfer progress dialog once the pane is ready (see [transferIntent]). */
@@ -367,20 +346,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
     private fun readMountExtras(intent: Intent?) {
         // MainActivity is exported. The token only resolves to a file supplied by a Twig relay.
-        val token = intent?.getStringExtra(EXTRA_TYPED_MOUNT)
-        val request = typedMount
-        if (request != null && request.first == token) {
-            typedMount = null
-            pendingTypedMount = request.second
-            return
-        }
-        val scheme = intent?.getStringExtra(EXTRA_MOUNT_SCHEME) ?: return
-        val path = intent.getStringExtra(EXTRA_MOUNT_PATH) ?: return
-        pendingMount = XFile(
-            scheme, path, isDir = false,
-            size = intent.getLongExtra(EXTRA_MOUNT_SIZE, 0L),
-            displayName = intent.getStringExtra(EXTRA_MOUNT_NAME),
-        )
+        val request = mountRequest ?: return
+        if (request.first != intent?.getStringExtra(EXTRA_MOUNT)) return
+        mountRequest = null
+        pendingMount = request.second
     }
 
     private fun applyPendingReveal() {
@@ -389,13 +358,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             pendingShowTransfer = false
             activePane()?.showTransferBox()
         }
-        pendingTypedMount?.let { (file, type, parent) ->
-            pendingTypedMount = null
-            activePane()?.mountTypedFile(file, type, parent)
-        }
-        pendingMount?.let {
+        pendingMount?.let { (file, openAs, parent) ->
             pendingMount = null
-            activePane()?.mountExternal(it)
+            activePane()?.mountFile(file, openAs, parent)
         }
         pendingLocate?.let {
             pendingLocate = null
@@ -946,7 +911,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         applyLayoutMode()
         // Wait for the fragment transaction to land and the panes to be ready.
-        if (pendingReveal != null || pendingMount != null || pendingTypedMount != null || pendingLocate != null) {
+        if (pendingReveal != null || pendingMount != null || pendingLocate != null) {
             b.root.post { applyPendingReveal() }
         }
     }

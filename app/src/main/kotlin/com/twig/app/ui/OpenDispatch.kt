@@ -75,7 +75,7 @@ object OpenDispatch {
             else -> builtIn(file) ?: builtInForMime(mime)
         }
         when (type) {
-            BuiltIn.SQLITE -> ctx.startActivity(MainActivity.typedMountIntent(ctx, file, OpenType.SQLITE))
+            BuiltIn.SQLITE -> ctx.startActivity(MainActivity.mountIntent(ctx, file, OpenType.SQLITE))
             BuiltIn.ARCHIVE, BuiltIn.BUNDLE -> mountArchive(ctx, file)
             BuiltIn.PDF -> PdfViewerActivity.start(ctx, file)
             BuiltIn.TEXT -> TextViewerActivity.start(ctx, file)
