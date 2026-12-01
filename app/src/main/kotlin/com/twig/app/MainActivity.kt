@@ -45,6 +45,7 @@ import com.twig.app.ui.sizeIconsLikeRows
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.core.isWritableDir
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -488,8 +489,11 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
      * fallback for "plug-in shows up immediately" is here.
      * Cost is one binder IPC, and it auto-stops outside RESUMED.
      */
+    private var volumePoll: Job? = null
+
     private fun pollVolumes() {
-        lifecycleScope.launch {
+        if (volumePoll != null) return
+        volumePoll = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     delay(VOLUME_POLL_MS)
