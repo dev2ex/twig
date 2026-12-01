@@ -606,9 +606,9 @@ class FileAdapter(
             val file = node.file
             if (file.isDir || file.extension.isEmpty()) return@forEachIndexed
             val changed = if (key != null) {
-                DefaultApps.supports(file) && DefaultApps.key(file) == key
+                DefaultApps.key(file) == key
             } else {
-                DefaultApps.saved(context, file) != null ||
+                DefaultApps.configured(context, file) != null ||
                     (FileIcons.baseIconRes(file) == R.drawable.ic_file && !(thumbs && Thumbs.canThumb(file)))
             }
             if (changed) notifyItemChanged(index, PAYLOAD_APP_ICON)

@@ -30,6 +30,34 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ResumeIconRefreshTest {
+    @Test fun `icon refresh leaves file access checks deferred`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        var probes = 0
+        val probe = XFile.AccessProbe {
+            probes++
+            XFile.Access(read = true, write = true)
+        }
+        val configured = XFile("file", "/sdcard/example.pdf", false, accessProbe = probe)
+        val automatic = XFile("file", "/sdcard/picture.png", false, accessProbe = probe)
+        val key = DefaultApps.key(configured)!!
+        val prefs = Prefs.defaultAppPreferences(app)
+        prefs.edit().putString(key, "reader.test/.Viewer").apply()
+        try {
+            val adapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {}, thumbs = true)
+            adapter.submitList(listOf(configured, automatic).map {
+                PaneViewModel.FileNode(it, 1, false, false)
+            })
+            adapter.refreshDefaultAppIcons(app)
+            adapter.refreshDefaultAppIcons(app, key)
+            assertNull(DefaultApps.saved(app, automatic))
+            assertEquals(0, probes)
+            assertNotNull(DefaultApps.saved(app, configured))
+            assertEquals(1, probes)
+        } finally {
+            prefs.edit().remove(key).apply()
+        }
+    }
+
     @Test fun `resume refreshes default app icons without rebinding rows or thumbnails`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val adapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {}, thumbs = true)

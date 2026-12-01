@@ -50,9 +50,11 @@ internal object DefaultApps {
         val icon by lazy(loadIcon)
     }
 
-    fun supports(file: XFile): Boolean =
-        !file.isDir && file.isReadable && file.extension.isNotEmpty() &&
+    private fun supportsType(file: XFile): Boolean =
+        !file.isDir && file.extension.isNotEmpty() &&
             file.scheme != AppsFileSystem.SCHEME && !file.scheme.startsWith("git")
+
+    fun supports(file: XFile): Boolean = supportsType(file) && file.isReadable
 
     fun builtIn(file: XFile): BuiltIn? = when {
         OpenFiles.canViewPdf(file) -> BuiltIn.PDF
@@ -74,13 +76,16 @@ internal object DefaultApps {
     fun key(file: XFile): String? =
         file.extension.takeIf { it.isNotEmpty() }?.let { Prefs.DEFAULT_APP_PREFIX + it }
 
-    fun saved(context: Context, file: XFile): OpenFiles.AppTarget? {
-        if (!supports(file)) return null
+    fun configured(context: Context, file: XFile): OpenFiles.AppTarget? {
+        if (!supportsType(file)) return null
         val key = key(file) ?: return null
         val value = Prefs.defaultAppPreferences(context).getString(key, null) ?: return null
         val component = ComponentName.unflattenFromString(value.substringAfter('|')) ?: return null
         return OpenFiles.AppTarget(component, value.startsWith("*|"))
     }
+
+    fun saved(context: Context, file: XFile): OpenFiles.AppTarget? =
+        configured(context, file)?.takeIf { file.isReadable }
 
     private fun save(context: Context, file: XFile, target: OpenFiles.AppTarget?) {
         val key = key(file) ?: return

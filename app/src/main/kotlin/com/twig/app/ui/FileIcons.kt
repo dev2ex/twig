@@ -222,14 +222,15 @@ object FileIcons {
         val base = baseIconRes(file)
         view.setImageResource(base)
         if (useSavedDefault) {
-            val target = DefaultApps.saved(view.context, file)
+            val target = DefaultApps.configured(view.context, file)
             if (target != null) {
                 val request = Any()
                 view.iconRequest = request
                 val context = view.context.applicationContext
                 executor.execute {
                     val icon = runCatching {
-                        DefaultApps.resolveSaved(context, file, target)?.let { info ->
+                        val info = if (file.isReadable) DefaultApps.resolveSaved(context, file, target) else null
+                        info?.let {
                             val key = "activity:${target.component.flattenToString()}:${info.resolvePackageName}:${info.iconResource}"
                             loadCachedIcon(key) { info.loadIcon(context.packageManager) }
                         }
