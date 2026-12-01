@@ -69,14 +69,8 @@ class StreamProvider : ContentProvider() {
      */
     private fun ctx(): Context = requireNotNull(context)
 
-    override fun getType(uri: Uri): String {
-        val name = uri.lastPathSegment.orEmpty()
-        return when (val mime = uri.getQueryParameter(OPEN_MIME)) {
-            null -> OpenFiles.mimeOf(name)
-            "1" -> OpenFiles.openMimeOf(name)
-            else -> mime
-        }
-    }
+    override fun getType(uri: Uri): String =
+        uri.getQueryParameter(OPEN_MIME) ?: OpenFiles.mimeOf(uri.lastPathSegment.orEmpty())
 
     override fun query(
         uri: Uri,
