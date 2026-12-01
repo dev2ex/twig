@@ -153,6 +153,8 @@ When a pane file uses an icon, an available external opener selected in Twig rep
 its ordinary icon with the activity's icon. Changing or restoring the association
 refreshes that extension in both panes. A successful thumbnail replaces the icon;
 the application icon remains the placeholder while a thumbnail is pending or unavailable.
+System opener and activity icon cache entries, including misses, expire after one
+minute and reload when bound again.
 
 ## Network video thumbnails
 

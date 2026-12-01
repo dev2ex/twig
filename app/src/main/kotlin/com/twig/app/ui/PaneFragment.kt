@@ -479,14 +479,11 @@ class PaneFragment : Fragment() {
         super.onResume()
         takeImageViewerResult()
         refreshSortAndView()
-        FileIcons.clearAppDefaults()
         if (::adapter.isInitialized) {
             updateSelectionCount()
             adapter.setDirectoryCountsActive(
                 Prefs.dualPane(requireContext()) ||
                     (host?.isPaneActive(this) ?: (paneIndex == 0)))
-            adapter.refreshDefaultAppIcons(requireContext())
-            adapter.refreshDefaultAppProperties()
             adapter.refreshPlaybackProgress(requireContext())
         }
         // Re-read the current directory on every backend. The expanded local directories are
@@ -3628,7 +3625,7 @@ class PaneFragment : Fragment() {
         if (key?.startsWith(Prefs.DEFAULT_APP_PREFIX) == true) {
             _b?.list?.post {
                 if (_b != null) {
-                    adapter.refreshDefaultAppIcons(requireContext(), key)
+                    adapter.refreshDefaultAppIcons(key)
                     adapter.refreshDefaultAppProperties(key)
                 }
             }

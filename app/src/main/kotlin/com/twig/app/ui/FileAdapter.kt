@@ -601,25 +601,18 @@ class FileAdapter(
     }
 
     /** Rebind the icon slot after an opener changes, preserving row geometry and thumbnails. */
-    fun refreshDefaultAppIcons(context: Context, key: String? = null) {
+    internal fun refreshDefaultAppIcons(key: String) {
         currentList.forEachIndexed { index, node ->
             if (node !is PaneViewModel.FileNode || node.label != null) return@forEachIndexed
             val file = node.file
-            if (file.isDir || file.extension.isEmpty()) return@forEachIndexed
-            val changed = if (key != null) {
-                DefaultApps.key(file) == key
-            } else {
-                DefaultApps.configured(context, file) != null ||
-                    (FileIcons.baseIconRes(file) == R.drawable.ic_file && !(thumbs && Thumbs.canThumb(file)))
-            }
-            if (changed) notifyItemChanged(index, PAYLOAD_APP_ICON)
+            if (!file.isDir && DefaultApps.key(file) == key) notifyItemChanged(index, PAYLOAD_APP_ICON)
         }
     }
 
-    internal fun refreshDefaultAppProperties(key: String? = null) {
+    internal fun refreshDefaultAppProperties(key: String) {
         currentList.forEachIndexed { index, node ->
-            if (node is PaneViewModel.InfoNode && !node.selection && DefaultApps.supports(node.file) &&
-                (key == null || DefaultApps.key(node.file) == key)
+            if (node is PaneViewModel.InfoNode && !node.selection && DefaultApps.key(node.file) == key &&
+                DefaultApps.supports(node.file)
             ) notifyItemChanged(index)
         }
     }
