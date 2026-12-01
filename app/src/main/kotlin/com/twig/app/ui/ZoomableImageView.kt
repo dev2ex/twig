@@ -53,15 +53,16 @@ class ZoomableImageView @JvmOverloads constructor(
         val height: Int,
         val actual: Float,
         val rotation: Int,
+        val zoomMode: Int? = null,
     ) {
         init {
             image.setBounds(0, 0, width, height)
         }
     }
 
-    fun bitmapPage(bitmap: Bitmap, actual: Float, rotation: Int): PagePreview {
+    fun bitmapPage(bitmap: Bitmap, actual: Float, rotation: Int, zoomMode: Int? = null): PagePreview {
         val image = BitmapDrawable(resources, bitmap).apply { isFilterBitmap = true }
-        return PagePreview(image, bitmap.width, bitmap.height, actual, rotation)
+        return PagePreview(image, bitmap.width, bitmap.height, actual, rotation, zoomMode)
     }
 
     /** When set, enables drag-to-page and supplies the adjacent page if it is cached. */
@@ -204,12 +205,14 @@ class ZoomableImageView @JvmOverloads constructor(
     private var syncing = false
 
     private val m = Matrix()
+    private var hasShownImage = false
     private var imgW = 0f
     private var imgH = 0f
     private var scale = 1f
     private var tx = 0f
     private var ty = 0f
-    private var mode = 0 // 0 FIT, 1 CROP, 2 ACTUAL
+    private var mode = MODE_FIT
+    private var temporaryMode: Int? = null
     private var suppressLongPress = false
     private var scaledTouch = false
     /** Bitmap → original image pixels ratio (decoded down-sampling ratio); the actual-size mode scales up by this to render the image at its true size. */
@@ -259,8 +262,9 @@ class ZoomableImageView @JvmOverloads constructor(
             // Quick-scale starts with the second DOWN, before ScaleGestureDetector is in progress.
             suppressLongPress = true
             val cycle = modeCycle
-            val i = cycle.indexOf(mode)
-            mode = cycle[(if (i < 0) 0 else i + 1) % cycle.size]
+            val i = cycle.indexOf(temporaryMode ?: mode)
+            val next = cycle[(if (i < 0) 0 else i + 1) % cycle.size]
+            if (temporaryMode == null) mode = next else temporaryMode = next
             applyMode()
             notifyViewport()
             return true
@@ -273,7 +277,7 @@ class ZoomableImageView @JvmOverloads constructor(
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             if (scaleGesture.isInProgress || e2.pointerCount > 1) return true
-            if (pagePreview != null && drawable != null && !scaledTouch && !suppressLongPress && e1 != null) {
+            if (pagePreview != null && !scaledTouch && !suppressLongPress && e1 != null) {
                 if (!pageDrag) pageHorizontal = abs(e2.x - e1.x) >= abs(e2.y - e1.y)
                 panOrPage(-dx, -dy)
             } else {
@@ -354,9 +358,13 @@ class ZoomableImageView @JvmOverloads constructor(
      * @param actual bitmap → original image pixels ratio (decoded down-sampling ratio),
      *   used by the "actual size" mode to render the image at its true size.
      */
-    fun setImage(bmp: Bitmap, actual: Float = 1f, vector: Boolean = false) {
+    fun setImage(bmp: Bitmap, actual: Float = 1f, vector: Boolean = false, temporaryMode: Int? = null) {
         resetPaging()
-        if (!keepZoomMode || imgW <= 0f) mode = initialMode
+        this.temporaryMode = temporaryMode
+        if (temporaryMode == null) {
+            if (!keepZoomMode || !hasShownImage) mode = initialMode
+            hasShownImage = true
+        }
         animatedImage = false
         clearHiRes()
         setImageBitmap(bmp)
@@ -369,7 +377,9 @@ class ZoomableImageView @JvmOverloads constructor(
     /** Animated frames share the ordinary pan/zoom matrix, without static region overlays. */
     fun setAnimatedImage(image: Drawable, actual: Float) {
         resetPaging()
-        if (!keepZoomMode || imgW <= 0f) mode = initialMode
+        temporaryMode = null
+        if (!keepZoomMode || !hasShownImage) mode = initialMode
+        hasShownImage = true
         clearHiRes()
         animatedImage = true
         vectorImage = false
@@ -377,6 +387,14 @@ class ZoomableImageView @JvmOverloads constructor(
         imgW = image.intrinsicWidth.toFloat(); imgH = image.intrinsicHeight.toFloat()
         actualScale = actual
         if (width > 0) applyMode()
+    }
+
+    fun clearImage() {
+        resetPaging()
+        clearHiRes()
+        setImageDrawable(null)
+        imgW = 0f
+        imgH = 0f
     }
 
     /** Deliver a hi-res region ([rect] must be the rectangle given when [onNeedHiRes] was issued). */
@@ -412,7 +430,7 @@ class ZoomableImageView @JvmOverloads constructor(
         val imageWidth = if (rotated) preview.height else preview.width
         val imageHeight = if (rotated) preview.width else preview.height
         val fit = minOf(width.toFloat() / imageWidth, height.toFloat() / imageHeight)
-        val previewScale = when (mode) {
+        val previewScale = when (preview.zoomMode ?: mode) {
             MODE_CROP -> maxOf(width.toFloat() / imageWidth, height.toFloat() / imageHeight)
             MODE_ACTUAL -> preview.actual
             MODE_FIT_ACTUAL -> minOf(fit, preview.actual)
@@ -489,7 +507,7 @@ class ZoomableImageView @JvmOverloads constructor(
     }
 
     private fun applyMode() {
-        scale = when (mode) {
+        scale = when (temporaryMode ?: mode) {
             MODE_FIT -> fitScale
             MODE_CROP -> cropScale
             // Display at the image's true pixel size, but not exceeding the container — large
