@@ -445,22 +445,34 @@ object CopyEngine {
                 task.bytes += offset
                 task.listener?.onFileBytes(offset, src.size)
                 task.listener?.onBytes(task.bytes, task.total)
-                srcFs.openRandom(src).use { random ->
-                    var position = offset
-                    val input = object : java.io.InputStream() {
-                        override fun read(): Int {
-                            val b = ByteArray(1)
-                            return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255
+                var serverCopied = offset
+                val copiedOnServer = srcFs === destFs && task.sequential == null &&
+                    (destFs as? ServerSideCopy)?.copyToPartial(src, partial.file, offset, {
+                        if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
+                    }, { count ->
+                        task.bytes += count
+                        serverCopied += count
+                        task.listener?.onFileBytes(serverCopied, src.size)
+                        task.listener?.onBytes(task.bytes, task.total)
+                    }) == true
+                if (!copiedOnServer) {
+                    srcFs.openRandom(src).use { random ->
+                        var position = offset
+                        val input = object : java.io.InputStream() {
+                            override fun read(): Int {
+                                val b = ByteArray(1)
+                                return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255
+                            }
+                            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                                random.readAt(position, b, off, len).also { if (it > 0) position += it }
                         }
-                        override fun read(b: ByteArray, off: Int, len: Int): Int =
-                            random.readAt(position, b, off, len).also { if (it > 0) position += it }
-                    }
-                    val output = if (offset > 0) destFs.appendPartial(partial.file)
-                        else destFs.openOutput(partial.file, false)
-                    output.use {
-                        val copied = pump(input, it, task, src.size, offset)
-                        if (copied < 0) throw CopyCancelled()
-                        if (copied != src.size) throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                        val output = if (offset > 0) destFs.appendPartial(partial.file)
+                            else destFs.openOutput(partial.file, false)
+                        output.use {
+                            val copied = pump(input, it, task, src.size, offset)
+                            if (copied < 0) throw CopyCancelled()
+                            if (copied != src.size) throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                        }
                     }
                 }
                 val after = destFs.findWriteEntries(destDir, setOf(partial.file.name, name))

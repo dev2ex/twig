@@ -297,6 +297,16 @@ other destinations use `SafeWrite` and restart incomplete files. Resume requires
 size and modification time. Original targets survive interrupted writes; only a complete
 temporary file can replace them. A moving retry must still finish a failed source deletion.
 
+Staged regular-file transfers within one SFTP connection can copy bytes through the
+server's advertised `copy-data` extension. Each completed range reports progress,
+and cancellation is checked between requests and before committing the staged file.
+If the extension is unavailable, a fresh file can use SSH `cp` on servers accepting exec
+and `hardlink@openssh.com`. The command only sees a temporary hard link created through
+SFTP inside a private destination-side directory. This requires a shared path namespace
+and filesystem. Progress advances after the command succeeds and its output is validated.
+Other cases and existing incomplete files use the regular stream path. Directory transfers
+retain the normal per-entry conflict and metadata handling.
+
 ## Completion feedback
 
 Operation completion: `OperationFeedback` tracks resumed Twig activities and checks
