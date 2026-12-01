@@ -785,20 +785,20 @@ class PaneFragment : Fragment() {
             launchApp(file, fallbackToInfo = true)
             return
         }
-        when (DefaultApps.builtIn(file)) {
-            DefaultApps.BuiltIn.PDF -> PdfViewerActivity.start(requireContext(), file)
-            DefaultApps.BuiltIn.TEXT -> TextViewerActivity.start(requireContext(), file)
-            DefaultApps.BuiltIn.IMAGE -> {
+        when (OpenDispatch.builtIn(file)) {
+            OpenDispatch.BuiltIn.PDF -> PdfViewerActivity.start(requireContext(), file)
+            OpenDispatch.BuiltIn.TEXT -> TextViewerActivity.start(requireContext(), file)
+            OpenDispatch.BuiltIn.IMAGE -> {
                 val (images, index) = viewModel.imageSiblings(file)
                 awaitingImageResult = true
                 ImageViewerActivity.start(requireContext(), images, index, selection = adapter.selectedItems())
             }
             // xapk/apks/apkm: base + splits in one zip, which the system installer cannot
             // take. Streamed into a PackageInstaller session instead, see ApkBundleInstall.
-            DefaultApps.BuiltIn.BUNDLE -> ApkBundleInstall.start(requireContext(), file)
-            DefaultApps.BuiltIn.AUDIO -> openAudio(file)
-            DefaultApps.BuiltIn.PLAYLIST -> openM3u(file)
-            DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
+            OpenDispatch.BuiltIn.BUNDLE -> ApkBundleInstall.start(requireContext(), file)
+            OpenDispatch.BuiltIn.AUDIO -> openAudio(file)
+            OpenDispatch.BuiltIn.PLAYLIST -> openM3u(file)
+            OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
             // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the Open as menu.
             else -> if (!OpenFiles.openWith(requireContext(), file)) showOpenAsMenu(file)
         }
@@ -824,17 +824,17 @@ class PaneFragment : Fragment() {
                 if (i >= 0) adapter.notifyItemChanged(i)
             }
             val typed = ext?.let { com.twig.app.FileSniff.typedTwin(file, it) }
-            when (typed?.let(DefaultApps::builtIn)) {
-                DefaultApps.BuiltIn.PDF -> PdfViewerActivity.start(ctx, file)
-                DefaultApps.BuiltIn.TEXT -> TextViewerActivity.start(ctx, file)
-                DefaultApps.BuiltIn.IMAGE -> {
+            when (typed?.let(OpenDispatch::builtIn)) {
+                OpenDispatch.BuiltIn.PDF -> PdfViewerActivity.start(ctx, file)
+                OpenDispatch.BuiltIn.TEXT -> TextViewerActivity.start(ctx, file)
+                OpenDispatch.BuiltIn.IMAGE -> {
                     awaitingImageResult = true
                     ImageViewerActivity.start(ctx, listOf(file), 0, selection = adapter.selectedItems())
                 }
                 // Straight to the player rather than the music queue: the queue is rebuilt
                 // from its tracks' names, which would not say "audio".
-                DefaultApps.BuiltIn.AUDIO -> MediaPlayerActivity.start(ctx, file)
-                DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file, asVideo = true)
+                OpenDispatch.BuiltIn.AUDIO -> MediaPlayerActivity.start(ctx, file)
+                OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file, asVideo = true)
                 else -> if (!OpenFiles.openWith(ctx, file)) showOpenAsMenu(file)
             }
         }

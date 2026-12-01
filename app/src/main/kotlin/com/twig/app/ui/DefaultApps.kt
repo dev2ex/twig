@@ -22,6 +22,7 @@ import com.twig.app.AppsFileSystem
 import com.twig.app.OpenFiles
 import com.twig.app.Prefs
 import com.twig.app.R
+import com.twig.app.ui.OpenDispatch.BuiltIn
 import com.twig.core.XFile
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -30,18 +31,6 @@ import kotlinx.coroutines.withContext
 private fun View.dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
 internal object DefaultApps {
-    enum class BuiltIn(val label: Int) {
-        PDF(R.string.default_app_pdf),
-        TEXT(R.string.settings_section_text),
-        IMAGE(R.string.info_section_image),
-        BUNDLE(R.string.install_title),
-        AUDIO(R.string.info_track_audio),
-        PLAYLIST(R.string.music_playlists),
-        VIDEO(R.string.info_track_video),
-        ARCHIVE(R.string.open_type_archive),
-        SQLITE(R.string.open_type_sqlite),
-    }
-
     class Choice(
         val label: CharSequence,
         val target: OpenFiles.AppTarget? = null,
@@ -56,21 +45,10 @@ internal object DefaultApps {
 
     fun supports(file: XFile): Boolean = supportsType(file) && file.isReadable
 
-    fun builtIn(file: XFile): BuiltIn? = when {
-        OpenFiles.canViewPdf(file) -> BuiltIn.PDF
-        OpenFiles.isText(file) -> BuiltIn.TEXT
-        OpenFiles.isImage(file) -> BuiltIn.IMAGE
-        OpenFiles.isApkBundle(file) -> BuiltIn.BUNDLE
-        OpenFiles.isAudio(file) -> BuiltIn.AUDIO
-        OpenFiles.isPlaylist(file) -> BuiltIn.PLAYLIST
-        OpenFiles.isVideo(file) -> BuiltIn.VIDEO
-        else -> null
-    }
-
     fun displayedBuiltIn(node: PaneViewModel.InfoNode): BuiltIn? = when {
         node.sqlite -> BuiltIn.SQLITE
         node.expandableFile -> BuiltIn.ARCHIVE
-        else -> builtIn(node.file)
+        else -> OpenDispatch.builtIn(node.file)
     }
 
     fun key(file: XFile): String? =
