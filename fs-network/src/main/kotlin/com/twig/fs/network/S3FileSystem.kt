@@ -1,5 +1,6 @@
 package com.twig.fs.network
 
+import com.twig.core.AtomicServerSideCopy
 import com.twig.core.FileSystem
 import com.twig.core.FsException
 import com.twig.core.RandomSource
@@ -66,7 +67,7 @@ data class S3Config(
 class S3FileSystem(
     private val config: S3Config,
     override val scheme: String = SCHEME,
-) : FileSystem {
+) : FileSystem, AtomicServerSideCopy {
 
     /** The bucket name alone — the first segment of [S3Config.bucket], which may carry a prefix. */
     private val bucket = config.bucket.trim('/').substringBefore('/')
@@ -255,13 +256,15 @@ class S3FileSystem(
         // A directory = a batch of objects sharing a prefix; delete them one by one
         // (batch DELETE requires Content-MD5, and the various compatible
         // implementations have spotty support for it — not worth the risk)
-        for (key in allKeys(l.bucket, prefixOf(l))) call("DELETE", l.bucket, key).close()
+        for (item in allObjects(l.bucket, prefixOf(l))) call("DELETE", l.bucket, item.key).close()
         if (l.key.isEmpty()) call("DELETE", l.bucket, "").close() // the bucket itself
     }
 
-    /** Every object key under a prefix (no delimiter, i.e. recursive). */
-    private fun allKeys(bucket: String, prefix: String): List<String> {
-        val out = ArrayList<String>()
+    private data class ListedObject(val key: String, val size: Long)
+
+    /** Every object under a prefix (no delimiter, i.e. recursive). */
+    private fun allObjects(bucket: String, prefix: String): List<ListedObject> {
+        val out = ArrayList<ListedObject>()
         var token: String? = null
         do {
             val q = ArrayList<Pair<String, String>>()
@@ -270,7 +273,10 @@ class S3FileSystem(
             if (prefix.isNotEmpty()) q += "prefix" to prefix
             token?.let { q += "continuation-token" to it }
             val doc = xml(call("GET", bucket, "", q), "ListObjectsV2")
-            doc.byTag("Contents").forEach { e -> e.text("Key")?.let { out += decodeKey(it) } }
+            for (entry in doc.byTag("Contents")) {
+                val key = entry.text("Key") ?: continue
+                out += ListedObject(decodeKey(key), entry.text("Size")?.toLongOrNull() ?: -1L)
+            }
             token = doc.first("IsTruncated")?.textContent?.trim()?.toBoolean()
                 ?.takeIf { it }
                 ?.let { doc.first("NextContinuationToken")?.textContent?.trim() }
@@ -281,56 +287,118 @@ class S3FileSystem(
     override fun rename(file: XFile, newName: String): XFile {
         val to = XFile(scheme, childPath(file.parentPath, newName), file.isDir)
         if (exists(to)) throw FsException("Target already exists: $newName")
-        transfer(file, to, move = true)
+        moveObjects(file, to)
         return to
     }
 
-    /**
-     * Intra-endpoint moves go through server-side CopyObject + DELETE: no traffic
-     * through the phone; even multi-tens-of-GB objects are one request
-     * (otherwise [com.twig.core.CopyEngine] faithfully downloads and re-uploads).
-     */
+    /** Same-endpoint moves copy on the server before deleting the source objects. */
     override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
         if (src.scheme != scheme || destDir.scheme != scheme) return false
         val dest = XFile(scheme, childPath(destDir.path, newName), src.isDir)
         if (locOf(dest.path)?.key.isNullOrEmpty()) return false // destination lands at bucket level, fall through to the copy engine
-        transfer(src, dest, move = true)
+        moveObjects(src, dest)
         return true
     }
 
-    /** Server-side move; for directories, each object is moved individually. */
-    private fun transfer(src: XFile, dest: XFile, move: Boolean) {
+    private fun moveObjects(src: XFile, dest: XFile) {
         val from = loc(src)
         val to = loc(dest)
         if (from.key.isEmpty() || to.key.isEmpty()) throw FsException("Buckets cannot be renamed or moved")
         if (!src.isDir) {
-            copyObject(from, to)
-            if (move) call("DELETE", from.bucket, from.key).close()
+            copyObject(from, to, src.size, replacing = false)
+            call("DELETE", from.bucket, from.key).close()
             return
         }
         val srcPrefix = prefixOf(from)
         val dstPrefix = prefixOf(to)
-        val keys = allKeys(from.bucket, srcPrefix)
-        // Empty directories (placeholder only, or even completely empty) must still be created at the destination
-        if (keys.isEmpty()) call("PUT", to.bucket, dstPrefix, body = EMPTY_BODY).close()
-        for (key in keys) {
-            copyObject(Loc(from.bucket, key), Loc(to.bucket, dstPrefix + key.removePrefix(srcPrefix)))
+        val objects = allObjects(from.bucket, srcPrefix)
+        if (objects.isEmpty()) call("PUT", to.bucket, dstPrefix, body = EMPTY_BODY).close()
+        for (item in objects) {
+            copyObject(from.copy(key = item.key), to.copy(key = dstPrefix + item.key.removePrefix(srcPrefix)),
+                item.size, replacing = false)
         }
-        if (move) for (key in keys) call("DELETE", from.bucket, key).close()
+        for (item in objects) call("DELETE", from.bucket, item.key).close()
     }
 
-    private fun copyObject(from: Loc, to: Loc) {
-        // The key in x-amz-copy-source must be encoded, but '/' must be kept as the path separator
+    override fun copyAtomically(
+        source: XFile,
+        target: XFile,
+        replacing: Boolean,
+        checkCancelled: () -> Unit,
+        onIndeterminate: () -> Unit,
+        onBytes: (Long) -> Unit,
+    ) = copyObject(loc(source), loc(target), source.size, replacing, checkCancelled, onIndeterminate, onBytes)
+
+    private fun copyObject(
+        from: Loc,
+        to: Loc,
+        size: Long,
+        replacing: Boolean,
+        checkCancelled: () -> Unit = {},
+        onIndeterminate: () -> Unit = {},
+        onBytes: (Long) -> Unit = {},
+    ) {
+        if (from == to || from.key.isEmpty() || to.key.isEmpty()) throw FsException("Invalid S3 copy destination")
+        checkCancelled()
         val source = "/${from.bucket}/${Sigv4.uriEncode(from.key, encodeSlash = false)}"
-        call(
-            "PUT", to.bucket, to.key,
-            body = EMPTY_BODY,
-            headers = mapOf("x-amz-copy-source" to source),
-        ).use {
-            // CopyObject first responds 200 then streams the result; failure information is in the body, not the status code
-            val text = it.body?.string().orEmpty()
-            if ("<Error" in text) throw FsException("COPY failed: ${errorText(text)}")
+        val destinationCondition = if (replacing) emptyMap() else mapOf("If-None-Match" to "*")
+        if (size in 0..SINGLE_COPY_LIMIT) {
+            onIndeterminate()
+            copyResult(call("PUT", to.bucket, to.key, body = EMPTY_BODY,
+                headers = destinationCondition + ("x-amz-copy-source" to source)), "CopyObjectResult")
+            onBytes(size)
+            return
         }
+
+        // Pin every copied range to the same source version and carry its HTTP metadata.
+        val headers = call("HEAD", from.bucket, from.key).use { it.headers }
+        val actualSize = headers["Content-Length"]?.toLongOrNull()?.takeIf { it >= 0 }
+            ?: throw FsException("S3 copy source size unavailable")
+        if (size >= 0 && size != actualSize) throw FsException("S3 copy source size changed")
+        val etag = headers["ETag"] ?: throw FsException("S3 copy source ETag unavailable")
+        val pinned = mapOf("x-amz-copy-source" to source, "x-amz-copy-source-if-match" to etag)
+        if (actualSize <= SINGLE_COPY_LIMIT) {
+            onIndeterminate()
+            copyResult(call("PUT", to.bucket, to.key, body = EMPTY_BODY,
+                headers = destinationCondition + pinned), "CopyObjectResult")
+            onBytes(actualSize)
+            return
+        }
+
+        val metadata = headers.names().filter { name ->
+            name.lowercase(Locale.ROOT) in COPY_METADATA || name.startsWith("x-amz-meta-", ignoreCase = true)
+        }.associateWith { headers[it]!! }
+        checkCancelled()
+        val upload = initiateMultipart(to, metadata)
+        try {
+            val partSize = maxOf(COPY_PART_SIZE, (actualSize - 1) / MAX_COPY_PARTS + 1)
+            if (partSize > MAX_COPY_PART_SIZE) throw FsException("S3 object is too large to copy")
+            val etags = ArrayList<String>()
+            var offset = 0L
+            while (offset < actualSize) {
+                checkCancelled()
+                val end = offset + minOf(partSize, actualSize - offset)
+                val part = copyResult(call("PUT", to.bucket, to.key,
+                    query = listOf("partNumber" to (etags.size + 1).toString(), "uploadId" to upload),
+                    body = EMPTY_BODY, headers = pinned + ("x-amz-copy-source-range" to "bytes=$offset-${end - 1}")),
+                    "CopyPartResult")
+                etags += part.text("ETag") ?: throw FsException("UploadPartCopy returned no ETag")
+                onBytes(end - offset)
+                offset = end
+            }
+            checkCancelled()
+            completeMultipart(to, upload, etags, destinationCondition)
+        } catch (t: Throwable) {
+            abortMultipart(to, upload)
+            throw t
+        }
+    }
+
+    private fun copyResult(response: Response, expected: String): Element {
+        val result = xml(response, expected)
+        if (result.tagName == "Error") throw FsException("$expected failed: ${result.text("Code")} ${result.text("Message").orEmpty()}")
+        if (result.tagName != expected) throw FsException("S3 returned ${result.tagName}, expected $expected")
+        return result
     }
 
     override fun exists(file: XFile): Boolean {
@@ -398,16 +466,16 @@ class S3FileSystem(
                     call("PUT", bucket, key, body = buf.toRequestBody(null, 0, pos)).close()
                 } else {
                     if (pos > 0) flushPart() // The last part is allowed to be smaller than 5 MiB
-                    complete(id)
+                    completeMultipart(Loc(bucket, key), id, etags)
                 }
             } catch (t: Throwable) {
-                uploadId?.let { id -> runCatching { call("DELETE", bucket, key, listOf("uploadId" to id)).close() } }
+                uploadId?.let { abortMultipart(Loc(bucket, key), it) }
                 throw t
             }
         }
 
         private fun flushPart() {
-            val id = uploadId ?: initiate().also { uploadId = it }
+            val id = uploadId ?: initiateMultipart(Loc(bucket, key)).also { uploadId = it }
             val part = etags.size + 1
             val resp = call(
                 "PUT", bucket, key,
@@ -421,36 +489,30 @@ class S3FileSystem(
             pos = 0
         }
 
-        private fun initiate(): String {
-            val doc = xml(
-                call("POST", bucket, key, listOf("uploads" to ""), body = EMPTY_BODY),
-                "CreateMultipartUpload",
-            )
-            return doc.first("UploadId")?.textContent?.trim()
-                ?: throw FsException("CreateMultipartUpload returned no UploadId")
-        }
+    }
 
-        private fun complete(id: String) {
-            val xml = buildString {
-                append("<CompleteMultipartUpload>")
-                etags.forEachIndexed { i, tag ->
-                    append("<Part><PartNumber>").append(i + 1).append("</PartNumber>")
-                    append("<ETag>").append(tag).append("</ETag></Part>")
-                }
-                append("</CompleteMultipartUpload>")
+    private fun initiateMultipart(to: Loc, headers: Map<String, String> = emptyMap()): String {
+        val doc = xml(call("POST", to.bucket, to.key, listOf("uploads" to ""), body = EMPTY_BODY,
+            headers = headers), "CreateMultipartUpload")
+        return doc.text("UploadId") ?: throw FsException("CreateMultipartUpload returned no UploadId")
+    }
+
+    private fun completeMultipart(to: Loc, id: String, etags: List<String>, headers: Map<String, String> = emptyMap()) {
+        val bytes = buildString {
+            append("<CompleteMultipartUpload>")
+            etags.forEachIndexed { i, tag ->
+                append("<Part><PartNumber>").append(i + 1).append("</PartNumber>")
+                append("<ETag>").append(tag.replace("&", "&amp;").replace("<", "&lt;")).append("</ETag></Part>")
             }
-            val bytes = xml.toByteArray()
-            call(
-                "POST", bucket, key,
-                query = listOf("uploadId" to id),
-                body = bytes.toRequestBody(XML_TYPE),
-                payloadSha = Sigv4.sha256Hex(bytes),
-            ).use {
-                // Same as CopyObject: 200 may also be a failure; the real outcome lives in the response body
-                val text = it.body?.string().orEmpty()
-                if ("<Error" in text) throw FsException("CompleteMultipartUpload failed: ${errorText(text)}")
-            }
-        }
+            append("</CompleteMultipartUpload>")
+        }.toByteArray()
+        copyResult(call("POST", to.bucket, to.key,
+            query = listOf("uploadId" to id), body = bytes.toRequestBody(XML_TYPE),
+            payloadSha = Sigv4.sha256Hex(bytes), headers = headers), "CompleteMultipartUploadResult")
+    }
+
+    private fun abortMultipart(to: Loc, id: String) {
+        runCatching { call("DELETE", to.bucket, to.key, listOf("uploadId" to id)).close() }
     }
 
     // ---- HTTP ----
@@ -631,6 +693,13 @@ class S3FileSystem(
 
         /** Part size; S3 requires that all parts except the last be at least 5 MiB. */
         private const val PART_SIZE = 8 * 1024 * 1024
+        private const val SINGLE_COPY_LIMIT = 5_000_000_000L
+        private const val COPY_PART_SIZE = 256L * 1024 * 1024
+        private const val MAX_COPY_PART_SIZE = 5L * 1024 * 1024 * 1024
+        private const val MAX_COPY_PARTS = 10_000
+        private val COPY_METADATA = setOf(
+            "cache-control", "content-disposition", "content-encoding", "content-language", "content-type", "expires",
+        )
 
         private val XML_TYPE = "application/xml".toMediaType()
         private val EMPTY_BODY = ByteArray(0).toRequestBody(null)

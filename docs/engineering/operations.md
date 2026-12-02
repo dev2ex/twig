@@ -338,6 +338,11 @@ staging file, reporting confirmed bytes per batch and checking cancellation betw
 requests. An unsupported copy falls back to streaming before any bytes are committed
 to the staging file. Cross-share operations and SMB1 use the regular transfer path.
 
+S3 copies within one connection publish complete objects directly at the target key.
+Objects above the 5 GB CopyObject limit use UploadPartCopy, with progress after each
+confirmed part and abort on failure or cancellation. Moves and renames publish all
+destination objects before deleting their sources.
+
 ## Completion feedback
 
 Operation completion: `OperationFeedback` tracks resumed Twig activities and checks

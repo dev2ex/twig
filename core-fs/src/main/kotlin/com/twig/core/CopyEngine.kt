@@ -494,10 +494,11 @@ object CopyEngine {
                     checkpoint.partial(key, null)
                 }
             } else {
-                val serverCopy = (destFs as? ServerSideCopy)?.takeIf {
-                    srcFs === destFs && task.sequential == null && destFs !is ResumableWrite
-                }
-                serverCopy?.let { copyStagedFile(it, src, destFs, destDir, name, replacing, task) }
+                val sameConnection = srcFs === destFs && task.sequential == null
+                val atomicCopy = (destFs as? AtomicServerSideCopy)?.takeIf { sameConnection }
+                val serverCopy = (destFs as? ServerSideCopy)?.takeIf { sameConnection && destFs !is ResumableWrite }
+                atomicCopy?.let { copyAtomicFile(it, src, destFs, destDir, name, replacing, task) }
+                    ?: serverCopy?.let { copyStagedFile(it, src, destFs, destDir, name, replacing, task) }
                     ?: srcFs.openInput(src).use { input ->
                         if (serverCopy != null) task.listener?.onFileBytes(0, src.size)
                         SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
@@ -527,6 +528,26 @@ object CopyEngine {
             lastModified = if (restored.modified) restored.modifiedTime ?: src.lastModified else 0)) }
         task.listener?.onItemDone(isDir = false)
         return !task.move || restored.complete
+    }
+
+    private fun copyAtomicFile(
+        backend: AtomicServerSideCopy, source: XFile, fs: FileSystem, directory: XFile,
+        name: String, replacing: XFile?, task: Task,
+    ): XFile {
+        val target = fs.createFile(directory, name)
+        var copied = 0L
+        backend.copyAtomically(
+            source, target, replacing != null,
+            checkCancelled = { if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled() },
+            onIndeterminate = { task.listener?.onFileProgressUnknown() },
+            onBytes = { count ->
+                copied += count
+                task.bytes += count
+                task.listener?.onFileBytes(copied, source.size)
+                task.listener?.onBytes(task.bytes, task.total)
+            },
+        )
+        return target.copy(size = copied)
     }
 
     private fun copyStagedFile(

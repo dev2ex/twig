@@ -16,3 +16,15 @@ interface ServerSideCopy {
         onBytes: (Long) -> Unit,
     ): Boolean
 }
+
+/** A backend whose server-side write publishes a complete file directly at its final name. */
+interface AtomicServerSideCopy {
+    fun copyAtomically(
+        source: XFile,
+        target: XFile,
+        replacing: Boolean,
+        checkCancelled: () -> Unit,
+        onIndeterminate: () -> Unit,
+        onBytes: (Long) -> Unit,
+    )
+}
