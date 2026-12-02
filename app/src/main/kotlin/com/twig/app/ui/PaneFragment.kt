@@ -1874,6 +1874,7 @@ class PaneFragment : Fragment() {
     private fun addToClipboard(files: List<XFile>) {
         if (files.isEmpty()) return
         FileClipboard.put(files)
+        adapter.clearSelection()
         toast(getString(R.string.msg_clip_added, files.size))
     }
 

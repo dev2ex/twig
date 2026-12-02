@@ -706,8 +706,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun renderClipBar(s: FileClipboard.State = FileClipboard.state.value) {
-        b.clipBar.visibility = if (s.items.isEmpty() || destinationSource() != null) View.GONE else View.VISIBLE
-        if (s.items.isEmpty()) return
+        val hasChecks = (0..1).any { index ->
+            paneAt(index)?.takeIf { it.isAdded }?.viewModel?.selection?.keys?.isNotEmpty() == true
+        }
+        val visible = s.items.isNotEmpty() && destinationSource() == null && !hasChecks
+        b.clipBar.visibility = if (visible) View.VISIBLE else View.GONE
+        if (!visible) return
         b.tvClip.text =
             if (s.items.size == 1) getString(R.string.clip_bar_one, s.items[0].name)
             else getString(R.string.clip_bar_n, s.items.size)
@@ -985,6 +989,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
      * (only [setActiveIndex] and [onClipTargetChanged] used to call [syncStripEnabled]).
      */
     override fun onSelectionChanged() {
+        renderClipBar()
         syncStripEnabled()
     }
 
