@@ -59,11 +59,17 @@ class WebDavFileSystemTest {
             }
         }
 
+        val progress = mutableListOf<String>()
         CopyEngine.transfer(
             listOf(XFile(fs.scheme, "/a b.txt", false, size = 5)),
             XFile(fs.scheme, "/target", true), move = false,
+            listener = object : CopyEngine.ProgressListener {
+                override fun onFileProgressUnknown() { progress.add("unknown") }
+                override fun onFileBytes(copied: Long, size: Long) { progress.add("$copied/$size") }
+            },
         )
         assertEquals(listOf("PROPFIND", "COPY", "PROPFIND", "MOVE"), methods)
+        assertEquals(listOf("unknown", "5/5"), progress)
     }
 
     @Test
@@ -74,10 +80,16 @@ class WebDavFileSystemTest {
         server.enqueue(MockResponse().setBody("hello"))
         server.enqueue(MockResponse().setResponseCode(201))
 
+        val progress = mutableListOf<String>()
         CopyEngine.transfer(
             listOf(XFile(fs.scheme, "/source.txt", false, size = 5)),
             XFile(fs.scheme, "/target", true), move = false,
+            listener = object : CopyEngine.ProgressListener {
+                override fun onFileProgressUnknown() { progress.add("unknown") }
+                override fun onFileBytes(copied: Long, size: Long) { progress.add("$copied/$size") }
+            },
         )
+        assertEquals(listOf("unknown", "0/5", "5/5", "unknown"), progress)
         assertEquals(listOf("PROPFIND", "COPY", "GET"), List(3) { server.takeRequest().method })
         val put = server.takeRequest()
         assertEquals("PUT", put.method)

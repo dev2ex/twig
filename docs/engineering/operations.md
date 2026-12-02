@@ -315,6 +315,9 @@ retain the normal per-entry conflict and metadata handling.
 Same-connection WebDAV copies use per-file `COPY` to a unique staging sibling, then
 validate the result and rename it with `MOVE`. Progress advances when each file is
 committed. HTTP 405 and 501 fall back to the regular GET/PUT path.
+The current-file bar is indeterminate for unknown file sizes, while waiting for
+WebDAV `COPY` or SSH `cp`, and during WebDAV PUT from its upload buffer.
+Measurable phases and subsequent files switch back to byte progress.
 
 ## Completion feedback
 

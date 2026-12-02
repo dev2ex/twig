@@ -684,6 +684,7 @@ class SftpFileSystem(
         partial: XFile,
         offset: Long,
         checkCancelled: () -> Unit,
+        onIndeterminate: () -> Unit,
         onBytes: (Long) -> Unit,
     ): Boolean {
         val engine = cli().sftpEngine as CopyDataEngine
@@ -691,7 +692,7 @@ class SftpFileSystem(
         checkCancelled()
         if (engine.supportsCopyData && copyData(engine, source, partial, offset, checkCancelled, onBytes)) return true
         if (offset != 0L || !engine.supportsHardLink) return false
-        return copyWithCommand(engine, source, partial, checkCancelled, onBytes)
+        return copyWithCommand(engine, source, partial, checkCancelled, onIndeterminate, onBytes)
     }
 
     private fun copyData(
@@ -735,6 +736,7 @@ class SftpFileSystem(
         source: XFile,
         partial: XFile,
         checkCancelled: () -> Unit,
+        onIndeterminate: () -> Unit,
         onBytes: (Long) -> Unit,
     ): Boolean {
         val sourcePath = serverPath(source.path)
@@ -756,6 +758,7 @@ class SftpFileSystem(
             if (linked.type != FileMode.Type.REGULAR || linked.size != source.size) return false
             engine.open(output, EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)).close()
             checkCancelled()
+            onIndeterminate()
             if (!runCopyCommand(input, output, checkCancelled)) return false
             checkCancelled()
             val copied = engine.lstat(output)

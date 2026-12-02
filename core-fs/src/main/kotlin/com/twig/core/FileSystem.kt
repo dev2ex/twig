@@ -240,3 +240,6 @@ interface RandomSource : java.io.Closeable {
     /** Total length; returns <=0 when unknown. */
     fun length(): Long
 }
+
+/** Marks an output stream that uploads its buffered contents during close. */
+interface DeferredUpload

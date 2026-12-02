@@ -1,5 +1,6 @@
 package com.twig.fs.network
 
+import com.twig.core.DeferredUpload
 import com.twig.core.FileSystem
 import com.twig.core.FsException
 import com.twig.core.RandomSource
@@ -25,6 +26,8 @@ import java.net.URI
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.logging.Logger
 
 /** Configuration for a WebDAV endpoint; [baseUrl] is shaped like https://host/dav/subdir. */
 data class DavConfig(
@@ -165,6 +168,7 @@ class WebDavFileSystem(
     }
 
     override fun openInput(file: XFile): InputStream {
+        val started = System.nanoTime()
         val resp = http.newCall(request(urlOf(file.path)).get().build()).execute()
         if (!resp.isSuccessful) {
             resp.close()
@@ -172,8 +176,24 @@ class WebDavFileSystem(
         }
         val body = resp.body ?: run { resp.close(); throw FsException("GET returned no body") }
         return object : FilterInputStream(body.byteStream()) {
+            private var logged = false
+
+            private fun recordEnd() {
+                if (logged) return
+                logged = true
+                logRequest("GET", resp.code, started)
+            }
+
+            override fun read(): Int = super.read().also { if (it < 0) recordEnd() }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                super.read(b, off, len).also { if (it < 0) recordEnd() }
+
             override fun close() {
-                try { super.close() } finally { resp.close() }
+                try { super.close() } finally {
+                    resp.close()
+                    recordEnd()
+                }
             }
         }
     }
@@ -191,11 +211,13 @@ class WebDavFileSystem(
         if (append) throw FsException("WebDAV does not support append")
         val tmp = File.createTempFile("twigdav", null)
         val url = urlOf(file.path)
-        return object : FileOutputStream(tmp) {
+        return object : FileOutputStream(tmp), DeferredUpload {
             override fun close() {
                 super.close()
                 try {
+                    val started = System.nanoTime()
                     http.newCall(request(url).put(tmp.asRequestBody(null)).build()).execute().use {
+                        logRequest("PUT", it.code, started)
                         if (!it.isSuccessful) throw FsException("PUT failed: HTTP ${it.code}")
                     }
                 } finally {
@@ -224,6 +246,7 @@ class WebDavFileSystem(
         partial: XFile,
         offset: Long,
         checkCancelled: () -> Unit,
+        onIndeterminate: () -> Unit,
         onBytes: (Long) -> Unit,
     ): Boolean {
         if (offset != 0L) return false
@@ -234,8 +257,11 @@ class WebDavFileSystem(
             .header("Overwrite", "F")
             .build()
         var code: Int? = null
+        onIndeterminate()
         try {
+            val started = System.nanoTime()
             code = copyHttp.newCall(req).execute().use { it.code }
+            logRequest("COPY", code, started)
             when (code) {
                 201, 204 -> return true
                 405, 501 -> return false
@@ -259,7 +285,9 @@ class WebDavFileSystem(
             // directory (same class of bug as the local implementation).
             .header("Overwrite", "F")
             .build()
+        val started = System.nanoTime()
         http.newCall(req).execute().use {
+            logRequest("MOVE", it.code, started)
             if (it.code == 412) throw FsException("Target already exists: $newName")
             if (!it.isSuccessful) throw FsException("MOVE failed: HTTP ${it.code}")
         }
@@ -273,6 +301,11 @@ class WebDavFileSystem(
             .build()
         http.newCall(req).execute().use { it.code == 207 }
     }.getOrDefault(false)
+
+    private fun logRequest(method: String, code: Int, started: Long) {
+        val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+        Logger.getLogger("TwigWebDAV").info("$method HTTP $code after ${elapsed}ms")
+    }
 
     // ---- internals ----
 

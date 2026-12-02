@@ -36,6 +36,8 @@ object CopyEngine {
     interface ProgressListener {
         /** Started processing a file. */
         fun onFile(file: XFile) {}
+        /** The current file is being transferred without measurable byte progress. */
+        fun onFileProgressUnknown() {}
         /** Bytes already transferred for the current file. */
         fun onFileBytes(copied: Long, size: Long) {}
         /** Cumulative bytes transferred (across the whole task). */
@@ -446,9 +448,13 @@ object CopyEngine {
                 task.listener?.onFileBytes(offset, src.size)
                 task.listener?.onBytes(task.bytes, task.total)
                 var serverCopied = offset
+                var serverProgressUnknown = false
                 val copiedOnServer = srcFs === destFs && task.sequential == null &&
                     (destFs as? ServerSideCopy)?.copyToPartial(src, partial.file, offset, {
                         if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
+                    }, {
+                        serverProgressUnknown = true
+                        task.listener?.onFileProgressUnknown()
                     }, { count ->
                         task.bytes += count
                         serverCopied += count
@@ -456,6 +462,7 @@ object CopyEngine {
                         task.listener?.onBytes(task.bytes, task.total)
                     }) == true
                 if (!copiedOnServer) {
+                    if (serverProgressUnknown) task.listener?.onFileBytes(offset, src.size)
                     srcFs.openRandom(src).use { random ->
                         var position = offset
                         val input = object : java.io.InputStream() {
@@ -492,6 +499,7 @@ object CopyEngine {
                 }
                 serverCopy?.let { copyStagedFile(it, src, destFs, destDir, name, replacing, task) }
                     ?: srcFs.openInput(src).use { input ->
+                        if (serverCopy != null) task.listener?.onFileBytes(0, src.size)
                         SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
                             val copied = pump(input, output, task, src.size)
                             if (copied < 0) throw CopyCancelled()
@@ -506,6 +514,7 @@ object CopyEngine {
                             if (task.move && src.size > 0 && copied < src.size) {
                                 throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
                             }
+                            if (output is DeferredUpload) task.listener?.onFileProgressUnknown()
                         }
                     }
             }
@@ -533,7 +542,10 @@ object CopyEngine {
         fun checkCancelled() {
             if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
         }
-        if (!serverCopy.copyToPartial(source, partial, 0, ::checkCancelled, {})) return null
+        if (!serverCopy.copyToPartial(source, partial, 0, ::checkCancelled, {
+                task.listener?.onFileProgressUnknown()
+            }, {})
+        ) return null
 
         val staged = try {
             checkCancelled()

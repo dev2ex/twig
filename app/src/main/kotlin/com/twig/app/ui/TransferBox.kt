@@ -58,7 +58,6 @@ class TransferBox(
         if (singleFile) {
             pb.barTotal.visibility = View.GONE
             pb.counts.visibility = View.GONE
-            pb.barFile.isIndeterminate = session.fileSize <= 0
         }
         if (session.isDelete) {
             pb.barFile.isIndeterminate = true
@@ -89,9 +88,7 @@ class TransferBox(
         if (!alive()) return
         pb.tvFile.text =
             if (s.pendingConflict != null) ctx.getString(R.string.transfer_waiting) else s.fileName
-        if (s.isShare || singleFile) {
-            pb.barFile.isIndeterminate = s.fileSize <= 0
-        }
+        pb.barFile.isIndeterminate = s.isDelete || s.fileProgressUnknown
         val plan = s.plan
         pb.barTotal.isIndeterminate = plan == null || (s.isShare && plan.bytes == 0L)
         pb.barFile.progress = s.fileProgress

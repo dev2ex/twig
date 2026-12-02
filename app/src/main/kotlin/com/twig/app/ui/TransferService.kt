@@ -150,7 +150,7 @@ object Transfers {
         internal var skipOnStart: com.twig.core.TransferCheckpoint.Failure? = null
         @Volatile var plan: CopyEngine.Plan? = plan0
         @Volatile var fileName = ""
-        @Volatile var fileSize = 0L
+        @Volatile var fileProgressUnknown = true
         @Volatile var copiedBytes = 0L
         @Volatile internal var preparedShare: SharePreparation.Prepared? = null
         @Volatile var fileProgress = 0 // 0..1000
@@ -276,9 +276,9 @@ object Transfers {
             private var lastBytes = 0L
             private var lastT = android.os.SystemClock.elapsedRealtime()
 
-            private fun publishProgress() {
+            private fun publishProgress(force: Boolean = false) {
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastProgressPost < 200) return
+                if (!force && now - lastProgressPost < 200) return
                 lastProgressPost = now
                 post(s)
             }
@@ -286,13 +286,26 @@ object Transfers {
             override fun onFile(file: XFile) {
                 if (s.work is Work.Download) s.plan = CopyEngine.Plan(file.size, 1, 0)
                 s.fileName = file.name
-                s.fileSize = file.size
+                val unknown = file.size <= 0
+                val changed = unknown != s.fileProgressUnknown
+                s.fileProgressUnknown = unknown
                 s.fileProgress = 0
-                publishProgress()
+                publishProgress(force = changed)
+            }
+
+            override fun onFileProgressUnknown() {
+                if (!s.fileProgressUnknown) {
+                    s.fileProgressUnknown = true
+                    publishProgress(force = true)
+                }
             }
 
             override fun onFileBytes(copied: Long, size: Long) {
-                s.fileProgress = if (size > 0) ((copied * 1000) / size).toInt() else 0
+                val unknown = size <= 0
+                val changed = unknown != s.fileProgressUnknown
+                s.fileProgress = if (!unknown) ((copied * 1000) / size).toInt() else 0
+                s.fileProgressUnknown = unknown
+                if (changed) publishProgress(force = true)
             }
 
             override fun onBytes(copiedTotal: Long, totalBytes: Long) {
