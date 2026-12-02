@@ -1,6 +1,7 @@
 package com.twig.fs.network
 
 import com.twig.core.AtomicServerSideCopy
+import com.twig.core.CancellableMove
 import com.twig.core.FileSystem
 import com.twig.core.FsException
 import com.twig.core.RandomSource
@@ -67,7 +68,7 @@ data class S3Config(
 class S3FileSystem(
     private val config: S3Config,
     override val scheme: String = SCHEME,
-) : FileSystem, AtomicServerSideCopy {
+) : FileSystem, AtomicServerSideCopy, CancellableMove {
 
     /** The bucket name alone — the first segment of [S3Config.bucket], which may carry a prefix. */
     private val bucket = config.bucket.trim('/').substringBefore('/')
@@ -263,10 +264,11 @@ class S3FileSystem(
     private data class ListedObject(val key: String, val size: Long)
 
     /** Every object under a prefix (no delimiter, i.e. recursive). */
-    private fun allObjects(bucket: String, prefix: String): List<ListedObject> {
+    private fun allObjects(bucket: String, prefix: String, checkCancelled: () -> Unit = {}): List<ListedObject> {
         val out = ArrayList<ListedObject>()
         var token: String? = null
         do {
+            checkCancelled()
             val q = ArrayList<Pair<String, String>>()
             q += "list-type" to "2"
             q += "encoding-type" to "url"
@@ -292,33 +294,42 @@ class S3FileSystem(
     }
 
     /** Same-endpoint moves copy on the server before deleting the source objects. */
-    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean =
+        moveWithin(src, destDir, newName) {}
+
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String, checkCancelled: () -> Unit): Boolean {
         if (src.scheme != scheme || destDir.scheme != scheme) return false
         val dest = XFile(scheme, childPath(destDir.path, newName), src.isDir)
         if (locOf(dest.path)?.key.isNullOrEmpty()) return false // destination lands at bucket level, fall through to the copy engine
-        moveObjects(src, dest)
+        moveObjects(src, dest, checkCancelled)
         return true
     }
 
-    private fun moveObjects(src: XFile, dest: XFile) {
+    private fun moveObjects(src: XFile, dest: XFile, checkCancelled: () -> Unit = {}) {
+        checkCancelled()
         val from = loc(src)
         val to = loc(dest)
         if (from.key.isEmpty() || to.key.isEmpty()) throw FsException("Buckets cannot be renamed or moved")
         if (!src.isDir) {
-            val etag = copyObject(from, to, src.size, replacing = false)
+            val etag = copyObject(from, to, src.size, replacing = false, checkCancelled = checkCancelled)
+            checkCancelled()
             deleteCopiedObject(from, etag)
             return
         }
         val srcPrefix = prefixOf(from)
         val dstPrefix = prefixOf(to)
-        val objects = allObjects(from.bucket, srcPrefix)
+        val objects = allObjects(from.bucket, srcPrefix, checkCancelled)
+        checkCancelled()
         if (objects.isEmpty()) call("PUT", to.bucket, dstPrefix, body = EMPTY_BODY).close()
         val copied = objects.map { item ->
             val source = from.copy(key = item.key)
             source to copyObject(source, to.copy(key = dstPrefix + item.key.removePrefix(srcPrefix)),
-                item.size, replacing = false)
+                item.size, replacing = false, checkCancelled = checkCancelled)
         }
-        for ((source, etag) in copied) deleteCopiedObject(source, etag)
+        for ((source, etag) in copied) {
+            checkCancelled()
+            deleteCopiedObject(source, etag)
+        }
     }
 
     private fun deleteCopiedObject(source: Loc, etag: String?) {

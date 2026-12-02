@@ -259,7 +259,9 @@ object CopyEngine {
                     val existing = entries[targetName]
                     if (existing?.toUri() == item.toUri()) throw FsException("Source and destination are the same: ${item.name}")
                     if (move && item.scheme == directory.scheme && existing == null) {
-                        val moved = destFs.moveWithin(item, directory, targetName)
+                        val moved = (destFs as? CancellableMove)?.moveWithin(item, directory, targetName) {
+                            if (task.cancelled.isCancelled()) throw CopyCancelled()
+                        } ?: destFs.moveWithin(item, directory, targetName)
                         val lookup = (destFs as? ResumableWrite)?.takeIf { it.supportsDirectWriteLookup(directory) }
                         if (moved) {
                             // The move is already committed: a failed refresh must not make a retry repeat it.
@@ -292,6 +294,8 @@ object CopyEngine {
                     val complete = copyRecursive(source, directory, task, targetName)
                     if (move && complete) FsRegistry.of(item).delete(item)
                     if (complete) checkpoint?.let { it.complete("root:" + it.key(item, destDir)) }
+                } catch (_: CopyCancelled) {
+                    break
                 } catch (t: Throwable) {
                     if (checkpoint != null && checkpoint.failure == null) {
                         val key = checkpoint.key(item, destDir)

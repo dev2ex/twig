@@ -344,7 +344,8 @@ S3 copies within one connection publish complete objects directly at the target 
 Objects above the 5 GB CopyObject limit use UploadPartCopy, with progress after each
 confirmed part and abort on failure or cancellation. Moves and renames publish all
 destination objects before deleting their sources. A multipart move deletes its source
-with the ETag used for copying and reports an error if the source changed.
+with the ETag used for copying and reports an error if the source changed. A cancelled
+move stops between requests, preserving any source objects whose deletion has not started.
 
 ## Completion feedback
 

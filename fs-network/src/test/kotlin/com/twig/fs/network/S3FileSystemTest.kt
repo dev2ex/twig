@@ -484,6 +484,27 @@ class S3FileSystemTest {
         assertEquals(partCount + 4, server.requestCount)
     }
 
+    @Test
+    fun cancellingNativeMoveAfterCopyKeepsTheSource() {
+        val fs = fs()
+        FsRegistry.register(fs)
+        server.enqueue(okXml(listBody()))
+        server.enqueue(okXml("<CopyObjectResult/>"))
+        server.enqueue(MockResponse())
+
+        CopyEngine.transfer(
+            listOf(XFile(fs.scheme, "/source", false, size = 5)),
+            XFile(fs.scheme, "/target", true),
+            move = true,
+            plannedBytes = 5,
+            cancelled = { server.requestCount >= 2 },
+        )
+
+        assertEquals("GET", server.takeRequest().method)
+        assertEquals("PUT", server.takeRequest().method)
+        assertEquals(2, server.requestCount)
+    }
+
     // ---- rename / move ----
 
     @Test
