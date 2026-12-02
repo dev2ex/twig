@@ -3,6 +3,7 @@ package com.twig.fs.network
 import com.twig.core.FileSystem
 import com.twig.core.FsException
 import com.twig.core.RandomSource
+import com.twig.core.ServerSideCopy
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
 import com.twig.core.XFile
@@ -34,7 +35,7 @@ data class DavConfig(
 )
 
 /**
- * WebDAV filesystem: OkHttp + hand-written PROPFIND/MKCOL/MOVE (no SDK, to keep
+ * WebDAV filesystem: OkHttp + hand-written PROPFIND/MKCOL/COPY/MOVE (no SDK, to keep
  * the APK size in check).
  *
  * - Listing: PROPFIND Depth:1, parsing DAV: multistatus
@@ -45,7 +46,7 @@ data class DavConfig(
 class WebDavFileSystem(
     private val config: DavConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, StorageSpaceSource, SourcePresentationSource {
+) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy {
 
     @Volatile private var allSources = false
 
@@ -74,6 +75,9 @@ class WebDavFileSystem(
         .writeTimeout(0, java.util.concurrent.TimeUnit.SECONDS)
         .callTimeout(0, java.util.concurrent.TimeUnit.SECONDS)
         .build()
+
+    // Redirects can change the request method or the authority while retaining Destination.
+    private val copyHttp by lazy { http.newBuilder().followRedirects(false).retryOnConnectionFailure(false).build() }
 
     override fun root(): XFile = XFile(scheme, "/", isDir = true)
 
@@ -212,6 +216,35 @@ class WebDavFileSystem(
     override fun delete(file: XFile) {
         http.newCall(request(urlOf(file.path, dir = file.isDir)).delete().build()).execute().use {
             if (!it.isSuccessful && it.code != 204) throw FsException("DELETE failed: HTTP ${it.code}")
+        }
+    }
+
+    override fun copyToPartial(
+        source: XFile,
+        partial: XFile,
+        offset: Long,
+        checkCancelled: () -> Unit,
+        onBytes: (Long) -> Unit,
+    ): Boolean {
+        if (offset != 0L) return false
+        checkCancelled()
+        val req = request(urlOf(source.path))
+            .method("COPY", null)
+            .header("Destination", urlOf(partial.path))
+            .header("Overwrite", "F")
+            .build()
+        var code: Int? = null
+        try {
+            code = copyHttp.newCall(req).execute().use { it.code }
+            when (code) {
+                201, 204 -> return true
+                405, 501 -> return false
+                else -> throw FsException("COPY failed: HTTP $code")
+            }
+        } catch (t: Exception) {
+            // A 412 collision names an entry this request did not create.
+            if (code != 412) runCatching { delete(partial) }
+            throw t
         }
     }
 

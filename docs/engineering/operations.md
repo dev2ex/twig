@@ -312,6 +312,10 @@ and filesystem. Progress advances after the command succeeds and its output is v
 Other cases and existing incomplete files use the regular stream path. Directory transfers
 retain the normal per-entry conflict and metadata handling.
 
+Same-connection WebDAV copies use per-file `COPY` to a unique staging sibling, then
+validate the result and rename it with `MOVE`. Progress advances when each file is
+committed. HTTP 405 and 501 fall back to the regular GET/PUT path.
+
 ## Completion feedback
 
 Operation completion: `OperationFeedback` tracks resumed Twig activities and checks

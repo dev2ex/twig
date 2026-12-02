@@ -1,7 +1,11 @@
 package com.twig.fs.network
 
+import com.twig.core.CopyEngine
+import com.twig.core.FsRegistry
 import com.twig.core.StorageSpace
 import com.twig.core.XFile
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -26,6 +30,72 @@ class WebDavFileSystemTest {
     fun tearDown() {
         server.shutdown()
     }
+
+    @Test
+    fun sameConnectionCopyStagesAndCommitsWithoutDownloading() {
+        FsRegistry.register(fs)
+        val methods = mutableListOf<String?>()
+        var stage = ""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                methods.add(request.method)
+                return when (request.method) {
+                    "PROPFIND" -> listing(stage)
+                    "COPY" -> {
+                        assertEquals("/dav/a%20b.txt", request.path)
+                        assertEquals("F", request.getHeader("Overwrite"))
+                        stage = request.getHeader("Destination")!!.substringAfter("/dav")
+                        assertTrue(stage.startsWith("/target/.") && stage.endsWith(".twigpart"))
+                        MockResponse().setResponseCode(201)
+                    }
+                    "MOVE" -> {
+                        assertEquals("/dav$stage", request.path)
+                        assertEquals(server.url("/dav/target/a%20b.txt").toString(), request.getHeader("Destination"))
+                        assertEquals("F", request.getHeader("Overwrite"))
+                        MockResponse().setResponseCode(201)
+                    }
+                    else -> MockResponse().setResponseCode(500)
+                }
+            }
+        }
+
+        CopyEngine.transfer(
+            listOf(XFile(fs.scheme, "/a b.txt", false, size = 5)),
+            XFile(fs.scheme, "/target", true), move = false,
+        )
+        assertEquals(listOf("PROPFIND", "COPY", "PROPFIND", "MOVE"), methods)
+    }
+
+    @Test
+    fun unsupportedCopyFallsBackToGetAndPut() {
+        FsRegistry.register(fs)
+        server.enqueue(listing())
+        server.enqueue(MockResponse().setResponseCode(405))
+        server.enqueue(MockResponse().setBody("hello"))
+        server.enqueue(MockResponse().setResponseCode(201))
+
+        CopyEngine.transfer(
+            listOf(XFile(fs.scheme, "/source.txt", false, size = 5)),
+            XFile(fs.scheme, "/target", true), move = false,
+        )
+        assertEquals(listOf("PROPFIND", "COPY", "GET"), List(3) { server.takeRequest().method })
+        val put = server.takeRequest()
+        assertEquals("PUT", put.method)
+        assertEquals("/dav/target/source.txt", put.path)
+        assertEquals("hello", put.body.readUtf8())
+    }
+
+    private fun listing(stage: String = ""): MockResponse = MockResponse().setResponseCode(207).setBody(
+        """<d:multistatus xmlns:d="DAV:">
+          <d:response><d:href>/dav/target/</d:href>
+            <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>
+          </d:response>
+          ${if (stage.isEmpty()) "" else """
+          <d:response><d:href>/dav$stage</d:href>
+            <d:propstat><d:prop><d:resourcetype/><d:getcontentlength>5</d:getcontentlength></d:prop></d:propstat>
+          </d:response>"""}
+        </d:multistatus>""",
+    )
 
     @Test
     fun listParsesMultistatus() {

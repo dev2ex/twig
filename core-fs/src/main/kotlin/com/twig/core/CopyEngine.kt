@@ -487,23 +487,27 @@ object CopyEngine {
                     checkpoint.partial(key, null)
                 }
             } else {
-                srcFs.openInput(src).use { input ->
-                    SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
-                        val copied = pump(input, output, task, src.size)
-                        if (copied < 0) throw CopyCancelled()
-                        // ★ A move deletes the source next, so "the stream ended" is not good
-                        // enough proof that the copy is whole: a backend that reports a failed
-                        // read as EOF (the privileged `cat` did, see PrivilegedShell.openInput)
-                        // would hand us a short file and we would delete the only complete
-                        // copy. Checked inside the write so a short copy never replaces an
-                        // existing file either. Plain copies are not held to this — some
-                        // sources (third-party content providers) report sizes that are simply
-                        // wrong, and there the source survives anyway.
-                        if (task.move && src.size > 0 && copied < src.size) {
-                            throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                val serverCopy = (destFs as? ServerSideCopy)?.takeIf {
+                    srcFs === destFs && task.sequential == null && destFs !is ResumableWrite
+                }
+                serverCopy?.let { copyStagedFile(it, src, destFs, destDir, name, replacing, task) }
+                    ?: srcFs.openInput(src).use { input ->
+                        SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
+                            val copied = pump(input, output, task, src.size)
+                            if (copied < 0) throw CopyCancelled()
+                            // ★ A move deletes the source next, so "the stream ended" is not good
+                            // enough proof that the copy is whole: a backend that reports a failed
+                            // read as EOF (the privileged `cat` did, see PrivilegedShell.openInput)
+                            // would hand us a short file and we would delete the only complete
+                            // copy. Checked inside the write so a short copy never replaces an
+                            // existing file either. Plain copies are not held to this — some
+                            // sources (third-party content providers) report sizes that are simply
+                            // wrong, and there the source survives anyway.
+                            if (task.move && src.size > 0 && copied < src.size) {
+                                throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                            }
                         }
                     }
-                }
             }
         } catch (c: CopyCancelled) {
             return false
@@ -514,6 +518,43 @@ object CopyEngine {
             lastModified = if (restored.modified) restored.modifiedTime ?: src.lastModified else 0)) }
         task.listener?.onItemDone(isDir = false)
         return !task.move || restored.complete
+    }
+
+    private fun copyStagedFile(
+        serverCopy: ServerSideCopy,
+        source: XFile,
+        fs: FileSystem,
+        directory: XFile,
+        name: String,
+        replacing: XFile?,
+        task: Task,
+    ): XFile? {
+        val partial = fs.createFile(directory, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}")
+        fun checkCancelled() {
+            if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
+        }
+        if (!serverCopy.copyToPartial(source, partial, 0, ::checkCancelled, {})) return null
+
+        val staged = try {
+            checkCancelled()
+            val entries = fs.list(directory)
+            val output = entries.firstOrNull { it.path == partial.path }
+            if (output == null || output.isDir || output.isSymbolicLink ||
+                source.size > 0 && output.size != source.size
+            ) throw FsException("Incomplete destination for ${source.name}")
+            val current = entries.firstOrNull { it.name == name }
+            if (current != replacing) throw FsException("Destination changed while copying: $name")
+            checkCancelled()
+            output
+        } catch (t: Throwable) {
+            runCatching { fs.delete(partial) }
+            throw t
+        }
+        val result = SafeWrite.commitStaged(fs, staged, name, replacing)
+        task.bytes += staged.size.coerceAtLeast(0)
+        task.listener?.onFileBytes(staged.size, source.size)
+        task.listener?.onBytes(task.bytes, task.total)
+        return result
     }
 
     private fun copyLink(src: XFile, destDir: XFile, srcFs: FileSystem, destFs: FileSystem,

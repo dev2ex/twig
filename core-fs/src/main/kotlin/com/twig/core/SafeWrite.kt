@@ -85,12 +85,18 @@ object SafeWrite {
             throw t
         }
 
+        return commitStaged(fs, tmp, name, existing).also { target ->
+            attributes?.let { TransferMetadata.apply(fs, target, it) }
+        }
+    }
+
+    internal fun commitStaged(fs: FileSystem, tmp: XFile, name: String, existing: XFile?): XFile {
         // ★ From here on tmp is the only complete copy: never delete it again. A failed
         // delete is not fatal by itself — the rename below then fails on the existing
         // target, and that error names the temp file the content is in.
-        runCatching { fs.delete(existing) }
+        if (existing != null) runCatching { fs.delete(existing) }
         return try {
-            fs.rename(tmp, name).also { target -> attributes?.let { TransferMetadata.apply(fs, target, it) } }
+            fs.rename(tmp, name)
         } catch (t: Throwable) {
             throw RenameFailed(tmp.name, name, t)
         }
