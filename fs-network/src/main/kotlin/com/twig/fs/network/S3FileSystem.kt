@@ -305,19 +305,25 @@ class S3FileSystem(
         val to = loc(dest)
         if (from.key.isEmpty() || to.key.isEmpty()) throw FsException("Buckets cannot be renamed or moved")
         if (!src.isDir) {
-            copyObject(from, to, src.size, replacing = false)
-            call("DELETE", from.bucket, from.key).close()
+            val etag = copyObject(from, to, src.size, replacing = false)
+            deleteCopiedObject(from, etag)
             return
         }
         val srcPrefix = prefixOf(from)
         val dstPrefix = prefixOf(to)
         val objects = allObjects(from.bucket, srcPrefix)
         if (objects.isEmpty()) call("PUT", to.bucket, dstPrefix, body = EMPTY_BODY).close()
-        for (item in objects) {
-            copyObject(from.copy(key = item.key), to.copy(key = dstPrefix + item.key.removePrefix(srcPrefix)),
+        val copied = objects.map { item ->
+            val source = from.copy(key = item.key)
+            source to copyObject(source, to.copy(key = dstPrefix + item.key.removePrefix(srcPrefix)),
                 item.size, replacing = false)
         }
-        for (item in objects) call("DELETE", from.bucket, item.key).close()
+        for ((source, etag) in copied) deleteCopiedObject(source, etag)
+    }
+
+    private fun deleteCopiedObject(source: Loc, etag: String?) {
+        val headers = if (etag == null) emptyMap() else mapOf("If-Match" to etag)
+        call("DELETE", source.bucket, source.key, headers = headers).close()
     }
 
     override fun copyAtomically(
@@ -327,8 +333,11 @@ class S3FileSystem(
         checkCancelled: () -> Unit,
         onIndeterminate: () -> Unit,
         onBytes: (Long) -> Unit,
-    ) = copyObject(loc(source), loc(target), source.size, replacing, checkCancelled, onIndeterminate, onBytes)
+    ) {
+        copyObject(loc(source), loc(target), source.size, replacing, checkCancelled, onIndeterminate, onBytes)
+    }
 
+    /** Returns the source ETag pinned by a multipart copy. */
     private fun copyObject(
         from: Loc,
         to: Loc,
@@ -337,7 +346,7 @@ class S3FileSystem(
         checkCancelled: () -> Unit = {},
         onIndeterminate: () -> Unit = {},
         onBytes: (Long) -> Unit = {},
-    ) {
+    ): String? {
         if (from == to || from.key.isEmpty() || to.key.isEmpty()) throw FsException("Invalid S3 copy destination")
         checkCancelled()
         val source = "/${from.bucket}/${Sigv4.uriEncode(from.key, encodeSlash = false)}"
@@ -347,7 +356,7 @@ class S3FileSystem(
             copyResult(call("PUT", to.bucket, to.key, body = EMPTY_BODY,
                 headers = destinationCondition + ("x-amz-copy-source" to source)), "CopyObjectResult")
             onBytes(size)
-            return
+            return null
         }
 
         // Pin every copied range to the same source version and carry its HTTP metadata.
@@ -362,7 +371,7 @@ class S3FileSystem(
             copyResult(call("PUT", to.bucket, to.key, body = EMPTY_BODY,
                 headers = destinationCondition + pinned), "CopyObjectResult")
             onBytes(actualSize)
-            return
+            return null
         }
 
         val metadata = headers.names().filter { name ->
@@ -388,6 +397,7 @@ class S3FileSystem(
             }
             checkCancelled()
             completeMultipart(to, upload, etags, destinationCondition)
+            return etag
         } catch (t: Throwable) {
             abortMultipart(to, upload)
             throw t

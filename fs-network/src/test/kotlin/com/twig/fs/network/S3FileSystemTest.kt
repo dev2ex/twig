@@ -460,6 +460,30 @@ class S3FileSystemTest {
         assertEquals(4, server.requestCount)
     }
 
+    @Test
+    fun multipartMoveDeletesOnlyTheCopiedSourceVersion() {
+        val fs = fs()
+        val size = 5_000_000_001L
+        val partCount = ((size - 1) / (256L * 1024 * 1024) + 1).toInt()
+        server.enqueue(MockResponse().setHeader("Content-Length", size).setHeader("ETag", "\"source\""))
+        server.enqueue(okXml("<InitiateMultipartUploadResult><UploadId>UP1</UploadId></InitiateMultipartUploadResult>"))
+        repeat(partCount) { server.enqueue(okXml("<CopyPartResult><ETag>part</ETag></CopyPartResult>")) }
+        server.enqueue(okXml("<CompleteMultipartUploadResult/>"))
+        server.enqueue(MockResponse().setResponseCode(412))
+
+        val failure = assertThrows(FsException::class.java) {
+            fs.moveWithin(XFile(fs.scheme, "/large", false, size), XFile(fs.scheme, "/target", true))
+        }
+
+        assertTrue(failure.message.orEmpty().contains("412"))
+        repeat(partCount + 3) { server.takeRequest() }
+        val delete = server.takeRequest()
+        assertEquals("DELETE", delete.method)
+        assertEquals("/buck/large", delete.requestUrl!!.encodedPath)
+        assertEquals("\"source\"", delete.getHeader("If-Match"))
+        assertEquals(partCount + 4, server.requestCount)
+    }
+
     // ---- rename / move ----
 
     @Test
