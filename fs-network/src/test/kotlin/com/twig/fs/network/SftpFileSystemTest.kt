@@ -33,6 +33,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.nio.file.CopyOption
+import java.nio.file.FileSystemException
 import java.nio.file.Path
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -45,6 +47,8 @@ class SftpFileSystemTest {
     private lateinit var fs: SftpFileSystem
 
     @Volatile private var dropAfterCreate = false
+    @Volatile private var dropAfterMove = false
+    @Volatile private var rejectCrossDirectoryMove = false
     @Volatile private var blankServerErrors = false
     private val sessions = AtomicInteger()
     private val directoryReads = AtomicInteger()
@@ -78,6 +82,20 @@ class SftpFileSystemTest {
                         }
                         override fun readingEntries(session: ServerSession, remoteHandle: String, handle: DirectoryHandle) {
                             directoryReads.incrementAndGet()
+                        }
+                        override fun moving(session: ServerSession, srcPath: Path, dstPath: Path, opts: Collection<CopyOption>) {
+                            if (rejectCrossDirectoryMove && srcPath.parent != dstPath.parent) {
+                                throw FileSystemException(srcPath.toString(), dstPath.toString(), "Cross-device link")
+                            }
+                        }
+                        override fun moved(
+                            session: ServerSession, srcPath: Path, dstPath: Path, opts: Collection<CopyOption>,
+                            thrown: Throwable?,
+                        ) {
+                            if (thrown == null && dropAfterMove) {
+                                dropAfterMove = false
+                                session.close(true)
+                            }
                         }
                         override fun created(session: ServerSession, path: Path, attrs: MutableMap<String, *>, thrown: Throwable?) {
                             // Simulates "the request landed, the reply never made it back"
@@ -375,6 +393,34 @@ class SftpFileSystemTest {
         } finally {
             sub.disconnect()
         }
+    }
+
+    @Test
+    fun crossDirectoryMoveRecoversACommittedRenameAfterLostReply() {
+        val source = File(home, "source").apply { mkdir() }
+        File(source, "child").writeText("moved directory")
+        val target = File(home, "target").apply { mkdir() }
+        dropAfterMove = true
+
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/target")!!, move = true)
+
+        assertFalse(source.exists())
+        assertEquals("moved directory", File(target, "source/child").readText())
+        assertEquals(0, fileReads.get())
+        assertEquals(2, sessions.get())
+    }
+
+    @Test
+    fun crossDeviceRenameFailureFallsBackToCopyAndDelete() {
+        val source = File(home, "source").apply { writeText("cross-device") }
+        val target = File(home, "target").apply { mkdir() }
+        rejectCrossDirectoryMove = true
+
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/target")!!, move = true)
+
+        assertFalse(source.exists())
+        assertEquals("cross-device", File(target, "source").readText())
+        assertTrue(fileReads.get() > 0)
     }
 
     @Test

@@ -176,8 +176,16 @@ cannot modify the link inode itself, so differing link ownership is reported as 
 SFTP modification times are recorded at server precision in completion checkpoints to
 avoid retransferring completed files merely because a local timestamp had milliseconds.
 Successful same-filesystem moves update the transfer's destination index when the
-backend can refresh the moved name directly. Native moves that decline recheck the
-requested name before falling back to the normal conflict and copy flow.
+backend can refresh the moved name directly. If a backend declines the move, the
+transfer rechecks the requested name when the backend supports direct lookup.
+
+SFTP and WebDAV move files and directories across directories within a connection
+when the destination name is free. Both request non-overwriting moves. SFTP v3 can
+report cross-filesystem renames as a generic failure, so copy fallback requires the
+source to still match and the target to be absent. After an interrupted SFTP rename,
+the client checks the two paths before declaring success. WebDAV declines native
+MOVE on HTTP 405 or 501.
+
 Long-press transfers remain immediate for valid targets;
 otherwise choose a target or show confirmation. Source-size planning is shared across recreation. Native planning reads type and
 size without sorting or checking per-entry access. A local directory copy can

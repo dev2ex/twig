@@ -312,6 +312,26 @@ class WebDavFileSystemTest {
     }
 
     @Test
+    fun crossDirectoryMoveSendsOneMoveForTheDirectory() {
+        FsRegistry.register(fs)
+        server.enqueue(listing())
+        server.enqueue(MockResponse().setResponseCode(201))
+
+        CopyEngine.transfer(
+            listOf(XFile(fs.scheme, "/source", true)),
+            XFile(fs.scheme, "/target", true), move = true, plannedBytes = 0,
+        )
+
+        assertEquals("PROPFIND", server.takeRequest().method)
+        val move = server.takeRequest()
+        assertEquals("MOVE", move.method)
+        assertEquals("/dav/source/", move.path)
+        assertEquals(server.url("/dav/target/source/").toString(), move.getHeader("Destination"))
+        assertEquals("F", move.getHeader("Overwrite"))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun renameSendsMoveWithDestination() {
         server.enqueue(MockResponse().setResponseCode(201))
 

@@ -609,12 +609,8 @@ class SftpFileSystem(
     }
 
     /** Unlike statExistence, a dangling link still exists. Other server errors must propagate. */
-    private fun entryExists(client: SFTPClient, serverPath: String): Boolean = try {
-        client.lstat(serverPath)
-        true
-    } catch (e: SFTPException) {
-        if (e.statusCode == Response.StatusCode.NO_SUCH_FILE) false else throw e
-    }
+    private fun entryExists(client: SFTPClient, serverPath: String): Boolean =
+        entryAttributes(client, serverPath) != null
 
     override fun openInput(file: XFile): InputStream {
         val rf = retry { it.open(serverPath(file.path)) }
@@ -655,6 +651,14 @@ class SftpFileSystem(
         fun hardLink(source: String, link: String) {
             val req = newExtendedRequest("hardlink@openssh.com")
                 .putString(source, subsystem.remoteCharset).putString(link, subsystem.remoteCharset)
+            request(req).retrieve(timeoutMs.toLong(), TimeUnit.MILLISECONDS).ensureStatusPacketIsOK()
+        }
+
+        fun renameWithoutOverwrite(source: String, target: String) {
+            // SFTP v3 RENAME refuses an existing target. The OpenSSH POSIX extension
+            // allows replacement, so it cannot be used for this transfer fast path.
+            val req = newRequest(PacketType.RENAME)
+                .putString(source, subsystem.remoteCharset).putString(target, subsystem.remoteCharset)
             request(req).retrieve(timeoutMs.toLong(), TimeUnit.MILLISECONDS).ensureStatusPacketIsOK()
         }
 
@@ -893,6 +897,51 @@ class SftpFileSystem(
         mutate({ it.rename(from, dest) }, { !entryExists(it, from) && entryExists(it, dest) })
         return file.copy(path = to)
     }
+
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+        if (src.scheme != scheme || destDir.scheme != scheme) return false
+        val from = serverPath(src.path)
+        val to = serverPath(join(destDir.path, newName))
+        if (from == to) throw FsException("Source and destination are the same: $newName")
+        val engine = cli().sftpEngine as CopyDataEngine
+        val original = engine.lstat(from)
+        try {
+            engine.renameWithoutOverwrite(from, to)
+            return true
+        } catch (e: IOException) {
+            if (e.isServerAnswer()) {
+                val status = (e as SFTPException).statusCode
+                // SFTP v3 has no EXDEV status. A server can report a cross-filesystem
+                // rename as FAILURE, so only decline when both paths confirm no move.
+                if (status in setOf(Response.StatusCode.FAILURE, Response.StatusCode.OP_UNSUPPORTED)) {
+                    val current = retry { entryAttributes(it, from) }
+                    if (current?.sameMoveEntry(original) == true && !retry { entryExists(it, to) }) return false
+                }
+                throw e.reportSftpFailure()
+            }
+
+            disconnect()
+            try {
+                val landed = retry { client ->
+                    !entryExists(client, from) && entryAttributes(client, to)?.sameMoveEntry(original) == true
+                }
+                if (landed) return true
+            } catch (probe: Exception) {
+                e.addSuppressed(probe)
+            }
+            throw FsException("Could not confirm SFTP move of ${src.name}: ${e.message}", e)
+        }
+    }
+
+    private fun entryAttributes(client: SFTPClient, path: String): FileAttributes? = try {
+        client.lstat(path)
+    } catch (e: SFTPException) {
+        if (e.statusCode == Response.StatusCode.NO_SUCH_FILE) null else throw e
+    }
+
+    private fun FileAttributes.sameMoveEntry(other: FileAttributes): Boolean =
+        type == other.type && size == other.size && mtime == other.mtime && mode.mask == other.mode.mask &&
+            uid == other.uid && gid == other.gid
 
     override fun exists(file: XFile): Boolean =
         runCatching { retry { entryExists(it, serverPath(file.path)) } }.getOrDefault(false)

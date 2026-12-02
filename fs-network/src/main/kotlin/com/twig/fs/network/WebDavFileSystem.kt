@@ -80,7 +80,7 @@ class WebDavFileSystem(
         .build()
 
     // Redirects can change the request method or the authority while retaining Destination.
-    private val copyHttp by lazy { http.newBuilder().followRedirects(false).retryOnConnectionFailure(false).build() }
+    private val mutationHttp by lazy { http.newBuilder().followRedirects(false).retryOnConnectionFailure(false).build() }
 
     override fun root(): XFile = XFile(scheme, "/", isDir = true)
 
@@ -260,7 +260,7 @@ class WebDavFileSystem(
         onIndeterminate()
         try {
             val started = System.nanoTime()
-            code = copyHttp.newCall(req).execute().use { it.code }
+            code = mutationHttp.newCall(req).execute().use { it.code }
             logRequest("COPY", code, started)
             when (code) {
                 201, 204 -> return true
@@ -276,22 +276,35 @@ class WebDavFileSystem(
 
     override fun rename(file: XFile, newName: String): XFile {
         val to = join(file.parentPath, newName)
-        val req = request(urlOf(file.path, dir = file.isDir))
+        val code = requestMove(file, to)
+        if (code == 412) throw FsException("Target already exists: $newName")
+        if (code !in 200..299 || code == 207) throw FsException("MOVE failed: HTTP $code")
+        return file.copy(path = to)
+    }
+
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+        if (src.scheme != scheme || destDir.scheme != scheme) return false
+        val to = join(destDir.path, newName)
+        if (src.path.trimEnd('/') == to.trimEnd('/')) throw FsException("Source and destination are the same: $newName")
+        return when (val code = requestMove(src, to)) {
+            201, 204 -> true
+            405, 501 -> false
+            412 -> throw FsException("Target already exists: $newName")
+            else -> throw FsException("MOVE failed: HTTP $code")
+        }
+    }
+
+    private fun requestMove(source: XFile, to: String): Int {
+        val req = request(urlOf(source.path, dir = source.isDir))
             .method("MOVE", null)
-            .header("Destination", urlOf(to, dir = file.isDir))
-            // Overwrite: F — make the server respond 412 when the target exists, instead
-            // of overwriting it. The original value was T, which silently deleted
-            // the file already there when renaming to an existing name in the same
-            // directory (same class of bug as the local implementation).
+            .header("Destination", urlOf(to, dir = source.isDir))
             .header("Overwrite", "F")
             .build()
         val started = System.nanoTime()
-        http.newCall(req).execute().use {
+        return mutationHttp.newCall(req).execute().use {
             logRequest("MOVE", it.code, started)
-            if (it.code == 412) throw FsException("Target already exists: $newName")
-            if (!it.isSuccessful) throw FsException("MOVE failed: HTTP ${it.code}")
+            it.code
         }
-        return file.copy(path = to)
     }
 
     override fun exists(file: XFile): Boolean = runCatching {
