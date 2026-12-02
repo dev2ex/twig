@@ -94,6 +94,7 @@
             android:layout_height="match_parent">
 
             <LinearLayout
+                android:id="@+id/editor_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
@@ -117,6 +118,8 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:fillViewport="true"
+                    android:layoutDirection="ltr"
                     android:scrollbars="none">
 
                     <!--
@@ -140,6 +143,8 @@
                         android:background="@null"
                         android:fontFamily="monospace"
                         android:gravity="top|start"
+                        android:textAlignment="textStart"
+                        android:textDirection="firstStrongLtr"
                         android:inputType="textMultiLine|textNoSuggestions"
                         android:importantForAutofill="no"
                         android:textColor="@color/text_primary"

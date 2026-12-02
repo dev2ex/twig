@@ -46,7 +46,7 @@ object MarkdownHtml {
                 }
                 if (i < lines.size) i++ // skip the closing fence line
                 val langClass = if (lang.isNotEmpty()) " class=\"language-${escape(lang)}\"" else ""
-                body.append("<pre><code$langClass>").append(escape(code.toString())).append("</code></pre>\n")
+                body.append("<pre dir=\"ltr\"><code$langClass>").append(escape(code.toString())).append("</code></pre>\n")
                 continue
             }
 
@@ -55,12 +55,12 @@ object MarkdownHtml {
                 // Wrapped in a scroller: a wide table has to scroll on its own rather than either
                 // squeeze its columns to shreds or push the whole page sideways. See TABLE_WRAP_CLASS.
                 body.append("<div class=\"$TABLE_WRAP_CLASS\"><table><thead><tr>")
-                for (h in splitRow(trimmed)) body.append("<th>").append(inline(h)).append("</th>")
+                for (h in splitRow(trimmed)) body.append("<th dir=\"auto\">").append(inline(h)).append("</th>")
                 body.append("</tr></thead><tbody>\n")
                 i += 2
                 while (i < lines.size && lines[i].isNotBlank() && lines[i].contains('|')) {
                     body.append("<tr>")
-                    for (c in splitRow(lines[i].trim())) body.append("<td>").append(inline(c)).append("</td>")
+                    for (c in splitRow(lines[i].trim())) body.append("<td dir=\"auto\">").append(inline(c)).append("</td>")
                     body.append("</tr>\n")
                     i++
                 }
@@ -72,7 +72,7 @@ object MarkdownHtml {
             if (header != null) {
                 closeLists()
                 val level = header.groupValues[1].length
-                body.append("<h$level>").append(inline(header.groupValues[2])).append("</h$level>\n")
+                body.append("<h$level dir=\"auto\">").append(inline(header.groupValues[2])).append("</h$level>\n")
                 i++; continue
             }
 
@@ -83,7 +83,7 @@ object MarkdownHtml {
                     quote.append(lines[i].trimStart().removePrefix(">").trim()).append(' ')
                     i++
                 }
-                body.append("<blockquote><p>").append(inline(quote.toString().trim())).append("</p></blockquote>\n")
+                body.append("<blockquote dir=\"auto\"><p>").append(inline(quote.toString().trim())).append("</p></blockquote>\n")
                 continue
             }
 
@@ -97,14 +97,14 @@ object MarkdownHtml {
             if (ul != null) {
                 if (inOl) { body.append("</ol>\n"); inOl = false }
                 if (!inUl) { body.append("<ul>\n"); inUl = true }
-                body.append("<li>").append(inline(ul.groupValues[1])).append("</li>\n")
+                body.append("<li dir=\"auto\">").append(inline(ul.groupValues[1])).append("</li>\n")
                 i++; continue
             }
             val ol = OL.find(trimmed)
             if (ol != null) {
                 if (inUl) { body.append("</ul>\n"); inUl = false }
                 if (!inOl) { body.append("<ol>\n"); inOl = true }
-                body.append("<li>").append(inline(ol.groupValues[1])).append("</li>\n")
+                body.append("<li dir=\"auto\">").append(inline(ol.groupValues[1])).append("</li>\n")
                 i++; continue
             }
 
@@ -117,7 +117,7 @@ object MarkdownHtml {
                 para.append(' ').append(lines[i].trim())
                 i++
             }
-            body.append("<p>").append(inline(para.toString())).append("</p>\n")
+            body.append("<p dir=\"auto\">").append(inline(para.toString())).append("</p>\n")
         }
         closeLists()
         return "<!doctype html><html><head><meta charset=\"utf-8\">" +
@@ -146,7 +146,7 @@ object MarkdownHtml {
                 c == '`' -> {
                     val close = text.indexOf('`', i + 1)
                     if (close > i) {
-                        out.append("<code>").append(text, i + 1, close).append("</code>"); i = close + 1
+                        out.append("<code dir=\"ltr\">").append(text, i + 1, close).append("</code>"); i = close + 1
                     } else { out.append(c); i++ }
                 }
                 (c == '*' || c == '_') && i + 1 < n && text[i + 1] == c -> {
@@ -228,17 +228,18 @@ object MarkdownHtml {
            line. Putting overflow on the table instead does nothing — a table is not a block box
            for overflow purposes, and max-width alone just crushes the columns. */
         .$TABLE_WRAP_CLASS { overflow-x: auto; max-width: 100%; margin: .6em 0; }
-        blockquote { margin: .6em 0; padding: 0 1em; color: #656d76; border-left: 4px solid #d0d7de; }
+        blockquote { margin: .6em 0; padding: 0 1em; color: #656d76; border-inline-start: 4px solid #d0d7de; }
         table { border-collapse: collapse; margin: 0; width: max-content; }
         th, td { border: 1px solid #d0d7de; padding: 6px 12px; }
         th { font-weight: 600; }
         ul, ol { padding-left: 1.6em; margin: .6em 0; }
+        li[dir="auto"]:dir(rtl) { list-style-position: inside; }
         img { max-width: 100%; }
         hr { border: none; height: 1px; background: rgba(128,128,128,.3); margin: 1.2em 0; }
         @media (prefers-color-scheme: dark) {
             body { color: #e6edf3; background: #0d1117; }
             a { color: #58a6ff; }
-            blockquote { color: #8b949e; border-left-color: #3b434b; }
+            blockquote { color: #8b949e; border-inline-start-color: #3b434b; }
             th, td { border-color: #30363d; }
             hr { background: #30363d; }
         }

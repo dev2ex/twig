@@ -274,11 +274,20 @@ object Prefs {
         sp(ctx).edit().putBoolean("viewer_wrap", on).apply()
     }
 
-    /** Text viewer line-number gutter, default on. */
-    fun viewerLineNumbers(ctx: Context): Boolean = sp(ctx).getBoolean("viewer_line_numbers", true)
+    enum class ViewerLineNumbers { LEFT, RIGHT, OFF }
 
-    fun setViewerLineNumbers(ctx: Context, on: Boolean) {
-        sp(ctx).edit().putBoolean("viewer_line_numbers", on).apply()
+    fun viewerLineNumbers(ctx: Context): ViewerLineNumbers {
+        val prefs = sp(ctx)
+        return when (prefs.getString("viewer_line_numbers_position", null)) {
+            "LEFT" -> ViewerLineNumbers.LEFT
+            "RIGHT" -> ViewerLineNumbers.RIGHT
+            "OFF" -> ViewerLineNumbers.OFF
+            else -> if (prefs.getBoolean("viewer_line_numbers", true)) ViewerLineNumbers.LEFT else ViewerLineNumbers.OFF
+        }
+    }
+
+    fun setViewerLineNumbers(ctx: Context, position: ViewerLineNumbers) {
+        sp(ctx).edit().putString("viewer_line_numbers_position", position.name).apply()
     }
 
     /** Text viewer font size (sp), remembered after pinch-zoom; default 13 (matches the layout initial value). */
