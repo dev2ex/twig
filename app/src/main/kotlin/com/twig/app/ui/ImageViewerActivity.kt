@@ -88,6 +88,12 @@ class ImageViewerActivity : TwigActivity() {
     private val picked = LinkedHashMap<Pair<String, String>, XFile>()
     private var changed = false                  // an image was deleted, the file panel needs a refresh
 
+    private sealed interface PageResult {
+        data class Still(val image: Decoded) : PageResult
+        data class Animated(val image: AnimatedImage) : PageResult
+        data object Failed : PageResult
+    }
+
     private data class CachedImage(val image: Decoded, val previewOnly: Boolean = false)
 
     /** Capacity by byte count: with the downsampling cap relaxed, a single bitmap can reach tens of MB; "6 of those" would OOM. */
@@ -321,19 +327,22 @@ class ImageViewerActivity : TwigActivity() {
         val path = file.path
         updateTitle()
 
-        fun display(bitmap: Decoded? = null, animated: AnimatedImage? = null, failed: Boolean = false) {
+        fun display(result: PageResult) {
+            val failed = result == PageResult.Failed
             val preview = if (slideAxis != null && (!failed || !playing) && b.image.drawable != null && b.image.isShown &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             ) {
-                if (failed) {
-                    failedPagePreview()
-                } else if (animated != null) {
-                    val drawable = animated.drawable
-                    val w = drawable.intrinsicWidth
-                    val h = drawable.intrinsicHeight
-                    val rotation = if (autoFit) screenFitRotation(w, h) else 0
-                    ZoomableImageView.PagePreview(drawable, w, h, animated.actual, rotation)
-                } else bitmap?.let(::pagePreview)
+                when (result) {
+                    PageResult.Failed -> failedPagePreview()
+                    is PageResult.Still -> pagePreview(result.image)
+                    is PageResult.Animated -> {
+                        val drawable = result.image.drawable
+                        val w = drawable.intrinsicWidth
+                        val h = drawable.intrinsicHeight
+                        val rotation = if (autoFit) screenFitRotation(w, h) else 0
+                        ZoomableImageView.PagePreview(drawable, w, h, result.image.actual, rotation)
+                    }
+                }
             } else null
             val showResult = {
                 if (token == loadToken) {
@@ -345,10 +354,10 @@ class ImageViewerActivity : TwigActivity() {
                         skipFailedImage()
                     } else {
                         failedSinceLastImage.clear()
-                        when {
-                            failed -> showFailedPage(showPlaceholder = true)
-                            animated != null -> showAnimation(animated)
-                            bitmap != null -> show(bitmap)
+                        when (result) {
+                            PageResult.Failed -> showFailedPage(showPlaceholder = true)
+                            is PageResult.Animated -> showAnimation(result.image)
+                            is PageResult.Still -> show(result.image)
                         }
                         onCurrentReady()
                     }
@@ -363,12 +372,12 @@ class ImageViewerActivity : TwigActivity() {
 
         val cached = cache.get(path)
         if (cached != null && !cached.previewOnly) {
-            display(bitmap = cached.image)
+            display(PageResult.Still(cached.image))
             return
         }
         val explicit = intent.getBooleanExtra(EXTRA_AS_IMAGE, false)
         if (!explicit && !playing && path in unreadableImages) {
-            display(failed = true)
+            display(PageResult.Failed)
             return
         }
         // After a committed drag, keep the incoming first frame visible while animation initializes.
@@ -380,30 +389,32 @@ class ImageViewerActivity : TwigActivity() {
             }.getOrNull()
             ensureActive()
             if (token != loadToken) return@launch // already switched to a different image
-            val (bmp, animated) = result ?: (null to null)
-            if (explicit && !playing && bmp == null && animated == null && !isFinishing &&
+            val page = result ?: PageResult.Failed
+            if (explicit && !playing && page == PageResult.Failed && !isFinishing &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
                 OpenFiles.openWith(this@ImageViewerActivity, file, forceChooser = true, mime = "image/*")
             ) {
                 finish()
                 return@launch
             }
-            val failed = bmp == null && animated == null
-            if (!failed) unreadableImages.remove(path)
+            if (page != PageResult.Failed) unreadableImages.remove(path)
             else if (result != null && !explicit) unreadableImages.add(path)
-            if (bmp != null) cache.put(path, CachedImage(bmp))
-            display(bmp, animated, failed = failed)
+            if (page is PageResult.Still) cache.put(path, CachedImage(page.image))
+            display(page)
         }
     }
 
-    private fun decodePage(file: XFile, explicit: Boolean, firstFrame: Decoded? = null): Pair<Decoded?, AnimatedImage?> {
-        if (Build.VERSION.SDK_INT >= 28 && (explicit || animationCandidate(file))) {
+    private fun needsAnimationCheck(file: XFile, explicit: Boolean): Boolean =
+        Build.VERSION.SDK_INT >= 28 && (explicit || animationCandidate(file))
+
+    private fun decodePage(file: XFile, explicit: Boolean, firstFrame: Decoded? = null): PageResult {
+        if (needsAnimationCheck(file, explicit)) {
             val local = OpenFiles.materialize(this, file)
             val animated = runCatching { decodeAnimation(this, local) }.getOrNull()
-            if (animated != null) return null to animated
-            return (firstFrame ?: decodeImage(this, file, local)) to null
+            if (animated != null) return PageResult.Animated(animated)
+            return (firstFrame ?: decodeImage(this, file, local))?.let { PageResult.Still(it) } ?: PageResult.Failed
         }
-        return decodeImage(this, file) to null
+        return decodeImage(this, file)?.let { PageResult.Still(it) } ?: PageResult.Failed
     }
 
     private fun failedPagePreview() =
@@ -493,18 +504,23 @@ class ImageViewerActivity : TwigActivity() {
                 if (cache.get(path) != null || path in unreadableImages || !prefetching.add(path)) continue
                 updateSpinner()
                 try {
-                    val needsAnimationCheck = Build.VERSION.SDK_INT >= 28 && (explicit || animationCandidate(file))
+                    val checkAnimation = needsAnimationCheck(file, explicit)
                     val result = runCatching {
                         withContext(Dispatchers.IO) {
                             val firstFrame = decodeImage(this@ImageViewerActivity, file)
-                            if (firstFrame == null && needsAnimationCheck) decodePage(file, explicit)
-                            else firstFrame to null
+                            when {
+                                firstFrame != null -> PageResult.Still(firstFrame)
+                                checkAnimation -> decodePage(file, explicit)
+                                else -> PageResult.Failed
+                            }
                         }
                     }.getOrNull()
-                    if (result != null && token == loadToken) {
-                        val (bmp, animated) = result
-                        if (bmp != null) cache.put(path, CachedImage(bmp, previewOnly = needsAnimationCheck))
-                        else if (animated == null && !explicit) unreadableImages.add(path)
+                    if (token == loadToken) {
+                        when (result) {
+                            is PageResult.Still -> cache.put(path, CachedImage(result.image, previewOnly = checkAnimation))
+                            PageResult.Failed -> if (!explicit) unreadableImages.add(path)
+                            is PageResult.Animated, null -> Unit
+                        }
                     }
                 } finally {
                     prefetching.remove(path)
