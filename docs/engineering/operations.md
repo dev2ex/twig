@@ -186,6 +186,11 @@ source to still match and the target to be absent. After an interrupted SFTP ren
 the client checks the two paths before declaring success. WebDAV declines native
 MOVE on HTTP 405 or 501.
 
+FTP uses RNFR/RNTO for same-connection file and directory moves. It checks the
+destination just before renaming. FTP has no portable atomic no-overwrite flag,
+so concurrent writers can still race this check on servers that allow replacement.
+After a rejected rename, fallback requires both paths to confirm the move did not
+land. A lost RNTO reply is checked on a fresh connection before reporting success.
 Long-press transfers remain immediate for valid targets;
 otherwise choose a target or show confirmation. Source-size planning is shared across recreation. Native planning reads type and
 size without sorting or checking per-entry access. A local directory copy can

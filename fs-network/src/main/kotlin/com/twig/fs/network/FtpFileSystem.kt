@@ -10,6 +10,7 @@ import org.apache.commons.net.ftp.FTPFile
 import org.apache.commons.net.ftp.FTPReply
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -166,6 +167,70 @@ class FtpFileSystem(
         if (!c.rename(srv(file.path), srv(to))) throw FsException("Rename failed (${c.replyString})")
         file.copy(path = to)
     }
+
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+        if (src.scheme != scheme || destDir.scheme != scheme) return false
+        val target = join(destDir.path, newName)
+        if (src.path == target) throw FsException("Source and destination are the same: $newName")
+        require(listOf(src.path, target).none { '\r' in it || '\n' in it })
+        return withClient { client ->
+            client.soTimeout = 30_000
+            val original = moveEntry(client, src.path) ?: throw FsException("FTP move source unavailable: ${src.name}")
+            if (moveEntry(client, target) != null) throw FsException("Target already exists: $newName")
+            val begin = client.rnfr(srv(src.path))
+            val code = if (begin == 350) {
+                try {
+                    client.rnto(srv(target))
+                } catch (e: IOException) {
+                    runCatching { client.disconnect() }
+                    return@withClient verifyMoveAfterDisconnect(src, target, original, e)
+                }
+            } else begin
+            val reply = client.replyString
+            if (begin == 350 && FTPReply.isPositiveCompletion(code)) return@withClient true
+            // Some FTP servers use 550 for a cross-filesystem rename.
+            if (code in setOf(500, 502, 504, 550) &&
+                moveEntry(client, src.path)?.matchesMoveEntry(original) == true &&
+                moveEntry(client, target) == null
+            ) return@withClient false
+            throw FsException("FTP move failed ($reply)")
+        }
+    }
+
+    private fun verifyMoveAfterDisconnect(src: XFile, target: String, original: FTPFile, error: IOException): Boolean {
+        try {
+            val landed = withClient { client ->
+                client.soTimeout = 30_000
+                moveEntry(client, src.path) == null && moveEntry(client, target)?.matchesMoveEntry(original) == true
+            }
+            if (landed) return true
+        } catch (probe: Exception) {
+            error.addSuppressed(probe)
+        }
+        throw FsException("Could not confirm FTP move of ${src.name}: ${error.message}", error)
+    }
+
+    private fun moveEntry(client: FTPClient, path: String): FTPFile? {
+        client.mlistFile(srv(path))?.takeIf { it.isValid }?.let { return it }
+        val parent = path.substringBeforeLast('/').ifEmpty { "/" }
+        val name = path.substringAfterLast('/')
+        if (!client.changeWorkingDirectory(srv(parent))) {
+            throw FsException("FTP move cannot inspect $parent: ${client.replyString}")
+        }
+        // Use the explicit CWD/LIST path. An unsuccessful or unparseable listing
+        // cannot establish that a potentially overwriting RNTO is safe to issue.
+        val listing = client.initiateListParsing()
+        if (!FTPReply.isPositiveCompletion(client.replyCode)) {
+            throw FsException("FTP move cannot inspect $parent: ${client.replyString}")
+        }
+        return listing.getFiles { true }.firstOrNull { entry ->
+            if (entry == null || !entry.isValid) throw FsException("FTP move cannot verify entries in $parent")
+            baseName(entry.name).equals(name, ignoreCase = true)
+        }
+    }
+
+    private fun FTPFile.matchesMoveEntry(other: FTPFile): Boolean =
+        type == other.type && size == other.size && timestamp?.timeInMillis == other.timestamp?.timeInMillis
 
     // The old implementation was `listFiles(path) is non-empty`: empty directories
     // would be judged as nonexistent, and servers that ignore the LIST argument

@@ -2,21 +2,30 @@ package com.twig.fs.network
 
 import com.twig.core.CopyEngine
 import com.twig.core.FsRegistry
+import com.twig.core.FsException
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
 import org.apache.ftpserver.FtpServer
 import org.apache.ftpserver.FtpServerFactory
+import org.apache.ftpserver.ftplet.DefaultFtpReply
+import org.apache.ftpserver.ftplet.DefaultFtplet
+import org.apache.ftpserver.ftplet.FtpRequest
+import org.apache.ftpserver.ftplet.FtpSession
+import org.apache.ftpserver.ftplet.Ftplet
+import org.apache.ftpserver.ftplet.FtpletResult
 import org.apache.ftpserver.listener.ListenerFactory
 import org.apache.ftpserver.usermanager.impl.BaseUser
 import org.apache.ftpserver.usermanager.impl.WritePermission
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.net.ServerSocket
+import java.util.concurrent.CopyOnWriteArrayList
 
 class FtpFileSystemTest {
 
@@ -24,6 +33,9 @@ class FtpFileSystemTest {
     private lateinit var home: File
     private lateinit var fs: FtpFileSystem
     private var port = 0
+    private val commands = CopyOnWriteArrayList<String>()
+    @Volatile private var rejectMove = false
+    @Volatile private var loseMoveReply = false
 
     @Before
     fun setup() {
@@ -35,6 +47,20 @@ class FtpFileSystemTest {
         port = freePort
 
         val sf = FtpServerFactory()
+        sf.ftplets = mutableMapOf<String, Ftplet>("move-test" to object : DefaultFtplet() {
+            override fun beforeCommand(session: FtpSession, request: FtpRequest): FtpletResult {
+                commands.add(request.command)
+                if (request.command == "RNTO" && rejectMove && request.argument == "/target/source") {
+                    session.write(DefaultFtpReply(550, "Cross-device link"))
+                    return FtpletResult.SKIP
+                }
+                if (request.command == "RNTO" && loseMoveReply) {
+                    check(session.renameFrom.move(session.fileSystemView.getFile(request.argument)))
+                    return FtpletResult.DISCONNECT
+                }
+                return FtpletResult.DEFAULT
+            }
+        })
         val lf = ListenerFactory().apply { this.port = freePort }
         sf.addListener("default", lf.createListener())
         val user = BaseUser().apply {
@@ -98,6 +124,70 @@ class FtpFileSystemTest {
         fs.openOutput(XFile("ftp", "/f.txt", false)).use { it.write("y".toByteArray()) }
         assertTrue(fs.exists(XFile("ftp", "/f.txt", false)))
         assertFalse(fs.exists(XFile("ftp", "/g.txt", false)))
+    }
+
+    @Test
+    fun movesWholeDirectoryOnTheServerWithinConfiguredRoot() {
+        File(home, "pub/source").mkdirs()
+        File(home, "pub/source/child").writeText("moved")
+        File(home, "pub/target").mkdir()
+        val rooted = FtpFileSystem(FtpConfig("localhost", port, "u", "p", path = "pub"), "rooted-ftp")
+        FsRegistry.register(rooted)
+
+        CopyEngine.transfer(
+            listOf(XFile(rooted.scheme, "/source", true)), XFile(rooted.scheme, "/target", true),
+            move = true, plannedBytes = 5,
+        )
+
+        assertFalse(File(home, "pub/source").exists())
+        assertEquals("moved", File(home, "pub/target/source/child").readText())
+        assertEquals(1, commands.count { it == "RNTO" })
+        assertFalse(commands.any { it == "RETR" || it == "STOR" || it == "DELE" })
+    }
+
+    @Test
+    fun refusedRenameFallsBackToCopyBeforeDeletingTheSource() {
+        File(home, "source").writeText("cross-device")
+        File(home, "target").mkdir()
+        rejectMove = true
+
+        CopyEngine.transfer(
+            listOf(XFile(fs.scheme, "/source", false, size = 12)),
+            XFile(fs.scheme, "/target", true), move = true,
+        )
+
+        assertFalse(File(home, "source").exists())
+        assertEquals("cross-device", File(home, "target/source").readText())
+        assertTrue(commands.indexOf("RETR") < commands.indexOf("DELE"))
+    }
+
+    @Test
+    fun lostRenameReplyIsVerifiedWithoutReplayingTheMove() {
+        File(home, "source").writeText("moved")
+        File(home, "target").mkdir()
+        loseMoveReply = true
+
+        assertTrue(fs.moveWithin(XFile(fs.scheme, "/source", false), XFile(fs.scheme, "/target", true)))
+
+        assertFalse(File(home, "source").exists())
+        assertEquals("moved", File(home, "target/source").readText())
+        assertEquals(1, commands.count { it == "RNTO" })
+        assertFalse(commands.any { it == "RETR" || it == "STOR" || it == "DELE" })
+    }
+
+    @Test
+    fun nativeMoveRefusesAnExistingTarget() {
+        File(home, "source").writeText("source")
+        File(home, "target").mkdir()
+        File(home, "target/source").writeText("existing")
+
+        assertThrows(FsException::class.java) {
+            fs.moveWithin(XFile(fs.scheme, "/source", false), XFile(fs.scheme, "/target", true))
+        }
+
+        assertEquals("source", File(home, "source").readText())
+        assertEquals("existing", File(home, "target/source").readText())
+        assertFalse("RNTO" in commands)
     }
 
     @Test
