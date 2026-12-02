@@ -6,9 +6,9 @@ package com.twig.core
  */
 interface ServerSideCopy {
     /**
-     * Returns false only when unsupported, before writing any data or reporting progress.
+     * Returns false only when unsupported, before copying any bytes or calling [onBytes].
      * [checkCancelled] throws on cancellation. [onBytes] reports newly copied bytes.
-     * Call [onIndeterminate] before a request that only reports completion.
+     * Call [onIndeterminate] before a request that only reports completion, even if it may decline the copy.
      */
     fun copyToPartial(
         source: XFile,
