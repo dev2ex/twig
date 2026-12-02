@@ -124,7 +124,8 @@ object ShareDialogs {
             }
         }
 
-        val title = ClosableDialogTitle(ctx, R.string.share_title)
+        val closeIcon = if (running != null) R.drawable.ic_chevron_down else R.drawable.ic_close
+        val title = ClosableDialogTitle(ctx, R.string.share_title, closeIcon)
         val dialog = AlertDialog.Builder(ctx)
             .setCustomTitle(title)
             .setView(b.root)

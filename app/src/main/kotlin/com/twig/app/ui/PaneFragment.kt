@@ -56,7 +56,6 @@ import com.twig.app.isMovableSource
 import com.twig.app.favoriteFullPath
 import com.twig.app.databinding.DialogConflictBinding
 import com.twig.app.databinding.DialogCopyProgressBinding
-import com.twig.app.databinding.DialogProgressTitleBinding
 import com.twig.app.databinding.FragmentPaneBinding
 import com.twig.core.CopyEngine
 import com.twig.fs.archive.ArchiveWriter
