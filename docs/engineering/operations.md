@@ -327,6 +327,12 @@ The current-file bar is indeterminate for unknown file sizes, while waiting for
 WebDAV `COPY` or SSH `cp`, and during WebDAV PUT from its upload buffer.
 Measurable phases and subsequent files switch back to byte progress.
 
+SMB2/3 moves within one share use a non-overwriting server rename when the target
+name is free. File copies within the share use SMB COPYCHUNK against the owned
+staging file, reporting confirmed bytes per batch and checking cancellation between
+requests. An unsupported copy falls back to streaming before any bytes are committed
+to the staging file. Cross-share operations and SMB1 use the regular transfer path.
+
 ## Completion feedback
 
 Operation completion: `OperationFeedback` tracks resumed Twig activities and checks

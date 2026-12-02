@@ -2,6 +2,7 @@ package com.twig.fs.smb
 
 import com.twig.core.FileSystem
 import com.twig.core.FsException
+import com.twig.core.ServerSideCopy
 import com.twig.core.XFile
 import java.io.InputStream
 import java.io.OutputStream
@@ -31,7 +32,7 @@ class SmbFileSystem(
     private val config: SmbConfig,
     /** Supports mounting multiple servers simultaneously: each instance gets a unique scheme (e.g. "smb1a2b"). */
     override val scheme: String = SCHEME,
-) : FileSystem, com.twig.core.ResumableWrite {
+) : FileSystem, com.twig.core.ResumableWrite, ServerSideCopy {
 
     /** The share name alone — the first segment of [SmbConfig.share], which may carry a path. */
     private val share = config.share.trim('/').substringBefore('/')
@@ -137,6 +138,31 @@ class SmbFileSystem(
         client(from.share).rename(from.path, dest.path)
         return file.copy(path = to)
     }
+
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+        if (src.scheme != scheme || destDir.scheme != scheme) return false
+        val from = locOf(src.path) ?: return false
+        val to = locOf(join(destDir.path, newName)) ?: return false
+        if (!canTransferWithinShare(from, to)) return false
+        return client(from.share).move(from.path, to.path)
+    }
+
+    override fun copyToPartial(
+        source: XFile,
+        partial: XFile,
+        offset: Long,
+        checkCancelled: () -> Unit,
+        onIndeterminate: () -> Unit,
+        onBytes: (Long) -> Unit,
+    ): Boolean {
+        val from = locOf(source.path) ?: return false
+        val to = locOf(partial.path) ?: return false
+        if (!canTransferWithinShare(from, to) || offset == source.size) return false
+        return client(from.share).copyToPartial(from.path, to.path, source.size, offset, checkCancelled, onBytes)
+    }
+
+    private fun canTransferWithinShare(from: Loc, to: Loc): Boolean =
+        from.share == to.share && from.path.isNotEmpty() && to.path.isNotEmpty()
 
     override fun randomAccessEfficient(): Boolean = true // pread positioned read, independent of position
 

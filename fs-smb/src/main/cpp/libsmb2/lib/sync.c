@@ -98,6 +98,141 @@ static int wait_for_reply(struct smb2_context *smb2,
         return 0;
 }
 
+/* Twig's bounded service-loop wrapper for SMB server-side file copying. */
+#include "smb_copy.h"
+
+#define TWIG_SMB_CHUNK_SIZE (1024u * 1024u)
+#define TWIG_SMB_MAX_CHUNKS 16u
+
+struct twig_ioctl_data {
+        struct sync_cb_data sync;
+        uint8_t input[32 + 24 * TWIG_SMB_MAX_CHUNKS];
+        uint8_t output[24];
+        uint32_t output_length;
+};
+
+static int twig_smb_unsupported(uint32_t status)
+{
+        return status == SMB2_STATUS_NOT_SUPPORTED ||
+               status == SMB2_STATUS_INVALID_DEVICE_REQUEST ||
+               status == SMB2_STATUS_NOT_IMPLEMENTED;
+}
+
+int twig_smb_move(struct smb2_context *smb2, const char *from, const char *to)
+{
+        smb2_set_nterror(smb2, SMB2_STATUS_SUCCESS, "");
+        int rc = smb2_rename(smb2, from, to);
+        uint32_t status = smb2_get_nterror(smb2);
+        if (rc < 0 && (status == SMB2_STATUS_NOT_SAME_DEVICE || twig_smb_unsupported(status))) {
+                return 1;
+        }
+        return rc;
+}
+
+static void twig_ioctl_cb(struct smb2_context *smb2, int status, void *command_data,
+                          void *private_data)
+{
+        struct twig_ioctl_data *data = private_data;
+        struct smb2_ioctl_reply *reply = status == SMB2_STATUS_SUCCESS ? command_data : NULL;
+        if (data->sync.status == SMB2_STATUS_CANCELLED) {
+                if (reply) smb2_free_data(smb2, reply->output);
+                free(data);
+                return;
+        }
+        if (reply && reply->output && reply->output_count >= data->output_length) {
+                memcpy(data->output, reply->output, data->output_length);
+        } else if (status == SMB2_STATUS_SUCCESS) {
+                status = SMB2_STATUS_INVALID_NETWORK_RESPONSE;
+        }
+        if (reply) smb2_free_data(smb2, reply->output);
+        data->sync.status = status;
+        data->sync.is_finished = 1;
+}
+
+static int twig_ioctl(struct smb2_context *smb2, struct smb2fh *file, uint32_t code,
+                      const uint8_t *input, uint32_t input_length,
+                      uint8_t *output, uint32_t output_length)
+{
+        struct twig_ioctl_data *data = calloc(1, sizeof(*data));
+        if (!data) {
+                smb2_set_error(smb2, "Cannot allocate copy request");
+                return -ENOMEM;
+        }
+        struct smb2_ioctl_request request = {0};
+        request.ctl_code = code;
+        memcpy(request.file_id, *smb2_get_file_id(file), sizeof(request.file_id));
+        request.flags = SMB2_0_IOCTL_IS_FSCTL;
+        if (input_length) memcpy(data->input, input, input_length);
+        request.input = data->input;
+        request.input_count = input_length;
+        data->output_length = output_length;
+        struct smb2_pdu *pdu = smb2_cmd_ioctl_async(smb2, &request, twig_ioctl_cb, data);
+        if (!pdu) {
+                free(data);
+                return -EIO;
+        }
+        smb2_queue_pdu(smb2, pdu);
+        if (wait_for_reply(smb2, &data->sync) < 0) {
+                // The request can still be queued. Its callback owns input and state
+                // until a reply arrives or the old connection is destroyed.
+                if (data->sync.is_finished) free(data);
+                else data->sync.status = SMB2_STATUS_CANCELLED;
+                return 2;
+        }
+        uint32_t status = data->sync.status;
+        if (status == SMB2_STATUS_SUCCESS) memcpy(output, data->output, output_length);
+        free(data);
+        if (status == SMB2_STATUS_SUCCESS) return 0;
+        if (twig_smb_unsupported(status)) return 1;
+        smb2_set_nterror(smb2, status, "SMB copy IOCTL failed: %s", nterror_to_str(status));
+        return -EIO;
+}
+
+int twig_smb_resume_key(struct smb2_context *smb2, struct smb2fh *source, uint8_t key[24])
+{
+        return twig_ioctl(smb2, source, SMB2_FSCTL_SRV_REQUEST_RESUME_KEY, NULL, 0, key, 24);
+}
+
+static void twig_write_le(uint8_t *dest, uint64_t value, unsigned int bytes)
+{
+        for (unsigned int i = 0; i < bytes; ++i) dest[i] = (uint8_t)(value >> (8 * i));
+}
+
+static uint32_t twig_read_le32(const uint8_t *data)
+{
+        return (uint32_t)data[0] | (uint32_t)data[1] << 8 |
+               (uint32_t)data[2] << 16 | (uint32_t)data[3] << 24;
+}
+
+int twig_smb_copy_range(struct smb2_context *smb2, struct smb2fh *target,
+                        const uint8_t key[24], uint64_t offset, uint32_t length)
+{
+        if (!length || length > TWIG_SMB_CHUNK_SIZE * TWIG_SMB_MAX_CHUNKS) return -EINVAL;
+        uint8_t input[32 + 24 * TWIG_SMB_MAX_CHUNKS] = {0};
+        uint8_t output[12];
+        memcpy(input, key, 24);
+        uint32_t chunks = (length + TWIG_SMB_CHUNK_SIZE - 1) / TWIG_SMB_CHUNK_SIZE;
+        twig_write_le(input + 24, chunks, 4);
+        uint32_t remaining = length;
+        for (uint32_t i = 0; i < chunks; ++i) {
+                uint8_t *chunk = input + 32 + i * 24;
+                uint32_t size = remaining < TWIG_SMB_CHUNK_SIZE ? remaining : TWIG_SMB_CHUNK_SIZE;
+                twig_write_le(chunk, offset, 8);
+                twig_write_le(chunk + 8, offset, 8);
+                twig_write_le(chunk + 16, size, 4);
+                offset += size;
+                remaining -= size;
+        }
+        int rc = twig_ioctl(smb2, target, SMB2_FSCTL_SRV_COPYCHUNK_WRITE,
+                            input, 32 + 24 * chunks, output, sizeof(output));
+        if (rc) return rc;
+        if (twig_read_le32(output) != chunks || twig_read_le32(output + 8) != length) {
+                smb2_set_error(smb2, "Incomplete SMB copy range");
+                return -EIO;
+        }
+        return 0;
+}
+
 static void sync_connect_cb(struct smb2_context *smb2, int status,
                        void *command_data, void *private_data)
 {

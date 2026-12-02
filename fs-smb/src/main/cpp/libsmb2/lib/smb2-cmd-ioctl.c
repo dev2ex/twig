@@ -310,7 +310,7 @@ smb2_process_ioctl_variable(struct smb2_context *smb2,
         struct smb2_iovec vec;
         void *ptr;
 
-        if (rep->output_count > iov->len - IOV_OFFSET_IOCTL) {
+        if (IOV_OFFSET_IOCTL > iov->len || rep->output_count > iov->len - IOV_OFFSET_IOCTL) {
                 return -EINVAL;
         }
 
@@ -333,7 +333,7 @@ smb2_process_ioctl_variable(struct smb2_context *smb2,
                 if (ptr == NULL) {
                         return -ENOMEM;
                 }
-                memcpy(ptr, &iov->buf[IOV_OFFSET_IOCTL], iov->len - IOV_OFFSET_IOCTL);
+                memcpy(ptr, &iov->buf[IOV_OFFSET_IOCTL], rep->output_count);
         }
 
         rep->output = ptr;

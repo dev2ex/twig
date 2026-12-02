@@ -301,6 +301,78 @@ class NativeSmbClient : AutoCloseable {
     fun delete(path: String, isDir: Boolean) = call("SMB delete ($path)") { nativeDelete(handle, path, isDir) }
     fun rename(from: String, to: String) = call("SMB rename ($from -> $to)") { nativeRename(handle, from, to) }
 
+    fun move(from: String, to: String): Boolean = exec {
+        ensureConnected()
+        // A lost reply can mean the rename already landed. Do not replay it.
+        when (val result = nativeMove(handle, from, to)) {
+            0 -> true
+            1 -> false
+            else -> throw FsException("SMB move failed ($result): ${errText()}")
+        }
+    }
+
+    fun copyToPartial(
+        from: String,
+        to: String,
+        size: Long,
+        offset: Long,
+        checkCancelled: () -> Unit,
+        onBytes: (Long) -> Unit,
+    ): Boolean = exec {
+        ensureConnected()
+        checkCancelled()
+        val ctx = handle
+        val source = nativeOpenFile(ctx, from)
+        if (source == 0L) throw FsException("SMB copy source open failed: ${errText()}")
+        try {
+            val length = nativeGetFileSize(ctx, source)
+            if (length < 0) throw FsException("SMB copy source size unavailable: ${errText()}")
+            if (length != size) throw FsException("SMB copy source size changed")
+            val key = ByteArray(24)
+            when (nativeResumeKey(ctx, source, key)) {
+                1 -> return@exec false
+                0 -> Unit
+                2 -> failCopyConnection()
+                else -> throw FsException("SMB copy resume key failed: ${errText()}")
+            }
+
+            val target = nativeOpenCopyTarget(ctx, to, offset == 0L)
+            if (target == 0L) throw FsException("SMB copy target open failed: ${errText()}")
+            try {
+                var position = offset
+                while (position < size) {
+                    checkCancelled()
+                    val batch = minOf(size - position, 16L * 1024 * 1024).toInt()
+                    when (nativeCopyRange(ctx, target, key, position, batch)) {
+                        0 -> Unit
+                        1 -> {
+                            if (position == offset) return@exec false
+                            throw FsException("SMB server declined the remaining copy")
+                        }
+                        2 -> failCopyConnection()
+                        else -> throw FsException("SMB copy range failed: ${errText()}")
+                    }
+                    position += batch
+                    onBytes(batch.toLong())
+                }
+            } finally {
+                if (handle == ctx) nativeCloseFile(ctx, target)
+            }
+        } finally {
+            if (handle == ctx) nativeCloseFile(ctx, source)
+        }
+        checkCancelled()
+        true
+    }
+
+    private fun failCopyConnection(): Nothing {
+        val detail = errText()
+        val old = handle
+        handle = 0L
+        nativeDestroy(old)
+        throw FsException("SMB server-side copy connection lost: $detail")
+    }
+
     private fun call(operation: String, op: () -> Int) = exec {
         ensureConnected()
         request(operation, { it < 0 }, op)
@@ -325,6 +397,10 @@ class NativeSmbClient : AutoCloseable {
     private external fun nativePread(handle: Long, fh: Long, offset: Long, buf: ByteArray, bufOffset: Int, length: Int): Int
     private external fun nativeMkdir(handle: Long, path: String): Int
     private external fun nativeDelete(handle: Long, path: String, isDir: Boolean): Int
+    private external fun nativeMove(handle: Long, from: String, to: String): Int
+    private external fun nativeOpenCopyTarget(handle: Long, path: String, create: Boolean): Long
+    private external fun nativeResumeKey(handle: Long, source: Long, key: ByteArray): Int
+    private external fun nativeCopyRange(handle: Long, target: Long, key: ByteArray, offset: Long, length: Int): Int
     private external fun nativeRename(handle: Long, from: String, to: String): Int
     private external fun nativeGetLastError(handle: Long): String
 
