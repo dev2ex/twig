@@ -277,9 +277,7 @@ class WebDavFileSystem(
 
     override fun rename(file: XFile, newName: String): XFile {
         val to = join(file.parentPath, newName)
-        val code = requestMove(file, to)
-        if (code == 412) throw FsException("Target already exists: $newName")
-        if (code !in 200..299 || code == 207) throw FsException("MOVE failed: HTTP $code")
+        requestMove(file, to, newName, allowUnsupported = false)
         return file.copy(path = to)
     }
 
@@ -287,16 +285,10 @@ class WebDavFileSystem(
         if (src.scheme != scheme || destDir.scheme != scheme) return false
         val to = join(destDir.path, newName)
         if (src.path.trimEnd('/') == to.trimEnd('/')) throw FsException("Source and destination are the same: $newName")
-        return when (val code = requestMove(src, to)) {
-            207 -> throw FsException("MOVE failed: HTTP $code")
-            in 200..299 -> true
-            405, 501 -> false
-            412 -> throw FsException("Target already exists: $newName")
-            else -> throw FsException("MOVE failed: HTTP $code")
-        }
+        return requestMove(src, to, newName, allowUnsupported = true)
     }
 
-    private fun requestMove(source: XFile, to: String): Int {
+    private fun requestMove(source: XFile, to: String, newName: String, allowUnsupported: Boolean): Boolean {
         val req = request(urlOf(source.path, dir = source.isDir))
             .method("MOVE", null)
             .header("Destination", urlOf(to, dir = source.isDir))
@@ -304,8 +296,14 @@ class WebDavFileSystem(
             .build()
         val started = System.nanoTime()
         return mutationHttp.newCall(req).execute().use {
-            logRequest("MOVE", it.code, started)
-            it.code
+            val code = it.code
+            logRequest("MOVE", code, started)
+            when {
+                code == 412 -> throw FsException("Target already exists: $newName")
+                code in 200..299 && code != 207 -> true
+                allowUnsupported && (code == 405 || code == 501) -> false
+                else -> throw FsException("MOVE failed: HTTP $code")
+            }
         }
     }
 
