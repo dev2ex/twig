@@ -29,6 +29,7 @@ object DirectoryViewStore {
                         reversed = it.getBoolean("reversed"),
                         folderBy = folder.key,
                         folderReversed = folder.reversed,
+                        filesFirst = it.optBoolean("filesFirst"),
                     )
                 }
                 val grid = if (json.has("grid")) json.getInt("grid").takeIf { it in 0..3 } else null
@@ -85,7 +86,8 @@ object DirectoryViewStore {
             val json = JSONObject()
             view.sort?.let {
                 json.put("sort", JSONObject().put("by", it.by.name)
-                    .put("reversed", it.reversed).put("folderBy", it.storedFolderOrder.name))
+                    .put("reversed", it.reversed).put("folderBy", it.storedFolderOrder.name)
+                    .put("filesFirst", it.filesFirst))
             }
             view.gridMode?.let { json.put("grid", it.coerceIn(0, 3)) }
             if (view.sort != null && view.sortRecursive) json.put("sortRecursive", true)

@@ -864,7 +864,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         if (keepsServerOrder(key)) return list
         val app = getApplication<Application>()
         val view = DirectoryViewStore.resolve(directoryViews, dir, parentOf = ::directoryViewParent)
-        val cmp = (view.sort ?: sort).comparator { file ->
+        val spec = view.sort ?: sort
+        val cmp = spec.comparator { file ->
             if (file.scheme == "trash") (FsRegistry.of(file) as? com.twig.app.TrashFileSystem)?.deletedAt(file) ?: 0L
             else file.lastModified
         }
@@ -872,11 +873,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         // Compact rows preserve the selected sort even with thumbnails enabled.
         if (grid == 3 || (!Prefs.thumbs(app) && grid == 0)) return SortRules.sorted(list, cmp, null)
         // Grid "All files" mode: archives, like directories, render as full expandable rows;
-        // wedged between cells they'd split the grid, so they cluster right after directories;
+        // wedged between cells they'd split the grid, so they cluster at the start of the file group;
         // in other modes an archive is a normal row and doesn't deserve its own group.
         val archivesFirst = grid == 2
         return SortRules.sorted(list, cmp) { f ->
-            SortRules.groupOf(f.isDir, expandableArchive(f) || isSqlite(f), Thumbs.canThumb(f), archivesFirst)
+            SortRules.groupOf(f.isDir, expandableArchive(f) || isSqlite(f), Thumbs.canThumb(f), archivesFirst, spec.filesFirst)
         }
     }
 

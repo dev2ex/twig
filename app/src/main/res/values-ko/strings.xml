@@ -32,6 +32,7 @@
     <string name="sort_ext">확장자</string>
     <string name="sort_date">날짜</string>
     <string name="sort_reversed">역순</string>
+    <string name="sort_files_first">파일 먼저</string>
     <string name="sort_files_by">파일 순서</string>
     <string name="sort_folders_by">폴더 순서</string>
     <string name="density_compact">좁게</string>

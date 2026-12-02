@@ -184,7 +184,8 @@ playlist exports. M3U network locations use `type://server/path`; malformed sing
 source addresses are skipped.
 Internal `scheme:path` keys remain separate from display text.
 
-Files and folders each have their own sort key and direction. Both offer natural name
+Folders come first by default. The sorting dialog can put files first in both list and
+grid views. Files and folders each have their own sort key and direction. Both offer natural name
 sorting by default, an alphabetical name option, and date sorting. Natural name sorting
 compares consecutive ASCII digits numerically and uses fewer leading zeros to break ties.
 Files also support size and extension sorting. Extension sorting uses natural name order
@@ -198,9 +199,9 @@ one column, and the column count adapts to the pane width / 96dp. Directories an
 expandable items (archives) always take a full row, and tree expansion logic is
 unchanged. Group sorting lives in `PaneViewModel.sortList` and applies when the
 thumbnail master switch is on or grid view is on, except in List · Compact:
-directories → [in the grid's "All files" mode: expandable archives] → files
-that can produce a thumbnail → everything else, with the user's chosen sort inside each
-group. Archives get their own group only in the "All files" grid — there they are the
+the folder group follows the chosen position, and files are grouped as
+expandable archives (in the "All files" grid), files with thumbnail support, then
+other files, with the chosen sort inside each group. Archives get their own group only in the "All files" grid — there they are the
 only full-width row in a sea of cells, and leaving one in the middle would cut the grid
 in half.
 

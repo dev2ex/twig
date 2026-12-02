@@ -20,7 +20,7 @@ internal enum class StoredFolderOrder(val key: FolderSortKey, val reversed: Bool
 }
 
 /**
- * Sort specification: folders always group first; files sort by [by] (+ [reversed]);
+ * Sort specification: group order follows [filesFirst]; files sort by [by] (+ [reversed]);
  * folders sort by [folderBy] (+ [folderReversed]).
  */
 data class SortSpec(
@@ -28,6 +28,7 @@ data class SortSpec(
     val reversed: Boolean = false,
     val folderBy: FolderSortKey = FolderSortKey.NAME,
     val folderReversed: Boolean = false,
+    val filesFirst: Boolean = false,
 ) {
     internal val storedFolderOrder: StoredFolderOrder
         get() = StoredFolderOrder.entries.first { it.key == folderBy && it.reversed == folderReversed }
@@ -49,7 +50,7 @@ data class SortSpec(
         val folderCmp = if (folderReversed) folderBase.reversed() else folderBase
         return Comparator { a, b ->
             when {
-                a.isDir != b.isDir -> if (a.isDir) -1 else 1 // folders first
+                a.isDir != b.isDir -> if (a.isDir != filesFirst) -1 else 1
                 a.isDir -> folderCmp.compare(a, b)
                 else -> fileCmp.compare(a, b)
             }
@@ -71,6 +72,7 @@ data class SortSpec(
                 reversed = sp.getBoolean("reversed", false),
                 folderBy = folder.key,
                 folderReversed = folder.reversed,
+                filesFirst = sp.getBoolean("filesFirst", false),
             )
         }
 
@@ -79,6 +81,7 @@ data class SortSpec(
                 .putInt("by", spec.by.ordinal)
                 .putBoolean("reversed", spec.reversed)
                 .putInt("folderBy", spec.storedFolderOrder.ordinal)
+                .putBoolean("filesFirst", spec.filesFirst)
                 .apply()
         }
     }

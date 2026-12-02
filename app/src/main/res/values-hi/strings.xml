@@ -32,6 +32,7 @@
     <string name="sort_ext">एक्सटेंशन</string>
     <string name="sort_date">तारीख</string>
     <string name="sort_reversed">उल्टा क्रम</string>
+    <string name="sort_files_first">फ़ाइलें पहले</string>
     <string name="sort_files_by">फ़ाइलों का क्रम</string>
     <string name="sort_folders_by">फ़ोल्डर का क्रम</string>
     <string name="density_compact">सघन</string>

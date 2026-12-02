@@ -32,6 +32,7 @@
     <string name="sort_ext">扩展名</string>
     <string name="sort_date">日期</string>
     <string name="sort_reversed">反转</string>
+    <string name="sort_files_first">文件优先</string>
     <string name="sort_files_by">文件排序</string>
     <string name="sort_folders_by">文件夹排序</string>
     <string name="density_compact">紧凑</string>
