@@ -36,7 +36,7 @@ class CopyConfirmDialog : DialogFragment() {
         }
         form.cbKeepStructure.isSaveEnabled = false
         form.cbKeepStructure.isChecked = draft.keepStructure
-        form.cbKeepStructure.visibility = if (draft.extraction == null) View.VISIBLE else View.GONE
+        form.cbKeepStructure.visibility = if (draft.canKeepStructure) View.VISIBLE else View.GONE
         form.tvDestinationLabel.setText(if (draft.extraction == null) R.string.copy_to else R.string.extract_to)
         form.tvStructurePreview.text = draft.preview()
         form.cbKeepStructure.setOnCheckedChangeListener { _, checked ->

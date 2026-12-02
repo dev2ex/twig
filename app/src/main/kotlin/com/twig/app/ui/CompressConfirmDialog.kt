@@ -32,6 +32,7 @@ class CompressConfirmDialog : DialogFragment() {
         binding = form
         form.cbKeepStructure.isSaveEnabled = false
         form.cbKeepStructure.isChecked = draft.keepStructure
+        form.cbKeepStructure.visibility = if (draft.canKeepStructure) View.VISIBLE else View.GONE
         form.tvStructurePreview.text = draft.preview()
         form.cbKeepStructure.setOnCheckedChangeListener { _, checked ->
             draft.keepStructure = checked

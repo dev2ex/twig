@@ -1598,8 +1598,14 @@ class PaneFragment : Fragment() {
         if (files.size < 2 || files.none { it.isDir }) files.distinctBy { it.toUri() }
         else SourceLayout.normalize(files, sourceParentLookup())
 
-    private fun sourcePaths(files: List<XFile>): Map<String, String>? = runCatching {
-        SourceLayout.paths(files, sourceParentLookup()) { root ->
+    private fun spansSourceDirectories(files: List<XFile>, parentOf: (XFile) -> XFile?): Boolean {
+        val first = files.firstOrNull() ?: return false
+        val firstDirectory = (parentOf(first) ?: first).toUri()
+        return files.drop(1).any { (parentOf(it) ?: it).toUri() != firstDirectory }
+    }
+
+    private fun sourcePaths(files: List<XFile>, parentOf: (XFile) -> XFile?): Map<String, String>? = runCatching {
+        SourceLayout.paths(files, parentOf) { root ->
             viewModel.connOf(root.scheme)?.displayLabel()
                 ?: if (root.scheme == "file") getString(R.string.group_internal_storage) else root.name.takeIf { it != "/" } ?: root.scheme
         }
@@ -1936,7 +1942,11 @@ class PaneFragment : Fragment() {
         // Keep the source snapshot while the destination picker is open.
         if (childFragmentManager.findFragmentByTag(DestinationState.CONFIRMATION_TAG) != null) return
         val state = destinationState
-        state.prepare(DestinationState.Draft(sel.toList(), dest, move, movable, relativePaths = sourcePaths(sel)))
+        val parentOf = sourceParentLookup()
+        val spansDirectories = spansSourceDirectories(sel, parentOf)
+        state.prepare(DestinationState.Draft(sel.toList(), dest, move, movable,
+            relativePaths = if (spansDirectories) sourcePaths(sel, parentOf) else emptyMap(),
+            canKeepStructure = spansDirectories))
         if (dest?.isWritableDir() == true) showDestinationConfirmation() else chooseDestination()
     }
 
@@ -2083,7 +2093,8 @@ class PaneFragment : Fragment() {
         val dest = host?.siblingOf(this)?.operationDirectory()
         val format = Prefs.compressFormat(requireContext())
         val level = Prefs.compressLevel(requireContext())
-        val paths = sourcePaths(sel)
+        val parentOf = sourceParentLookup()
+        val paths = sourcePaths(sel, parentOf)
         // Only a shared top-level directory can become the archive's enclosing name.
         // Independent roots keep their distinguishing prefixes inside the archive.
         val structureRoot = paths?.values?.firstOrNull()?.substringBefore('/')?.takeIf { root ->
@@ -2104,7 +2115,7 @@ class PaneFragment : Fragment() {
             movable = allowMove && sel.all { it.isMovableSource() },
             compression = DestinationState.Compression(name, format, level = level, sourceDirectory = sourceDirectory,
                 structureRoot = structureRoot),
-            relativePaths = paths)
+            relativePaths = paths, canKeepStructure = spansSourceDirectories(sel, parentOf))
         draft.compression?.saveToSource = dest?.let { draft.blockReason(it) == null } != true &&
             sourceDirectory?.let { draft.blockReason(it) == null } == true
         if (immediate && dest != null && draft.blockReason(dest) == null) {

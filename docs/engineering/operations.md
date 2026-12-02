@@ -27,8 +27,9 @@ the saved filters to invert the same checks. The last 20 applied patterns and
 type filters are stored in `twig_prefs`.
 Operations normalize selected ancestors/descendants using cached tree parents (including
 opaque SAF/media paths), falling back to lexical parents only for absolute paths.
-Copy/move and compression confirmations offer default-off Keep directory structure and
-preview relative outputs. `SourceLayout` starts at the highest selected/containing
+Copy/move and compression confirmations show the default-off Keep directory structure
+option only when the normalized sources span multiple containing directories. The
+confirmations preview output paths. `SourceLayout` starts at the highest selected/containing
 directories, never adding their ancestors: `/photos/trip/a` and `/downloads/docs/b`
 become `trip/a` and `docs/b`. Repeated anchor names receive stable numbered prefixes.
 One shared highest directory supplies the action-strip archive name regardless of
