@@ -29,7 +29,10 @@ object Format {
             i++
         }
         val format = sizeFormats.get() ?: DecimalFormat("0.##").also { sizeFormats.set(it) }
-        return "${format.format(BigDecimal(v, sizePrecision))} ${sizeUnits[i]}"
+        // Keep all four integer digits just below the next unit boundary.
+        val displayValue = if (v >= 1000 && v < 1024) v.toLong()
+            else BigDecimal(v, sizePrecision)
+        return "${format.format(displayValue)} ${sizeUnits[i]}"
     }
 
     /**

@@ -14,7 +14,8 @@ names and Add actions, align to the left edge of their title box regardless of t
 direction. Other screens keep their locale-directed layout.
 The size and date text aligns to the right edge of the metadata row.
 The shared size formatter shows exact byte counts below 1024 B and rounds scaled
-sizes to three significant digits, omitting trailing decimal zeros.
+sizes to three significant digits, omitting trailing decimal zeros. From 1000 up
+to the 1024 unit boundary, it displays the whole-unit count.
 
 App list rows keep the version to the right of the name. `AppTitleRow` caps the
 version at one third of the available title width with end ellipsis, preserving
