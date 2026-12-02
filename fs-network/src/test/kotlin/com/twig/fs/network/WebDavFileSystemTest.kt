@@ -97,6 +97,38 @@ class WebDavFileSystemTest {
         assertEquals("hello", put.body.readUtf8())
     }
 
+    @Test
+    fun unsupportedStagingMoveFallsBackToGetAndPutForNewFile() {
+        FsRegistry.register(fs)
+        var stage = ""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.method) {
+                "PROPFIND" -> listing(stage)
+                "COPY" -> {
+                    stage = request.getHeader("Destination")!!.substringAfter("/dav")
+                    MockResponse().setResponseCode(201)
+                }
+                "MOVE" -> MockResponse().setResponseCode(501)
+                "DELETE" -> MockResponse().setResponseCode(204)
+                "GET" -> MockResponse().setBody("hello")
+                "PUT" -> MockResponse().setResponseCode(201)
+                else -> MockResponse().setResponseCode(500)
+            }
+        }
+
+        CopyEngine.transfer(
+            listOf(XFile(fs.scheme, "/source.txt", false, size = 5)),
+            XFile(fs.scheme, "/target", true), move = false,
+        )
+
+        val requests = List(server.requestCount) { server.takeRequest() }
+        assertEquals(listOf("PROPFIND", "COPY", "PROPFIND", "MOVE", "DELETE", "GET", "PUT"),
+            requests.map { it.method })
+        assertEquals("/dav$stage", requests[4].path)
+        assertEquals("/dav/target/source.txt", requests.last().path)
+        assertEquals("hello", requests.last().body.readUtf8())
+    }
+
     private fun listing(stage: String = ""): MockResponse = MockResponse().setResponseCode(207).setBody(
         """<d:multistatus xmlns:d="DAV:">
           <d:response><d:href>/dav/target/</d:href>

@@ -1,6 +1,9 @@
 package com.twig.core
 
-/** Copies regular-file bytes within one filesystem into a transfer-owned staging file. */
+/**
+ * Copies regular-file bytes within one filesystem into a transfer-owned staging file.
+ * For non-resumable writes to new names, [FileSystem.moveWithin] publishes the staged file.
+ */
 interface ServerSideCopy {
     /**
      * Returns false only when unsupported, before writing any data or reporting progress.

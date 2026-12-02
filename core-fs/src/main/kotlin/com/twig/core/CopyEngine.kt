@@ -587,7 +587,16 @@ object CopyEngine {
             runCatching { fs.delete(partial) }
             throw t
         }
-        val result = SafeWrite.commitStaged(fs, staged, name, replacing)
+        val result = if (replacing != null) {
+            SafeWrite.commitStaged(fs, staged, name, replacing)
+        } else {
+            val target = fs.createFile(directory, name)
+            if (!fs.moveWithin(staged, directory, name)) {
+                runCatching { fs.delete(staged) }
+                return null
+            }
+            staged.copy(path = target.path, displayName = target.displayName)
+        }
         task.bytes += staged.size.coerceAtLeast(0)
         task.listener?.onFileBytes(staged.size, source.size)
         task.listener?.onBytes(task.bytes, task.total)

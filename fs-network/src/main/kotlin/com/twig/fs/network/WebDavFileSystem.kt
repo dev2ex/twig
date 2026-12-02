@@ -287,7 +287,8 @@ class WebDavFileSystem(
         val to = join(destDir.path, newName)
         if (src.path.trimEnd('/') == to.trimEnd('/')) throw FsException("Source and destination are the same: $newName")
         return when (val code = requestMove(src, to)) {
-            201, 204 -> true
+            207 -> throw FsException("MOVE failed: HTTP $code")
+            in 200..299 -> true
             405, 501 -> false
             412 -> throw FsException("Target already exists: $newName")
             else -> throw FsException("MOVE failed: HTTP $code")
