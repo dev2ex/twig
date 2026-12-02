@@ -70,6 +70,8 @@ symlinks, and ordinary filesystem listings keep their existing access checks. Ex
 (`PaneFragment.syncObservers`), including attribute-only changes such as timestamp updates.
 Watcher-triggered refreshes wait for an active copy or move into a local destination
 to finish. Transfer completion refreshes both panes, including after cancellation or failure.
+The action strip's refresh button additionally resets the pane: it drops the file
+selection together with the listing (see [Operations](operations.md)).
 During a batch deleting local entries, each watching pane defers its refresh and
 catches up once the deletion session ends.
 The watchers stay registered while the app is in the

@@ -2605,6 +2605,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         selectionInfo = null
     }
 
+    /**
+     * Drop the properties card of the current selection. The refresh button clears the
+     * selection itself, so the card describing it would be a snapshot of nothing.
+     */
+    fun clearSelectionInfo() {
+        if (selectionInfo == null) return
+        closeSelectionInfo()
+        rebuild()
+    }
+
     /** The next rebuild discards card caches and cancels their loading and directory scans. */
     private fun closeAllInfo() {
         infoOpen.clear()

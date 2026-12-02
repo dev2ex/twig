@@ -984,8 +984,16 @@ class PaneFragment : Fragment() {
             refreshThumb(targets)
     }
 
+    /**
+     * The refresh button is also the pane's reset: it re-reads the listings and drops the
+     * file selection — the tree checks, the treemap tiles and the properties card that
+     * described them — so a refresh always leaves a clean state.
+     */
     fun actionRefresh() {
         viewModel.currentDir?.let(viewModel::noteChangedIn)
+        if (::adapter.isInitialized) adapter.clearSelection()
+        clearMapSelection()
+        viewModel.clearSelectionInfo()
         viewModel.refresh()
     }
 

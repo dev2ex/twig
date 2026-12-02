@@ -12,6 +12,10 @@ recreation; folding clears checks for rows that disappear, while other visible b
 retain theirs. Aliases share one check. The path-bar count and file context menus open a selection review
 with individual removal and Clear all, including when the path bar is hidden. Directory checkbox cycles and virtual select-all
 affect only their branch; range selection stays within displayed siblings.
+The refresh button in the action strip is the pane's reset: it re-reads the listings
+and drops the selection with them — the tree checks, the treemap tiles and the
+properties card that described them — so a refresh always leaves a clean state. Only
+the refreshed pane is reset; the other side keeps its checks.
 The main action panel's Pattern dialog uses the file search name matcher on visible
 direct children of the open directory. Every whitespace-separated keyword must
 occur in the name, in any order. `*` or `?` switches to full-name wildcard matching
