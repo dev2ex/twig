@@ -1,6 +1,7 @@
 package com.twig.fs.network
 
 import com.twig.core.CopyEngine
+import com.twig.core.FsException
 import com.twig.core.FsRegistry
 import com.twig.core.StorageSpace
 import com.twig.core.XFile
@@ -10,6 +11,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -40,7 +42,7 @@ class WebDavFileSystemTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 methods.add(request.method)
                 return when (request.method) {
-                    "PROPFIND" -> listing(stage)
+                    "PROPFIND" -> lookup(request, stage)
                     "COPY" -> {
                         assertEquals("/dav/a%20b.txt", request.path)
                         assertEquals("F", request.getHeader("Overwrite"))
@@ -68,7 +70,7 @@ class WebDavFileSystemTest {
                 override fun onFileBytes(copied: Long, size: Long) { progress.add("$copied/$size") }
             },
         )
-        assertEquals(listOf("PROPFIND", "COPY", "PROPFIND", "MOVE"), methods)
+        assertEquals(listOf("PROPFIND", "COPY", "PROPFIND", "PROPFIND", "MOVE"), methods)
         assertEquals(listOf("unknown", "5/5"), progress)
     }
 
@@ -103,7 +105,7 @@ class WebDavFileSystemTest {
         var stage = ""
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.method) {
-                "PROPFIND" -> listing(stage)
+                "PROPFIND" -> lookup(request, stage)
                 "COPY" -> {
                     stage = request.getHeader("Destination")!!.substringAfter("/dav")
                     MockResponse().setResponseCode(201)
@@ -122,22 +124,71 @@ class WebDavFileSystemTest {
         )
 
         val requests = List(server.requestCount) { server.takeRequest() }
-        assertEquals(listOf("PROPFIND", "COPY", "PROPFIND", "MOVE", "DELETE", "GET", "PUT"),
+        assertEquals(listOf("PROPFIND", "COPY", "PROPFIND", "PROPFIND", "MOVE", "DELETE", "GET", "PUT"),
             requests.map { it.method })
-        assertEquals("/dav$stage", requests[4].path)
+        assertEquals("/dav$stage", requests[5].path)
         assertEquals("/dav/target/source.txt", requests.last().path)
         assertEquals("hello", requests.last().body.readUtf8())
     }
 
-    private fun listing(stage: String = ""): MockResponse = MockResponse().setResponseCode(207).setBody(
+    @Test
+    fun failedDestinationLookupPreventsStagedCommit() {
+        FsRegistry.register(fs)
+        var stage = ""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.method) {
+                "PROPFIND" -> if (request.path == "/dav/target/source.txt") {
+                    MockResponse().setResponseCode(403)
+                } else lookup(request, stage)
+                "COPY" -> {
+                    stage = request.getHeader("Destination")!!.substringAfter("/dav")
+                    MockResponse().setResponseCode(201)
+                }
+                "DELETE" -> MockResponse().setResponseCode(204)
+                else -> MockResponse().setResponseCode(500)
+            }
+        }
+
+        assertThrows(FsException::class.java) {
+            CopyEngine.transfer(
+                listOf(XFile(fs.scheme, "/source.txt", false, size = 5)),
+                XFile(fs.scheme, "/target", true), move = false,
+            )
+        }
+
+        val requests = List(server.requestCount) { server.takeRequest() }
+        assertEquals(listOf("PROPFIND", "COPY", "PROPFIND", "PROPFIND", "DELETE"), requests.map { it.method })
+        assertEquals("/dav$stage", requests.last().path)
+    }
+
+    private fun lookup(request: RecordedRequest, stage: String): MockResponse = when (request.path) {
+        "/dav/target/" -> {
+            assertEquals("1", request.getHeader("Depth"))
+            listing()
+        }
+        "/dav$stage" -> {
+            assertEquals("0", request.getHeader("Depth"))
+            MockResponse().setResponseCode(207).setBody(
+                """<d:multistatus xmlns:d="DAV:">
+                  <d:response><d:href>/dav$stage</d:href>
+                    <d:propstat><d:prop><d:resourcetype/><d:getcontentlength>5</d:getcontentlength></d:prop>
+                      <d:status>HTTP/1.1 200 OK</d:status>
+                    </d:propstat>
+                  </d:response>
+                </d:multistatus>""",
+            )
+        }
+        else -> {
+            assertEquals("0", request.getHeader("Depth"))
+            MockResponse().setResponseCode(404)
+        }
+    }
+
+    private fun listing(): MockResponse = MockResponse().setResponseCode(207).setBody(
         """<d:multistatus xmlns:d="DAV:">
           <d:response><d:href>/dav/target/</d:href>
             <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>
           </d:response>
-          ${if (stage.isEmpty()) "" else """
-          <d:response><d:href>/dav$stage</d:href>
-            <d:propstat><d:prop><d:resourcetype/><d:getcontentlength>5</d:getcontentlength></d:prop></d:propstat>
-          </d:response>"""}
         </d:multistatus>""",
     )
 

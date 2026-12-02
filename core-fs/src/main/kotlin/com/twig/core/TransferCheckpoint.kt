@@ -3,16 +3,20 @@ package com.twig.core
 import java.io.OutputStream
 
 /** Explicit opt-in: append must preserve all existing bytes, including after a failed write. */
-interface ResumableWrite {
+interface ResumableWrite : WriteEntryLookup {
     fun canResumeWrites(directory: XFile): Boolean = true
     fun appendPartial(file: XFile): OutputStream
 
     /** True when named lookups in this directory can avoid enumerating its children. */
     fun supportsDirectWriteLookup(directory: XFile): Boolean = false
 
-    /** Exact child lookups for staging validation; listing failures must propagate. */
-    fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> =
+    override fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> =
         (this as FileSystem).list(directory).filter { it.name in names }
+}
+
+/** Exact child lookups for staging validation. Only confirmed missing entries may be omitted. */
+interface WriteEntryLookup {
+    fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile>
 }
 
 /** Optional source listings tailored to transfer planning and execution. */

@@ -574,7 +574,8 @@ object CopyEngine {
 
         val staged = try {
             checkCancelled()
-            val entries = fs.list(directory)
+            val entries = (fs as? WriteEntryLookup)?.findWriteEntries(directory, setOf(partial.name, name))
+                ?: fs.list(directory)
             val output = entries.firstOrNull { it.path == partial.path }
             if (output == null || output.isDir || output.isSymbolicLink ||
                 source.size > 0 && output.size != source.size

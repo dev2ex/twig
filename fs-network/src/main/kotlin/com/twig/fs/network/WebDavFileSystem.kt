@@ -7,6 +7,7 @@ import com.twig.core.RandomSource
 import com.twig.core.ServerSideCopy
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
+import com.twig.core.WriteEntryLookup
 import com.twig.core.XFile
 import com.twig.core.SourcePresentation
 import com.twig.core.SourcePresentationSource
@@ -49,7 +50,7 @@ data class DavConfig(
 class WebDavFileSystem(
     private val config: DavConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy {
+) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy, WriteEntryLookup {
 
     @Volatile private var allSources = false
 
@@ -340,29 +341,39 @@ class WebDavFileSystem(
         return if (dir) "$u/" else u
     }
 
-    /** Parses multistatus; [requestUrlPath] is used to filter out the entry representing the directory itself. */
-    /**
-     * One `Depth: 0` PROPFIND — the same props the listing parses, for a single entry. The
-     * response describes the entry itself, so nothing is filtered out of it.
-     */
-    override fun stat(path: String): XFile? = runCatching {
+    /** One Depth: 0 PROPFIND for the named resource. */
+    override fun stat(path: String): XFile? = runCatching { statEntry(path) }.getOrNull()
+
+    override fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> =
+        names.mapNotNull { statEntry(join(directory.path, it), strict = true) }
+
+    private fun statEntry(path: String, strict: Boolean = false): XFile? {
         val url = urlOf(path)
         val req = request(url)
             .method("PROPFIND", PROPFIND_BODY.toRequestBody("text/xml; charset=utf-8".toMediaType()))
             .header("Depth", "0")
             .build()
-        http.newCall(req).execute().use { resp ->
-            if (resp.code != 207) return null
-            val bytes = resp.body?.bytes() ?: return null
-            parseMultistatus(bytes.inputStream(), path.substringBeforeLast('/', "").ifEmpty { "/" }, selfPath = null)
-                .firstOrNull()
-                // The href names the entry itself; keep the path the caller asked about
-                ?.copy(path = path)
+        return http.newCall(req).execute().use { resp ->
+            if (resp.code == 404) return null
+            if (resp.code != 207) throw FsException("PROPFIND failed: HTTP ${resp.code} @ $url")
+            val bytes = resp.body?.bytes() ?: throw FsException("PROPFIND returned no body @ $url")
+            val entries = parseMultistatus(bytes.inputStream(), path.substringBeforeLast('/', "").ifEmpty { "/" },
+                selfPath = null, requireEntryProperties = strict)
+            if (!strict) return entries.firstOrNull()?.copy(path = path)
+            entries.singleOrNull()?.takeIf { it.path == path }
+                ?: throw FsException("PROPFIND did not describe the requested entry @ $url")
         }
-    }.getOrNull()
+    }
 
     /** [selfPath] is the request's own URL path, whose entry is dropped (a listing must not contain the directory itself); null keeps everything. */
-    private fun parseMultistatus(input: InputStream, dirPath: String, selfPath: String?, cacheSpace: Boolean = false, readScope: Boolean = false): List<XFile> {
+    private fun parseMultistatus(
+        input: InputStream,
+        dirPath: String,
+        selfPath: String?,
+        cacheSpace: Boolean = false,
+        readScope: Boolean = false,
+        requireEntryProperties: Boolean = false,
+    ): List<XFile> {
         val doc = SafeXml.parse(input, namespaceAware = true)
         val selfNorm = selfPath?.trimEnd('/')
 
@@ -405,6 +416,15 @@ class WebDavFileSystem(
 
             val name = decoded.substringAfterLast('/')
             if (name.isEmpty()) continue
+            if (requireEntryProperties) {
+                val stats = resp.getElementsByTagNameNS(DAV_NS, "propstat")
+                val hasType = (0 until stats.length).any { j ->
+                    val stat = stats.item(j) as Element
+                    textOf(stat, "status")?.split(' ')?.getOrNull(1) == "200" &&
+                        stat.getElementsByTagNameNS(DAV_NS, "resourcetype").length > 0
+                }
+                if (!hasType) throw FsException("PROPFIND returned no resource type for $entryPath")
+            }
             val isDir = resp.getElementsByTagNameNS(DAV_NS, "collection").length > 0
             val size = textOf(resp, "getcontentlength")?.toLongOrNull() ?: 0L
             val time = textOf(resp, "getlastmodified")?.let { parseHttpDate(it) } ?: 0L
