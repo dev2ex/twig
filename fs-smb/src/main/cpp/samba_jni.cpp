@@ -339,6 +339,12 @@ Java_com_twig_fs_smb_NativeSmbClient_nativeResumeKey(
 
 extern "C"
 JNIEXPORT jint JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeMaxCopyBytes(JNIEnv*, jobject) {
+    return TWIG_SMB_MAX_COPY_BYTES;
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
 Java_com_twig_fs_smb_NativeSmbClient_nativeCopyRange(
         JNIEnv* env, jobject, jlong handle, jlong target, jbyteArray key, jlong offset, jint length) {
     uint8_t bytes[24];

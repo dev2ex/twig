@@ -65,15 +65,15 @@ static void server_side_transfers(struct smb2_context *ctx)
         const char *source = "twig-copy-source";
         const char *target = "twig-copy-destination/file";
         const char *moved = "twig-copy-destination/moved";
-        const uint32_t chunk = 1024 * 1024;
+        const uint32_t batch = TWIG_SMB_MAX_COPY_BYTES;
         const uint32_t tail = 137;
         uint8_t buffer[64 * 1024];
         uint8_t key[24];
         assert(smb2_mkdir(ctx, "twig-copy-destination") == 0);
         struct smb2fh *input = smb2_open(ctx, source, O_CREAT | O_EXCL | O_RDWR);
         assert(input);
-        for (uint32_t offset = 0; offset < 16 * chunk + tail;) {
-                uint32_t length = 16 * chunk + tail - offset;
+        for (uint32_t offset = 0; offset < batch + tail;) {
+                uint32_t length = batch + tail - offset;
                 if (length > sizeof(buffer)) length = sizeof(buffer);
                 memset(buffer, 1 + (offset / sizeof(buffer)) % 251, length);
                 int written = smb2_pwrite(ctx, input, buffer, length, offset);
@@ -88,10 +88,10 @@ static void server_side_transfers(struct smb2_context *ctx)
         int status = twig_smb_resume_key(ctx, input, key);
         if (status) fprintf(stderr, "resume key: %d %s\n", status, smb2_get_error(ctx));
         assert(status == 0);
-        status = twig_smb_copy_range(ctx, output, key, 0, 16 * chunk);
+        status = twig_smb_copy_range(ctx, output, key, 0, batch);
         if (status) fprintf(stderr, "copy range: %d %s\n", status, smb2_get_error(ctx));
         assert(status == 0);
-        assert(twig_smb_copy_range(ctx, output, key, 16 * chunk, tail) == 0);
+        assert(twig_smb_copy_range(ctx, output, key, batch, tail) == 0);
         assert(smb2_close(ctx, input) == 0);
         assert(smb2_close(ctx, output) == 0);
 
@@ -100,15 +100,15 @@ static void server_side_transfers(struct smb2_context *ctx)
         assert(smb2_stat(ctx, source, &(struct smb2_stat_64){0}) < 0);
         output = smb2_open(ctx, target, O_RDONLY);
         assert(output);
-        for (uint32_t offset = 0; offset < 16 * chunk + tail;) {
+        for (uint32_t offset = 0; offset < batch + tail;) {
                 int read = smb2_pread(ctx, output, buffer, sizeof(buffer), offset);
-                assert(read > 0 && (uint32_t)read <= 16 * chunk + tail - offset);
+                assert(read > 0 && (uint32_t)read <= batch + tail - offset);
                 for (int i = 0; i < read; ++i) {
                         assert(buffer[i] == 1 + ((offset + i) / sizeof(buffer)) % 251);
                 }
                 offset += read;
         }
-        assert(smb2_pread(ctx, output, buffer, sizeof(buffer), 16 * chunk + tail) == 0);
+        assert(smb2_pread(ctx, output, buffer, sizeof(buffer), batch + tail) == 0);
         assert(smb2_close(ctx, output) == 0);
         assert(smb2_unlink(ctx, target) == 0);
         assert(smb2_unlink(ctx, moved) == 0);

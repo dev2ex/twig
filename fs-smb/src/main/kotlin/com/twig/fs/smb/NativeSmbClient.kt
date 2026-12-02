@@ -305,8 +305,8 @@ class NativeSmbClient : AutoCloseable {
         ensureConnected()
         // A lost reply can mean the rename already landed. Do not replay it.
         when (val result = nativeMove(handle, from, to)) {
-            0 -> true
-            1 -> false
+            SMB_SUCCESS -> true
+            SMB_DECLINED -> false
             else -> throw FsException("SMB move failed ($result): ${errText()}")
         }
     }
@@ -330,26 +330,27 @@ class NativeSmbClient : AutoCloseable {
             if (length != size) throw FsException("SMB copy source size changed")
             val key = ByteArray(24)
             when (nativeResumeKey(ctx, source, key)) {
-                1 -> return@exec false
-                0 -> Unit
-                2 -> failCopyConnection()
+                SMB_DECLINED -> return@exec false
+                SMB_SUCCESS -> Unit
+                SMB_CONNECTION_LOST -> failCopyConnection()
                 else -> throw FsException("SMB copy resume key failed: ${errText()}")
             }
 
             val target = nativeOpenCopyTarget(ctx, to, offset == 0L)
             if (target == 0L) throw FsException("SMB copy target open failed: ${errText()}")
             try {
+                val maxBatch = nativeMaxCopyBytes().toLong()
                 var position = offset
                 while (position < size) {
                     checkCancelled()
-                    val batch = minOf(size - position, 16L * 1024 * 1024).toInt()
+                    val batch = minOf(size - position, maxBatch).toInt()
                     when (nativeCopyRange(ctx, target, key, position, batch)) {
-                        0 -> Unit
-                        1 -> {
+                        SMB_SUCCESS -> Unit
+                        SMB_DECLINED -> {
                             if (position == offset) return@exec false
                             throw FsException("SMB server declined the remaining copy")
                         }
-                        2 -> failCopyConnection()
+                        SMB_CONNECTION_LOST -> failCopyConnection()
                         else -> throw FsException("SMB copy range failed: ${errText()}")
                     }
                     position += batch
@@ -400,11 +401,17 @@ class NativeSmbClient : AutoCloseable {
     private external fun nativeMove(handle: Long, from: String, to: String): Int
     private external fun nativeOpenCopyTarget(handle: Long, path: String, create: Boolean): Long
     private external fun nativeResumeKey(handle: Long, source: Long, key: ByteArray): Int
+    private external fun nativeMaxCopyBytes(): Int
     private external fun nativeCopyRange(handle: Long, target: Long, key: ByteArray, offset: Long, length: Int): Int
     private external fun nativeRename(handle: Long, from: String, to: String): Int
     private external fun nativeGetLastError(handle: Long): String
 
     companion object {
+        // Mirrors enum twig_smb_result in smb_copy.h.
+        private const val SMB_SUCCESS = 0
+        private const val SMB_DECLINED = 1
+        private const val SMB_CONNECTION_LOST = 2
+
         init { System.loadLibrary("samba_jni") }
     }
 }

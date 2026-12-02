@@ -101,9 +101,6 @@ static int wait_for_reply(struct smb2_context *smb2,
 /* Twig's bounded service-loop wrapper for SMB server-side file copying. */
 #include "smb_copy.h"
 
-#define TWIG_SMB_CHUNK_SIZE (1024u * 1024u)
-#define TWIG_SMB_MAX_CHUNKS 16u
-
 struct twig_ioctl_data {
         struct sync_cb_data sync;
         uint8_t input[32 + 24 * TWIG_SMB_MAX_CHUNKS];
@@ -124,7 +121,7 @@ int twig_smb_move(struct smb2_context *smb2, const char *from, const char *to)
         int rc = smb2_rename(smb2, from, to);
         uint32_t status = smb2_get_nterror(smb2);
         if (rc < 0 && (status == SMB2_STATUS_NOT_SAME_DEVICE || twig_smb_unsupported(status))) {
-                return 1;
+                return TWIG_SMB_DECLINED;
         }
         return rc;
 }
@@ -177,13 +174,13 @@ static int twig_ioctl(struct smb2_context *smb2, struct smb2fh *file, uint32_t c
                 // until a reply arrives or the old connection is destroyed.
                 if (data->sync.is_finished) free(data);
                 else data->sync.status = SMB2_STATUS_CANCELLED;
-                return 2;
+                return TWIG_SMB_CONNECTION_LOST;
         }
         uint32_t status = data->sync.status;
         if (status == SMB2_STATUS_SUCCESS) memcpy(output, data->output, output_length);
         free(data);
-        if (status == SMB2_STATUS_SUCCESS) return 0;
-        if (twig_smb_unsupported(status)) return 1;
+        if (status == SMB2_STATUS_SUCCESS) return TWIG_SMB_SUCCESS;
+        if (twig_smb_unsupported(status)) return TWIG_SMB_DECLINED;
         smb2_set_nterror(smb2, status, "SMB copy IOCTL failed: %s", nterror_to_str(status));
         return -EIO;
 }
@@ -207,7 +204,7 @@ static uint32_t twig_read_le32(const uint8_t *data)
 int twig_smb_copy_range(struct smb2_context *smb2, struct smb2fh *target,
                         const uint8_t key[24], uint64_t offset, uint32_t length)
 {
-        if (!length || length > TWIG_SMB_CHUNK_SIZE * TWIG_SMB_MAX_CHUNKS) return -EINVAL;
+        if (!length || length > TWIG_SMB_MAX_COPY_BYTES) return -EINVAL;
         uint8_t input[32 + 24 * TWIG_SMB_MAX_CHUNKS] = {0};
         uint8_t output[12];
         memcpy(input, key, 24);
