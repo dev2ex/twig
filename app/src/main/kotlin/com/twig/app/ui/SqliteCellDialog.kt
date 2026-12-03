@@ -31,10 +31,13 @@ internal object SqliteCellDialog {
             setTextIsSelectable(true)
             setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), (8 * dp).toInt())
         }
-        AlertDialog.Builder(context).setTitle(title).setView(ScrollView(context).apply { addView(text) })
-            .setPositiveButton(R.string.dialog_close, null)
+        val dialogTitle = ClosableDialogTitle(context, title)
+        val dialog = AlertDialog.Builder(context).setCustomTitle(dialogTitle)
+            .setView(ScrollView(context).apply { addView(text) })
             .setNeutralButton(R.string.sqlite_copy) { _, _ ->
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title, copied))
-            }.show()
+            }.create()
+        dialogTitle.closeDialogOnClick(dialog)
+        dialog.show()
     }
 }

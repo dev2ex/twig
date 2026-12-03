@@ -23,8 +23,9 @@ object AboutDialog {
             val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
             activity.getString(R.string.about_version, info.versionName ?: "", PackageInfoCompat.getLongVersionCode(info))
         }.getOrDefault("")
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.settings_about)
+        val title = ClosableDialogTitle(activity, R.string.settings_about)
+        val dialog = AlertDialog.Builder(activity)
+            .setCustomTitle(title)
             .setMessage(activity.getString(R.string.about_body, version, url))
             .setPositiveButton(R.string.about_open) { _, _ ->
                 runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -34,7 +35,8 @@ object AboutDialog {
                     }
             }
             .setNeutralButton(R.string.about_copy) { _, _ -> copyUrl() }
-            .setNegativeButton(R.string.dialog_close, null)
-            .show()
+            .create()
+        title.closeDialogOnClick(dialog)
+        dialog.show()
     }
 }

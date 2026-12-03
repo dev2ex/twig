@@ -14,10 +14,17 @@ import com.twig.app.R
 
 internal class ClosableDialogTitle(
     context: Context,
-    @StringRes titleRes: Int,
+    titleText: CharSequence,
     @DrawableRes actionIconRes: Int = R.drawable.ic_close,
     @StringRes actionDescriptionRes: Int = R.string.dialog_close,
 ) : LinearLayout(context) {
+    constructor(
+        context: Context,
+        @StringRes titleRes: Int,
+        @DrawableRes actionIconRes: Int = R.drawable.ic_close,
+        @StringRes actionDescriptionRes: Int = R.string.dialog_close,
+    ) : this(context, context.getText(titleRes), actionIconRes, actionDescriptionRes)
+
     private val actionButton: ImageButton
 
     init {
@@ -26,7 +33,7 @@ internal class ClosableDialogTitle(
         gravity = Gravity.CENTER_VERTICAL
         setPaddingRelative((24 * density).toInt(), (8 * density).toInt(), (12 * density).toInt(), 0)
         val title = TextView(context).apply {
-            setText(titleRes)
+            text = titleText
             setTextAppearance(androidx.appcompat.R.style.TextAppearance_AppCompat_Title)
             ViewCompat.setAccessibilityHeading(this, true)
         }
