@@ -205,7 +205,7 @@ class IncrementalIndexScanTest {
             dialog.onBackPressed()
             assertTrue(dialog.isShowing)
 
-            dialog.findViewById<View>(R.id.btn_background)!!.performClick()
+            dialog.backgroundAction().performClick()
             looper.idle()
             assertFalse(dialog.isShowing)
             assertSame(session, IndexScanService.active)

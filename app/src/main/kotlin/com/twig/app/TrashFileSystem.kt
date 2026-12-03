@@ -13,6 +13,7 @@ class TrashFileSystem(private val ctx: Context, val store: TrashStore = TrashSto
     override val scheme = "trash"
     override val displayName get() = ctx.getString(R.string.trash_title)
     data class Item(val entry: TrashStore.Entry, val relative: String)
+    internal data class RootListing(val children: List<XFile>, val notices: List<String>)
     @Volatile private var entries = emptyMap<String, TrashStore.Entry>()
     @Volatile var notices: List<String> = emptyList()
         private set
@@ -55,15 +56,20 @@ class TrashFileSystem(private val ctx: Context, val store: TrashStore = TrashSto
         return node(path(entry, relative), if (relative.isEmpty()) entry.name else payload.file.name, payload.stat)
     }
 
+    @Synchronized
+    internal fun listRoot(): RootListing {
+        val snapshot = store.snapshot()
+        val warnings = snapshot.damaged.map { ctx.getString(R.string.trash_invalid, it) }
+        val children = snapshot.entries.map { entry ->
+            node(path(entry, ""), entry.name, store.inspectPayload(entry, "").stat)
+        }.sortedWith(order)
+        entries = snapshot.entries.associateBy(::token)
+        notices = warnings
+        return RootListing(children, warnings)
+    }
+
     override fun list(dir: XFile): List<XFile> {
-        if (dir.path == "/") {
-            val snapshot = store.snapshot()
-            entries = snapshot.entries.associateBy(::token)
-            notices = snapshot.damaged.map { ctx.getString(R.string.trash_invalid, it) }
-            return snapshot.entries.map { entry ->
-                node(path(entry, ""), entry.name, store.inspectPayload(entry, "").stat)
-            }.sortedWith(order)
-        }
+        if (dir.path == "/") return listRoot().children
         val (entry, relative) = locate(dir)
         val parentPath = path(entry, relative)
         return store.listPayload(entry, relative).map { (child, stat) ->

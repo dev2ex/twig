@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.ImageView
 import com.twig.app.Format
 import com.twig.app.OpenFiles
@@ -33,7 +34,9 @@ import java.util.zip.ZipFile
  */
 object FileIcons {
 
-    private val cache = HashMap<String, Drawable?>()
+    private data class CachedIcon(val drawable: Drawable?, val expiresAt: Long)
+
+    private val cache = HashMap<String, CachedIcon>()
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "twig-icons").apply { isDaemon = true }
     }
@@ -41,6 +44,7 @@ object FileIcons {
 
     /** Target edge for a decoded [bundleIcon]; the largest row icon is well under this. */
     private const val ICON_PX = 128
+    private const val ASSOCIATION_TTL_MS = 60_000L
 
     fun sharedSource(file: XFile): com.twig.core.SourcePresentation? =
         (runCatching { com.twig.core.FsRegistry.of(file) }.getOrNull() as? com.twig.core.SourcePresentationSource)
@@ -222,14 +226,15 @@ object FileIcons {
         val base = baseIconRes(file)
         view.setImageResource(base)
         if (useSavedDefault) {
-            val target = DefaultApps.saved(view.context, file)
+            val target = DefaultApps.configured(view.context, file)
             if (target != null) {
                 val request = Any()
                 view.iconRequest = request
                 val context = view.context.applicationContext
                 executor.execute {
                     val icon = runCatching {
-                        DefaultApps.resolveSaved(context, file, target)?.let { info ->
+                        val info = if (file.isReadable) DefaultApps.resolveSaved(context, file, target) else null
+                        info?.let {
                             val key = "activity:${target.component.flattenToString()}:${info.resolvePackageName}:${info.iconResource}"
                             loadCachedIcon(key) { info.loadIcon(context.packageManager) }
                         }
@@ -298,35 +303,36 @@ object FileIcons {
      */
     fun bindApp(view: ImageView, pkg: String) = fill(view, "pkg:$pkg")
 
+    private fun cachedIcon(key: String): CachedIcon? = synchronized(cache) {
+        cache[key]?.takeIf { it.expiresAt > SystemClock.elapsedRealtime() }
+    }
+
     private fun loadCachedIcon(key: String, load: () -> Drawable?): Drawable? {
-        synchronized(cache) {
-            if (cache.containsKey(key)) return cache[key]
-        }
-        val icon = runCatching(load).getOrNull()
-        synchronized(cache) { cache[key] = icon }
-        return icon
+        cachedIcon(key)?.let { return it.drawable }
+        val drawable = runCatching(load).getOrNull()
+        // Both matches and misses expire so changes in the system can be picked up on the next bind.
+        val expiresAt = if (key.startsWith("ext:") || key.startsWith("activity:")) {
+            SystemClock.elapsedRealtime() + ASSOCIATION_TTL_MS
+        } else Long.MAX_VALUE
+        synchronized(cache) { cache[key] = CachedIcon(drawable, expiresAt) }
+        return drawable
     }
 
     private fun fill(view: ImageView, key: String, source: String = key) {
-        view.iconRequest = key
-        synchronized(cache) {
-            if (cache.containsKey(key)) {
-                cache[key]?.let { view.setImageDrawable(it) }
-                return
-            }
+        cachedIcon(key)?.let {
+            view.iconRequest = null
+            it.drawable?.let(view::setImageDrawable)
+            return
         }
+        val request = Any()
+        view.iconRequest = request
         val ctx = view.context.applicationContext
         executor.execute {
             val icon = loadCachedIcon(key) { load(ctx, source) }
             if (icon != null) main.post {
-                if (view.iconRequest == key && view.canShowIcon()) view.setImageDrawable(icon)
+                if (view.iconRequest === request && view.canShowIcon()) view.setImageDrawable(icon)
             }
         }
-    }
-
-    /** Refresh associations and activity icons when a pane returns from the system. */
-    fun clearAppDefaults() {
-        synchronized(cache) { cache.keys.removeAll { it.startsWith("ext:") || it.startsWith("activity:") } }
     }
 
     private fun appPackageOf(file: XFile): String? =

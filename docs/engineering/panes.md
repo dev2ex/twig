@@ -13,6 +13,9 @@ including Arabic file names. Row titles, including root/group names, saved serve
 names and Add actions, align to the left edge of their title box regardless of text
 direction. Other screens keep their locale-directed layout.
 The size and date text aligns to the right edge of the metadata row.
+The shared size formatter shows exact byte counts below 1024 B and rounds scaled
+sizes to three significant digits, omitting trailing decimal zeros. From 1000 up
+to the 1024 unit boundary, it displays the whole-unit count.
 
 App list rows keep the version to the right of the name. `AppTitleRow` caps the
 version at one third of the available title width with end ellipsis, preserving
@@ -70,6 +73,8 @@ symlinks, and ordinary filesystem listings keep their existing access checks. Ex
 (`PaneFragment.syncObservers`), including attribute-only changes such as timestamp updates.
 Watcher-triggered refreshes wait for an active copy or move into a local destination
 to finish. Transfer completion refreshes both panes, including after cancellation or failure.
+The action strip's refresh button additionally resets the pane: it drops the file
+selection together with the listing (see [Operations](operations.md)).
 During a batch deleting local entries, each watching pane defers its refresh and
 catches up once the deletion session ends.
 The watchers stay registered while the app is in the
@@ -77,6 +82,9 @@ background, so a resume re-lists the current directory on any backend and re-lis
 expanded local directories only when a watcher event was missed or the app was away for
 more than five seconds. Re-reading the whole tree on every return from a file cost a stat
 per file and made the file list feel slow to come back to.
+The main activity checks storage volumes and persisted local SAF routes on IO
+when resuming. Volume broadcasts and the foreground poll share this scan path;
+both panes refresh their access metadata and trees when the result changes.
 The tree always expands/collapses **in place**, it never "enters" a directory.
 When retained row keys stay in order, the adapter computes insertions, removals and
 content changes in linear time and dispatches adjacent updates as ranges. Reordering
@@ -212,7 +220,8 @@ playlist exports. M3U network locations use `type://server/path`; malformed sing
 source addresses are skipped.
 Internal `scheme:path` keys remain separate from display text.
 
-Files and folders each have their own sort key and direction. Both offer natural name
+Folders come first by default. The sorting dialog can put files first in both list and
+grid views. Files and folders each have their own sort key and direction. Both offer natural name
 sorting by default, an alphabetical name option, and date sorting. Natural name sorting
 compares consecutive ASCII digits numerically and uses fewer leading zeros to break ties.
 Files also support size and extension sorting. Extension sorting uses natural name order
@@ -226,9 +235,9 @@ one column, and the column count adapts to the pane width / 96dp. Directories an
 expandable items (archives) always take a full row, and tree expansion logic is
 unchanged. Group sorting lives in `PaneViewModel.sortList` and applies when the
 thumbnail master switch is on or grid view is on, except in List · Compact:
-directories → [in the grid's "All files" mode: expandable archives] → files
-that can produce a thumbnail → everything else, with the user's chosen sort inside each
-group. Archives get their own group only in the "All files" grid — there they are the
+the folder group follows the chosen position, and files are grouped as
+expandable archives (in the "All files" grid), files with thumbnail support, then
+other files, with the chosen sort inside each group. Archives get their own group only in the "All files" grid — there they are the
 only full-width row in a sea of cells, and leaving one in the middle would cut the grid
 in half.
 

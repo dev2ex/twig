@@ -281,20 +281,22 @@ class DirectoryViewDialogTest {
     }
 
     @Test
-    fun `folder criterion and direction save independently for defaults and recursive overrides`() {
+    fun `sort settings persist for defaults and recursive directory overrides`() {
         withDialog { dialog ->
             assertEquals(R.id.rb_name, dialog.findViewById<RadioGroup>(R.id.rg_by)!!.checkedRadioButtonId)
             assertEquals(R.id.rf_name, dialog.findViewById<RadioGroup>(R.id.rg_folder)!!.checkedRadioButtonId)
             dialog.findViewById<RadioGroup>(R.id.rg_by)!!.check(R.id.rb_name_alphabetical)
             dialog.findViewById<CheckBox>(R.id.cb_folder_reversed)!!.isChecked = true
+            dialog.findViewById<CheckBox>(R.id.cb_files_first)!!.isChecked = true
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         }
-        assertEquals(SortSpec(by = FileSortKey.NAME_ALPHABETICAL, folderReversed = true), SortSpec.load(app))
+        assertEquals(SortSpec(by = FileSortKey.NAME_ALPHABETICAL, folderReversed = true, filesFirst = true), SortSpec.load(app))
         val customSort = SortSpec(by = FileSortKey.NAME_ALPHABETICAL,
-            folderBy = FolderSortKey.NAME_ALPHABETICAL, folderReversed = true)
+            folderBy = FolderSortKey.NAME_ALPHABETICAL, folderReversed = true, filesFirst = true)
         withDialog { dialog ->
             assertEquals(R.id.rb_name_alphabetical, dialog.findViewById<RadioGroup>(R.id.rg_by)!!.checkedRadioButtonId)
             assertTrue(dialog.findViewById<CheckBox>(R.id.cb_folder_reversed)!!.isChecked)
+            assertTrue(dialog.findViewById<CheckBox>(R.id.cb_files_first)!!.isChecked)
             dialog.findViewById<RadioGroup>(R.id.rg_scope)!!.check(R.id.scope_directory)
             assertFalse(dialog.findViewById<CheckBox>(R.id.cb_folder_reversed)!!.isEnabled)
             dialog.findViewById<CheckBox>(R.id.cb_custom_sort)!!.isChecked = true

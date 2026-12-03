@@ -58,7 +58,6 @@ import com.twig.app.isMovableSource
 import com.twig.app.favoriteFullPath
 import com.twig.app.databinding.DialogConflictBinding
 import com.twig.app.databinding.DialogCopyProgressBinding
-import com.twig.app.databinding.DialogProgressTitleBinding
 import com.twig.app.databinding.FragmentPaneBinding
 import com.twig.core.CopyEngine
 import com.twig.fs.archive.ArchiveWriter
@@ -95,6 +94,7 @@ class PaneFragment : Fragment() {
         fun onPaneTouched(self: PaneFragment)
         fun onPaneSwipe(velocityX: Float)
         fun refreshTrees()
+        val sharesTrashResumeRefresh: Boolean get() = false
         fun isPaneActive(self: PaneFragment): Boolean
         /** Main-screen copies can choose directly in the other resident pane. */
         fun chooseDestination(source: PaneFragment): Boolean = false
@@ -496,14 +496,11 @@ class PaneFragment : Fragment() {
         val returningTreeImage = awaitingImageResult && awaitingTreeImages != null
         if (!returningTreeImage) takeImageViewerResult()
         refreshSortAndView()
-        FileIcons.clearAppDefaults()
         if (::adapter.isInitialized) {
             updateSelectionCount()
             adapter.setDirectoryCountsActive(
                 Prefs.dualPane(requireContext()) ||
                     (host?.isPaneActive(this) ?: (paneIndex == 0)))
-            adapter.refreshDefaultAppIcons(requireContext())
-            adapter.refreshDefaultAppProperties()
             adapter.refreshPlaybackProgress(requireContext())
         }
         // Re-read the current directory on every backend. The expanded local directories are
@@ -512,7 +509,7 @@ class PaneFragment : Fragment() {
         // a file cost a stat per file and made the file list feel slow to come back to.
         val away = if (backgroundedAt == 0L) 0L else SystemClock.elapsedRealtime() - backgroundedAt
         val reReadExpanded = missedLocalEvents || away > RESUME_REREAD_AFTER_MS
-        viewModel.refreshOnResume(reReadExpanded)
+        viewModel.refreshOnResume(reReadExpanded, checkTrashRoot = host?.sharesTrashResumeRefresh != true)
         missedLocalEvents = false
         if (returningTreeImage) takeImageViewerResult()
         if (mapMode && mapLibrary == null && mapIndexPolicy != com.twig.app.index.ScanExclusionSettings.usageUseIndex(requireContext())) {
@@ -811,10 +808,10 @@ class PaneFragment : Fragment() {
             launchApp(file, fallbackToInfo = true)
             return
         }
-        when (DefaultApps.builtIn(file)) {
-            DefaultApps.BuiltIn.PDF -> PdfViewerActivity.start(requireContext(), file)
-            DefaultApps.BuiltIn.TEXT -> TextViewerActivity.start(requireContext(), file)
-            DefaultApps.BuiltIn.IMAGE -> {
+        when (OpenDispatch.builtIn(file)) {
+            OpenDispatch.BuiltIn.PDF -> PdfViewerActivity.start(requireContext(), file)
+            OpenDispatch.BuiltIn.TEXT -> TextViewerActivity.start(requireContext(), file)
+            OpenDispatch.BuiltIn.IMAGE -> {
                 val origin = treeNode?.let(viewModel::imageOrigin)
                 val (images, index) = origin?.let { it.images to it.startIndex } ?: viewModel.imageSiblings(file)
                 awaitingTreeImages = origin
@@ -824,10 +821,10 @@ class PaneFragment : Fragment() {
             }
             // xapk/apks/apkm: base + splits in one zip, which the system installer cannot
             // take. Streamed into a PackageInstaller session instead, see ApkBundleInstall.
-            DefaultApps.BuiltIn.BUNDLE -> ApkBundleInstall.start(requireContext(), file)
-            DefaultApps.BuiltIn.AUDIO -> openAudio(file)
-            DefaultApps.BuiltIn.PLAYLIST -> openM3u(file)
-            DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
+            OpenDispatch.BuiltIn.BUNDLE -> ApkBundleInstall.start(requireContext(), file)
+            OpenDispatch.BuiltIn.AUDIO -> openAudio(file)
+            OpenDispatch.BuiltIn.PLAYLIST -> openM3u(file)
+            OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
             // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the Open as menu.
             else -> if (!OpenFiles.openWith(requireContext(), file)) showOpenAsMenu(file)
         }
@@ -853,10 +850,10 @@ class PaneFragment : Fragment() {
                 if (i >= 0) adapter.notifyItemChanged(i)
             }
             val typed = ext?.let { com.twig.app.FileSniff.typedTwin(file, it) }
-            when (typed?.let(DefaultApps::builtIn)) {
-                DefaultApps.BuiltIn.PDF -> PdfViewerActivity.start(ctx, file)
-                DefaultApps.BuiltIn.TEXT -> TextViewerActivity.start(ctx, file)
-                DefaultApps.BuiltIn.IMAGE -> {
+            when (typed?.let(OpenDispatch::builtIn)) {
+                OpenDispatch.BuiltIn.PDF -> PdfViewerActivity.start(ctx, file)
+                OpenDispatch.BuiltIn.TEXT -> TextViewerActivity.start(ctx, file)
+                OpenDispatch.BuiltIn.IMAGE -> {
                     awaitingTreeImages = treeNode?.let(viewModel::imageOrigin)
                     awaitingIndexedMapImage = mapMode && mapLibrary != null
                     awaitingImageResult = true
@@ -864,8 +861,8 @@ class PaneFragment : Fragment() {
                 }
                 // Straight to the player rather than the music queue: the queue is rebuilt
                 // from its tracks' names, which would not say "audio".
-                DefaultApps.BuiltIn.AUDIO -> MediaPlayerActivity.start(ctx, file)
-                DefaultApps.BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file, asVideo = true)
+                OpenDispatch.BuiltIn.AUDIO -> MediaPlayerActivity.start(ctx, file)
+                OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file, asVideo = true)
                 else -> if (!OpenFiles.openWith(ctx, file)) showOpenAsMenu(file)
             }
         }
@@ -940,7 +937,7 @@ class PaneFragment : Fragment() {
                     tree = {
                         when {
                             it == OpenType.SQLITE && file.scheme != "trash" -> {
-                                if (node == null) mountTypedFile(file, it, parent = null)
+                                if (node == null) mountFile(file, it, parent = null)
                                 else viewModel.openAsSqlite(node)
                             }
                             it == OpenType.ARCHIVE && node != null && file.scheme != "trash" ->
@@ -1017,8 +1014,16 @@ class PaneFragment : Fragment() {
             refreshThumb(targets)
     }
 
+    /**
+     * The refresh button is also the pane's reset: it re-reads the listings and drops the
+     * file selection — the tree checks, the treemap tiles and the properties card that
+     * described them — so a refresh always leaves a clean state.
+     */
     fun actionRefresh() {
         viewModel.currentDir?.let(viewModel::noteChangedIn)
+        if (::adapter.isInitialized) adapter.clearSelection()
+        clearMapSelection()
+        viewModel.clearSelectionInfo()
         viewModel.refresh()
     }
 
@@ -1033,17 +1038,12 @@ class PaneFragment : Fragment() {
         viewModel.revealPath(target, focus)
     }
 
-    /** Archive from external App "Open with Twig": mount at the top of the tree and expand (see [PaneViewModel.mountExternal]). */
-    fun mountExternal(archive: XFile) {
+    /** Mount an externally opened file at the top of the tree and scroll to it. */
+    internal fun mountFile(file: XFile, openAs: OpenType?, parent: XFile?) {
         if (mapMode) exitTreemap()
         pendingScrollToCurrent = true
-        viewModel.mountExternal(archive)
-    }
-
-    internal fun mountTypedFile(file: XFile, type: OpenType, parent: XFile?) {
-        if (mapMode) exitTreemap()
-        pendingScrollToCurrent = true
-        viewModel.mountTypedFile(file, type, parent)
+        if (openAs == null) viewModel.mountExternal(file)
+        else viewModel.mountTypedFile(file, openAs, parent)
     }
 
     /** A terminal session's directory, pinned on top until the user goes back (see [PaneViewModel.mountLocated]). */
@@ -1908,8 +1908,14 @@ class PaneFragment : Fragment() {
         if (files.size < 2 || files.none { it.isDir }) files.distinctBy { it.toUri() }
         else SourceLayout.normalize(files, sourceParentLookup())
 
-    private fun sourcePaths(files: List<XFile>): Map<String, String>? = runCatching {
-        SourceLayout.paths(files, sourceParentLookup()) { root ->
+    private fun spansSourceDirectories(files: List<XFile>, parentOf: (XFile) -> XFile?): Boolean {
+        val first = files.firstOrNull() ?: return false
+        val firstDirectory = (parentOf(first) ?: first).toUri()
+        return files.drop(1).any { (parentOf(it) ?: it).toUri() != firstDirectory }
+    }
+
+    private fun sourcePaths(files: List<XFile>, parentOf: (XFile) -> XFile?): Map<String, String>? = runCatching {
+        SourceLayout.paths(files, parentOf) { root ->
             viewModel.connOf(root.scheme)?.displayLabel()
                 ?: if (root.scheme == "file") getString(R.string.group_internal_storage) else root.name.takeIf { it != "/" } ?: root.scheme
         }
@@ -2193,6 +2199,7 @@ class PaneFragment : Fragment() {
     private fun addToClipboard(files: List<XFile>) {
         if (files.isEmpty()) return
         FileClipboard.put(files)
+        adapter.clearSelection()
         toast(getString(R.string.msg_clip_added, files.size))
     }
 
@@ -2279,7 +2286,11 @@ class PaneFragment : Fragment() {
         // Keep the source snapshot while the destination picker is open.
         if (childFragmentManager.findFragmentByTag(DestinationState.CONFIRMATION_TAG) != null) return
         val state = destinationState
-        state.prepare(DestinationState.Draft(sel.toList(), dest, move, movable, relativePaths = sourcePaths(sel)))
+        val parentOf = sourceParentLookup()
+        val spansDirectories = spansSourceDirectories(sel, parentOf)
+        state.prepare(DestinationState.Draft(sel.toList(), dest, move, movable,
+            relativePaths = if (spansDirectories) sourcePaths(sel, parentOf) else emptyMap(),
+            canKeepStructure = spansDirectories))
         if (dest?.isWritableDir() == true) showDestinationConfirmation() else chooseDestination()
     }
 
@@ -2427,7 +2438,8 @@ class PaneFragment : Fragment() {
         val dest = host?.siblingOf(this)?.operationDirectory()
         val format = Prefs.compressFormat(requireContext())
         val level = Prefs.compressLevel(requireContext())
-        val paths = sourcePaths(sel)
+        val parentOf = sourceParentLookup()
+        val paths = sourcePaths(sel, parentOf)
         // Only a shared top-level directory can become the archive's enclosing name.
         // Independent roots keep their distinguishing prefixes inside the archive.
         val structureRoot = paths?.values?.firstOrNull()?.substringBefore('/')?.takeIf { root ->
@@ -2448,7 +2460,7 @@ class PaneFragment : Fragment() {
             movable = allowMove && sel.all { it.isMovableSource() },
             compression = DestinationState.Compression(name, format, level = level, sourceDirectory = sourceDirectory,
                 structureRoot = structureRoot),
-            relativePaths = paths)
+            relativePaths = paths, canKeepStructure = spansSourceDirectories(sel, parentOf))
         draft.compression?.saveToSource = dest?.let { draft.blockReason(it) == null } != true &&
             sourceDirectory?.let { draft.blockReason(it) == null } == true
         if (immediate && dest != null && draft.blockReason(dest) == null) {
@@ -4123,7 +4135,7 @@ class PaneFragment : Fragment() {
         if (key?.startsWith(Prefs.DEFAULT_APP_PREFIX) == true) {
             _b?.list?.post {
                 if (_b != null) {
-                    adapter.refreshDefaultAppIcons(requireContext(), key)
+                    adapter.refreshDefaultAppIcons(key)
                     adapter.refreshDefaultAppProperties(key)
                 }
             }

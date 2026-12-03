@@ -123,8 +123,8 @@ normal signing/encryption. Connection teardown clears the session flags.
 
 `python3 tools/test_smb_guest.py` builds the vendored library and tests disposable
 `dperson/samba` fixtures on Linux. It covers SMB2.1/3.1.1, guest and anonymous
-connections, share enumeration, file operations, named authentication, and client/server
-signing and encryption requirements. It requires a cached Docker image and does not
+connections, share enumeration, file operations, named authentication, client/server
+signing and encryption requirements, and same-share server-side file copy and rename. It requires a cached Docker image and does not
 publish ports or mount host directories.
 
 ## Navigation and metadata APIs

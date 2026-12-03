@@ -51,8 +51,9 @@
   registered on the real device and `sm unmount`/`sm mount` never triggered either. So "appears
   when plugged in" and "disappears when removed" can only come from the main UI **polling every
   few seconds while in the foreground** (`MainActivity.pollVolumes`, 3 s, `repeatOnLifecycle
-  (RESUMED)`, stopping automatically when it leaves the foreground). The two event channels are
-  kept for ordinary SD cards.
+  (RESUMED)`, stopping automatically when it leaves the foreground). Register the outer
+  coroutine once per activity. It survives pauses and restarts its polling loop on resume.
+  Starting a new one on every resume duplicates the existing loops.
 - **★ And `getStorageVolumes()` did return that volume all along.** Round one blamed "not
   scannable" on "invisible volumes do not appear in the list" — **wrong**; the "list
   `/mnt/media_rw` on the privileged side as a supplementary source" that followed from that wrong

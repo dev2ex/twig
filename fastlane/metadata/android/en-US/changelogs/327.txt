@@ -1,0 +1,5 @@
+• Prevent data loss when an S3 object changes during a multipart move.
+• Speed up same-server copy and move on supported SFTP, SMB, WebDAV, FTP and S3 servers.
+• Text and Markdown support RTL text. Put line numbers on either side or hide them.
+• Preview animated images and unreadable pages while swiping.
+• Refresh clears selection. Clipboard paste reappears when checks are cleared. Improve size formatting and progress for transfers without byte counts.

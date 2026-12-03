@@ -148,7 +148,7 @@ class DeleteProgressTest {
         waitFor { Transfers.active != null }
         val running = Transfers.active!!
         val progress = ShadowDialog.getLatestDialog()!!
-        progress.findViewById<android.view.View>(R.id.btn_background).performClick()
+        progress.backgroundAction().performClick()
         assertNull(Transfers.ui)
         assertFalse(progress.isShowing)
         DeleteUi.runConfirmed(host.get(), host.get().lifecycleScope, work) { fail("busy task must not run") }

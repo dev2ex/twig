@@ -805,33 +805,62 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     private var trashPresenceLoaded = false
     private var trashRefresh: kotlinx.coroutines.Job? = null
+    private var trashResetPending = false
+    private val trashRoot = XFile("trash", "/", isDir = true, canWrite = false)
+    private val trashRootKey = fileKey(trashRoot)
+
+    internal fun refreshTrashOnResume(sibling: PaneViewModel? = null) {
+        if (!Prefs.trashEnabled(getApplication())) return
+        if (sibling == null) {
+            refreshTrashRoot()
+            return
+        }
+        val listing = viewModelScope.async(io) { readTrashRoot() }
+        refreshTrashRoot(load = { listing.await() })
+        sibling.refreshTrashRoot(load = { listing.await() })
+    }
+
+    private fun readTrashRoot(): Listing? = runCatching { listChildren(trashRoot) }.getOrNull()
 
     /** Probe even a hidden/collapsed root so a new deletion can make it visible again. */
-    private fun refreshTrashRoot(resetExpansion: Boolean = false) {
+    private fun refreshTrashRoot(
+        resetExpansion: Boolean = false,
+        load: suspend () -> Listing? = { withContext(io) { readTrashRoot() } },
+    ) {
         if (!Prefs.trashEnabled(getApplication())) return
+        trashResetPending = trashResetPending || resetExpansion
         trashRefresh?.cancel()
         trashRefresh = viewModelScope.launch {
-            val root = XFile("trash", "/", isDir = true, canWrite = false)
-            val listing = withContext(io) { runCatching { listChildren(root) }.getOrNull() }
+            val listing = load() ?: return@launch
+            if (!Prefs.trashEnabled(getApplication())) return@launch
+            val wasVisible = showsTrashRoot()
+            val previous = children[trashRootKey]
+            val previousNotices = trashNotices
+            val previousSelection = currentKey
+            val reset = trashResetPending
+            trashResetPending = false
             trashPresenceLoaded = true
-            if (listing != null) {
-                val key = fileKey(root)
-                if (resetExpansion) {
-                    children.keys.filter { it.startsWith("f:trash:") }.forEach { children.remove(it) }
-                    synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") && it != key } }
-                }
-                putListing(key, listing)
-                if (listing.children.isEmpty() && trashNotices.isEmpty()) {
-                    synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") } }
-                    if (currentDir?.scheme == "trash") { currentDir = null; currentKey = null }
-                } else if (resetExpansion && currentDir?.scheme == "trash") {
-                    currentDir = root
-                    currentKey = key
-                }
+            if (reset) {
+                children.keys.filter { it.startsWith("f:trash:") }.forEach { children.remove(it) }
+                synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") && it != trashRootKey } }
             }
-            rebuild()
+            putListing(trashRootKey, listing)
+            if (!showsTrashRoot()) {
+                synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") } }
+                if (currentDir?.scheme == "trash") { currentDir = null; currentKey = null }
+            } else if (reset && currentDir?.scheme == "trash") {
+                currentDir = trashRoot
+                currentKey = trashRootKey
+            }
+            if (reset || wasVisible != showsTrashRoot() || previousSelection != currentKey ||
+                (trashRootKey in expanded && (previous != children[trashRootKey] || previousNotices != trashNotices))) {
+                rebuild()
+            }
         }
     }
+
+    private fun showsTrashRoot(): Boolean =
+        !trashPresenceLoaded || children[trashRootKey]?.isNotEmpty() != false || trashNotices.isNotEmpty()
 
     fun refreshTrash() = refreshTrashRoot(resetExpansion = true)
 
@@ -869,7 +898,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         if (keepsServerOrder(key)) return list
         val app = getApplication<Application>()
         val view = DirectoryViewStore.resolve(directoryViews, dir, parentOf = ::directoryViewParent)
-        val cmp = (view.sort ?: sort).comparator { file ->
+        val spec = view.sort ?: sort
+        val cmp = spec.comparator { file ->
             if (file.scheme == "trash") (FsRegistry.of(file) as? com.twig.app.TrashFileSystem)?.deletedAt(file) ?: 0L
             else file.lastModified
         }
@@ -877,11 +907,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         // Compact rows preserve the selected sort even with thumbnails enabled.
         if (grid == 3 || (!Prefs.thumbs(app) && grid == 0)) return SortRules.sorted(list, cmp, null)
         // Grid "All files" mode: archives, like directories, render as full expandable rows;
-        // wedged between cells they'd split the grid, so they cluster right after directories;
+        // wedged between cells they'd split the grid, so they cluster at the start of the file group;
         // in other modes an archive is a normal row and doesn't deserve its own group.
         val archivesFirst = grid == 2
         return SortRules.sorted(list, cmp) { f ->
-            SortRules.groupOf(f.isDir, expandableArchive(f) || isSqlite(f), Thumbs.canThumb(f), archivesFirst)
+            SortRules.groupOf(f.isDir, expandableArchive(f) || isSqlite(f), Thumbs.canThumb(f), archivesFirst, spec.filesFirst)
         }
     }
 
@@ -2370,7 +2400,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * Events that arrive while the app sits in the background are remembered by the pane
      * and replayed here, so a change made in another app still shows up.
      */
-    fun refreshOnResume(reReadExpanded: Boolean = false) {
+    fun refreshOnResume(reReadExpanded: Boolean = false, checkTrashRoot: Boolean = true) {
         reloadIndexBrowser(clearBeforeRead = true)
         val policy = com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(getApplication())
         if (policy != propertiesIndexPolicy) {
@@ -2378,7 +2408,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             _state.value.rows.filterIsInstance<InfoNode>().filter { it.selection || it.file.isDir }
                 .distinctBy { if (it.selection) "selection" else fileKey(it.file) }.forEach { updateInfoStats(it) }
         }
-        refreshTrashRoot()
+        if (checkTrashRoot) refreshTrashRoot()
         val targets = LinkedHashMap<String, XFile>()
         if (reReadExpanded) localRefreshTargets().forEach { (key, file) -> targets[key] = file }
         expandedSnapshot().forEach { key ->
@@ -2391,6 +2421,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             // Archive rows keep the host file in keyFile, while currentDir is the mounted root.
             currentKey?.takeIf { mountRoots[it] == dir }?.let { key -> targets[key] = dir }
         }
+        targets.remove(trashRootKey) // The root probe already lists it, even when collapsed.
         refreshQuietly(targets.toList(), expandedOnly = false)
     }
 
@@ -2499,7 +2530,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         reloadIndexBrowser()
         refreshTrashRoot()
-        val targets = expandedSnapshot().filterNot { it.startsWith("index:") }.mapNotNull { k -> keyFile[k]?.let { k to it } }
+        val targets = expandedSnapshot().filterNot { it == trashRootKey || it.startsWith("index:") }
+            .mapNotNull { key -> keyFile[key]?.let { key to it } }
         val (databases, directories) = targets.partition { (key, file) -> isSqlite(file, key) }
         databases.forEach { (key, file) -> sqliteTree.refresh(key, file) }
         viewModelScope.launch {
@@ -2748,6 +2780,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private fun closeSelectionInfo() {
         selectionInfo?.scan?.job?.cancel()
         selectionInfo = null
+    }
+
+    /**
+     * Drop the properties card of the current selection. The refresh button clears the
+     * selection itself, so the card describing it would be a snapshot of nothing.
+     */
+    fun clearSelectionInfo() {
+        if (selectionInfo == null) return
+        closeSelectionInfo()
+        rebuild()
     }
 
     /** The next rebuild discards card caches and cancels their loading and directory scans. */
@@ -3978,7 +4020,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * go through the claim/land/[abandoned] dance (session restore, favorites) and so have nothing meaningful to check.
      */
     private fun listChildren(file: XFile, rowKey: String? = null): Listing =
-        if (file.isDir) {
+        if (file.scheme == "trash" && file.path == "/") {
+            val fs = FsRegistry.of(file)
+            val root = (fs as? com.twig.app.TrashFileSystem)?.listRoot()
+            if (root == null) Listing(fs.list(file)) else Listing(root.children, trashNotices = root.notices)
+        } else if (file.isDir) {
             val fs = FsRegistry.of(file)
             val app = getApplication<Application>()
             if (file.scheme == "file" && file.path == PrivateSpace.directory(app).path) {
@@ -4006,7 +4052,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             }.let { entries -> if (ownChild != null && entries.none { it.path == ownChild.path }) entries + ownChild else entries }
             Listing(
                 children = kids,
-                trashNotices = (fs as? com.twig.app.TrashFileSystem)?.notices?.takeIf { file.path == "/" },
                 dataRootAccess = if (AndroidDataAccess.isRoot(file)) file.path to (listed.getOrNull()?.let {
                     AndroidDataAccess.instance?.hasFullListing(file, it) == true
                 } == true) else null,
@@ -4308,9 +4353,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 addGroup(rows, "cmp", str(R.string.compare_saved))
             }
             repeat(4) { addNextRoot() }
-            if (trashEnabled && (!trashPresenceLoaded ||
-                    children[fileKey(XFile("trash", "/", isDir = true))]?.isNotEmpty() != false || trashNotices.isNotEmpty())) {
-                addFile(rows, XFile("trash", "/", isDir = true, canWrite = false), 0, str(R.string.trash_title))
+            if (trashEnabled && showsTrashRoot()) {
+                addFile(rows, trashRoot, 0, str(R.string.trash_title))
             }
             while (orderedRoots.hasNext()) addNextRoot()
         }

@@ -301,9 +301,8 @@ object Thumbs {
         return if (f.isDir) {
             // Directories normally have no thumbnail, but media-server
             // episodes/albums/photo-albums **are themselves directories**, and they
-            // have ready-made posters (see [hasCover]). Sorting is unaffected: in
-            // `SortRules.groupOf` isDir is the higher-priority bucket, so directories
-            // still come before files and still take a full row.
+            // have ready-made posters (see [hasCover]). They still take a full row
+            // and sort with the directory group.
             hasCover(f)
         } else {
             OpenFiles.isImage(f) || OpenFiles.isVideo(f) || OpenFiles.isAudio(f) ||

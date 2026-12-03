@@ -6,6 +6,7 @@ import com.twig.app.Connections
 import com.twig.app.MainActivity
 import com.twig.app.OpenFiles
 import com.twig.app.Prefs
+import com.twig.app.R
 import com.twig.app.PlaylistStore
 import com.twig.app.PlaylistTrack
 import com.twig.app.ShareSourceFileSystem
@@ -13,6 +14,7 @@ import com.twig.app.SortSpec
 import com.twig.app.sqlite.SqliteSession
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
+import com.twig.fs.archive.Archives
 
 /**
  * Auto-dispatch an arbitrary [XFile] to the matching built-in viewer/player — the same
@@ -25,36 +27,63 @@ import com.twig.core.XFile
  */
 object OpenDispatch {
 
-    /**
-     * @param mime Fallback used only when the extension is unrecognised (a content:// display
-     *   name often lacks a suffix); ignored otherwise.
-     */
+    internal enum class BuiltIn(val label: Int) {
+        PDF(R.string.default_app_pdf),
+        TEXT(R.string.settings_section_text),
+        IMAGE(R.string.info_section_image),
+        BUNDLE(R.string.install_title),
+        AUDIO(R.string.info_track_audio),
+        PLAYLIST(R.string.music_playlists),
+        VIDEO(R.string.info_track_video),
+        ARCHIVE(R.string.open_type_archive),
+        SQLITE(R.string.open_type_sqlite),
+    }
+
+    internal fun builtIn(file: XFile): BuiltIn? = when {
+        OpenFiles.canViewPdf(file) -> BuiltIn.PDF
+        OpenFiles.isText(file) -> BuiltIn.TEXT
+        OpenFiles.isImage(file) -> BuiltIn.IMAGE
+        OpenFiles.isApkBundle(file) -> BuiltIn.BUNDLE
+        OpenFiles.isAudio(file) -> BuiltIn.AUDIO
+        OpenFiles.isPlaylist(file) -> BuiltIn.PLAYLIST
+        OpenFiles.isVideo(file) -> BuiltIn.VIDEO
+        else -> null
+    }
+
+    private fun builtInForMime(mime: String?): BuiltIn? {
+        val type = mime?.lowercase()
+        if (type == "application/pdf") return BuiltIn.PDF
+        return when (type?.substringBefore('/')) {
+            "text" -> BuiltIn.TEXT
+            "image" -> BuiltIn.IMAGE
+            "audio" -> BuiltIn.AUDIO
+            "video" -> BuiltIn.VIDEO
+            else -> null
+        }
+    }
+
+    /** SQLite accepts an explicit MIME type. Other MIME types are used as a fallback. */
     fun open(ctx: Context, file: XFile, mime: String? = null) {
-        when {
-            SqliteSession.recognizesMime(mime) || SqliteSession.recognizes(file) ->
-                ctx.startActivity(MainActivity.typedMountIntent(ctx, file, OpenType.SQLITE))
-            // APK is also a zip, but the tree by default doesn't expand it as an archive
-            // (see PaneViewModel.expandableArchive); mounting it would just yield a dead
-            // row you can't open. Handing it to the system installer fits the use case better.
-            OpenFiles.isApk(file) -> if (!OpenFiles.openWith(ctx, file)) HexViewerActivity.start(ctx, file)
-            com.twig.fs.archive.Archives.isArchive(file) -> mountArchive(ctx, file)
-            OpenFiles.canViewPdf(file) -> PdfViewerActivity.start(ctx, file)
-            OpenFiles.isText(file) -> TextViewerActivity.start(ctx, file)
-            OpenFiles.isImage(file) -> openImage(ctx, file)
-            OpenFiles.isPlaylist(file) -> openM3u(ctx, file)
-            OpenFiles.isAudio(file) -> openAudio(ctx, file)
-            OpenFiles.isVideo(file) -> MediaPlayerActivity.start(ctx, file)
-            // A content:// display name often has no suffix, so the extension rules above miss;
-            // PDF is the one application/* type we open ourselves, and it is matched whole
-            // rather than by major type (an "application" bucket would swallow everything).
-            mime?.lowercase() == "application/pdf" -> PdfViewerActivity.start(ctx, file)
-            else -> when (mime?.substringBefore('/')?.lowercase()) {
-                "text" -> TextViewerActivity.start(ctx, file)
-                "image" -> openImage(ctx, file)
-                "audio" -> openAudio(ctx, file)
-                "video" -> MediaPlayerActivity.start(ctx, file)
-                else -> HexViewerActivity.start(ctx, file) // unrecognised types can at least show their bytes
+        val type = when {
+            SqliteSession.recognizesMime(mime) || SqliteSession.recognizes(file) -> BuiltIn.SQLITE
+            // Let the system installer handle APKs before checking archive formats.
+            OpenFiles.isApk(file) -> {
+                if (!OpenFiles.openWith(ctx, file)) HexViewerActivity.start(ctx, file)
+                return
             }
+            Archives.isArchive(file) -> BuiltIn.ARCHIVE
+            else -> builtIn(file) ?: builtInForMime(mime)
+        }
+        when (type) {
+            BuiltIn.SQLITE -> ctx.startActivity(MainActivity.mountIntent(ctx, file, OpenType.SQLITE))
+            BuiltIn.ARCHIVE, BuiltIn.BUNDLE -> mountArchive(ctx, file)
+            BuiltIn.PDF -> PdfViewerActivity.start(ctx, file)
+            BuiltIn.TEXT -> TextViewerActivity.start(ctx, file)
+            BuiltIn.IMAGE -> openImage(ctx, file)
+            BuiltIn.PLAYLIST -> openM3u(ctx, file)
+            BuiltIn.AUDIO -> openAudio(ctx, file)
+            BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file)
+            null -> HexViewerActivity.start(ctx, file)
         }
     }
 

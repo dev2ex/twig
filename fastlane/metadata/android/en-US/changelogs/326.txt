@@ -1,0 +1,5 @@
+• Choose how to open a file, set default apps, and save the opening mode in shortcuts.
+• Open SQLite files in external apps and see the database path while browsing.
+• Customize toolbar shortcuts, reorder saved items by dragging, and set a video auto-loop threshold.
+• Swipe between images with smoother transitions and keep the zoom mode while paging.
+• Reduce delays in browsing, resuming, copying, moving, and deleting files. Fix RTL layout and SSH command shortcuts.

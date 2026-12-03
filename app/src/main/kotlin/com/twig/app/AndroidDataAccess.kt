@@ -11,19 +11,24 @@ import com.twig.core.FsException
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 /** Persisted external-storage grants keep their original local paths in the file tree. */
 class AndroidDataAccess(private val ctx: Context) {
     private val saf = SafFileSystem(ctx)
     private data class Grant(val uri: Uri, val id: String, val path: String, val write: Boolean, val direct: Boolean)
     @Volatile private var grants = emptyList<Grant>()
+    private val refreshSequence = AtomicLong()
+    private var appliedRefresh = 0L
+    @Volatile internal var revision = 0L
+        private set
 
     init { refresh() }
 
     fun refresh(): Boolean {
-        val before = grants
+        val sequence = refreshSequence.incrementAndGet()
         val volumes = StorageVolumes.cached(ctx)
-        grants = ctx.contentResolver.persistedUriPermissions.flatMap { permission ->
+        val next = ctx.contentResolver.persistedUriPermissions.flatMap { permission ->
             if (!permission.isReadPermission) return@flatMap emptyList()
             val uri = permission.uri
             if (uri.authority != AUTHORITY) return@flatMap emptyList()
@@ -48,7 +53,15 @@ class AndroidDataAccess(private val ctx: Context) {
                 Grant(uri, id, path, permission.isWritePermission, direct)
             }
         }.sortedByDescending { it.path.length }
-        return grants != before
+        // A grant added or revoked explicitly may be published while an older scan is still on IO.
+        return synchronized(this) {
+            if (sequence < appliedRefresh) return@synchronized false
+            appliedRefresh = sequence
+            if (grants == next) return@synchronized false
+            grants = next
+            revision++
+            true
+        }
     }
 
     fun route(path: String): FileSystem? {

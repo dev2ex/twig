@@ -240,3 +240,12 @@ interface RandomSource : java.io.Closeable {
     /** Total length; returns <=0 when unknown. */
     fun length(): Long
 }
+
+/** Marks an output stream that uploads its buffered contents during close. */
+interface DeferredUpload
+
+/** A native move composed of multiple requests that can stop between them. */
+interface CancellableMove {
+    /** [checkCancelled] throws when the transfer has been cancelled. */
+    fun moveWithin(src: XFile, destDir: XFile, newName: String, checkCancelled: () -> Unit): Boolean
+}

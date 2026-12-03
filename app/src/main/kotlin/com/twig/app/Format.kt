@@ -2,6 +2,9 @@ package com.twig.app
 
 import android.content.Context
 import android.content.res.Resources
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.text.DateFormat
 import java.text.DecimalFormat
 import java.util.Date
@@ -17,18 +20,23 @@ object Format {
     )
     // File properties can be fetched concurrently; DateFormat is not thread-safe.
     private val dates = ThreadLocal<DateFormats>()
-    private val sizeFmt = DecimalFormat("#.#")
+    private val sizeUnits = arrayOf("KB", "MB", "GB", "TB")
+    private val sizePrecision = MathContext(3, RoundingMode.HALF_UP)
+    private val sizeFormats = ThreadLocal<DecimalFormat>()
 
     fun size(bytes: Long): String {
         if (bytes < 1024) return "$bytes B"
-        val units = arrayOf("KB", "MB", "GB", "TB")
         var v = bytes / 1024.0
         var i = 0
-        while (v >= 1024 && i < units.lastIndex) {
+        while (v >= 1024 && i < sizeUnits.lastIndex) {
             v /= 1024.0
             i++
         }
-        return "${sizeFmt.format(v)} ${units[i]}"
+        val format = sizeFormats.get() ?: DecimalFormat("0.##").also { sizeFormats.set(it) }
+        // Keep all four integer digits just below the next unit boundary.
+        val displayValue = if (v >= 1000 && v < 1024) v.toLong()
+            else BigDecimal(v, sizePrecision)
+        return "${format.format(displayValue)} ${sizeUnits[i]}"
     }
 
     /**

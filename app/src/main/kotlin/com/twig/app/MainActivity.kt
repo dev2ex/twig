@@ -47,8 +47,11 @@ import com.twig.app.ui.sizeIconsLikeRows
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.core.isWritableDir
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * X-plore-style dual pane:
@@ -80,19 +83,17 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         private const val EXTRA_REVEAL_PATH = "reveal_path"
         private const val EXTRA_REVEAL_FILE = "reveal_file"
 
-        private const val EXTRA_MOUNT_SCHEME = "mount_scheme"
-        private const val EXTRA_MOUNT_PATH = "mount_path"
-        private const val EXTRA_MOUNT_NAME = "mount_name"
-        private const val EXTRA_TYPED_MOUNT = "typed_mount"
-        private data class TypedMount(val file: XFile, val type: OpenType, val parent: XFile?)
-        private var typedMount: Pair<String, TypedMount>? = null
+        private const val EXTRA_MOUNT = "typed_mount"
+        private data class MountRequest(val file: XFile, val openAs: OpenType?, val parent: XFile?)
+        private var mountRequest: Pair<String, MountRequest>? = null
 
-        internal fun typedMountIntent(ctx: Context, file: XFile, type: OpenType, parent: XFile? = null): Intent {
+        /** A null [openAs] opens a recognized archive using its file name. The relay's read grant stays with its task. */
+        internal fun mountIntent(ctx: Context, file: XFile, openAs: OpenType? = null, parent: XFile? = null): Intent {
             val token = java.util.UUID.randomUUID().toString()
-            typedMount = token to TypedMount(file, type, parent)
+            mountRequest = token to MountRequest(file, openAs, parent)
             return Intent(ctx, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_TYPED_MOUNT, token)
+                .putExtra(EXTRA_MOUNT, token)
                 .apply {
                     if (file.scheme == ShareSourceFileSystem.SCHEME && file.path.startsWith("content://")) {
                         data = Uri.parse(file.path)
@@ -101,7 +102,6 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 }
         }
 
-        private const val EXTRA_MOUNT_SIZE = "mount_size"
         private const val EXTRA_LOCATE_SCHEME = "locate_scheme"
         private const val EXTRA_LOCATE_PATH = "locate_path"
         private const val EXTRA_LOCATE_LABEL = "locate_label"
@@ -111,22 +111,6 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
         /** Interval (ms) for polling removable volumes while in the foreground (see [pollVolumes]). */
         private const val VOLUME_POLL_MS = 3000L
-
-
-        /**
-         * "Open with Twig" for an archive ([ui.ViewIntentActivity]): mount it at the top of
-         * the current pane as a row that expands in place. ★ Don't add FLAG_ACTIVITY_NEW_TASK
-         * — the temporary read grant on a content:// follows the receiving task stack, so
-         * a new stack wouldn't be able to read it (see ViewIntentActivity's class comment).
-         */
-        fun mountIntent(ctx: Context, file: XFile): Intent =
-            Intent(ctx, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(EXTRA_MOUNT_SCHEME, file.scheme)
-                putExtra(EXTRA_MOUNT_PATH, file.path)
-                putExtra(EXTRA_MOUNT_NAME, file.name)
-                putExtra(EXTRA_MOUNT_SIZE, file.size)
-            }
 
         /**
          * Jump to the file manager and locate a directory in the tree (used by the music
@@ -191,9 +175,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private var pendingReveal: XFile? = null
     /** File inside the pending target to scroll to (optional, see [revealIntent]). */
     private var pendingRevealFile: XFile? = null
-    /** External archive waiting to mount (see [mountIntent]); same — wait until the pane is ready before mounting. */
-    private var pendingMount: XFile? = null
-    private var pendingTypedMount: TypedMount? = null
+    private var pendingMount: MountRequest? = null
     private var pendingLocate: XFile? = null
     private var pendingLocateLabel: String? = null
     /** Returning from a notification tap: re-attach the transfer progress dialog once the pane is ready (see [transferIntent]). */
@@ -297,6 +279,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             title = { com.twig.app.ui.AboutDialog.show(this) },
         )
         TwigApp.registerBaseFs(this) // Base sources (local / archive / SAF / apps / content://)
+        volumeRevision = StorageVolumes.revision
+        grantRevision = AndroidDataAccess.instance?.revision
 
         uiSig = Prefs.uiSignature(this)
         wireStrip(b.browser.stripLeft)
@@ -402,20 +386,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
     private fun readMountExtras(intent: Intent?) {
         // MainActivity is exported. The token only resolves to a file supplied by a Twig relay.
-        val token = intent?.getStringExtra(EXTRA_TYPED_MOUNT)
-        val request = typedMount
-        if (request != null && request.first == token) {
-            typedMount = null
-            pendingTypedMount = request.second
-            return
-        }
-        val scheme = intent?.getStringExtra(EXTRA_MOUNT_SCHEME) ?: return
-        val path = intent.getStringExtra(EXTRA_MOUNT_PATH) ?: return
-        pendingMount = XFile(
-            scheme, path, isDir = false,
-            size = intent.getLongExtra(EXTRA_MOUNT_SIZE, 0L),
-            displayName = intent.getStringExtra(EXTRA_MOUNT_NAME),
-        )
+        val request = mountRequest ?: return
+        if (request.first != intent?.getStringExtra(EXTRA_MOUNT)) return
+        mountRequest = null
+        pendingMount = request.second
     }
 
     private fun applyPendingReveal() {
@@ -424,13 +398,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             pendingShowTransfer = false
             activePane()?.showTransferBox()
         }
-        pendingTypedMount?.let { (file, type, parent) ->
-            pendingTypedMount = null
-            activePane()?.mountTypedFile(file, type, parent)
-        }
-        pendingMount?.let {
+        pendingMount?.let { (file, openAs, parent) ->
             pendingMount = null
-            activePane()?.mountExternal(it)
+            activePane()?.mountFile(file, openAs, parent)
         }
         pendingLocate?.let {
             pendingLocate = null
@@ -508,8 +478,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         for (s in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) applyStripState(s, hideTitleBar)
         applyToolbarItems()
         // SD cards / USB drives are usually inserted/removed while the app isn't in the foreground; rescan on return — only refresh the tree if something changed
-        rescanVolumes()
-        if (AndroidDataAccess.instance?.refresh() == true) onSafGrantsChanged()
+        rescanVolumes(checkGrants = true)
         pollVolumes()
     }
 
@@ -531,19 +500,42 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         override fun onReceive(context: Context?, intent: Intent?) = consumeFinishedTransfer()
     }
 
-    /** Rescan removable volumes, refresh the volume row on both trees when something changed. One binder IPC, done on the main thread. */
-    private fun rescanVolumes() {
-        if (StorageVolumes.refresh(this)) {
-            AndroidDataAccess.instance?.refresh()
-            refreshTrees()
-            onSafGrantsChanged()
+    private var volumeScan: Job? = null
+    private var pendingGrantCheck: Boolean? = null
+    private var volumeRevision = 0L
+    private var grantRevision: Long? = null
+
+    /** Coalesce requests that arrive during a scan, keeping any pending resume grant check. */
+    private fun rescanVolumes(checkGrants: Boolean = false) {
+        pendingGrantCheck = checkGrants || pendingGrantCheck == true
+        if (volumeScan?.isActive == true) return
+        volumeScan = lifecycleScope.launch {
+            val app = applicationContext
+            while (true) {
+                val check = pendingGrantCheck ?: break
+                pendingGrantCheck = null
+                val previousVolumes = volumeRevision
+                val volumes = withContext(Dispatchers.IO) {
+                    StorageVolumes.refresh(app)
+                    val volumes = StorageVolumes.revision
+                    if (check || volumes != previousVolumes) AndroidDataAccess.instance?.refresh()
+                    volumes
+                }
+                // This refresh also rebuilds both trees after updating their storage metadata.
+                val volumesChanged = volumes != volumeRevision
+                if (volumesChanged || AndroidDataAccess.instance?.revision != grantRevision) {
+                    volumeRevision = volumes
+                    onSafGrantsChanged()
+                }
+                if (check || volumesChanged) refreshTrashAfterVolumeScan()
+            }
         }
     }
 
     /** Plug/unplug while in foreground: refresh the volume row on both trees when something changed.
      *  ★ Registration goes at the very top of onResume: several paths below early-return (locked / recreate on layout change) but still walk into onPause, so a missed registration would unregister a never-registered receiver there. */
     private val volumeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) = rescanVolumes()
+        override fun onReceive(c: Context?, i: Intent?) { rescanVolumes() }
     }
 
     /**
@@ -556,10 +548,14 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
      * event paths were tried, none fired once, while `getStorageVolumes()` does return
      * that volume. So those two channels stay to cover ordinary SD cards; the actual
      * fallback for "plug-in shows up immediately" is here.
-     * Cost is one binder IPC, and it auto-stops outside RESUMED.
+     * Poll requests stop outside RESUMED. An in-flight scan can finish and publish
+     * its result so the next resume cannot miss a change already recorded in the cache.
      */
+    private var volumePoll: Job? = null
+
     private fun pollVolumes() {
-        lifecycleScope.launch {
+        if (volumePoll != null) return
+        volumePoll = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     delay(VOLUME_POLL_MS)
@@ -745,8 +741,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun renderClipBar(s: FileClipboard.State = FileClipboard.state.value) {
-        b.clipBar.visibility = if (s.items.isEmpty() || destinationSource() != null) View.GONE else View.VISIBLE
-        if (s.items.isEmpty()) return
+        val hasChecks = (0..1).any { index ->
+            paneAt(index)?.takeIf { it.isAdded }?.viewModel?.selection?.keys?.isNotEmpty() == true
+        }
+        val visible = s.items.isNotEmpty() && destinationSource() == null && !hasChecks
+        b.clipBar.visibility = if (visible) View.VISIBLE else View.GONE
+        if (!visible) return
         b.tvClip.text =
             if (s.items.size == 1) getString(R.string.clip_bar_one, s.items[0].name)
             else getString(R.string.clip_bar_n, s.items.size)
@@ -981,7 +981,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         applyLayoutMode()
         // Wait for the fragment transaction to land and the panes to be ready.
-        if (pendingReveal != null || pendingMount != null || pendingTypedMount != null || pendingLocate != null) {
+        if (pendingReveal != null || pendingMount != null || pendingLocate != null) {
             b.root.post { applyPendingReveal() }
         }
     }
@@ -989,6 +989,14 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     // ---- Host ----
 
     override fun siblingOf(self: PaneFragment): PaneFragment? = paneAt(1 - self.paneIndex)
+
+    override val sharesTrashResumeRefresh: Boolean get() = true
+
+    private fun refreshTrashAfterVolumeScan() {
+        val left = paneAt(0)?.viewModel
+        val right = paneAt(1)?.viewModel
+        if (left != null) left.refreshTrashOnResume(right) else right?.refreshTrashOnResume()
+    }
 
     override fun focusPane(pane: PaneFragment) = setActiveIndex(pane.paneIndex)
 
@@ -1016,6 +1024,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
      * (only [setActiveIndex] and [onClipTargetChanged] used to call [syncStripEnabled]).
      */
     override fun onSelectionChanged() {
+        renderClipBar()
         syncStripEnabled()
     }
 
@@ -1056,6 +1065,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     override fun onSafGrantsChanged() {
+        grantRevision = AndroidDataAccess.instance?.revision
         paneAt(0)?.viewModel?.refreshDocumentAccess()
         paneAt(1)?.viewModel?.refreshDocumentAccess()
     }

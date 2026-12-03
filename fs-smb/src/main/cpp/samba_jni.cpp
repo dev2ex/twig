@@ -14,6 +14,7 @@ extern "C" {
 
 #include <fcntl.h>
 #include "smb_credentials.h"
+#include "smb_copy.h"
 
 #define TAG "TwigSmbJNI"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
@@ -300,6 +301,57 @@ Java_com_twig_fs_smb_NativeSmbClient_nativeRename(
     int ret = smb2_rename(ctx, from, to);
     reljstr(env, jFrom, from); reljstr(env, jTo, to);
     return ret;
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeMove(
+        JNIEnv* env, jobject, jlong handle, jstring jFrom, jstring jTo) {
+    const char* from = jstr(env, jFrom);
+    const char* to = env->ExceptionCheck() ? nullptr : jstr(env, jTo);
+    int result = from && to ? twig_smb_move(reinterpret_cast<smb2_context*>(handle), from, to) : -1;
+    reljstr(env, jFrom, from);
+    reljstr(env, jTo, to);
+    return result;
+}
+
+extern "C"
+JNIEXPORT jlong JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeOpenCopyTarget(
+        JNIEnv* env, jobject, jlong handle, jstring jPath, jboolean create) {
+    const char* path = jstr(env, jPath);
+    auto* ctx = reinterpret_cast<smb2_context*>(handle);
+    auto* target = path ? smb2_open(ctx, path, O_WRONLY | (create ? O_CREAT : 0)) : nullptr;
+    reljstr(env, jPath, path);
+    return reinterpret_cast<jlong>(target);
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeResumeKey(
+        JNIEnv* env, jobject, jlong handle, jlong source, jbyteArray key) {
+    uint8_t bytes[24];
+    int result = twig_smb_resume_key(reinterpret_cast<smb2_context*>(handle),
+                                     reinterpret_cast<smb2fh*>(source), bytes);
+    if (!result) env->SetByteArrayRegion(key, 0, sizeof(bytes), reinterpret_cast<const jbyte*>(bytes));
+    return result;
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeMaxCopyBytes(JNIEnv*, jobject) {
+    return TWIG_SMB_MAX_COPY_BYTES;
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeCopyRange(
+        JNIEnv* env, jobject, jlong handle, jlong target, jbyteArray key, jlong offset, jint length) {
+    uint8_t bytes[24];
+    env->GetByteArrayRegion(key, 0, sizeof(bytes), reinterpret_cast<jbyte*>(bytes));
+    if (env->ExceptionCheck()) return -1;
+    return twig_smb_copy_range(reinterpret_cast<smb2_context*>(handle),
+                               reinterpret_cast<smb2fh*>(target), bytes, offset, length);
 }
 
 // ── share enumeration (srvsvc NetrShareEnum) ─────────────────────────────────

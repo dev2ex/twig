@@ -36,6 +36,8 @@ object CopyEngine {
     interface ProgressListener {
         /** Started processing a file. */
         fun onFile(file: XFile) {}
+        /** The current file is being transferred without measurable byte progress. */
+        fun onFileProgressUnknown() {}
         /** Bytes already transferred for the current file. */
         fun onFileBytes(copied: Long, size: Long) {}
         /** Cumulative bytes transferred (across the whole task). */
@@ -257,7 +259,9 @@ object CopyEngine {
                     val existing = entries[targetName]
                     if (existing?.toUri() == item.toUri()) throw FsException("Source and destination are the same: ${item.name}")
                     if (move && item.scheme == directory.scheme && existing == null) {
-                        val moved = destFs.moveWithin(item, directory, targetName)
+                        val moved = (destFs as? CancellableMove)?.moveWithin(item, directory, targetName) {
+                            if (task.cancelled.isCancelled()) throw CopyCancelled()
+                        } ?: destFs.moveWithin(item, directory, targetName)
                         val lookup = (destFs as? ResumableWrite)?.takeIf { it.supportsDirectWriteLookup(directory) }
                         if (moved) {
                             // The move is already committed: a failed refresh must not make a retry repeat it.
@@ -290,6 +294,8 @@ object CopyEngine {
                     val complete = copyRecursive(source, directory, task, targetName)
                     if (move && complete) FsRegistry.of(item).delete(item)
                     if (complete) checkpoint?.let { it.complete("root:" + it.key(item, destDir)) }
+                } catch (_: CopyCancelled) {
+                    break
                 } catch (t: Throwable) {
                     if (checkpoint != null && checkpoint.failure == null) {
                         val key = checkpoint.key(item, destDir)
@@ -445,22 +451,39 @@ object CopyEngine {
                 task.bytes += offset
                 task.listener?.onFileBytes(offset, src.size)
                 task.listener?.onBytes(task.bytes, task.total)
-                srcFs.openRandom(src).use { random ->
-                    var position = offset
-                    val input = object : java.io.InputStream() {
-                        override fun read(): Int {
-                            val b = ByteArray(1)
-                            return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255
+                var serverCopied = offset
+                var serverProgressUnknown = false
+                val copiedOnServer = srcFs === destFs && task.sequential == null &&
+                    (destFs as? ServerSideCopy)?.copyToPartial(src, partial.file, offset, {
+                        if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
+                    }, {
+                        serverProgressUnknown = true
+                        task.listener?.onFileProgressUnknown()
+                    }, { count ->
+                        task.bytes += count
+                        serverCopied += count
+                        task.listener?.onFileBytes(serverCopied, src.size)
+                        task.listener?.onBytes(task.bytes, task.total)
+                    }) == true
+                if (!copiedOnServer) {
+                    if (serverProgressUnknown) task.listener?.onFileBytes(offset, src.size)
+                    srcFs.openRandom(src).use { random ->
+                        var position = offset
+                        val input = object : java.io.InputStream() {
+                            override fun read(): Int {
+                                val b = ByteArray(1)
+                                return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255
+                            }
+                            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                                random.readAt(position, b, off, len).also { if (it > 0) position += it }
                         }
-                        override fun read(b: ByteArray, off: Int, len: Int): Int =
-                            random.readAt(position, b, off, len).also { if (it > 0) position += it }
-                    }
-                    val output = if (offset > 0) destFs.appendPartial(partial.file)
-                        else destFs.openOutput(partial.file, false)
-                    output.use {
-                        val copied = pump(input, it, task, src.size, offset)
-                        if (copied < 0) throw CopyCancelled()
-                        if (copied != src.size) throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                        val output = if (offset > 0) destFs.appendPartial(partial.file)
+                            else destFs.openOutput(partial.file, false)
+                        output.use {
+                            val copied = pump(input, it, task, src.size, offset)
+                            if (copied < 0) throw CopyCancelled()
+                            if (copied != src.size) throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                        }
                     }
                 }
                 val after = destFs.findWriteEntries(destDir, setOf(partial.file.name, name))
@@ -475,23 +498,30 @@ object CopyEngine {
                     checkpoint.partial(key, null)
                 }
             } else {
-                srcFs.openInput(src).use { input ->
-                    SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
-                        val copied = pump(input, output, task, src.size)
-                        if (copied < 0) throw CopyCancelled()
-                        // ★ A move deletes the source next, so "the stream ended" is not good
-                        // enough proof that the copy is whole: a backend that reports a failed
-                        // read as EOF (the privileged `cat` did, see PrivilegedShell.openInput)
-                        // would hand us a short file and we would delete the only complete
-                        // copy. Checked inside the write so a short copy never replaces an
-                        // existing file either. Plain copies are not held to this — some
-                        // sources (third-party content providers) report sizes that are simply
-                        // wrong, and there the source survives anyway.
-                        if (task.move && src.size > 0 && copied < src.size) {
-                            throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                val sameConnection = srcFs === destFs && task.sequential == null
+                val atomicCopy = (destFs as? AtomicServerSideCopy)?.takeIf { sameConnection }
+                val serverCopy = (destFs as? ServerSideCopy)?.takeIf { sameConnection && destFs !is ResumableWrite }
+                atomicCopy?.let { copyAtomicFile(it, src, destFs, destDir, name, replacing, task) }
+                    ?: serverCopy?.let { copyStagedFile(it, src, destFs, destDir, name, replacing, task) }
+                    ?: srcFs.openInput(src).use { input ->
+                        if (serverCopy != null) task.listener?.onFileBytes(0, src.size)
+                        SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
+                            val copied = pump(input, output, task, src.size)
+                            if (copied < 0) throw CopyCancelled()
+                            // ★ A move deletes the source next, so "the stream ended" is not good
+                            // enough proof that the copy is whole: a backend that reports a failed
+                            // read as EOF (the privileged `cat` did, see PrivilegedShell.openInput)
+                            // would hand us a short file and we would delete the only complete
+                            // copy. Checked inside the write so a short copy never replaces an
+                            // existing file either. Plain copies are not held to this — some
+                            // sources (third-party content providers) report sizes that are simply
+                            // wrong, and there the source survives anyway.
+                            if (task.move && src.size > 0 && copied < src.size) {
+                                throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
+                            }
+                            if (output is DeferredUpload) task.listener?.onFileProgressUnknown()
                         }
                     }
-                }
             }
         } catch (c: CopyCancelled) {
             return false
@@ -502,6 +532,76 @@ object CopyEngine {
             lastModified = if (restored.modified) restored.modifiedTime ?: src.lastModified else 0)) }
         task.listener?.onItemDone(isDir = false)
         return !task.move || restored.complete
+    }
+
+    private fun copyAtomicFile(
+        backend: AtomicServerSideCopy, source: XFile, fs: FileSystem, directory: XFile,
+        name: String, replacing: XFile?, task: Task,
+    ): XFile {
+        val target = fs.createFile(directory, name)
+        var copied = 0L
+        backend.copyAtomically(
+            source, target, replacing != null,
+            checkCancelled = { if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled() },
+            onIndeterminate = { task.listener?.onFileProgressUnknown() },
+            onBytes = { count ->
+                copied += count
+                task.bytes += count
+                task.listener?.onFileBytes(copied, source.size)
+                task.listener?.onBytes(task.bytes, task.total)
+            },
+        )
+        return target.copy(size = copied)
+    }
+
+    private fun copyStagedFile(
+        serverCopy: ServerSideCopy,
+        source: XFile,
+        fs: FileSystem,
+        directory: XFile,
+        name: String,
+        replacing: XFile?,
+        task: Task,
+    ): XFile? {
+        val partial = fs.createFile(directory, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}")
+        fun checkCancelled() {
+            if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
+        }
+        if (!serverCopy.copyToPartial(source, partial, 0, ::checkCancelled, {
+                task.listener?.onFileProgressUnknown()
+            }, {})
+        ) return null
+
+        val staged = try {
+            checkCancelled()
+            val entries = (fs as? WriteEntryLookup)?.findWriteEntries(directory, setOf(partial.name, name))
+                ?: fs.list(directory)
+            val output = entries.firstOrNull { it.path == partial.path }
+            if (output == null || output.isDir || output.isSymbolicLink ||
+                source.size > 0 && output.size != source.size
+            ) throw FsException("Incomplete destination for ${source.name}")
+            val current = entries.firstOrNull { it.name == name }
+            if (current != replacing) throw FsException("Destination changed while copying: $name")
+            checkCancelled()
+            output
+        } catch (t: Throwable) {
+            runCatching { fs.delete(partial) }
+            throw t
+        }
+        val result = if (replacing != null) {
+            SafeWrite.commitStaged(fs, staged, name, replacing)
+        } else {
+            val target = fs.createFile(directory, name)
+            if (!fs.moveWithin(staged, directory, name)) {
+                runCatching { fs.delete(staged) }
+                return null
+            }
+            staged.copy(path = target.path, displayName = target.displayName)
+        }
+        task.bytes += staged.size.coerceAtLeast(0)
+        task.listener?.onFileBytes(staged.size, source.size)
+        task.listener?.onBytes(task.bytes, task.total)
+        return result
     }
 
     private fun copyLink(src: XFile, destDir: XFile, srcFs: FileSystem, destFs: FileSystem,

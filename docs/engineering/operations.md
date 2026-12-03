@@ -12,6 +12,12 @@ recreation; folding clears checks for rows that disappear, while other visible b
 retain theirs. Aliases share one check. The path-bar count and file context menus open a selection review
 with individual removal and Clear all, including when the path bar is hidden. Directory checkbox cycles and virtual select-all
 affect only their branch; range selection stays within displayed siblings.
+Copy to clipboard clears the source pane's checks. The clipboard bar is hidden while
+either pane has checked files and returns when all checks are cleared, retaining its contents.
+The refresh button in the action strip is the pane's reset: it re-reads the listings
+and drops the selection with them — the tree checks, the treemap tiles and the
+properties card that described them — so a refresh always leaves a clean state. Only
+the refreshed pane is reset; the other side keeps its checks.
 The main action panel's Pattern dialog uses the file search name matcher on visible
 direct children of the open directory. Every whitespace-separated keyword must
 occur in the name, in any order. `*` or `?` switches to full-name wildcard matching
@@ -23,8 +29,9 @@ the saved filters to invert the same checks. The last 20 applied patterns and
 type filters are stored in `twig_prefs`.
 Operations normalize selected ancestors/descendants using cached tree parents (including
 opaque SAF/media paths), falling back to lexical parents only for absolute paths.
-Copy/move and compression confirmations offer default-off Keep directory structure and
-preview relative outputs. `SourceLayout` starts at the highest selected/containing
+Copy/move and compression confirmations show the default-off Keep directory structure
+option only when the normalized sources span multiple containing directories. The
+confirmations preview output paths. `SourceLayout` starts at the highest selected/containing
 directories, never adding their ancestors: `/photos/trip/a` and `/downloads/docs/b`
 become `trip/a` and `docs/b`. Repeated anchor names receive stable numbered prefixes.
 One shared highest directory supplies the action-strip archive name regardless of
@@ -172,8 +179,21 @@ cannot modify the link inode itself, so differing link ownership is reported as 
 SFTP modification times are recorded at server precision in completion checkpoints to
 avoid retransferring completed files merely because a local timestamp had milliseconds.
 Successful same-filesystem moves update the transfer's destination index when the
-backend can refresh the moved name directly. Native moves that decline recheck the
-requested name before falling back to the normal conflict and copy flow.
+backend can refresh the moved name directly. If a backend declines the move, the
+transfer rechecks the requested name when the backend supports direct lookup.
+
+SFTP and WebDAV move files and directories across directories within a connection
+when the destination name is free. Both request non-overwriting moves. SFTP v3 can
+report cross-filesystem renames as a generic failure, so copy fallback requires the
+source to still match and the target to be absent. After an interrupted SFTP rename,
+the client checks the two paths before declaring success. WebDAV declines native
+MOVE on HTTP 405 or 501.
+
+FTP uses RNFR/RNTO for same-connection file and directory moves. It checks the
+destination just before renaming. FTP has no portable atomic no-overwrite flag,
+so concurrent writers can still race this check on servers that allow replacement.
+After a rejected rename, fallback requires both paths to confirm the move did not
+land. A lost RNTO reply is checked on a fresh connection before reporting success.
 Long-press transfers remain immediate for valid targets;
 otherwise choose a target or show confirmation. Source-size planning is shared across recreation. Native planning reads type and
 size without sorting or checking per-entry access. A local directory copy can
@@ -241,8 +261,8 @@ held by an active preparation. **Open with other app** continues to stream.
 Text opens the source, while Web page and Markdown force their respective previews.
 Archive opening probes the header before falling back to the suffix and mounts supported
 archives in the tree. SQLite follows the usual read-only tree path. External fallbacks
-use the selected category's MIME type. **Any type** immediately offers external
-apps with `*/*`.
+use the selected category's MIME type on both the intent and its Twig stream URI.
+**Any type** immediately offers external apps with `*/*`.
 
 File launcher shortcuts offer the built-in types plus **Default app** and **Other app**.
 Default app uses the app configured for the file extension when available, then falls
@@ -279,7 +299,9 @@ ancestor and shares parent-directory checks within the batch. With trash disable
 it skips recycle eligibility checks. Confirmed deletions and trash purges use `Transfers` / `TransferService`
 for background progress; cancellation stops between backend calls. `TrashFileSystem`
 expands in the pane. Child listings validate the payload directory once and reuse
-one no-follow stat per child for display metadata. `TrashDialogs` restores or purges entries. No privileged, SAF or
+one no-follow stat per child for display metadata. The resident panes share a root
+probe on resume after volume discovery. A root probe rebuilds rows only when it
+changes what a pane displays. `TrashDialogs` restores or purges entries. No privileged, SAF or
 network fallback for recycling. See [trash safety](../lessons/trash.md).
 
 ## Transfer retries
@@ -295,6 +317,38 @@ to that operation in memory only; there is no task history or persisted queue. C
 other destinations use `SafeWrite` and restart incomplete files. Resume requires known source
 size and modification time. Original targets survive interrupted writes; only a complete
 temporary file can replace them. A moving retry must still finish a failed source deletion.
+
+Staged regular-file transfers within one SFTP connection can copy bytes through the
+server's advertised `copy-data` extension. Each completed range reports progress,
+and cancellation is checked between requests and before committing the staged file.
+If the extension is unavailable, a fresh file can use SSH `cp` on servers accepting exec
+and `hardlink@openssh.com`. The command only sees a temporary hard link created through
+SFTP inside a private destination-side directory. This requires a shared path namespace
+and filesystem. Progress advances after the command succeeds and its output is validated.
+Other cases and existing incomplete files use the regular stream path. Directory transfers
+retain the normal per-entry conflict and metadata handling.
+
+Same-connection WebDAV copies use per-file `COPY` to a unique staging sibling, then
+validate the staged and final paths with depth-zero `PROPFIND` and rename with `MOVE`.
+Progress advances when each file is
+committed. HTTP 405 and 501 from COPY, or from the staging MOVE for a new name,
+fall back to the regular GET/PUT path.
+The current-file bar is indeterminate for unknown file sizes, while waiting for
+WebDAV `COPY` or SSH `cp`, and during WebDAV PUT from its upload buffer.
+Measurable phases and subsequent files switch back to byte progress.
+
+SMB2/3 moves within one share use a non-overwriting server rename when the target
+name is free. File copies within the share use SMB COPYCHUNK against the owned
+staging file, reporting confirmed bytes per batch and checking cancellation between
+requests. An unsupported copy falls back to streaming before any bytes are committed
+to the staging file. Cross-share operations and SMB1 use the regular transfer path.
+
+S3 copies within one connection publish complete objects directly at the target key.
+Objects above the 5 GB CopyObject limit use UploadPartCopy, with progress after each
+confirmed part and abort on failure or cancellation. Moves and renames publish all
+destination objects before deleting their sources. A multipart move deletes its source
+with the ETag used for copying and reports an error if the source changed. A cancelled
+move stops between requests, preserving any source objects whose deletion has not started.
 
 ## Completion feedback
 

@@ -16,7 +16,7 @@ restic are all implemented from scratch.
 
 If you enjoy Twig or find it useful, consider giving it a ⭐ or sharing it.
 
-**Version 1.18.3** (versionCode 325) · minSdk 24 / targetSdk 34 / compileSdk 36 ·
+**Version 1.18.4** (versionCode 328) · minSdk 24 / targetSdk 34 / compileSdk 36 ·
 [GPL-3.0](LICENSE)
 
 [Download](#download) · [Buttons and Gestures](docs/buttons-and-gestures.md) · [Support](#support)
@@ -280,6 +280,11 @@ The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / St
   toggle selection once items are checked; external multi-file pickers select by tapping.
   Enable the hidden **Duplicate** action to confirm editable copy names; hold it to make
   numbered copies immediately. Hold **Rename** to apply the same numbering to the originals.
+- **Server-side transfers** avoid routing file data through the device when the
+  source and destination support the operation on the same connection. Support
+  varies by protocol, server and operation.
+- **Open as…** lets you choose an opening mode for a file. Set default apps in file
+  properties or save an opening mode in a file shortcut.
 - **Retry failed transfers** from the failure dialog, or skip the failing item and
   continue. Completed files are retained; local, FTP, SFTP and SMB destinations can
   resume partial writes when source size and modification time are known.
@@ -332,7 +337,7 @@ The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / St
   sorting and list/media-grid/all-files-grid view. Each override can optionally apply to
   subfolders; a folder's own setting wins, followed by its nearest recursive ancestor,
   then the global default. Files and folders can each use natural or alphabetical
-  name order in either direction. Natural order puts `file2` before `file10`.
+  name order in either direction, and each group can come first. Natural order puts `file2` before `file10`.
 - **Thumbnails** for images and videos on local and network sources, with an optional
   remembered playback-progress bar inside video thumbnails.
 - **Optional folder/file counts** beneath local and SMB directories, off by default;
@@ -485,7 +490,8 @@ Every viewer reads through `FsRegistry`, so local, in-archive and remote files
 all work the same way.
 
 - Text viewer with hand-written syntax highlighting, multiple themes, pinch-to-zoom and
-  a Markdown preview mode
+  a Markdown preview mode. Text and Markdown support right-to-left text. Place
+  text line numbers on either side or hide them.
 - **Text encoding is a preference, not a guess**: one decoder (`TextCodec`) tries BOM,
   then strict UTF-8, then the fallbacks you ordered (GB18030 by default). Editing is not
   limited to UTF-8 — a file is written back in the encoding it was read with, and if the

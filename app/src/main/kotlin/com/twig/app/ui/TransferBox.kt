@@ -8,7 +8,6 @@ import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.databinding.DialogConflictBinding
 import com.twig.app.databinding.DialogCopyProgressBinding
-import com.twig.app.databinding.DialogProgressTitleBinding
 import com.twig.core.CopyEngine
 import com.twig.core.XFile
 
@@ -45,10 +44,14 @@ class TransferBox(
     private val pb = DialogCopyProgressBinding.inflate(inflater)
     private val singleFile = !session.isDelete &&
         (session.work is Transfers.Work.Download || session.work.items.singleOrNull()?.isDir == false)
-    // Custom title: "Run in background" needs to sit at the right end of this title row.
-    private val tb = DialogProgressTitleBinding.inflate(inflater)
+    private val title = ClosableDialogTitle(
+        inflater.context,
+        session.titleRes,
+        R.drawable.ic_chevron_down,
+        R.string.transfer_background,
+    )
     private val dialog = AlertDialog.Builder(ctx)
-        .setCustomTitle(tb.root)
+        .setCustomTitle(title)
         .setView(pb.root)
         .setCancelable(false)
         .setNegativeButton(R.string.dialog_cancel) { _, _ -> session.cancel() }
@@ -58,7 +61,6 @@ class TransferBox(
         if (singleFile) {
             pb.barTotal.visibility = View.GONE
             pb.counts.visibility = View.GONE
-            pb.barFile.isIndeterminate = session.fileSize <= 0
         }
         if (session.isDelete) {
             pb.barFile.isIndeterminate = true
@@ -67,10 +69,9 @@ class TransferBox(
             (pb.ivDest.parent as android.view.View).visibility = android.view.View.GONE
         }
         if (session.isShare) (pb.ivDest.parent as android.view.View).visibility = android.view.View.GONE
-        tb.tvTitle.setText(session.titleRes)
         pb.tvDest.text = session.destLabel
         pb.ivDest.setImageResource(session.destIcon)
-        tb.btnBackground.setOnClickListener {
+        title.setOnActionClick {
             detach()
             onBackground()
         }
@@ -89,9 +90,7 @@ class TransferBox(
         if (!alive()) return
         pb.tvFile.text =
             if (s.pendingConflict != null) ctx.getString(R.string.transfer_waiting) else s.fileName
-        if (s.isShare || singleFile) {
-            pb.barFile.isIndeterminate = s.fileSize <= 0
-        }
+        pb.barFile.isIndeterminate = s.isDelete || s.fileProgressUnknown
         val plan = s.plan
         pb.barTotal.isIndeterminate = plan == null || (s.isShare && plan.bytes == 0L)
         pb.barFile.progress = s.fileProgress

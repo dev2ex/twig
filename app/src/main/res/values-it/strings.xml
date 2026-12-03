@@ -32,6 +32,7 @@
     <string name="sort_ext">Estensione</string>
     <string name="sort_date">Data</string>
     <string name="sort_reversed">Invertito</string>
+    <string name="sort_files_first">Prima i file</string>
     <string name="sort_files_by">Ordine file</string>
     <string name="sort_folders_by">Ordine cartelle</string>
     <string name="density_compact">Compatta</string>

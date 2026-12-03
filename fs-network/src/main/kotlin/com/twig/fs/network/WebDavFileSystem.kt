@@ -1,10 +1,13 @@
 package com.twig.fs.network
 
+import com.twig.core.DeferredUpload
 import com.twig.core.FileSystem
 import com.twig.core.FsException
 import com.twig.core.RandomSource
+import com.twig.core.ServerSideCopy
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
+import com.twig.core.WriteEntryLookup
 import com.twig.core.XFile
 import com.twig.core.SourcePresentation
 import com.twig.core.SourcePresentationSource
@@ -24,6 +27,8 @@ import java.net.URI
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.logging.Logger
 
 /** Configuration for a WebDAV endpoint; [baseUrl] is shaped like https://host/dav/subdir. */
 data class DavConfig(
@@ -34,7 +39,7 @@ data class DavConfig(
 )
 
 /**
- * WebDAV filesystem: OkHttp + hand-written PROPFIND/MKCOL/MOVE (no SDK, to keep
+ * WebDAV filesystem: OkHttp + hand-written PROPFIND/MKCOL/COPY/MOVE (no SDK, to keep
  * the APK size in check).
  *
  * - Listing: PROPFIND Depth:1, parsing DAV: multistatus
@@ -45,7 +50,7 @@ data class DavConfig(
 class WebDavFileSystem(
     private val config: DavConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, StorageSpaceSource, SourcePresentationSource {
+) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy, WriteEntryLookup {
 
     @Volatile private var allSources = false
 
@@ -74,6 +79,9 @@ class WebDavFileSystem(
         .writeTimeout(0, java.util.concurrent.TimeUnit.SECONDS)
         .callTimeout(0, java.util.concurrent.TimeUnit.SECONDS)
         .build()
+
+    // Redirects can change the request method or the authority while retaining Destination.
+    private val mutationHttp by lazy { http.newBuilder().followRedirects(false).retryOnConnectionFailure(false).build() }
 
     override fun root(): XFile = XFile(scheme, "/", isDir = true)
 
@@ -161,6 +169,7 @@ class WebDavFileSystem(
     }
 
     override fun openInput(file: XFile): InputStream {
+        val started = System.nanoTime()
         val resp = http.newCall(request(urlOf(file.path)).get().build()).execute()
         if (!resp.isSuccessful) {
             resp.close()
@@ -168,8 +177,24 @@ class WebDavFileSystem(
         }
         val body = resp.body ?: run { resp.close(); throw FsException("GET returned no body") }
         return object : FilterInputStream(body.byteStream()) {
+            private var logged = false
+
+            private fun recordEnd() {
+                if (logged) return
+                logged = true
+                logRequest("GET", resp.code, started)
+            }
+
+            override fun read(): Int = super.read().also { if (it < 0) recordEnd() }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                super.read(b, off, len).also { if (it < 0) recordEnd() }
+
             override fun close() {
-                try { super.close() } finally { resp.close() }
+                try { super.close() } finally {
+                    resp.close()
+                    recordEnd()
+                }
             }
         }
     }
@@ -187,11 +212,13 @@ class WebDavFileSystem(
         if (append) throw FsException("WebDAV does not support append")
         val tmp = File.createTempFile("twigdav", null)
         val url = urlOf(file.path)
-        return object : FileOutputStream(tmp) {
+        return object : FileOutputStream(tmp), DeferredUpload {
             override fun close() {
                 super.close()
                 try {
+                    val started = System.nanoTime()
                     http.newCall(request(url).put(tmp.asRequestBody(null)).build()).execute().use {
+                        logRequest("PUT", it.code, started)
                         if (!it.isSuccessful) throw FsException("PUT failed: HTTP ${it.code}")
                     }
                 } finally {
@@ -215,22 +242,69 @@ class WebDavFileSystem(
         }
     }
 
-    override fun rename(file: XFile, newName: String): XFile {
-        val to = join(file.parentPath, newName)
-        val req = request(urlOf(file.path, dir = file.isDir))
-            .method("MOVE", null)
-            .header("Destination", urlOf(to, dir = file.isDir))
-            // Overwrite: F — make the server respond 412 when the target exists, instead
-            // of overwriting it. The original value was T, which silently deleted
-            // the file already there when renaming to an existing name in the same
-            // directory (same class of bug as the local implementation).
+    override fun copyToPartial(
+        source: XFile,
+        partial: XFile,
+        offset: Long,
+        checkCancelled: () -> Unit,
+        onIndeterminate: () -> Unit,
+        onBytes: (Long) -> Unit,
+    ): Boolean {
+        if (offset != 0L) return false
+        checkCancelled()
+        val req = request(urlOf(source.path))
+            .method("COPY", null)
+            .header("Destination", urlOf(partial.path))
             .header("Overwrite", "F")
             .build()
-        http.newCall(req).execute().use {
-            if (it.code == 412) throw FsException("Target already exists: $newName")
-            if (!it.isSuccessful) throw FsException("MOVE failed: HTTP ${it.code}")
+        var code: Int? = null
+        onIndeterminate()
+        try {
+            val started = System.nanoTime()
+            code = mutationHttp.newCall(req).execute().use { it.code }
+            logRequest("COPY", code, started)
+            when (code) {
+                201, 204 -> return true
+                405, 501 -> return false
+                else -> throw FsException("COPY failed: HTTP $code")
+            }
+        } catch (t: Exception) {
+            // A 412 collision names an entry this request did not create.
+            if (code != 412) runCatching { delete(partial) }
+            throw t
         }
+    }
+
+    override fun rename(file: XFile, newName: String): XFile {
+        val to = join(file.parentPath, newName)
+        requestMove(file, to, newName, allowUnsupported = false)
         return file.copy(path = to)
+    }
+
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+        if (src.scheme != scheme || destDir.scheme != scheme) return false
+        val to = join(destDir.path, newName)
+        if (src.path.trimEnd('/') == to.trimEnd('/')) throw FsException("Source and destination are the same: $newName")
+        return requestMove(src, to, newName, allowUnsupported = true)
+    }
+
+    private fun requestMove(source: XFile, to: String, newName: String, allowUnsupported: Boolean): Boolean {
+        val req = request(urlOf(source.path, dir = source.isDir))
+            .method("MOVE", null)
+            .header("Destination", urlOf(to, dir = source.isDir))
+            .header("Overwrite", "F")
+            .build()
+        val started = System.nanoTime()
+        return mutationHttp.newCall(req).execute().use {
+            val code = it.code
+            logRequest("MOVE", code, started)
+            when {
+                code == 412 -> throw FsException("Target already exists: $newName")
+                code in 200..299 && code != 207 -> true
+                allowUnsupported && (code == 405 || code == 501) -> false
+                else -> throw FsException("MOVE failed: HTTP $code")
+            }
+        }
     }
 
     override fun exists(file: XFile): Boolean = runCatching {
@@ -240,6 +314,11 @@ class WebDavFileSystem(
             .build()
         http.newCall(req).execute().use { it.code == 207 }
     }.getOrDefault(false)
+
+    private fun logRequest(method: String, code: Int, started: Long) {
+        val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+        Logger.getLogger("TwigWebDAV").info("$method HTTP $code after ${elapsed}ms")
+    }
 
     // ---- internals ----
 
@@ -260,29 +339,39 @@ class WebDavFileSystem(
         return if (dir) "$u/" else u
     }
 
-    /** Parses multistatus; [requestUrlPath] is used to filter out the entry representing the directory itself. */
-    /**
-     * One `Depth: 0` PROPFIND — the same props the listing parses, for a single entry. The
-     * response describes the entry itself, so nothing is filtered out of it.
-     */
-    override fun stat(path: String): XFile? = runCatching {
+    /** One Depth: 0 PROPFIND for the named resource. */
+    override fun stat(path: String): XFile? = runCatching { statEntry(path) }.getOrNull()
+
+    override fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile> =
+        names.mapNotNull { statEntry(join(directory.path, it), strict = true) }
+
+    private fun statEntry(path: String, strict: Boolean = false): XFile? {
         val url = urlOf(path)
         val req = request(url)
             .method("PROPFIND", PROPFIND_BODY.toRequestBody("text/xml; charset=utf-8".toMediaType()))
             .header("Depth", "0")
             .build()
-        http.newCall(req).execute().use { resp ->
-            if (resp.code != 207) return null
-            val bytes = resp.body?.bytes() ?: return null
-            parseMultistatus(bytes.inputStream(), path.substringBeforeLast('/', "").ifEmpty { "/" }, selfPath = null)
-                .firstOrNull()
-                // The href names the entry itself; keep the path the caller asked about
-                ?.copy(path = path)
+        return http.newCall(req).execute().use { resp ->
+            if (resp.code == 404) return null
+            if (resp.code != 207) throw FsException("PROPFIND failed: HTTP ${resp.code} @ $url")
+            val bytes = resp.body?.bytes() ?: throw FsException("PROPFIND returned no body @ $url")
+            val entries = parseMultistatus(bytes.inputStream(), path.substringBeforeLast('/', "").ifEmpty { "/" },
+                selfPath = null, requireEntryProperties = strict)
+            if (!strict) return entries.firstOrNull()?.copy(path = path)
+            entries.singleOrNull()?.takeIf { it.path == path }
+                ?: throw FsException("PROPFIND did not describe the requested entry @ $url")
         }
-    }.getOrNull()
+    }
 
     /** [selfPath] is the request's own URL path, whose entry is dropped (a listing must not contain the directory itself); null keeps everything. */
-    private fun parseMultistatus(input: InputStream, dirPath: String, selfPath: String?, cacheSpace: Boolean = false, readScope: Boolean = false): List<XFile> {
+    private fun parseMultistatus(
+        input: InputStream,
+        dirPath: String,
+        selfPath: String?,
+        cacheSpace: Boolean = false,
+        readScope: Boolean = false,
+        requireEntryProperties: Boolean = false,
+    ): List<XFile> {
         val doc = SafeXml.parse(input, namespaceAware = true)
         val selfNorm = selfPath?.trimEnd('/')
 
@@ -325,6 +414,15 @@ class WebDavFileSystem(
 
             val name = decoded.substringAfterLast('/')
             if (name.isEmpty()) continue
+            if (requireEntryProperties) {
+                val stats = resp.getElementsByTagNameNS(DAV_NS, "propstat")
+                val hasType = (0 until stats.length).any { j ->
+                    val stat = stats.item(j) as Element
+                    textOf(stat, "status")?.split(' ')?.getOrNull(1) == "200" &&
+                        stat.getElementsByTagNameNS(DAV_NS, "resourcetype").length > 0
+                }
+                if (!hasType) throw FsException("PROPFIND returned no resource type for $entryPath")
+            }
             val isDir = resp.getElementsByTagNameNS(DAV_NS, "collection").length > 0
             val size = textOf(resp, "getcontentlength")?.toLongOrNull() ?: 0L
             val time = textOf(resp, "getlastmodified")?.let { parseHttpDate(it) } ?: 0L

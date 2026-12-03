@@ -32,6 +32,7 @@
     <string name="sort_ext">Phần mở rộng</string>
     <string name="sort_date">Ngày</string>
     <string name="sort_reversed">Đảo thứ tự</string>
+    <string name="sort_files_first">Tệp trước</string>
     <string name="sort_files_by">Thứ tự tệp</string>
     <string name="sort_folders_by">Thứ tự thư mục</string>
     <string name="density_compact">Gọn</string>

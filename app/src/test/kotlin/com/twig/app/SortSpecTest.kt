@@ -14,7 +14,7 @@ class SortSpecTest {
     )
 
     @Test
-    fun `four folder orders stay independent of file reversal and keep folders first`() {
+    fun `folder and file reversal stay independent in either group order`() {
         val expected = mapOf(
             SortSpec() to listOf("alpha", "Beta", "Gamma"),
             SortSpec(folderReversed = true) to listOf("Gamma", "Beta", "alpha"),
@@ -23,8 +23,11 @@ class SortSpecTest {
         )
         for ((spec, folders) in expected) for (reversed in listOf(false, true)) {
             val files = if (reversed) listOf("z.txt", "a.txt") else listOf("a.txt", "z.txt")
-            assertEquals("$spec, file reversal=$reversed", folders + files,
-                spec.copy(reversed = reversed).sort(entries).map { it.name })
+            for (filesFirst in listOf(false, true)) {
+                val order = spec.copy(reversed = reversed, filesFirst = filesFirst)
+                val expectedNames = if (filesFirst) files + folders else folders + files
+                assertEquals(order.toString(), expectedNames, order.sort(entries).map { it.name })
+            }
         }
     }
 

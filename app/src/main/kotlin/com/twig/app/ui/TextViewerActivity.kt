@@ -167,7 +167,7 @@ class TextViewerActivity : TwigActivity() {
 
         b.lineNumbers.target = b.content
         b.lineNumbers.numberColor = ContextCompat.getColor(this, R.color.text_secondary)
-        applyLineNumbersVisibility()
+        applyLineNumbers()
 
         // Font size: restored from last remembered value; pinch-zoom adjusts in real time, written back to Prefs on release.
         contentTextSizeSp = Prefs.viewerTextSize(this)
@@ -226,16 +226,9 @@ class TextViewerActivity : TwigActivity() {
                 true
             }
         }
-        lineNumbersMenuItem = b.toolbar.menu.add(R.string.viewer_line_numbers).apply {
-            isCheckable = true
-            isChecked = Prefs.viewerLineNumbers(this@TextViewerActivity)
-            setOnMenuItemClickListener {
-                val on = !Prefs.viewerLineNumbers(this@TextViewerActivity)
-                Prefs.setViewerLineNumbers(this@TextViewerActivity, on)
-                it.isChecked = on
-                applyLineNumbersVisibility()
-                true
-            }
+        lineNumbersMenuItem = b.toolbar.menu.add(R.string.viewer_line_numbers).setOnMenuItemClickListener {
+            pickLineNumbers()
+            true
         }
         val previewFormat = intent.getStringExtra(EXTRA_PREVIEW_FORMAT)
         lang = CodeHighlighter.langFor(previewFormat?.let { "preview.$it" } ?: name)
@@ -245,7 +238,10 @@ class TextViewerActivity : TwigActivity() {
         val ext = previewFormat ?: name.substringAfterLast('.', "").lowercase()
         isHtml = ext == "html" || ext == "htm"
         isPreviewable = isHtml || lang?.markdown == true
-        b.scroll.post { applyWrap() } // wait for layout to complete to get viewport width
+        b.hscroll.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) applyWrap()
+        }
+        b.scroll.post { applyWrap() }
 
         // Carry the displayName: content:// paths don't include the file name; losing it means losing the extension (used for syntax-highlight / preview detection)
         currentFile = XFile(scheme = scheme, path = path, isDir = false, displayName = name)
@@ -396,14 +392,39 @@ class TextViewerActivity : TwigActivity() {
         b.lineNumbers.invalidate()
     }
 
-    private fun applyLineNumbersVisibility() {
-        val showLineNumbers = Prefs.viewerLineNumbers(this)
-        b.lineNumbers.visibility = if (showLineNumbers) View.VISIBLE else View.GONE
-        // The gutter already leaves 8dp after the numbers; avoid stacking the body's inset on it.
-        val startPadding = if (showLineNumbers) 0 else (12 * resources.displayMetrics.density).toInt()
-        b.content.setPaddingRelative(startPadding, b.content.paddingTop, b.content.paddingEnd, b.content.paddingBottom)
+    private fun pickLineNumbers() {
+        val positions = Prefs.ViewerLineNumbers.entries
+        val labels = arrayOf(
+            getString(R.string.compare_side_left),
+            getString(R.string.compare_side_right),
+            getString(R.string.common_off),
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.viewer_line_numbers)
+            .setSingleChoiceItems(labels, positions.indexOf(Prefs.viewerLineNumbers(this))) { dialog, which ->
+                Prefs.setViewerLineNumbers(this, positions[which])
+                applyLineNumbers()
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun applyLineNumbers() {
+        val position = Prefs.viewerLineNumbers(this)
+        val onRight = position == Prefs.ViewerLineNumbers.RIGHT
+        val visible = position != Prefs.ViewerLineNumbers.OFF
+        b.editorRow.layoutDirection = if (onRight) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        b.lineNumbers.visibility = if (visible) View.VISIBLE else View.GONE
+        val inset = (12 * resources.displayMetrics.density).toInt()
+        val gutterInset = b.content.cursorPad
+        b.content.setPadding(
+            if (visible && !onRight) gutterInset else inset,
+            b.content.paddingTop,
+            if (visible && onRight) gutterInset else inset,
+            b.content.paddingBottom,
+        )
         refreshLineNumbers()
-        applyWrap() // the gutter taking/releasing width shifts where wrap kicks in
+        applyWrap()
     }
 
     /** [LineNumberGutter] rereads [b.content]'s live Layout on every draw for row positions — this only needs to

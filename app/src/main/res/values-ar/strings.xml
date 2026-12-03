@@ -32,6 +32,7 @@
     <string name="sort_ext">الامتداد</string>
     <string name="sort_date">التاريخ</string>
     <string name="sort_reversed">عكس الترتيب</string>
+    <string name="sort_files_first">الملفات أولاً</string>
     <string name="sort_files_by">ترتيب الملفات</string>
     <string name="sort_folders_by">ترتيب المجلدات</string>
     <string name="density_compact">مضغوط</string>

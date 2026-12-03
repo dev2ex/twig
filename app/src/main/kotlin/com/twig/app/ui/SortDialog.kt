@@ -46,6 +46,7 @@ object SortDialog {
         }
         fun enableOptions() {
             val sort = scope == 0 || d.cbCustomSort.isChecked
+            d.cbFilesFirst.isEnabled = sort
             enable(d.rgBy, sort)
             enable(d.rgFolder, sort)
             d.cbReversed.isEnabled = sort
@@ -69,6 +70,7 @@ object SortDialog {
                     else -> FolderSortKey.NAME
                 },
                 folderReversed = d.cbFolderReversed.isChecked,
+                filesFirst = d.cbFilesFirst.isChecked,
             ) else null,
             gridMode = if (!viewOnly) drafts[scope].gridMode else if (scope == 0 || d.cbCustomView.isChecked) when (d.rgView.checkedRadioButtonId) {
                 R.id.view_media -> 1
@@ -92,6 +94,7 @@ object SortDialog {
                 FileSortKey.EXT -> R.id.rb_ext
                 FileSortKey.DATE -> R.id.rb_date
             })
+            d.cbFilesFirst.isChecked = sort.filesFirst
             d.cbReversed.isChecked = sort.reversed
             d.rgFolder.check(when (sort.folderBy) {
                 FolderSortKey.NAME -> R.id.rf_name

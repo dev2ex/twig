@@ -32,6 +32,7 @@
     <string name="sort_ext">拡張子</string>
     <string name="sort_date">日時</string>
     <string name="sort_reversed">逆順</string>
+    <string name="sort_files_first">ファイルを先に表示</string>
     <string name="sort_files_by">ファイルの並び順</string>
     <string name="sort_folders_by">フォルダーの並び順</string>
     <string name="density_compact">コンパクト</string>

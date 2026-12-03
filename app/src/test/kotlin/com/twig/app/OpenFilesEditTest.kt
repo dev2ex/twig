@@ -91,6 +91,7 @@ class OpenFilesEditTest {
             @Suppress("DEPRECATION")
             val target = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
             assertEquals(mime, target.type)
+            assertEquals(mime, stream.getType(target.data!!))
             assertEquals(normal.data!!.encodedPath, target.data!!.encodedPath)
             assertEquals(target.data, target.clipData!!.getItemAt(0).uri)
         }

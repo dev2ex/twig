@@ -5,6 +5,7 @@ import com.twig.core.FsRegistry
 import com.twig.core.UnixPermissions
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
+import org.apache.sshd.common.file.nativefs.NativeFileSystemFactory
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory
 import org.apache.sshd.common.session.Session
 import org.apache.sshd.common.session.SessionListener
@@ -12,8 +13,11 @@ import org.apache.sshd.server.SshServer
 import org.apache.sshd.server.auth.password.PasswordAuthenticator
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider
 import org.apache.sshd.server.session.ServerSession
+import org.apache.sshd.server.shell.InvertedShellWrapper
+import org.apache.sshd.server.shell.ProcessShell
 import org.apache.sshd.sftp.server.SftpEventListener
 import org.apache.sshd.sftp.server.DirectoryHandle
+import org.apache.sshd.sftp.server.FileHandle
 import org.apache.sshd.sftp.SftpModuleProperties
 import org.apache.sshd.sftp.server.SftpSubsystemFactory
 import org.apache.sshd.sftp.server.SftpErrorStatusDataHandler
@@ -29,6 +33,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.nio.file.CopyOption
+import java.nio.file.FileSystemException
 import java.nio.file.Path
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -41,9 +47,12 @@ class SftpFileSystemTest {
     private lateinit var fs: SftpFileSystem
 
     @Volatile private var dropAfterCreate = false
+    @Volatile private var dropAfterMove = false
+    @Volatile private var rejectCrossDirectoryMove = false
     @Volatile private var blankServerErrors = false
     private val sessions = AtomicInteger()
     private val directoryReads = AtomicInteger()
+    private val fileReads = AtomicInteger()
 
     @Before
     fun setup() {
@@ -67,8 +76,26 @@ class SftpFileSystemTest {
                             )
                     }
                     addSftpEventListener(object : SftpEventListener {
+                        override fun reading(session: ServerSession, remoteHandle: String, handle: FileHandle,
+                                             offset: Long, data: ByteArray, dataOffset: Int, dataLen: Int) {
+                            fileReads.incrementAndGet()
+                        }
                         override fun readingEntries(session: ServerSession, remoteHandle: String, handle: DirectoryHandle) {
                             directoryReads.incrementAndGet()
+                        }
+                        override fun moving(session: ServerSession, srcPath: Path, dstPath: Path, opts: Collection<CopyOption>) {
+                            if (rejectCrossDirectoryMove && srcPath.parent != dstPath.parent) {
+                                throw FileSystemException(srcPath.toString(), dstPath.toString(), "Cross-device link")
+                            }
+                        }
+                        override fun moved(
+                            session: ServerSession, srcPath: Path, dstPath: Path, opts: Collection<CopyOption>,
+                            thrown: Throwable?,
+                        ) {
+                            if (thrown == null && dropAfterMove) {
+                                dropAfterMove = false
+                                session.close(true)
+                            }
                         }
                         override fun created(session: ServerSession, path: Path, attrs: MutableMap<String, *>, thrown: Throwable?) {
                             // Simulates "the request landed, the reply never made it back"
@@ -366,6 +393,111 @@ class SftpFileSystemTest {
         } finally {
             sub.disconnect()
         }
+    }
+
+    @Test
+    fun crossDirectoryMoveRecoversACommittedRenameAfterLostReply() {
+        val source = File(home, "source").apply { mkdir() }
+        File(source, "child").writeText("moved directory")
+        val target = File(home, "target").apply { mkdir() }
+        dropAfterMove = true
+
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/target")!!, move = true)
+
+        assertFalse(source.exists())
+        assertEquals("moved directory", File(target, "source/child").readText())
+        assertEquals(0, fileReads.get())
+        assertEquals(2, sessions.get())
+    }
+
+    @Test
+    fun crossDeviceRenameFailureFallsBackToCopyAndDelete() {
+        val source = File(home, "source").apply { writeText("cross-device") }
+        val target = File(home, "target").apply { mkdir() }
+        rejectCrossDirectoryMove = true
+
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/target")!!, move = true)
+
+        assertFalse(source.exists())
+        assertEquals("cross-device", File(target, "source").readText())
+        assertTrue(fileReads.get() > 0)
+    }
+
+    @Test
+    fun sameConnectionCopyUsesAdvertisedCopyDataAndReportsChunks() {
+        SftpModuleProperties.OPENSSH_EXTENSIONS.set(server, "copy-data=1")
+        val chunk = 16 * 1024 * 1024
+        val payload = ByteArray(chunk + 137) { (it % 251).toByte() }
+        File(home, "source").writeBytes(payload)
+        File(home, "destination").mkdir()
+        val source = fs.stat("/source")!!
+        val destination = fs.stat("/destination")!!
+        val progress = mutableListOf<Long>()
+        CopyEngine.transfer(listOf(source), destination, move = false,
+            listener = object : CopyEngine.ProgressListener {
+                override fun onFileBytes(copied: Long, size: Long) { progress.add(copied) }
+            },
+            checkpoint = com.twig.core.TransferCheckpoint(),
+        )
+        assertEquals(listOf(0L, chunk.toLong(), payload.size.toLong()), progress)
+        assertEquals(0, fileReads.get())
+        assertTrue(payload.contentEquals(File(home, "destination/source").readBytes()))
+    }
+
+    @Test
+    fun sameConnectionCopyStreamsWhenCopyDataIsNotAdvertised() {
+        File(home, "source").writeText("streamed content")
+        File(home, "destination").mkdir()
+        CopyEngine.transfer(
+            listOf(fs.stat("/source")!!), fs.stat("/destination")!!, move = false,
+            checkpoint = com.twig.core.TransferCheckpoint(),
+        )
+
+        assertTrue(fileReads.get() > 0)
+        assertEquals("streamed content", File(home, "destination/source").readText())
+    }
+
+    private fun enableCopyCommand() {
+        SftpModuleProperties.OPENSSH_EXTENSIONS.set(server, "hardlink@openssh.com=1")
+        server.commandFactory = org.apache.sshd.server.command.CommandFactory { _, command ->
+            InvertedShellWrapper(ProcessShell("/bin/sh", "-c", command))
+        }
+    }
+
+    @Test
+    fun sameConnectionCopyRunsCpUsingSftpCreatedHardLink() {
+        enableCopyCommand()
+        server.fileSystemFactory = NativeFileSystemFactory.INSTANCE
+        fs = SftpFileSystem(SftpConfig("localhost", server.port, "u", "p", path = home.absolutePath))
+        FsRegistry.register(fs)
+
+        val content = "copied by cp"
+        val destination = File(home, "dest ' files").apply { mkdir() }
+        File(home, "source").writeText(content)
+        File(destination, "source").writeText("old content")
+
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/${destination.name}")!!, move = false,
+            checkpoint = com.twig.core.TransferCheckpoint(),
+        )
+
+        assertEquals(0, fileReads.get())
+        assertEquals(content, File(destination, "source").readText())
+        assertEquals(listOf("source"), destination.list()!!.toList())
+        assertEquals(content, File(home, "source").readText())
+    }
+
+    @Test
+    fun sameConnectionCopyStreamsWhenShellCannotSeeSftpPaths() {
+        enableCopyCommand()
+        File(home, "source").writeText("content from virtual filesystem")
+        val destination = File(home, home.name).apply { mkdir() }
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/${destination.name}")!!, move = false,
+            checkpoint = com.twig.core.TransferCheckpoint(),
+        )
+
+        assertTrue(fileReads.get() > 0)
+        assertEquals("content from virtual filesystem", File(destination, "source").readText())
+        assertEquals(listOf("source"), destination.list()!!.toList())
     }
 
     @Test

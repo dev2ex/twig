@@ -13,6 +13,8 @@ object MarkdownHtml {
     private const val TABLE_WRAP_CLASS = "table-scroll"
 
     private val FENCE = Regex("^(`{3,}|~{3,})")
+    private val LINE_ENDING = Regex("\\r\\n|[\\r\\n]")
+    private val INLINE_BREAK = Regex("(?:(?<![ \\t])[ \\t]+|(?<!\\\\)(\\\\+))?\\n")
     private val HEADER = Regex("^(#{1,6})\\s+(.*)$")
     private val HR = Regex("^([-*_])\\1{2,}$")
     private val UL = Regex("^[-*+]\\s+(.*)$")
@@ -20,7 +22,7 @@ object MarkdownHtml {
     private val TABLE_SEP = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?$")
 
     fun render(text: String): String {
-        val lines = text.split("\n")
+        val lines = text.split(LINE_ENDING)
         val body = StringBuilder()
         var i = 0
         var inUl = false
@@ -38,15 +40,15 @@ object MarkdownHtml {
                 closeLists()
                 val marker = if (fence.value[0] == '`') "```" else "~~~"
                 val lang = trimmed.substring(fence.value.length).trim()
-                val code = StringBuilder()
+                val langClass = if (lang.isNotEmpty()) " class=\"language-${escape(lang)}\"" else ""
+                body.append("<pre dir=\"ltr\"><code$langClass>")
                 i++
                 while (i < lines.size && !lines[i].trimStart().startsWith(marker)) {
-                    code.append(lines[i]).append('\n')
+                    body.append("<span dir=\"auto\">").append(escape(lines[i])).append("</span>\n")
                     i++
                 }
                 if (i < lines.size) i++ // skip the closing fence line
-                val langClass = if (lang.isNotEmpty()) " class=\"language-${escape(lang)}\"" else ""
-                body.append("<pre><code$langClass>").append(escape(code.toString())).append("</code></pre>\n")
+                body.append("</code></pre>\n")
                 continue
             }
 
@@ -55,12 +57,12 @@ object MarkdownHtml {
                 // Wrapped in a scroller: a wide table has to scroll on its own rather than either
                 // squeeze its columns to shreds or push the whole page sideways. See TABLE_WRAP_CLASS.
                 body.append("<div class=\"$TABLE_WRAP_CLASS\"><table><thead><tr>")
-                for (h in splitRow(trimmed)) body.append("<th>").append(inline(h)).append("</th>")
+                for (h in splitRow(trimmed)) body.append("<th dir=\"auto\">").append(inline(h)).append("</th>")
                 body.append("</tr></thead><tbody>\n")
                 i += 2
                 while (i < lines.size && lines[i].isNotBlank() && lines[i].contains('|')) {
                     body.append("<tr>")
-                    for (c in splitRow(lines[i].trim())) body.append("<td>").append(inline(c)).append("</td>")
+                    for (c in splitRow(lines[i].trim())) body.append("<td dir=\"auto\">").append(inline(c)).append("</td>")
                     body.append("</tr>\n")
                     i++
                 }
@@ -72,18 +74,26 @@ object MarkdownHtml {
             if (header != null) {
                 closeLists()
                 val level = header.groupValues[1].length
-                body.append("<h$level>").append(inline(header.groupValues[2])).append("</h$level>\n")
+                body.append("<h$level dir=\"auto\">").append(inline(header.groupValues[2])).append("</h$level>\n")
                 i++; continue
             }
 
             if (trimmed.startsWith(">")) {
                 closeLists()
-                val quote = StringBuilder()
+                body.append("<blockquote dir=\"auto\">")
+                val paragraph = StringBuilder()
                 while (i < lines.size && lines[i].trimStart().startsWith(">")) {
-                    quote.append(lines[i].trimStart().removePrefix(">").trim()).append(' ')
-                    i++
+                    val content = lines[i++].trimStart().removePrefix(">").trimStart()
+                    if (content.isBlank()) {
+                        appendParagraph(body, paragraph)
+                        paragraph.clear()
+                    } else {
+                        if (paragraph.isNotEmpty()) paragraph.append('\n')
+                        paragraph.append(content)
+                    }
                 }
-                body.append("<blockquote><p>").append(inline(quote.toString().trim())).append("</p></blockquote>\n")
+                appendParagraph(body, paragraph)
+                body.append("</blockquote>\n")
                 continue
             }
 
@@ -97,32 +107,37 @@ object MarkdownHtml {
             if (ul != null) {
                 if (inOl) { body.append("</ol>\n"); inOl = false }
                 if (!inUl) { body.append("<ul>\n"); inUl = true }
-                body.append("<li>").append(inline(ul.groupValues[1])).append("</li>\n")
+                body.append("<li dir=\"auto\">").append(inline(ul.groupValues[1])).append("</li>\n")
                 i++; continue
             }
             val ol = OL.find(trimmed)
             if (ol != null) {
                 if (inUl) { body.append("</ul>\n"); inUl = false }
                 if (!inOl) { body.append("<ol>\n"); inOl = true }
-                body.append("<li>").append(inline(ol.groupValues[1])).append("</li>\n")
+                body.append("<li dir=\"auto\">").append(inline(ol.groupValues[1])).append("</li>\n")
                 i++; continue
             }
 
             closeLists()
             if (trimmed.isBlank()) { i++; continue }
-            // Paragraph: merge consecutive non-blank, non-block-start lines (markdown soft line breaks = space)
             val para = StringBuilder(trimmed)
             i++
             while (i < lines.size && lines[i].isNotBlank() && !isBlockStart(lines[i].trimStart())) {
-                para.append(' ').append(lines[i].trim())
+                para.append('\n').append(lines[i].trimStart())
                 i++
             }
-            body.append("<p>").append(inline(para.toString())).append("</p>\n")
+            appendParagraph(body, para)
         }
         closeLists()
         return "<!doctype html><html><head><meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<style>$CSS</style></head><body>$body</body></html>"
+    }
+
+    private fun appendParagraph(body: StringBuilder, text: StringBuilder) {
+        if (text.isNotEmpty()) {
+            body.append("<p dir=\"auto\">").append(inline(text.toString())).append("</p>\n")
+        }
     }
 
     private fun isBlockStart(t: String): Boolean =
@@ -131,6 +146,10 @@ object MarkdownHtml {
 
     private fun splitRow(row: String): List<String> =
         row.trim().removePrefix("|").removeSuffix("|").split('|').map { it.trim() }
+
+    private fun renderBreaks(text: String): String = INLINE_BREAK.replace(text) { match ->
+        "\\".repeat(match.groupValues[1].length / 2) + "<br>\n"
+    }
 
     /** Inline grammar: backtick code, bold/italic, ![alt](src) images, [text](url) links.
      * Escape first, then scan — markdown marker characters (`*_[]()`) are not affected by HTML
@@ -143,35 +162,56 @@ object MarkdownHtml {
         while (i < n) {
             val c = text[i]
             when {
+                c == '\n' -> {
+                    while (out.isNotEmpty() && (out.last() == ' ' || out.last() == '\t')) {
+                        out.setLength(out.length - 1)
+                    }
+                    out.append("<br>\n")
+                    i++
+                }
+                c == '\\' -> {
+                    val start = i
+                    while (i < n && text[i] == '\\') i++
+                    val count = i - start
+                    // A backslash immediately before a newline marks a hard break.
+                    // Each escaped pair represents one literal backslash.
+                    if (i < n && text[i] == '\n') {
+                        repeat(count / 2) { out.append('\\') }
+                    } else {
+                        out.append(text, start, i)
+                    }
+                }
                 c == '`' -> {
                     val close = text.indexOf('`', i + 1)
                     if (close > i) {
-                        out.append("<code>").append(text, i + 1, close).append("</code>"); i = close + 1
+                        out.append("<code dir=\"ltr\">").append(text.substring(i + 1, close).replace('\n', ' ')).append("</code>"); i = close + 1
                     } else { out.append(c); i++ }
                 }
                 (c == '*' || c == '_') && i + 1 < n && text[i + 1] == c -> {
                     val close = text.indexOf("$c$c", i + 2)
                     if (close > i) {
-                        out.append("<strong>").append(text, i + 2, close).append("</strong>"); i = close + 2
+                        out.append("<strong>").append(renderBreaks(text.substring(i + 2, close))).append("</strong>"); i = close + 2
                     } else { out.append(c); i++ }
                 }
                 c == '*' || c == '_' -> {
                     val close = text.indexOf(c, i + 1)
                     if (close > i) {
-                        out.append("<em>").append(text, i + 1, close).append("</em>"); i = close + 1
+                        out.append("<em>").append(renderBreaks(text.substring(i + 1, close))).append("</em>"); i = close + 1
                     } else { out.append(c); i++ }
                 }
                 c == '!' && i + 1 < n && text[i + 1] == '[' -> {
                     val link = parseLink(text, i + 1, n)
                     if (link != null) {
-                        out.append("<img alt=\"").append(link.first).append("\" src=\"").append(link.second).append("\">")
+                        out.append("<img alt=\"").append(link.first.replace('\n', ' '))
+                            .append("\" src=\"").append(link.second.replace('\n', ' ')).append("\">")
                         i = link.third
                     } else { out.append(c); i++ }
                 }
                 c == '[' -> {
                     val link = parseLink(text, i, n)
                     if (link != null) {
-                        out.append("<a href=\"").append(link.second).append("\">").append(link.first).append("</a>")
+                        out.append("<a href=\"").append(link.second.replace('\n', ' ')).append("\">")
+                            .append(renderBreaks(link.first)).append("</a>")
                         i = link.third
                     } else { out.append(c); i++ }
                 }
@@ -222,23 +262,26 @@ object MarkdownHtml {
         code { font-family: monospace; background: rgba(128,128,128,.15); padding: .15em .35em;
             border-radius: 4px; font-size: .9em; }
         pre { background: rgba(128,128,128,.12); padding: 12px; border-radius: 6px; overflow-x: auto; }
-        pre code { background: none; padding: 0; }
+        pre code { display: block; background: none; padding: 0; white-space: normal; }
+        pre code > span { display: block; white-space: pre; text-align: start;
+            width: max-content; min-width: 100%; min-height: 1.6em; }
         /* Table scroller: the div is what is clipped to the page width and scrolls, the table
            itself is left at its natural width (max-content) so columns keep their content on one
            line. Putting overflow on the table instead does nothing — a table is not a block box
            for overflow purposes, and max-width alone just crushes the columns. */
         .$TABLE_WRAP_CLASS { overflow-x: auto; max-width: 100%; margin: .6em 0; }
-        blockquote { margin: .6em 0; padding: 0 1em; color: #656d76; border-left: 4px solid #d0d7de; }
+        blockquote { margin: .6em 0; padding: 0 1em; color: #656d76; border-inline-start: 4px solid #d0d7de; }
         table { border-collapse: collapse; margin: 0; width: max-content; }
         th, td { border: 1px solid #d0d7de; padding: 6px 12px; }
         th { font-weight: 600; }
         ul, ol { padding-left: 1.6em; margin: .6em 0; }
+        li[dir="auto"]:dir(rtl) { list-style-position: inside; }
         img { max-width: 100%; }
         hr { border: none; height: 1px; background: rgba(128,128,128,.3); margin: 1.2em 0; }
         @media (prefers-color-scheme: dark) {
             body { color: #e6edf3; background: #0d1117; }
             a { color: #58a6ff; }
-            blockquote { color: #8b949e; border-left-color: #3b434b; }
+            blockquote { color: #8b949e; border-inline-start-color: #3b434b; }
             th, td { border-color: #30363d; }
             hr { background: #30363d; }
         }

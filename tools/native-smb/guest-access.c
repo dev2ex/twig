@@ -11,6 +11,7 @@
 #include "libsmb2-dcerpc.h"
 #include "libsmb2-dcerpc-srvsvc.h"
 #include "smb_credentials.h"
+#include "smb_copy.h"
 
 static void check_credentials(void)
 {
@@ -59,6 +60,61 @@ static void roundtrip(struct smb2_context *ctx)
         assert(smb2_stat(ctx, path, &(struct smb2_stat_64){0}) < 0);
 }
 
+static void server_side_transfers(struct smb2_context *ctx)
+{
+        const char *source = "twig-copy-source";
+        const char *target = "twig-copy-destination/file";
+        const char *moved = "twig-copy-destination/moved";
+        const uint32_t batch = TWIG_SMB_MAX_COPY_BYTES;
+        const uint32_t tail = 137;
+        uint8_t buffer[64 * 1024];
+        uint8_t key[24];
+        assert(smb2_mkdir(ctx, "twig-copy-destination") == 0);
+        struct smb2fh *input = smb2_open(ctx, source, O_CREAT | O_EXCL | O_RDWR);
+        assert(input);
+        for (uint32_t offset = 0; offset < batch + tail;) {
+                uint32_t length = batch + tail - offset;
+                if (length > sizeof(buffer)) length = sizeof(buffer);
+                memset(buffer, 1 + (offset / sizeof(buffer)) % 251, length);
+                int written = smb2_pwrite(ctx, input, buffer, length, offset);
+                assert(written > 0);
+                offset += written;
+        }
+        assert(smb2_close(ctx, input) == 0);
+
+        input = smb2_open(ctx, source, O_RDONLY);
+        struct smb2fh *output = smb2_open(ctx, target, O_CREAT | O_EXCL | O_WRONLY);
+        assert(input && output);
+        int status = twig_smb_resume_key(ctx, input, key);
+        if (status) fprintf(stderr, "resume key: %d %s\n", status, smb2_get_error(ctx));
+        assert(status == 0);
+        status = twig_smb_copy_range(ctx, output, key, 0, batch);
+        if (status) fprintf(stderr, "copy range: %d %s\n", status, smb2_get_error(ctx));
+        assert(status == 0);
+        assert(twig_smb_copy_range(ctx, output, key, batch, tail) == 0);
+        assert(smb2_close(ctx, input) == 0);
+        assert(smb2_close(ctx, output) == 0);
+
+        assert(twig_smb_move(ctx, source, target) < 0);
+        assert(twig_smb_move(ctx, source, moved) == 0);
+        assert(smb2_stat(ctx, source, &(struct smb2_stat_64){0}) < 0);
+        output = smb2_open(ctx, target, O_RDONLY);
+        assert(output);
+        for (uint32_t offset = 0; offset < batch + tail;) {
+                int read = smb2_pread(ctx, output, buffer, sizeof(buffer), offset);
+                assert(read > 0 && (uint32_t)read <= batch + tail - offset);
+                for (int i = 0; i < read; ++i) {
+                        assert(buffer[i] == 1 + ((offset + i) / sizeof(buffer)) % 251);
+                }
+                offset += read;
+        }
+        assert(smb2_pread(ctx, output, buffer, sizeof(buffer), batch + tail) == 0);
+        assert(smb2_close(ctx, output) == 0);
+        assert(smb2_unlink(ctx, target) == 0);
+        assert(smb2_unlink(ctx, moved) == 0);
+        assert(smb2_rmdir(ctx, "twig-copy-destination") == 0);
+}
+
 static void enumerate(struct smb2_context *ctx)
 {
         struct srvsvc_NetrShareEnum_rep *rep = smb2_share_enum_sync(ctx, SHARE_INFO_1);
@@ -103,6 +159,7 @@ static void check(const char *label, const char *host, const char *share,
                 }
                 if (!strcmp(share, "IPC$")) enumerate(ctx);
                 else roundtrip(ctx);
+                if (!strcmp(label, "named signed share")) server_side_transfers(ctx);
         }
         smb2_destroy_context(ctx);
         printf("PASS %s (SMB %04x)\n", label, dialect);

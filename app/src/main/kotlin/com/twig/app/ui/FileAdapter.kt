@@ -207,6 +207,7 @@ class FileAdapter(
         val previous = playbackProgress.orEmpty()
         val next = playbackSnapshot(ctx)
         playbackProgress = next
+        if (previous == next) return
         currentList.forEachIndexed { index, node ->
             val file = (node as? PaneViewModel.FileNode)?.file ?: return@forEachIndexed
             if (videoFile(file)) {
@@ -601,25 +602,18 @@ class FileAdapter(
     }
 
     /** Rebind the icon slot after an opener changes, preserving row geometry and thumbnails. */
-    fun refreshDefaultAppIcons(context: Context, key: String? = null) {
+    internal fun refreshDefaultAppIcons(key: String) {
         currentList.forEachIndexed { index, node ->
             if (node !is PaneViewModel.FileNode || node.label != null) return@forEachIndexed
             val file = node.file
-            if (file.isDir || file.extension.isEmpty()) return@forEachIndexed
-            val changed = if (key != null) {
-                DefaultApps.supports(file) && DefaultApps.key(file) == key
-            } else {
-                DefaultApps.saved(context, file) != null ||
-                    (FileIcons.baseIconRes(file) == R.drawable.ic_file && !(thumbs && Thumbs.canThumb(file)))
-            }
-            if (changed) notifyItemChanged(index, PAYLOAD_APP_ICON)
+            if (!file.isDir && DefaultApps.key(file) == key) notifyItemChanged(index, PAYLOAD_APP_ICON)
         }
     }
 
-    internal fun refreshDefaultAppProperties(key: String? = null) {
+    internal fun refreshDefaultAppProperties(key: String) {
         currentList.forEachIndexed { index, node ->
-            if (node is PaneViewModel.InfoNode && !node.selection && DefaultApps.supports(node.file) &&
-                (key == null || DefaultApps.key(node.file) == key)
+            if (node is PaneViewModel.InfoNode && !node.selection && DefaultApps.key(node.file) == key &&
+                DefaultApps.supports(node.file)
             ) notifyItemChanged(index)
         }
     }
@@ -1036,9 +1030,9 @@ class FileAdapter(
                 val canCopy = k in copyable && v.isNotEmpty() &&
                     (k != linkTarget || v != ctx.getString(R.string.info_unavailable))
                 val leadingCopy = rtlLocale && canCopy
-                val hexValue = !canCopy && plainHex.matches(v)
-                val fingerprint = !canCopy && colonSeparatedHex.matches(v)
-                val isolate = leadingCopy || (rtlLocale && (hexValue || fingerprint))
+                val hexValue = rtlLocale && !canCopy && plainHex.matches(v)
+                val fingerprint = rtlLocale && !canCopy && colonSeparatedHex.matches(v)
+                val isolate = leadingCopy || hexValue || fingerprint
                 if (isolate) sb.append('\u2066')
                 if (leadingCopy) appendCopyIcon(sb, v, leading = true)
                 // Give long hexadecimal runs wrap points while keeping the label on the first line.

@@ -7,9 +7,10 @@ import org.json.JSONObject
 /** Reorder the matching slots, keeping other groups and newly added entries in place. */
 internal fun <T> List<T>.inSavedItemOrder(ids: List<String>, idOf: (T) -> String): List<T> {
     val matching = ids.toSet()
-    val byId = groupBy(idOf)
+    val entries = map { idOf(it) to it }
+    val byId = entries.groupBy({ it.first }, { it.second })
     val next = matching.flatMap { byId[it].orEmpty() }.iterator()
-    return map { if (idOf(it) in matching) next.next() else it }
+    return entries.map { (id, item) -> if (id in matching) next.next() else item }
 }
 
 /** Move the latest stored records without changing their fields or opening their secrets. */

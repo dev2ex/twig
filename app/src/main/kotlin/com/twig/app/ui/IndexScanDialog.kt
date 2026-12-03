@@ -18,7 +18,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.databinding.DialogIndexScanProgressBinding
-import com.twig.app.databinding.DialogProgressTitleBinding
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexScopeBusyException
 import com.twig.core.XFile
@@ -74,15 +73,19 @@ internal fun showIndexScanProgress(activity: Activity, owner: LifecycleOwner) {
     if (session.dialogAttached || !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
 
     val inflater = LayoutInflater.from(activity)
-    val title = DialogProgressTitleBinding.inflate(inflater)
+    val title = ClosableDialogTitle(
+        activity,
+        R.string.index_generate,
+        R.drawable.ic_chevron_down,
+        R.string.transfer_background,
+    )
     val content = DialogIndexScanProgressBinding.inflate(inflater)
     // Reserve the full line box before assigning text so wrapping cannot move the dialog.
     for (field in listOf(content.indexScanPath, content.indexScanCounts)) {
         val font = field.paint.fontMetricsInt
         field.layoutParams.height = field.lineHeight * (field.maxLines - 1) + font.bottom - font.top
     }
-    title.tvTitle.setText(R.string.index_generate)
-    val dialog = AlertDialog.Builder(activity).setCustomTitle(title.root)
+    val dialog = AlertDialog.Builder(activity).setCustomTitle(title)
         .setView(content.root)
         .setCancelable(false)
         .setNegativeButton(R.string.dialog_cancel, null)
@@ -100,7 +103,7 @@ internal fun showIndexScanProgress(activity: Activity, owner: LifecycleOwner) {
             content.indexScanCounts.visibility = View.GONE
             content.indexScanResult.text = outcome.message
             content.indexScanResult.visibility = View.VISIBLE
-            title.btnBackground.visibility = View.GONE
+            title.hideAction()
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
                 setText(R.string.dialog_ok)
                 setOnClickListener { dialog.dismiss() }
@@ -129,7 +132,7 @@ internal fun showIndexScanProgress(activity: Activity, owner: LifecycleOwner) {
         session.cancel()
         detach()
     }
-    title.btnBackground.setOnClickListener {
+    title.setOnActionClick {
         detach()
         if (Build.VERSION.SDK_INT >= 33 &&
             activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
