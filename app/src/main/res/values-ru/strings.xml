@@ -1257,8 +1257,13 @@
     <string name="sqlite_export_columns">Выбор столбцов</string>
     <string name="sqlite_sort_ascending">По возрастанию</string>
     <string name="sqlite_sort_descending">По убыванию</string>
-    <string name="sqlite_sql_query">SQL-запрос</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">Выполнить</string>
+    <string name="sqlite_sql_unsupported">Инструкция SQL не поддерживается.</string>
+    <string name="sqlite_sql_write_confirm">Выполнить инструкцию и изменить «%1$s»?</string>
+    <string name="sqlite_sql_write_local">Для записи через SQL нужна локальная база данных, доступная для прямой записи.</string>
+    <string name="sqlite_sql_changes">Затронуто строк: %1$d</string>
+    <string name="sqlite_sql_no_returning">Запись через SQL с RETURNING не поддерживается.</string>
     <string name="sqlite_sql_result">Результат запроса</string>
     <string name="sqlite_sql_running">Выполнение · %1$d с</string>
     <string name="sqlite_sql_read_only">Введите одну инструкцию только для чтения: SELECT, WITH, VALUES, EXPLAIN или PRAGMA.</string>

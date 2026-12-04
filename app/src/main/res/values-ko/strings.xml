@@ -1221,8 +1221,13 @@
     <string name="sqlite_export_columns">열 선택</string>
     <string name="sqlite_sort_ascending">오름차순</string>
     <string name="sqlite_sort_descending">내림차순</string>
-    <string name="sqlite_sql_query">SQL 쿼리</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">실행</string>
+    <string name="sqlite_sql_unsupported">지원하지 않는 SQL 문입니다.</string>
+    <string name="sqlite_sql_write_confirm">이 문을 실행하여 ‘%1$s’을(를) 수정할까요?</string>
+    <string name="sqlite_sql_write_local">SQL 쓰기는 직접 쓸 수 있는 로컬 데이터베이스에서만 가능합니다.</string>
+    <string name="sqlite_sql_changes">영향을 받은 행: %1$d</string>
+    <string name="sqlite_sql_no_returning">RETURNING을 사용하는 SQL 쓰기는 지원하지 않습니다.</string>
     <string name="sqlite_sql_result">쿼리 결과</string>
     <string name="sqlite_sql_running">실행 중 · %1$d초</string>
     <string name="sqlite_sql_read_only">읽기 전용 SELECT, WITH, VALUES, EXPLAIN 또는 PRAGMA 문 하나를 입력하세요.</string>

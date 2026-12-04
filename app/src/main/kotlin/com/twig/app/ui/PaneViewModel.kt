@@ -541,6 +541,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
     }
 
+    internal suspend fun executeSqliteWrite(node: FileNode, sql: String): Int {
+        val count = sqliteTree.executeWrite(node.key, node.file, sql)
+        if (currentKey?.let { it == "${node.key}/sqlite-query" || it.startsWith("${node.key}/query:") } == true) {
+            currentKey = node.key
+            rebuild()
+        }
+        return count
+    }
+
     fun closeSqliteQuery(node: SqliteQueryNode) {
         sqliteTree.closeQuery(node.owner, node.id)
         if (currentKey == node.key || currentKey?.startsWith("${node.owner}/query:") == true) currentKey = node.owner

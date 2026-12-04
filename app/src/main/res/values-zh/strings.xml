@@ -1251,8 +1251,13 @@
     <string name="sqlite_export_columns">选择导出的列</string>
     <string name="sqlite_sort_ascending">升序</string>
     <string name="sqlite_sort_descending">降序</string>
-    <string name="sqlite_sql_query">SQL 查询</string>
-    <string name="sqlite_sql_run">运行</string>
+    <string name="sqlite_sql_query">SQL</string>
+    <string name="sqlite_sql_run">执行</string>
+    <string name="sqlite_sql_unsupported">不支持这条 SQL 语句。</string>
+    <string name="sqlite_sql_write_confirm">执行这条语句并修改「%1$s」？</string>
+    <string name="sqlite_sql_write_local">执行 SQL 写入需要可直接写入的本地数据库。</string>
+    <string name="sqlite_sql_changes">受影响的行数：%1$d</string>
+    <string name="sqlite_sql_no_returning">SQL 写入不支持 RETURNING。</string>
     <string name="sqlite_sql_result">查询结果</string>
     <string name="sqlite_sql_running">执行中 · %1$d 秒</string>
     <string name="sqlite_sql_read_only">输入一条只读的 SELECT、WITH、VALUES、EXPLAIN 或 PRAGMA 语句。</string>

@@ -110,9 +110,9 @@ text/copy or BLOB dialog. Accessibility exposes selection and
 long-click actions independently. Sorting, collapsing or refreshing clears selection;
 property-grid cells retain their existing click behavior.
 
-## Read-only SQL queries
+## SQL editor
 
-Database and table menus open a multiline SQL editor. Table entries prefill a quoted
+The **SQL** item in database and table menus opens a multiline editor. Table entries prefill a quoted
 `SELECT * FROM ... LIMIT 100`; database entries offer recent SQL for that source.
 History keeps up to ten statements per database and 32 databases; statements over
 16,384 UTF-16 units are not persisted. Loading history never executes it.
@@ -135,9 +135,16 @@ reject multiple statements. SELECT/WITH/VALUES, EXPLAIN and an explicit allowlis
 read-only PRAGMA getters/introspection calls run through a source cursor with
 query_only enabled. Original local sources retain OPEN_READONLY; existing disposable
 remote/SAF and old-Android WAL browsing snapshots retain their existing recovery mode.
-SQL execution does not create an additional copy of any source database. PRAGMA
-setters, ATTACH, transactions and DDL/DML entry points are rejected; query_only also
-blocks WITH-prefixed writes before they can execute.
+SQL execution does not create an additional copy of any source database. The query
+path rejects PRAGMA setters, ATTACH, transaction controls and DDL/DML entry points.
+Query-only mode also blocks WITH-prefixed writes before they can execute.
+
+A statement starting with INSERT, UPDATE or DELETE opens a write confirmation and
+requires a directly writable local database. The write runs on a separate connection
+inside a transaction with foreign keys enabled. Errors roll back the transaction.
+After commit the editor reports SQLite's direct affected-row count, excluding
+trigger and foreign-key cascades, and refreshes the open database. RETURNING,
+WITH-prefixed writes and multiple statements are outside the write path.
 
 `SqliteQueryResult` consumes returned rows into a separate private result database,
 using affinity-free columns to preserve runtime value types. Duplicate column names
@@ -289,12 +296,3 @@ inserts the displayed values plus pending edits. A manually assigned primary key
 must change first. An unchanged automatic integer primary key is omitted so SQLite
 can assign a new one. Other uniqueness constraints still apply. PK labels show
 primary-key columns and the order of composite keys.
-
-## Future SQL queries
-
-Add a separate query controller that returns projection metadata and bounded typed pages
-to the same grid renderer. It should own query text, bindings, cancellation and result
-leases rather than embedding SQL execution in tree nodes. Read-only sessions should
-remain enforced by the database connection; checking whether text starts with SELECT is
-not a permission boundary. Writable query execution should be an explicit capability,
-with transactions and affected-row reporting, independent of the initial browse UI.

@@ -1221,8 +1221,13 @@
     <string name="sqlite_export_columns">列を選択</string>
     <string name="sqlite_sort_ascending">昇順</string>
     <string name="sqlite_sort_descending">降順</string>
-    <string name="sqlite_sql_query">SQL クエリ</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">実行</string>
+    <string name="sqlite_sql_unsupported">この SQL 文には対応していません。</string>
+    <string name="sqlite_sql_write_confirm">この文を実行して「%1$s」を変更しますか？</string>
+    <string name="sqlite_sql_write_local">SQL で書き込むには、直接書き込み可能なローカルデータベースが必要です。</string>
+    <string name="sqlite_sql_changes">影響を受けた行数：%1$d</string>
+    <string name="sqlite_sql_no_returning">RETURNING を使う SQL 書き込みには対応していません。</string>
     <string name="sqlite_sql_result">クエリ結果</string>
     <string name="sqlite_sql_running">実行中 · %1$d 秒</string>
     <string name="sqlite_sql_read_only">読み取り専用の SELECT、WITH、VALUES、EXPLAIN または PRAGMA 文を 1 つ入力してください。</string>

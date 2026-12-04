@@ -1221,8 +1221,13 @@
     <string name="sqlite_export_columns">Spalten auswählen</string>
     <string name="sqlite_sort_ascending">Aufsteigend</string>
     <string name="sqlite_sort_descending">Absteigend</string>
-    <string name="sqlite_sql_query">SQL-Abfrage</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">Ausführen</string>
+    <string name="sqlite_sql_unsupported">Diese SQL-Anweisung wird nicht unterstützt.</string>
+    <string name="sqlite_sql_write_confirm">Diese Anweisung ausführen und „%1$s“ ändern?</string>
+    <string name="sqlite_sql_write_local">SQL-Schreibvorgänge erfordern eine direkt beschreibbare lokale Datenbank.</string>
+    <string name="sqlite_sql_changes">Betroffene Zeilen: %1$d</string>
+    <string name="sqlite_sql_no_returning">SQL-Schreibvorgänge mit RETURNING werden nicht unterstützt.</string>
     <string name="sqlite_sql_result">Abfrageergebnis</string>
     <string name="sqlite_sql_running">Wird ausgeführt · %1$d s</string>
     <string name="sqlite_sql_read_only">Eine schreibgeschützte SELECT-, WITH-, VALUES-, EXPLAIN- oder PRAGMA-Anweisung eingeben.</string>

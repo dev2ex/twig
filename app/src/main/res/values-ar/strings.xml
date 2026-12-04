@@ -1225,8 +1225,13 @@
     <string name="sqlite_export_columns">اختيار الأعمدة</string>
     <string name="sqlite_sort_ascending">تصاعدي</string>
     <string name="sqlite_sort_descending">تنازلي</string>
-    <string name="sqlite_sql_query">استعلام SQL</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">تشغيل</string>
+    <string name="sqlite_sql_unsupported">عبارة SQL غير مدعومة.</string>
+    <string name="sqlite_sql_write_confirm">هل تريد تنفيذ هذه العبارة وتعديل «%1$s»؟</string>
+    <string name="sqlite_sql_write_local">تتطلب الكتابة باستخدام SQL قاعدة بيانات محلية قابلة للكتابة مباشرةً.</string>
+    <string name="sqlite_sql_changes">الصفوف المتأثرة: %1$d</string>
+    <string name="sqlite_sql_no_returning">لا تدعم عمليات الكتابة باستخدام SQL عبارة RETURNING.</string>
     <string name="sqlite_sql_result">نتيجة الاستعلام</string>
     <string name="sqlite_sql_running">جارٍ التشغيل · %1$d ث</string>
     <string name="sqlite_sql_read_only">أدخل عبارة SELECT أو WITH أو VALUES أو EXPLAIN أو PRAGMA واحدة للقراءة فقط.</string>

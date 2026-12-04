@@ -1221,8 +1221,13 @@
     <string name="sqlite_export_columns">Choisir les colonnes</string>
     <string name="sqlite_sort_ascending">Croissant</string>
     <string name="sqlite_sort_descending">Décroissant</string>
-    <string name="sqlite_sql_query">Requête SQL</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">Exécuter</string>
+    <string name="sqlite_sql_unsupported">Instruction SQL non prise en charge.</string>
+    <string name="sqlite_sql_write_confirm">Exécuter cette instruction et modifier « %1$s » ?</string>
+    <string name="sqlite_sql_write_local">Les écritures SQL nécessitent une base de données locale directement accessible en écriture.</string>
+    <string name="sqlite_sql_changes">Lignes affectées : %1$d</string>
+    <string name="sqlite_sql_no_returning">Les écritures SQL avec RETURNING ne sont pas prises en charge.</string>
     <string name="sqlite_sql_result">Résultat de requête</string>
     <string name="sqlite_sql_running">Exécution · %1$d s</string>
     <string name="sqlite_sql_read_only">Saisissez une instruction SELECT, WITH, VALUES, EXPLAIN ou PRAGMA en lecture seule.</string>

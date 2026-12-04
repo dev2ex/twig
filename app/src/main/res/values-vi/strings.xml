@@ -1220,8 +1220,13 @@
     <string name="sqlite_export_columns">Chọn cột</string>
     <string name="sqlite_sort_ascending">Tăng dần</string>
     <string name="sqlite_sort_descending">Giảm dần</string>
-    <string name="sqlite_sql_query">Truy vấn SQL</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">Chạy</string>
+    <string name="sqlite_sql_unsupported">Câu lệnh SQL không được hỗ trợ.</string>
+    <string name="sqlite_sql_write_confirm">Thực thi câu lệnh này và sửa đổi “%1$s”?</string>
+    <string name="sqlite_sql_write_local">Ghi bằng SQL cần cơ sở dữ liệu cục bộ có thể ghi trực tiếp.</string>
+    <string name="sqlite_sql_changes">Số hàng bị ảnh hưởng: %1$d</string>
+    <string name="sqlite_sql_no_returning">Không hỗ trợ thao tác ghi SQL có RETURNING.</string>
     <string name="sqlite_sql_result">Kết quả truy vấn</string>
     <string name="sqlite_sql_running">Đang chạy · %1$d giây</string>
     <string name="sqlite_sql_read_only">Nhập một câu lệnh chỉ đọc SELECT, WITH, VALUES, EXPLAIN hoặc PRAGMA.</string>

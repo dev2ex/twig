@@ -1221,8 +1221,13 @@
     <string name="sqlite_export_columns">Selecionar colunas</string>
     <string name="sqlite_sort_ascending">Crescente</string>
     <string name="sqlite_sort_descending">Decrescente</string>
-    <string name="sqlite_sql_query">Consulta SQL</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">Executar</string>
+    <string name="sqlite_sql_unsupported">Instrução SQL não compatível.</string>
+    <string name="sqlite_sql_write_confirm">Executar esta instrução e modificar “%1$s”?</string>
+    <string name="sqlite_sql_write_local">As gravações SQL exigem um banco de dados local com acesso direto de gravação.</string>
+    <string name="sqlite_sql_changes">Linhas afetadas: %1$d</string>
+    <string name="sqlite_sql_no_returning">Gravações SQL com RETURNING não são compatíveis.</string>
     <string name="sqlite_sql_result">Resultado da consulta</string>
     <string name="sqlite_sql_running">Executando · %1$d s</string>
     <string name="sqlite_sql_read_only">Insira uma instrução somente leitura SELECT, WITH, VALUES, EXPLAIN ou PRAGMA.</string>

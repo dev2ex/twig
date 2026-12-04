@@ -216,6 +216,15 @@ internal class SqliteTree(private val context: Context, private val scope: Corou
         changed()
     }
 
+    suspend fun executeWrite(key: String, file: XFile, sql: String): Int = withContext(NonCancellable) {
+        val count = cancellable { signal ->
+            check(SqliteSession.supportsSqlWrites(file)) { context.getString(R.string.sqlite_sql_write_local) }
+            SqliteSession.open(context, file, signal).use { it.executeWrite(context, sql, signal) }
+        }
+        hosts[key]?.let { refresh(key, it.file) }
+        count
+    }
+
     private fun collapseTables(host: Host) {
         for (tables in listOfNotNull(host.tables, host.search?.tables)) {
             for ((name, state) in tables.toMap()) {

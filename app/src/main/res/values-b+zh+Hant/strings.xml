@@ -1220,8 +1220,13 @@
     <string name="sqlite_export_columns">選擇匯出的欄位</string>
     <string name="sqlite_sort_ascending">升冪</string>
     <string name="sqlite_sort_descending">降冪</string>
-    <string name="sqlite_sql_query">SQL 查詢</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">執行</string>
+    <string name="sqlite_sql_unsupported">不支援這條 SQL 語句。</string>
+    <string name="sqlite_sql_write_confirm">執行這條語句並修改「%1$s」？</string>
+    <string name="sqlite_sql_write_local">執行 SQL 寫入需要可直接寫入的本機資料庫。</string>
+    <string name="sqlite_sql_changes">受影響的資料列：%1$d</string>
+    <string name="sqlite_sql_no_returning">SQL 寫入不支援 RETURNING。</string>
     <string name="sqlite_sql_result">查詢結果</string>
     <string name="sqlite_sql_running">執行中 · %1$d 秒</string>
     <string name="sqlite_sql_read_only">輸入一條唯讀的 SELECT、WITH、VALUES、EXPLAIN 或 PRAGMA 陳述式。</string>

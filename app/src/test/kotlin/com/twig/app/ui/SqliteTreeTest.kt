@@ -20,6 +20,33 @@ import java.util.UUID
 @Config(sdk = [34])
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class SqliteTreeTest {
+    @Test fun `confirmed SQL writes work while collapsed and refresh open tables`() = runTest {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val file = File(context.cacheDir, "sql-write-tree-${UUID.randomUUID()}.db")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val tree = SqliteTree(context, scope, { dispatcher }, {})
+        val source = XFile("file", file.path, false)
+        fun entries() = tree.rows("db", 1).filterIsInstance<SqliteTableNode>().single { it.state.table.name == "entries" }
+        try {
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+                db.execSQL("CREATE TABLE entries(label TEXT)")
+            }
+            assertEquals(1, tree.executeWrite("db", source, "INSERT INTO entries VALUES ('first')"))
+            tree.open("db", source)
+            advanceUntilIdle()
+            assertEquals(1L, entries().state.count)
+            assertEquals(1, tree.executeWrite("db", source, "DELETE FROM entries"))
+            advanceUntilIdle()
+            assertEquals(0L, entries().state.count)
+        } finally {
+            tree.close("db")
+            scope.cancel()
+            advanceUntilIdle()
+            file.delete()
+        }
+    }
+
     @Test fun `manual primary key must change before cloning`() = runTest {
         var written = false
         val draft = SqliteRowDraft(listOf(5L, byteArrayOf(1), "label"), listOf(0, 1), false) { _, _ ->

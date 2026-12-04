@@ -1221,8 +1221,13 @@
     <string name="sqlite_export_columns">कॉलम चुनें</string>
     <string name="sqlite_sort_ascending">आरोही</string>
     <string name="sqlite_sort_descending">अवरोही</string>
-    <string name="sqlite_sql_query">SQL क्वेरी</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">चलाएँ</string>
+    <string name="sqlite_sql_unsupported">यह SQL कथन समर्थित नहीं है।</string>
+    <string name="sqlite_sql_write_confirm">इस कथन को चलाकर “%1$s” में बदलाव करें?</string>
+    <string name="sqlite_sql_write_local">SQL से लिखने के लिए सीधे लिखने योग्य स्थानीय डेटाबेस चाहिए।</string>
+    <string name="sqlite_sql_changes">प्रभावित पंक्तियाँ: %1$d</string>
+    <string name="sqlite_sql_no_returning">RETURNING वाले SQL लेखन समर्थित नहीं हैं।</string>
     <string name="sqlite_sql_result">क्वेरी परिणाम</string>
     <string name="sqlite_sql_running">चल रहा है · %1$d सेकंड</string>
     <string name="sqlite_sql_read_only">एक केवल-पढ़ने वाला SELECT, WITH, VALUES, EXPLAIN या PRAGMA कथन दर्ज करें।</string>

@@ -1342,7 +1342,6 @@ class PaneFragment : Fragment() {
             minLines = 4
             maxLines = 12
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            hint = getString(R.string.sqlite_sql_read_only)
             setText(initial ?: table?.let { "SELECT * FROM ${com.twig.app.sqlite.SqliteSession.quote(it)} LIMIT 100" }
                 ?: history.recent(node.file).firstOrNull().orEmpty())
         }
@@ -1355,12 +1354,58 @@ class PaneFragment : Fragment() {
         dialog.showNameInput(input)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val sql = input.text.toString().trim()
-            try { com.twig.app.sqlite.SqliteSql.statement(requireContext(), sql) }
-            catch (e: IllegalArgumentException) { input.error = e.message; return@setOnClickListener }
-            history.remember(node.file, sql)
-            pendingSqliteQueryScroll = node.key
-            viewModel.startSqliteSql(node, sql)
-            dialog.dismiss()
+            val statement = try {
+                com.twig.app.sqlite.SqliteSql.statement(requireContext(), sql, allowWrites = true)
+            } catch (e: IllegalArgumentException) {
+                input.error = e.message
+                return@setOnClickListener
+            }
+            if (statement.writes) {
+                if (!com.twig.app.sqlite.SqliteSession.supportsSqlWrites(node.file)) {
+                    input.error = getString(R.string.sqlite_sql_write_local)
+                    return@setOnClickListener
+                }
+                AlertDialog.Builder(requireContext())
+                    .setMessage(getString(R.string.sqlite_sql_write_confirm, node.file.name))
+                    .setNegativeButton(R.string.dialog_cancel, null)
+                    .setPositiveButton(R.string.sqlite_sql_run) { _, _ ->
+                        val execute = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        val cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+                        val historyButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+                        input.error = null
+                        input.isEnabled = false
+                        execute.setText(R.string.viewer_saving)
+                        listOf(execute, cancel, historyButton).forEach { it.isEnabled = false }
+                        dialog.setCancelable(false)
+                        history.remember(node.file, sql)
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            try {
+                                val affected = viewModel.executeSqliteWrite(node, statement.sql)
+                                if (input.isAttachedToWindow && isAdded) {
+                                    dialog.dismiss()
+                                    toast(getString(R.string.sqlite_sql_changes, affected))
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                if (input.isAttachedToWindow && isAdded) {
+                                    input.error = getString(R.string.viewer_save_failed, e.message.orEmpty())
+                                }
+                            } finally {
+                                input.isEnabled = true
+                                execute.setText(R.string.sqlite_sql_run)
+                                listOf(execute, cancel, historyButton).forEach { it.isEnabled = true }
+                                dialog.setCancelable(true)
+                            }
+                        }
+                    }
+                    .show()
+            } else {
+                history.remember(node.file, sql)
+                pendingSqliteQueryScroll = node.key
+                viewModel.startSqliteSql(node, sql)
+                dialog.dismiss()
+            }
         }
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             val recent = history.recent(node.file)

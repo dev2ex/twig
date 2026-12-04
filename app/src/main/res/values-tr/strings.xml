@@ -1221,8 +1221,13 @@
     <string name="sqlite_export_columns">Sütunları seç</string>
     <string name="sqlite_sort_ascending">Artan</string>
     <string name="sqlite_sort_descending">Azalan</string>
-    <string name="sqlite_sql_query">SQL sorgusu</string>
+    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">Çalıştır</string>
+    <string name="sqlite_sql_unsupported">SQL deyimi desteklenmiyor.</string>
+    <string name="sqlite_sql_write_confirm">Bu deyimi çalıştırıp “%1$s” değiştirilsin mi?</string>
+    <string name="sqlite_sql_write_local">SQL yazma işlemleri doğrudan yazılabilen yerel bir veritabanı gerektirir.</string>
+    <string name="sqlite_sql_changes">Etkilenen satır: %1$d</string>
+    <string name="sqlite_sql_no_returning">RETURNING içeren SQL yazma işlemleri desteklenmiyor.</string>
     <string name="sqlite_sql_result">Sorgu sonucu</string>
     <string name="sqlite_sql_running">Çalışıyor · %1$d sn</string>
     <string name="sqlite_sql_read_only">Salt okunur bir SELECT, WITH, VALUES, EXPLAIN veya PRAGMA ifadesi girin.</string>

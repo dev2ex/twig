@@ -236,8 +236,26 @@ class SqliteSession private constructor(private val path: File, private val temp
         }
     }
 
-    private fun writeRow(table: SqliteTable, signal: CancellationSignal, block: (SQLiteDatabase) -> Unit) = lock.read {
-        check(!closed && canInsert(table)) { readFailure }
+    private fun writeRow(table: SqliteTable, signal: CancellationSignal, block: (SQLiteDatabase) -> Unit) {
+        check(canInsert(table)) { readFailure }
+        writeTransaction(signal) { db ->
+            val ddl = db.rawQuery("SELECT sql FROM sqlite_master WHERE type='table' AND name = ?",
+                arrayOf(table.name), signal).use { if (it.moveToFirst()) it.getString(0) else null }
+            check(ddl == table.ddl) { readFailure }
+            block(db)
+        }
+    }
+
+    internal fun executeWrite(context: Context, sql: String, signal: CancellationSignal): Int {
+        val statement = SqliteSql.statement(context, sql, allowWrites = true)
+        require(statement.writes) { context.getString(R.string.sqlite_sql_unsupported) }
+        return writeTransaction(signal) { db ->
+            db.compileStatement(statement.sql).use { it.executeUpdateDelete() }
+        }
+    }
+
+    private fun <T> writeTransaction(signal: CancellationSignal, block: (SQLiteDatabase) -> T): T = lock.read {
+        check(!closed && temporary == null && path.canWrite()) { readFailure }
         signal.throwIfCanceled()
         SQLiteDatabase.openDatabase(path.path, null,
             SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
@@ -245,12 +263,10 @@ class SqliteSession private constructor(private val path: File, private val temp
             db.setForeignKeyConstraintsEnabled(true)
             db.beginTransaction()
             try {
-                val ddl = db.rawQuery("SELECT sql FROM sqlite_master WHERE type='table' AND name = ?",
-                    arrayOf(table.name), signal).use { if (it.moveToFirst()) it.getString(0) else null }
-                check(ddl == table.ddl) { readFailure }
-                block(db)
+                val result = block(db)
                 signal.throwIfCanceled()
                 db.setTransactionSuccessful()
+                result
             } finally {
                 db.endTransaction()
             }
@@ -408,6 +424,13 @@ class SqliteSession private constructor(private val path: File, private val temp
             return "CASE typeof($c) WHEN 'null' THEN 'n' WHEN 'blob' THEN 'b'||length($c)||':'||hex(substr($c,1,$bytes)) " +
                 "WHEN 'text' THEN 't'||length($c)||':'||substr($c,1,$chars) " +
                 "WHEN 'integer' THEN 'i'||$c ELSE 'r'||$c END"
+        }
+
+        internal fun supportsSqlWrites(file: XFile): Boolean {
+            if (file.scheme != "file") return false
+            val path = File(file.path)
+            return path.isFile && path.canRead() && path.canWrite() &&
+                (Build.VERSION.SDK_INT >= 28 || !File(file.path + "-wal").exists())
         }
 
         fun open(context: Context, file: XFile, signal: CancellationSignal, parent: XFile? = null): SqliteSession {

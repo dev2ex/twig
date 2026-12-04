@@ -39,6 +39,34 @@ class SqliteQueryResultTest {
     }
     @After fun cleanup() { directory.deleteRecursively() }
 
+    @Test fun `explicit SQL writes return affected rows and roll back partial updates`() {
+        session().use { source ->
+            assertEquals(2, source.executeWrite(context, "/* insert */ INSERT INTO entries(id, label) VALUES (3, 'third'), (4, 'fourth'); -- tail", signal()))
+            assertEquals(2, source.executeWrite(context, "UPDATE entries SET label = 'updated' WHERE id > 2", signal()))
+            assertEquals(1, source.executeWrite(context, "DELETE FROM entries WHERE id = 4", signal()))
+            assertEquals(0, source.executeWrite(context, "DELETE FROM entries WHERE id = 99", signal()))
+            assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+                source.executeWrite(context, "UPDATE OR FAIL entries SET id = 99", signal())
+            }
+            val table = source.tables(signal()).single { it.name == "entries" }
+            assertEquals(listOf("1", "2", "3"), source.page(table, 0, signal()).rows.map { it[0].text })
+            assertEquals("updated", source.cell(table, 2, 1, signal()).text)
+        }
+    }
+
+    @Test fun `write entry point rejects queries scripts and returning clauses`() {
+        session().use { source ->
+            val unsafe = listOf("SELECT 1", "DROP TABLE entries", "DELETE FROM entries; SELECT 1",
+                "DELETE FROM entries RETURNING id", "WITH ids AS (SELECT 1) DELETE FROM entries",
+                "'delete' FROM entries")
+            unsafe.forEach { sql ->
+                assertThrows(sql, IllegalArgumentException::class.java) { source.executeWrite(context, sql, signal()) }
+            }
+            val table = source.tables(signal()).single { it.name == "entries" }
+            assertEquals(2L, source.count(table, signal()))
+        }
+    }
+
     @Test fun `local SQL reads the original without using filesystem snapshot copies`() {
         com.twig.core.FsRegistry.register(object : com.twig.core.FileSystem by com.twig.fs.local.LocalFileSystem() {
             override fun list(dir: XFile): List<XFile> = error("Local queries must not enumerate the source directory for copying")
@@ -203,6 +231,10 @@ class SqliteQueryResultTest {
             val wal = File(file.path + "-wal")
             val walBefore = wal.readBytes()
             session().use { source ->
+                assertFalse(SqliteSession.supportsSqlWrites(XFile("file", file.path, false)))
+                assertThrows(IllegalStateException::class.java) {
+                    source.executeWrite(context, "DELETE FROM entries", signal())
+                }
                 assertTrue(runCatching {
                     source.executeQuery(context, "WITH c AS (SELECT 1) UPDATE entries SET label='bad' RETURNING label", signal()).close()
                 }.isFailure)
