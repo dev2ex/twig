@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import android.os.PowerManager
+import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.twig.app.OpenFiles
@@ -102,12 +103,10 @@ class ShareTransfersTest {
 
     @Test fun `shared service survives rotation and waits for resume before handing off`() = withPendingShare { controller, gate, opens, _ ->
         val session = Transfers.active!!
-        val title = controller.get().getString(R.string.share_preparing)
-        val matches = ArrayList<android.view.View>()
-        ShadowDialog.getLatestDialog()!!.window!!.decorView.findViewsWithText(
-            matches, title, android.view.View.FIND_VIEWS_WITH_TEXT,
-        )
-        assertEquals(title, matches.filterIsInstance<TextView>().single().text.toString())
+        val expectedTitle = controller.get().getString(R.string.share_preparing)
+        val title = ArrayList<View>()
+        ShadowDialog.getLatestDialog()!!.window!!.decorView.findViewsWithText(title, expectedTitle, View.FIND_VIEWS_WITH_TEXT)
+        assertTrue(title.any { it is TextView && it.text.toString() == expectedTitle })
         controller.recreate()
         assertSame(session, Transfers.active)
         assertEquals(1, opens.get())
@@ -150,7 +149,12 @@ class ShareTransfersTest {
 
     @Test fun `background button detaches shared box and allows notification reopening`() = withPendingShare { controller, gate, _, _ ->
         val activity = controller.get()
-        (ShadowDialog.getLatestDialog() as AlertDialog).backgroundAction().performClick()
+        val progress = ShadowDialog.getLatestDialog()!!
+        val background = ArrayList<View>()
+        progress.window!!.decorView.findViewsWithText(
+            background, progress.context.getString(R.string.transfer_background), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
+        )
+        assertTrue(background.single().performClick())
         assertNull(Transfers.ui)
         assertNotNull(Transfers.active)
         ShareTransfers.attach(activity, reveal = true)

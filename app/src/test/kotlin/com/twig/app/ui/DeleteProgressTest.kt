@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
+import android.view.View
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -148,7 +149,11 @@ class DeleteProgressTest {
         waitFor { Transfers.active != null }
         val running = Transfers.active!!
         val progress = ShadowDialog.getLatestDialog()!!
-        progress.backgroundAction().performClick()
+        val background = ArrayList<View>()
+        progress.window!!.decorView.findViewsWithText(
+            background, progress.context.getString(R.string.transfer_background), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
+        )
+        assertTrue(background.single().performClick())
         assertNull(Transfers.ui)
         assertFalse(progress.isShowing)
         DeleteUi.runConfirmed(host.get(), host.get().lifecycleScope, work) { fail("busy task must not run") }

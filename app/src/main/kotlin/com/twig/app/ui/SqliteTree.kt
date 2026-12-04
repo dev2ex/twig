@@ -216,6 +216,15 @@ internal class SqliteTree(private val context: Context, private val scope: Corou
         changed()
     }
 
+    suspend fun executeWrite(key: String, file: XFile, sql: String): Int = withContext(NonCancellable) {
+        val count = cancellable { signal ->
+            check(SqliteSession.supportsSqlWrites(file)) { context.getString(R.string.sqlite_sql_write_local) }
+            SqliteSession.open(context, file, signal).use { it.executeWrite(context, sql, signal) }
+        }
+        hosts[key]?.let { refresh(key, it.file) }
+        count
+    }
+
     private fun collapseTables(host: Host) {
         for (tables in listOfNotNull(host.tables, host.search?.tables)) {
             for ((name, state) in tables.toMap()) {
@@ -276,7 +285,10 @@ internal class SqliteTree(private val context: Context, private val scope: Corou
         val session = host.session ?: return
         if (search.job != null) return
         search.job = scope.launch(context = checkNotNull(host.job), start = CoroutineStart.LAZY) {
-            for (table in host.tables.values.map { it.table }.filter { search.table == null || it.name == search.table }) {
+            val targets = host.tables.values.map { it.table }.filter {
+                if (search.table == null) !it.isView else it.name == search.table
+            }
+            for (table in targets) {
                 try {
                     val count = cancellable { session.count(table, it, search.query) }
                     if (count > 0) {
@@ -497,6 +509,74 @@ internal class SqliteTree(private val context: Context, private val scope: Corou
         }
         host.pages[PageKey(name, query, execution, offset)] = job
         job.start()
+    }
+
+    suspend fun rowEditor(node: SqliteDataNode, row: Int): SqliteRowDraft? {
+        if (node.state.execution != null) return null
+        val host = hosts[node.owner] ?: return null
+        val session = host.session ?: return null
+        val table = node.state.table
+        if (!session.canEdit(table)) return null
+        val offset = row / node.state.pageSize * node.state.pageSize
+        val page = node.state.pages[offset] ?: return null
+        val key = page.rowKeys.getOrNull(row - offset) ?: return null
+        val preview = page.rows[row - offset]
+        if (key.any { it == null }) return null
+        val owner = host.ownerJob(node.state.query) ?: return null
+        val load = scope.async(owner) {
+            runCatching { cancellable { session.editValues(table, key, preview, it) to session.automaticPrimaryKey(table, it) } }
+        }
+        val (original, autoKey) = try { load.await().getOrThrow() } finally { load.cancel() }
+        return rowDraft(node, host, session, owner, original, autoKey, key)
+    }
+
+    fun canInsertRow(node: SqliteNode): Boolean =
+        node.state.execution == null && hosts[node.owner]?.session?.canInsert(node.state.table) == true
+
+    suspend fun newRowEditor(node: SqliteNode): SqliteRowDraft? {
+        if (!canInsertRow(node)) return null
+        val host = hosts[node.owner] ?: return null
+        val session = host.session ?: return null
+        val owner = host.ownerJob(node.state.query) ?: return null
+        val table = node.state.table
+        return rowDraft(node, host, session, owner, List(table.visibleColumns.size) { null }, null, null)
+    }
+
+    private fun rowDraft(node: SqliteNode, host: Host, session: SqliteSession, owner: Job, original: List<Any?>,
+        autoKey: String?, key: List<Any?>?): SqliteRowDraft {
+        val table = node.state.table
+        val manualKey = table.visibleColumns.indices.filter {
+            val column = table.visibleColumns[it]
+            column.primaryKey > 0 && column.name != autoKey
+        }
+        return SqliteRowDraft(original, manualKey, key == null) { action, changes ->
+            check(hosts[node.owner] === host && owner.isActive) { context.getString(R.string.sqlite_read_failed) }
+            if (action == SqliteRowAction.UPDATE && changes.isEmpty()) return@SqliteRowDraft
+            // Finish an explicit write and invalidate the tree even if the drawer disappears.
+            withContext(NonCancellable) {
+                cancellable { signal ->
+                    when (action) {
+                        SqliteRowAction.UPDATE -> session.saveEdit(table, checkNotNull(key), original, changes, signal)
+                        SqliteRowAction.DELETE -> session.deleteRow(table, checkNotNull(key), original, signal)
+                        SqliteRowAction.INSERT -> session.insertRow(table, changes, signal)
+                        SqliteRowAction.CLONE -> {
+                            val values = buildMap {
+                                table.visibleColumns.forEachIndexed { index, column ->
+                                    if (column.hidden == 0 && column.name != autoKey) put(index, original[index])
+                                }
+                                changes.forEach { (index, value) ->
+                                    if (table.visibleColumns[index].name != autoKey || value != original[index]) {
+                                        put(index, value)
+                                    }
+                                }
+                            }
+                            session.insertRow(table, values, signal)
+                        }
+                    }
+                }
+                if (hosts[node.owner] === host) refresh(node.owner, host.file)
+            }
+        }
     }
 
     suspend fun cell(node: SqliteDataNode, row: Int, column: Int): SqliteCell? {

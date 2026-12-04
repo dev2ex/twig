@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">Panel 1</string>
     <string name="pane_right">Panel 2</string>
     <string name="action_up">Ke atas</string>
@@ -36,14 +35,11 @@
     <string name="sort_files_by">Urutan berkas</string>
     <string name="sort_folders_by">Urutan folder</string>
     <string name="density_compact">Rapat</string>
-    <string name="density_normal">Normal</string>
     <string name="density_large">Longgar</string>
     <string name="text_size_small">Kecil</string>
-    <string name="text_size_normal">Normal</string>
     <string name="text_size_large">Besar</string>
     <string name="action_new_folder">Folder baru</string>
     <string name="action_new_text">File teks baru</string>
-    <string name="new_text_default">untitled.txt</string>
     <string name="new_text_exists">%1$s sudah ada</string>
     <string name="action_copy_to_other">Salin ke panel lain</string>
     <string name="action_move_to_other">Pindahkan ke panel lain</string>
@@ -56,10 +52,8 @@
     <string name="file_info">Properti</string>
     <string name="info_loading">Memuat…</string>
     <string name="info_failed">Gagal membaca</string>
-    <string name="info_tab_hash">Hash</string>
     <string name="info_hash_compute">Hitung (membaca seluruh file)</string>
     <string name="info_hash_computing">Menghitung…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">Perbedaan sebelumnya</string>
     <string name="diff_next">Perbedaan berikutnya</string>
     <string name="strip_map">Pemakaian</string>
@@ -71,7 +65,6 @@
     <string name="menu_swap_pane">Beralih ke panel lain</string>
     <string name="strip_term">Terminal</string>
     <string name="strip_swap">Panel</string>
-    <string name="strip_menu">Menu</string>
     <string name="action_search">Cari</string>
     <string name="strip_pattern">Pola</string>
     <string name="pattern_history">Pola terbaru</string>
@@ -83,7 +76,6 @@
     <string name="history_title">Riwayat</string>
     <string name="history_empty">Belum ada riwayat</string>
     <string name="history_clear">Bersihkan</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">Koneksi ini sudah tidak ada</string>
     <string name="history_continue">Lanjutkan menonton</string>
     <string name="history_locations">Lokasi terbaru</string>
@@ -126,7 +118,6 @@
     <string name="confirm_remove_favorite">Hapus %1$s dari favorit?</string>
     <string name="action_rename">Ubah nama</string>
     <string name="common_name">Nama</string>
-    <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Batal</string>
     <string name="perm_needed_title">Perlu akses penyimpanan</string>
     <string name="perm_needed_msg">Twig memerlukan akses semua file. Aktifkan di halaman pengaturan berikut.</string>
@@ -142,7 +133,6 @@
     <string name="action_connect_sftp">Tambah server SFTP</string>
     <string name="action_connect_webdav">Tambah WebDAV</string>
     <string name="action_connect_s3">Tambah penyimpanan S3</string>
-    <string name="s3_endpoint">Endpoint (https://s3.region.amazonaws.com)</string>
     <string name="s3_access_key">ID kunci akses</string>
     <string name="s3_secret_key">Kunci akses rahasia</string>
     <string name="s3_bucket">Bucket / awalan (opsional; kosong = semua)</string>
@@ -171,8 +161,6 @@
     <string name="conn_connect">Hubungkan</string>
     <string name="no_saved_connections">Tidak ada koneksi tersimpan</string>
     <string name="saf_failed">Gagal membuka SAF: %1$s</string>
-    <string name="ftp_host">Host</string>
-    <string name="ftp_port">Port</string>
     <string name="common_username">Nama pengguna</string>
     <string name="common_password">Kata sandi</string>
     <string name="conn_name">Nama/catatan (opsional)</string>
@@ -181,12 +169,10 @@
     <string name="sftp_pick_key">Pilih</string>
     <string name="sftp_key_copied">Kunci privat diimpor: %1$s</string>
     <string name="sftp_key_failed">Gagal mengimpor kunci privat: %1$s</string>
-    <string name="shortcut_terminal">Terminal</string>
     <string name="terminal_menu">Terminal SSH</string>
     <string name="terminal_here">Buka terminal di sini</string>
     <string name="terminal_failed">Koneksi terminal gagal</string>
     <string name="terminal_closed">Sesi berakhir</string>
-    <string name="terminal_keyboard">Keyboard</string>
     <string name="terminal_end">Akhiri sesi</string>
     <string name="terminal_new">Sesi baru</string>
     <string name="terminal_end_current">Akhiri sesi saat ini</string>
@@ -202,7 +188,6 @@
     <string name="terminal_locate_outside">Folder di luar akar koneksi ini</string>
     <string name="terminal_locate_failed">Tidak dapat mengonfirmasi folder di server</string>
     <string name="terminal_locate_gone">Folder sudah tidak ada</string>
-    <string name="server_edit">Edit server</string>
     <string name="server_remove">Hapus</string>
     <string name="ftp_connect">Hubungkan</string>
     <string name="ftp_connecting">Menghubungkan…</string>
@@ -211,12 +196,10 @@
     <string name="viewer_too_large">(File besar; hanya menampilkan %1$s pertama)</string>
     <string name="viewer_load_failed">Gagal membaca: %1$s</string>
     <string name="player_audio_disabled">Dekode audio gagal (sumber mungkin rusak); video tanpa suara</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">Kunci orientasi layar</string>
     <string name="player_orientation_locked">Orientasi dikunci</string>
     <string name="player_orientation_auto">Orientasi mengikuti sistem</string>
     <string name="player_brightness">Kecerahan %1$d%%</string>
-    <string name="player_volume">Volume %1$d%%</string>
     <string name="player_audio_off">Trek audio dinonaktifkan</string>
     <string name="player_audio_on">Trek audio diaktifkan</string>
     <string name="player_subtitles_on">Subtitel diaktifkan</string>
@@ -362,7 +345,6 @@
     <string name="compare_open_failed">Salah satu sisi tidak dapat diakses</string>
     <string name="open_as">Buka sebagai…</string>
     <string name="open_type_hex">Heksadesimal</string>
-    <string name="open_type_audio">Audio</string>
     <string name="open_type_archive">Arsip</string>
     <string name="open_type_webpage">Halaman web</string>
     <string name="open_type_any">Jenis apa pun (*/*)</string>
@@ -374,8 +356,6 @@
     <string name="viewer_load_external_resources">Muat sumber daya eksternal</string>
     <string name="viewer_text_bigger">Perbesar teks</string>
     <string name="viewer_text_smaller">Perkecil teks</string>
-    <string name="hex_search_text">TXT</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">Cari teks</string>
     <string name="hex_search_hint_hex">Byte heksadesimal, mis. 4D 5A</string>
     <string name="hex_cmp_opening">Membuka…</string>
@@ -384,7 +364,6 @@
     <string name="hex_cmp_identical">File identik byte demi byte</string>
     <string name="hex_cmp_count">%1$d perbedaan</string>
     <string name="hex_cmp_count_more">Lebih dari %1$d perbedaan</string>
-    <string name="viewer_edit">Edit</string>
     <string name="viewer_save">Simpan</string>
     <string name="viewer_saving">Menyimpan…</string>
     <string name="viewer_saved">Disimpan</string>
@@ -403,7 +382,6 @@
     <string name="share_add_server_hint">Tambahkan jenis koneksi ini di layar utama dahulu</string>
     <string name="music_manual_sort">Urutan manual (seret)</string>
     <string name="music_sort_title">Judul</string>
-    <string name="music_sort_album">Album</string>
     <string name="music_sort_artist">Artis</string>
     <string name="music_sort_artist_album_track">Artis → album → nomor trek</string>
     <string name="music_sort_path">Jalur</string>
@@ -505,12 +483,10 @@
     <string name="settings_grid_all">Semua file</string>
     <string name="settings_grid_cell">Ukuran sel</string>
     <string name="settings_grid_cell_small">Kecil (lebih banyak per baris)</string>
-    <string name="settings_grid_cell_normal">Normal</string>
     <string name="settings_grid_cell_large">Besar (lebih sedikit per baris)</string>
     <string name="settings_grid_names">Tampilkan nama file di kisi</string>
     <string name="settings_grid_names_desc">Jika nonaktif, hanya thumbnail; tekan lama untuk melihat nama</string>
     <string name="settings_section_slideshow">Tayangan slide</string>
-    <string name="settings_slideshow_interval">Interval</string>
     <string name="settings_slideshow_interval_n">%1$d dtk</string>
     <string name="settings_slideshow_shuffle">Acak secara bawaan</string>
     <string name="settings_slideshow_shuffle_desc">Slide show yang dimulai dari menu folder diacak secara bawaan; dapat diubah kapan saja dengan tombol acak</string>
@@ -534,7 +510,6 @@
     <string name="settings_text_charsets">Pengodean teks</string>
     <string name="charsets_none">Hanya Unicode</string>
     <string name="charsets_dialog_note">Untuk teks non-Unicode, coba pengodean terpilih berurutan dan gunakan yang pertama berhasil. Letakkan pengodean byte tunggal (windows-125x, ISO-8859-x, KOI8-R) terakhir karena menerima hampir semua byte.</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">Pindah ke atas</string>
     <string name="charset_move_down">Pindah ke bawah</string>
     <string name="charset_lang_zh_cn">Tionghoa sederhana</string>
@@ -545,7 +520,6 @@
     <string name="charset_lang_western">Eropa Barat</string>
     <string name="charset_lang_arabic">Arab</string>
     <string name="charset_lang_zh_hk">Tionghoa tradisional (HK)</string>
-    <string name="charset_lang_thai">Thai</string>
     <string name="charset_lang_greek">Yunani</string>
     <string name="charset_lang_turkish">Turki</string>
     <string name="charset_lang_hebrew">Ibrani</string>
@@ -553,7 +527,6 @@
     <string name="charset_lang_central">Eropa Tengah</string>
     <string name="settings_section_player">Pemutar video</string>
     <string name="settings_longpress_speed">Kecepatan saat tekan lama</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">Ingat posisi pemutaran</string>
     <string name="settings_resume_playback_desc">Lanjutkan video. Yang selesai dilupakan; simpan hingga %1$d judul</string>
     <string name="settings_fill_cutout">Video di bawah lubang kamera</string>
@@ -579,8 +552,6 @@
     <string name="settings_privileged">Akses file istimewa</string>
     <string name="settings_privileged_desc">Baca dan tulis folder yang tak dapat diakses aplikasi, seperti /data dan Android/data</string>
     <string name="common_off">Nonaktif</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Nonaktif</string>
     <string name="priv_state_root">Root — berjalan sebagai UID 0</string>
     <string name="priv_state_shizuku">Shizuku — berjalan sebagai shell (UID %1$d)</string>
@@ -593,7 +564,6 @@
     <string name="priv_err_shizuku_failed">Tidak dapat memulai proses Shizuku.</string>
     <string name="priv_shizuku_not_installed">Shizuku belum terpasang.</string>
     <string name="priv_note_shizuku">Shizuku biasanya memakai pengguna shell, bukan root: dapat mengakses Android/data dan Android/obb, tetapi bukan data privat aplikasi lain. Jika dimulai dengan root, aksesnya penuh.</string>
-    <string name="settings_section_terminal">Terminal</string>
     <string name="settings_term_font">Font terminal</string>
     <string name="settings_term_font_default">Monospace sistem (CJK diregangkan)</string>
     <string name="settings_term_font_import">Impor file font…</string>
@@ -668,14 +638,12 @@
     <string name="treemap_path_summary">%1$s · %2$s · %3$d item</string>
     <string name="info_section_basic">Umum</string>
     <string name="info_section_image">Gambar</string>
-    <string name="info_section_media">Media</string>
     <string name="info_section_app">Aplikasi</string>
     <string name="info_selected">Dipilih</string>
     <string name="info_path">Jalur</string>
     <string name="info_copied">Disalin</string>
     <string name="info_source">Sumber</string>
     <string name="info_type">Jenis</string>
-    <string name="info_folder">Folder</string>
     <string name="info_contains">Berisi</string>
     <string name="info_contains_value">%1$d folder, %2$d file</string>
     <string name="info_contains_all">Berisi (semua)</string>
@@ -699,15 +667,11 @@
     <string name="info_focal">Panjang fokus</string>
     <string name="info_rotation">Rotasi</string>
     <string name="info_duration">Durasi</string>
-    <string name="info_bitrate">Bitrate</string>
     <string name="info_container">Kontainer</string>
     <string name="info_resolution">Resolusi</string>
     <string name="info_samplerate">Laju sampel</string>
     <string name="info_title">Judul</string>
     <string name="info_artist">Artis</string>
-    <string name="info_album">Album</string>
-    <string name="info_track_video">Video</string>
-    <string name="info_track_audio">Audio</string>
     <string name="info_track_subtitle">Subtitel</string>
     <string name="info_app_name">Nama aplikasi</string>
     <string name="info_package">Paket</string>
@@ -722,8 +686,6 @@
     <string name="info_splits_value">dasar + %d bagian (disalin sebagai XAPK)</string>
     <string name="info_apk_path">Jalur APK</string>
     <string name="info_data_dir">Folder data</string>
-    <string name="info_channel_mono">Mono</string>
-    <string name="info_channel_stereo">Stereo</string>
     <string name="info_channel_n">%d kanal</string>
     <string name="git_changes_n">Perubahan (%d)</string>
     <string name="git_other_branches">Cabang lain</string>
@@ -745,7 +707,6 @@
     <string name="share_readonly">Hanya baca</string>
     <string name="share_readonly_desc">Nonaktifkan untuk mengizinkan unggah, ubah nama dan hapus.</string>
     <string name="share_device_name">Nama perangkat (opsional)</string>
-    <string name="share_port">Port</string>
     <string name="share_user">Nama pengguna</string>
     <string name="share_password">Kata sandi (kosong = tanpa sandi)</string>
     <string name="share_start">Mulai</string>
@@ -754,7 +715,6 @@
     <string name="share_copy_address">Salin alamat</string>
     <string name="share_copied">Alamat disalin</string>
     <string name="share_address_more">Juga dapat diakses di: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">hanya baca</string>
     <string name="share_mode_writable">dapat ditulis</string>
     <string name="share_auth_on">dengan kata sandi</string>
@@ -764,7 +724,6 @@
     <string name="share_bad_port">Port harus antara 1024 dan 65535</string>
     <string name="share_failed">Tidak dapat memulai berbagi: %s</string>
     <string name="share_notif_title">Berbagi di %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Cari perangkat Twig</string>
     <string name="share_scanning">Mencari perangkat di jaringan lokal…</string>
     <string name="share_scan_none">Tidak ada perangkat Twig berbagi di jaringan ini.</string>
@@ -879,9 +838,6 @@
     <string name="pdf_open_failed">Tidak dapat membuka PDF ini</string>
     <string name="settings_date_format">Format tanggal</string>
     <string name="date_format_system">Ikuti wilayah sistem</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">Daftar putar sementara</string>
     <string name="smb1_mode">Kompatibilitas SMB1 (hanya perangkat lama)</string>
     <string name="settings_folder_counts">Jumlah isi folder</string>
@@ -924,13 +880,10 @@
     <string name="website_orientation_locked">Kunci orientasi saat ini</string>
     <string name="website_orientation_landscape">Lanskap</string>
     <string name="website_orientation_portrait">Potret</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">Kosong = bawaan seluler/desktop; UA khusus diprioritaskan</string>
     <string name="website_headers">Header permintaan</string>
     <string name="website_headers_hint">Satu Nama: nilai per baris</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">Tanpa tag script; dijalankan sekali setelah setiap halaman selesai dimuat</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">Tanpa tag style; perubahan langsung diterapkan</string>
     <string name="website_custom_scope">JS/CSS: hanya halaman utama dengan asal yang sama. Perubahan JS memuat ulang halaman.\nHeader: hanya navigasi GET dengan asal yang sama, bukan permintaan API/sumber daya. Pengalihan dan header terkelola bergantung pada WebView.</string>
     <string name="website_user_agent_invalid">User-Agent tidak boleh berisi baris baru atau karakter kontrol</string>
@@ -1052,7 +1005,6 @@
     <string name="batch_titlecase">Huruf Judul (Inggris)</string>
     <string name="batch_insert">Sisipkan</string>
     <string name="batch_insert_text">Teks</string>
-    <string name="batch_insert_offset">Offset</string>
     <string name="batch_insert_begin">Dari awal (kiri)</string>
     <string name="batch_insert_end">Dari akhir (kanan)</string>
     <string name="batch_insert_invalid_offset">Masukkan offset bilangan bulat nonnegatif yang valid</string>
@@ -1086,7 +1038,6 @@
     <string name="website_group_privacy">Privasi dan latar belakang</string>
     <string name="player_skip_head">Lewati pembuka</string>
     <string name="player_skip_tail">Lewati penutup</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">%1$s dihapus</string>
     <string name="player_skip_invalid">Pilih titik di antara pembuka dan penutup.</string>
 
@@ -1112,7 +1063,6 @@
     <string name="settings_toolbar_bottom_desc">Pindahkan bilah alat penjelajah berkas ke bawah agar lebih mudah digunakan dengan satu tangan</string>
 
     <!-- Default and directory-specific file-tree settings. -->
-    <string name="directory_view_default">Default</string>
     <string name="directory_view_selected">Folder terpilih</string>
     <string name="directory_view_custom_sort">Urutan khusus</string>
     <string name="directory_view_custom_view">Tampilan khusus</string>
@@ -1125,7 +1075,6 @@
     <string name="share_prepare_failed">Tidak dapat menyiapkan file untuk dibagikan.</string>
     <string name="share_prepare_space">Ruang tidak cukup untuk menyiapkan file.</string>
     <string name="share_prepare_incomplete">File berubah atau tidak dapat dibaca sepenuhnya.</string>
-    <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Seret untuk mengurutkan</string>
     <string name="root_reorder_hint">Seret pegangan untuk mengurutkan item akar di kedua panel.</string>
     <string name="conn_section_login">Masuk</string>
@@ -1147,12 +1096,9 @@
     <string name="info_link_target">Mengarah ke</string>
     <string name="info_unavailable">Tidak tersedia</string>
     <string name="info_permissions">Izin</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">Terakhir diakses</string>
     <string name="info_changed">Perubahan status</string>
     <string name="info_selinux_context">Konteks SELinux</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Tampilkan izin Unix</string>
     <string name="settings_unix_permissions_desc">Tampilkan izin yang tersedia dalam daftar berkas. Detail lengkap ada di tab Unix pada properti.</string>
     <string name="player_subtitle_appearance">Tampilan subtitel</string>
@@ -1204,7 +1150,6 @@
     <string name="sqlite_no_tables">Tidak ada tabel</string>
     <string name="sqlite_open_failed">Tidak dapat membuka basis data SQLite</string>
     <string name="sqlite_read_failed">Tidak dapat membaca data tabel</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s baris, %2$d kolom</string>
     <string name="sqlite_value_truncated">Pratinjau dipotong; panjang asli: %1$d. Hanya pratinjau yang ditampilkan yang disalin.</string>
     <string name="sqlite_journal_active">Basis data ini memiliki jurnal rollback. Tutup program penulis atau ekspor salinan terlebih dahulu.</string>
@@ -1221,16 +1166,18 @@
     <string name="sqlite_export_columns">Pilih kolom</string>
     <string name="sqlite_sort_ascending">Menaik</string>
     <string name="sqlite_sort_descending">Menurun</string>
-    <string name="sqlite_sql_query">Kueri SQL</string>
     <string name="sqlite_sql_run">Jalankan</string>
+    <string name="sqlite_sql_unsupported">Pernyataan SQL tidak didukung.</string>
+    <string name="sqlite_sql_write_confirm">Jalankan pernyataan ini dan ubah “%1$s”?</string>
+    <string name="sqlite_sql_write_local">Penulisan SQL memerlukan basis data lokal yang dapat langsung ditulis.</string>
+    <string name="sqlite_sql_changes">Baris terdampak: %1$d</string>
+    <string name="sqlite_sql_no_returning">Penulisan SQL dengan RETURNING tidak didukung.</string>
     <string name="sqlite_sql_result">Hasil kueri</string>
     <string name="sqlite_sql_running">Berjalan · %1$d dtk</string>
     <string name="sqlite_sql_read_only">Masukkan satu pernyataan baca-saja SELECT, WITH, VALUES, EXPLAIN, atau PRAGMA.</string>
     <string name="sqlite_sql_single_statement">Jalankan satu pernyataan SQL setiap kali.</string>
     <string name="sqlite_sql_no_columns">Pernyataan ini tidak menghasilkan kolom.</string>
-    <string name="sqlite_sql_edit">Edit SQL</string>
     <string name="sqlite_sql_rerun">Jalankan lagi</string>
-    <string name="sqlite_filter_title">Filter: %1$s</string>
     <string name="sqlite_filter_clear">Hapus filter kolom</string>
     <string name="sqlite_filter_empty_text">(Teks kosong)</string>
     <string name="sqlite_filter_active">Difilter</string>
@@ -1240,7 +1187,6 @@
     <string name="sqlite_filter_custom" formatted="false">Kondisi khusus</string>
     <string name="sqlite_filter_keyword_hint" formatted="false">Menambahkan % di kedua ujung kecuali kata kunci sudah berisi %. Kosongkan untuk menghapus.</string>
     <string name="sqlite_filter_custom_hint" formatted="false">Angka dibandingkan secara numerik; gunakan kutip tunggal untuk teks. Kosongkan untuk menghapus.</string>
-    <string name="sqlite_filter_operator" formatted="false">Operator</string>
     <string name="sqlite_filter_invalid" formatted="false">Masukkan kondisi seperti &gt;= 18, = \'abc\', LIKE \'%abc%\' atau IS NULL.</string>
     <string name="search_engine">Mesin pencari</string>
     <string name="web_search">Cari di web</string>
@@ -1256,7 +1202,6 @@
     <string name="website_apply_to_domain">Terapkan ke halaman di domain yang sama</string>
     <string name="restic_location_details">Detail jalur</string>
     <string name="restic_location_repository">Repositori</string>
-    <string name="restic_location_snapshot">Snapshot</string>
     <string name="settings_hide_toolbar">Sembunyikan bilah alat</string>
     <string name="settings_hide_toolbar_desc">Tampilkan terminal, pengalih panel, musik, dan menu dalam satu kolom di bagian atas bilah tindakan</string>
     <string name="settings_auto_loop_short_videos">Ulangi video pendek secara otomatis</string>
@@ -1326,4 +1271,9 @@
     <string name="index_go_to_directory">Buka folder induk</string>
     <string name="index_search_all">Cari di semua pustaka</string>
     <string name="index_regenerate">Buat ulang indeks</string>
+    <string name="sqlite_invalid_value">Format nilai ini tidak valid</string>
+    <string name="sqlite_blob_select_file">Pilih file</string>
+    <string name="sqlite_blob_import_limit">File melebihi batas impor BLOB sebesar %1$s.</string>
+    <string name="sqlite_add_row">Tambah baris</string>
+    <string name="sqlite_delete_row_confirm">Hapus baris ini dari basis data?</string>
 </resources>

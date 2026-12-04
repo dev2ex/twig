@@ -3,9 +3,11 @@ package com.twig.app.sqlite
 import android.content.Context
 import com.twig.app.R
 
-/** SQLite still parses the grammar; this lexer only enforces a single read-only entry point. */
+/** SQLite parses the grammar after this lexer checks the statement boundary and entry point. */
 internal object SqliteSql {
-    data class Statement(val sql: String)
+    data class Statement(val sql: String, val writes: Boolean)
+    private val writeKeywords = setOf("insert", "update", "delete")
+    private val readKeywords = setOf("select", "with", "values", "pragma", "explain")
     private val pragmaArguments = setOf("table_info", "table_xinfo", "index_info", "index_xinfo",
         "index_list", "foreign_key_list", "integrity_check", "quick_check", "table_list")
     private val pragmaGetters = pragmaArguments + setOf("database_list", "compile_options", "collation_list",
@@ -15,9 +17,11 @@ internal object SqliteSql {
         "mmap_size", "max_page_count", "read_uncommitted", "reverse_unordered_selects", "trusted_schema",
         "function_list", "module_list", "pragma_list")
 
-    fun statement(context: Context, input: String): Statement {
-        val invalid = context.getString(R.string.sqlite_sql_read_only)
+    fun statement(context: Context, input: String, allowWrites: Boolean = false): Statement {
+        val invalid = context.getString(if (allowWrites) R.string.sqlite_sql_unsupported else R.string.sqlite_sql_read_only)
+        require('\u0000' !in input) { invalid }
         val tokens = mutableListOf<String>()
+        val quoted = HashSet<Int>()
         var index = 0
         var end = input.length
         var terminated = false
@@ -48,6 +52,7 @@ internal object SqliteSql {
                             closed = true; break
                         }
                         require(closed) { invalid }
+                        quoted.add(tokens.size)
                         tokens.add(input.substring(start, index - 1))
                     } else if (c.isLetterOrDigit() || c == '_') {
                         val start = index++
@@ -57,8 +62,14 @@ internal object SqliteSql {
                 }
             }
         }
-        val first = tokens.firstOrNull()
-        require(first in setOf("select", "with", "values", "pragma", "explain")) { invalid }
+        val first = tokens.firstOrNull()?.takeIf { 0 !in quoted }
+        val writes = first in writeKeywords
+        require(first in readKeywords || (allowWrites && writes)) { invalid }
+        if (writes) {
+            require(tokens.indices.none { it !in quoted && tokens[it] == "returning" }) {
+                context.getString(R.string.sqlite_sql_no_returning)
+            }
+        }
         if (first == "pragma") {
             val nameIndex = if (tokens.getOrNull(2) == ".") 3 else 1
             val name = tokens.getOrNull(nameIndex)?.lowercase(java.util.Locale.ROOT)
@@ -66,6 +77,6 @@ internal object SqliteSql {
             require(name in pragmaGetters && (args.isEmpty() ||
                 name in pragmaArguments && args.first() == "(" && args.last() == ")" && "=" !in args)) { invalid }
         }
-        return Statement(input.substring(0, end).trim())
+        return Statement(input.substring(0, end).trim(), writes)
     }
 }

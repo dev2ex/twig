@@ -1304,8 +1304,13 @@
     <string name="sqlite_export_columns">Choose columns</string>
     <string name="sqlite_sort_ascending">Ascending</string>
     <string name="sqlite_sort_descending">Descending</string>
-    <string name="sqlite_sql_query">SQL query</string>
-    <string name="sqlite_sql_run">Run</string>
+    <string name="sqlite_sql_query">SQL</string>
+    <string name="sqlite_sql_run">Execute</string>
+    <string name="sqlite_sql_unsupported">Unsupported SQL statement.</string>
+    <string name="sqlite_sql_write_confirm">Execute this statement and modify “%1$s”?</string>
+    <string name="sqlite_sql_write_local">SQL writes require a directly writable local database.</string>
+    <string name="sqlite_sql_changes">Rows affected: %1$d</string>
+    <string name="sqlite_sql_no_returning">SQL writes with RETURNING are not supported.</string>
     <string name="sqlite_sql_result">Query result</string>
     <string name="sqlite_sql_running">Running · %1$d s</string>
     <string name="sqlite_sql_read_only">Enter one read-only SELECT, WITH, VALUES, EXPLAIN or PRAGMA statement.</string>
@@ -1409,4 +1414,9 @@
     <string name="index_go_to_directory">Go to containing directory</string>
     <string name="index_search_all">Search all libraries</string>
     <string name="index_regenerate">Regenerate index</string>
+    <string name="sqlite_invalid_value">Invalid format for this value</string>
+    <string name="sqlite_blob_select_file">Select file</string>
+    <string name="sqlite_blob_import_limit">The file exceeds the %1$s BLOB import limit.</string>
+    <string name="sqlite_add_row">Add row</string>
+    <string name="sqlite_delete_row_confirm">Delete this row from the database?</string>
 </resources>

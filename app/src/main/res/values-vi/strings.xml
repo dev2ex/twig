@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">Khung 1</string>
     <string name="pane_right">Khung 2</string>
     <string name="action_up">Lên trên</string>
@@ -43,7 +42,6 @@
     <string name="text_size_large">Lớn</string>
     <string name="action_new_folder">Thư mục mới</string>
     <string name="action_new_text">Tệp văn bản mới</string>
-    <string name="new_text_default">untitled.txt</string>
     <string name="new_text_exists">%1$s đã tồn tại</string>
     <string name="action_copy_to_other">Sao chép sang khung kia</string>
     <string name="action_move_to_other">Di chuyển sang khung kia</string>
@@ -59,7 +57,6 @@
     <string name="info_tab_hash">Mã băm</string>
     <string name="info_hash_compute">Tính (đọc toàn bộ tệp)</string>
     <string name="info_hash_computing">Đang tính…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">Khác biệt trước</string>
     <string name="diff_next">Khác biệt tiếp</string>
     <string name="strip_map">Dung lượng đã dùng</string>
@@ -71,7 +68,6 @@
     <string name="menu_swap_pane">Chuyển sang khung kia</string>
     <string name="strip_term">Dòng lệnh</string>
     <string name="strip_swap">Khung</string>
-    <string name="strip_menu">Menu</string>
     <string name="action_search">Tìm</string>
     <string name="strip_pattern">Mẫu</string>
     <string name="pattern_history">Mẫu gần đây</string>
@@ -83,7 +79,6 @@
     <string name="history_title">Lịch sử</string>
     <string name="history_empty">Chưa có lịch sử</string>
     <string name="history_clear">Xóa hết</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">Kết nối này không còn tồn tại</string>
     <string name="history_continue">Xem tiếp</string>
     <string name="history_locations">Vị trí gần đây</string>
@@ -126,7 +121,6 @@
     <string name="confirm_remove_favorite">Bỏ %1$s khỏi yêu thích?</string>
     <string name="action_rename">Đổi tên</string>
     <string name="common_name">Tên</string>
-    <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Hủy</string>
     <string name="perm_needed_title">Cần quyền truy cập bộ nhớ</string>
     <string name="perm_needed_msg">Twig cần quyền truy cập mọi tệp để duyệt bộ nhớ. Hãy bật trong trang cài đặt tiếp theo.</string>
@@ -211,7 +205,6 @@
     <string name="viewer_too_large">(Tệp lớn; chỉ hiện %1$s đầu tiên)</string>
     <string name="viewer_load_failed">Đọc thất bại: %1$s</string>
     <string name="player_audio_disabled">Giải mã âm thanh thất bại (nguồn có thể hỏng); phát video không tiếng</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">Khóa hướng màn hình</string>
     <string name="player_orientation_locked">Đã khóa hướng</string>
     <string name="player_orientation_auto">Hướng theo hệ thống</string>
@@ -374,8 +367,6 @@
     <string name="viewer_load_external_resources">Tải tài nguyên ngoài</string>
     <string name="viewer_text_bigger">Tăng cỡ chữ</string>
     <string name="viewer_text_smaller">Giảm cỡ chữ</string>
-    <string name="hex_search_text">TXT</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">Tìm văn bản</string>
     <string name="hex_search_hint_hex">Byte hệ 16, vd. 4D 5A</string>
     <string name="hex_cmp_opening">Đang mở…</string>
@@ -403,7 +394,6 @@
     <string name="share_add_server_hint">Hãy thêm kết nối máy chủ loại này ở màn hình chính trước</string>
     <string name="music_manual_sort">Sắp xếp thủ công (kéo)</string>
     <string name="music_sort_title">Tiêu đề</string>
-    <string name="music_sort_album">Album</string>
     <string name="music_sort_artist">Nghệ sĩ</string>
     <string name="music_sort_artist_album_track">Nghệ sĩ → album → số bài</string>
     <string name="music_sort_path">Đường dẫn</string>
@@ -534,7 +524,6 @@
     <string name="settings_text_charsets">Mã hóa văn bản</string>
     <string name="charsets_none">Chỉ Unicode</string>
     <string name="charsets_dialog_note">Văn bản không Unicode sẽ thử mã hóa đã chọn theo thứ tự, dùng mã đầu tiên giải mã đúng. Để mã một byte (windows-125x, ISO-8859-x, KOI8-R) cuối vì chúng chấp nhận gần như mọi byte.</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">Đưa lên</string>
     <string name="charset_move_down">Đưa xuống</string>
     <string name="charset_lang_zh_cn">Tiếng Trung giản thể</string>
@@ -553,7 +542,6 @@
     <string name="charset_lang_central">Trung Âu</string>
     <string name="settings_section_player">Trình phát video</string>
     <string name="settings_longpress_speed">Tốc độ khi nhấn giữ</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">Nhớ vị trí phát</string>
     <string name="settings_resume_playback_desc">Tiếp tục video từ chỗ dừng. Quên video đã xem hết; giữ tối đa %1$d tựa</string>
     <string name="settings_fill_cutout">Hiện video dưới phần khuyết camera</string>
@@ -579,8 +567,6 @@
     <string name="settings_privileged">Truy cập tệp nâng quyền</string>
     <string name="settings_privileged_desc">Đọc ghi thư mục ứng dụng không tự truy cập được, như /data và Android/data</string>
     <string name="common_off">Tắt</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Tắt</string>
     <string name="priv_state_root">Root — đang chạy với uid 0</string>
     <string name="priv_state_shizuku">Shizuku — chạy dưới shell (uid %1$d)</string>
@@ -705,8 +691,6 @@
     <string name="info_samplerate">Tần số lấy mẫu</string>
     <string name="info_title">Tiêu đề</string>
     <string name="info_artist">Nghệ sĩ</string>
-    <string name="info_album">Album</string>
-    <string name="info_track_video">Video</string>
     <string name="info_track_audio">Âm thanh</string>
     <string name="info_track_subtitle">Phụ đề</string>
     <string name="info_app_name">Tên ứng dụng</string>
@@ -754,7 +738,6 @@
     <string name="share_copy_address">Sao chép địa chỉ</string>
     <string name="share_copied">Đã sao chép địa chỉ</string>
     <string name="share_address_more">Cũng truy cập được tại: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">chỉ đọc</string>
     <string name="share_mode_writable">có thể ghi</string>
     <string name="share_auth_on">có mật khẩu</string>
@@ -764,7 +747,6 @@
     <string name="share_bad_port">Cổng phải trong khoảng 1024–65535</string>
     <string name="share_failed">Không bắt đầu chia sẻ được: %s</string>
     <string name="share_notif_title">Đang chia sẻ tại %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Tìm thiết bị Twig</string>
     <string name="share_scanning">Đang tìm thiết bị trong mạng cục bộ…</string>
     <string name="share_scan_none">Không có thiết bị Twig đang chia sẻ trong mạng này.</string>
@@ -878,9 +860,6 @@
     <string name="pdf_open_failed">Không mở được PDF này</string>
     <string name="settings_date_format">Định dạng ngày</string>
     <string name="date_format_system">Theo vùng hệ thống</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">Danh sách phát tạm</string>
     <string name="smb1_mode">Tương thích SMB1 (chỉ thiết bị cũ)</string>
     <string name="settings_folder_counts">Số mục trong thư mục</string>
@@ -923,13 +902,10 @@
     <string name="website_orientation_locked">Khóa hướng hiện tại</string>
     <string name="website_orientation_landscape">Ngang</string>
     <string name="website_orientation_portrait">Dọc</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">Để trống = mặc định di động/máy tính; UA tùy chỉnh được ưu tiên</string>
     <string name="website_headers">Header yêu cầu</string>
     <string name="website_headers_hint">Mỗi dòng một Tên: giá trị</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">Không có thẻ script; chạy một lần sau mỗi lần tải xong trang</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">Không có thẻ style; thay đổi áp dụng ngay</string>
     <string name="website_custom_scope">JS/CSS: chỉ trang chính cùng nguồn. Thay đổi JS sẽ tải lại trang.\nHeader: chỉ điều hướng trang GET cùng nguồn, không gồm yêu cầu API/tài nguyên. Chuyển hướng và header được quản lý tùy thuộc WebView.</string>
     <string name="website_user_agent_invalid">User-Agent không được chứa ký tự xuống dòng hoặc điều khiển</string>
@@ -1085,7 +1061,6 @@
     <string name="website_group_privacy">Quyền riêng tư và chạy nền</string>
     <string name="player_skip_head">Bỏ qua mở đầu</string>
     <string name="player_skip_tail">Bỏ qua kết thúc</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">Đã xóa %1$s</string>
     <string name="player_skip_invalid">Chọn một điểm giữa phần mở đầu và kết thúc.</string>
 
@@ -1124,7 +1099,6 @@
     <string name="share_prepare_failed">Không thể chuẩn bị tệp để chia sẻ.</string>
     <string name="share_prepare_space">Không đủ dung lượng để chuẩn bị tệp.</string>
     <string name="share_prepare_incomplete">Tệp đã thay đổi hoặc không thể đọc đầy đủ.</string>
-    <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Kéo để sắp xếp lại</string>
     <string name="root_reorder_hint">Kéo tay cầm để sắp xếp lại các mục gốc của cả hai ngăn.</string>
     <string name="conn_section_login">Đăng nhập</string>
@@ -1146,12 +1120,9 @@
     <string name="info_link_target">Trỏ đến</string>
     <string name="info_unavailable">Không khả dụng</string>
     <string name="info_permissions">Quyền truy cập</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">Truy cập lần cuối</string>
     <string name="info_changed">Thay đổi trạng thái</string>
     <string name="info_selinux_context">Ngữ cảnh SELinux</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Hiển thị quyền Unix</string>
     <string name="settings_unix_permissions_desc">Hiển thị quyền có sẵn trong danh sách tệp. Thông tin đầy đủ nằm trong thẻ Unix của thuộc tính.</string>
     <string name="player_subtitle_appearance">Kiểu phụ đề</string>
@@ -1203,7 +1174,6 @@
     <string name="sqlite_no_tables">Không có bảng</string>
     <string name="sqlite_open_failed">Không thể mở cơ sở dữ liệu SQLite</string>
     <string name="sqlite_read_failed">Không thể đọc dữ liệu bảng</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s hàng, %2$d cột</string>
     <string name="sqlite_value_truncated">Bản xem trước bị cắt; độ dài gốc: %1$d. Chỉ phần đang hiển thị được sao chép.</string>
     <string name="sqlite_journal_active">Cơ sở dữ liệu có nhật ký khôi phục. Hãy đóng chương trình đang ghi hoặc xuất bản sao trước.</string>
@@ -1220,8 +1190,12 @@
     <string name="sqlite_export_columns">Chọn cột</string>
     <string name="sqlite_sort_ascending">Tăng dần</string>
     <string name="sqlite_sort_descending">Giảm dần</string>
-    <string name="sqlite_sql_query">Truy vấn SQL</string>
     <string name="sqlite_sql_run">Chạy</string>
+    <string name="sqlite_sql_unsupported">Câu lệnh SQL không được hỗ trợ.</string>
+    <string name="sqlite_sql_write_confirm">Thực thi câu lệnh này và sửa đổi “%1$s”?</string>
+    <string name="sqlite_sql_write_local">Ghi bằng SQL cần cơ sở dữ liệu cục bộ có thể ghi trực tiếp.</string>
+    <string name="sqlite_sql_changes">Số hàng bị ảnh hưởng: %1$d</string>
+    <string name="sqlite_sql_no_returning">Không hỗ trợ thao tác ghi SQL có RETURNING.</string>
     <string name="sqlite_sql_result">Kết quả truy vấn</string>
     <string name="sqlite_sql_running">Đang chạy · %1$d giây</string>
     <string name="sqlite_sql_read_only">Nhập một câu lệnh chỉ đọc SELECT, WITH, VALUES, EXPLAIN hoặc PRAGMA.</string>
@@ -1325,4 +1299,9 @@
     <string name="index_go_to_directory">Đi đến thư mục chứa</string>
     <string name="index_search_all">Tìm trong mọi thư viện</string>
     <string name="index_regenerate">Tạo lại chỉ mục</string>
+    <string name="sqlite_invalid_value">Định dạng của giá trị này không hợp lệ</string>
+    <string name="sqlite_blob_select_file">Chọn tệp</string>
+    <string name="sqlite_blob_import_limit">Tệp vượt quá giới hạn nhập BLOB là %1$s.</string>
+    <string name="sqlite_add_row">Thêm hàng</string>
+    <string name="sqlite_delete_row_confirm">Xóa hàng này khỏi cơ sở dữ liệu?</string>
 </resources>

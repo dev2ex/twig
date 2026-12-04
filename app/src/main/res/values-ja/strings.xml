@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">ペイン1</string>
     <string name="pane_right">ペイン2</string>
     <string name="action_up">上へ</string>
@@ -43,7 +42,6 @@
     <string name="text_size_large">大</string>
     <string name="action_new_folder">新しいフォルダー</string>
     <string name="action_new_text">新しいテキストファイル</string>
-    <string name="new_text_default">untitled.txt</string>
     <string name="new_text_exists">%1$s は既に存在します</string>
     <string name="action_copy_to_other">反対のペインにコピー</string>
     <string name="action_move_to_other">反対のペインに移動</string>
@@ -59,7 +57,6 @@
     <string name="info_tab_hash">ハッシュ</string>
     <string name="info_hash_compute">計算（ファイル全体を読み取る）</string>
     <string name="info_hash_computing">計算中…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">前の差分</string>
     <string name="diff_next">次の差分</string>
     <string name="strip_map">使用量</string>
@@ -83,7 +80,6 @@
     <string name="history_title">履歴</string>
     <string name="history_empty">履歴はまだありません</string>
     <string name="history_clear">クリア</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">この接続はもう存在しません</string>
     <string name="history_continue">視聴を続ける</string>
     <string name="history_locations">最近の場所</string>
@@ -126,7 +122,6 @@
     <string name="confirm_remove_favorite">%1$s をお気に入りから削除しますか？</string>
     <string name="action_rename">名前変更</string>
     <string name="common_name">名前</string>
-    <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">キャンセル</string>
     <string name="perm_needed_title">ストレージへのアクセスが必要</string>
     <string name="perm_needed_msg">Twigには「すべてのファイルへのアクセス」が必要です。次の設定画面で有効にしてください。</string>
@@ -211,7 +206,6 @@
     <string name="viewer_too_large">（大きなファイルのため、先頭 %1$s のみ表示）</string>
     <string name="viewer_load_failed">読み取りに失敗：%1$s</string>
     <string name="player_audio_disabled">音声のデコードに失敗（ファイル破損の可能性）。映像のみ再生します</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">画面の向きを固定</string>
     <string name="player_orientation_locked">画面の向きを固定しました</string>
     <string name="player_orientation_auto">画面の向きはシステムに従います</string>
@@ -374,8 +368,6 @@
     <string name="viewer_load_external_resources">外部リソースを読み込む</string>
     <string name="viewer_text_bigger">文字を大きく</string>
     <string name="viewer_text_smaller">文字を小さく</string>
-    <string name="hex_search_text">TXT</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">文字列を検索</string>
     <string name="hex_search_hint_hex">16進数バイト（例：4D 5A）</string>
     <string name="hex_cmp_opening">開いています…</string>
@@ -534,7 +526,6 @@
     <string name="settings_text_charsets">文字コード</string>
     <string name="charsets_none">Unicodeのみ</string>
     <string name="charsets_dialog_note">Unicode以外のテキストは、選択した文字コードを順に試し、最初に正常にデコードできたものを使います。単バイト文字コード（windows-125x、ISO-8859-x、KOI8-R）はほぼすべてのバイトを受け入れるため、最後に置いてください</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">上へ移動</string>
     <string name="charset_move_down">下へ移動</string>
     <string name="charset_lang_zh_cn">簡体字中国語</string>
@@ -553,7 +544,6 @@
     <string name="charset_lang_central">中央ヨーロッパ</string>
     <string name="settings_section_player">動画プレーヤー</string>
     <string name="settings_longpress_speed">長押し時の速度</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">再生位置を記憶</string>
     <string name="settings_resume_playback_desc">前回の位置から再開します。視聴完了した動画は忘れ、最大 %1$d 件を保存</string>
     <string name="settings_fill_cutout">カメラの切り欠きまで動画を表示</string>
@@ -580,7 +570,6 @@
     <string name="settings_privileged_desc">通常アクセスできない /data や Android/data などを読み書きします</string>
     <string name="common_off">オフ</string>
     <string name="priv_mode_root">root（su）</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">オフ</string>
     <string name="priv_state_root">root — UID 0で実行</string>
     <string name="priv_state_shizuku">Shizuku — shellとして実行（UID %1$d）</string>
@@ -754,7 +743,6 @@
     <string name="share_copy_address">アドレスをコピー</string>
     <string name="share_copied">アドレスをコピーしました</string>
     <string name="share_address_more">次のアドレスからも接続できます：%s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">読み取り専用</string>
     <string name="share_mode_writable">書き込み可能</string>
     <string name="share_auth_on">パスワードあり</string>
@@ -764,7 +752,6 @@
     <string name="share_bad_port">ポートは1024から65535の範囲で指定してください</string>
     <string name="share_failed">共有を開始できません：%s</string>
     <string name="share_notif_title">%s で共有中</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Twig端末を検索</string>
     <string name="share_scanning">ローカルネットワークの端末を検索中…</string>
     <string name="share_scan_none">このネットワークで共有中のTwig端末はありません</string>
@@ -879,9 +866,6 @@
     <string name="pdf_open_failed">PDFを開けません</string>
     <string name="settings_date_format">日付の形式</string>
     <string name="date_format_system">システムの地域に従う</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">一時プレイリスト</string>
     <string name="smb1_mode">SMB1 互換モード（古い機器のみ）</string>
     <string name="settings_folder_counts">フォルダー内の項目数</string>
@@ -924,13 +908,10 @@
     <string name="website_orientation_locked">現在の向きを固定</string>
     <string name="website_orientation_landscape">横向き</string>
     <string name="website_orientation_portrait">縦向き</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">空欄はモバイル/デスクトップの既定値。カスタム UA を優先</string>
     <string name="website_headers">リクエストヘッダー</string>
     <string name="website_headers_hint">1 行に 1 つ、名前: 値</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">script タグなし。各ページの読み込み完了後に 1 回実行</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">style タグなし。変更はすぐに適用</string>
     <string name="website_custom_scope">JS/CSS：同一オリジンのメインページのみ。JS の変更はページを再読み込みします。\nヘッダー：同一オリジンの GET ページ移動のみ。API/リソース要求は対象外です。リダイレクトや管理対象ヘッダーは WebView に依存します。</string>
     <string name="website_user_agent_invalid">User-Agent に改行や制御文字は使用できません</string>
@@ -1086,7 +1067,6 @@
     <string name="website_group_privacy">プライバシーとバックグラウンド</string>
     <string name="player_skip_head">オープニングをスキップ</string>
     <string name="player_skip_tail">エンディングをスキップ</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">%1$sを解除しました</string>
     <string name="player_skip_invalid">オープニングとエンディングの間の位置を選んでください。</string>
 
@@ -1125,7 +1105,6 @@
     <string name="share_prepare_failed">共有するファイルを準備できませんでした。</string>
     <string name="share_prepare_space">共有するファイルを準備する空き容量がありません。</string>
     <string name="share_prepare_incomplete">ファイルが変更されたか、完全に読み取れませんでした。</string>
-    <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">ドラッグして並べ替え</string>
     <string name="root_reorder_hint">ハンドルをドラッグして両ペインのルート項目を並べ替えます。</string>
     <string name="conn_section_login">ログイン情報</string>
@@ -1147,12 +1126,9 @@
     <string name="info_link_target">リンク先</string>
     <string name="info_unavailable">取得できません</string>
     <string name="info_permissions">パーミッション</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">アクセス日時</string>
     <string name="info_changed">状態変更日時</string>
     <string name="info_selinux_context">SELinux コンテキスト</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Unix パーミッションを表示</string>
     <string name="settings_unix_permissions_desc">取得可能なパーミッションをファイル一覧に表示します。詳細はプロパティの Unix タブで確認できます。</string>
     <string name="player_subtitle_appearance">字幕の外観</string>
@@ -1221,8 +1197,12 @@
     <string name="sqlite_export_columns">列を選択</string>
     <string name="sqlite_sort_ascending">昇順</string>
     <string name="sqlite_sort_descending">降順</string>
-    <string name="sqlite_sql_query">SQL クエリ</string>
     <string name="sqlite_sql_run">実行</string>
+    <string name="sqlite_sql_unsupported">この SQL 文には対応していません。</string>
+    <string name="sqlite_sql_write_confirm">この文を実行して「%1$s」を変更しますか？</string>
+    <string name="sqlite_sql_write_local">SQL で書き込むには、直接書き込み可能なローカルデータベースが必要です。</string>
+    <string name="sqlite_sql_changes">影響を受けた行数：%1$d</string>
+    <string name="sqlite_sql_no_returning">RETURNING を使う SQL 書き込みには対応していません。</string>
     <string name="sqlite_sql_result">クエリ結果</string>
     <string name="sqlite_sql_running">実行中 · %1$d 秒</string>
     <string name="sqlite_sql_read_only">読み取り専用の SELECT、WITH、VALUES、EXPLAIN または PRAGMA 文を 1 つ入力してください。</string>
@@ -1326,4 +1306,9 @@
     <string name="index_go_to_directory">保存先フォルダーへ移動</string>
     <string name="index_search_all">すべてのライブラリを検索</string>
     <string name="index_regenerate">インデックスを再生成</string>
+    <string name="sqlite_invalid_value">この値の形式が無効です</string>
+    <string name="sqlite_blob_select_file">ファイルを選択</string>
+    <string name="sqlite_blob_import_limit">ファイルが BLOB のインポート上限（%1$s）を超えています。</string>
+    <string name="sqlite_add_row">行を追加</string>
+    <string name="sqlite_delete_row_confirm">この行をデータベースから削除しますか？</string>
 </resources>

@@ -1,9 +1,11 @@
 # SQLite browsing and extension points
 
-SQLite databases expand inside the existing tree. Their tables are dedicated UI
-nodes, not filesystem directories: copying or deleting a table must never become a
-file operation. While a table or result has focus, file action buttons are disabled
-and the pane cannot serve as a transfer destination. Cell copy, CSV export and SQLite
+SQLite databases expand inside the existing tree. Tables and views are dedicated UI
+nodes. Views follow the tables in name order and use a table icon with an eye on
+the right. They support expansion, filtering, search, CSV export and schema
+inspection. View rows are read-only in the browser. Copying or deleting these
+nodes must never become a filesystem operation. While a table or result has focus,
+file action buttons are disabled and the pane cannot serve as a transfer destination. Cell copy, CSV export and SQLite
 search are available in their usual places. Only one table per database is expanded at a time, matching directory
 accordion behavior; switching tables cancels the previous table's page reads and drops
 its data cache. Database files retain their ordinary file actions. Recognized suffixes
@@ -77,8 +79,7 @@ remain unknown; failure is never a zero. Native reads use a `CancellationSignal`
 
 Preview SQL bounds text to 256 characters and BLOBs to 32 bytes before crossing the
 CursorWindow boundary. Cell details are bounded to 65,536 text characters or 32,768
-BLOB bytes and explicitly report truncation, including what copying contains. Clicking
-a BLOB opens `SqliteBlobDialog` with the shared `HexPane`, not a truncated text dump.
+BLOB bytes and explicitly report truncation, including what copying contains. The BLOB viewer uses `SqliteBlobDialog` with the shared `HexPane`.
 `HexByteSource` separates row rendering from file access; `ChunkedHexSource` requests
 64 KiB ranges through SQLite `substr()` and retains at most eight chunks (512 KiB).
 Filtered row offsets use the same predicate/order as the grid. A reader captures its
@@ -106,13 +107,14 @@ separate future reader; no SQLCipher library is bundled.
 
 Data-grid taps select a single whole row. Selection lives with its viewport, survives
 paging/rebinding and uses a softer tint so matched search cells stay distinct. Long
-pressing a cell opens its text/copy or BLOB dialog. Accessibility exposes selection and
+pressing a cell in a writable row opens its row editor. Other cells open their
+text/copy or BLOB dialog. Accessibility exposes selection and
 long-click actions independently. Sorting, collapsing or refreshing clears selection;
 property-grid cells retain their existing click behavior.
 
-## Read-only SQL queries
+## SQL editor
 
-Database and table menus open a multiline SQL editor. Table entries prefill a quoted
+The **SQL** item in database and table menus opens a multiline editor. Table entries prefill a quoted
 `SELECT * FROM ... LIMIT 100`; database entries offer recent SQL for that source.
 History keeps up to ten statements per database and 32 databases; statements over
 16,384 UTF-16 units are not persisted. Loading history never executes it.
@@ -135,9 +137,16 @@ reject multiple statements. SELECT/WITH/VALUES, EXPLAIN and an explicit allowlis
 read-only PRAGMA getters/introspection calls run through a source cursor with
 query_only enabled. Original local sources retain OPEN_READONLY; existing disposable
 remote/SAF and old-Android WAL browsing snapshots retain their existing recovery mode.
-SQL execution does not create an additional copy of any source database. PRAGMA
-setters, ATTACH, transactions and DDL/DML entry points are rejected; query_only also
-blocks WITH-prefixed writes before they can execute.
+SQL execution does not create an additional copy of any source database. The query
+path rejects PRAGMA setters, ATTACH, transaction controls and DDL/DML entry points.
+Query-only mode also blocks WITH-prefixed writes before they can execute.
+
+A statement starting with INSERT, UPDATE or DELETE opens a write confirmation and
+requires a directly writable local database. The write runs on a separate connection
+inside a transaction with foreign keys enabled. Errors roll back the transaction.
+After commit the editor reports SQLite's direct affected-row count, excluding
+trigger and foreign-key cascades, and refreshes the open database. RETURNING,
+WITH-prefixed writes and multiple statements are outside the write path.
 
 `SqliteQueryResult` consumes returned rows into a separate private result database,
 using affinity-free columns to preserve runtime value types. Duplicate column names
@@ -238,8 +247,8 @@ their wildcard meaning. Eligible columns are cast to text, excluding
 columns declared with a BLOB type and values whose runtime type is BLOB. A row matching
 multiple columns counts once. Identifiers remain quoted and the pattern is never SQL.
 
-The table menu searches only that table. Action-bar search follows the selected table
-or an existing result branch's scope; selecting the database searches all tables.
+A table or view menu searches that source. Action-bar search follows the selected
+table, view or existing result branch. Selecting the database searches its tables.
 Single-table results attach beneath their original table: a search summary followed by
 the filtered grid directly, without a duplicate table node. The first page opens
 automatically; tapping the original table closes the search. Database-wide results keep
@@ -261,32 +270,31 @@ and details. Refresh reruns the current search; normal table expansion is preser
 database-wide result expansion resets; a single-table result grid opens automatically
 with fresh pages. Search text and results remain session-only.
 
-## Future editing
+## Editing rows
 
-Do not add mutations to `FileSystem`, or turn virtual tables into writable files. Add
-an explicit writable database capability beside the reader, with its own connection
-and transaction ownership. The first supported target can be a directly writable local
-source; snapshot and remote leases stay read-only until a deliberate write-back design
-exists. Replacing a live database through ordinary file copy is not a transaction.
+Long-press a data cell in a directly writable local table to open the bottom drawer
+at that column. Each field shows its name beside its editable value. Numeric fields
+retain their existing storage type. BLOB fields show their size, open the shared hex
+viewer on demand, and accept a replacement file up to 1 MiB through Twig’s file
+picker. The hex viewer shows the pending replacement when present. Imports remain
+in the draft until Save. Entering text in another NULL field submits text subject
+to the column's SQLite affinity.
+Generated columns are visible and read-only. Snapshots, virtual tables, cached SQL
+results and rows without a usable, non-null key retain the cell viewer. Primary-key
+components exceeding 256 bytes also retain the viewer. A complete row must fit the
+platform CursorWindow before it can be edited.
 
-`SqliteIdentity` already records rowid/primary-key candidates. Before an editor enables
-Save, fetch the complete typed row plus its actual identity, validate that identity is
-unique (nullable primary keys are insufficient), and retain original values for conflict
-detection. Preview strings are display data, not update payloads. An update/delete must
-use a bound identity and expected original values in one transaction and require exactly
-one affected row. Never update by displayed row offset, especially after sorting or
-concurrent changes. Tables without a reliable identity can still support explicit row
-insertion, but must not offer ambiguous row update/delete. Generated/hidden columns,
-defaults and primary-key ordinal information are retained in schema metadata already.
+Editable pages carry the rowid or declared primary key from the same cursor as their
+previews. The editor reads the complete typed row by that key. Save uses a separate
+write connection with foreign-key enforcement. Within one transaction it checks the
+schema and original values, binds the changed values and original key, and verifies
+that exactly one row was updated. Failures roll back. A successful commit refreshes
+the schema, pages, counts and active search. Dismissal discards an unsaved draft.
 
-After commit, invalidate affected pages and counts and re-read schema when appropriate.
-Refresh/cancellation/rotation must not implicitly commit a draft.
-
-## Future SQL queries
-
-Add a separate query controller that returns projection metadata and bounded typed pages
-to the same grid renderer. It should own query text, bindings, cancellation and result
-leases rather than embedding SQL execution in tree nodes. Read-only sessions should
-remain enforced by the database connection; checking whether text starts with SELECT is
-not a permission boundary. Writable query execution should be an explicit capability,
-with transactions and affected-row reporting, independent of the initial browse UI.
+The drawer header switches to an empty form in place or deletes the original row
+after confirmation. The table menu can also start a draft, including in an empty
+table. Saving a new row leaves unspecified columns to SQLite defaults. Duplicate
+inserts the displayed values plus pending edits. A manually assigned primary key
+must change first. An unchanged automatic integer primary key is omitted so SQLite
+can assign a new one. Other uniqueness constraints still apply. PK labels show
+primary-key columns and the order of composite keys.

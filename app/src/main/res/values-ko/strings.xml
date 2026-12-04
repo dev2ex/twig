@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">창 1</string>
     <string name="pane_right">창 2</string>
     <string name="action_up">상위로</string>
@@ -43,7 +42,6 @@
     <string name="text_size_large">크게</string>
     <string name="action_new_folder">새 폴더</string>
     <string name="action_new_text">새 텍스트 파일</string>
-    <string name="new_text_default">untitled.txt</string>
     <string name="new_text_exists">%1$s이(가) 이미 있습니다</string>
     <string name="action_copy_to_other">다른 창으로 복사</string>
     <string name="action_move_to_other">다른 창으로 이동</string>
@@ -59,7 +57,6 @@
     <string name="info_tab_hash">해시</string>
     <string name="info_hash_compute">계산 (파일 전체 읽기)</string>
     <string name="info_hash_computing">계산 중…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">이전 차이</string>
     <string name="diff_next">다음 차이</string>
     <string name="strip_map">사용량</string>
@@ -83,7 +80,6 @@
     <string name="history_title">기록</string>
     <string name="history_empty">아직 기록이 없습니다</string>
     <string name="history_clear">지우기</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">이 연결은 더 이상 없습니다</string>
     <string name="history_continue">이어서 시청</string>
     <string name="history_locations">최근 위치</string>
@@ -211,7 +207,6 @@
     <string name="viewer_too_large">(큰 파일; 처음 %1$s만 표시)</string>
     <string name="viewer_load_failed">읽기 실패: %1$s</string>
     <string name="player_audio_disabled">오디오 디코딩 실패 (원본 손상 가능); 영상만 재생합니다</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">화면 방향 고정</string>
     <string name="player_orientation_locked">화면 방향 고정됨</string>
     <string name="player_orientation_auto">시스템 화면 방향 따름</string>
@@ -374,8 +369,6 @@
     <string name="viewer_load_external_resources">외부 리소스 불러오기</string>
     <string name="viewer_text_bigger">글자 크게</string>
     <string name="viewer_text_smaller">글자 작게</string>
-    <string name="hex_search_text">TXT</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">텍스트 검색</string>
     <string name="hex_search_hint_hex">16진수 바이트 (예: 4D 5A)</string>
     <string name="hex_cmp_opening">여는 중…</string>
@@ -534,7 +527,6 @@
     <string name="settings_text_charsets">텍스트 인코딩</string>
     <string name="charsets_none">Unicode만</string>
     <string name="charsets_dialog_note">Unicode가 아니면 선택한 인코딩을 순서대로 시도해 처음 정상 디코딩된 것을 씁니다. 단일 바이트 인코딩(windows-125x, ISO-8859-x, KOI8-R)은 거의 모든 바이트를 허용하므로 마지막에 두세요</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">위로 이동</string>
     <string name="charset_move_down">아래로 이동</string>
     <string name="charset_lang_zh_cn">중국어 간체</string>
@@ -553,7 +545,6 @@
     <string name="charset_lang_central">중부 유럽</string>
     <string name="settings_section_player">동영상 플레이어</string>
     <string name="settings_longpress_speed">길게 누를 때 속도</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">재생 위치 기억</string>
     <string name="settings_resume_playback_desc">이전 위치에서 이어 봅니다. 끝까지 본 영상은 지우고 최대 %1$d개 제목 저장</string>
     <string name="settings_fill_cutout">카메라 영역까지 영상 표시</string>
@@ -579,8 +570,6 @@
     <string name="settings_privileged">파일 특권 접근</string>
     <string name="settings_privileged_desc">앱이 직접 접근할 수 없는 /data, Android/data 등의 폴더를 읽고 씁니다</string>
     <string name="common_off">끄기</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">끄기</string>
     <string name="priv_state_root">Root — UID 0으로 실행 중</string>
     <string name="priv_state_shizuku">Shizuku — shell로 실행 중 (UID %1$d)</string>
@@ -754,7 +743,6 @@
     <string name="share_copy_address">주소 복사</string>
     <string name="share_copied">주소 복사됨</string>
     <string name="share_address_more">다음 주소에서도 접근 가능: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">읽기 전용</string>
     <string name="share_mode_writable">쓰기 가능</string>
     <string name="share_auth_on">비밀번호 설정됨</string>
@@ -764,7 +752,6 @@
     <string name="share_bad_port">포트는 1024~65535여야 합니다</string>
     <string name="share_failed">공유 시작 실패: %s</string>
     <string name="share_notif_title">%s에서 공유 중</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Twig 기기 검색</string>
     <string name="share_scanning">로컬 네트워크에서 기기 검색 중…</string>
     <string name="share_scan_none">이 네트워크에서 공유 중인 Twig 기기가 없습니다</string>
@@ -879,9 +866,6 @@
     <string name="pdf_open_failed">PDF를 열 수 없습니다</string>
     <string name="settings_date_format">날짜 형식</string>
     <string name="date_format_system">시스템 지역 따르기</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">임시 재생목록</string>
     <string name="smb1_mode">SMB1 호환 모드 (구형 기기 전용)</string>
     <string name="settings_folder_counts">폴더 항목 수</string>
@@ -924,13 +908,10 @@
     <string name="website_orientation_locked">현재 방향 고정</string>
     <string name="website_orientation_landscape">가로</string>
     <string name="website_orientation_portrait">세로</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">비우면 모바일/데스크톱 기본값 사용; 사용자 UA 우선</string>
     <string name="website_headers">요청 헤더</string>
     <string name="website_headers_hint">한 줄에 이름: 값 하나씩</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">script 태그 없이 입력; 각 페이지 로드 완료 후 한 번 실행</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">style 태그 없이 입력; 변경 사항 즉시 적용</string>
     <string name="website_custom_scope">JS/CSS: 동일 출처의 기본 페이지에만 적용. JS를 변경하면 페이지를 다시 로드합니다.\n헤더: 동일 출처 GET 페이지 탐색에만 적용하며 API/리소스 요청은 제외됩니다. 리디렉션과 관리되는 헤더는 WebView에 따라 달라집니다.</string>
     <string name="website_user_agent_invalid">User-Agent에 줄바꿈이나 제어 문자를 포함할 수 없습니다</string>
@@ -1086,7 +1067,6 @@
     <string name="website_group_privacy">개인정보 및 백그라운드</string>
     <string name="player_skip_head">오프닝 건너뛰기</string>
     <string name="player_skip_tail">엔딩 건너뛰기</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">%1$s 해제됨</string>
     <string name="player_skip_invalid">오프닝과 엔딩 사이의 지점을 선택하세요.</string>
 
@@ -1125,7 +1105,6 @@
     <string name="share_prepare_failed">공유할 파일을 준비하지 못했습니다.</string>
     <string name="share_prepare_space">공유할 파일을 준비할 공간이 부족합니다.</string>
     <string name="share_prepare_incomplete">파일이 변경되었거나 완전히 읽을 수 없습니다.</string>
-    <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">드래그하여 순서 변경</string>
     <string name="root_reorder_hint">핸들을 드래그하여 두 창의 루트 항목 순서를 변경하세요.</string>
     <string name="conn_section_login">로그인 정보</string>
@@ -1147,12 +1126,9 @@
     <string name="info_link_target">대상 경로</string>
     <string name="info_unavailable">확인할 수 없음</string>
     <string name="info_permissions">권한</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">접근 시간</string>
     <string name="info_changed">상태 변경 시간</string>
     <string name="info_selinux_context">SELinux 컨텍스트</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Unix 권한 표시</string>
     <string name="settings_unix_permissions_desc">파일 목록에 확인 가능한 권한을 표시합니다. 자세한 정보는 속성의 Unix 탭에서 확인할 수 있습니다.</string>
     <string name="player_subtitle_appearance">자막 모양</string>
@@ -1204,7 +1180,6 @@
     <string name="sqlite_no_tables">테이블 없음</string>
     <string name="sqlite_open_failed">SQLite 데이터베이스를 열 수 없습니다</string>
     <string name="sqlite_read_failed">테이블 데이터를 읽을 수 없습니다</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s행, %2$d열</string>
     <string name="sqlite_value_truncated">미리보기가 잘렸습니다. 원래 길이: %1$d. 표시된 부분만 복사됩니다.</string>
     <string name="sqlite_journal_active">이 데이터베이스에 롤백 저널이 있습니다. 쓰기 프로그램을 닫거나 먼저 사본을 내보내세요.</string>
@@ -1221,8 +1196,12 @@
     <string name="sqlite_export_columns">열 선택</string>
     <string name="sqlite_sort_ascending">오름차순</string>
     <string name="sqlite_sort_descending">내림차순</string>
-    <string name="sqlite_sql_query">SQL 쿼리</string>
     <string name="sqlite_sql_run">실행</string>
+    <string name="sqlite_sql_unsupported">지원하지 않는 SQL 문입니다.</string>
+    <string name="sqlite_sql_write_confirm">이 문을 실행하여 ‘%1$s’을(를) 수정할까요?</string>
+    <string name="sqlite_sql_write_local">SQL 쓰기는 직접 쓸 수 있는 로컬 데이터베이스에서만 가능합니다.</string>
+    <string name="sqlite_sql_changes">영향을 받은 행: %1$d</string>
+    <string name="sqlite_sql_no_returning">RETURNING을 사용하는 SQL 쓰기는 지원하지 않습니다.</string>
     <string name="sqlite_sql_result">쿼리 결과</string>
     <string name="sqlite_sql_running">실행 중 · %1$d초</string>
     <string name="sqlite_sql_read_only">읽기 전용 SELECT, WITH, VALUES, EXPLAIN 또는 PRAGMA 문 하나를 입력하세요.</string>
@@ -1326,4 +1305,9 @@
     <string name="index_go_to_directory">포함된 폴더로 이동</string>
     <string name="index_search_all">모든 라이브러리 검색</string>
     <string name="index_regenerate">색인 다시 생성</string>
+    <string name="sqlite_invalid_value">이 값의 형식이 올바르지 않습니다</string>
+    <string name="sqlite_blob_select_file">파일 선택</string>
+    <string name="sqlite_blob_import_limit">파일이 BLOB 가져오기 한도인 %1$s을 초과합니다.</string>
+    <string name="sqlite_add_row">행 추가</string>
+    <string name="sqlite_delete_row_confirm">이 행을 데이터베이스에서 삭제하시겠습니까?</string>
 </resources>

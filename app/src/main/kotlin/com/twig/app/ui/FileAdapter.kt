@@ -1372,7 +1372,7 @@ class FileAdapter(
             val state = node.state
             b.name.text = state.table.name
             setMeta(null)
-            b.icon.setImageResource(R.drawable.ic_sqlite_table)
+            b.icon.setImageResource(if (state.table.isView) R.drawable.ic_sqlite_view else R.drawable.ic_sqlite_table)
             setIndicator(state.expanded)
             b.check.visibility = View.GONE
             b.folderCounts.visibility = View.VISIBLE

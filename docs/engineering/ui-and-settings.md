@@ -36,11 +36,10 @@ resource reference: older `PhoneWindow` versions cannot use an inline color ther
 
 ## Dialog close button
 
-For an `AlertDialog` that needs a close icon at the end of its title bar, reuse
-`ui/ClosableDialogTitle`. Pass it to `AlertDialog.Builder.setCustomTitle`, then call
-`title.closeDialogOnClick(dialog)` after creating the dialog. The icon calls
-`dialog.cancel()`, like pressing Back. `PatternSelectionDialog` and `ShareDialogs`
-use this component.
+For an `AlertDialog` with a dedicated Close action, pass `ui/ClosableDialogTitle`
+to `AlertDialog.Builder.setCustomTitle` to put the close icon at the end of the title bar.
+After creating the dialog, call `title.closeDialogOnClick(dialog)` so the icon
+calls `dialog.cancel()`, like pressing Back.
 
 ## Action panel
 
@@ -48,6 +47,7 @@ Action panel: `StripItems` defines stable action identities. The main menu's
 `StripItemsDialog` uses drag handles, a visibility column and a title-bar column.
 Menu always stays visible. Terminal, Music, Panes and Menu start in the title bar.
 The title bar also has a fixed parent-directory arrow before the app title.
+The Menu visibility and parent-directory title-bar checkboxes are disabled and dimmed.
 A visible action assigned to the title bar moves out of the side strip while the
 title bar is shown. MainActivity's title-bar buttons delegate clicks and long presses
 to the existing strip actions and mirror their enabled state. The title bar scrolls

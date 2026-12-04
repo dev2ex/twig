@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">पैनल 1</string>
     <string name="pane_right">पैनल 2</string>
     <string name="action_up">ऊपर</string>
@@ -43,7 +42,6 @@
     <string name="text_size_large">बड़ा</string>
     <string name="action_new_folder">नया फ़ोल्डर</string>
     <string name="action_new_text">नई टेक्स्ट फ़ाइल</string>
-    <string name="new_text_default">untitled.txt</string>
     <string name="new_text_exists">%1$s पहले से मौजूद है</string>
     <string name="action_copy_to_other">दूसरे पैनल में कॉपी करें</string>
     <string name="action_move_to_other">दूसरे पैनल में स्थानांतरित करें</string>
@@ -59,7 +57,6 @@
     <string name="info_tab_hash">हैश</string>
     <string name="info_hash_compute">गणना करें (पूरी फ़ाइल पढ़ता है)</string>
     <string name="info_hash_computing">गणना हो रही है…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">पिछला अंतर</string>
     <string name="diff_next">अगला अंतर</string>
     <string name="strip_map">उपयोग</string>
@@ -83,7 +80,6 @@
     <string name="history_title">इतिहास</string>
     <string name="history_empty">अभी कोई इतिहास नहीं है</string>
     <string name="history_clear">साफ़ करें</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">यह कनेक्शन अब मौजूद नहीं है</string>
     <string name="history_continue">देखना जारी रखें</string>
     <string name="history_locations">हाल के स्थान</string>
@@ -211,7 +207,6 @@
     <string name="viewer_too_large">(बड़ी फ़ाइल; केवल पहले %1$s दिखाए गए)</string>
     <string name="viewer_load_failed">पढ़ना विफल: %1$s</string>
     <string name="player_audio_disabled">ऑडियो डिकोड विफल (स्रोत खराब हो सकता है); वीडियो बिना आवाज़ चलेगा</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">स्क्रीन का अभिविन्यास लॉक करें</string>
     <string name="player_orientation_locked">अभिविन्यास लॉक हुआ</string>
     <string name="player_orientation_auto">अभिविन्यास सिस्टम के अनुसार</string>
@@ -374,8 +369,6 @@
     <string name="viewer_load_external_resources">बाहरी संसाधन लोड करें</string>
     <string name="viewer_text_bigger">बड़ा टेक्स्ट</string>
     <string name="viewer_text_smaller">छोटा टेक्स्ट</string>
-    <string name="hex_search_text">TXT</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">टेक्स्ट खोजें</string>
     <string name="hex_search_hint_hex">हेक्स बाइट, जैसे 4D 5A</string>
     <string name="hex_cmp_opening">खुल रहा है…</string>
@@ -534,7 +527,6 @@
     <string name="settings_text_charsets">टेक्स्ट एन्कोडिंग</string>
     <string name="charsets_none">केवल Unicode</string>
     <string name="charsets_dialog_note">गैर-Unicode टेक्स्ट में चुनी एन्कोडिंग क्रम से आज़माई जाती हैं; पहली सही वाली चुनी जाती है। एक-बाइट एन्कोडिंग (windows-125x, ISO-8859-x, KOI8-R) आखिर में रखें: वे लगभग सभी बाइट स्वीकारती हैं।</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">ऊपर ले जाएँ</string>
     <string name="charset_move_down">नीचे ले जाएँ</string>
     <string name="charset_lang_zh_cn">सरलीकृत चीनी</string>
@@ -553,7 +545,6 @@
     <string name="charset_lang_central">मध्य यूरोपीय</string>
     <string name="settings_section_player">वीडियो प्लेयर</string>
     <string name="settings_longpress_speed">देर तक दबाने की गति</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">प्लेबैक स्थान याद रखें</string>
     <string name="settings_resume_playback_desc">वीडियो वहीं से जारी रखें। पूरे देखे वीडियो भूल जाएँ; अधिकतम %1$d शीर्षक रखें</string>
     <string name="settings_fill_cutout">कैमरा कटआउट के पीछे वीडियो दिखाएँ</string>
@@ -579,8 +570,6 @@
     <string name="settings_privileged">उन्नत फ़ाइल पहुँच</string>
     <string name="settings_privileged_desc">/data और Android/data जैसे फ़ोल्डर पढ़ें और लिखें जहाँ ऐप स्वयं नहीं पहुँच सकता</string>
     <string name="common_off">बंद</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">बंद</string>
     <string name="priv_state_root">Root — uid 0 के रूप में चल रहा है</string>
     <string name="priv_state_shizuku">Shizuku — shell के रूप में (uid %1$d)</string>
@@ -754,7 +743,6 @@
     <string name="share_copy_address">पता कॉपी करें</string>
     <string name="share_copied">पता कॉपी हुआ</string>
     <string name="share_address_more">इस पते पर भी उपलब्ध: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">केवल पढ़ने योग्य</string>
     <string name="share_mode_writable">लिखने योग्य</string>
     <string name="share_auth_on">पासवर्ड सेट है</string>
@@ -764,7 +752,6 @@
     <string name="share_bad_port">पोर्ट 1024 से 65535 के बीच होना चाहिए</string>
     <string name="share_failed">साझाकरण शुरू नहीं हुआ: %s</string>
     <string name="share_notif_title">%s पर साझा हो रहा है</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Twig डिवाइस खोजें</string>
     <string name="share_scanning">स्थानीय नेटवर्क पर डिवाइस खोज रहे हैं…</string>
     <string name="share_scan_none">इस नेटवर्क पर कोई Twig डिवाइस साझा नहीं कर रहा।</string>
@@ -879,9 +866,6 @@
     <string name="pdf_open_failed">यह PDF नहीं खोल सकते</string>
     <string name="settings_date_format">तारीख का प्रारूप</string>
     <string name="date_format_system">सिस्टम क्षेत्र के अनुसार</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">अस्थायी प्लेलिस्ट</string>
     <string name="smb1_mode">SMB1 संगतता (केवल पुराने उपकरण)</string>
     <string name="settings_folder_counts">फ़ोल्डर की सामग्री की गिनती</string>
@@ -924,13 +908,10 @@
     <string name="website_orientation_locked">वर्तमान दिशा लॉक करें</string>
     <string name="website_orientation_landscape">लैंडस्केप</string>
     <string name="website_orientation_portrait">पोर्ट्रेट</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">खाली = मोबाइल/डेस्कटॉप डिफ़ॉल्ट; कस्टम UA को प्राथमिकता</string>
     <string name="website_headers">अनुरोध हेडर</string>
     <string name="website_headers_hint">हर पंक्ति में एक नाम: मान</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">script टैग के बिना; हर पेज पूरा लोड होने के बाद एक बार चलता है</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">style टैग के बिना; बदलाव तुरंत लागू होते हैं</string>
     <string name="website_custom_scope">JS/CSS: केवल समान मूल का मुख्य पेज। JS बदलने पर पेज फिर लोड होता है।\nहेडर: केवल समान मूल के GET पेज नेविगेशन; API/संसाधन अनुरोध शामिल नहीं। रीडायरेक्ट और प्रबंधित हेडर WebView पर निर्भर हैं।</string>
     <string name="website_user_agent_invalid">User-Agent में नई पंक्ति या नियंत्रण वर्ण नहीं हो सकते</string>
@@ -1086,7 +1067,6 @@
     <string name="website_group_privacy">गोपनीयता और बैकग्राउंड</string>
     <string name="player_skip_head">शुरुआत छोड़ें</string>
     <string name="player_skip_tail">अंत छोड़ें</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">%1$s मिटाया गया</string>
     <string name="player_skip_invalid">शुरुआत और अंत के बीच का समय चुनें।</string>
 
@@ -1125,7 +1105,6 @@
     <string name="share_prepare_failed">साझा करने के लिए फ़ाइलें तैयार नहीं हो सकीं।</string>
     <string name="share_prepare_space">फ़ाइलें तैयार करने के लिए पर्याप्त जगह नहीं है।</string>
     <string name="share_prepare_incomplete">फ़ाइल बदल गई है या पूरी तरह पढ़ी नहीं जा सकी।</string>
-    <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">क्रम बदलने के लिए खींचें</string>
     <string name="root_reorder_hint">दोनों पैनल के रूट आइटम का क्रम बदलने के लिए हैंडल खींचें।</string>
     <string name="conn_section_login">साइन इन</string>
@@ -1147,12 +1126,9 @@
     <string name="info_link_target">लक्ष्य</string>
     <string name="info_unavailable">अनुपलब्ध</string>
     <string name="info_permissions">अनुमतियाँ</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">अंतिम पहुँच</string>
     <string name="info_changed">स्थिति परिवर्तन</string>
     <string name="info_selinux_context">SELinux संदर्भ</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Unix अनुमतियाँ दिखाएँ</string>
     <string name="settings_unix_permissions_desc">फ़ाइल सूचियों में उपलब्ध अनुमतियाँ दिखाएँ। पूरी जानकारी गुणों के Unix टैब में है।</string>
     <string name="player_subtitle_appearance">उपशीर्षक का रूप</string>
@@ -1204,7 +1180,6 @@
     <string name="sqlite_no_tables">कोई तालिका नहीं</string>
     <string name="sqlite_open_failed">SQLite डेटाबेस नहीं खुल सका</string>
     <string name="sqlite_read_failed">तालिका का डेटा नहीं पढ़ा जा सका</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s पंक्तियाँ, %2$d कॉलम</string>
     <string name="sqlite_value_truncated">पूर्वावलोकन सीमित है; मूल लंबाई: %1$d। केवल दिखाया गया भाग कॉपी होगा।</string>
     <string name="sqlite_journal_active">इस डेटाबेस में रोलबैक जर्नल है। लिखने वाला प्रोग्राम बंद करें या पहले एक प्रति निर्यात करें।</string>
@@ -1221,8 +1196,12 @@
     <string name="sqlite_export_columns">कॉलम चुनें</string>
     <string name="sqlite_sort_ascending">आरोही</string>
     <string name="sqlite_sort_descending">अवरोही</string>
-    <string name="sqlite_sql_query">SQL क्वेरी</string>
     <string name="sqlite_sql_run">चलाएँ</string>
+    <string name="sqlite_sql_unsupported">यह SQL कथन समर्थित नहीं है।</string>
+    <string name="sqlite_sql_write_confirm">इस कथन को चलाकर “%1$s” में बदलाव करें?</string>
+    <string name="sqlite_sql_write_local">SQL से लिखने के लिए सीधे लिखने योग्य स्थानीय डेटाबेस चाहिए।</string>
+    <string name="sqlite_sql_changes">प्रभावित पंक्तियाँ: %1$d</string>
+    <string name="sqlite_sql_no_returning">RETURNING वाले SQL लेखन समर्थित नहीं हैं।</string>
     <string name="sqlite_sql_result">क्वेरी परिणाम</string>
     <string name="sqlite_sql_running">चल रहा है · %1$d सेकंड</string>
     <string name="sqlite_sql_read_only">एक केवल-पढ़ने वाला SELECT, WITH, VALUES, EXPLAIN या PRAGMA कथन दर्ज करें।</string>
@@ -1326,4 +1305,9 @@
     <string name="index_go_to_directory">मूल फ़ोल्डर पर जाएँ</string>
     <string name="index_search_all">सभी लाइब्रेरी में खोजें</string>
     <string name="index_regenerate">अनुक्रमणिका फिर से बनाएँ</string>
+    <string name="sqlite_invalid_value">इस मान का प्रारूप अमान्य है</string>
+    <string name="sqlite_blob_select_file">फ़ाइल चुनें</string>
+    <string name="sqlite_blob_import_limit">फ़ाइल %1$s की BLOB आयात सीमा से बड़ी है।</string>
+    <string name="sqlite_add_row">पंक्ति जोड़ें</string>
+    <string name="sqlite_delete_row_confirm">इस पंक्ति को डेटाबेस से हटाएँ?</string>
 </resources>

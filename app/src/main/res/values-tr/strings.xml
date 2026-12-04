@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">Panel 1</string>
     <string name="pane_right">Panel 2</string>
     <string name="action_up">Üst klasör</string>
@@ -36,14 +35,11 @@
     <string name="sort_files_by">Dosya sırası</string>
     <string name="sort_folders_by">Klasör sırası</string>
     <string name="density_compact">Yoğun</string>
-    <string name="density_normal">Normal</string>
     <string name="density_large">Geniş</string>
     <string name="text_size_small">Küçük</string>
-    <string name="text_size_normal">Normal</string>
     <string name="text_size_large">Büyük</string>
     <string name="action_new_folder">Yeni klasör</string>
     <string name="action_new_text">Yeni metin dosyası</string>
-    <string name="new_text_default">untitled.txt</string>
     <string name="new_text_exists">%1$s zaten var</string>
     <string name="action_copy_to_other">Diğer panele kopyala</string>
     <string name="action_move_to_other">Diğer panele taşı</string>
@@ -59,7 +55,6 @@
     <string name="info_tab_hash">Özet</string>
     <string name="info_hash_compute">Hesapla (tüm dosyayı okur)</string>
     <string name="info_hash_computing">Hesaplanıyor…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">Önceki fark</string>
     <string name="diff_next">Sonraki fark</string>
     <string name="strip_map">Kullanım</string>
@@ -83,7 +78,6 @@
     <string name="history_title">Geçmiş</string>
     <string name="history_empty">Henüz geçmiş yok</string>
     <string name="history_clear">Temizle</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">Bu bağlantı artık yok</string>
     <string name="history_continue">İzlemeye devam et</string>
     <string name="history_locations">Son konumlar</string>
@@ -181,7 +175,6 @@
     <string name="sftp_pick_key">Seç</string>
     <string name="sftp_key_copied">Özel anahtar içe aktarıldı: %1$s</string>
     <string name="sftp_key_failed">Özel anahtar alınamadı: %1$s</string>
-    <string name="shortcut_terminal">Terminal</string>
     <string name="terminal_menu">SSH terminali</string>
     <string name="terminal_here">Burada terminal aç</string>
     <string name="terminal_failed">Terminal bağlantısı başarısız</string>
@@ -211,7 +204,6 @@
     <string name="viewer_too_large">(Dosya büyük; yalnızca ilk %1$s gösteriliyor)</string>
     <string name="viewer_load_failed">Okunamadı: %1$s</string>
     <string name="player_audio_disabled">Ses çözülemedi (kaynak bozuk olabilir); video sessiz oynatılıyor</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">Ekran yönünü kilitle</string>
     <string name="player_orientation_locked">Ekran yönü kilitli</string>
     <string name="player_orientation_auto">Ekran yönü sistemi izler</string>
@@ -374,8 +366,6 @@
     <string name="viewer_load_external_resources">Dış kaynakları yükle</string>
     <string name="viewer_text_bigger">Metni büyüt</string>
     <string name="viewer_text_smaller">Metni küçült</string>
-    <string name="hex_search_text">TXT</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">Metin ara</string>
     <string name="hex_search_hint_hex">Onaltılık baytlar, örn. 4D 5A</string>
     <string name="hex_cmp_opening">Açılıyor…</string>
@@ -505,7 +495,6 @@
     <string name="settings_grid_all">Tüm dosyalar</string>
     <string name="settings_grid_cell">Hücre boyutu</string>
     <string name="settings_grid_cell_small">Küçük (satırda daha fazla)</string>
-    <string name="settings_grid_cell_normal">Normal</string>
     <string name="settings_grid_cell_large">Büyük (satırda daha az)</string>
     <string name="settings_grid_names">Izgarada dosya adlarını göster</string>
     <string name="settings_grid_names_desc">Kapalıyken yalnızca küçük resim; adı görmek için uzun basın</string>
@@ -534,7 +523,6 @@
     <string name="settings_text_charsets">Metin kodlaması</string>
     <string name="charsets_none">Yalnızca Unicode</string>
     <string name="charsets_dialog_note">Unicode olmayan metinde seçili kodlamalar sırayla denenir; ilk hatasız olan seçilir. Tek baytlı kodlamaları (windows-125x, ISO-8859-x, KOI8-R) sona koyun; hemen her baytı kabul ederler.</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">Yukarı taşı</string>
     <string name="charset_move_down">Aşağı taşı</string>
     <string name="charset_lang_zh_cn">Basitleştirilmiş Çince</string>
@@ -553,7 +541,6 @@
     <string name="charset_lang_central">Orta Avrupa</string>
     <string name="settings_section_player">Video oynatıcı</string>
     <string name="settings_longpress_speed">Basılı tutma hızı</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">Oynatma konumunu hatırla</string>
     <string name="settings_resume_playback_desc">Videoları kaldığınız yerden sürdürür. Bitenler unutulur; en fazla %1$d başlık tutulur</string>
     <string name="settings_fill_cutout">Videoyu kamera çentiğinin altında göster</string>
@@ -579,8 +566,6 @@
     <string name="settings_privileged">Yükseltilmiş dosya erişimi</string>
     <string name="settings_privileged_desc">Uygulamanın erişemediği /data ve Android/data gibi dizinleri oku ve yaz</string>
     <string name="common_off">Kapalı</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Kapalı</string>
     <string name="priv_state_root">Root — uid 0 olarak çalışıyor</string>
     <string name="priv_state_shizuku">Shizuku — shell olarak çalışıyor (uid %1$d)</string>
@@ -593,7 +578,6 @@
     <string name="priv_err_shizuku_failed">Shizuku işlemi başlatılamadı.</string>
     <string name="priv_shizuku_not_installed">Shizuku yüklü değil.</string>
     <string name="priv_note_shizuku">Shizuku genelde root yerine shell kullanıcısıdır; Android/data ve Android/obb’ye erişir, diğer uygulamaların özel verilerine erişemez. Root ile başlatılmışsa tam erişim vardır.</string>
-    <string name="settings_section_terminal">Terminal</string>
     <string name="settings_term_font">Terminal yazı tipi</string>
     <string name="settings_term_font_default">Sistem tek aralıklı (monospace) (CJK uzatılır)</string>
     <string name="settings_term_font_import">Yazı tipi al…</string>
@@ -706,7 +690,6 @@
     <string name="info_title">Başlık</string>
     <string name="info_artist">Sanatçı</string>
     <string name="info_album">Albüm</string>
-    <string name="info_track_video">Video</string>
     <string name="info_track_audio">Ses</string>
     <string name="info_track_subtitle">Altyazılar</string>
     <string name="info_app_name">Uygulama adı</string>
@@ -722,8 +705,6 @@
     <string name="info_splits_value">temel + %d bölüt (XAPK olarak kopyalanır)</string>
     <string name="info_apk_path">APK yolu</string>
     <string name="info_data_dir">Veri dizini</string>
-    <string name="info_channel_mono">Mono</string>
-    <string name="info_channel_stereo">Stereo</string>
     <string name="info_channel_n">%d kanal</string>
     <string name="git_changes_n">Değişiklikler (%d)</string>
     <string name="git_other_branches">Diğer dallar</string>
@@ -754,7 +735,6 @@
     <string name="share_copy_address">Adresi kopyala</string>
     <string name="share_copied">Adres kopyalandı</string>
     <string name="share_address_more">Şuradan da erişilebilir: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">salt okunur</string>
     <string name="share_mode_writable">yazılabilir</string>
     <string name="share_auth_on">parola ayarlı</string>
@@ -764,7 +744,6 @@
     <string name="share_bad_port">Bağlantı noktası 1024–65535 arasında olmalı</string>
     <string name="share_failed">Paylaşım başlatılamadı: %s</string>
     <string name="share_notif_title">%s adresinde paylaşılıyor</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Twig cihazlarını tara</string>
     <string name="share_scanning">Yerel ağda cihazlar aranıyor…</string>
     <string name="share_scan_none">Bu ağda paylaşan Twig cihazı yok.</string>
@@ -879,9 +858,6 @@
     <string name="pdf_open_failed">Bu PDF açılamıyor</string>
     <string name="settings_date_format">Tarih biçimi</string>
     <string name="date_format_system">Sistem bölgesi</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">Geçici çalma listesi</string>
     <string name="smb1_mode">SMB1 uyumluluğu (yalnızca eski cihazlar)</string>
     <string name="settings_folder_counts">Klasör öğesi sayıları</string>
@@ -924,13 +900,10 @@
     <string name="website_orientation_locked">Geçerli yönü kilitle</string>
     <string name="website_orientation_landscape">Yatay</string>
     <string name="website_orientation_portrait">Dikey</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">Boş = mobil/masaüstü varsayılanı; özel UA önceliklidir</string>
     <string name="website_headers">İstek başlıkları</string>
     <string name="website_headers_hint">Her satıra bir Ad: değer</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">script etiketleri olmadan; her sayfa yüklendikten sonra bir kez çalışır</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">style etiketleri olmadan; değişiklikler hemen uygulanır</string>
     <string name="website_custom_scope">JS/CSS: yalnızca aynı kaynaktaki ana sayfa. JS değişiklikleri sayfayı yeniden yükler.\nBaşlıklar: yalnızca aynı kaynak GET sayfa gezintisi; API/kaynak istekleri hariç. Yönlendirmeler ve yönetilen başlıklar WebView tarafından belirlenir.</string>
     <string name="website_user_agent_invalid">User-Agent satır sonu veya kontrol karakteri içeremez</string>
@@ -1086,7 +1059,6 @@
     <string name="website_group_privacy">Gizlilik ve arka plan</string>
     <string name="player_skip_head">Açılışı atla</string>
     <string name="player_skip_tail">Kapanışı atla</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">%1$s temizlendi</string>
     <string name="player_skip_invalid">Açılış ile kapanış arasında bir nokta seçin.</string>
 
@@ -1125,7 +1097,6 @@
     <string name="share_prepare_failed">Paylaşılacak dosyalar hazırlanamadı.</string>
     <string name="share_prepare_space">Dosyaları hazırlamak için yeterli alan yok.</string>
     <string name="share_prepare_incomplete">Dosya değişti veya tamamen okunamadı.</string>
-    <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Sıralamak için sürükleyin</string>
     <string name="root_reorder_hint">Her iki bölmenin kök öğelerini sıralamak için tutamaçları sürükleyin.</string>
     <string name="conn_section_login">Oturum açma</string>
@@ -1147,12 +1118,9 @@
     <string name="info_link_target">Hedef</string>
     <string name="info_unavailable">Kullanılamıyor</string>
     <string name="info_permissions">İzinler</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">Son erişim</string>
     <string name="info_changed">Durum değişikliği</string>
     <string name="info_selinux_context">SELinux bağlamı</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Unix izinlerini göster</string>
     <string name="settings_unix_permissions_desc">Dosya listelerinde mevcut izinleri göster. Ayrıntılar özelliklerin Unix sekmesindedir.</string>
     <string name="player_subtitle_appearance">Altyazı görünümü</string>
@@ -1204,7 +1172,6 @@
     <string name="sqlite_no_tables">Tablo yok</string>
     <string name="sqlite_open_failed">SQLite veritabanı açılamadı</string>
     <string name="sqlite_read_failed">Tablo verileri okunamadı</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s satır, %2$d sütun</string>
     <string name="sqlite_value_truncated">Önizleme kısaltıldı; asıl uzunluk: %1$d. Yalnızca gösterilen önizleme kopyalanır.</string>
     <string name="sqlite_journal_active">Bu veritabanında geri alma günlüğü var. Yazan programı kapatın veya önce bir kopya dışa aktarın.</string>
@@ -1221,8 +1188,12 @@
     <string name="sqlite_export_columns">Sütunları seç</string>
     <string name="sqlite_sort_ascending">Artan</string>
     <string name="sqlite_sort_descending">Azalan</string>
-    <string name="sqlite_sql_query">SQL sorgusu</string>
     <string name="sqlite_sql_run">Çalıştır</string>
+    <string name="sqlite_sql_unsupported">SQL deyimi desteklenmiyor.</string>
+    <string name="sqlite_sql_write_confirm">Bu deyimi çalıştırıp “%1$s” değiştirilsin mi?</string>
+    <string name="sqlite_sql_write_local">SQL yazma işlemleri doğrudan yazılabilen yerel bir veritabanı gerektirir.</string>
+    <string name="sqlite_sql_changes">Etkilenen satır: %1$d</string>
+    <string name="sqlite_sql_no_returning">RETURNING içeren SQL yazma işlemleri desteklenmiyor.</string>
     <string name="sqlite_sql_result">Sorgu sonucu</string>
     <string name="sqlite_sql_running">Çalışıyor · %1$d sn</string>
     <string name="sqlite_sql_read_only">Salt okunur bir SELECT, WITH, VALUES, EXPLAIN veya PRAGMA ifadesi girin.</string>
@@ -1326,4 +1297,9 @@
     <string name="index_go_to_directory">Üst klasöre git</string>
     <string name="index_search_all">Tüm kitaplıklarda ara</string>
     <string name="index_regenerate">Dizini yeniden oluştur</string>
+    <string name="sqlite_invalid_value">Bu değerin biçimi geçersiz</string>
+    <string name="sqlite_blob_select_file">Dosya seç</string>
+    <string name="sqlite_blob_import_limit">Dosya %1$s BLOB içe aktarma sınırını aşıyor.</string>
+    <string name="sqlite_add_row">Satır ekle</string>
+    <string name="sqlite_delete_row_confirm">Bu satır veritabanından silinsin mi?</string>
 </resources>

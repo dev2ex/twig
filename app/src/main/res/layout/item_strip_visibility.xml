@@ -20,8 +20,8 @@
     <CheckBox android:id="@+id/toolbar"
         android:layout_width="48dp" android:layout_height="48dp"
         android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
-        android:buttonTint="?attr/colorAccent" />
+        android:buttonTint="@color/strip_checkbox_tint" />
     <CheckBox android:id="@+id/visible"
         android:layout_width="48dp" android:layout_height="48dp"
-        android:buttonTint="?attr/colorAccent" />
+        android:buttonTint="@color/strip_checkbox_tint" />
 </LinearLayout>

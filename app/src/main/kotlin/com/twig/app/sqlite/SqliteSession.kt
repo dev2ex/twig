@@ -1,7 +1,11 @@
 package com.twig.app.sqlite
 
 import android.content.Context
+import android.database.Cursor
+import android.database.DatabaseUtils
+import android.database.sqlite.SQLiteCursor
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.os.CancellationSignal
 import android.os.Build
 import com.twig.app.ShareSourceFileSystem
@@ -19,10 +23,10 @@ import kotlin.concurrent.write
 data class SqliteColumn(val name: String, val type: String, val notNull: Boolean,
     val defaultValue: String?, val primaryKey: Int, val hidden: Int = 0)
 
-/** A future editor must use this identity, never a displayed row offset, for updates. */
+/** Stable key candidates for ordering and explicit row edits. */
 data class SqliteIdentity(val rowId: String?, val primaryKey: List<String>)
 data class SqliteTable(val name: String, val ddl: String, val columns: List<SqliteColumn>,
-    val identity: SqliteIdentity) {
+    val identity: SqliteIdentity, val isView: Boolean = false) {
     val visibleColumns = columns.filter { it.hidden != 1 }
 }
 data class SqliteCell(val kind: Char, val text: String, val length: Long = text.codePointCount(0, text.length).toLong(),
@@ -41,7 +45,7 @@ data class SqliteCell(val kind: Char, val text: String, val length: Long = text.
         }
     }
 }
-data class SqlitePage(val offset: Int, val rows: List<List<SqliteCell>>)
+data class SqlitePage(val offset: Int, val rows: List<List<SqliteCell>>, val rowKeys: List<List<Any?>> = emptyList())
 data class SqliteSort(val column: String, val descending: Boolean = false)
 data class SqliteFilter(val column: String, val values: List<SqliteCell> = emptyList(), val condition: SqliteCondition? = null)
 data class SqliteFilterOption(val value: SqliteCell, val count: Long)
@@ -49,7 +53,7 @@ data class SqliteFilterOption(val value: SqliteCell, val count: Long)
 /**
  * One browsing lease. Connections/cursors never escape a read; original databases are
  * opened read-only, with a non-destructive corruption handler. Remote/SAF sources use
- * a private, disposable snapshot, including any WAL. No write API is exposed yet.
+ * a private, disposable snapshot, including any WAL. Explicit row edits use a separate writable connection.
  */
 class SqliteSession private constructor(private val path: File, private val temporary: File?,
     private val readFailure: String) : Closeable {
@@ -73,11 +77,13 @@ class SqliteSession private constructor(private val path: File, private val temp
         read(signal) { SqliteQueryResult.create(context, it, sql, signal) }
 
     fun tables(signal: CancellationSignal): List<SqliteTable> = read(signal) { db ->
-        val schemas = db.rawQuery("SELECT name, sql FROM sqlite_master WHERE type='table' " +
-            "AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name COLLATE NOCASE", null, signal).use { c ->
-            buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1).orEmpty()) }
+        val schemas = db.rawQuery("SELECT name, sql, type FROM sqlite_master WHERE type IN ('table','view') " +
+            "AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY type, name COLLATE NOCASE", null, signal).use { c ->
+            buildList {
+                while (c.moveToNext()) add(Triple(c.getString(0), c.getString(1).orEmpty(), c.getString(2) == "view"))
+            }
         }
-        schemas.map { (name, ddl) ->
+        schemas.map { (name, ddl, isView) ->
             signal.throwIfCanceled()
             fun columns(pragma: String) = db.rawQuery("PRAGMA $pragma(${quote(name)})", null, signal).use { c ->
                 buildList {
@@ -86,7 +92,14 @@ class SqliteSession private constructor(private val path: File, private val temp
                         if (c.columnCount > 6) c.getInt(6) else 0))
                 }
             }
-            val cols = columns("table_xinfo").ifEmpty { columns("table_info") }
+            val cols = try {
+                columns("table_xinfo").ifEmpty { columns("table_info") }
+            } catch (e: SQLiteException) {
+                if (!isView) throw e
+                // A view can outlive a dependency. Keep its DDL and the rest of the database browsable.
+                emptyList()
+            }
+            if (isView) return@map SqliteTable(name, ddl, cols, SqliteIdentity(null, emptyList()), isView = true)
             val rowId = listOf("_rowid_", "rowid", "oid").firstOrNull { candidate ->
                 cols.none { it.name.equals(candidate, true) } && runCatching {
                     // Unquoted: unknown double-quoted identifiers may become string literals.
@@ -107,14 +120,167 @@ class SqliteSession private constructor(private val path: File, private val temp
     fun page(table: SqliteTable, offset: Int, signal: CancellationSignal, query: String? = null, sort: SqliteSort? = null, filters: List<SqliteFilter> = emptyList()): SqlitePage = read(signal) { db ->
         val selection = selection(table, query, filters)
         val projection = table.visibleColumns.joinToString(",") { projection(it, PREVIEW_CHARS, PREVIEW_BYTES, query) }
-        db.rawQuery("SELECT $projection FROM ${quote(table.name)}${selection.first}${order(table, sort)} LIMIT ${pageSize(table)} OFFSET $offset",
+        val rowKeys = ArrayList<List<Any?>>()
+        val keys = if (canEdit(table)) editKeys(table) else emptyList()
+        val identityProjection = keys.joinToString("") { key ->
+            val name = quote(key)
+            ", CASE WHEN length(CAST($name AS BLOB)) <= 256 THEN $name END"
+        }
+        db.rawQuery("SELECT $projection$identityProjection FROM ${quote(table.name)}${selection.first}${order(table, sort)} LIMIT ${pageSize(table)} OFFSET $offset",
             selection.second, signal).use { c ->
             SqlitePage(offset, buildList {
                 while (c.moveToNext()) {
                     signal.throwIfCanceled()
-                    add(List(c.columnCount) { SqliteCell.decode(c.getString(it), query != null) })
+                    if (keys.isNotEmpty()) rowKeys.add(List(keys.size) { typedValue(c, table.visibleColumns.size + it) })
+                    add(List(table.visibleColumns.size) { SqliteCell.decode(c.getString(it), query != null) })
                 }
-            })
+            }, rowKeys)
+        }
+    }
+
+    private fun editKeys(table: SqliteTable): List<String> =
+        table.identity.rowId?.let(::listOf) ?: table.identity.primaryKey
+
+    internal fun canInsert(table: SqliteTable): Boolean =
+        !table.isView && temporary == null && path.canWrite() &&
+            table.ddl.startsWith("CREATE TABLE", ignoreCase = true)
+
+    internal fun canEdit(table: SqliteTable): Boolean = canInsert(table) && editKeys(table).isNotEmpty()
+
+    internal fun automaticPrimaryKey(table: SqliteTable, signal: CancellationSignal): String? {
+        val candidate = table.columns.singleOrNull { it.primaryKey > 0 }
+            ?.takeIf { it.type.equals("INTEGER", true) } ?: return null
+        return read(signal) { db ->
+            db.rawQuery("PRAGMA index_list(${quote(table.name)})", null, signal).use { cursor ->
+                // An INTEGER PRIMARY KEY backed by a separate index is not a rowid alias.
+                while (cursor.moveToNext()) if (cursor.getString(3) == "pk") return@read null
+            }
+            candidate.name
+        }
+    }
+
+    private fun keyPredicate(table: SqliteTable) = editKeys(table).joinToString(" AND ") { "${quote(it)} IS ?" }
+
+    private fun typedValue(cursor: Cursor, index: Int): Any? = when (cursor.getType(index)) {
+        Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(index)
+        Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(index)
+        Cursor.FIELD_TYPE_STRING -> cursor.getString(index)
+        Cursor.FIELD_TYPE_BLOB -> cursor.getBlob(index)
+        else -> null
+    }
+
+    internal fun editValues(table: SqliteTable, key: List<Any?>, preview: List<SqliteCell>,
+        signal: CancellationSignal): List<Any?> =
+        read(signal) { db -> readEditValues(db, table, key, signal, preview) }
+
+    private fun readEditValues(db: SQLiteDatabase, table: SqliteTable, key: List<Any?>,
+        signal: CancellationSignal, expectedPreview: List<SqliteCell>? = null): List<Any?> {
+        require(key.size == editKeys(table).size && key.none { it == null })
+        val visible = table.visibleColumns
+        val columns = visible.joinToString(",") { quote(it.name) }
+        val previews = if (expectedPreview == null) "" else visible.joinToString(",", prefix = ",") {
+            projection(it, PREVIEW_CHARS, PREVIEW_BYTES, null)
+        }
+        return db.rawQueryWithFactory({ _, driver, editTable, query ->
+            key.forEachIndexed { index, value -> DatabaseUtils.bindObjectToProgram(query, index + 1, value) }
+            SQLiteCursor(driver, editTable, query)
+        }, "SELECT $columns$previews FROM ${quote(table.name)} WHERE ${keyPredicate(table)} LIMIT 2",
+            null, table.name, signal).use { cursor ->
+            check(cursor.moveToFirst()) { readFailure }
+            if (expectedPreview != null) {
+                check(expectedPreview.indices.all {
+                    SqliteCell.decode(cursor.getString(visible.size + it)) == expectedPreview[it].copy(matched = false)
+                }) { readFailure }
+            }
+            val values = List(visible.size) { typedValue(cursor, it) }
+            check(!cursor.moveToNext()) { readFailure }
+            values
+        }
+    }
+
+    internal fun saveEdit(table: SqliteTable, key: List<Any?>, original: List<Any?>,
+        changes: Map<Int, Any?>, signal: CancellationSignal) {
+        if (changes.isEmpty()) return
+        writeRow(table, signal) { db ->
+            checkOriginal(db, table, key, original, signal)
+            val assignments = writableNames(table, changes).joinToString(",") { "$it = ?" }
+            executeRowWrite(db,
+                "UPDATE OR ABORT ${quote(table.name)} SET $assignments WHERE ${keyPredicate(table)}",
+                changes.values + key)
+        }
+    }
+
+    internal fun deleteRow(table: SqliteTable, key: List<Any?>, original: List<Any?>,
+        signal: CancellationSignal) = writeRow(table, signal) { db ->
+        checkOriginal(db, table, key, original, signal)
+        executeRowWrite(db, "DELETE FROM ${quote(table.name)} WHERE ${keyPredicate(table)}", key)
+    }
+
+    internal fun insertRow(table: SqliteTable, values: Map<Int, Any?>, signal: CancellationSignal) =
+        writeRow(table, signal) { db ->
+            val names = writableNames(table, values)
+            val target = quote(table.name)
+            val sql = if (names.isEmpty()) "INSERT OR ABORT INTO $target DEFAULT VALUES" else
+                "INSERT OR ABORT INTO $target (${names.joinToString(",")}) VALUES (${names.joinToString(",") { "?" }})"
+            executeRowWrite(db, sql, values.values)
+        }
+
+    private fun writableNames(table: SqliteTable, values: Map<Int, Any?>) = values.keys.map {
+        val column = table.visibleColumns[it]
+        require(column.hidden == 0)
+        quote(column.name)
+    }
+
+    private fun checkOriginal(db: SQLiteDatabase, table: SqliteTable, key: List<Any?>,
+        original: List<Any?>, signal: CancellationSignal) {
+        check(canEdit(table)) { readFailure }
+        val current = readEditValues(db, table, key, signal)
+        check(current.size == original.size && current.indices.all {
+            java.util.Objects.deepEquals(current[it], original[it])
+        }) { readFailure }
+    }
+
+    private fun executeRowWrite(db: SQLiteDatabase, sql: String, values: Collection<Any?>) {
+        db.compileStatement(sql).use { statement ->
+            values.forEachIndexed { index, value -> DatabaseUtils.bindObjectToProgram(statement, index + 1, value) }
+            check(statement.executeUpdateDelete() == 1) { readFailure }
+        }
+    }
+
+    private fun writeRow(table: SqliteTable, signal: CancellationSignal, block: (SQLiteDatabase) -> Unit) {
+        check(canInsert(table)) { readFailure }
+        writeTransaction(signal) { db ->
+            val ddl = db.rawQuery("SELECT sql FROM sqlite_master WHERE type='table' AND name = ?",
+                arrayOf(table.name), signal).use { if (it.moveToFirst()) it.getString(0) else null }
+            check(ddl == table.ddl) { readFailure }
+            block(db)
+        }
+    }
+
+    internal fun executeWrite(context: Context, sql: String, signal: CancellationSignal): Int {
+        val statement = SqliteSql.statement(context, sql, allowWrites = true)
+        require(statement.writes) { context.getString(R.string.sqlite_sql_unsupported) }
+        return writeTransaction(signal) { db ->
+            db.compileStatement(statement.sql).use { it.executeUpdateDelete() }
+        }
+    }
+
+    private fun <T> writeTransaction(signal: CancellationSignal, block: (SQLiteDatabase) -> T): T = lock.read {
+        check(!closed && temporary == null && path.canWrite()) { readFailure }
+        signal.throwIfCanceled()
+        SQLiteDatabase.openDatabase(path.path, null,
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            { /* Never delete a corrupt database. */ }).use { db ->
+            db.setForeignKeyConstraintsEnabled(true)
+            db.beginTransaction()
+            try {
+                val result = block(db)
+                signal.throwIfCanceled()
+                db.setTransactionSuccessful()
+                result
+            } finally {
+                db.endTransaction()
+            }
         }
     }
 
@@ -269,6 +435,13 @@ class SqliteSession private constructor(private val path: File, private val temp
             return "CASE typeof($c) WHEN 'null' THEN 'n' WHEN 'blob' THEN 'b'||length($c)||':'||hex(substr($c,1,$bytes)) " +
                 "WHEN 'text' THEN 't'||length($c)||':'||substr($c,1,$chars) " +
                 "WHEN 'integer' THEN 'i'||$c ELSE 'r'||$c END"
+        }
+
+        internal fun supportsSqlWrites(file: XFile): Boolean {
+            if (file.scheme != "file") return false
+            val path = File(file.path)
+            return path.isFile && path.canRead() && path.canWrite() &&
+                (Build.VERSION.SDK_INT >= 28 || !File(file.path + "-wal").exists())
         }
 
         fun open(context: Context, file: XFile, signal: CancellationSignal, parent: XFile? = null): SqliteSession {

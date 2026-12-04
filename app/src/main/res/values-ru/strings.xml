@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">Панель 1</string>
     <string name="pane_right">Панель 2</string>
     <string name="action_up">Вверх</string>
@@ -59,7 +58,6 @@
     <string name="info_tab_hash">Хеш</string>
     <string name="info_hash_compute">Вычисление (чтение всего файла)</string>
     <string name="info_hash_computing">Вычисление…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">Предыдущее отличие</string>
     <string name="diff_next">Следующее отличие</string>
     <string name="strip_map">Использование</string>
@@ -84,7 +82,6 @@
     <string name="history_title">История</string>
     <string name="history_empty">История пока пуста</string>
     <string name="history_clear">Очистить</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">Это соединение больше не существует</string>
     <string name="history_continue">Продолжить просмотр</string>
     <string name="history_locations">Недавние расположения</string>
@@ -128,7 +125,6 @@
     <string name="confirm_remove_favorite">Удалить %1$s из избранного?</string>
     <string name="action_rename">Переименовать</string>
     <string name="common_name">Имя</string>
-    <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Отмена</string>
     <string name="perm_needed_title">Требуется доступ к хранилищу</string>
     <string name="perm_needed_msg">Twig необходим "Доступ ко всем файлам" для просмотра хранилища. Пожалуйста, включите его на следующей странице настроек.</string>
@@ -216,7 +212,6 @@
     <!-- The fast-forward glyph is drawn by MediaPlayerActivity.fastForwardIcon and is not in the
          copy: U+25B6 would fall back to the symbol font, where the triangle is a full em tall
          and ends up looking bigger next to digits whose x-height is only half an em. -->
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">Заблокировать ориентацию экрана</string>
     <string name="player_orientation_locked">Поворот заблокирован</string>
     <string name="player_orientation_auto">Поворот как в системе</string>
@@ -380,8 +375,6 @@
     <string name="viewer_load_external_resources">Загрузить внешние ресурсы</string>
     <string name="viewer_text_bigger">Увеличить текст</string>
     <string name="viewer_text_smaller">Уменьшить текст</string>
-    <string name="hex_search_text">TXT</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">Поиск текста</string>
     <string name="hex_search_hint_hex">Hex байты, например 4D 5A</string>
     <string name="hex_cmp_opening">Открытие…</string>
@@ -551,7 +544,6 @@
     <string name="settings_text_charsets">Текстовая кодировка</string>
     <string name="charsets_none">Только Unicode</string>
     <string name="charsets_dialog_note">Если текст не в Unicode, проверяемые кодировки перебираются в указанном порядке, и первой срабатывает та, которая обеспечивает корректное декодирование. Однобайтовые кодировки (windows-125x, ISO-8859-x, KOI8-R) следует размещать в конце — так как они принимают практически любые байты, из-за чего до проверки остальных кодировок очередь никогда не дойдёт.</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">Выше</string>
     <string name="charset_move_down">Ниже</string>
     <string name="charset_lang_zh_cn">Упрощённый китайский</string>
@@ -571,7 +563,6 @@
 
     <string name="settings_section_player">Видеоплеер</string>
     <string name="settings_longpress_speed">Скорость при удержании нажатия</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">Помнить позицию воспроизведения</string>
     <string name="settings_resume_playback_desc">Продолжить видео с того места, где вы остановились. Просмотренные видео забываются; запоминается до %1$d названий</string>
     <string name="settings_fill_cutout">Выводить видео под вырезом камеры</string>
@@ -598,8 +589,6 @@
     <string name="settings_privileged">Расширенный доступ к файлам</string>
     <string name="settings_privileged_desc">Чтение и запись в каталоги, к которым приложение не может получить доступ самостоятельно, например /data и Android/data</string>
     <string name="common_off">Выключен</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Выключен</string>
     <string name="priv_state_root">Root — работает как uid 0</string>
     <string name="priv_state_shizuku">Shizuku — работает как shell (uid %1$d)</string>
@@ -783,7 +772,6 @@
     <string name="share_copy_address">Копировать адрес</string>
     <string name="share_copied">Адрес скопирован</string>
     <string name="share_address_more">Также доступно: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">только для чтения</string>
     <string name="share_mode_writable">доступно для записи</string>
     <string name="share_auth_on">пароль установлен</string>
@@ -793,7 +781,6 @@
     <string name="share_bad_port">Порт должен быть между 1024 и 65535</string>
     <string name="share_failed">Не удалось начать шаринг: %s</string>
     <string name="share_notif_title">Шаринг в %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Поиск устройств с Twig</string>
     <string name="share_scanning">Поиск устройств в локальной сети…</string>
     <string name="share_scan_none">В этой сети нет устройств с Twig, осуществляющих обмен данными.</string>
@@ -915,9 +902,6 @@
     <string name="pdf_open_failed">Не удаётся открыть этот PDF</string>
     <string name="settings_date_format">Формат даты</string>
     <string name="date_format_system">Регион системы</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">Временный плейлист</string>
     <string name="smb1_mode">Совместимость с SMB1 (для устаревших устройств)</string>
     <string name="settings_folder_counts">Количество элементов в папках</string>
@@ -958,13 +942,10 @@
     <string name="website_orientation_locked">Зафиксировать текущую ориентацию</string>
     <string name="website_orientation_landscape">Альбомная</string>
     <string name="website_orientation_portrait">Портретная</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">Пусто = мобильный/настольный UA; свой UA имеет приоритет</string>
     <string name="website_headers">Заголовки запросов</string>
     <string name="website_headers_hint">Один Имя: значение в строке</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">Без тегов script; один запуск после полной загрузки каждой страницы</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">Без тегов style; изменения применяются сразу</string>
     <string name="website_custom_scope">JS/CSS: только главная страница того же источника. Изменение JS перезагружает страницу.\nЗаголовки: только GET-навигация того же источника, без API/ресурсов. Перенаправления и управляемые заголовки зависят от WebView.</string>
     <string name="website_user_agent_invalid">User-Agent не может содержать переводы строк и управляющие символы</string>
@@ -1122,7 +1103,6 @@
     <string name="website_group_privacy">Конфиденциальность и работа в фоне</string>
     <string name="player_skip_head">Пропустить вступление</string>
     <string name="player_skip_tail">Пропустить концовку</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">%1$s сброшено</string>
     <string name="player_skip_invalid">Выберите точку между вступлением и концовкой.</string>
 
@@ -1183,12 +1163,9 @@
     <string name="info_link_target">Указывает на</string>
     <string name="info_unavailable">Недоступно</string>
     <string name="info_permissions">Права доступа</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">Последний доступ</string>
     <string name="info_changed">Изменение состояния</string>
     <string name="info_selinux_context">Контекст SELinux</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Показывать права Unix</string>
     <string name="settings_unix_permissions_desc">Показывать доступные права в списках файлов. Полные сведения находятся на вкладке Unix в свойствах.</string>
     <string name="player_subtitle_appearance">Оформление субтитров</string>
@@ -1240,7 +1217,6 @@
     <string name="sqlite_no_tables">Нет таблиц</string>
     <string name="sqlite_open_failed">Не удалось открыть базу SQLite</string>
     <string name="sqlite_read_failed">Не удалось прочитать данные таблицы</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s строк, %2$d столбцов</string>
     <string name="sqlite_value_truncated">Предпросмотр обрезан; исходная длина: %1$d. Копируется только показанная часть.</string>
     <string name="sqlite_journal_active">У базы есть журнал отката. Закройте записывающую программу или сначала экспортируйте копию.</string>
@@ -1257,8 +1233,12 @@
     <string name="sqlite_export_columns">Выбор столбцов</string>
     <string name="sqlite_sort_ascending">По возрастанию</string>
     <string name="sqlite_sort_descending">По убыванию</string>
-    <string name="sqlite_sql_query">SQL-запрос</string>
     <string name="sqlite_sql_run">Выполнить</string>
+    <string name="sqlite_sql_unsupported">Инструкция SQL не поддерживается.</string>
+    <string name="sqlite_sql_write_confirm">Выполнить инструкцию и изменить «%1$s»?</string>
+    <string name="sqlite_sql_write_local">Для записи через SQL нужна локальная база данных, доступная для прямой записи.</string>
+    <string name="sqlite_sql_changes">Затронуто строк: %1$d</string>
+    <string name="sqlite_sql_no_returning">Запись через SQL с RETURNING не поддерживается.</string>
     <string name="sqlite_sql_result">Результат запроса</string>
     <string name="sqlite_sql_running">Выполнение · %1$d с</string>
     <string name="sqlite_sql_read_only">Введите одну инструкцию только для чтения: SELECT, WITH, VALUES, EXPLAIN или PRAGMA.</string>
@@ -1362,4 +1342,9 @@
     <string name="index_go_to_directory">Перейти в содержащую папку</string>
     <string name="index_search_all">Искать во всех библиотеках</string>
     <string name="index_regenerate">Пересоздать индекс</string>
+    <string name="sqlite_invalid_value">Недопустимый формат значения</string>
+    <string name="sqlite_blob_select_file">Выбрать файл</string>
+    <string name="sqlite_blob_import_limit">Размер файла превышает предел импорта BLOB в %1$s.</string>
+    <string name="sqlite_add_row">Добавить строку</string>
+    <string name="sqlite_delete_row_confirm">Удалить эту строку из базы данных?</string>
 </resources>
