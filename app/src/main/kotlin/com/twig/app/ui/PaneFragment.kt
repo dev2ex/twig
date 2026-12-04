@@ -1339,8 +1339,9 @@ class PaneFragment : Fragment() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             typeface = android.graphics.Typeface.MONOSPACE
-            minLines = 4
+            minLines = 1
             maxLines = 12
+            textSize = 13f
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
             setText(initial ?: table?.let { "SELECT * FROM ${com.twig.app.sqlite.SqliteSession.quote(it)} LIMIT 100" }
                 ?: history.recent(node.file).firstOrNull().orEmpty())
