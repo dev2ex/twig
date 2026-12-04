@@ -117,10 +117,10 @@
     <string name="clip_same_dir">Target is the folder the items are already in</string>
     <string name="clip_into_self">Can\'t paste a folder into itself</string>
     <string name="action_select_all">Välj allt / none</string>
-    <string name="msg_added_favorite">Added to favorites</string>
-    <string name="action_refresh_thumb">Refresh thumbnail</string>
-    <string name="msg_thumbs_refreshing">Refreshing thumbnails…</string>
-    <string name="title_selected_count">%1$d selected</string>
+    <string name="msg_added_favorite">Lade till i favoriter</string>
+    <string name="action_refresh_thumb">Uppdatera miniatyrbild</string>
+    <string name="msg_thumbs_refreshing">Uppdaterar miniatyrbilder…</string>
+    <string name="title_selected_count">%1$d valda</string>
     <string name="action_pin_shortcut">Lägg till genväg till hemskärmen</string>
     <string name="pin_shortcut_unsupported">Current launcher doesn\'t support pinning shortcuts</string>
     <string name="shortcut_open_mode_title">Genvägen öppnar med</string>
@@ -136,29 +136,29 @@
     <string name="empty_dir">(Tom mapp)</string>
     <string name="msg_no_selection">Inget valt</string>
     <string name="msg_done">Klar</string>
-    <string name="msg_done_refused">Klar — skipped %1$d entry(ies) whose name cannot be written (e.g. "..")</string>
+    <string name="msg_done_refused">Done — skipped %1$d entry(ies) whose name cannot be written (e.g. "..")</string>
     <string name="msg_copying">Jobbar…</string>
     <string name="action_connect_ftp">Anslut via FTP</string>
-    <string name="action_pick_saf">Välj mapp via SAF</string>
+    <string name="action_pick_saf">Välj en mapp via SAF</string>
     <string name="action_connect_smb">Anslut via SMB</string>
-    <string name="action_connect_sftp">Lägg till SFTP-server</string>
+    <string name="action_connect_sftp">Lägg till en SFTP-server</string>
     <string name="action_connect_webdav">Lägg till WebDAV</string>
     <string name="action_connect_s3">Lägg till S3-lagringsplats</string>
     <string name="s3_endpoint">Slutpunkt (https://s3.region.amazonaws.com)</string>
     <string name="s3_access_key">Access key ID</string>
     <string name="s3_secret_key">Hemlig nyckel för åtkomst</string>
     <string name="s3_bucket">Bucket / prefix (optional, empty = list all)</string>
-    <string name="conn_path">Genväg (valfri)</string>
-    <string name="s3_region">Region (default us-east-1)</string>
+    <string name="conn_path">Genväg (valfritt)</string>
+    <string name="s3_region">Region (standard är us-east-1)</string>
     <string name="s3_path_style">Path-style addressing (needed for MinIO etc.)</string>
     <string name="webdav_url">Server URL (http(s)://…)</string>
     <string name="smb_host">Värd (IP/namn)</string>
     <string name="smb_share">Share / path (optional, empty = list all shares)</string>
-    <string name="smb_domain">Domain (optional; leave blank for workgroups)</string>
+    <string name="smb_domain">Domän (valfritt; lämna blankt för arbetsgrupper)</string>
     <string name="action_saved">Connection saved</string>
     <string name="action_theme">Tema</string>
     <string name="action_language">Språk</string>
-    <string name="language_system">Follow system</string>
+    <string name="language_system">Följ systemet</string>
     <string name="language_zh" translatable="false">简体中文 (Simplified Chinese)</string>
     <string name="language_en" translatable="false">English</string>
     <string name="language_ru" translatable="false">Русский (Russian)</string>
@@ -178,7 +178,7 @@
     <string name="language_sv" translatable="false">Svenska (Swedish)</string>
     <string name="action_settings">Inställningar</string>
     <string name="action_view_mode">Vy</string>
-    <string name="action_thumbs">Thumbnails</string>
+    <string name="action_thumbs">Miniatyrbilder</string>
     <string name="view_mode_compact">List · Compact</string>
     <string name="view_mode_grid_off">List</string>
     <string name="view_mode_grid_media">Grid · Media only</string>
@@ -197,10 +197,10 @@
     <string name="common_password">Lösenord</string>
     <string name="conn_name">Name/note (optional)</string>
     <string name="sftp_pass_hint">Password / private key passphrase (optional)</string>
-    <string name="sftp_key">Private key file (optional)</string>
+    <string name="sftp_key">Privat nyckelfil (valfritt)</string>
     <string name="sftp_pick_key">Välj</string>
-    <string name="sftp_key_copied">Private key imported: %1$s</string>
-    <string name="sftp_key_failed">Private key import failed: %1$s</string>
+    <string name="sftp_key_copied">Privat nyckel importerad: %1$s</string>
+    <string name="sftp_key_failed">Importering av privat nyckel misslyckades: %1$s</string>
     <string name="shortcut_terminal">Terminal</string>
     <string name="terminal_menu">Terminal för SSH</string>
     <string name="terminal_here">Öppna terminalen här</string>
@@ -223,7 +223,7 @@
     <string name="terminal_locate_failed">Could not confirm that directory with the server</string>
     <string name="terminal_locate_gone">Den där katalogen är inte längre där</string>
     <string name="server_edit">Redigera server</string>
-    <string name="server_remove">Remove</string>
+    <string name="server_remove">Ta bort</string>
     <string name="ftp_connect">Anslut</string>
     <string name="ftp_connecting">Ansluter…</string>
     <string name="ftp_connect_failed">Anslutningen misslyckades: %1$s</string>
@@ -240,15 +240,15 @@
     <string name="player_orientation_auto">Orientation follows system</string>
     <string name="player_brightness">Ljusstyrka %1$d%%</string>
     <string name="player_volume">Volym %1$d%%</string>
-    <string name="player_audio_off">Audio track off</string>
-    <string name="player_audio_on">Audio track on</string>
+    <string name="player_audio_off">Ljudspår av</string>
+    <string name="player_audio_on">Ljudspår på</string>
     <string name="player_subtitles_on">Undertexter på</string>
     <string name="player_subtitles_off">Undertexter av</string>
     <string name="player_subtitle">Undertext</string>
     <string name="player_subtitle_size">Text subtitle size</string>
     <string name="player_subtitle_size_value">Text subtitle size: %1$d sp</string>
     <string name="player_subtitle_close">Av</string>
-    <string name="player_embedded_sub">Embedded subtitle %1$d</string>
+    <string name="player_embedded_sub">Inbäddad undertext %1$d</string>
     <string name="player_audio_track">Ljudspår</string>
     <string name="player_track_unsupported">(Stöds inte på den här enheten)</string>
     <string name="player_track_unsupported_hint">No matching decoder on this device; this track can\'t be selected</string>
@@ -256,8 +256,8 @@
     <string name="player_scale_mode">Aspect mode</string>
     <string name="scale_best_fit">Bäst passform</string>
     <string name="scale_crop">Crop to fill</string>
-    <string name="scale_fill">Stretch to fill</string>
-    <string name="slideshow">Slideshow</string>
+    <string name="scale_fill">Sträck ut för att fylla</string>
+    <string name="slideshow">Bildspel</string>
     <string name="shuffle">Blanda</string>
     <string name="rotate_fit">Rotate to fit</string>
     <string name="no_images">Inga bilder i den här mappen</string>
@@ -274,7 +274,7 @@
     <string name="compress_title">Komprimera</string>
     <string name="compress_save_to">Spara till</string>
     <string name="compress_move_mode">Move mode (delete sources afterwards)</string>
-    <string name="compress_overwrite">%1$s existerar redan. Skriv över?</string>
+    <string name="compress_overwrite">%1$s existerar redan. Vill du skriva över?</string>
     <string name="progress_compress">Komprimerar…</string>
     <string name="compress_password_hint">Lösenord (valfritt)</string>
     <string name="compress_encrypt_note">AES-256; encrypted archives are read-only in Twig</string>
@@ -289,29 +289,29 @@
     <string name="conflict_skip">Hoppa över</string>
     <string name="conflict_rename">Rename (auto-numbered)</string>
     <string name="conflict_apply_all">Apply to all that follow</string>
-    <string name="conflict_detail">New: %1$s   Existing: %2$s</string>
+    <string name="conflict_detail">Ny: %1$s   Befintlig: %2$s</string>
     <string name="git_changes">Ändringar</string>
     <string name="git_history">Historik</string>
     <string name="git_staged">Staged (%1$d)</string>
     <string name="git_unstaged">Unstaged (%1$d)</string>
     <string name="git_untracked">Untracked (%1$d)</string>
     <string name="git_no_changes">Working tree clean, no changes</string>
-    <string name="git_no_commits">No commits yet</string>
-    <string name="git_open_failed">Not a valid git repository</string>
+    <string name="git_no_commits">Inga incheckningar ännu</string>
+    <string name="git_open_failed">Inte ett giltigt git-filförråd</string>
     <string name="diff_old">Gammal</string>
     <string name="diff_new">Ny</string>
-    <string name="diff_binary">Binary or too large; diff not supported</string>
+    <string name="diff_binary">Binär eller för stor; diffen stöds inte</string>
     <string name="diff_unavailable">This entry doesn\'t support diff</string>
     <string name="diff_identical">Bägge sidor är identiska</string>
     <string name="git_src_index">staged</string>
     <string name="git_src_work">arbetsträd</string>
     <string name="diff_layout_stack">Stacked layout</string>
     <string name="diff_layout_side">Side-by-side layout</string>
-    <string name="diff_too_big">File too large to diff (limit 4 MB)</string>
+    <string name="diff_too_big">Filen är för stor för att jämföra (gräns 4 MB)</string>
     <string name="diff_merge_left">Kopiera det här blocket till vänster</string>
     <string name="diff_merge_right">Kopiera det här blocket till höger</string>
-    <string name="diff_merge_up">Copy this block to the top</string>
-    <string name="diff_merge_down">Copy this block to the bottom</string>
+    <string name="diff_merge_up">Kopiera det här avsnittet till början</string>
+    <string name="diff_merge_down">Kopiera det här blocket till slutet</string>
     <string name="diff_undo">Undo</string>
     <string name="diff_merge_blocked_encoding">Not valid UTF-8; merging is disabled to avoid corrupting the file</string>
     <!-- Directory compare -->
@@ -350,7 +350,7 @@
     <string name="compare_image_diff">Jämför bilder</string>
     <string name="compare_hex_diff">Hex compare</string>
     <string name="img_cmp_sync">Sync zoom</string>
-    <string name="img_cmp_same_size">Same dimensions</string>
+    <string name="img_cmp_same_size">Samma dimensioner</string>
     <string name="img_cmp_bigger">%1$s side has more pixels</string>
     <string name="img_cmp_undecodable">can\'t decode</string>
     <string name="compare_select_all">Välj allt</string>
@@ -372,8 +372,8 @@
     <string name="compare_sync_delete_failed">%1$d item(s) could not be deleted</string>
     <string name="compare_sync_unreadable">%1$d item(s) could not be read and will be left untouched (e.g. %2$s). Rescan to try again.</string>
     <string name="compare_sync_unreadable_only">Some items could not be read, so there is nothing safe to sync. Rescan to try again.</string>
-    <string name="compare_sync_wait_scan">Still scanning — wait for it to finish before syncing</string>
-    <string name="compare_exclude_this">Exclude this item</string>
+    <string name="compare_sync_wait_scan">Skannar fortfarande — vänta på att det ska slutföra före synkroniseringen</string>
+    <string name="compare_exclude_this">Exkludera det här objektet</string>
     <string name="compare_excludes">Exludera regler</string>
     <string name="compare_excludes_hint">One rule per line. Wildcards * and ? match whole names; a rule containing / matches the path relative to the root.</string>
     <string name="compare_excludes_presets">Lägg till vanliga regler…</string>
@@ -381,7 +381,7 @@
     <string name="compare_saved">Jämförelser</string>
     <string name="compare_saved_ok">Saved</string>
     <string name="compare_remove">Ta bort den här jämförelsen</string>
-    <string name="compare_remove_confirm">Delete the saved comparison %1$s?</string>
+    <string name="compare_remove_confirm">Ta bort den sparade jämförelsen %1$s?</string>
     <string name="compare_save_unsupported">This source can\'t be saved (restic snapshots and archives can\'t be reopened later)</string>
     <string name="compare_open_failed">Couldn\'t reach one of the two sides</string>
     <string name="open_as">Öppna som…</string>
@@ -389,7 +389,7 @@
     <string name="open_type_audio">Ljud</string>
     <string name="open_type_archive">Archive</string>
     <string name="open_type_webpage">Hemsida</string>
-    <string name="open_type_any">Any type (*/*)</string>
+    <string name="open_type_any">Vilken typ som helst (*/*)</string>
     <string name="open_type_markdown" translatable="false">Markdown</string>
     <string name="open_type_sqlite" translatable="false">SQLite</string>
     <string name="shortcut_open_other_app">Annan app</string>
@@ -406,7 +406,7 @@
     <string name="hex_search_hint_hex">Hex bytes, e.g. 4D 5A</string>
     <string name="hex_cmp_opening">Öppnar…</string>
     <string name="hex_cmp_scanning">Jämför bytes… %1$d%%</string>
-    <string name="hex_cmp_scan_failed">Byte comparison failed</string>
+    <string name="hex_cmp_scan_failed">Byte-jämförelsen misslyckades</string>
     <string name="hex_cmp_identical">The two files are byte-for-byte identical</string>
     <string name="hex_cmp_count">%1$d skillnader</string>
     <string name="hex_cmp_count_more">Över %1$d skillnader</string>
@@ -414,11 +414,11 @@
     <string name="viewer_save">Spara</string>
     <string name="viewer_saving">Sparar…</string>
     <string name="viewer_saved">Saved</string>
-    <string name="viewer_save_failed">Save failed: %1$s</string>
-    <string name="viewer_save_failed_title">Save failed</string>
-    <string name="viewer_discard_title">Discard changes?</string>
+    <string name="viewer_save_failed">Sparningen misslyckades: %1$s</string>
+    <string name="viewer_save_failed_title">Sparningen misslyckades</string>
+    <string name="viewer_discard_title">Vill du kasta bort ändringarna?</string>
     <string name="viewer_discard_msg">Den här filen har osparade ändringar.</string>
-    <string name="viewer_discard_ok">Discard</string>
+    <string name="viewer_discard_ok">Kasta bort</string>
     <string name="viewer_readonly_truncated">File too large; only the first %1$s is loaded, so it cannot be edited</string>
     <string name="viewer_readonly_encoding">Text encoding not recognized; editing is disabled to avoid corrupting it</string>
     <string name="viewer_charset_failed_title">Can\'t save in %1$s</string>
@@ -436,7 +436,7 @@
     <string name="music_sort_artist_album_track">Artist → album → spår</string>
     <string name="music_sort_path">Genväg</string>
     <string name="music_sort_filename">Filnamn</string>
-    <string name="music_sort_duration">Duration</string>
+    <string name="music_sort_duration">Varaktighet</string>
     <string name="music_sort_album_track">Album → spår</string>
     <string name="music_menu">Musik</string>
     <string name="music_title">Nu spelas</string>
@@ -449,16 +449,16 @@
     <string name="music_new_playlist_hint">Spellistans namn</string>
     <string name="music_export">Exportera</string>
     <string name="music_export_missing">Spellistan existerar inte längre</string>
-    <string name="music_export_source_missing">Källan otillgänglig: %1$s</string>
+    <string name="music_export_source_missing">Källan är inte tillgänglig: %1$s</string>
     <string name="music_export_done">Exporterade %1$s</string>
     <string name="music_export_failed">Exporteringen misslyckades: %1$s</string>
     <string name="music_export_invalid_path">A track path contains a line break</string>
     <string name="music_save">Spara</string>
     <string name="music_resume">Återuppta uppspelning</string>
     <string name="music_delete">Ta bort spellista</string>
-    <string name="music_confirm_delete">Delete playlist %1$s?</string>
-    <string name="music_send_to">Skicka till spellista</string>
-    <string name="music_remove_from">Ta bort från den här listan</string>
+    <string name="music_confirm_delete">Vill du ta bort spellistan %1$s?</string>
+    <string name="music_send_to">Skicka till spellistan</string>
+    <string name="music_remove_from">Ta bort från den här spellistan</string>
     <string name="music_info">Information om spåret</string>
     <string name="music_share">Dela</string>
     <string name="music_add_fav">Lägg till i favoriter</string>
@@ -493,8 +493,8 @@
     <string name="apps_read_only">The app view is read-only</string>
     <string name="apps_use_uninstall">Använd \"Avinstallera\" istället</string>
     <string name="apps_uninstall">Avinstallera</string>
-    <string name="apps_app_info">App info</string>
-    <string name="apps_launch">Starta app</string>
+    <string name="apps_app_info">Info om appen</string>
+    <string name="apps_launch">Starta appen</string>
     <string name="apps_uninstall_system">System-appar kan inte avinstalleras</string>
     <string name="apps_launch_failed">This app has no launcher entry</string>
 
