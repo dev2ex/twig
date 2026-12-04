@@ -93,8 +93,6 @@ object StripItemsDialog {
                     items.forEach { checked[it.id] = it.visibleByDefault }
                     adapter.notifyDataSetChanged()
                 }
-                getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(
-                    androidx.core.content.ContextCompat.getColor(activity, R.color.action_text))
             }
     }
 }

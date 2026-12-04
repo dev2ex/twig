@@ -47,6 +47,7 @@ Action panel: `StripItems` defines stable action identities. The main menu's
 `StripItemsDialog` uses drag handles, a visibility column and a title-bar column.
 Menu always stays visible. Terminal, Music, Panes and Menu start in the title bar.
 The title bar also has a fixed parent-directory arrow before the app title.
+The Menu visibility and parent-directory title-bar checkboxes are disabled and dimmed.
 A visible action assigned to the title bar moves out of the side strip while the
 title bar is shown. MainActivity's title-bar buttons delegate clicks and long presses
 to the existing strip actions and mirror their enabled state. The title bar scrolls
