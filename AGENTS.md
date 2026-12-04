@@ -102,8 +102,9 @@ in the task references below.
 
 - Repository documentation, comments, commit messages and test names/messages use
   English. Conversation language follows the user's preference.
-- In `:app`, use `strings.xml` with default English and all supported locale directories,
-  keeping identical translatable `name` sets. This includes helpers with a Context,
+- In `:app`, define every string in the default English `strings.xml` and translate
+  it in all supported locale directories. Omit locale entries identical to the
+  default so Android can use the fallback. This includes helpers with a Context,
   such as `FileInfo`, `GitVfs` and `SafFileSystem`.
 - Native + English language labels (`language_zh`, `language_en`, etc.) are
   `translatable="false"` and live only in default `values/strings.xml`;

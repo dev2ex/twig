@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">Painel 1</string>
     <string name="pane_right">Painel 2</string>
     <string name="action_up">Subir</string>
@@ -36,14 +35,11 @@
     <string name="sort_files_by">Ordem dos arquivos</string>
     <string name="sort_folders_by">Ordem das pastas</string>
     <string name="density_compact">Compacta</string>
-    <string name="density_normal">Normal</string>
     <string name="density_large">Espaçosa</string>
     <string name="text_size_small">Pequeno</string>
-    <string name="text_size_normal">Normal</string>
     <string name="text_size_large">Grande</string>
     <string name="action_new_folder">Nova pasta</string>
     <string name="action_new_text">Novo arquivo de texto</string>
-    <string name="new_text_default">untitled.txt</string>
     <string name="new_text_exists">%1$s já existe</string>
     <string name="action_copy_to_other">Copiar para o outro painel</string>
     <string name="action_move_to_other">Mover para o outro painel</string>
@@ -56,10 +52,8 @@
     <string name="file_info">Propriedades</string>
     <string name="info_loading">Carregando…</string>
     <string name="info_failed">Falha na leitura</string>
-    <string name="info_tab_hash">Hash</string>
     <string name="info_hash_compute">Calcular (lê o arquivo inteiro)</string>
     <string name="info_hash_computing">Calculando…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">Diferença anterior</string>
     <string name="diff_next">Próxima diferença</string>
     <string name="strip_map">Uso</string>
@@ -71,7 +65,6 @@
     <string name="menu_swap_pane">Ir para o outro painel</string>
     <string name="strip_term">Terminal</string>
     <string name="strip_swap">Painéis</string>
-    <string name="strip_menu">Menu</string>
     <string name="action_search">Pesquisar</string>
     <string name="strip_pattern">Padrão</string>
     <string name="pattern_history">Padrões recentes</string>
@@ -83,7 +76,6 @@
     <string name="history_title">Histórico</string>
     <string name="history_empty">Ainda não há histórico</string>
     <string name="history_clear">Limpar</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">Esta conexão não existe mais</string>
     <string name="history_continue">Continuar assistindo</string>
     <string name="history_locations">Locais recentes</string>
@@ -126,7 +118,6 @@
     <string name="confirm_remove_favorite">Remover %1$s dos favoritos?</string>
     <string name="action_rename">Renomear</string>
     <string name="common_name">Nome</string>
-    <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancelar</string>
     <string name="perm_needed_title">Acesso ao armazenamento necessário</string>
     <string name="perm_needed_msg">Twig precisa de acesso a todos os arquivos. Ative-o na próxima tela de configurações.</string>
@@ -142,7 +133,6 @@
     <string name="action_connect_sftp">Adicionar servidor SFTP</string>
     <string name="action_connect_webdav">Adicionar WebDAV</string>
     <string name="action_connect_s3">Adicionar armazenamento S3</string>
-    <string name="s3_endpoint">Endpoint (https://s3.region.amazonaws.com)</string>
     <string name="s3_access_key">ID da chave de acesso</string>
     <string name="s3_secret_key">Chave de acesso secreta</string>
     <string name="s3_bucket">Bucket / prefixo (opcional; vazio = todos)</string>
@@ -171,7 +161,6 @@
     <string name="conn_connect">Conectar</string>
     <string name="no_saved_connections">Nenhuma conexão salva</string>
     <string name="saf_failed">Falha ao abrir SAF: %1$s</string>
-    <string name="ftp_host">Host</string>
     <string name="ftp_port">Porta</string>
     <string name="common_username">Nome de usuário</string>
     <string name="common_password">Senha</string>
@@ -181,7 +170,6 @@
     <string name="sftp_pick_key">Escolher</string>
     <string name="sftp_key_copied">Chave privada importada: %1$s</string>
     <string name="sftp_key_failed">Falha ao importar chave privada: %1$s</string>
-    <string name="shortcut_terminal">Terminal</string>
     <string name="terminal_menu">Terminal SSH</string>
     <string name="terminal_here">Abrir terminal aqui</string>
     <string name="terminal_failed">Falha na conexão do terminal</string>
@@ -211,12 +199,10 @@
     <string name="viewer_too_large">(Arquivo grande; mostrando apenas os primeiros %1$s)</string>
     <string name="viewer_load_failed">Falha na leitura: %1$s</string>
     <string name="player_audio_disabled">Falha ao decodificar áudio (origem possivelmente corrompida); vídeo sem som</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">Bloquear orientação</string>
     <string name="player_orientation_locked">Orientação bloqueada</string>
     <string name="player_orientation_auto">Orientação do sistema</string>
     <string name="player_brightness">Brilho %1$d%%</string>
-    <string name="player_volume">Volume %1$d%%</string>
     <string name="player_audio_off">Faixa de áudio desativada</string>
     <string name="player_audio_on">Faixa de áudio ativada</string>
     <string name="player_subtitles_on">Legendas ativadas</string>
@@ -374,8 +360,6 @@
     <string name="viewer_load_external_resources">Carregar recursos externos</string>
     <string name="viewer_text_bigger">Aumentar texto</string>
     <string name="viewer_text_smaller">Diminuir texto</string>
-    <string name="hex_search_text">TXT</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">Pesquisar texto</string>
     <string name="hex_search_hint_hex">Bytes hexadecimais, ex.: 4D 5A</string>
     <string name="hex_cmp_opening">Abrindo…</string>
@@ -454,7 +438,6 @@
     <string name="group_lan">Rede local (SMB)</string>
     <string name="group_saf">Árvore de documentos (SAF)</string>
     <string name="volume_grant_saf">Permitir acesso via SAF</string>
-    <string name="apps_root">Apps</string>
     <string name="apps_user">Instalados</string>
     <string name="apps_system">Sistema</string>
     <string name="apps_read_only">A visualização de apps é somente leitura</string>
@@ -505,13 +488,11 @@
     <string name="settings_grid_all">Todos os arquivos</string>
     <string name="settings_grid_cell">Tamanho das células</string>
     <string name="settings_grid_cell_small">Pequeno (mais por linha)</string>
-    <string name="settings_grid_cell_normal">Normal</string>
     <string name="settings_grid_cell_large">Grande (menos por linha)</string>
     <string name="settings_grid_names">Mostrar nomes na grade</string>
     <string name="settings_grid_names_desc">Desativado: só miniatura; pressione para ver o nome</string>
     <string name="settings_section_slideshow">Apresentação de slides</string>
     <string name="settings_slideshow_interval">Intervalo</string>
-    <string name="settings_slideshow_interval_n">%1$d s</string>
     <string name="settings_slideshow_shuffle">Aleatório por padrão</string>
     <string name="settings_slideshow_shuffle_desc">Slides iniciados pelo menu da pasta usam ordem aleatória; altere com o botão aleatório</string>
     <string name="settings_slideshow_loop">Repetir</string>
@@ -534,7 +515,6 @@
     <string name="settings_text_charsets">Codificação de texto</string>
     <string name="charsets_none">Só Unicode</string>
     <string name="charsets_dialog_note">Para textos não Unicode, as codificações marcadas são testadas em ordem; vale a primeira sem erros. Deixe as de byte único (windows-125x, ISO-8859-x, KOI8-R) por último: aceitam quase tudo.</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">Mover para cima</string>
     <string name="charset_move_down">Mover para baixo</string>
     <string name="charset_lang_zh_cn">Chinês simplificado</string>
@@ -553,7 +533,6 @@
     <string name="charset_lang_central">Europa central</string>
     <string name="settings_section_player">Player de vídeo</string>
     <string name="settings_longpress_speed">Velocidade ao manter pressionado</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">Lembrar posição de reprodução</string>
     <string name="settings_resume_playback_desc">Retoma vídeos. Esquece os concluídos; mantém até %1$d títulos</string>
     <string name="settings_fill_cutout">Vídeo sob o recorte da câmera</string>
@@ -579,8 +558,6 @@
     <string name="settings_privileged">Acesso elevado a arquivos</string>
     <string name="settings_privileged_desc">Ler e escrever pastas inacessíveis ao app, como /data e Android/data</string>
     <string name="common_off">Desativado</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Desativado</string>
     <string name="priv_state_root">Root — executando como UID 0</string>
     <string name="priv_state_shizuku">Shizuku — executando como shell (UID %1$d)</string>
@@ -593,7 +570,6 @@
     <string name="priv_err_shizuku_failed">Não foi possível iniciar processo Shizuku.</string>
     <string name="priv_shizuku_not_installed">Shizuku não está instalado.</string>
     <string name="priv_note_shizuku">Shizuku geralmente usa o usuário shell, não root: acessa Android/data e Android/obb, mas não dados privados de outros apps. Iniciado com root, tem acesso completo.</string>
-    <string name="settings_section_terminal">Terminal</string>
     <string name="settings_term_font">Fonte do terminal</string>
     <string name="settings_term_font_default">Monoespaçada do sistema (CJK esticado)</string>
     <string name="settings_term_font_import">Importar fonte…</string>
@@ -669,7 +645,6 @@
     <string name="info_section_basic">Geral</string>
     <string name="info_section_image">Imagem</string>
     <string name="info_section_media">Mídia</string>
-    <string name="info_section_app">App</string>
     <string name="info_selected">Selecionados</string>
     <string name="info_path">Caminho</string>
     <string name="info_copied">Copiado</string>
@@ -681,7 +656,6 @@
     <string name="info_contains_all">Contém (tudo)</string>
     <string name="info_total_size">Tamanho total</string>
     <string name="common_size">Tamanho</string>
-    <string name="info_size_value">%1$s (%2$s bytes)</string>
     <string name="info_modified">Modificado</string>
     <string name="info_writable">Gravável</string>
     <string name="info_yes">Sim</string>
@@ -722,7 +696,6 @@
     <string name="info_splits_value">base + %d partes (copiado como XAPK)</string>
     <string name="info_apk_path">Caminho APK</string>
     <string name="info_data_dir">Pasta de dados</string>
-    <string name="info_channel_mono">Mono</string>
     <string name="info_channel_stereo">Estéreo</string>
     <string name="info_channel_n">%d canais</string>
     <string name="git_changes_n">Alterações (%d)</string>
@@ -754,7 +727,6 @@
     <string name="share_copy_address">Copiar endereço</string>
     <string name="share_copied">Endereço copiado</string>
     <string name="share_address_more">Também acessível em: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">somente leitura</string>
     <string name="share_mode_writable">gravável</string>
     <string name="share_auth_on">com senha</string>
@@ -764,7 +736,6 @@
     <string name="share_bad_port">A porta deve estar entre 1024 e 65535</string>
     <string name="share_failed">Falha ao iniciar compartilhamento: %s</string>
     <string name="share_notif_title">Compartilhando em %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Buscar dispositivos Twig</string>
     <string name="share_scanning">Buscando dispositivos na rede local…</string>
     <string name="share_scan_none">Nenhum dispositivo Twig está compartilhando nesta rede.</string>
@@ -879,9 +850,6 @@
     <string name="pdf_open_failed">Não é possível abrir este PDF</string>
     <string name="settings_date_format">Formato de data</string>
     <string name="date_format_system">Região do sistema</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">Lista temporária</string>
     <string name="smb1_mode">Compatibilidade SMB1 (apenas dispositivos antigos)</string>
     <string name="settings_folder_counts">Contagem de itens das pastas</string>
@@ -924,13 +892,10 @@
     <string name="website_orientation_locked">Bloquear orientação atual</string>
     <string name="website_orientation_landscape">Paisagem</string>
     <string name="website_orientation_portrait">Retrato</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">Vazio = padrão móvel/desktop; UA personalizado tem prioridade</string>
     <string name="website_headers">Cabeçalhos de requisição</string>
     <string name="website_headers_hint">Um Nome: valor por linha</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">Sem tags script; executado uma vez após cada carregamento completo</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">Sem tags style; alterações aplicadas imediatamente</string>
     <string name="website_custom_scope">JS/CSS: apenas a página principal da mesma origem. Alterar JS recarrega a página.\nCabeçalhos: apenas navegação GET da mesma origem, sem requisições de API/recursos. Redirecionamentos e cabeçalhos gerenciados dependem do WebView.</string>
     <string name="website_user_agent_invalid">User-Agent não pode conter quebras de linha ou caracteres de controle</string>
@@ -947,7 +912,6 @@
     <string name="website_download_http_error">Falha no download (HTTP %1$d).</string>
     <string name="website_download_incomplete">O download ficou incompleto.</string>
     <string name="website_debug">Depuração web</string>
-    <string name="website_debug_console">Console</string>
     <string name="website_debug_pc">Depuração no computador (sessão)</string>
     <string name="website_debug_pc_help">Ative a depuração USB no celular e conecte a um computador confiável. Abra chrome://inspect/#devices no Chrome do computador e escolha Inspect.\n\nAfeta todos os WebViews do Twig e desativa ao sair das telas de sites.</string>
     <string name="website_debug_js_input">JavaScript para executar na página atual</string>
@@ -1086,7 +1050,6 @@
     <string name="website_group_privacy">Privacidade e segundo plano</string>
     <string name="player_skip_head">Pular abertura</string>
     <string name="player_skip_tail">Pular créditos</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">%1$s removido</string>
     <string name="player_skip_invalid">Escolha um ponto entre a abertura e os créditos.</string>
 
@@ -1125,7 +1088,6 @@
     <string name="share_prepare_failed">Não foi possível preparar os arquivos para compartilhar.</string>
     <string name="share_prepare_space">Espaço insuficiente para preparar os arquivos.</string>
     <string name="share_prepare_incomplete">O arquivo foi alterado ou não pôde ser lido completamente.</string>
-    <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Arraste para reordenar</string>
     <string name="root_reorder_hint">Arraste as alças para reordenar os itens da raiz nos dois painéis.</string>
     <string name="conn_section_login">Login</string>
@@ -1147,12 +1109,9 @@
     <string name="info_link_target">Aponta para</string>
     <string name="info_unavailable">Indisponível</string>
     <string name="info_permissions">Permissões</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">Último acesso</string>
     <string name="info_changed">Alteração de estado</string>
     <string name="info_selinux_context">Contexto SELinux</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Mostrar permissões Unix</string>
     <string name="settings_unix_permissions_desc">Mostrar as permissões disponíveis nas listas de arquivos. Os detalhes completos estão na aba Unix das propriedades.</string>
     <string name="player_subtitle_appearance">Aparência das legendas</string>
@@ -1204,7 +1163,6 @@
     <string name="sqlite_no_tables">Nenhuma tabela</string>
     <string name="sqlite_open_failed">Não foi possível abrir o banco SQLite</string>
     <string name="sqlite_read_failed">Não foi possível ler os dados da tabela</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s linhas, %2$d colunas</string>
     <string name="sqlite_value_truncated">Prévia truncada; tamanho original: %1$d. Apenas a prévia exibida é copiada.</string>
     <string name="sqlite_journal_active">Este banco possui um diário de reversão. Feche o programa que grava nele ou exporte uma cópia primeiro.</string>
@@ -1221,7 +1179,6 @@
     <string name="sqlite_export_columns">Selecionar colunas</string>
     <string name="sqlite_sort_ascending">Crescente</string>
     <string name="sqlite_sort_descending">Decrescente</string>
-    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">Executar</string>
     <string name="sqlite_sql_unsupported">Instrução SQL não compatível.</string>
     <string name="sqlite_sql_write_confirm">Executar esta instrução e modificar “%1$s”?</string>

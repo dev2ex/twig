@@ -1,6 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">面板 1</string>
     <string name="pane_right">面板 2</string>
     <string name="action_up">上一級</string>
@@ -59,7 +58,6 @@
     <string name="info_tab_hash">雜湊</string>
     <string name="info_hash_compute">計算(需完整讀取)</string>
     <string name="info_hash_computing">計算中…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">上一處差異</string>
     <string name="diff_next">下一處差異</string>
     <string name="strip_map">佔用</string>
@@ -83,7 +81,6 @@
     <string name="history_title">歷史</string>
     <string name="history_empty">還沒有歷史記錄</string>
     <string name="history_clear">清空</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">該連線已不存在</string>
     <string name="history_continue">繼續播放</string>
     <string name="history_locations">最近位置</string>
@@ -212,7 +209,6 @@
     <string name="viewer_too_large">(檔案較大,僅顯示前 %1$s)</string>
     <string name="viewer_load_failed">讀取失敗:%1$s</string>
     <string name="player_audio_disabled">音訊解碼失敗(原始檔可能損壞),已靜音播放影片</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">鎖定螢幕方向</string>
     <string name="player_orientation_locked">已鎖定方向</string>
     <string name="player_orientation_auto">方向跟隨系統</string>
@@ -376,7 +372,6 @@
     <string name="viewer_text_bigger">增大字號</string>
     <string name="viewer_text_smaller">減小字號</string>
     <string name="hex_search_text">文本</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">搜尋文本</string>
     <string name="hex_search_hint_hex">十六進位制,如 4D 5A</string>
     <string name="hex_cmp_opening">正在開啟…</string>
@@ -535,7 +530,6 @@
     <string name="settings_text_charsets">文本編碼</string>
     <string name="charsets_none">僅 Unicode</string>
     <string name="charsets_dialog_note">文本不是 Unicode 時,按下面勾選的順序逐個嘗試,第一個能幹淨解開的勝出。windows-125x、ISO-8859-x、KOI8-R 這些單位元組編碼請放最後——它們幾乎接受任意位元組,排在後面的候選永遠輪不上。</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">上移</string>
     <string name="charset_move_down">下移</string>
     <string name="charset_lang_zh_cn">簡體中文</string>
@@ -554,7 +548,6 @@
     <string name="charset_lang_central">中歐</string>
     <string name="settings_section_player">影片播放</string>
     <string name="settings_longpress_speed">按住畫面加速倍數</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">記住播放進度</string>
     <string name="settings_resume_playback_desc">下次從上次看到的位置接著播;看完的自動忘掉,最多保留 %1$d 部</string>
     <string name="settings_fill_cutout">畫面延伸到攝像頭挖孔區域</string>
@@ -581,7 +574,6 @@
     <string name="settings_privileged_desc">讀寫應用自己夠不著的目錄,如 /data 與 Android/data</string>
     <string name="common_off">關閉</string>
     <string name="priv_mode_root">Root(su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">已關閉</string>
     <string name="priv_state_root">Root —— 以 uid 0 執行</string>
     <string name="priv_state_shizuku">Shizuku —— 以 shell 執行(uid %1$d)</string>
@@ -755,7 +747,6 @@
     <string name="share_copy_address">複製地址</string>
     <string name="share_copied">地址已複製</string>
     <string name="share_address_more">其他地址:%s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">只讀</string>
     <string name="share_mode_writable">可寫</string>
     <string name="share_auth_on">已設密碼</string>
@@ -765,7 +756,6 @@
     <string name="share_bad_port">連接埠需在 1024 到 65535 之間</string>
     <string name="share_failed">共享啟動失敗:%s</string>
     <string name="share_notif_title">正在共享 %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">掃描 Twig 裝置</string>
     <string name="share_scanning">正在區域網內查詢裝置…</string>
     <string name="share_scan_none">沒有發現正在共享的 Twig 裝置。</string>
@@ -879,9 +869,6 @@
     <string name="pdf_open_failed">無法開啟該 PDF</string>
     <string name="settings_date_format">日期格式</string>
     <string name="date_format_system">跟隨系統地區</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">臨時播放列表</string>
     <string name="smb1_mode">SMB1 相容模式（僅限舊裝置）</string>
     <string name="settings_folder_counts">目錄項計數</string>
@@ -924,13 +911,10 @@
     <string name="website_orientation_locked">鎖定</string>
     <string name="website_orientation_landscape">橫向</string>
     <string name="website_orientation_portrait">直向</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">留空使用行動/桌面預設值；自訂 UA 優先</string>
     <string name="website_headers">請求 Header</string>
     <string name="website_headers_hint">每行一個 Header名稱: 值</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">不包含 script 標籤；每次頁面載入完成後執行一次</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">不包含 style 標籤；修改立即套用</string>
     <string name="website_custom_scope">JS/CSS：僅網址同源的主頁面生效，修改 JS 會重新載入頁面。\nHeader：僅同源 GET 頁面導覽，不涵蓋 API、圖片等資源請求。重新導向及瀏覽器管理的標頭由 WebView 決定。</string>
     <string name="website_user_agent_invalid">User-Agent 不可包含換行或控制字元</string>
@@ -1086,7 +1070,6 @@
     <string name="website_group_privacy">隱私與背景執行</string>
     <string name="player_skip_head">跳過片頭</string>
     <string name="player_skip_tail">跳過片尾</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">已清除%1$s</string>
     <string name="player_skip_invalid">請選擇片頭與片尾之間的時間點。</string>
 
@@ -1147,12 +1130,9 @@
     <string name="info_link_target">指向</string>
     <string name="info_unavailable">無法取得</string>
     <string name="info_permissions">權限</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">存取時間</string>
     <string name="info_changed">狀態變更時間</string>
     <string name="info_selinux_context">SELinux 上下文</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">顯示 Unix 權限</string>
     <string name="settings_unix_permissions_desc">在檔案清單中顯示可取得的權限位元。完整資訊可在內容的 Unix 分頁中查看。</string>
     <string name="player_subtitle_appearance">字幕樣式</string>
@@ -1220,7 +1200,6 @@
     <string name="sqlite_export_columns">選擇匯出的欄位</string>
     <string name="sqlite_sort_ascending">升冪</string>
     <string name="sqlite_sort_descending">降冪</string>
-    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">執行</string>
     <string name="sqlite_sql_unsupported">不支援這條 SQL 語句。</string>
     <string name="sqlite_sql_write_confirm">執行這條語句並修改「%1$s」？</string>

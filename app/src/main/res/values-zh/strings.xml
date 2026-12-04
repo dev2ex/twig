@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">面板 1</string>
     <string name="pane_right">面板 2</string>
     <string name="action_up">上一级</string>
@@ -59,7 +58,6 @@
     <string name="info_tab_hash">哈希</string>
     <string name="info_hash_compute">计算(需完整读取)</string>
     <string name="info_hash_computing">计算中…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">上一处差异</string>
     <string name="diff_next">下一处差异</string>
     <string name="strip_map">占用</string>
@@ -84,7 +82,6 @@
     <string name="history_title">历史</string>
     <string name="history_empty">还没有历史记录</string>
     <string name="history_clear">清空</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">该连接已不存在</string>
     <string name="history_continue">继续播放</string>
     <string name="history_locations">最近位置</string>
@@ -214,7 +211,6 @@
     <string name="viewer_too_large">(文件较大,仅显示前 %1$s)</string>
     <string name="viewer_load_failed">读取失败:%1$s</string>
     <string name="player_audio_disabled">音频解码失败(源文件可能损坏),已静音播放视频</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">锁定屏幕方向</string>
     <string name="player_orientation_locked">已锁定方向</string>
     <string name="player_orientation_auto">方向跟随系统</string>
@@ -379,7 +375,6 @@
     <string name="viewer_text_bigger">增大字号</string>
     <string name="viewer_text_smaller">减小字号</string>
     <string name="hex_search_text">文本</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">搜索文本</string>
     <string name="hex_search_hint_hex">十六进制,如 4D 5A</string>
     <string name="hex_cmp_opening">正在打开…</string>
@@ -549,7 +544,6 @@
     <string name="settings_text_charsets">文本编码</string>
     <string name="charsets_none">仅 Unicode</string>
     <string name="charsets_dialog_note">文本不是 Unicode 时,按下面勾选的顺序逐个尝试,第一个能干净解开的胜出。windows-125x、ISO-8859-x、KOI8-R 这些单字节编码请放最后——它们几乎接受任意字节,排在后面的候选永远轮不上。</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">上移</string>
     <string name="charset_move_down">下移</string>
     <string name="charset_lang_zh_cn">简体中文</string>
@@ -569,7 +563,6 @@
 
     <string name="settings_section_player">视频播放</string>
     <string name="settings_longpress_speed">按住画面加速倍数</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">记住播放进度</string>
     <string name="settings_resume_playback_desc">下次从上次看到的位置接着播;看完的自动忘掉,最多保留 %1$d 部</string>
     <string name="settings_fill_cutout">画面延伸到摄像头挖孔区域</string>
@@ -597,7 +590,6 @@
     <string name="settings_privileged_desc">读写应用自己够不着的目录,如 /data 与 Android/data</string>
     <string name="common_off">关闭</string>
     <string name="priv_mode_root">Root(su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">已关闭</string>
     <string name="priv_state_root">Root —— 以 uid 0 运行</string>
     <string name="priv_state_shizuku">Shizuku —— 以 shell 运行(uid %1$d)</string>
@@ -780,7 +772,6 @@
     <string name="share_copy_address">复制地址</string>
     <string name="share_copied">地址已复制</string>
     <string name="share_address_more">其他地址:%s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">只读</string>
     <string name="share_mode_writable">可写</string>
     <string name="share_auth_on">已设密码</string>
@@ -790,7 +781,6 @@
     <string name="share_bad_port">端口需在 1024 到 65535 之间</string>
     <string name="share_failed">共享启动失败:%s</string>
     <string name="share_notif_title">正在共享 %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">扫描 Twig 设备</string>
     <string name="share_scanning">正在局域网内查找设备…</string>
     <string name="share_scan_none">没有发现正在共享的 Twig 设备。</string>
@@ -910,9 +900,6 @@
     <string name="pdf_open_failed">无法打开该 PDF</string>
     <string name="settings_date_format">日期格式</string>
     <string name="date_format_system">跟随系统地区</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">临时播放列表</string>
     <string name="smb1_mode">SMB1 兼容模式（仅限旧设备）</string>
     <string name="settings_folder_counts">目录项计数</string>
@@ -955,13 +942,10 @@
     <string name="website_orientation_locked">锁定</string>
     <string name="website_orientation_landscape">横屏</string>
     <string name="website_orientation_portrait">竖屏</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">留空使用移动/桌面默认值；自定义 UA 优先</string>
     <string name="website_headers">请求 Header</string>
     <string name="website_headers_hint">每行一个 Header名: 值</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">不包含 script 标签；每次页面加载完成后执行一次</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">不包含 style 标签；修改立即应用</string>
     <string name="website_custom_scope">JS/CSS：仅网址同源的主页面生效，修改 JS 会重新加载页面。\nHeader：仅同源 GET 页面导航，不覆盖 API、图片等资源请求。重定向及浏览器管理的头部由 WebView 决定。</string>
     <string name="website_user_agent_invalid">User-Agent 不可包含换行或控制字符</string>
@@ -1117,7 +1101,6 @@
     <string name="website_group_privacy">隐私与后台</string>
     <string name="player_skip_head">跳过片头</string>
     <string name="player_skip_tail">跳过片尾</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">已清除%1$s</string>
     <string name="player_skip_invalid">请选择片头与片尾之间的时间点。</string>
 
@@ -1182,12 +1165,9 @@
     <string name="info_link_target">指向</string>
     <string name="info_unavailable">无法获取</string>
     <string name="info_permissions">权限</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">访问时间</string>
     <string name="info_changed">状态变更时间</string>
     <string name="info_selinux_context">SELinux 上下文</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">显示 Unix 权限</string>
     <string name="settings_unix_permissions_desc">在文件列表中显示可获取的权限位。完整信息可在属性的 Unix 页签中查看。</string>
     <string name="player_subtitle_appearance">字幕样式</string>
@@ -1251,7 +1231,6 @@
     <string name="sqlite_export_columns">选择导出的列</string>
     <string name="sqlite_sort_ascending">升序</string>
     <string name="sqlite_sort_descending">降序</string>
-    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">执行</string>
     <string name="sqlite_sql_unsupported">不支持这条 SQL 语句。</string>
     <string name="sqlite_sql_write_confirm">执行这条语句并修改「%1$s」？</string>

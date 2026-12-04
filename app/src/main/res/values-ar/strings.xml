@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">اللوحة 1</string>
     <string name="pane_right">اللوحة 2</string>
     <string name="action_up">لأعلى</string>
@@ -43,7 +42,6 @@
     <string name="text_size_large">كبير</string>
     <string name="action_new_folder">مجلد جديد</string>
     <string name="action_new_text">ملف نصي جديد</string>
-    <string name="new_text_default">untitled.txt</string>
     <string name="new_text_exists">%1$s موجود بالفعل</string>
     <string name="action_copy_to_other">نسخ إلى اللوحة الأخرى</string>
     <string name="action_move_to_other">نقل إلى اللوحة الأخرى</string>
@@ -59,7 +57,6 @@
     <string name="info_tab_hash">البصمة</string>
     <string name="info_hash_compute">حساب (يقرأ الملف كاملا)</string>
     <string name="info_hash_computing">جارٍ الحساب…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">الفرق السابق</string>
     <string name="diff_next">الفرق التالي</string>
     <string name="strip_map">الاستخدام</string>
@@ -83,7 +80,6 @@
     <string name="history_title">السجل</string>
     <string name="history_empty">لا يوجد سجل بعد</string>
     <string name="history_clear">مسح</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">هذا الاتصال لم يعد موجودا</string>
     <string name="history_continue">متابعة المشاهدة</string>
     <string name="history_locations">المواقع الأخيرة</string>
@@ -211,7 +207,6 @@
     <string name="viewer_too_large">(ملف كبير؛ عرض أول %1$s فقط)</string>
     <string name="viewer_load_failed">فشلت القراءة: %1$s</string>
     <string name="player_audio_disabled">فشل فك الصوت (قد يكون المصدر تالفا)؛ تشغيل الفيديو بلا صوت</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">قفل اتجاه الشاشة</string>
     <string name="player_orientation_locked">تم قفل الاتجاه</string>
     <string name="player_orientation_auto">اتجاه الشاشة حسب النظام</string>
@@ -374,8 +369,6 @@
     <string name="viewer_load_external_resources">تحميل الموارد الخارجية</string>
     <string name="viewer_text_bigger">تكبير النص</string>
     <string name="viewer_text_smaller">تصغير النص</string>
-    <string name="hex_search_text">TXT</string>
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_search_hint_text">بحث عن نص</string>
     <string name="hex_search_hint_hex">بايتات سداسية عشرية، مثل 4D 5A</string>
     <string name="hex_cmp_opening">جارٍ الفتح…</string>
@@ -534,7 +527,6 @@
     <string name="settings_text_charsets">ترميز النص</string>
     <string name="charsets_none">Unicode فقط</string>
     <string name="charsets_dialog_note">للنص غير Unicode تجرب الترميزات المحددة بالترتيب ويستخدم أول ترميز ينجح. اجعل ترميزات البايت الواحد (windows-125x, ISO-8859-x, KOI8-R) أخيرا؛ تقبل معظم البايتات فلا تصل المحاولة لما بعدها.</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">نقل لأعلى</string>
     <string name="charset_move_down">نقل لأسفل</string>
     <string name="charset_lang_zh_cn">الصينية المبسطة</string>
@@ -553,7 +545,6 @@
     <string name="charset_lang_central">أوروبا الوسطى</string>
     <string name="settings_section_player">مشغل الفيديو</string>
     <string name="settings_longpress_speed">السرعة عند الضغط المطول</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">تذكر موضع التشغيل</string>
     <string name="settings_resume_playback_desc">استئناف الفيديو من حيث توقفت. تنسى المكتملة؛ يحفظ حتى %1$d عنوان</string>
     <string name="settings_fill_cutout">عرض الفيديو تحت فتحة الكاميرا</string>
@@ -579,8 +570,6 @@
     <string name="settings_privileged">وصول مرتفع للملفات</string>
     <string name="settings_privileged_desc">قراءة وكتابة مجلدات لا يصل إليها التطبيق وحده، مثل /data وAndroid/data</string>
     <string name="common_off">إيقاف</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">إيقاف</string>
     <string name="priv_state_root">Root — يعمل بمعرّف uid 0</string>
     <string name="priv_state_shizuku">Shizuku — يعمل كـ shell (uid %1$d)</string>
@@ -754,7 +743,6 @@
     <string name="share_copy_address">نسخ العنوان</string>
     <string name="share_copied">تم نسخ العنوان</string>
     <string name="share_address_more">متاح أيضا عبر: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">للقراءة فقط</string>
     <string name="share_mode_writable">قابل للكتابة</string>
     <string name="share_auth_on">كلمة مرور محددة</string>
@@ -764,7 +752,6 @@
     <string name="share_bad_port">يجب أن يكون المنفذ بين 1024 و65535</string>
     <string name="share_failed">تعذر بدء المشاركة: %s</string>
     <string name="share_notif_title">مشاركة على %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">البحث عن أجهزة Twig</string>
     <string name="share_scanning">جارٍ البحث عن أجهزة في الشبكة المحلية…</string>
     <string name="share_scan_none">لا يوجد جهاز Twig يشارك على هذه الشبكة.</string>
@@ -883,9 +870,6 @@
     <string name="pdf_open_failed">تعذر فتح PDF</string>
     <string name="settings_date_format">صيغة التاريخ</string>
     <string name="date_format_system">حسب منطقة النظام</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">قائمة تشغيل مؤقتة</string>
     <string name="smb1_mode">توافق SMB1 (للأجهزة القديمة فقط)</string>
     <string name="settings_folder_counts">عدد عناصر المجلدات</string>
@@ -928,13 +912,10 @@
     <string name="website_orientation_locked">قفل الاتجاه الحالي</string>
     <string name="website_orientation_landscape">أفقي</string>
     <string name="website_orientation_portrait">عمودي</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">فارغ = الافتراضي للهاتف/سطح المكتب؛ الأولوية للقيمة المخصصة</string>
     <string name="website_headers">ترويسات الطلب</string>
     <string name="website_headers_hint">اسم: قيمة واحدة في كل سطر</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">بلا وسوم script؛ يُنفذ مرة بعد اكتمال تحميل كل صفحة</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">بلا وسوم style؛ تُطبق التغييرات فورًا</string>
     <string name="website_custom_scope">JS/CSS: الصفحة الرئيسية من نفس المصدر فقط. تغيير JS يعيد تحميل الصفحة.\nالترويسات: تنقل GET من نفس المصدر فقط، دون طلبات API/الموارد. تعتمد عمليات إعادة التوجيه والترويسات المُدارة على WebView.</string>
     <string name="website_user_agent_invalid">لا يمكن أن يحتوي User-Agent على أسطر جديدة أو أحرف تحكم</string>
@@ -1090,7 +1071,6 @@
     <string name="website_group_privacy">الخصوصية والعمل في الخلفية</string>
     <string name="player_skip_head">تخطي المقدمة</string>
     <string name="player_skip_tail">تخطي النهاية</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">تم مسح %1$s</string>
     <string name="player_skip_invalid">اختر موضعًا بين المقدمة والنهاية.</string>
 
@@ -1129,7 +1109,6 @@
     <string name="share_prepare_failed">تعذر تحضير الملفات للمشاركة.</string>
     <string name="share_prepare_space">لا توجد مساحة كافية لتحضير الملفات.</string>
     <string name="share_prepare_incomplete">تغير الملف أو تعذرت قراءته بالكامل.</string>
-    <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">اسحب لإعادة الترتيب</string>
     <string name="root_reorder_hint">اسحب المقابض لإعادة ترتيب عناصر الجذر في كلتا اللوحتين.</string>
     <string name="conn_section_login">تسجيل الدخول</string>
@@ -1151,12 +1130,9 @@
     <string name="info_link_target">يشير إلى</string>
     <string name="info_unavailable">غير متاح</string>
     <string name="info_permissions">الأذونات</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">آخر وصول</string>
     <string name="info_changed">تغيير الحالة</string>
     <string name="info_selinux_context">سياق SELinux</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">إظهار أذونات Unix</string>
     <string name="settings_unix_permissions_desc">إظهار الأذونات المتاحة في قوائم الملفات. التفاصيل الكاملة في تبويب Unix ضمن الخصائص.</string>
     <string name="player_subtitle_appearance">مظهر الترجمة</string>
@@ -1208,7 +1184,6 @@
     <string name="sqlite_no_tables">لا توجد جداول</string>
     <string name="sqlite_open_failed">تعذر فتح قاعدة بيانات SQLite</string>
     <string name="sqlite_read_failed">تعذرت قراءة بيانات الجدول</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s صفوف، %2$d أعمدة</string>
     <string name="sqlite_value_truncated">المعاينة مقتطعة؛ الطول الأصلي: %1$d. يشمل النسخ المعاينة المعروضة فقط.</string>
     <string name="sqlite_journal_active">تحتوي القاعدة على سجل تراجع. أغلق البرنامج الذي يكتب فيها أو صدّر نسخة أولاً.</string>
@@ -1225,7 +1200,6 @@
     <string name="sqlite_export_columns">اختيار الأعمدة</string>
     <string name="sqlite_sort_ascending">تصاعدي</string>
     <string name="sqlite_sort_descending">تنازلي</string>
-    <string name="sqlite_sql_query">SQL</string>
     <string name="sqlite_sql_run">تشغيل</string>
     <string name="sqlite_sql_unsupported">عبارة SQL غير مدعومة.</string>
     <string name="sqlite_sql_write_confirm">هل تريد تنفيذ هذه العبارة وتعديل «%1$s»؟</string>
