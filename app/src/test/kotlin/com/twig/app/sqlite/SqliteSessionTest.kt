@@ -37,6 +37,56 @@ class SqliteSessionTest {
     }
     @After fun cleanup() { dir.deleteRecursively(); FsRegistry.unregister("sqlite-test") }
 
+    @Test fun `row insertion applies defaults and deletion checks the original values`() {
+        writer().use { db ->
+            db.execSQL("CREATE TABLE entries(id INTEGER PRIMARY KEY, label TEXT DEFAULT 'default')")
+            db.execSQL("CREATE INDEX entries_label ON entries(label)")
+        }
+        session().use { reader ->
+            val table = reader.tables(signal()).single { it.name == "entries" }
+            assertEquals("id", reader.automaticPrimaryKey(table, signal()))
+            reader.insertRow(table, emptyMap(), signal())
+            reader.insertRow(table, mapOf(1 to "copy"), signal())
+            val page = reader.page(table, 0, signal())
+            assertEquals(listOf("default", "copy"), page.rows.map { it[1].text })
+            val key = page.rowKeys.first()
+            val original = reader.editValues(table, key, page.rows.first(), signal())
+            assertTrue(runCatching {
+                reader.deleteRow(table, key, listOf(1L, "stale"), signal())
+            }.isFailure)
+            reader.deleteRow(table, key, original, signal())
+            assertEquals(listOf("copy"), reader.page(table, 0, signal()).rows.map { it[1].text })
+        }
+    }
+
+    @Test fun `row edit uses the visible composite key and rejects concurrent changes`() {
+        writer().use { db ->
+            db.execSQL("CREATE TABLE entries(group_id INTEGER, name BLOB, value, PRIMARY KEY(group_id, name) ON CONFLICT REPLACE) WITHOUT ROWID")
+            db.execSQL("INSERT INTO entries VALUES (1, X'00', 'first'), (1, X'FF', 'second')")
+        }
+        session().use { reader ->
+            val table = reader.tables(signal()).single { it.name == "entries" }
+            val page = reader.page(table, 0, signal(), sort = SqliteSort("value", descending = true))
+            val key = page.rowKeys.first()
+            val original = reader.editValues(table, key, page.rows.first(), signal())
+            assertEquals("second", original.last())
+            assertTrue(runCatching {
+                reader.saveEdit(table, key, original, mapOf(1 to byteArrayOf(0)), signal())
+            }.isFailure)
+            val replacement = byteArrayOf(0, 0x41, -1)
+            reader.saveEdit(table, key, original, mapOf(2 to replacement), signal())
+            assertTrue(runCatching { reader.saveEdit(table, key, original, mapOf(2 to "stale"), signal()) }.isFailure)
+            writer().use { db ->
+                db.rawQuery("SELECT value FROM entries ORDER BY name", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("first", cursor.getString(0))
+                    assertTrue(cursor.moveToNext())
+                    assertArrayEquals(replacement, cursor.getBlob(0))
+                }
+            }
+        }
+    }
+
     @Test fun `incoming content URI opens a standalone snapshot without looking for siblings`() {
         writer().use { it.execSQL("CREATE TABLE incoming(value TEXT)") }
         val original = file.readBytes()

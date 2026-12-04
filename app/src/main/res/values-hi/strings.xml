@@ -1274,4 +1274,9 @@
     <string name="msg_metadata_not_preserved">%1$d आइटम की कुछ विशेषताएँ सुरक्षित नहीं रखी जा सकीं।</string>
     <string name="transfer_preserve_permissions">अनुमतियाँ और स्वामी बनाए रखें</string>
     <string name="transfer_preserve_permissions_hint">स्वामी केवल संगत स्थानों के बीच बनाए रखा जाता है।</string>
+    <string name="sqlite_invalid_value">इस मान का प्रारूप अमान्य है</string>
+    <string name="sqlite_blob_select_file">फ़ाइल चुनें</string>
+    <string name="sqlite_blob_import_limit">फ़ाइल %1$s की BLOB आयात सीमा से बड़ी है।</string>
+    <string name="sqlite_add_row">पंक्ति जोड़ें</string>
+    <string name="sqlite_delete_row_confirm">इस पंक्ति को डेटाबेस से हटाएँ?</string>
 </resources>

@@ -1274,4 +1274,9 @@
     <string name="msg_metadata_not_preserved">Bei %1$d Elementen konnten einige Attribute nicht beibehalten werden.</string>
     <string name="transfer_preserve_permissions">Berechtigungen und Eigentümer beibehalten</string>
     <string name="transfer_preserve_permissions_hint">Eigentümer werden nur zwischen kompatiblen Speicherorten übernommen.</string>
+    <string name="sqlite_invalid_value">Ungültiges Format für diesen Wert</string>
+    <string name="sqlite_blob_select_file">Datei wählen</string>
+    <string name="sqlite_blob_import_limit">Die Datei überschreitet das BLOB-Importlimit von %1$s.</string>
+    <string name="sqlite_add_row">Zeile hinzufügen</string>
+    <string name="sqlite_delete_row_confirm">Diese Zeile aus der Datenbank löschen?</string>
 </resources>

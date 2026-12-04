@@ -20,6 +20,52 @@ import java.util.UUID
 @Config(sdk = [34])
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class SqliteTreeTest {
+    @Test fun `manual primary key must change before cloning`() = runTest {
+        var written = false
+        val draft = SqliteRowDraft(listOf(5L, byteArrayOf(1), "label"), listOf(0, 1), false) { _, _ ->
+            written = true
+        }
+        assertFalse(draft.canClone(mapOf(2 to "changed")))
+        assertFalse(draft.canClone(mapOf(0 to 5L, 1 to byteArrayOf(1))))
+        assertTrue(runCatching { draft.save(SqliteRowAction.CLONE, emptyMap()) }.isFailure)
+        assertFalse(written)
+        draft.save(SqliteRowAction.CLONE, mapOf(1 to byteArrayOf(2)))
+        assertTrue(written)
+    }
+
+    @Test fun `cloning saves pending edits under a fresh automatic key`() = runTest {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val file = File(context.cacheDir, "clone-tree-${UUID.randomUUID()}.db")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val tree = SqliteTree(context, scope, { dispatcher }, {})
+        try {
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+                db.execSQL("CREATE TABLE entries(id INTEGER PRIMARY KEY, label TEXT)")
+                db.execSQL("INSERT INTO entries VALUES (1, 'original')")
+            }
+            tree.open("db", XFile("file", file.path, false))
+            advanceUntilIdle()
+            val table = tree.rows("db", 1).filterIsInstance<SqliteTableNode>().single { it.state.table.name == "entries" }
+            tree.command(table, SqliteCommand.TOGGLE)
+            advanceUntilIdle()
+            val node = tree.rows("db", 1).filterIsInstance<SqliteDataNode>().single()
+            val draft = checkNotNull(tree.rowEditor(node, 0))
+            draft.save(SqliteRowAction.CLONE, mapOf(0 to 1L, 1 to "pending edit"))
+            advanceUntilIdle()
+            tree.page("db", "entries", 0)
+            advanceUntilIdle()
+            val refreshed = tree.rows("db", 1).filterIsInstance<SqliteDataNode>().single()
+            val rows = refreshed.state.pages.getValue(0).rows.map { cells -> cells.map { it.text } }
+            assertEquals(listOf(listOf("1", "original"), listOf("2", "pending edit")), rows)
+        } finally {
+            tree.close("db")
+            scope.cancel()
+            advanceUntilIdle()
+            file.delete()
+        }
+    }
+
     @Test fun `column filters recount clear cached pages and apply to table search and SQL results`() = runTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val file = File(context.cacheDir, "filter-tree-${UUID.randomUUID()}.db")

@@ -1274,4 +1274,9 @@
     <string name="msg_metadata_not_preserved">%1$d öğenin bazı öznitelikleri korunamadı.</string>
     <string name="transfer_preserve_permissions">İzinleri ve sahibi koru</string>
     <string name="transfer_preserve_permissions_hint">Sahip yalnızca uyumlu konumlar arasında korunur.</string>
+    <string name="sqlite_invalid_value">Bu değerin biçimi geçersiz</string>
+    <string name="sqlite_blob_select_file">Dosya seç</string>
+    <string name="sqlite_blob_import_limit">Dosya %1$s BLOB içe aktarma sınırını aşıyor.</string>
+    <string name="sqlite_add_row">Satır ekle</string>
+    <string name="sqlite_delete_row_confirm">Bu satır veritabanından silinsin mi?</string>
 </resources>

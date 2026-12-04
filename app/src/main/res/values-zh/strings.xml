@@ -1304,4 +1304,9 @@
     <string name="msg_metadata_not_preserved">%1$d 个项目的部分属性未能保留。</string>
     <string name="transfer_preserve_permissions">保留权限和所有者</string>
     <string name="transfer_preserve_permissions_hint">仅在兼容的位置之间保留所有者。</string>
+    <string name="sqlite_invalid_value">此值的格式无效</string>
+    <string name="sqlite_blob_select_file">选择文件</string>
+    <string name="sqlite_blob_import_limit">文件超过 BLOB 导入上限 %1$s。</string>
+    <string name="sqlite_add_row">添加行</string>
+    <string name="sqlite_delete_row_confirm">从数据库中删除此行？</string>
 </resources>

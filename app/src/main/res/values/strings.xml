@@ -1357,4 +1357,9 @@
     <string name="msg_metadata_not_preserved">Some attributes could not be preserved for %1$d item(s).</string>
     <string name="transfer_preserve_permissions">Preserve permissions and owner</string>
     <string name="transfer_preserve_permissions_hint">Owners are preserved only between compatible locations.</string>
+    <string name="sqlite_invalid_value">Invalid format for this value</string>
+    <string name="sqlite_blob_select_file">Select file</string>
+    <string name="sqlite_blob_import_limit">The file exceeds the %1$s BLOB import limit.</string>
+    <string name="sqlite_add_row">Add row</string>
+    <string name="sqlite_delete_row_confirm">Delete this row from the database?</string>
 </resources>

@@ -1274,4 +1274,9 @@
     <string name="msg_metadata_not_preserved">%1$d개 항목의 일부 속성을 유지하지 못했습니다.</string>
     <string name="transfer_preserve_permissions">권한 및 소유자 유지</string>
     <string name="transfer_preserve_permissions_hint">소유자는 호환되는 위치 사이에서만 유지됩니다.</string>
+    <string name="sqlite_invalid_value">이 값의 형식이 올바르지 않습니다</string>
+    <string name="sqlite_blob_select_file">파일 선택</string>
+    <string name="sqlite_blob_import_limit">파일이 BLOB 가져오기 한도인 %1$s을 초과합니다.</string>
+    <string name="sqlite_add_row">행 추가</string>
+    <string name="sqlite_delete_row_confirm">이 행을 데이터베이스에서 삭제하시겠습니까?</string>
 </resources>

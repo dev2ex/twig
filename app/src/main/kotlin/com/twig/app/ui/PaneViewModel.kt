@@ -497,6 +497,9 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     fun sqliteFilter(node: SqliteDataNode, column: Int, values: List<com.twig.app.sqlite.SqliteCell>,
         condition: com.twig.app.sqlite.SqliteCondition? = null) = sqliteTree.filter(node, column, values, condition)
     fun sqliteSort(node: SqliteDataNode, column: Int) = sqliteTree.sort(node, column)
+    internal fun canInsertSqliteRow(node: SqliteNode) = sqliteTree.canInsertRow(node)
+    internal suspend fun sqliteNewRowEditor(node: SqliteNode) = sqliteTree.newRowEditor(node)
+    internal suspend fun sqliteRowEditor(node: SqliteDataNode, row: Int) = sqliteTree.rowEditor(node, row)
     suspend fun sqliteCell(node: SqliteDataNode, row: Int, column: Int) = sqliteTree.cell(node, row, column)
     fun sqliteBlobReader(node: SqliteDataNode, row: Int, column: Int, size: Long) =
         sqliteTree.blobReader(node, row, column, size)

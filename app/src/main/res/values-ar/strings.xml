@@ -1278,4 +1278,9 @@
     <string name="msg_metadata_not_preserved">تعذّر الاحتفاظ ببعض السمات لعدد %1$d من العناصر.</string>
     <string name="transfer_preserve_permissions">الاحتفاظ بالأذونات والمالك</string>
     <string name="transfer_preserve_permissions_hint">يُحتفظ بالمالك بين المواقع المتوافقة فقط.</string>
+    <string name="sqlite_invalid_value">تنسيق القيمة غير صالح</string>
+    <string name="sqlite_blob_select_file">اختيار ملف</string>
+    <string name="sqlite_blob_import_limit">يتجاوز الملف حد استيراد BLOB البالغ %1$s.</string>
+    <string name="sqlite_add_row">إضافة صف</string>
+    <string name="sqlite_delete_row_confirm">هل تريد حذف هذا الصف من قاعدة البيانات؟</string>
 </resources>

@@ -1310,4 +1310,9 @@
     <string name="msg_metadata_not_preserved">Не удалось сохранить некоторые атрибуты %1$d элементов.</string>
     <string name="transfer_preserve_permissions">Сохранять права и владельца</string>
     <string name="transfer_preserve_permissions_hint">Владелец сохраняется только между совместимыми расположениями.</string>
+    <string name="sqlite_invalid_value">Недопустимый формат значения</string>
+    <string name="sqlite_blob_select_file">Выбрать файл</string>
+    <string name="sqlite_blob_import_limit">Размер файла превышает предел импорта BLOB в %1$s.</string>
+    <string name="sqlite_add_row">Добавить строку</string>
+    <string name="sqlite_delete_row_confirm">Удалить эту строку из базы данных?</string>
 </resources>

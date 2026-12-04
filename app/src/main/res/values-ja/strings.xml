@@ -1274,4 +1274,9 @@
     <string name="msg_metadata_not_preserved">%1$d 件の項目の一部の属性を保持できませんでした。</string>
     <string name="transfer_preserve_permissions">権限と所有者を保持</string>
     <string name="transfer_preserve_permissions_hint">所有者は互換性のある場所の間でのみ保持します。</string>
+    <string name="sqlite_invalid_value">この値の形式が無効です</string>
+    <string name="sqlite_blob_select_file">ファイルを選択</string>
+    <string name="sqlite_blob_import_limit">ファイルが BLOB のインポート上限（%1$s）を超えています。</string>
+    <string name="sqlite_add_row">行を追加</string>
+    <string name="sqlite_delete_row_confirm">この行をデータベースから削除しますか？</string>
 </resources>
