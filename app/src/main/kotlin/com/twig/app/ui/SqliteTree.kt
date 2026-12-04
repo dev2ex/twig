@@ -285,7 +285,10 @@ internal class SqliteTree(private val context: Context, private val scope: Corou
         val session = host.session ?: return
         if (search.job != null) return
         search.job = scope.launch(context = checkNotNull(host.job), start = CoroutineStart.LAZY) {
-            for (table in host.tables.values.map { it.table }.filter { search.table == null || it.name == search.table }) {
+            val targets = host.tables.values.map { it.table }.filter {
+                if (search.table == null) !it.isView else it.name == search.table
+            }
+            for (table in targets) {
                 try {
                     val count = cancellable { session.count(table, it, search.query) }
                     if (count > 0) {

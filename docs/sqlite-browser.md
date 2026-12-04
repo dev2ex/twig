@@ -1,9 +1,11 @@
 # SQLite browsing and extension points
 
-SQLite databases expand inside the existing tree. Their tables are dedicated UI
-nodes, not filesystem directories: copying or deleting a table must never become a
-file operation. While a table or result has focus, file action buttons are disabled
-and the pane cannot serve as a transfer destination. Cell copy, CSV export and SQLite
+SQLite databases expand inside the existing tree. Tables and views are dedicated UI
+nodes. Views follow the tables in name order and use a table icon with an eye on
+the right. They support expansion, filtering, search, CSV export and schema
+inspection. View rows are read-only in the browser. Copying or deleting these
+nodes must never become a filesystem operation. While a table or result has focus,
+file action buttons are disabled and the pane cannot serve as a transfer destination. Cell copy, CSV export and SQLite
 search are available in their usual places. Only one table per database is expanded at a time, matching directory
 accordion behavior; switching tables cancels the previous table's page reads and drops
 its data cache. Database files retain their ordinary file actions. Recognized suffixes
@@ -245,8 +247,8 @@ their wildcard meaning. Eligible columns are cast to text, excluding
 columns declared with a BLOB type and values whose runtime type is BLOB. A row matching
 multiple columns counts once. Identifiers remain quoted and the pattern is never SQL.
 
-The table menu searches only that table. Action-bar search follows the selected table
-or an existing result branch's scope; selecting the database searches all tables.
+A table or view menu searches that source. Action-bar search follows the selected
+table, view or existing result branch. Selecting the database searches its tables.
 Single-table results attach beneath their original table: a search summary followed by
 the filtered grid directly, without a duplicate table node. The first page opens
 automatically; tapping the original table closes the search. Database-wide results keep

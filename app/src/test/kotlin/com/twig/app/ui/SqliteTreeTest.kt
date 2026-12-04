@@ -20,6 +20,53 @@ import java.util.UUID
 @Config(sdk = [34])
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class SqliteTreeTest {
+    @Test fun `views expand as read-only rows and unresolved views leave tables browsable`() = runTest {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val file = File(context.cacheDir, "sqlite-view-${UUID.randomUUID()}.db")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val tree = SqliteTree(context, scope, { dispatcher }, {})
+        try {
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+                db.execSQL("CREATE TABLE entries(id INTEGER PRIMARY KEY, label TEXT)")
+                db.execSQL("INSERT INTO entries VALUES (1, 'visible'), (2, 'hidden')")
+                db.execSQL("CREATE VIEW visible_entries AS SELECT label FROM entries WHERE id = 1")
+                db.execSQL("CREATE VIEW a_unresolved AS SELECT * FROM missing")
+            }
+            tree.open("db", XFile("file", file.path, false))
+            advanceUntilIdle()
+            val tables = tree.rows("db", 1).filterIsInstance<SqliteTableNode>().associateBy { it.state.table.name }
+            assertFalse(tables.getValue("entries").state.table.isView)
+            assertTrue(tables.getValue("a_unresolved").state.table.isView)
+            val expectedOrder = listOf("entries", "a_unresolved", "visible_entries")
+            assertEquals(expectedOrder, tables.keys.filter { it in expectedOrder })
+            val view = tables.getValue("visible_entries")
+            assertTrue(view.state.table.isView)
+            assertEquals(1L, view.state.count)
+            assertFalse(tree.canInsertRow(view))
+            tree.command(view, SqliteCommand.TOGGLE)
+            advanceUntilIdle()
+            val data = tree.rows("db", 1).filterIsInstance<SqliteDataNode>().single()
+            assertEquals("visible", data.state.pages.getValue(0).rows.single().single().text)
+            assertNull(tree.rowEditor(data, 0))
+            tree.search("db", "visible")
+            advanceUntilIdle()
+            val databaseSearch = tree.rows("db", 1).filterIsInstance<SqliteSearchNode>().single()
+            assertEquals(1L, databaseSearch.matches)
+            assertEquals(0, databaseSearch.failures)
+            tree.search("db", "visible", "visible_entries")
+            advanceUntilIdle()
+            val viewSearch = tree.rows("db", 1).filterIsInstance<SqliteSearchNode>().single()
+            assertEquals("visible_entries", viewSearch.table)
+            assertEquals(1L, viewSearch.matches)
+        } finally {
+            tree.close("db")
+            scope.cancel()
+            advanceUntilIdle()
+            file.delete()
+        }
+    }
+
     @Test fun `confirmed SQL writes work while collapsed and refresh open tables`() = runTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val file = File(context.cacheDir, "sql-write-tree-${UUID.randomUUID()}.db")

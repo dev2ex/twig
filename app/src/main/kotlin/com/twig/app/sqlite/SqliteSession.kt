@@ -5,6 +5,7 @@ import android.database.Cursor
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteCursor
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.os.CancellationSignal
 import android.os.Build
 import com.twig.app.ShareSourceFileSystem
@@ -25,7 +26,7 @@ data class SqliteColumn(val name: String, val type: String, val notNull: Boolean
 /** Stable key candidates for ordering and explicit row edits. */
 data class SqliteIdentity(val rowId: String?, val primaryKey: List<String>)
 data class SqliteTable(val name: String, val ddl: String, val columns: List<SqliteColumn>,
-    val identity: SqliteIdentity) {
+    val identity: SqliteIdentity, val isView: Boolean = false) {
     val visibleColumns = columns.filter { it.hidden != 1 }
 }
 data class SqliteCell(val kind: Char, val text: String, val length: Long = text.codePointCount(0, text.length).toLong(),
@@ -76,11 +77,13 @@ class SqliteSession private constructor(private val path: File, private val temp
         read(signal) { SqliteQueryResult.create(context, it, sql, signal) }
 
     fun tables(signal: CancellationSignal): List<SqliteTable> = read(signal) { db ->
-        val schemas = db.rawQuery("SELECT name, sql FROM sqlite_master WHERE type='table' " +
-            "AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name COLLATE NOCASE", null, signal).use { c ->
-            buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1).orEmpty()) }
+        val schemas = db.rawQuery("SELECT name, sql, type FROM sqlite_master WHERE type IN ('table','view') " +
+            "AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY type, name COLLATE NOCASE", null, signal).use { c ->
+            buildList {
+                while (c.moveToNext()) add(Triple(c.getString(0), c.getString(1).orEmpty(), c.getString(2) == "view"))
+            }
         }
-        schemas.map { (name, ddl) ->
+        schemas.map { (name, ddl, isView) ->
             signal.throwIfCanceled()
             fun columns(pragma: String) = db.rawQuery("PRAGMA $pragma(${quote(name)})", null, signal).use { c ->
                 buildList {
@@ -89,7 +92,14 @@ class SqliteSession private constructor(private val path: File, private val temp
                         if (c.columnCount > 6) c.getInt(6) else 0))
                 }
             }
-            val cols = columns("table_xinfo").ifEmpty { columns("table_info") }
+            val cols = try {
+                columns("table_xinfo").ifEmpty { columns("table_info") }
+            } catch (e: SQLiteException) {
+                if (!isView) throw e
+                // A view can outlive a dependency. Keep its DDL and the rest of the database browsable.
+                emptyList()
+            }
+            if (isView) return@map SqliteTable(name, ddl, cols, SqliteIdentity(null, emptyList()), isView = true)
             val rowId = listOf("_rowid_", "rowid", "oid").firstOrNull { candidate ->
                 cols.none { it.name.equals(candidate, true) } && runCatching {
                     // Unquoted: unknown double-quoted identifiers may become string literals.
@@ -132,7 +142,8 @@ class SqliteSession private constructor(private val path: File, private val temp
         table.identity.rowId?.let(::listOf) ?: table.identity.primaryKey
 
     internal fun canInsert(table: SqliteTable): Boolean =
-        temporary == null && path.canWrite() && table.ddl.startsWith("CREATE TABLE", ignoreCase = true)
+        !table.isView && temporary == null && path.canWrite() &&
+            table.ddl.startsWith("CREATE TABLE", ignoreCase = true)
 
     internal fun canEdit(table: SqliteTable): Boolean = canInsert(table) && editKeys(table).isNotEmpty()
 
