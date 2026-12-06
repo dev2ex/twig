@@ -1,5 +1,6 @@
 package com.twig.app.ui
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -22,21 +23,10 @@ open class CreateShortcutActivity : PickerActivity() {
         // Legacy launchers execute the returned Intent themselves. Use an exported,
         // opaque-id relay so viewers and website activities can remain private.
         val relay = LauncherShortcutActivity.save(this, shortcut.intent)
-        setResult(RESULT_OK, resultIntent(shortcut.shortLabel.toString(), relay))
+        val icon = if (command) R.drawable.ic_shortcut_terminal else R.drawable.ic_shortcut_launcher
+        setResult(RESULT_OK, launcherShortcutResult(this, shortcut.shortLabel, relay, icon))
         finish()
     }
-
-    @Suppress("DEPRECATION")
-    private fun resultIntent(label: String, relay: Intent): Intent = Intent()
-        .putExtra(Intent.EXTRA_SHORTCUT_NAME, label)
-        .putExtra(Intent.EXTRA_SHORTCUT_INTENT, relay)
-        // Nova forwards this whole result through another Activity. Bitmap icons can
-        // parcel as ashmem file descriptors, which finishActivity refuses to forward
-        // lazily ("Not allowed to write file descriptors here"). Resource names are
-        // ordinary strings. Do not add a platform PinItemRequest or bitmap here.
-        .putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(
-            this, if (command) R.drawable.ic_shortcut_terminal else R.drawable.ic_shortcut_launcher,
-        ))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Ignore caller-supplied picker extras: configuration always browses Twig's tree.
@@ -118,3 +108,11 @@ open class CreateShortcutActivity : PickerActivity() {
 class CreateCommandShortcutActivity : CreateShortcutActivity() {
     override val command = true
 }
+
+@Suppress("DEPRECATION")
+internal fun launcherShortcutResult(context: Context, label: CharSequence, target: Intent, icon: Int): Intent =
+    Intent()
+        .putExtra(Intent.EXTRA_SHORTCUT_NAME, label.toString())
+        .putExtra(Intent.EXTRA_SHORTCUT_INTENT, target)
+        // Nova forwards this result through another Activity and cannot forward bitmap file descriptors.
+        .putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(context, icon))

@@ -100,10 +100,12 @@ search-result heading. Stored-data search shares the filename, size and modifica
 fields of ordinary search. The date filter and result rows use filesystem mtime.
 
 Long-press Search on the main screen or choose Search from Twig’s launcher
-long-press menu to query saved filenames as you type. The filter to the left of the
-input selects libraries and entry types. All libraries, files and folders are selected
-on first use. Twig keeps the query and filters in memory
-for the app process and selects the restored query text when reopening the dialog.
+long-press menu to query saved filenames as you type. Launchers that list Twig
+Shortcut in their widget picker also offer a Search shortcut that opens the same
+dialog. The filter to the left of
+the input selects libraries and entry types. All libraries, files and folders are
+selected on first use. Twig keeps the query and filters in memory for the app process
+and selects the restored query text when reopening the dialog.
 Read up to four selected libraries at a time through the private stored-data gate.
 The Index browser and instant search prepare the same filename query once per request
 and reuse it for each library. Plain queries require every keyword in the name.
@@ -320,8 +322,11 @@ touches and Back. Use the title bar button to dismiss it while generation contin
 Tapping the progress notification
 reopens it, and the notification also offers cancellation. If a
 generation is already running, the Generate index action reopens its progress. Completion
-and storage failures use the shared operation feedback settings. Success identifies the
-writer's own published scan record, including when another scan completes concurrently.
+and failures use the shared operation feedback settings. The generation result includes
+the known failure reason, such as a storage limit, read or access error, or incomplete
+coverage. Incomplete coverage reports a directory that contributes to the summary and
+the state that prevented completion, when available. Success identifies the writer's own
+published scan record, including when another scan completes concurrently.
 
 All rule text uses directory-only gitignore-style matching: `*`, `?`, component-aware
 `**`, bracket ranges, backslash escapes, blank lines, `#` comments, trailing slashes,

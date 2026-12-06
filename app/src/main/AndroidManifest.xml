@@ -406,6 +406,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity android:name=".ui.CreateSearchShortcutActivity"
+            android:exported="true" android:label="@string/action_search"
+            android:icon="@drawable/ic_shortcut_search"
+            android:theme="@style/Theme.Twig.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <activity android:name=".ui.LauncherShortcutActivity"
             android:exported="true" android:taskAffinity="${applicationId}.shortcut"
             android:theme="@style/Theme.Twig.Translucent" />
