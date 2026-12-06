@@ -1,5 +1,6 @@
 package com.twig.app.index
 
+import com.twig.app.Connections
 import com.twig.core.XFile
 import java.security.MessageDigest
 
@@ -108,7 +109,9 @@ data class IndexSelection(val source: FileIndexSource, val candidate: IndexCandi
 data class IndexBrowserEntry(val entry: IndexEntry, val totals: IndexTotals? = null, val indexedMs: Long? = null)
 
 /** A library can be browsed while its original backend is disconnected. */
-data class IndexLibrary(val source: FileIndexSource, val connection: com.twig.app.SavedConnection? = null)
+data class IndexLibrary(val source: FileIndexSource, val connection: com.twig.app.SavedConnection? = null) {
+    internal val root: XFile get() = XFile(connection?.let(Connections::schemeOf) ?: "file", "/", isDir = true, canWrite = false)
+}
 
 internal fun IndexEntry.toFile(scheme: String, path: String = this.path, canWrite: Boolean = false): XFile =
     XFile(scheme, path, kind == IndexKind.DIRECTORY || kind == IndexKind.DIRECTORY_SYMLINK,

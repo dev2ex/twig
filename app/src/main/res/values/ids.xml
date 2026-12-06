@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="web_search" type="id" />
+    <item name="index_library_filter" type="id" />
+    <item name="index_filter_folders" type="id" />
+    <item name="index_filter_files" type="id" />
+    <item name="index_filter_all" type="id" />
+    <item name="index_search_results" type="id" />
     <item name="terminal_share_text" type="id" />
     <item name="terminal_process_text" type="id" />
     <item name="viewer_save" type="id" />

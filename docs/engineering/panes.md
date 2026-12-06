@@ -197,6 +197,11 @@ without changing the selected directory. Newer navigation or Collapse abandons p
 Favorites, websites, saved services, saved comparisons and document trees keep their
 stored order within each group. Long-press a heading and choose Sort to show inline
 drag handles. Jellyfin and Emby can be reordered together under media services.
+When a location is opened under a hidden source, the pane shows a temporary
+directory row with a loading indicator. The pane enables directory operations
+after the listing succeeds. Failure or Back restores the previous selection,
+and later navigation can supersede the pending listing.
+
 Expanded favorites, services and document trees temporarily hide their children.
 Websites use list rows even in grid mode. Document-tree order uses full document URIs.
 New grants appear after ordered trees, and revoked grants are skipped.

@@ -23,14 +23,38 @@ sealed class FileSearchEvent {
     data object Failed : FileSearchEvent()
 }
 
-/** Necessary substrings for SQL LIKE; the exact matcher still decides every result. */
-internal fun indexSearchLikes(pattern: String): List<String> {
-    val terms = if (pattern.any { it == '*' || it == '?' }) listOf(pattern) else searchKeywords(pattern)
-    // Bound the number of predicates and prefer longer, more selective literals.
-    return terms.mapNotNull(::indexSearchLiteral).distinct().sortedByDescending { it.length }.take(8).map { literal ->
-        val prefix = literal.take(256)
-        "%" + prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-    }
+/** Prepare once and reuse across all stored libraries in a request. */
+internal class IndexNameQuery(pattern: String) {
+    private val glob = pattern.any { it == '*' || it == '?' }
+    val keywords: List<String> = (if (glob) pattern.split('*', '?').filter(String::isNotEmpty) else searchKeywords(pattern))
+        .fold(mutableListOf<String>()) { terms, term ->
+            if (terms.none { it.equals(term, ignoreCase = true) }) terms.add(term)
+            terms
+        }
+
+    val matches = if (glob) globMatcher(pattern) else keywordSearchMatcher(keywords)
+    val nameLikes = indexKeywordLikes(if (glob) listOf(pattern) else keywords)
+    val exactNameLikes = if (glob) null else exactIndexNameLikes(keywords)
+    val foldAscii = exactNameLikes != null && keywords.any { term -> term.any { it.lowercaseChar() in "iks" } }
+}
+
+/** Necessary SQL substrings, limited to the longest and most selective literals. */
+private fun indexKeywordLikes(keywords: List<String>): List<String> =
+    keywords.mapNotNull(::indexSearchLiteral).distinct().sortedByDescending { it.length }.take(8).map(::indexLiteralLike)
+
+private fun indexLiteralLike(literal: String): String =
+    "%" + literal.take(256).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+/** A complete SQL predicate for ASCII and uncased Unicode, with the ASCII folds below. */
+private fun exactIndexNameLikes(keywords: List<String>): List<String>? {
+    if (keywords.isEmpty() || keywords.size > 8) return null
+    if (keywords.any { term ->
+        term.length > 256 || term.any { c ->
+            c == '\u0000' || Character.isSurrogate(c) ||
+                (c.code > 127 && (c.isLowerCase() || c.isUpperCase() || c.isTitleCase()))
+        }
+    }) return null
+    return keywords.map(::indexLiteralLike)
 }
 
 private fun indexSearchLiteral(pattern: String): String? {
@@ -63,10 +87,10 @@ fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean =
             if (selection != null && read == null) throw IndexAccessException()
             if (read != null) read.use {
                 val rules = ScanExclusions(root, ScanExclusionSettings.load(ctx, root))
-                val matches = searchMatcher(pattern)
+                val query = IndexNameQuery(pattern)
                 send(FileSearchEvent.Source(read.selection))
                 try {
-                    read.forEach(filter = filter, limit = 5000, matches = matches, nameLikes = indexSearchLikes(pattern),
+                    read.forEach(filter = filter, limit = 5000, matches = query.matches, nameLikes = query.nameLikes,
                         checkpoint = { context.ensureActive(); if (hits >= 5000) throw IndexSearchLimitReached() },
                         rulesListed = { parent, entries -> rules.listed(read.file(parent), entries.map(read.file)) },
                         excludeDirectory = { rules.omitted(read.file(it)) }, maxDepth = ScanLimits.MAX_DEPTH + 1,

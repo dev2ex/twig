@@ -425,6 +425,14 @@ object Thumbs {
         }
     }
 
+    /** Drop a discarded view's request without affecting other views waiting for the same preview. */
+    internal fun unbind(view: ImageView) {
+        val request = view.tag as? String ?: return
+        view.tag = null
+        val views = waiters[request] ?: return
+        if (views.remove(view) && views.isEmpty()) cancelRequest(request)
+    }
+
     private fun cancelRequest(request: String) {
         val job = queued[request] ?: return
         if (executor.remove(job)) {

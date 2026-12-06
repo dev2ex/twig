@@ -1310,4 +1310,5 @@
     <string name="sqlite_blob_import_limit">फ़ाइल %1$s की BLOB आयात सीमा से बड़ी है।</string>
     <string name="sqlite_add_row">पंक्ति जोड़ें</string>
     <string name="sqlite_delete_row_confirm">इस पंक्ति को डेटाबेस से हटाएँ?</string>
+    <string name="index_instant_empty">कोई सहेजा गया इंडेक्स नहीं है</string>
 </resources>

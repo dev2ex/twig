@@ -2,7 +2,7 @@ package com.twig.app.index
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.indexSearchLikes
+import com.twig.app.ui.IndexNameQuery
 import com.twig.app.ui.searchMatcher
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.*
@@ -12,13 +12,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import kotlin.concurrent.withLock
 import kotlin.system.measureTimeMillis
 
 /** Opt-in, reproducible host SQLite experiment; never creates a million UI/file objects. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FileIndexScaleTest {
-    private fun FileIndexRepository.storageBytes(): Long = synchronized(lock) {
+    private fun FileIndexRepository.storageBytes(): Long = lock.withLock {
         listOf("", "-wal", "-shm", "-journal").sumOf { File(file.path + it).length() }
     }
 
@@ -147,7 +148,7 @@ class FileIndexScaleTest {
                 assertEquals(directories*10L,repo.directoryWithinRoot("/tree").totals.knownBytes)
             }
             val name = "d-$directories"
-            val nameLikes = indexSearchLikes(name)
+            val nameLikes = IndexNameQuery(name).nameLikes
             val expectedPath = "/tree/$name"
             val walked = measureTimeMillis {
                 val paths = ArrayList<String>()
@@ -215,7 +216,7 @@ class FileIndexScaleTest {
                 }
                 record("entries=$count root_totals_ms=$totals chinese_search_ms=$search")
                 val pattern = "条目 dat -9999-"
-                for (likes in listOf(emptyList(), indexSearchLikes(pattern))) {
+                for (likes in listOf(emptyList(), IndexNameQuery(pattern).nameLikes)) {
                     var rows = 0
                     var matches = 0
                     val elapsed = measureTimeMillis {

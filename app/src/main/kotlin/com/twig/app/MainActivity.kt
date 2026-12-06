@@ -607,7 +607,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             true
         }
         s.asSearch.setOnLongClickListener {
-            com.twig.app.ui.WebSearch.home(this); true
+            activePane()?.let { com.twig.app.ui.showInstantIndexSearch(this, it) }
+            true
         }
         s.asHistory.setOnLongClickListener { activePane()?.actionHistory(continueWatching = true); true }
         s.asShare.setOnLongClickListener {

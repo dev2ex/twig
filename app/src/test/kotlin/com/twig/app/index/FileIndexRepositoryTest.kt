@@ -10,6 +10,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.withLock
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
@@ -32,6 +37,70 @@ class FileIndexRepositoryTest {
             assertTrue(writer.listing(root, entries, coveredMs = time)); assertTrue("${writer.failure}", writer.finish())
         }
     }
+    @Test fun storedSearchCancellationDoesNotWaitForTheWriterToReleaseItsLock() {
+        val entered = CountDownLatch(1)
+        val cancel = CountDownLatch(1)
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            repo.lock.withLock {
+                val result = worker.submit<Boolean> {
+                    try {
+                        repo.searchStored("/", emptyList(), { true }, checkpoint = {
+                            entered.countDown()
+                            if (cancel.count == 0L) throw CancellationException()
+                        }) { true }
+                        false
+                    } catch (_: CancellationException) {
+                        true
+                    }
+                }
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                cancel.countDown()
+                assertTrue(result.get(5, TimeUnit.SECONDS))
+            }
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
+    @Test fun storedSearchContinuesAcrossPagesWithinAndBetweenDirectories() {
+        repo.begin(dir("/"), "fixture")!!.use { writer ->
+            val first = dir("/first")
+            val second = dir("/second")
+            assertTrue(writer.listing("/", listOf(first, second), coveredMs = 100))
+            val rejected = (0..300).map { file("/first/a-%03d".format(it)) }
+            val hits = (0..34).map { file("/first/z-match-%02d".format(it)) }
+            assertTrue(writer.listing(first.path, rejected + hits, coveredMs = 100))
+            assertTrue(writer.listing(second.path, (0..40).map { file("/second/match-%02d".format(it)) }, coveredMs = 100))
+            assertTrue(writer.finish())
+        }
+        val results = ArrayList<String>()
+        repo.searchStored("/", emptyList(), { "match" in it }, {}, matchLimit = 50) {
+            results += it.path
+            true
+        }
+        assertEquals(50, results.size)
+        assertEquals(50, results.toSet().size)
+        assertEquals(35, results.count { it.startsWith("/first/") })
+        assertEquals(15, results.count { it.startsWith("/second/") })
+    }
+
+    @Test fun storedDirectoryPagesStayWithinTheRequestedScope() {
+        repo.begin(dir("/"), "fixture")!!.use { writer ->
+            assertTrue(writer.listing("/", listOf(dir("/scope"), dir("/scope-sibling")), coveredMs = 100))
+            val directories = (0..135).map { dir("/scope/a-%03d".format(it)) } + dir("/scope/z-match")
+            assertTrue(writer.listing("/scope", directories, coveredMs = 100))
+            assertTrue(writer.listing("/scope-sibling", listOf(dir("/scope-sibling/z-match")), coveredMs = 100))
+            assertTrue(writer.finish())
+        }
+        val results = ArrayList<String>()
+        repo.searchStored("/scope", emptyList(), { "match" in it }, {}, matchLimit = 50, includeFiles = false) {
+            results += it.path
+            true
+        }
+        assertEquals(listOf("/scope/z-match"), results)
+    }
+
     private fun reader(key: String = "/") = repo.acquire(repo.candidate(key)!!)!!
     private fun totals(key: String = "/") = reader(key).use { it.totals() }
     private fun count(sql: String) = repo.db.rawQuery(sql, null).use { it.moveToFirst(); it.getLong(0) }

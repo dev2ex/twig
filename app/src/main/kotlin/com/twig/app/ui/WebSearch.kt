@@ -22,8 +22,13 @@ object WebSearch {
         launch(ctx, Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query))
     }
 
-    fun home(ctx: Context) = ctx.startActivity(Intent(ctx, WebSearchActivity::class.java)
-        .setAction(Intent.ACTION_WEB_SEARCH))
+    fun home(ctx: Context) = openConfigured(ctx, "")
+
+    fun openConfigured(ctx: Context, text: String) {
+        ctx.startActivity(Intent(ctx, WebSearchActivity::class.java)
+            .setAction(Intent.ACTION_WEB_SEARCH)
+            .apply { text.trim().takeIf(String::isNotEmpty)?.let { putExtra(SearchManager.QUERY, it) } })
+    }
 
     private fun launch(ctx: Context, request: Intent) {
         ctx.startActivity(Intent.createChooser(request, ctx.getString(R.string.web_search)))

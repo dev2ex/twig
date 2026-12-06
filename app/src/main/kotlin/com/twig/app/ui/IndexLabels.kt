@@ -4,9 +4,18 @@ import android.content.Context
 import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.index.IndexAttempt
+import com.twig.app.index.IndexLibrary
 import com.twig.app.index.IndexScanState
 import com.twig.app.index.IndexSelection
 import java.util.Date
+
+internal fun indexLibraryLabels(context: Context, libraries: List<IndexLibrary>): List<String> {
+    var local = 0
+    return libraries.map { library ->
+        library.connection?.displayLabel() ?: (context.getString(R.string.index_local_source) +
+            if (++local > 1) " ($local)" else "")
+    }
+}
 
 internal fun IndexSelection.label(
     ctx: Context,

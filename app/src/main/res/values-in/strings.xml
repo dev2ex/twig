@@ -1276,4 +1276,5 @@
     <string name="sqlite_blob_import_limit">File melebihi batas impor BLOB sebesar %1$s.</string>
     <string name="sqlite_add_row">Tambah baris</string>
     <string name="sqlite_delete_row_confirm">Hapus baris ini dari basis data?</string>
+    <string name="index_instant_empty">Tidak ada indeks tersimpan</string>
 </resources>

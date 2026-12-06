@@ -1302,4 +1302,5 @@
     <string name="sqlite_blob_import_limit">Dosya %1$s BLOB içe aktarma sınırını aşıyor.</string>
     <string name="sqlite_add_row">Satır ekle</string>
     <string name="sqlite_delete_row_confirm">Bu satır veritabanından silinsin mi?</string>
+    <string name="index_instant_empty">Kaydedilmiş dizin yok</string>
 </resources>

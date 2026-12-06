@@ -8,6 +8,7 @@ import com.twig.app.Connections
 import com.twig.app.Favorite
 import com.twig.app.FavoritesStore
 import com.twig.app.HistoryEntry
+import com.twig.app.Prefs
 import com.twig.app.SavedConnection
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
@@ -195,6 +196,81 @@ class PaneViewModelRevealTest {
         advanceUntilIdle()
 
         assertEquals("f:$scheme:/data", vm.state.value.currentKey)
+    }
+
+    @Test
+    fun `a hidden server is registered for pinned history navigation`() = runTest(dispatcher) {
+        val (conn, fs) = fakeServer("hidden-history-host",
+            dirs = mapOf("/" to listOf("data"), "/data" to emptyList()))
+        Prefs.setRootItemVisible(app, vm.paneIndex, "ftp", false)
+        assertFalse(vm.isConnScheme(fs.scheme))
+
+        assertTrue(vm.revealHistory(HistoryEntry("dir", "/data", conn.label())))
+        advanceUntilIdle()
+
+        assertTrue(vm.isConnScheme(fs.scheme))
+        assertEquals(listOf("/data"), fs.listed)
+        assertEquals("/data", vm.state.value.currentDir?.path)
+        assertEquals(fs.scheme, vm.state.value.currentDir?.scheme)
+    }
+
+    @Test
+    fun `a failed hidden location keeps writes out of the previous directory and can be retried`() = runTest(dispatcher) {
+        val (conn, _) = fakeServer("hidden-history-retry", dirs = emptyMap())
+        Prefs.setRootItemVisible(app, vm.paneIndex, "ftp", false)
+        vm.revealPath(XFile("file", ext.path, isDir = true))
+        advanceUntilIdle()
+        val previous = vm.state.value
+        val entry = HistoryEntry("dir", "/data", conn.label())
+        val scheme = Connections.schemeOf(conn)
+
+        assertTrue(vm.revealHistory(entry))
+        assertEquals(null, vm.state.value.currentDir)
+        val loading = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.file.scheme == scheme }
+        assertTrue(loading.loading)
+        assertTrue(vm.state.value.restoring)
+        vm.toggle(loading)
+        assertEquals(null, vm.state.value.currentDir)
+        advanceUntilIdle()
+
+        assertEquals(previous.currentKey, vm.state.value.currentKey)
+        assertEquals(previous.currentDir, vm.state.value.currentDir)
+        assertFalse(rowKeys().any { it.startsWith("x:") })
+        assertNotNull(vm.state.value.error)
+        assertFalse(vm.state.value.restoring)
+        assertFalse(vm.unmountPinnedDirectory())
+
+        FsRegistry.register(FakeFileSystem(scheme, mapOf("/data" to emptyList())))
+        assertTrue(vm.revealHistory(entry))
+        advanceUntilIdle()
+        assertEquals(scheme, vm.state.value.currentDir?.scheme)
+        assertTrue(vm.unmountPinnedDirectory())
+        assertEquals(previous.currentKey, vm.state.value.currentKey)
+        assertEquals(previous.currentDir, vm.state.value.currentDir)
+    }
+
+    @Test
+    fun `back cancels a hidden location without letting its listing select the pane later`() = runTest(dispatcher) {
+        val (conn, _) = fakeServer("hidden-history-back", dirs = mapOf("/data" to emptyList()))
+        Prefs.setRootItemVisible(app, vm.paneIndex, "ftp", false)
+        vm.revealPath(XFile("file", ext.path, isDir = true))
+        advanceUntilIdle()
+        val previous = vm.state.value
+
+        assertTrue(vm.revealHistory(HistoryEntry("dir", "/data", conn.label())))
+        assertTrue(vm.unmountPinnedDirectory())
+        advanceUntilIdle()
+        assertEquals(previous.currentKey, vm.state.value.currentKey)
+        assertEquals(previous.currentDir, vm.state.value.currentDir)
+        assertFalse(rowKeys().any { it.startsWith("x:") })
+    }
+
+    @Test
+    fun `a server root is selected as a recent location`() = runTest(dispatcher) {
+        val (conn, _) = fakeServer("history-root-host", dirs = mapOf("/" to emptyList()))
+        assertTrue(vm.revealHistory(HistoryEntry("dir", "/", conn.label())))
+        advanceUntilIdle()
+        assertEquals("s:${conn.label()}", vm.state.value.currentKey)
     }
 
     @Test

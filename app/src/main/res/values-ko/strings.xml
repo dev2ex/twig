@@ -1310,4 +1310,5 @@
     <string name="sqlite_blob_import_limit">파일이 BLOB 가져오기 한도인 %1$s을 초과합니다.</string>
     <string name="sqlite_add_row">행 추가</string>
     <string name="sqlite_delete_row_confirm">이 행을 데이터베이스에서 삭제하시겠습니까?</string>
+    <string name="index_instant_empty">저장된 인덱스가 없습니다</string>
 </resources>

@@ -1297,4 +1297,5 @@
     <string name="sqlite_blob_import_limit">El archivo supera el límite de importación de BLOB de %1$s.</string>
     <string name="sqlite_add_row">Añadir fila</string>
     <string name="sqlite_delete_row_confirm">¿Eliminar esta fila de la base de datos?</string>
+    <string name="index_instant_empty">No hay índices guardados</string>
 </resources>

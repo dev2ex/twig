@@ -451,7 +451,7 @@
     changing directory or ticking items updates it) plus `setActiveIndex` — ★ the latter must come
     **after** `activeIndex` is updated, otherwise it reads the previous pane. All three action bars
     must be refreshed, same as `syncShareIcon`.
-    Search has an independent web-search long press (2026-11-04): keep its file-search
+    Search has an independent long press (2026-11-04): keep its scoped-search
     `isEnabled`/alpha gate, while `SearchStripItem.dispatchTouchEvent` recognizes only
     the disabled-state long press. A short tap still does nothing; movement or a parent
     scroll's cancellation clears the gesture. `SearchStripItemTest` sends real touch

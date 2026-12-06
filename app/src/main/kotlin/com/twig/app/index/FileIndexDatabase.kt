@@ -54,12 +54,12 @@ internal fun directoryRowsSql(where: String = "1") = """SELECT d.path AS entry_k
     c.path AS content_path
     FROM index_directories d LEFT JOIN index_directories p ON p.id=d.parent_id
     JOIN index_directories c ON c.id=COALESCE(d.target_id,d.id) WHERE d.present=1 AND ($where)""".trimIndent()
-internal fun entryRowsSql(where: String = "1") = """SELECT rtrim(d.path,'/') || '/' || e.name AS entry_key,
+internal fun entryRowsSql(where: String = "1", extraColumns: String = "", entriesFirst: Boolean = false) = """SELECT rtrim(d.path,'/') || '/' || e.name AS entry_key,
     rtrim(d.path,'/') || '/' || e.name AS path,COALESCE(e.display_name,e.name) AS name,e.kind,e.size_bytes,e.mtime_ms,
     d.path AS parent_key,0 AS listing_state,0 AS scan_state,NULL AS listed_ms,0 AS interrupted,
     0 AS total_files,0 AS total_dirs,0 AS total_bytes,0 AS unknown_sizes,0 AS unsupported_entries,0 AS skipped_dirs,
-    0 AS direct_leaves,0 AS direct_bytes,0 AS direct_dirs,d.path AS content_path
-    FROM index_entries e JOIN index_directories d ON d.id=e.directory_id WHERE d.present=1 AND ($where)""".trimIndent()
+    0 AS direct_leaves,0 AS direct_bytes,0 AS direct_dirs,d.path AS content_path$extraColumns
+    FROM index_entries e ${if (entriesFirst) "CROSS JOIN" else "JOIN"} index_directories d ON d.id=e.directory_id WHERE d.present=1 AND ($where)""".trimIndent()
 internal fun nameLikeConditions(column: String, count: Int): String = " AND $column LIKE ? ESCAPE '\\'".repeat(count)
 
 internal fun searchChildrenSql(accepted: String = "1", excludeStorage: Boolean = false, nameLikeCount: Int = 0) = """SELECT e.entry_key,e.path,e.name,e.kind,e.size_bytes,e.mtime_ms,

@@ -22,9 +22,11 @@ fun matchesSearchPattern(name: String, pattern: String): Boolean = searchMatcher
 /** Prepare the name matcher once per operation. */
 internal fun searchMatcher(pattern: String): (String) -> Boolean {
     if (pattern.any { it == '*' || it == '?' }) return globMatcher(pattern)
-    val keywords = searchKeywords(pattern)
-    return { name -> keywords.all { name.contains(it, ignoreCase = true) } }
+    return keywordSearchMatcher(searchKeywords(pattern))
 }
+
+internal fun keywordSearchMatcher(keywords: List<String>): (String) -> Boolean =
+    { name -> keywords.all { name.contains(it, ignoreCase = true) } }
 
 /** Compile a case-insensitive full-name glob with `*` and `?`. */
 internal fun globMatcher(pattern: String): (String) -> Boolean {

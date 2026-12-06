@@ -1419,4 +1419,5 @@
     <string name="sqlite_blob_import_limit">The file exceeds the %1$s BLOB import limit.</string>
     <string name="sqlite_add_row">Add row</string>
     <string name="sqlite_delete_row_confirm">Delete this row from the database?</string>
+    <string name="index_instant_empty">No saved indexes</string>
 </resources>

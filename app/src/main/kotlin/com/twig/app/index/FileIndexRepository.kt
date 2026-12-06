@@ -4,14 +4,18 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.os.CancellationSignal
 import java.io.Closeable
 import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** One current tree per source. Scope ownership is in memory; SQLite stores only current observations. */
 class FileIndexRepository internal constructor(context: Context, internal val file: File,
     private val maxBytes: Long, private val now: () -> Long,
 ) : Closeable {
-    internal val lock = Any()
+    internal val lock = ReentrantLock()
     private val helper = FileIndexDatabase(context, file).apply { setWriteAheadLoggingEnabled(true) }
     internal val db: SQLiteDatabase = helper.writableDatabase
     private val writers = LinkedHashMap<Long, FileIndexWriter>()
@@ -92,7 +96,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         } finally { writing = false }
     }
 
-    internal fun hasIndexWithin(path: String): Boolean = synchronized(lock) {
+    internal fun hasIndexWithin(path: String): Boolean = lock.withLock {
         checkOpen()
         val scope = IndexPathScope(path)
         db.rawQuery("""SELECT 1 FROM index_directories WHERE present=1 AND ${scope.where("path")} AND
@@ -101,7 +105,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     }
 
     /** Management reads retain incomplete observations and distinguish explicit scan roots. */
-    internal fun browse(path: String?, checkpoint: () -> Unit = {}): List<IndexBrowserEntry> = synchronized(lock) {
+    internal fun browse(path: String?, checkpoint: () -> Unit = {}): List<IndexBrowserEntry> = lock.withLock {
         checkOpen()
         val actual = path?.let(::contentPath)
         val records = "d.id IN (SELECT directory_id FROM index_records)"
@@ -136,30 +140,95 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     }
 
     internal fun searchStored(path: String, nameLikes: List<String>, matchesName: (String) -> Boolean,
-        checkpoint: () -> Unit, visit: (IndexEntry) -> Boolean,
-    ): Unit = synchronized(lock) {
+        checkpoint: () -> Unit, cancellation: CancellationSignal? = null,
+        matchLimit: Int? = null, exactNameFilter: Boolean = false, foldAscii: Boolean = false,
+        includeDirectories: Boolean = true, includeFiles: Boolean = true,
+        visit: (IndexEntry) -> Boolean,
+    ) = lock.withCheckpoint(checkpoint) {
         checkOpen()
+        require(matchLimit == null || matchLimit > 0)
         val actual = contentPath(path)
         val scope = IndexPathScope(actual)
         // Keep SQLite on the path range; almost every directory has a NULL target_id.
         val storedScope = "${scope.where("d.path")} AND +d.target_id IS NULL"
-        val directories = directoryRowsSql("$storedScope AND d.path<>?" + nameLikeConditions("d.name", nameLikes.size))
-        val leaves = entryRowsSql(storedScope + nameLikeConditions("COALESCE(e.display_name,e.name)", nameLikes.size))
-        fun search(sql: String, arguments: Array<String>): Boolean = db.rawQuery(sql, arguments).use { cursor ->
-            while (cursor.moveToNext()) {
-                checkpoint()
-                if (!matchesName(cursor.getString(2))) continue
-                val entry = cursor.values().entry()
-                val logical = relocateIndexPath(entry.path, actual, path)
-                if (!visit(if (logical == entry.path) entry else entry.copy(key = logical, path = logical))) return@use false
-            }
-            true
+        fun nameConditions(column: String): String {
+            // SQLite LIKE folds ASCII. These are Kotlin ignoreCase's additional ASCII equivalents.
+            val name = if (foldAscii)
+                "replace(replace(replace(replace($column,'İ','i'),'ı','i'),'K','k'),'ſ','s')"
+            else column
+            return nameLikeConditions(name, nameLikes.size)
         }
-        if (search(directories, scope.arguments + actual + nameLikes)) search(leaves, scope.arguments + nameLikes)
+        val directoryLikes = nameConditions("d.name")
+        val directories = "$storedScope AND d.path<>?$directoryLikes"
+        val leaves = storedScope + nameConditions("COALESCE(e.display_name,e.name)")
+        val directoryArgs = scope.arguments + actual + nameLikes
+        val leafArgs = scope.arguments + nameLikes
+        var remaining = matchLimit
+        var stopped = false
+        fun consume(row: Cursor): Boolean {
+            checkpoint()
+            if (!matchesName(row.getString(2))) return true
+            val entry = row.values().entry()
+            val logical = relocateIndexPath(entry.path, actual, path)
+            remaining = remaining?.minus(1)
+            stopped = !visit(if (logical == entry.path) entry else entry.copy(key = logical, path = logical)) || remaining == 0
+            return !stopped
+        }
+        fun read(sql: String, args: Array<String>, limit: Int?, bookmark: ((Cursor) -> Unit)? = null): Int {
+            checkpoint()
+            val query = if (limit == null) sql else "$sql LIMIT ?"
+            val arguments = if (limit == null) args else args + limit.toString()
+            return db.rawQueryWithFactory(null, query, arguments, "", cancellation).use { cursor ->
+                while (cursor.moveToNext()) {
+                    bookmark?.invoke(cursor)
+                    if (!consume(cursor)) return@use 0
+                }
+                cursor.count
+            }
+        }
+        if (matchLimit == null || exactNameFilter) {
+            if (includeDirectories) read(directoryRowsSql(directories), directoryArgs, remaining)
+            if (includeFiles && !stopped) read(entryRowsSql(leaves), leafArgs, remaining)
+        } else {
+            // A SQLiteCursor counts its candidate rows before yielding the first one. Bound
+            // each cursor and resume from its last indexed key, even if Kotlin rejected the page.
+            val batchSize = 128
+            if (includeDirectories) {
+                val sql = directoryRowsSql("d.path>=? AND d.path<? AND d.path<>? AND +d.target_id IS NULL$directoryLikes") +
+                    " ORDER BY d.path"
+                val (_, lower, upper) = scope.arguments
+                var start = lower
+                var after = actual
+                do {
+                    val count = read(sql, arrayOf(start, upper, after) + nameLikes, batchSize) {
+                        start = it.getString(1)
+                    }
+                    after = start
+                } while (count == batchSize)
+            }
+            if (includeFiles && !stopped) {
+                var lastDirectory = "0"
+                var lastName = ""
+                val bookmark: (Cursor) -> Unit = {
+                    lastDirectory = it.getString(it.columnCount - 2)
+                    lastName = it.getString(it.columnCount - 1)
+                }
+                val keys = ",e.directory_id AS page_id,e.name AS page_name"
+                val sameDirectory = entryRowsSql("$leaves AND e.directory_id=? AND e.name>?", keys, entriesFirst = true) +
+                    " ORDER BY e.name"
+                val laterDirectories = entryRowsSql("$leaves AND e.directory_id>?", keys, entriesFirst = true) +
+                    " ORDER BY e.directory_id,e.name"
+                while (!stopped) {
+                    if (read(laterDirectories, leafArgs + lastDirectory, batchSize, bookmark) < batchSize) break
+                    // Resume within the last directory using both columns of the primary key.
+                    while (read(sameDirectory, leafArgs + lastDirectory + lastName, batchSize, bookmark) == batchSize) Unit
+                }
+            }
+        }
     }
 
     /** Forget facts, preserve referenced identities, and invalidate ancestor summaries atomically. */
-    internal fun forget(path: String) = synchronized(lock) {
+    internal fun forget(path: String) = lock.withLock {
         checkOpen()
         val actual = contentPath(path)
         overlappingWriters(actual).toList().forEach { it.close() }
@@ -182,7 +251,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     }
 
     /** Import owns the scope only during local SQLite work; network I/O has already finished. */
-    internal fun importPortable(input: File, root: String, replace: Boolean, validate: () -> Unit = {}) = synchronized(lock) {
+    internal fun importPortable(input: File, root: String, replace: Boolean, validate: () -> Unit = {}) = lock.withLock {
         checkOpen()
         check(!retired)
         if (blockingWriter(root) != null)
@@ -231,7 +300,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     private fun row(path: String): ContentValues? = db.rawQuery("SELECT * FROM index_directories WHERE path=?", arrayOf(path)).use {
         if (it.moveToFirst()) it.values() else null
     }
-    internal fun contentPath(path: String): String = synchronized(lock) {
+    internal fun contentPath(path: String): String = lock.withLock {
         if (aliasRevision != revision) {
             aliasTargets = db.rawQuery("""SELECT d.path,t.path,d.is_link,d.excluded_from_parent FROM index_directories d INDEXED BY index_directory_target
                 JOIN index_directories t ON t.id=d.target_id WHERE d.present=1 AND d.target_id IS NOT NULL""",null).use {
@@ -256,10 +325,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 if (target != null || parent == "/") break
                 parent = parentPath(parent)
             }
-            val replacement = target ?: return@synchronized resolved
+            val replacement = target ?: return@withLock resolved
             if (hop > 0) {
                 val visited = seen ?: hashSetOf(path).also { seen = it }
-                if (!visited.add(resolved)) return@synchronized path
+                if (!visited.add(resolved)) return@withLock path
             }
             resolved = (replacement.trimEnd('/') + resolved.removePrefix(parent)).ifEmpty { "/" }
         }
@@ -288,20 +357,20 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     }
 
     /** A covered observer may still scan for UI results; it simply receives no database sink. */
-    fun begin(root: IndexEntry, trigger: String, waitForOwner: Boolean = false): FileIndexWriter? = synchronized(lock) {
+    fun begin(root: IndexEntry, trigger: String, waitForOwner: Boolean = false): FileIndexWriter? = lock.withLock {
         checkOpen()
         require(root.kind == IndexKind.DIRECTORY || root.kind == IndexKind.DIRECTORY_SYMLINK && root.targetPath != null)
-        if (retired || !withinBudget()) return@synchronized null
+        if (retired || !withinBudget()) return@withLock null
         blockingWriter(root.key)?.let { owner ->
             if (waitForOwner) throw IndexScopeBusyException(owner.released)
-            return@synchronized null
+            return@withLock null
         }
         val canonical = root.targetPath?.let { root.copy(key=it,path=it,name=it.substringAfterLast('/'),kind=IndexKind.DIRECTORY,targetPath=null) }
         if (canonical != null) {
-            val writer = begin(canonical, trigger, waitForOwner) ?: return@synchronized null
+            val writer = begin(canonical, trigger, waitForOwner) ?: return@withLock null
             try {
                 write { directory(root, null, null) }
-                return@synchronized writer
+                return@withLock writer
             } catch (error: Exception) {
                 writer.finish(IndexAttempt.FAILED)
                 throw error
@@ -487,8 +556,8 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         db.execSQL("$scope DELETE FROM index_directories WHERE id IN (SELECT id FROM scope EXCEPT SELECT id FROM kept)", bounds)
         ids.clear()
     }
-    internal fun finished(writer: FileIndexWriter, outcome: IndexAttempt) = synchronized(lock) {
-        if (writers[writer.jobId] !== writer) return@synchronized
+    internal fun finished(writer: FileIndexWriter, outcome: IndexAttempt) = lock.withLock {
+        if (writers[writer.jobId] !== writer) return@withLock
         if (!writer.disabled && !retired) write {
             val rootId = id(writer.rootKey) ?: error("Scan root unavailable")
             for (directoryId in writer.openDirectories) {
@@ -713,7 +782,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         return full.copy(totals=summary, scanState=summary.scanState, directDirectories=direct)
     }
 
-    internal fun hasCompletedTaskCovering(path: String): Boolean = synchronized(lock) {
+    internal fun hasCompletedTaskCovering(path: String): Boolean = lock.withLock {
         var next = id(contentPath(path))
         var storageExcluded = false
         val seen = HashSet<Long>()
@@ -723,12 +792,12 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 FROM index_directories d LEFT JOIN index_records r ON r.directory_id=d.id
                 WHERE d.id=? AND d.present=1""", arrayOf(next.toString())).use { c ->
                 if (!c.moveToFirst()) null else CoverageNode(c.getString(0), c.nullableLong(1), c.getInt(2)!=0, c.getInt(3)!=0, c.getInt(4)!=0, c.getInt(5)!=0)
-            } ?: return@synchronized false
-            if (node.path == "/" && storageExcluded) return@synchronized false
+            } ?: return@withLock false
+            if (node.path == "/" && storageExcluded) return@withLock false
             // Recounted ancestor summaries can be incomplete because of a different branch.
             // The selected candidate is checked separately; task outcome proves provenance.
-            if (node.hasRecord) return@synchronized node.complete && !scanning(node.path)
-            if (node.rulesExcluded) return@synchronized false
+            if (node.hasRecord) return@withLock node.complete && !scanning(node.path)
+            if (node.rulesExcluded) return@withLock false
             storageExcluded = storageExcluded || node.storageExcluded
             next = node.parent
         }
@@ -736,17 +805,17 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     }
     private data class CoverageNode(val path: String, val parent: Long?, val rulesExcluded: Boolean,
         val storageExcluded: Boolean, val complete: Boolean, val hasRecord: Boolean)
-    internal fun scanning(path: String): Boolean = synchronized(lock) {
+    internal fun scanning(path: String): Boolean = lock.withLock {
         val actual = contentPath(path)
         blockingWriter(actual) != null
     }
-    internal fun candidate(directoryKey: String): IndexCandidate? = synchronized(lock) {
+    internal fun candidate(directoryKey: String): IndexCandidate? = lock.withLock {
         checkOpen()
-        if (retired) return@synchronized null
+        if (retired) return@withLock null
         val actual = contentPath(directoryKey)
-        val current = row(actual)?.takeIf { it.getAsInteger("present") == 1 } ?: return@synchronized null
+        val current = row(actual)?.takeIf { it.getAsInteger("present") == 1 } ?: return@withLock null
         var scan = IndexScanState.entries[current.getAsInteger("scan_state")]
-        if (scan == IndexScanState.FAILED) return@synchronized null
+        if (scan == IndexScanState.FAILED) return@withLock null
         if (blockingWriter(actual) != null) scan = IndexScanState.INTERRUPTED
         val attempt = db.rawQuery("SELECT state FROM index_records WHERE directory_id=?", arrayOf(current.getAsLong("id").toString())).use {
             if (it.moveToFirst()) IndexAttempt.entries[it.getInt(0)]
@@ -755,25 +824,25 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         IndexCandidate(directoryKey, directoryKey, revision, current.getAsLong("listed_ms"), scan, attempt)
     }
 
-    internal fun published(writer: FileIndexWriter): Boolean = synchronized(lock) {
-        if (closed || retired) return@synchronized false
+    internal fun published(writer: FileIndexWriter): Boolean = lock.withLock {
+        if (closed || retired) return@withLock false
         db.rawQuery("""SELECT 1 FROM index_records r JOIN index_directories d ON d.id=r.directory_id
             WHERE d.path=? AND r.run_id=? AND r.state=${IndexAttempt.COMPLETE.ordinal}
               AND d.present=1 AND d.scan_state=${IndexScanState.COMPLETE.ordinal}""",
             arrayOf(writer.rootKey, writer.jobId.toString())).use { it.moveToFirst() }
     }
 
-    internal fun acquire(candidate: IndexCandidate): FileIndexReader? = synchronized(lock) {
+    internal fun acquire(candidate: IndexCandidate): FileIndexReader? = lock.withLock {
         checkOpen()
-        if (retired || candidate.revision != revision) return@synchronized null
+        if (retired || candidate.revision != revision) return@withLock null
         newReader(candidate)
     }
-    internal fun acquireStored(path: String): FileIndexReader? = synchronized(lock) {
+    internal fun acquireStored(path: String): FileIndexReader? = lock.withLock {
         checkOpen()
-        if (retired) return@synchronized null
-        val current = row(contentPath(path))?.takeIf { it.getAsInteger("present") == 1 } ?: return@synchronized null
+        if (retired) return@withLock null
+        val current = row(contentPath(path))?.takeIf { it.getAsInteger("present") == 1 } ?: return@withLock null
         if (path == "/" && !db.rawQuery("SELECT 1 FROM index_records WHERE directory_id=?",
-                arrayOf(current.getAsLong("id").toString())).use { it.moveToFirst() }) return@synchronized null
+                arrayOf(current.getAsLong("id").toString())).use { it.moveToFirst() }) return@withLock null
         val scan = IndexScanState.entries[current.getAsInteger("scan_state")]
         val candidate = IndexCandidate(path,path,revision,current.getAsLong("listed_ms"),scan,
             if (scan == IndexScanState.COMPLETE) IndexAttempt.COMPLETE else IndexAttempt.LIMITED)
@@ -782,11 +851,11 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
 
     private fun newReader(candidate: IndexCandidate) = FileIndexReader(this, candidate).also { readers++ }
 
-    internal fun validateRead(expected: Long) = synchronized(lock) {
+    internal fun validateRead(expected: Long) = lock.withLock {
         checkOpen()
         if (retired || expected != revision) throw IndexChangedException()
     }
-    internal fun release() = synchronized(lock) { readers--; finishRetirement() }
+    internal fun release() = lock.withLock { readers--; finishRetirement() }
     internal fun directory(key: String): IndexDirectory {
         val actual = contentPath(key)
         return db.rawQuery(directoryRowsSql("d.path=?"), arrayOf(actual)).use {
@@ -796,11 +865,11 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             }
         }
     }
-    internal fun abandon(writer: FileIndexWriter) = synchronized(lock) {
+    internal fun abandon(writer: FileIndexWriter) = lock.withLock {
         runCatching { finished(writer, IndexAttempt.INTERRUPTED) }
         removeWriter(writer); finishRetirement()
     }
-    fun clear() = synchronized(lock) {
+    fun clear() = lock.withLock {
         checkOpen(); writers.values.forEach { it.disabled = true }; needsPrune = true
         write {
             db.delete("index_entries", null, null)
@@ -808,7 +877,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             db.execSQL("UPDATE index_records SET state=?,finished_ms=?", arrayOf(IndexAttempt.CANCELLED.ordinal, now()))
         }
     }
-    internal fun retire(onIdle: () -> Unit) = synchronized(lock) {
+    internal fun retire(onIdle: () -> Unit) = lock.withLock {
         retired = true; writers.values.forEach { it.disabled = true }
         if (file.exists()) clear()
         retirement = onIdle; finishRetirement()
@@ -820,7 +889,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             File(file.path+"-wal").length() + File(file.path+"-journal").length() < maxBytes
     }
     internal fun checkOpen() = check(!closed) { "File index is closed" }
-    override fun close() = synchronized(lock) { if (!closed) { check(writers.isEmpty() && readers == 0); helper.close(); closed = true } }
+    override fun close() = lock.withLock { if (!closed) { check(writers.isEmpty() && readers == 0); helper.close(); closed = true } }
 }
 
 internal fun Cursor.nullableLong(column: Int): Long? = if (isNull(column)) null else getLong(column)
@@ -837,3 +906,15 @@ internal fun ContentValues.directory(scan: IndexScanState = IndexScanState.entri
     entry(), scan, getAsLong("listed_ms"), IndexTotals(getAsLong("total_files"), getAsLong("total_dirs"), getAsLong("total_bytes"),
         getAsLong("unknown_sizes"), getAsLong("unsupported_entries"), scan, getAsLong("skipped_dirs")),
     getAsInteger("direct_leaves"), getAsLong("direct_bytes"), getAsInteger("direct_dirs"))
+
+/** Wait for a stored query's coordinator without ignoring cancellation behind a writer. */
+internal inline fun <T> ReentrantLock.withCheckpoint(checkpoint: () -> Unit, action: () -> T): T {
+    checkpoint()
+    while (!tryLock(25, TimeUnit.MILLISECONDS)) checkpoint()
+    try {
+        checkpoint()
+        return action()
+    } finally {
+        unlock()
+    }
+}

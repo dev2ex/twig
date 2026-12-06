@@ -1314,4 +1314,5 @@
     <string name="sqlite_blob_import_limit">檔案超過 %1$s 的 BLOB 匯入上限。</string>
     <string name="sqlite_add_row">新增資料列</string>
     <string name="sqlite_delete_row_confirm">要從資料庫刪除這筆資料嗎？</string>
+    <string name="index_instant_empty">沒有已儲存的索引</string>
 </resources>

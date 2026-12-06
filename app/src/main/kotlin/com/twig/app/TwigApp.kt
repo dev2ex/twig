@@ -2,6 +2,7 @@ package com.twig.app
 
 import android.app.Application
 import android.content.Context
+import com.twig.app.ui.InstantIndexSearchState
 import com.twig.core.FsRegistry
 import com.twig.fs.archive.SevenZFileSystem
 import com.twig.fs.archive.SingleFileSystem
@@ -11,6 +12,8 @@ import com.twig.fs.local.LocalFileSystem
 
 /** App entry point: apply the persisted theme as early as possible to avoid startup flash; also register the base sources that don't depend on user configuration. */
 class TwigApp : Application() {
+    internal val instantIndexSearchState = InstantIndexSearchState()
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(ServerCertificateTrust)

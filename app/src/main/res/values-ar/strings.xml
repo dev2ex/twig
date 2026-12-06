@@ -1314,4 +1314,5 @@
     <string name="sqlite_blob_import_limit">يتجاوز الملف حد استيراد BLOB البالغ %1$s.</string>
     <string name="sqlite_add_row">إضافة صف</string>
     <string name="sqlite_delete_row_confirm">هل تريد حذف هذا الصف من قاعدة البيانات؟</string>
+    <string name="index_instant_empty">لا توجد فهارس محفوظة</string>
 </resources>

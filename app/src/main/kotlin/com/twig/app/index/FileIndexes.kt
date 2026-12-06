@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.Environment
 import com.twig.app.ConnectionStore
 import com.twig.app.Connections
@@ -11,6 +12,7 @@ import com.twig.app.PrivateSpace
 import com.twig.app.Privileged
 import com.twig.app.StorageVolumes
 import com.twig.app.secure.Secrets
+import com.twig.app.ui.IndexNameQuery
 import com.twig.core.FsRegistry
 import com.twig.core.ListingState
 import com.twig.core.SearchSource
@@ -20,6 +22,7 @@ import java.io.Closeable
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import kotlin.concurrent.withLock
 
 /** Worker entry points for authorized filesystem observations and indexed search. */
 object FileIndexes {
@@ -234,7 +237,7 @@ internal class FileIndexRuntime(
         rules.localPolicy = (access.fs as? LocalFileSystem)?.scanPolicy(root)
         rules.setStoragePaths(binding.omittedRoots)
         val excludedPaths = rules.localPolicy?.excludedPaths.orEmpty()
-        val observer = synchronized(repository.lock) {
+        val observer = repository.lock.withLock {
             FileIndexObservation.begin(repository, root, trigger, { file ->
                 val metadata = binding.metadata(file)
                 if (!file.isDir) metadata else metadata.copy(
@@ -269,7 +272,7 @@ internal class FileIndexRuntime(
                 currentParent = null
                 try {
                     val allowed = access.fullValid() && binding.publishValid()
-                    synchronized(repository.lock) {
+                    repository.lock.withLock {
                         observer.finish(if (allowed) outcome else IndexAttempt.CANCELLED, allowed)
                         if (allowed && onPublished != null && observer.published()) onPublished()
                     }
@@ -358,9 +361,9 @@ internal class FileIndexRuntime(
         return store.sources().filter { it !in revoked }.map { IndexLibrary(it,connections[it]) }
     }
 
-    private fun storedRepository(source: FileIndexSource): FileIndexRepository? {
+    private fun storedRepository(source: FileIndexSource, checkpoint: () -> Unit = {}): FileIndexRepository? {
         authorizeCondition(!locked() && source !in revoked)
-        return store.openExisting(source)
+        return store.openExisting(source, checkpoint)
     }
 
     private fun storedSource(root: XFile): FileIndexSource? {
@@ -381,15 +384,23 @@ internal class FileIndexRuntime(
         return result
     }
 
-    internal fun searchStored(source: FileIndexSource, root: XFile, pattern: String,
-        checkpoint: () -> Unit, visit: (XFile) -> Boolean,
+    internal fun searchStored(source: FileIndexSource, root: XFile, query: IndexNameQuery, checkpoint: () -> Unit,
+        cancellation: CancellationSignal? = null, matchLimit: Int? = null,
+        includeDirectories: Boolean = true, includeFiles: Boolean = true,
+        visit: (XFile) -> Boolean,
     ) {
-        val repository = storedRepository(source) ?: return
-        val matches = com.twig.app.ui.searchMatcher(pattern)
-        repository.searchStored(root.path, com.twig.app.ui.indexSearchLikes(pattern), matches, {
+        val checkAccess = {
             checkpoint()
+            cancellation?.throwIfCanceled()
             authorizeCondition(!locked() && source !in revoked)
-        }) { entry -> visit(entry.toFile(root.scheme)) }
+        }
+        val repository = storedRepository(source, checkAccess) ?: return
+        val exactNameLikes = query.exactNameLikes.takeIf { matchLimit != null }
+        repository.searchStored(root.path, exactNameLikes ?: query.nameLikes, query.matches, checkAccess,
+            cancellation = cancellation, matchLimit = matchLimit, exactNameFilter = exactNameLikes != null,
+            foldAscii = exactNameLikes != null && query.foldAscii,
+            includeDirectories = includeDirectories, includeFiles = includeFiles,
+        ) { entry -> visit(entry.toFile(root.scheme)) }
         authorizeCondition(!locked() && source !in revoked)
     }
 

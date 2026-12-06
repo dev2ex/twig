@@ -6,7 +6,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.widget.LinearLayout
 
-/** File search can be disabled while its independent web-search shortcut remains available. */
+/** Scoped search can be disabled while its independent long-press shortcut remains available. */
 class SearchStripItem @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
     LinearLayout(context, attrs) {
     private val disabledGestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {

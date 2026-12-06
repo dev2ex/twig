@@ -3,6 +3,7 @@ package com.twig.app.index
 import java.io.Closeable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
+import kotlin.concurrent.withLock
 
 internal sealed interface IndexWriteEvent {
     data class Entry(val parent: String, val entry: IndexEntry) : IndexWriteEvent
@@ -34,14 +35,14 @@ class FileIndexWriter internal constructor(
         private set
     internal fun owns(path: String) = !disabled && (indexContains(rootKey, path) || additionalRoots.any { indexContains(it, path) })
     fun listing(parentKey: String, entries: Iterable<IndexEntry>, state: IndexListing = IndexListing.COMPLETE, coveredMs: Long): Boolean =
-        synchronized(repository.lock) {
-            if (ended) return@synchronized false
+        repository.lock.withLock {
+            if (ended) return@withLock false
             safely { for (entry in entries) append(parentKey, entry); completeListing(parentKey, state, coveredMs) }
         }
-    fun observe(parentKey: String, entry: IndexEntry): Boolean = synchronized(repository.lock) {
+    fun observe(parentKey: String, entry: IndexEntry): Boolean = repository.lock.withLock {
         if (ended) false else safely { append(parentKey, entry) }
     }
-    fun listed(parentKey: String, state: IndexListing, coveredMs: Long): Boolean = synchronized(repository.lock) {
+    fun listed(parentKey: String, state: IndexListing, coveredMs: Long): Boolean = repository.lock.withLock {
         if (ended) false else safely { completeListing(parentKey, state, coveredMs) }
     }
     private fun append(parentKey: String, entry: IndexEntry) {
@@ -69,8 +70,8 @@ class FileIndexWriter internal constructor(
         if (events.isNotEmpty()) { repository.apply(this, events); events.clear() }
         if (pending.isNotEmpty()) { repository.observe(this, pending); pending.clear() }
     }
-    fun finish(outcome: IndexAttempt = IndexAttempt.COMPLETE, publishCompleted: Boolean = true): Boolean = synchronized(repository.lock) {
-        if (ended) return@synchronized false
+    fun finish(outcome: IndexAttempt = IndexAttempt.COMPLETE, publishCompleted: Boolean = true): Boolean = repository.lock.withLock {
+        if (ended) return@withLock false
         require(outcome !in setOf(IndexAttempt.RUNNING, IndexAttempt.INTERRUPTED))
         if (!publishCompleted) retainCompletedRoot = false
         safely {

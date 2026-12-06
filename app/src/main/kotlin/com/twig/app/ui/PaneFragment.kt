@@ -261,8 +261,7 @@ class PaneFragment : Fragment() {
             when (node) {
                 is PaneViewModel.FileNode ->
                     if (node.expandable) {
-                        if (!keepOpen && DefaultApps.launchSaved(requireContext(), node.file)) return
-                        if (keepOpen) viewModel.toggleKeepingOpen(node) else viewModel.toggle(node)
+                        openExpandableRow(node, keepOpen)
                     } else if (node.file.scheme != "trash" || node.file.isReadable) {
                         if (node.indexBrowse) withLiveSources(listOf(node.file)) { open(node.file, node) } else open(node.file, node)
                     }
@@ -833,8 +832,8 @@ class PaneFragment : Fragment() {
     /**
      * Extensionless file: sniff its head (one small read, off the main thread) and open it with
      * the built-in viewer for what it turned out to be; anything unrecognised takes the same
-     * route as an unknown extension. Opened on its own — the sibling lists (image paging, the
-     * music queue) are built by extension and would not contain it.
+     * route as an unknown extension. Images and audio open on their own when the sibling
+     * lists, which are built by extension, do not contain the file.
      */
     private fun openSniffed(file: XFile, treeNode: PaneViewModel.FileNode? = null) {
         val ctx = requireContext()
@@ -859,9 +858,7 @@ class PaneFragment : Fragment() {
                     awaitingImageResult = true
                     ImageViewerActivity.start(ctx, listOf(file), 0, selection = adapter.selectedItems())
                 }
-                // Straight to the player rather than the music queue: the queue is rebuilt
-                // from its tracks' names, which would not say "audio".
-                OpenDispatch.BuiltIn.AUDIO -> MediaPlayerActivity.start(ctx, file)
+                OpenDispatch.BuiltIn.AUDIO -> openAudio(file)
                 OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file, asVideo = true)
                 else -> if (!OpenFiles.openWith(ctx, file)) showOpenAsMenu(file)
             }
@@ -1038,6 +1035,35 @@ class PaneFragment : Fragment() {
         viewModel.revealPath(target, focus)
     }
 
+    private fun openExpandableRow(node: PaneViewModel.FileNode, keepOpen: Boolean = false, reveal: Boolean = false) {
+        if (!keepOpen && DefaultApps.launchSaved(requireContext(), node.file)) return
+        if (reveal) {
+            if (mapMode) exitTreemap()
+            pendingScrollToCurrent = true
+        }
+        if (keepOpen) viewModel.toggleKeepingOpen(node) else viewModel.toggle(node)
+    }
+
+    internal fun openInstantIndexFile(file: XFile) {
+        val row = viewModel.state.value.rows.asSequence().filterIsInstance<PaneViewModel.FileNode>()
+            .firstOrNull { !it.indexBrowse && it.file.scheme == file.scheme && it.file.path == file.path }
+        if (row?.expandable == true) {
+            openExpandableRow(row.copy(file = file), reveal = true)
+            return
+        }
+        val sqlite = row == null && viewModel.isSqlite(file)
+        if (sqlite || row == null && viewModel.expandableArchive(file)) {
+            if (DefaultApps.launchSaved(requireContext(), file)) return
+            if (sqlite) {
+                mountFile(file, OpenType.SQLITE, XFile(file.scheme, file.parentPath, isDir = true))
+            } else {
+                mountFile(file, null, null)
+            }
+        } else {
+            open(file, row)
+        }
+    }
+
     /** Mount an externally opened file at the top of the tree and scroll to it. */
     internal fun mountFile(file: XFile, openAs: OpenType?, parent: XFile?) {
         if (mapMode) exitTreemap()
@@ -1072,7 +1098,7 @@ class PaneFragment : Fragment() {
         MediaPlayerActivity.startRecent(requireContext(), mark, fromStart)
     }
 
-    private fun jumpToHistory(e: HistoryEntry) {
+    internal fun jumpToHistory(e: HistoryEntry) {
         if (mapMode) exitTreemap()
         if (e.kind == "restic" && viewModel.resticHistoryNeedsPassword(e)) {
             promptResticPassword(e.repoPath) { password, result ->
@@ -4220,7 +4246,7 @@ class PaneFragment : Fragment() {
         }
     }
 
-    private fun toast(msg: String) =
+    internal fun toast(msg: String) =
         Toast.makeText(requireContext(), msg.ifBlank { getString(R.string.err_failed) }, Toast.LENGTH_SHORT).show()
 
     override fun onPause() {

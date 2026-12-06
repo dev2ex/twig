@@ -97,6 +97,31 @@ The action-strip Search follows the selected Index heading, source, directory or
 search-result heading. Stored-data search shares the filename, size and modification-date
 fields of ordinary search. The date filter and result rows use filesystem mtime.
 
+In the main screen, long-press Search to query saved filenames as you type. The
+filter to the left of the input selects libraries and entry types. All libraries,
+files and folders are selected on first use. Twig keeps the query and filters in memory
+for the app process and selects the restored query text when reopening the dialog.
+Read up to four selected libraries at a time through the private stored-data gate.
+The Index browser and instant search prepare the same filename query once per request
+and reuse it for each library. Plain queries require every keyword in the name.
+Wildcards use the same matcher as ordinary search. SQLite applies the instant search
+match limit directly when its name predicate
+can reproduce the matcher. Other queries read bounded batches and resume from the
+last candidate's key until Kotlin accepts 50 matches or exhausts the source.
+Cancelling a query also releases its worker when it is waiting for a store or library lock.
+As each library finishes, merge its first 50 matches into the displayed list and
+rank the combined results by keyword order, exact or prefix matches and gaps
+between terms. A failed library is reported alongside results from readable
+libraries. Keep the top result visible until the user scrolls. Highlight the
+matching keywords in each name. The list uses the Index tree's file icons and
+thumbnail rules, including local generation and cache-only remote previews.
+A file tap registers the live source with the pane before opening the file. It
+uses the existing tree row for an expandable file when available. Open failures
+are shown independently of incremental search updates. A directory tap opens
+that directory, and a file long press opens its containing directory. Both gestures
+dismiss the search and use Recent locations' navigation and loading indicator
+in the pane where search started.
+
 Index directories offer search, index deletion, usage, generation, slideshow, copy, compression
 and navigation. Navigation mounts the selected directory (or a file's containing directory)
 at the top of the opposite pane. File operations use the original backend identities.

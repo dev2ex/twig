@@ -3,6 +3,8 @@ package com.twig.app.index
 import android.content.Context
 import java.io.Closeable
 import java.io.File
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Worker-owned store, shared by all producers/readers. A binding adapter must
@@ -18,15 +20,16 @@ class FileIndexStore(
     private val context = context.applicationContext
     private val directory = File(this.context.noBackupFilesDir, "file-index")
     private val repositories = java.util.concurrent.ConcurrentHashMap<FileIndexSource, FileIndexRepository>()
+    private val lock = ReentrantLock()
     private var closed = false
 
     init { require(perSourceBudgetBytes > 0) }
 
-    @Synchronized fun open(source: FileIndexSource): FileIndexRepository {
+    fun open(source: FileIndexSource): FileIndexRepository = lock.withLock {
         check(!closed)
         discardMissing(source)
         repositories[source]?.let { check(!it.retired) { "File index source is being removed" }; return it }
-        return repositories.getOrPut(source) {
+        repositories.getOrPut(source) {
             check(directory.isDirectory || directory.mkdirs()) { "Cannot create private file index directory" }
             val file = File(directory, "${source.id}.db")
             // A second store must never mistake a live staged task for
@@ -41,20 +44,22 @@ class FileIndexStore(
         }
     }
 
-    @Synchronized internal fun openExisting(source: FileIndexSource): FileIndexRepository? {
-        check(!closed)
-        discardMissing(source)
-        if (repositories[source]?.retired == true) return null
-        if (!File(directory, "${source.id}.db").exists()) return null
-        return open(source)
-    }
+    internal fun openExisting(source: FileIndexSource, checkpoint: () -> Unit = {}): FileIndexRepository? =
+        lock.withCheckpoint(checkpoint) {
+            check(!closed)
+            discardMissing(source)
+            if (repositories[source]?.retired == true || !File(directory, "${source.id}.db").exists()) null
+            else open(source)
+        }
 
     /** Catalog only the app-private databases; never inspect indexed storage. */
-    @Synchronized internal fun sources(): List<FileIndexSource> = directory.listFiles().orEmpty().mapNotNull { file ->
-        val id = file.name.removeSuffix(".db")
-        if (file.extension == "db" && id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' })
-            FileIndexSource.stored(id) else null
-    }.sortedBy { it.id }
+    internal fun sources(): List<FileIndexSource> = lock.withLock {
+        directory.listFiles().orEmpty().mapNotNull { file ->
+            val id = file.name.removeSuffix(".db")
+            if (file.extension == "db" && id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' })
+                FileIndexSource.stored(id) else null
+        }.sortedBy { it.id }
+    }
 
     /** A manually deleted database must not leave future scans writing to an unlinked handle. */
     private fun discardMissing(source: FileIndexSource) {
@@ -63,7 +68,7 @@ class FileIndexStore(
     }
 
     /** Hide immediately; deletion waits for producers/readers to release their revision. */
-    @Synchronized fun remove(source: FileIndexSource, removed: () -> Unit = {}) {
+    fun remove(source: FileIndexSource, removed: () -> Unit = {}): Unit = lock.withLock {
         check(!closed)
         val file = File(directory, "${source.id}.db")
         val repository = repositories[source]
@@ -89,7 +94,7 @@ class FileIndexStore(
         }
     }
 
-    @Synchronized override fun close() {
+    override fun close(): Unit = lock.withLock {
         if (closed) return
         val entries = repositories.entries.iterator()
         while (entries.hasNext()) {
