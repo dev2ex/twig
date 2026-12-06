@@ -98,6 +98,8 @@ in the task references below.
   participate in `Prefs.uiSignature`; include persistent configuration in backups.
   See [UI and settings](docs/engineering/ui-and-settings.md) for recreation behavior.
 - **Commits**: English Conventional Commits, `type: task name — summary`.
+- **Compatibility and migration**: Ask the user before adding backward compatibility
+  or migration logic, including for data and settings created by development builds.
 - **Tests**: JVM tests live in the module's `test` source set. Run the checks appropriate
   to the change; Android UI testing follows the machine-local working conventions.
 

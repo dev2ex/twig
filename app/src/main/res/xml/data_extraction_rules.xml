@@ -19,6 +19,7 @@
         <exclude domain="sharedpref" path="twig_launcher_shortcuts.xml" />
         <!-- Website login data stays on this device. -->
         <exclude domain="root" path="app_webview/" />
+        <exclude domain="sharedpref" path="twig_html_preview.xml" />
         <!-- User files in Private space stay on this device. -->
         <exclude domain="root" path="private_space/" />
     </cloud-backup>
@@ -35,6 +36,7 @@
         <exclude domain="sharedpref" path="twig_launcher_shortcuts.xml" />
         <!-- Website login data stays on this device. -->
         <exclude domain="root" path="app_webview/" />
+        <exclude domain="sharedpref" path="twig_html_preview.xml" />
         <!-- User files in Private space stay on this device. -->
         <exclude domain="root" path="private_space/" />
     </device-transfer>

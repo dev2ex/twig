@@ -99,17 +99,7 @@ class WebsiteActivity : TwigActivity() {
         bookmarkId = { if (!isBrowserPage() && ::localSite.isInitialized) localSite.id else null },
         pageUrl = { if (::b.isInitialized) b.web.url else null })
     private val downloads = WebsiteDownloads(this)
-    private var upload: ValueCallback<Array<Uri>>? = null
-    private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val callback = upload
-        upload = null
-        val data = result.data
-        val uris = if (result.resultCode == RESULT_OK) {
-            data?.clipData?.let { clip -> Array(clip.itemCount) { clip.getItemAt(it).uri } }
-                ?: data?.data?.let { arrayOf(it) }
-        } else null
-        callback?.onReceiveValue(uris)
-    }
+    private val webFilePicker = WebViewFilePicker(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -504,19 +494,7 @@ class WebsiteActivity : TwigActivity() {
 
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>,
                 params: FileChooserParams): Boolean {
-                upload?.onReceiveValue(null)
-                upload = callback
-                try {
-                    picker.launch(params.createIntent().apply {
-                        setClass(this@WebsiteActivity, PickerActivity::class.java)
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
-                    })
-                } catch (_: ActivityNotFoundException) {
-                    upload?.onReceiveValue(null)
-                    upload = null
-                    Toast.makeText(this@WebsiteActivity, R.string.website_no_app, Toast.LENGTH_SHORT).show()
-                }
-                return true
+                return webFilePicker.open(callback, params)
             }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -1003,8 +981,7 @@ class WebsiteActivity : TwigActivity() {
         downloads.destroy()
         cancelCertificateRequests()
         hidePageFullscreen(restorePage = false)
-        upload?.onReceiveValue(null)
-        upload = null
+        webFilePicker.cancel()
         b.web.stopLoading()
         (b.web.parent as? android.view.ViewGroup)?.removeView(b.web)
         b.web.destroy()

@@ -3,7 +3,10 @@ package com.twig.app.ui
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
+import android.os.Parcelable
+import android.util.SparseArray
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
@@ -13,11 +16,14 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.widget.Toolbar
 import androidx.test.core.app.ApplicationProvider
+import com.twig.app.Format
 import com.twig.app.Prefs
 import com.twig.app.R
 import com.twig.app.TextCodec
 import com.twig.app.TextEncodingStore
+import com.twig.core.FileSystem
 import com.twig.core.FsRegistry
+import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
 import org.junit.After
 import org.junit.Assert.*
@@ -34,6 +40,7 @@ import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.nio.charset.Charset
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -56,6 +63,7 @@ class TextViewerSaveAsTest {
         shadowOf(Looper.getMainLooper()).idle()
         directory.deleteRecursively()
         FsRegistry.unregister("text-opaque")
+        FsRegistry.unregister("html-preview-test")
     }
 
     private fun await(condition: () -> Boolean) {
@@ -67,11 +75,11 @@ class TextViewerSaveAsTest {
         assertTrue("The asynchronous save/load did not finish", condition())
     }
 
-    private fun open(bytes: ByteArray, edit: Boolean = true, preview: Boolean = false) {
+    private fun open(bytes: ByteArray, edit: Boolean = true, preview: Boolean = false, scheme: String = "file") {
         source.writeBytes(bytes)
         controller = Robolectric.buildActivity(TextViewerActivity::class.java,
             Intent(ApplicationProvider.getApplicationContext(), TextViewerActivity::class.java)
-                .putExtra("scheme", "file").putExtra("path", source.path).putExtra("name", source.name)
+                .putExtra("scheme", scheme).putExtra("path", source.path).putExtra("name", source.name)
                 .putExtra("edit", edit).putExtra("preview", preview)).setup().visible()
         await { !ReflectionHelpers.getField<Boolean>(activity, "loading") }
         if (edit) assertTrue(ReflectionHelpers.getField<Boolean>(activity, "editMode"))
@@ -88,12 +96,32 @@ class TextViewerSaveAsTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    @Test fun `large HTML preview streams the complete document`() {
+    private fun viewerAction(title: Int): Boolean =
+        menu.performItemAction((0 until menu.size()).map { menu.getItem(it) }
+            .single { it.title == activity.getString(title) }, 0)
+
+    @Test fun `large HTML preview streams first and prepares source only on request`() {
         source = File(directory, "large page.html")
         val tail = "<p>End of document</p></body></html>"
-        val html = "<!doctype html><html><body><!--" + "x".repeat(1024 * 1024) + "-->" + tail
-        open(html.toByteArray(), edit = false, preview = true)
+        val head = "<!doctype html><html><body><!--".padEnd(8 * 1024 - 1, 'x')
+        val html = head + "中文" + "x".repeat(1024 * 1024) + "-->" + tail
+        val bytes = html.toByteArray()
+        val opens = AtomicInteger()
+        val stats = AtomicInteger()
+        val fileSystem = object : FileSystem by LocalFileSystem() {
+            override val scheme = "html-preview-test"
+            override fun openInput(file: XFile) = bytes.inputStream().also { opens.incrementAndGet() }
+            override fun stat(path: String): XFile {
+                stats.incrementAndGet()
+                return XFile(scheme, path, false, size = bytes.size.toLong())
+            }
+        }
+        FsRegistry.register(fileSystem)
+        open(bytes, edit = false, preview = true, scheme = fileSystem.scheme)
 
+        assertEquals(0, opens.get())
+        assertEquals(0, stats.get())
+        assertTrue(content.text.isEmpty())
         val webView = activity.findViewById<WebView>(R.id.webview)
         assertEquals(View.VISIBLE, webView.visibility)
         val url = requireNotNull(shadowOf(webView).lastLoadedUrl)
@@ -107,7 +135,41 @@ class TextViewerSaveAsTest {
         }
         val response = requireNotNull(webView.webViewClient.shouldInterceptRequest(webView, request))
         assertEquals("text/html", response.mimeType)
+        assertEquals("UTF-8", response.encoding)
         assertEquals(html, response.data.bufferedReader().use { it.readText() })
+        assertEquals(1, opens.get())
+        assertEquals(0, stats.get())
+        assertTrue(content.text.isEmpty())
+
+        assertTrue(viewerAction(R.string.viewer_edit))
+        await { content.text.isNotEmpty() }
+        val limit = 1024 * 1024
+        val notice = activity.getString(R.string.viewer_too_large, Format.size(limit.toLong()))
+        assertEquals(String(bytes, 0, limit, Charsets.UTF_8) + "\n\n" + notice, content.text.toString())
+        val hierarchy = SparseArray<Parcelable>()
+        activity.window.decorView.saveHierarchyState(hierarchy)
+        assertNull(hierarchy.get(R.id.content))
+        assertTrue(ReflectionHelpers.getField<Boolean>(activity, "truncated"))
+        assertFalse(ReflectionHelpers.getField<Boolean>(activity, "editMode"))
+        assertEquals(View.GONE, webView.visibility)
+        assertEquals(2, opens.get())
+        assertEquals(1, stats.get())
+        activity.onBackPressed()
+        assertEquals(View.VISIBLE, webView.visibility)
+    }
+
+    @Test fun `HTML pencil loads editable source on first use`() {
+        source = File(directory, "editable.html")
+        val html = "<p>第一行</p>"
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        open(TextCodec.encode(html, Charsets.UTF_8, bom)!!, edit = false, preview = true)
+        assertTrue(content.text.isEmpty())
+
+        assertTrue(viewerAction(R.string.viewer_edit))
+        await { ReflectionHelpers.getField<Boolean>(activity, "editMode") }
+        assertEquals(html, content.text.toString())
+        assertArrayEquals(bom, ReflectionHelpers.getField<ByteArray>(activity, "fileBom"))
+        assertEquals(View.GONE, activity.findViewById<WebView>(R.id.webview).visibility)
     }
 
     @Test fun `manual UTF16 without BOM is remembered across opens and Auto clears the override`() {
@@ -188,6 +250,40 @@ class TextViewerSaveAsTest {
         shadowOf(activity).receiveResult(started.intent, Activity.RESULT_OK, Intent()
             .putExtra(PickerActivity.EXTRA_PICKED_SCHEME, "file")
             .putExtra(PickerActivity.EXTRA_PICKED_PATH, destination.path))
+    }
+
+    @Test fun `HTML preview excludes hidden source from Activity saved state`() {
+        source = File(directory, "large.html")
+        val html = "<p>" + "a".repeat(530_000) + "</p>"
+        open(html.toByteArray(), edit = false, preview = true)
+        content.setText(html)
+
+        assertFalse(content.isSaveEnabled)
+        val hierarchy = SparseArray<Parcelable>()
+        activity.window.decorView.saveHierarchyState(hierarchy)
+        assertNull(hierarchy.get(R.id.content))
+        controller.saveInstanceState(Bundle())
+    }
+
+    @Test fun `HTML data download saves to a Twig directory without adopting the export`() {
+        source = File(directory, "original.html")
+        open("<html>Original</html>".toByteArray(), edit = false, preview = true)
+        val toggle = (0 until menu.size()).map { menu.getItem(it) }
+            .single { it.title == activity.getString(R.string.viewer_enable_javascript) }
+        assertTrue(menu.performItemAction(toggle, 0))
+        val web = activity.findViewById<WebView>(R.id.webview)
+        shadowOf(web).downloadListener.onDownloadStart(
+            "data:application/octet-stream;base64,AP8r", "", "attachment; filename=export.bin",
+            "application/octet-stream", 3,
+        )
+        await { ShadowDialog.getLatestDialog()?.isShowing == true }
+        chooseName("export.bin")
+        val destination = File(directory, "output").apply { mkdirs() }
+        chooseDirectory(destination)
+        val exported = File(destination, "export.bin")
+        await { exported.length() == 3L }
+        assertArrayEquals(byteArrayOf(0, -1, 43), exported.readBytes())
+        assertEquals(source.path, activity.intent.getStringExtra("path"))
     }
 
     @Test fun `save as preserves UTF8 BOM adopts the new file and later Save only changes that file`() {

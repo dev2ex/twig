@@ -362,6 +362,7 @@
     <string name="viewer_wrap">Ajuste de línea</string>
     <string name="viewer_line_numbers">Números de línea</string>
     <string name="viewer_load_external_resources">Cargar recursos externos</string>
+    <string name="viewer_enable_javascript">Activar JavaScript</string>
     <string name="viewer_text_bigger">Texto más grande</string>
     <string name="viewer_text_smaller">Texto más pequeño</string>
     <string name="hex_search_hint_text">Buscar texto</string>

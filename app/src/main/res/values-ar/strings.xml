@@ -367,6 +367,7 @@
     <string name="viewer_wrap">التفاف النص</string>
     <string name="viewer_line_numbers">أرقام الأسطر</string>
     <string name="viewer_load_external_resources">تحميل الموارد الخارجية</string>
+    <string name="viewer_enable_javascript">تفعيل JavaScript</string>
     <string name="viewer_text_bigger">تكبير النص</string>
     <string name="viewer_text_smaller">تصغير النص</string>
     <string name="hex_search_hint_text">بحث عن نص</string>

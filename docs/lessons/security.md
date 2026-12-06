@@ -163,6 +163,10 @@ option.**
     fingerprint prompt** (`gateBio`, also a per-Activity WeakHashMap): the biometric prompt is not
     an `AlertDialog`, so `gateDialogs[act]?.isShowing` cannot see it, and gating in both `onCreate`
     and `onResume` pops two fingerprint prompts.
+  - **Unlock results can arrive after the main Activity saves its fragment state**
+    (2026-12-07). A successful biometric callback attempted to add the pane
+    fragments and crashed. Defer pane initialization until `onPostResume` can
+    commit it, and check that the app is still unlocked before doing so.
   - **What can and cannot be tested**: `MemoryBio` (an in-memory AES key requiring no
     authentication) covers the `Secrets` side — the two keys really do coexist, field ciphertext is
     not rewritten, an invalidated key falls back to the master password, and turning the master

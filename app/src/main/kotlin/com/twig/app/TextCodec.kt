@@ -2,6 +2,7 @@ package com.twig.app
 
 import android.content.Context
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
@@ -104,6 +105,7 @@ object TextCodec {
         off: Int = 0,
         len: Int = bytes.size - off,
         charsets: List<Charset> = pref,
+        allowIncompleteTail: Boolean = false,
     ): Decoded {
         // 1) BOM. ★ Use strict decoding here too: a BOM only says "this is the
         // encoding the author originally saved in" — it does not guarantee the
@@ -111,11 +113,11 @@ object TextCodec {
         // recognised the encoding", the bad bytes get baked in on write-back.
         bomOf(bytes, off, len)?.let { (bom, cs) ->
             val n = bom.size
-            strict(bytes, off + n, len - n, cs)?.let { return Decoded(it, cs, bom) }
+            strict(bytes, off + n, len - n, cs, allowIncompleteTail)?.let { return Decoded(it, cs, bom) }
         }
         // 2) Strict UTF-8; 3) the user's ordered list
         for (cs in listOf(Charsets.UTF_8) + charsets) {
-            val s = strict(bytes, off, len, cs) ?: continue
+            val s = strict(bytes, off, len, cs, allowIncompleteTail) ?: continue
             if (!plausible(s)) continue
             return Decoded(s, cs, null)
         }
@@ -125,12 +127,24 @@ object TextCodec {
     }
 
     /** Strict decoding — if even one byte does not make sense, return null (no lenient substitution). */
-    fun strict(bytes: ByteArray, off: Int, len: Int, cs: Charset): String? = try {
-        cs.newDecoder()
+    fun strict(bytes: ByteArray, off: Int, len: Int, cs: Charset): String? =
+        strict(bytes, off, len, cs, allowIncompleteTail = false)
+
+    private fun strict(bytes: ByteArray, off: Int, len: Int, cs: Charset, allowIncompleteTail: Boolean): String? = try {
+        val decoder = cs.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes, off, len))
-            .toString()
+        val input = ByteBuffer.wrap(bytes, off, len)
+        if (allowIncompleteTail) {
+            val output = CharBuffer.allocate((len * decoder.maxCharsPerByte()).toInt() + 1)
+            if (decoder.decode(input, output, false).isUnderflow) {
+                String(output.array(), 0, output.position())
+            } else {
+                null
+            }
+        } else {
+            decoder.decode(input).toString()
+        }
     } catch (_: CharacterCodingException) {
         null
     } catch (_: Exception) {

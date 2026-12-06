@@ -366,6 +366,7 @@
     <string name="viewer_wrap">折り返し</string>
     <string name="viewer_line_numbers">行番号</string>
     <string name="viewer_load_external_resources">外部リソースを読み込む</string>
+    <string name="viewer_enable_javascript">JavaScript を有効にする</string>
     <string name="viewer_text_bigger">文字を大きく</string>
     <string name="viewer_text_smaller">文字を小さく</string>
     <string name="hex_search_hint_text">文字列を検索</string>

@@ -364,6 +364,7 @@
     <string name="viewer_wrap">Satır kaydırma</string>
     <string name="viewer_line_numbers">Satır numaraları</string>
     <string name="viewer_load_external_resources">Dış kaynakları yükle</string>
+    <string name="viewer_enable_javascript">JavaScript’i etkinleştir</string>
     <string name="viewer_text_bigger">Metni büyüt</string>
     <string name="viewer_text_smaller">Metni küçült</string>
     <string name="hex_search_hint_text">Metin ara</string>

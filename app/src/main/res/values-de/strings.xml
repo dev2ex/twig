@@ -358,6 +358,7 @@
     <string name="viewer_wrap">Zeilenumbruch</string>
     <string name="viewer_line_numbers">Zeilennummern</string>
     <string name="viewer_load_external_resources">Externe Ressourcen laden</string>
+    <string name="viewer_enable_javascript">JavaScript aktivieren</string>
     <string name="viewer_text_bigger">Größerer Text</string>
     <string name="viewer_text_smaller">Kleinerer Text</string>
     <string name="hex_search_hint_text">Text suchen</string>

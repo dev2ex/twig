@@ -358,6 +358,7 @@
     <string name="viewer_wrap">Quebra de linha</string>
     <string name="viewer_line_numbers">Números de linha</string>
     <string name="viewer_load_external_resources">Carregar recursos externos</string>
+    <string name="viewer_enable_javascript">Ativar JavaScript</string>
     <string name="viewer_text_bigger">Aumentar texto</string>
     <string name="viewer_text_smaller">Diminuir texto</string>
     <string name="hex_search_hint_text">Pesquisar texto</string>

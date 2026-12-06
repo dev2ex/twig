@@ -354,6 +354,7 @@
     <string name="viewer_wrap">Bungkus teks</string>
     <string name="viewer_line_numbers">Nomor baris</string>
     <string name="viewer_load_external_resources">Muat sumber daya eksternal</string>
+    <string name="viewer_enable_javascript">Aktifkan JavaScript</string>
     <string name="viewer_text_bigger">Perbesar teks</string>
     <string name="viewer_text_smaller">Perkecil teks</string>
     <string name="hex_search_hint_text">Cari teks</string>

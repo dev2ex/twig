@@ -1,6 +1,8 @@
 package com.twig.app.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,15 +12,18 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.view.View
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient.FileChooserParams
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import com.twig.app.TwigActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.twig.app.OpenFiles
 import com.twig.app.R
 import com.twig.app.SavedConnection
 import com.twig.app.StreamProvider
+import com.twig.app.TwigActivity
 import com.twig.app.TwigApp
 import com.twig.app.databinding.ActivityPickerBinding
 import com.twig.core.XFile
@@ -398,5 +403,48 @@ open class PickerActivity : TwigActivity(), PaneFragment.Host {
                 .putExtra(EXTRA_RETURN_PATH, true)
                 .putExtra(EXTRA_PICK_DIR, true)
                 .putExtra(EXTRA_REQUIRE_WRITABLE_DIR, requireWritable)
+    }
+}
+
+/** Returns Twig stream URIs for the files explicitly selected for a WebView. */
+internal class WebViewFilePicker(private val activity: AppCompatActivity) {
+    private var inFlight = false
+    private var pending: ValueCallback<Array<Uri>>? = null
+    private val picker = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        inFlight = false
+        val data = result.data
+        val uris = if (result.resultCode == Activity.RESULT_OK) {
+            data?.clipData?.let { clip -> Array(clip.itemCount) { clip.getItemAt(it).uri } }
+                ?: data?.data?.let { arrayOf(it) }
+        } else null
+        finish(uris)
+    }
+
+    fun open(callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+        if (inFlight) {
+            callback.onReceiveValue(null)
+            return true
+        }
+        pending = callback
+        inFlight = true
+        try {
+            picker.launch(params.createIntent().apply {
+                setClass(activity, PickerActivity::class.java)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+            })
+        } catch (_: ActivityNotFoundException) {
+            inFlight = false
+            cancel()
+            Toast.makeText(activity, R.string.website_no_app, Toast.LENGTH_SHORT).show()
+        }
+        return true
+    }
+
+    fun cancel() = finish(null)
+
+    private fun finish(uris: Array<Uri>?) {
+        val callback = pending
+        pending = null
+        callback?.onReceiveValue(uris)
     }
 }

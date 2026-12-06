@@ -2,7 +2,14 @@ package com.twig.app.ui
 
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.webkit.WebMessage
+import android.webkit.WebMessagePort
+import android.webkit.WebView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -10,16 +17,24 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.twig.app.Format
 import com.twig.app.R
 import com.twig.app.TwigApp
 import com.twig.app.Website
 import com.twig.core.CopyEngine
 import com.twig.core.XFile
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /** Website download confirmation and Twig's own destination picker. */
 internal class WebsiteDownloads(private val activity: AppCompatActivity) {
-    private class Draft(val site: Website, val url: String, val agent: String, var name: String, val size: Long) {
+    private class Draft(val site: Website?, val url: String, val agent: String, var name: String, val size: Long) {
         var destination = WebsiteDownloadTask.defaultDirectory()
     }
     private var draft: Draft? = null
@@ -37,7 +52,7 @@ internal class WebsiteDownloads(private val activity: AppCompatActivity) {
         showConfirmation(current)
     }
 
-    fun offer(site: Website, url: String, agent: String, disposition: String?, mime: String?, size: Long) {
+    fun offer(site: Website?, url: String, agent: String, disposition: String?, mime: String?, size: Long) {
         if (activity.isFinishing || activity.isDestroyed) return
         if (com.twig.app.WebsiteStore.normalizeUrl(url) != url) {
             Toast.makeText(activity, R.string.website_download_unsupported, Toast.LENGTH_LONG).show()
@@ -143,5 +158,159 @@ internal class WebsiteDownloads(private val activity: AppCompatActivity) {
         confirmation?.dismiss()
         confirmation = null
         draft = null
+    }
+}
+
+/** Saves browser-generated downloads without giving the page a native file API. */
+internal class PreviewDownloads(private val activity: AppCompatActivity, private val saveAs: SaveAsDialog) {
+    private val network = WebsiteDownloads(activity)
+    private val handler = Handler(Looper.getMainLooper())
+    private var decoding: Job? = null
+    private var port: WebMessagePort? = null
+    private val timeout = Runnable { fail() }
+
+    fun offer(view: WebView, origin: String, externalAllowed: Boolean, url: String, agent: String,
+        disposition: String?, mime: String?, size: Long) {
+        if (port != null || decoding?.isActive == true || saveAs.isBusy) {
+            Toast.makeText(activity, R.string.transfer_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val name = WebsiteDownloadTask.suggestedName(if (url.startsWith("data:")) "" else url, disposition, mime)
+        when {
+            url.startsWith("data:") -> {
+                decoding = activity.lifecycleScope.launch {
+                    val data = withContext(Dispatchers.Default) { decodeData(url) }
+                    if (data != null) saveAs.offerBytes(name, data)
+                    else Toast.makeText(activity, R.string.transfer_failed, Toast.LENGTH_LONG).show()
+                }
+            }
+            url.startsWith("blob:$origin/") -> {
+                if (size > MAX_BYTES) {
+                    Toast.makeText(activity, R.string.transfer_failed, Toast.LENGTH_LONG).show()
+                    return
+                }
+                read(view, origin, url, name)
+            }
+            externalAllowed && (url.startsWith("http://") || url.startsWith("https://")) &&
+                !TextViewerActivity.isScriptHost(Uri.parse(url).host) ->
+                network.offer(null, url, agent, disposition, mime, size)
+            else -> Toast.makeText(activity, R.string.transfer_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun read(view: WebView, origin: String, url: String, name: String) {
+        val channel = view.createWebMessageChannel()
+        val receiver = channel[0]
+        val sender = channel[1]
+        port = receiver
+        val data = ByteArrayOutputStream()
+        val token = UUID.randomUUID().toString()
+        handler.postDelayed(timeout, 15_000L)
+        receiver.setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
+            override fun onMessage(port: WebMessagePort, message: WebMessage) {
+                if (this@PreviewDownloads.port !== port) return
+                val value = message.data.orEmpty()
+                if (value == "done") {
+                    cancelRead()
+                    saveAs.offerBytes(name, data.toByteArray())
+                    return
+                }
+                val chunk = if (value.length in 1..MAX_ENCODED_CHUNK && value != "error") {
+                    runCatching { Base64.decode(value, Base64.NO_WRAP) }.getOrNull()
+                } else null
+                if (chunk == null || chunk.size > MAX_BYTES - data.size()) {
+                    fail()
+                } else {
+                    data.write(chunk)
+                }
+            }
+        })
+        // Transfer the port only to the current preview origin. The page can supply bytes,
+        // but only the native Save As dialog and directory picker can authorize a write.
+        view.evaluateJavascript(
+            """
+            (() => {
+                function start(event) {
+                    if (event.data !== ${JSONObject.quote(token)} || !event.ports.length) return;
+                    window.removeEventListener('message', start);
+                    const port = event.ports[0];
+                    (async () => {
+                        const response = await fetch(${JSONObject.quote(url)});
+                        if (!response.ok) throw new Error();
+                        const blob = await response.blob();
+                        if (blob.size > $MAX_BYTES) throw new Error();
+                        for (let offset = 0; offset < blob.size; offset += 32768) {
+                            const bytes = new Uint8Array(await blob.slice(offset, offset + 32768).arrayBuffer());
+                            let binary = '';
+                            for (const byte of bytes) binary += String.fromCharCode(byte);
+                            port.postMessage(btoa(binary));
+                        }
+                        port.postMessage('done');
+                    })().catch(() => port.postMessage('error'));
+                }
+                window.addEventListener('message', start);
+            })();
+            """.trimIndent().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+        ) {
+            if (port === receiver) {
+                view.postWebMessage(WebMessage(token, arrayOf(sender)), Uri.parse(origin))
+            } else {
+                sender.close()
+            }
+        }
+    }
+
+    fun cancelRead() {
+        decoding?.cancel()
+        decoding = null
+        val current = port
+        port = null
+        handler.removeCallbacks(timeout)
+        current?.close()
+    }
+
+    private fun fail() {
+        cancelRead()
+        if (!activity.isFinishing && !activity.isDestroyed) {
+            Toast.makeText(activity, R.string.transfer_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun stop() = network.stop()
+
+    fun destroy() {
+        cancelRead()
+        network.destroy()
+    }
+
+    companion object {
+        private const val MAX_BYTES = 8 * 1024 * 1024
+        private const val MAX_ENCODED_CHUNK = 44_000
+
+        internal fun decodeData(url: String): ByteArray? {
+            val comma = url.indexOf(',')
+            if (!url.startsWith("data:") || comma < 0) return null
+            val base64 = url.substring(0, comma).endsWith(";base64", ignoreCase = true)
+            val limit = if (base64) (MAX_BYTES + 2) / 3 * 4 else MAX_BYTES
+            if (url.length - comma - 1 > limit * 3) return null
+            val bytes = ByteArrayOutputStream()
+            var index = comma + 1
+            while (index < url.length) {
+                if (bytes.size() >= limit) return null
+                val char = url[index++]
+                if (char == '%') {
+                    if (index + 1 >= url.length) return null
+                    val high = url[index++].digitToIntOrNull(16) ?: return null
+                    val low = url[index++].digitToIntOrNull(16) ?: return null
+                    bytes.write(high * 16 + low)
+                } else {
+                    if (char.code > 127) return null
+                    bytes.write(char.code)
+                }
+            }
+            val raw = bytes.toByteArray()
+            val decoded = if (base64) runCatching { Base64.decode(raw, Base64.DEFAULT) }.getOrNull() else raw
+            return decoded?.takeIf { it.size <= MAX_BYTES }
+        }
     }
 }

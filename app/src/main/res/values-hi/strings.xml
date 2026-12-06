@@ -367,6 +367,7 @@
     <string name="viewer_wrap">पंक्ति लपेटें</string>
     <string name="viewer_line_numbers">पंक्ति नंबर</string>
     <string name="viewer_load_external_resources">बाहरी संसाधन लोड करें</string>
+    <string name="viewer_enable_javascript">JavaScript चालू करें</string>
     <string name="viewer_text_bigger">बड़ा टेक्स्ट</string>
     <string name="viewer_text_smaller">छोटा टेक्स्ट</string>
     <string name="hex_search_hint_text">टेक्स्ट खोजें</string>

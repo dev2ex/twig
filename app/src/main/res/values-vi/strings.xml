@@ -365,6 +365,7 @@
     <string name="viewer_wrap">Ngắt dòng</string>
     <string name="viewer_line_numbers">Số dòng</string>
     <string name="viewer_load_external_resources">Tải tài nguyên ngoài</string>
+    <string name="viewer_enable_javascript">Bật JavaScript</string>
     <string name="viewer_text_bigger">Tăng cỡ chữ</string>
     <string name="viewer_text_smaller">Giảm cỡ chữ</string>
     <string name="hex_search_hint_text">Tìm văn bản</string>

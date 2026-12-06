@@ -373,6 +373,7 @@
     <string name="viewer_wrap">Перенос слов</string>
     <string name="viewer_line_numbers">Номера строк</string>
     <string name="viewer_load_external_resources">Загрузить внешние ресурсы</string>
+    <string name="viewer_enable_javascript">Включить JavaScript</string>
     <string name="viewer_text_bigger">Увеличить текст</string>
     <string name="viewer_text_smaller">Уменьшить текст</string>
     <string name="hex_search_hint_text">Поиск текста</string>

@@ -9,12 +9,27 @@ Update this reference in place when behavior changes.
 Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 `MediaPlayerActivity` (ExoPlayer + ffmpeg software audio decoding).
 
-HTML opens in the built-in preview by default. The pencil opens the source editor
-for writable, fully decoded files. Source reads are capped at 1 MiB, and truncated
-files cannot be edited. When HTML exceeds that limit, WebView streams the full
-document from its filesystem backend. Relative resources continue to resolve
-from the document directory. JavaScript is disabled, and external resources
-require consent for each viewer session.
+HTML opens in the built-in preview by default. WebView streams the full document
+directly from its filesystem backend. With automatic encoding, Twig samples up to
+8 KiB from that same stream. The pencil prepares the source view on demand,
+including decoding, highlighting and checking whether the file is writable. It
+opens the editor when editing is available and the read-only source otherwise.
+Source reads are capped at 1 MiB, and truncated files cannot be edited. Relative
+resources continue to resolve from the document directory. HTML previews have separate JavaScript and external
+resource toggles, both off by default. Choices stay on this device and are keyed
+to the source and path for local, SAF and registered connection documents. Other
+virtual sources keep their choices for the current viewer session. WebView enables
+DOM storage with JavaScript and keeps site data per isolated origin so the same
+document can recover its data across opens. Scripted previews serve only scripts,
+stylesheets and images from the canonical directory tree of a directly accessible
+local file. Other backends support inline scripts. Content Security Policy limits
+resource loading to those uses and blocks filesystem reads through `fetch()` or
+XMLHttpRequest. Blob reads allow page exports. The external resource toggle
+permits HTTP(S) scripts, stylesheets and images. Markdown retains a session-only
+load action. Scripted pages use the same Twig file picker as Websites. Generated blob and data downloads up to 8 MiB
+use the shared Save as flow and Twig directory picker. HTTP(S) downloads use
+the Website transfer flow after external resource consent, without bookmark credentials
+or WebView cookies.
 
 Images opened from the Index tree page through the displayed images in that directory;
 both ordinary and indexed search results page through their result images, including

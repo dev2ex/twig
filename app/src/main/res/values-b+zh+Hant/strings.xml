@@ -369,6 +369,7 @@
     <string name="viewer_wrap">自動換行</string>
     <string name="viewer_line_numbers">行號</string>
     <string name="viewer_load_external_resources">載入外部資源</string>
+    <string name="viewer_enable_javascript">啟用 JavaScript</string>
     <string name="viewer_text_bigger">增大字號</string>
     <string name="viewer_text_smaller">減小字號</string>
     <string name="hex_search_text">文本</string>

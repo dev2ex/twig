@@ -367,6 +367,7 @@
     <string name="viewer_wrap">자동 줄바꿈</string>
     <string name="viewer_line_numbers">줄 번호</string>
     <string name="viewer_load_external_resources">외부 리소스 불러오기</string>
+    <string name="viewer_enable_javascript">JavaScript 사용</string>
     <string name="viewer_text_bigger">글자 크게</string>
     <string name="viewer_text_smaller">글자 작게</string>
     <string name="hex_search_hint_text">텍스트 검색</string>

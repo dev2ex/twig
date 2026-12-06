@@ -55,6 +55,7 @@ internal class SaveAsDialog private constructor(caller: ActivityResultCaller,
     }
 
     val isSaving get() = saving?.isCompleted == false
+    val isBusy get() = isSaving || prompt != null || pending != null
 
     fun offerBytes(name: String, bytes: ByteArray, onSaved: (Saved) -> Unit = {}) =
         offer(name, bytes.size.toLong(), { offset, count ->

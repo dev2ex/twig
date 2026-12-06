@@ -27,7 +27,7 @@ import okhttp3.Request
 
 /** In-memory download inputs: cookies and credentials never enter an Intent or persisted job. */
 internal class WebsiteDownloadTask(
-    val site: Website,
+    val site: Website?,
     val url: String,
     val userAgent: String,
     val name: String,
@@ -64,12 +64,14 @@ internal class WebsiteDownloadTask(
                 checkCancelled()
                 val builder = Request.Builder().url(target)
                 if (WebsiteCustomization.validUserAgent(userAgent) && userAgent.isNotBlank()) builder.header("User-Agent", userAgent)
-                WebsiteCustomization.headersFor(site, target).forEach { (key, value) -> builder.header(key, value) }
-                // Even an explicitly configured Cookie header must not be carried onto another origin.
-                if (builder.build().header("Cookie") == null) cookies(target)?.let { builder.header("Cookie", it) }
-                if (builder.build().header("Authorization") == null) {
-                    WebsiteCustomization.basicAuthFor(site, target, java.net.URI(target).host.orEmpty())?.let {
-                        builder.header("Authorization", Credentials.basic(it.first, it.second))
+                site?.let { website ->
+                    WebsiteCustomization.headersFor(website, target).forEach { (key, value) -> builder.header(key, value) }
+                    // Even an explicitly configured Cookie header must not be carried onto another origin.
+                    if (builder.build().header("Cookie") == null) cookies(target)?.let { builder.header("Cookie", it) }
+                    if (builder.build().header("Authorization") == null) {
+                        WebsiteCustomization.basicAuthFor(website, target, java.net.URI(target).host.orEmpty())?.let {
+                            builder.header("Authorization", Credentials.basic(it.first, it.second))
+                        }
                     }
                 }
                 val current = client.newCall(builder.build())
@@ -77,7 +79,7 @@ internal class WebsiteDownloadTask(
                 if (stopped()) current.cancel()
                 current.execute().use { response ->
                     checkCancelled()
-                    response.headers("Set-Cookie").forEach { acceptCookies(target, it) }
+                    if (site != null) response.headers("Set-Cookie").forEach { acceptCookies(target, it) }
                     if (response.code in setOf(301, 302, 303, 307, 308)) {
                         if (redirect == 10) throw IOException(ctx.getString(R.string.website_download_redirects))
                         val next = response.header("Location")?.let { response.request.url.resolve(it) }

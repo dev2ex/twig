@@ -4,6 +4,12 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Hidden HTML source exceeded the Activity state limit (2026-12-07)**. Opening
+  the file picker stopped the preview Activity, and Android serialized its hidden
+  source editor into the view hierarchy. The transaction exceeded Binder's limit
+  and crashed. Save editor view state only while actively editing. Read-only text
+  is derived from the file, including a truncated source opened from HTML preview.
+
 - **Minified code can freeze text measurement (2026-10-28)**: an 85 KB XML dump with
   a single 84,978-character line caused two Android 15 ANRs. The main-thread stacks
   were in `TextView.onMeasure → BoringLayout.isBoring → TextLine` (style comparison

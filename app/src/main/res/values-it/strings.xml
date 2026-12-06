@@ -359,6 +359,7 @@
     <string name="viewer_wrap">A capo automatico</string>
     <string name="viewer_line_numbers">Numeri di riga</string>
     <string name="viewer_load_external_resources">Carica risorse esterne</string>
+    <string name="viewer_enable_javascript">Abilita JavaScript</string>
     <string name="viewer_text_bigger">Ingrandisci testo</string>
     <string name="viewer_text_smaller">Riduci testo</string>
     <string name="hex_search_hint_text">Cerca testo</string>
