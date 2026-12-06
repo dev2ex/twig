@@ -128,7 +128,7 @@ class PlaylistDrawer(
             opts += activity.getString(R.string.music_export) to { export(pl) }
         }
         // "Now Playing" is a temporary list; renaming it means "save" it as a normal list — the menu label changes accordingly.
-        if (!pl.isFav && !pl.temporary) opts += activity.getString(if (pl.isNow) R.string.music_save else R.string.music_rename) to { rename(pl) }
+        if (!pl.isFav && !pl.temporary) opts += activity.getString(if (pl.isNow) R.string.music_save else R.string.action_rename) to { rename(pl) }
         if (!pl.fixed) opts += activity.getString(R.string.music_delete) to { confirmDelete(pl) }
         AlertDialog.Builder(activity)
             .setTitle(pl.name)
@@ -205,7 +205,7 @@ class PlaylistDrawer(
         if (pl.isFav || pl.temporary) return
         val input = android.widget.EditText(activity).apply { setText(pl.name) }
         AlertDialog.Builder(activity)
-            .setTitle(if (pl.isNow) R.string.music_save else R.string.music_rename)
+            .setTitle(if (pl.isNow) R.string.music_save else R.string.action_rename)
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = input.text.toString().trim()

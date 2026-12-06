@@ -210,9 +210,9 @@ class PrivilegedShell(
      * Runs outside the session (see the class doc). Closing the stream kills the
      * process, so abandoning a half-read file does not leave a `cat` running.
      */
-    fun openInput(cmd: String): InputStream {
+    fun openInput(cmd: String, onStderr: ((String) -> Unit)? = null): InputStream {
         val p = launcher.start(cmd)
-        val err = OneShotErr(p)
+        val err = OneShotErr(p, onStderr)
         return object : FilterInputStream(p.stdout) {
             private var checked = false
 
@@ -233,7 +233,10 @@ class PrivilegedShell(
                 if (checked) return
                 checked = true
                 val code = p.waitFor()
-                if (code != 0) throw IOException(err.message("read", code))
+                if (code != 0) {
+                    val message = err.message("read", code)
+                    throw PrivilegedReadException(code, err.finished, message)
+                }
             }
 
             override fun close() {
@@ -277,9 +280,11 @@ class PrivilegedShell(
     }
 
     /** stderr of one one-shot process, kept to explain a non-zero exit. */
-    private inner class OneShotErr(p: PrivilegedProcess) {
+    private inner class OneShotErr(p: PrivilegedProcess, onLine: ((String) -> Unit)? = null) {
         private val tail = ArrayDeque<String>()
-        private val reader = drainStderr(p, tail)
+        @Volatile var finished = false
+            private set
+        private val reader = drainStderr(p, tail, onLine) { finished = true }
 
         fun message(op: String, code: Int): String {
             // The process has exited, so stderr is at EOF or about to be; give the
@@ -300,10 +305,13 @@ class PrivilegedShell(
      * reason above, but folding it into the session's tail would attribute a `cat`'s
      * complaint to whatever command runs next.
      */
-    private fun drainStderr(p: PrivilegedProcess, tail: ArrayDeque<String>? = null): Thread {
+    private fun drainStderr(p: PrivilegedProcess, tail: ArrayDeque<String>? = null,
+        onLine: ((String) -> Unit)? = null, onComplete: (() -> Unit)? = null,
+    ): Thread {
         val t = Thread {
             runCatching {
                 BufferedReader(InputStreamReader(p.stderr)).forEachLine { line ->
+                    onLine?.invoke(line)
                     // Never errLock for a one-shot tail — see the lessons file on why the
                     // drain must not contend with exec.
                     val (buf, lock) = if (tail == null) errTail to errLock else tail to tail
@@ -312,6 +320,7 @@ class PrivilegedShell(
                         while (buf.size > ERR_KEEP) buf.removeFirst()
                     }
                 }
+                onComplete?.invoke()
             }
         }
         t.isDaemon = true
@@ -373,3 +382,5 @@ class PrivilegedShell(
         fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
     }
 }
+
+internal class PrivilegedReadException(val exitCode: Int, val diagnosticsComplete: Boolean, message: String) : IOException(message)

@@ -39,23 +39,25 @@ class StripItemsDialogTest {
             fun moveAndHide(dialog: AlertDialog) {
                 val list = dialog.findViewById<RecyclerView>(R.id.items)!!
                 layout(list)
-                val source = list.findViewHolderForAdapterPosition(0)!!
-                val target = list.findViewHolderForAdapterPosition(2)!!
+                val source = list.findViewHolderForAdapterPosition(4)!!
+                val target = list.findViewHolderForAdapterPosition(6)!!
                 source.itemView.findViewById<CheckBox>(R.id.visible).performClick()
+                assertFalse(source.itemView.findViewById<CheckBox>(R.id.toolbar).isEnabled)
                 val helper = (0 until list.itemDecorationCount).map { list.getItemDecorationAt(it) }
                     .filterIsInstance<ItemTouchHelper>().single()
                 val callback = ItemTouchHelper::class.java.getDeclaredField("mCallback")
                     .apply { isAccessible = true }.get(helper) as ItemTouchHelper.Callback
                 assertTrue(callback.onMove(list, source, target))
                 layout(list)
-                assertEquals("up", list.findViewHolderForAdapterPosition(2)!!.itemView.tag)
-                assertFalse(list.findViewHolderForAdapterPosition(2)!!.itemView.findViewById<CheckBox>(R.id.visible).isChecked)
+                assertEquals("up", list.findViewHolderForAdapterPosition(6)!!.itemView.tag)
+                assertFalse(list.findViewHolderForAdapterPosition(6)!!.itemView.findViewById<CheckBox>(R.id.visible).isChecked)
             }
             val canceled = StripItemsDialog.show(controller.get()) { fail("Cancel must not save") }
             moveAndHide(canceled)
             canceled.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             assertEquals(StripItems.all, Prefs.stripItemOrder(app))
+            assertEquals(setOf("terminal", "swap", "music", "menu"), Prefs.toolbarItems(app))
             assertTrue(Prefs.stripItemVisible(app, "up"))
             var saved = false
             val confirmed = StripItemsDialog.show(controller.get()) { saved = true }
@@ -63,12 +65,14 @@ class StripItemsDialogTest {
             confirmed.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             assertTrue(saved)
-            assertEquals(listOf("sort", "refresh", "up"), Prefs.stripItemOrder(app).take(3).map { it.id })
+            assertEquals(listOf("sort", "refresh", "up"), Prefs.stripItemOrder(app).drop(4).take(3).map { it.id })
             assertFalse(Prefs.stripItemVisible(app, "up"))
+            assertFalse("up" in Prefs.toolbarItems(app))
+            assertTrue(Prefs.stripItemVisible(app, "menu"))
             val reopened = StripItemsDialog.show(controller.get()) { }
             val list = reopened.findViewById<RecyclerView>(R.id.items)!!
             layout(list)
-            assertFalse(list.findViewHolderForAdapterPosition(2)!!.itemView.findViewById<CheckBox>(R.id.visible).isChecked)
+            assertFalse(list.findViewHolderForAdapterPosition(6)!!.itemView.findViewById<CheckBox>(R.id.visible).isChecked)
             reopened.dismiss()
         } finally {
             controller.pause().stop().destroy()

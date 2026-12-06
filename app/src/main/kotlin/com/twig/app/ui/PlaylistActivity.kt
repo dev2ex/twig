@@ -94,7 +94,7 @@ class PlaylistActivity : TwigActivity() {
                 if (playlistId == oldId) {
                     playlistId = renamed.id
                     intent.putExtra(EXTRA_ID, renamed.id)
-                    renameItem?.setTitle(if (renamed.isNow) R.string.music_save else R.string.music_rename)
+                    renameItem?.setTitle(if (renamed.isNow) R.string.music_save else R.string.action_rename)
                     reload()
                 }
             })
@@ -117,7 +117,7 @@ class PlaylistActivity : TwigActivity() {
                 if (manualSort) commitOrder(adapter.allItems())
             }
         }).also { it.attachToRecyclerView(b.list) }
-        searchItem = b.toolbar.menu.add(R.string.viewer_search).apply {
+        searchItem = b.toolbar.menu.add(R.string.action_search).apply {
             setIcon(R.drawable.ic_search)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(); true }
@@ -137,7 +137,7 @@ class PlaylistActivity : TwigActivity() {
                 true
             }
             if (playlistId != Playlist.FAV) {
-                renameItem = b.toolbar.menu.add(if (playlistId == Playlist.NOW) R.string.music_save else R.string.music_rename)
+                renameItem = b.toolbar.menu.add(if (playlistId == Playlist.NOW) R.string.music_save else R.string.action_rename)
                     .setOnMenuItemClickListener { playlist?.let(plDrawer::rename); true }
             }
         }

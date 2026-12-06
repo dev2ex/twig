@@ -25,7 +25,7 @@
             android:paddingStart="12dp"
             android:paddingEnd="8dp"
             android:background="@null"
-            android:hint="@string/viewer_search"
+            android:hint="@string/action_search"
             android:textSize="14sp"
             android:textColor="@color/text_primary"
             android:inputType="text"

@@ -1,18 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">Pannello 1</string>
     <string name="pane_right">Pannello 2</string>
     <string name="action_up">Cartella superiore</string>
     <string name="action_refresh">Aggiorna</string>
     <string name="strip_up">Su</string>
-    <string name="strip_refresh">Aggiorna</string>
     <string name="strip_new_folder">Nuovo</string>
     <string name="strip_copy">Copia</string>
     <string name="strip_move">Sposta</string>
     <string name="strip_rename">Rinomina</string>
     <string name="strip_compress">Comprimi</string>
-    <string name="strip_delete">Elimina</string>
     <string name="confirm_delete_server">Eliminare il server %1$s?</string>
     <string name="msg_pick_dir_first">Tocca prima una cartella come destinazione</string>
     <string name="msg_pick_other_dir_first">Tocca prima una cartella nell’altro pannello come destinazione</string>
@@ -29,14 +26,14 @@
     <string name="action_remember_location">Ricorda ultima posizione</string>
     <string name="action_fullscreen">Schermo intero (nascondi barra di stato)</string>
     <string name="sort_by">Ordina per</string>
-    <string name="sort_name">Nome</string>
+    <string name="sort_name">Nome: 1 → 2 → 10 (ordine naturale)</string>
     <string name="sort_size">Dimensione</string>
     <string name="sort_ext">Estensione</string>
     <string name="sort_date">Data</string>
     <string name="sort_reversed">Invertito</string>
+    <string name="sort_files_first">Prima i file</string>
+    <string name="sort_files_by">Ordine file</string>
     <string name="sort_folders_by">Ordine cartelle</string>
-    <string name="sort_date_old">Data: meno recente → più recente</string>
-    <string name="sort_date_new">Data: più recente → meno recente</string>
     <string name="density_compact">Compatta</string>
     <string name="density_normal">Normale</string>
     <string name="density_large">Ampia</string>
@@ -45,7 +42,6 @@
     <string name="text_size_large">Grande</string>
     <string name="action_new_folder">Nuova cartella</string>
     <string name="action_new_text">Nuovo file di testo</string>
-    <string name="new_text_default">untitled.txt</string>
     <string name="new_text_exists">%1$s esiste già</string>
     <string name="action_copy_to_other">Copia nell’altro pannello</string>
     <string name="action_move_to_other">Sposta nell’altro pannello</string>
@@ -58,10 +54,8 @@
     <string name="file_info">Proprietà</string>
     <string name="info_loading">Caricamento…</string>
     <string name="info_failed">Lettura non riuscita</string>
-    <string name="info_tab_hash">Hash</string>
     <string name="info_hash_compute">Calcola (legge l’intero file)</string>
     <string name="info_hash_computing">Calcolo…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">Differenza precedente</string>
     <string name="diff_next">Differenza successiva</string>
     <string name="strip_map">Spazio</string>
@@ -73,14 +67,17 @@
     <string name="menu_swap_pane">Passa all’altro pannello</string>
     <string name="strip_term">Terminale</string>
     <string name="strip_swap">Pannelli</string>
-    <string name="strip_menu">Menu</string>
-    <string name="strip_search">Cerca</string>
+    <string name="action_search">Cerca</string>
+    <string name="strip_pattern">Schema</string>
+    <string name="pattern_history">Schemi recenti</string>
+    <string name="pattern_files">File</string>
+    <string name="pattern_invert">Inverti selezione</string>
+    <string name="pattern_no_matches">Nessun elemento corrispondente</string>
     <string name="strip_share">Condividi</string>
     <string name="strip_history">Recenti</string>
     <string name="history_title">Cronologia</string>
     <string name="history_empty">Nessuna cronologia</string>
     <string name="history_clear">Cancella</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">Questa connessione non esiste più</string>
     <string name="history_continue">Continua a guardare</string>
     <string name="history_locations">Posizioni recenti</string>
@@ -98,7 +95,6 @@
     <string name="err_goto_not_dir">%1$s non è una cartella</string>
     <string name="action_add_favorite">Aggiungi ai preferiti</string>
     <string name="action_remove_favorite">Rimuovi dai preferiti</string>
-    <string name="action_rename_favorite">Rinomina</string>
     <string name="action_show_compare_paths">Mostra entrambi i percorsi</string>
     <string name="compare_paths_msg">Sinistra: %1$s\nDestra: %2$s</string>
     <string name="action_clip_add">Copia negli appunti</string>
@@ -120,12 +116,10 @@
     <string name="action_pin_shortcut">Aggiungi scorciatoia alla schermata iniziale</string>
     <string name="pin_shortcut_unsupported">Questo launcher non supporta scorciatoie fissate</string>
     <string name="shortcut_open_mode_title">Apri scorciatoia con</string>
-    <string name="shortcut_open_auto">Automatico (come al tocco)</string>
     <string name="shortcut_source_unavailable">Origine non raggiungibile; apertura di Twig</string>
     <string name="confirm_remove_favorite">Rimuovere %1$s dai preferiti?</string>
     <string name="action_rename">Rinomina</string>
-    <string name="hint_name">Nome</string>
-    <string name="dialog_ok">OK</string>
+    <string name="common_name">Nome</string>
     <string name="dialog_cancel">Annulla</string>
     <string name="perm_needed_title">Accesso alla memoria necessario</string>
     <string name="perm_needed_msg">Twig richiede l’accesso a tutti i file. Attivalo nella pagina delle impostazioni seguente.</string>
@@ -141,7 +135,6 @@
     <string name="action_connect_sftp">Aggiungi server SFTP</string>
     <string name="action_connect_webdav">Aggiungi WebDAV</string>
     <string name="action_connect_s3">Aggiungi spazio S3</string>
-    <string name="s3_endpoint">Endpoint (https://s3.region.amazonaws.com)</string>
     <string name="s3_access_key">ID chiave di accesso</string>
     <string name="s3_secret_key">Chiave di accesso segreta</string>
     <string name="s3_bucket">Bucket / prefisso (facoltativo; vuoto = tutti)</string>
@@ -159,6 +152,7 @@
     <string name="action_settings">Impostazioni</string>
     <string name="action_view_mode">Vista</string>
     <string name="action_thumbs">Miniature</string>
+    <string name="view_mode_compact">Elenco · Compatto</string>
     <string name="view_mode_grid_off">Elenco</string>
     <string name="view_mode_grid_media">Griglia · Solo media</string>
     <string name="view_mode_grid_all">Griglia · Tutti i file</string>
@@ -167,13 +161,10 @@
     <string name="theme_light">Chiaro</string>
     <string name="theme_dark">Scuro</string>
     <string name="conn_connect">Connetti</string>
-    <string name="conn_delete">Elimina</string>
     <string name="no_saved_connections">Nessuna connessione salvata</string>
     <string name="saf_failed">Apertura SAF non riuscita: %1$s</string>
-    <string name="ftp_host">Host</string>
     <string name="ftp_port">Porta</string>
-    <string name="ftp_user">Nome utente</string>
-    <string name="ftp_pass">Password</string>
+    <string name="common_username">Nome utente</string>
     <string name="conn_name">Nome/nota (facoltativo)</string>
     <string name="sftp_pass_hint">Password / passphrase della chiave privata (facoltativa)</string>
     <string name="sftp_key">File della chiave privata (facoltativo)</string>
@@ -210,12 +201,10 @@
     <string name="viewer_too_large">(File grande; mostrati solo i primi %1$s)</string>
     <string name="viewer_load_failed">Lettura non riuscita: %1$s</string>
     <string name="player_audio_disabled">Decodifica audio non riuscita (origine forse danneggiata); video senza audio</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">Blocca orientamento</string>
     <string name="player_orientation_locked">Orientamento bloccato</string>
     <string name="player_orientation_auto">Orientamento di sistema</string>
     <string name="player_brightness">Luminosità %1$d%%</string>
-    <string name="player_volume">Volume %1$d%%</string>
     <string name="player_audio_off">Traccia audio disattivata</string>
     <string name="player_audio_on">Traccia audio attivata</string>
     <string name="player_subtitles_on">Sottotitoli attivati</string>
@@ -359,18 +348,17 @@
     <string name="compare_remove_confirm">Eliminare il confronto salvato %1$s?</string>
     <string name="compare_save_unsupported">Origine non salvabile (snapshot restic e archivi non riapribili in seguito)</string>
     <string name="compare_open_failed">Uno dei lati non è raggiungibile</string>
-    <string name="open_how">Apri con</string>
-    <string name="open_with_app">Altra app</string>
+    <string name="open_as">Apri come…</string>
+    <string name="open_type_hex">Esadecimale</string>
+    <string name="open_type_archive">Archivio</string>
+    <string name="open_type_webpage">Pagina web</string>
+    <string name="open_type_any">Qualsiasi tipo (*/*)</string>
+    <string name="shortcut_open_other_app">Altra app</string>
     <string name="open_with_external">Apri con altra app</string>
-    <string name="open_hex">Visualizza esadecimale</string>
-    <string name="open_text">Visualizza testo</string>
-    <string name="open_video">Visualizza video</string>
-    <string name="open_as_archive">Apri come archivio</string>
     <string name="viewer_theme">Schema colori</string>
     <string name="viewer_theme_follow_app">Segui l\'app (Twig)</string>
     <string name="viewer_wrap">A capo automatico</string>
     <string name="viewer_line_numbers">Numeri di riga</string>
-    <string name="viewer_search">Cerca</string>
     <string name="viewer_load_external_resources">Carica risorse esterne</string>
     <string name="viewer_text_bigger">Ingrandisci testo</string>
     <string name="viewer_text_smaller">Riduci testo</string>
@@ -405,7 +393,6 @@
     <string name="share_add_server_hint">Aggiungi prima questo tipo di server nella schermata principale</string>
     <string name="music_manual_sort">Ordine manuale (trascina)</string>
     <string name="music_sort_title">Titolo</string>
-    <string name="music_sort_album">Album</string>
     <string name="music_sort_artist">Artista</string>
     <string name="music_sort_artist_album_track">Artista → album → traccia</string>
     <string name="music_sort_path">Percorso</string>
@@ -421,7 +408,6 @@
     <string name="music_playlists">Playlist</string>
     <string name="music_new_playlist">Nuova playlist</string>
     <string name="music_new_playlist_hint">Nome playlist</string>
-    <string name="music_rename">Rinomina</string>
     <string name="music_export">Esporta</string>
     <string name="music_export_missing">La playlist non esiste più</string>
     <string name="music_export_source_missing">Origine non disponibile: %1$s</string>
@@ -472,7 +458,6 @@
     <string name="install_failed">Installazione non riuscita: %1$s</string>
     <string name="install_done">Installate</string>
     <string name="install_need_permission">Twig richiede il permesso di installare app sconosciute per i pacchetti.</string>
-    <string name="install_settings">Apri impostazioni</string>
     <string name="capacity_format">%1$s liberi / %2$s totali</string>
     <string name="action_add_smb">Aggiungi server SMB…</string>
     <string name="action_add_ftp">Aggiungi server FTP…</string>
@@ -515,7 +500,6 @@
     <string name="settings_grid_names_desc">Disattivato: solo miniatura; tieni premuto per vedere il nome</string>
     <string name="settings_section_slideshow">Presentazione</string>
     <string name="settings_slideshow_interval">Intervallo</string>
-    <string name="settings_slideshow_interval_n">%1$d s</string>
     <string name="settings_slideshow_shuffle">Casuale per impostazione predefinita</string>
     <string name="settings_slideshow_shuffle_desc">Le presentazioni dal menu cartella partono casuali; cambia con il pulsante casuale</string>
     <string name="settings_slideshow_loop">Ripeti</string>
@@ -538,7 +522,6 @@
     <string name="settings_text_charsets">Codifica testo</string>
     <string name="charsets_none">Solo Unicode</string>
     <string name="charsets_dialog_note">Per testi non Unicode si provano le codifiche selezionate in ordine; vince la prima senza errori. Metti per ultime quelle a byte singolo (windows-125x, ISO-8859-x, KOI8-R): accettano quasi tutto.</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">Sposta su</string>
     <string name="charset_move_down">Sposta giù</string>
     <string name="charset_lang_zh_cn">Cinese semplificato</string>
@@ -557,7 +540,6 @@
     <string name="charset_lang_central">Europa centrale</string>
     <string name="settings_section_player">Lettore video</string>
     <string name="settings_longpress_speed">Velocità tenendo premuto</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">Ricorda posizione di riproduzione</string>
     <string name="settings_resume_playback_desc">Riprende i video. Dimentica quelli finiti; conserva fino a %1$d titoli</string>
     <string name="settings_fill_cutout">Video sotto il foro della fotocamera</string>
@@ -582,9 +564,7 @@
     <string name="settings_section_privileged">Accesso privilegiato</string>
     <string name="settings_privileged">Accesso elevato ai file</string>
     <string name="settings_privileged_desc">Leggi e scrivi cartelle non accessibili all’app, come /data e Android/data</string>
-    <string name="priv_mode_off">Disattivato</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
+    <string name="common_off">Disattivato</string>
     <string name="priv_state_off">Disattivato</string>
     <string name="priv_state_root">Root — esecuzione con UID 0</string>
     <string name="priv_state_shizuku">Shizuku — esecuzione come shell (UID %1$d)</string>
@@ -672,10 +652,7 @@
     <string name="treemap_path_summary">%1$s · %2$s · %3$d elementi</string>
     <string name="info_section_basic">Generale</string>
     <string name="info_section_image">Immagine</string>
-    <string name="info_section_media">Media</string>
-    <string name="info_section_app">App</string>
     <string name="info_selected">Selezionati</string>
-    <string name="info_name">Nome</string>
     <string name="info_path">Percorso</string>
     <string name="info_copied">Copiato</string>
     <string name="info_source">Origine</string>
@@ -685,13 +662,16 @@
     <string name="info_contains_value">%1$d cartelle, %2$d file</string>
     <string name="info_contains_all">Contiene (tutto)</string>
     <string name="info_total_size">Dimensione totale</string>
-    <string name="info_size">Dimensione</string>
+    <string name="common_size">Dimensione</string>
     <string name="info_size_value">%1$s (%2$s byte)</string>
     <string name="info_modified">Modificato</string>
     <string name="info_writable">Scrivibile</string>
     <string name="info_yes">Sì</string>
-    <string name="info_no">No</string>
     <string name="info_default_app">App predefinita</string>
+    <string name="default_app_choose">Scegli app predefinita</string>
+    <string name="default_app_matching">Tipo compatibile</string>
+    <string name="default_app_all">Tutti i tipi */*</string>
+    <string name="default_app_automatic">Ripristina scelta automatica</string>
     <string name="info_dimensions">Dimensioni</string>
     <string name="info_taken_at">Data di scatto</string>
     <string name="info_camera">Fotocamera</string>
@@ -700,15 +680,11 @@
     <string name="info_focal">Lunghezza focale</string>
     <string name="info_rotation">Rotazione</string>
     <string name="info_duration">Durata</string>
-    <string name="info_bitrate">Bitrate</string>
     <string name="info_container">Contenitore</string>
     <string name="info_resolution">Risoluzione</string>
     <string name="info_samplerate">Frequenza di campionamento</string>
     <string name="info_title">Titolo</string>
     <string name="info_artist">Artista</string>
-    <string name="info_album">Album</string>
-    <string name="info_track_video">Video</string>
-    <string name="info_track_audio">Audio</string>
     <string name="info_track_subtitle">Sottotitoli</string>
     <string name="info_app_name">Nome app</string>
     <string name="info_package">Pacchetto</string>
@@ -723,8 +699,6 @@
     <string name="info_splits_value">base + %d parti (copiate come XAPK)</string>
     <string name="info_apk_path">Percorso APK</string>
     <string name="info_data_dir">Cartella dati</string>
-    <string name="info_channel_mono">Mono</string>
-    <string name="info_channel_stereo">Stereo</string>
     <string name="info_channel_n">%d canali</string>
     <string name="git_changes_n">Modifiche (%d)</string>
     <string name="git_other_branches">Altri rami</string>
@@ -755,7 +729,6 @@
     <string name="share_copy_address">Copia indirizzo</string>
     <string name="share_copied">Indirizzo copiato</string>
     <string name="share_address_more">Accessibile anche su: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">sola lettura</string>
     <string name="share_mode_writable">scrivibile</string>
     <string name="share_auth_on">password impostata</string>
@@ -765,26 +738,20 @@
     <string name="share_bad_port">La porta deve essere tra 1024 e 65535</string>
     <string name="share_failed">Impossibile avviare condivisione: %s</string>
     <string name="share_notif_title">Condivisione su %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Cerca dispositivi Twig</string>
     <string name="share_scanning">Ricerca dispositivi nella rete locale…</string>
     <string name="share_scan_none">Nessun dispositivo Twig condivide su questa rete.</string>
     <string name="share_scan_found">Dispositivi trovati</string>
     <string name="share_scan_added">Aggiunto %s</string>
     <string name="share_web_sources">Tutte le origini</string>
-    <string name="share_web_name">Nome</string>
-    <string name="share_web_size">Dimensione</string>
     <string name="share_web_modified">Modificato</string>
     <string name="share_web_empty">Questa cartella è vuota</string>
     <string name="share_web_upload">Carica</string>
-    <string name="share_web_new_folder">Nuova cartella</string>
     <string name="share_web_drop_hint">Trascina qui i file da caricare</string>
     <string name="share_web_readonly">Questa condivisione è di sola lettura.</string>
     <string name="share_web_confirm_delete">Eliminare?</string>
     <string name="share_web_parent">Cartella superiore</string>
     <string name="share_web_download">Scarica</string>
-    <string name="share_web_rename">Rinomina</string>
-    <string name="share_web_delete">Elimina</string>
     <string name="share_web_delete_selected">Elimina selezionati</string>
     <string name="share_web_new_name">Nuovo nome</string>
     <string name="share_web_filter">Filtra…</string>
@@ -797,8 +764,6 @@
     <string name="action_add_emby">Aggiungi server Emby…</string>
     <string name="group_media">Server multimediali</string>
     <string name="jf_url">URL del server (http(s)://host:8096)</string>
-    <string name="jf_user">Nome utente</string>
-    <string name="jf_pass">Password</string>
     <string name="jf_api_key">Chiave API (facoltativa; sostituisce la password)</string>
     <string name="jf_api_key_hint">Con chiave API, il nome sceglie solo lo stato di visione; vuoto = primo utente.</string>
     <string name="media_resume">Continua a guardare</string>
@@ -887,9 +852,6 @@
     <string name="pdf_open_failed">Impossibile aprire PDF</string>
     <string name="settings_date_format">Formato data</string>
     <string name="date_format_system">Regione di sistema</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">Playlist temporanea</string>
     <string name="smb1_mode">Compatibilità SMB1 (solo dispositivi meno recenti)</string>
     <string name="settings_folder_counts">Conteggio elementi delle cartelle</string>
@@ -932,13 +894,10 @@
     <string name="website_orientation_locked">Blocca orientamento attuale</string>
     <string name="website_orientation_landscape">Orizzontale</string>
     <string name="website_orientation_portrait">Verticale</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">Vuoto = valore mobile/desktop; UA personalizzato prioritario</string>
     <string name="website_headers">Header delle richieste</string>
     <string name="website_headers_hint">Un Nome: valore per riga</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">Senza tag script; eseguito una volta dopo ogni caricamento completo</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">Senza tag style; modifiche applicate subito</string>
     <string name="website_custom_scope">JS/CSS: solo la pagina principale della stessa origine. Modificare JS ricarica la pagina.\nHeader: solo navigazione GET della stessa origine, senza richieste API/risorse. Reindirizzamenti e header gestiti dipendono da WebView.</string>
     <string name="website_user_agent_invalid">User-Agent non può contenere ritorni a capo o caratteri di controllo</string>
@@ -946,7 +905,6 @@
     <string name="website_advanced">Avanzate</string>
     <string name="website_basic_auth">Autenticazione HTTP Basic (facoltativa)</string>
     <string name="website_basic_auth_username">Nome utente</string>
-    <string name="website_basic_auth_password">Password</string>
     <string name="website_basic_auth_invalid">Il nome utente non può contenere due punti; le credenziali non possono contenere caratteri di controllo.</string>
     <string name="website_download_location">Scegli altra posizione</string>
     <string name="website_download_name">Nome del file</string>
@@ -956,7 +914,6 @@
     <string name="website_download_http_error">Download non riuscito (HTTP %1$d).</string>
     <string name="website_download_incomplete">Il download è incompleto.</string>
     <string name="website_debug">Debug web</string>
-    <string name="website_debug_console">Console</string>
     <string name="website_debug_pc">Debug dal computer (sessione)</string>
     <string name="website_debug_pc_help">Attiva il debug USB sul telefono e collegalo a un computer attendibile. Apri chrome://inspect/#devices in Chrome sul computer e scegli Inspect.\n\nIl comando riguarda tutti i WebView di Twig e si disattiva uscendo dalle schermate dei siti.</string>
     <string name="website_debug_js_input">JavaScript da eseguire nella pagina attuale</string>
@@ -1095,7 +1052,6 @@
     <string name="website_group_privacy">Privacy e attività in background</string>
     <string name="player_skip_head">Salta introduzione</string>
     <string name="player_skip_tail">Salta titoli di coda</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">%1$s cancellato</string>
     <string name="player_skip_invalid">Scegli un punto tra introduzione e titoli di coda.</string>
 
@@ -1128,18 +1084,14 @@
     <string name="directory_view_reset">Usa predefiniti</string>
     <string name="directory_view_recursive">Applica alle sottocartelle</string>
     <string name="sort_name_az">Nome: A → Z</string>
-    <string name="sort_name_za">Nome: Z → A</string>
 
     <!-- Preparing files for system sharing -->
     <string name="share_preparing">Preparazione della condivisione…</string>
     <string name="share_prepare_failed">Impossibile preparare i file da condividere.</string>
     <string name="share_prepare_space">Spazio insufficiente per preparare i file da condividere.</string>
     <string name="share_prepare_incomplete">Il file è cambiato o non è stato letto completamente.</string>
-    <string name="nfs_port">Port (default 2049)</string>
     <string name="root_drag_to_reorder">Trascina per riordinare</string>
     <string name="root_reorder_hint">Trascina le maniglie per riordinare gli elementi radice di entrambi i pannelli.</string>
-    <string name="action_sort_favorites">Riordina preferiti</string>
-    <string name="action_sort_websites">Riordina siti web</string>
     <string name="conn_section_login">Accesso</string>
     <string name="conn_section_options">Opzioni</string>
     <string name="music_import_playlist">Importa da file playlist</string>
@@ -1152,17 +1104,16 @@
     <string name="music_import_source_unsupported">Questa sorgente non può essere salvata in una playlist</string>
     <string name="info_track_number">Numero traccia</string>
     <string name="settings_action_strip">Pannello azioni</string>
-    <string name="strip_reorder_hint">Trascina le maniglie per riordinare le azioni. Deselezionale per nasconderle.</string>
+    <string name="strip_reorder_hint">Trascina le maniglie per cambiare ordine.</string>
+    <string name="strip_column_toolbar">Barra del titolo</string>
+    <string name="strip_column_visible">Mostra</string>
     <string name="info_symbolic_link">Collegamento simbolico</string>
     <string name="info_link_target">Destinazione</string>
     <string name="info_unavailable">Non disponibile</string>
     <string name="info_permissions">Permessi</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">Ultimo accesso</string>
     <string name="info_changed">Cambio di stato</string>
     <string name="info_selinux_context">Contesto SELinux</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Mostra permessi Unix</string>
     <string name="settings_unix_permissions_desc">Mostra i permessi disponibili negli elenchi dei file. I dettagli completi sono nella scheda Unix delle proprietà.</string>
     <string name="player_subtitle_appearance">Aspetto dei sottotitoli</string>
@@ -1191,7 +1142,6 @@
     <string name="pane_layout_dual">Due pannelli</string>
     <string name="compress_level">Livello di compressione</string>
     <string name="compress_fast">Veloce</string>
-    <string name="compress_standard">Standard</string>
     <string name="compress_store">Senza compressione</string>
     <string name="compress_source_directory">Salva nella cartella di origine</string>
     <string name="compress_hide_names">Cifra i nomi dei file</string>
@@ -1202,10 +1152,8 @@
     <string name="settings_auto_tree_indent_desc">Riduce gradualmente il rientro quando le cartelle superiori escono dallo schermo.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Apri come SQLite</string>
     <string name="sqlite_columns">Colonne</string>
     <string name="sqlite_copy">Copia</string>
-    <string name="sqlite_name">Nome</string>
     <string name="sqlite_type">Tipo</string>
     <string name="sqlite_not_null">Non nullo</string>
     <string name="sqlite_default">Predefinito</string>
@@ -1216,7 +1164,6 @@
     <string name="sqlite_no_tables">Nessuna tabella</string>
     <string name="sqlite_open_failed">Impossibile aprire il database SQLite</string>
     <string name="sqlite_read_failed">Impossibile leggere i dati della tabella</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s righe, %2$d colonne</string>
     <string name="sqlite_value_truncated">Anteprima troncata; lunghezza originale: %1$d. Viene copiata solo la parte visualizzata.</string>
     <string name="sqlite_journal_active">Questo database ha un journal di rollback. Chiudi il programma che lo modifica o esporta prima una copia.</string>
@@ -1233,8 +1180,12 @@
     <string name="sqlite_export_columns">Scegli colonne</string>
     <string name="sqlite_sort_ascending">Crescente</string>
     <string name="sqlite_sort_descending">Decrescente</string>
-    <string name="sqlite_sql_query">Query SQL</string>
     <string name="sqlite_sql_run">Esegui</string>
+    <string name="sqlite_sql_unsupported">Istruzione SQL non supportata.</string>
+    <string name="sqlite_sql_write_confirm">Eseguire questa istruzione e modificare «%1$s»?</string>
+    <string name="sqlite_sql_write_local">Le scritture SQL richiedono un database locale scrivibile direttamente.</string>
+    <string name="sqlite_sql_changes">Righe interessate: %1$d</string>
+    <string name="sqlite_sql_no_returning">Le scritture SQL con RETURNING non sono supportate.</string>
     <string name="sqlite_sql_result">Risultato query</string>
     <string name="sqlite_sql_running">In esecuzione · %1$d s</string>
     <string name="sqlite_sql_read_only">Inserisci una sola istruzione SELECT, WITH, VALUES, EXPLAIN o PRAGMA di sola lettura.</string>
@@ -1267,10 +1218,10 @@
     <string name="website_open_browser">Apri nel browser predefinito</string>
     <string name="website_apply_to_domain">Applica alle pagine dello stesso dominio</string>
     <string name="restic_location_details">Dettagli del percorso</string>
-    <string name="restic_location_repository">Repository</string>
     <string name="restic_location_snapshot">Istantanea</string>
     <string name="settings_hide_toolbar">Nascondi la barra degli strumenti</string>
     <string name="settings_hide_toolbar_desc">Mostra terminale, cambio pannello, musica e menu in una colonna in cima alla barra delle azioni</string>
+    <string name="settings_auto_loop_short_videos">Ripeti automaticamente i video brevi</string>
     <string name="settings_start_videos_without_audio">Avvia video senza audio</string>
     <string name="settings_start_videos_without_audio_desc">Disattiva le tracce audio quando apri un video. Usa il pulsante della traccia audio per attivare il suono.</string>
     <string name="settings_current_user_internal_storage_only">Mostra solo la memoria interna dell’utente attuale</string>
@@ -1382,4 +1333,68 @@
     <string name="transfer_keep_structure">Mantieni la struttura delle cartelle</string>
     <string name="selection_clear_all">Deseleziona tutto</string>
     <string name="transfer_duplicate_paths">Percorsi di destinazione duplicati. Mantieni la struttura o modifica la selezione.</string>
+    <string name="extract_to">Estrai in…</string>
+    <string name="progress_extract">Estrazione…</string>
+    <string name="msg_metadata_not_preserved">Impossibile conservare alcuni attributi di %1$d elementi.</string>
+    <string name="transfer_preserve_permissions">Mantieni permessi e proprietario</string>
+    <string name="transfer_preserve_permissions_hint">Il proprietario viene mantenuto solo tra posizioni compatibili.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Indicizzato: %1$s</string>
+    <string name="index_partial">Parziale</string>
+    <string name="index_truncated">Prime 5.000 corrispondenze</string>
+    <string name="index_search_failed">Ricerca non riuscita o accesso modificato. Ripeti la scansione.</string>
+    <string name="index_updating">Aggiornamento</string>
+    <string name="index_update_incomplete">Ultimo aggiornamento incompleto</string>
+    <string name="index_scan_entry_limit">È stato raggiunto il limite di %1$d elementi.</string>
+    <string name="index_scanned">Scansione in tempo reale</string>
+    <string name="index_range_to">a</string>
+    <string name="index_filter_invalid">Inserisci limiti validi in ordine crescente.</string>
+    <string name="index_mixed">%1$d cartelle indicizzate · %2$d scansioni dirette</string>
+    <string name="index_other_entries">Altri elementi (%1$d)</string>
+    <string name="index_read_failed">Lettura non riuscita o accesso modificato. Ripeti la scansione.</string>
+    <string name="index_known_bytes">Dimensione nota (incompleta)</string>
+
+    <string name="scan_exclusions">Esclusioni di cartelle</string>
+    <string name="scan_exclusions_common">Regole globali</string>
+    <string name="scan_exclusions_help">Una regola di cartella per riga. Supporta *, **, ?, [a-z], commenti # ed eccezioni !. Una / iniziale ancora il modello a questa cartella o alla radice dell’origine per le regole globali.</string>
+    <string name="scan_exclusions_mounts">Le scansioni di sistema saltano anche i punti di montaggio rilevati automaticamente. Usa ! per includere un percorso rilevato. Le viste di montaggio duplicate vengono unificate.</string>
+    <string name="scan_exclusions_files">.twigignore viene ereditato dalle sottocartelle. Le regole facoltative di .gitignore si applicano per prime; .twigignore può sovrascriverle. Le regole nelle cartelle escluse non vengono lette.</string>
+    <string name="scan_gitignore">Leggi .gitignore per escludere cartelle</string>
+    <string name="scan_exclusions_settings_desc">Regole predefinite per le cartelle di tutte le origini.</string>
+    <string name="scan_rules_error">Impossibile leggere o salvare le regole: %1$s</string>
+    <string name="index_generate">Genera indice</string>
+    <string name="index_use">Usa indice</string>
+    <string name="index_properties_use">Usa gli indici per le proprietà</string>
+    <string name="index_usage_use">Usa gli indici per lo spazio occupato</string>
+    <string name="index_use_complete">Riutilizza solo indici completi. Le cartelle senza indice completo vengono scansionate direttamente.</string>
+    <string name="index_generated">Indice generato.</string>
+    <string name="index_generation_progress">%1$d cartelle · %2$d file · %3$s</string>
+    <string name="index_rules_current">Regole di questa cartella</string>
+    <string name="index_rules_inherited">Regole ereditate (sola lettura)</string>
+    <string name="index_rules_descendants">Sottocartelle configurate</string>
+    <string name="index_rules_add">Aggiungi cartella dal selettore</string>
+    <string name="index_rule_pick_scope">Scegli una sottocartella di questa cartella nella stessa sorgente.</string>
+    <string name="index_import">Importa indice</string>
+    <string name="index_import_dated">Importa indice (%1$s)</string>
+    <string name="index_import_replace">Sostituire l’indice esistente di questa cartella e delle sottocartelle?\n%1$s</string>
+    <string name="index_importing">Importazione indice…</string>
+    <string name="index_imported">Indice importato.</string>
+    <string name="index_import_failed">Impossibile importare l’indice: %1$s</string>
+    <string name="index_import_busy">È in corso una scansione di questa area. Riprova al termine.</string>
+    <string name="index_import_invalid">Database indice non valido o non supportato.</string>
+    <string name="index_import_limit">L’indice supera il limite di archiviazione.</string>
+    <string name="index_title">Indice</string>
+    <string name="index_local_source">File locali</string>
+    <string name="index_delete">Elimina indice</string>
+    <string name="index_delete_exclude">Escludi dalle scansioni future</string>
+    <string name="index_go_to_directory">Vai alla cartella contenitore</string>
+    <string name="index_search_all">Cerca in tutte le raccolte</string>
+    <string name="index_regenerate">Rigenera indice</string>
+    <string name="sqlite_invalid_value">Formato non valido per questo valore</string>
+    <string name="sqlite_blob_select_file">Scegli file</string>
+    <string name="sqlite_blob_import_limit">Il file supera il limite di importazione BLOB di %1$s.</string>
+    <string name="sqlite_add_row">Aggiungi riga</string>
+    <string name="sqlite_delete_row_confirm">Eliminare questa riga dal database?</string>
+    <string name="index_instant_empty">Nessun indice salvato</string>
 </resources>

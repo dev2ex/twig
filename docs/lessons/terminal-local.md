@@ -77,6 +77,9 @@
     `initializeEmulator` itself (i.e. fork the shell) when `mEmulator == null`**. Calling it again
     manually after attach **forks a second process** and overwrites the first one's fd/emulator.
     Check `getEmulator() == null` before topping it up.
+  - The delayed initialization can finish after an SSH shortcut has opened another session.
+    Reattach the local session only while it is still selected in a live activity, so the
+    terminal view and the session title stay in sync.
   - An SSH session injects the emulator before creating the view, but a local session only has one
     once the process is running — so `TermSession`'s `lateinit var emulator` throws
     `UninitializedPropertyAccessException` in UI callbacks (`maybeShowIme` and friends). Anywhere

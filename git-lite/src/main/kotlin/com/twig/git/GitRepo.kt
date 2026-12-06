@@ -210,8 +210,8 @@ class GitRepo(
     }
 
     /** Read blob content; returns null for non-blob or missing. */
-    fun readBlob(sha: String): ByteArray? =
-        store.read(sha)?.takeIf { it.type == ObjType.BLOB }?.data
+    fun readBlob(sha: String, maxSize: Int = Int.MAX_VALUE): ByteArray? =
+        store.read(sha, maxSize)?.takeIf { it.type == ObjType.BLOB }?.data
 
     /** Changes of a commit relative to its first parent (for a root commit, all entries are added). */
     fun diff(c: GitCommit): List<GitChange> {
@@ -292,18 +292,20 @@ class GitRepo(
         ignore: Ignore,
         indexed: Set<String>,
         out: MutableList<String>,
+        fold: Boolean = true,
+        checkActive: () -> Unit = {},
     ) {
+        checkActive()
         for (e in workFs.list(prefix.trimEnd('/'))) {
             val rel = "$prefix${e.name}"
             if (e.name == ".git") continue
             if (ignore.matches(rel, e.isDir)) continue
             if (e.isDir) {
                 // directory has no tracked file under it → fold the whole directory as "dir/"
-                val tracked = indexed.any { it.startsWith("$rel/") }
-                if (!tracked) {
+                if (fold && indexed.none { it.startsWith("$rel/") }) {
                     if (hasAnyVisibleFile(rel, ignore)) out.add("$rel/")
                 } else {
-                    collectUntracked("$rel/", Ignore.forDir(metaFs, workFs, rel, ignore), indexed, out)
+                    collectUntracked("$rel/", Ignore.forDir(metaFs, workFs, rel, ignore), indexed, out, fold, checkActive)
                 }
             } else if (rel !in indexed) {
                 out.add(rel)
@@ -344,6 +346,13 @@ class GitRepo(
         return ObjectStore.bytesToHex(md.digest())
     }
 
+    internal fun untrackedFiles(checkActive: () -> Unit): List<String> = buildList {
+        collectUntracked("", Ignore.forDir(metaFs, workFs, "", null), indexEntries().keys,
+            this, fold = false, checkActive = checkActive)
+    }
+
+    internal fun readWorkFileForStats(path: String): ByteArray? = workFs.readBytes(path, Diff.LINE_STATS_LIMIT)
+
     /** Read worktree file content (may be null). */
     fun readWorkFile(path: String): ByteArray? = workFs.readBytes(path)
 
@@ -351,13 +360,13 @@ class GitRepo(
 
     companion object {
         /** Opens the repo at a local directory; returns null if it isn't a git worktree. Supports worktree/submodule where .git is a file. */
-        fun open(dir: File): GitRepo? {
+        fun open(dir: File, readLink: (File) -> String? = { null }): GitRepo? {
             val dirs = layout(dir) ?: return null
             if (!File(dirs.gitDir, "HEAD").isFile) return null
             val meta =
                 if (dirs.split) WorktreeGitFs(LocalGitFs(File(dirs.gitDir)), LocalGitFs(File(dirs.commonDir)))
                 else LocalGitFs(File(dirs.gitDir))
-            return GitRepo(meta, LocalGitFs(dir), remote = false, dirs = dirs)
+            return GitRepo(meta, LocalGitFs(dir, readLink), remote = false, dirs = dirs)
         }
 
         /** Whether the directory is a git worktree root (local); for worktree/submodule the gitdir must actually resolve. */

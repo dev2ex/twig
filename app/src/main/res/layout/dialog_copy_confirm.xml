@@ -32,6 +32,7 @@
             android:textSize="14sp" />
 
         <TextView
+            android:id="@+id/tv_destination_label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -53,6 +54,15 @@
             android:visibility="gone" />
 
         <CheckBox
+            android:id="@+id/cb_source_directory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/compress_source_directory"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <CheckBox
             android:id="@+id/cb_keep_structure"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -65,6 +75,19 @@
             android:layout_height="wrap_content"
             android:maxLines="5"
             android:ellipsize="end"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
+        <CheckBox
+            android:id="@+id/cb_preserve_permissions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/transfer_preserve_permissions"
+            android:textSize="14sp" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/transfer_preserve_permissions_hint"
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
         <CheckBox

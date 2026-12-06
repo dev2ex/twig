@@ -118,6 +118,51 @@ class GitRepoTest {
     }
 
     @Test
+    fun `line stats compare commit and status snapshots`() {
+        commitFile("a.txt", "keep\nold\n", "root")
+        commitFile("a.txt", "keep\nnew\nextra\n", "next")
+        commitFile("other.txt", "other\n", "another file")
+        git("gc", "--prune=now")
+        File(root, "a.txt").writeText("keep\nstaged\nextra\n")
+        git("add", "a.txt")
+        File(root, "a.txt").writeText("keep\nstaged\nextra")
+        File(root, "new").mkdir()
+        File(root, "new/loose.txt").writeText("one\ntwo")
+        File(root, "new/binary").writeBytes(byteArrayOf(0, 1, 2))
+
+        RepoGitData(GitRepo.open(root)!!).use { data ->
+            val (tip, previous, initial) = data.log(0, 3)
+            assertEquals(Diff.LineStats(2, 0), data.lineStats(null, initial.sha, null) {})
+            assertEquals(Diff.LineStats(2, 1), data.lineStats(initial.sha, previous.sha, null) {})
+            assertEquals(Diff.LineStats(3, 1), data.lineStats(initial.sha, tip.sha, null) {})
+            assertEquals(Diff.LineStats(2, 1), data.lineStats(initial.sha, tip.sha, listOf("a.txt")) {})
+            val status = data.status()
+            assertEquals(Diff.LineStats(1, 1),
+                data.lineStats("HEAD", "INDEX", status.staged.map { it.path }) {})
+            assertEquals(Diff.LineStats(1, 1),
+                data.lineStats("INDEX", "WORK", status.unstaged.map { it.path }) {})
+            assertEquals(listOf("new/"), status.untracked)
+            assertEquals(Diff.LineStats(2, 0), data.lineStats(null, "WORK", status.untracked) {})
+        }
+    }
+
+    @Test
+    fun `untracked line stats count a symbolic link without reading its target`() {
+        commitFile("a.txt", "one\ntwo\nthree\n", "initial")
+        val link = File(root, "link")
+        assumeTrue(runCatching {
+            java.nio.file.Files.createSymbolicLink(link.toPath(), java.nio.file.Paths.get("a.txt"))
+        }.isSuccess)
+        val repo = GitRepo.open(root) { file ->
+            file.toPath().takeIf(java.nio.file.Files::isSymbolicLink)
+                ?.let { java.nio.file.Files.readSymbolicLink(it).toString() }
+        }
+        RepoGitData(checkNotNull(repo)).use { data ->
+            assertEquals(Diff.LineStats(1, 0), data.lineStats(null, "WORK", data.status().untracked) {})
+        }
+    }
+
+    @Test
     fun `clean repo has no changes`() {
         commitFile("a.txt", "1", "c1")
         GitRepo.open(root)!!.use { repo ->

@@ -92,10 +92,10 @@ class WebsiteOrderTest {
             val labels = (0 until menu.adapter.count).map { menu.adapter.getItem(it).toString() }
             assertTrue(labels.contains(activity.getString(R.string.website_defaults)))
             assertTrue(labels.contains(activity.getString(R.string.search_engine)))
-            val sortIndex = labels.indexOf(activity.getString(R.string.action_sort_websites))
+            val sortIndex = labels.indexOf(activity.getString(R.string.action_sort))
             assertTrue(sortIndex >= 0)
             menu.performItemClick(menu.adapter.getView(sortIndex, null, menu), sortIndex, sortIndex.toLong())
-            assertTrue(pane.viewModel.sortingWebsites)
+            assertTrue(pane.viewModel.isSortingGroup("websites"))
             val rows = pane.viewModel.state.value.rows.filterIsInstance<PaneViewModel.WebsiteNode>()
             assertEquals("Rows: ${pane.viewModel.state.value.rows.map { it.key }}; stored: ${WebsiteStore.all(app).map { it.id }}", 3, rows.size)
             assertTrue(rows.all { it.reordering })

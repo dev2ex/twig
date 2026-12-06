@@ -14,9 +14,9 @@ restic are all implemented from scratch.
 
 **Twig will always be open source. No ads, no tracking, and no collection of any of your data.**
 
-If you enjoy Twig or find it useful, consider giving it a ⭐. Your support means a lot to me.
+If you enjoy Twig or find it useful, consider giving it a ⭐ or sharing it.
 
-**Version 1.18.2** (versionCode 323) · minSdk 24 / targetSdk 34 / compileSdk 36 ·
+**Version 1.18.4** (versionCode 328) · minSdk 24 / targetSdk 34 / compileSdk 36 ·
 [GPL-3.0](LICENSE)
 
 [Download](#download) · [Buttons and Gestures](docs/buttons-and-gestures.md) · [Support](#support)
@@ -212,7 +212,7 @@ and the app can be built in trimmed configurations by dropping modules.
 | **System directories** (`/system`, `/vendor`, etc.) | Browse readable directories and files | Direct access to readable system paths even when listing `/` is blocked; protected contents require root/Shizuku, and read-only mounts remain read-only |
 | **ZIP** | **Read + write**, legacy GBK names detected | Mounted as a filesystem; opens like a folder |
 | **7z** | Read + **create** (LZMA2) | commons-compress + xz |
-| **tar** | Read-only | Entries are contiguous, so they are read by slicing — a nested archive inside opens without being unpacked first |
+| **tar** | Read + **create** | Entries are contiguous, so they are read by slicing — a nested archive inside opens without being unpacked first |
 | **gz / xz / bz2 / zst** | Read-only | One stream, not an archive: mounted as a single entry, so `foo.tar.gz` opens to `foo.tar` and expands again — `.tgz`/`.txz`/`.tbz2`/`.tzst` included |
 | **zstd** | Read-only | Streaming decode through the same bundled libzstd that restic uses — no second copy of the library |
 | **RAR** | Read-only (RAR4 + RAR5) | junrar, in its own module — `full` builds only, the `libre` build has no RAR |
@@ -229,10 +229,16 @@ and the app can be built in trimmed configurations by dropping modules.
 | **Installed apps** | Read-only virtual tree | PackageManager; a split app is packed into an XAPK on the fly, so copying one out keeps its `split_config.*` |
 
 Network sources connect on expand, support multiple servers (each gets a unique
-scheme), and persist their configuration. Extraction is just a cross-source copy;
-so is compression, which is why "compress a folder on SMB into a local archive"
-needs no special case.
-The compression dialog remembers the last ZIP/7z format and Fast / Standard / Store level across launches, even if cancelled. Choose a destination in the opposite pane or save beside the sources. Password-protected 7z encrypts file names by default, with an option to leave them visible; ZIP file names remain visible.
+scheme), and persist their configuration. Archives can be created and extracted across sources.
+
+Long-press an archive and choose **Extract to…** to open the extraction dialog.
+Pick a directory in the opposite pane or save beside the archive. The dialog streams
+`.tar.gz`, `.tar.xz`, `.tar.bz2` and `.tar.zst` (including shorthand extensions)
+directly to the destination without caching an intermediate tar file. Batch extraction
+and copying entries out of ZIP and 7z archives reuse readers to reduce repeated
+parsing and decompression.
+
+The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / Standard / Store level across launches, even if cancelled. Store with tar.gz creates a plain `.tar`. Choose a destination in the opposite pane or save beside the sources. Password-protected 7z encrypts file names by default, with an option to leave them visible. ZIP file names remain visible.
 
 ### New in 1.18
 
@@ -269,10 +275,16 @@ The compression dialog remembers the last ZIP/7z format and Fast / Standard / St
   Check or uncheck a starting item, then long-press another item's checkbox in the same
   directory to repeat that action across the whole range in display order, including
   both endpoints, in lists or grids. Items outside the range retain their selection.
+  Use **Pattern** to select or deselect files and folders by keyword or wildcard.
 - Choose copy/move destinations directly in the opposite pane. Optionally tap rows to
   toggle selection once items are checked; external multi-file pickers select by tapping.
   Enable the hidden **Duplicate** action to confirm editable copy names; hold it to make
   numbered copies immediately. Hold **Rename** to apply the same numbering to the originals.
+- **Server-side transfers** avoid routing file data through the device when the
+  source and destination support the operation on the same connection. Support
+  varies by protocol, server and operation.
+- **Open as…** lets you choose an opening mode for a file. Set default apps in file
+  properties or save an opening mode in a file shortcut.
 - **Retry failed transfers** from the failure dialog, or skip the failing item and
   continue. Completed files are retained; local, FTP, SFTP and SMB destinations can
   resume partial writes when source size and modification time are known.
@@ -324,7 +336,8 @@ The compression dialog remembers the last ZIP/7z format and Fast / Standard / St
 - **Folder sorting and views:** set global defaults or separate overrides for a folder's
   sorting and list/media-grid/all-files-grid view. Each override can optionally apply to
   subfolders; a folder's own setting wins, followed by its nearest recursive ancestor,
-  then the global default. Folder names can be sorted in either direction.
+  then the global default. Files and folders can each use natural or alphabetical
+  name order in either direction, and each group can come first. Natural order puts `file2` before `file10`.
 - **Thumbnails** for images and videos on local and network sources, with an optional
   remembered playback-progress bar inside video thumbnails.
 - **Optional folder/file counts** beneath local and SMB directories, off by default;
@@ -477,7 +490,8 @@ Every viewer reads through `FsRegistry`, so local, in-archive and remote files
 all work the same way.
 
 - Text viewer with hand-written syntax highlighting, multiple themes, pinch-to-zoom and
-  a Markdown preview mode
+  a Markdown preview mode. Text and Markdown support right-to-left text. Place
+  text line numbers on either side or hide them.
 - **Text encoding is a preference, not a guess**: one decoder (`TextCodec`) tries BOM,
   then strict UTF-8, then the fallbacks you ordered (GB18030 by default). Editing is not
   limited to UTF-8 — a file is written back in the encoding it was read with, and if the
@@ -519,8 +533,9 @@ all work the same way.
   button; silent playback leaves other music playing.
 - **Playback controls** include swipe seeking, brightness/volume gestures and
   temporary speed-up while holding the screen; embedded and external subtitles
-  can be selected alongside audio tracks. Text subtitle size and color are configurable;
-  playing video controls hide after ten seconds of inactivity
+  can be selected alongside audio tracks. Text subtitle size and color are configurable,
+  and video controls hide after ten seconds of inactivity. Loop the current video for
+  the session or replay it after it ends.
 
 #### Dedicated music player
 
@@ -768,7 +783,10 @@ extracts RAR archives; it does not implement RAR compression.
 
 ## Contributing
 
-Contributions are welcome. Please read [CLA.md](CLA.md) first — it is short, it
+For bug reports and feature requests, use the [issue template](.github/ISSUE_TEMPLATE/).
+Keep separate requests in separate issues, and close your issue after verifying that a released fix resolves it.
+
+Code contributions are welcome. Please read [CLA.md](CLA.md) first — it is short, it
 does not take your copyright, and it explains why the project needs the right to
 relicense its own code.
 

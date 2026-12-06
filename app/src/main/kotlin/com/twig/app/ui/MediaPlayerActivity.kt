@@ -36,9 +36,6 @@ import android.widget.SeekBar
 import androidx.appcompat.app.AlertDialog
 import com.twig.app.TwigActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -46,6 +43,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
@@ -53,7 +51,9 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.twig.app.Connections
 import com.twig.app.PlaybackMark
@@ -61,6 +61,7 @@ import com.twig.app.EpisodeSkip
 import com.twig.app.FileInfo
 import com.twig.app.OpenFiles
 import com.twig.app.PlaybackStore
+import com.twig.app.Prefs
 import com.twig.app.R
 import com.twig.app.SubMemo
 import com.twig.app.TrackDesc
@@ -93,6 +94,9 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private lateinit var b: ActivityMediaPlayerBinding
     private lateinit var file: XFile
     private var isVideo = false
+    private var loopVideo = false
+    private var manualLoopOverride: Boolean? = null
+    private var autoLoopVideoLimitMs = 0L
 
     private var player: ExoPlayer? = null
     private var fsSrc: RandomSource? = null // share a single SMB-dedicated connection, seek that reopens DataSource costs zero
@@ -169,6 +173,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private var previousAudioTrack: Tracks.Group? = null
     private lateinit var audio: AudioManager
 
+    private var hdrVideo = false
     // Subtitles: external (self-parsed) preferred; embedded text tracks (SRT/ASS in MKV etc.) are decoded by ExoPlayer and shown via onCues
     private var cues: List<SubCue> = emptyList()
     private var subEnabled = true
@@ -259,8 +264,26 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         // judged false (no surface bound, only sound remains), and MediaSources's `twig:///media.<ext>`
         // also loses its extension (container recognition degrades to sniff order)
         file = XFile(scheme, path, isDir = false, size = size, displayName = name)
-        isVideo = intent.getBooleanExtra(EXTRA_AS_VIDEO, false) || OpenFiles.isVideo(file)
+        isVideo = when (intent.getStringExtra(EXTRA_FALLBACK_MIME)) {
+            "audio/*" -> false
+            "video/*" -> true
+            else -> intent.getBooleanExtra(EXTRA_AS_VIDEO, false) || OpenFiles.isVideo(file)
+        }
 
+        manualLoopOverride = savedInstanceState?.takeIf { it.containsKey("loop_video") }?.getBoolean("loop_video")
+        if (isVideo) autoLoopVideoLimitMs = Prefs.autoLoopVideoSeconds(this) * 1_000L
+        updateVideoLoop()
+        syncLoopButton()
+        b.btnLoop.setOnClickListener {
+            manualLoopOverride = !loopVideo
+            updateVideoLoop()
+        }
+        b.toolbar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            (b.btnLoop.layoutParams as android.widget.FrameLayout.LayoutParams).also {
+                val top = b.toolbar.bottom + (8 * resources.displayMetrics.density).toInt()
+                if (it.topMargin != top) { it.topMargin = top; b.btnLoop.layoutParams = it }
+            }
+        }
         b.toolbar.title = name
         b.toolbar.setNavigationOnClickListener { finish() }
         @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(name))
@@ -455,14 +478,34 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player = p
+        syncVideoRepeat()
         // Metadata tracks (SCTE-35 ad insertion signaling, etc.) are never consumed by this player,
         // yet have crashed in practice: SCTE-35 data in some m2ts remuxes is non-conforming, and
         // media3's SpliceInfoDecoder throws IllegalStateException directly on out-of-bounds,
         // bringing down the whole player. Since we don't use it, disable it directly.
-        p.trackSelectionParameters =
-            p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_METADATA, true).build()
+        val requestedMime = intent.getStringExtra(EXTRA_FALLBACK_MIME)
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_METADATA, true)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, requestedMime == "audio/*")
+            .build()
+
+        p.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) {
+                if (player !== p) return
+                hdrVideo = isHdrVideo(format)
+                applySubtitleColor()
+            }
+        })
 
         p.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (player === p) updateVideoLoop(p.duration)
+            }
+
             override fun onVideoSizeChanged(size: VideoSize) {
                 videoW = size.width; videoH = size.height; resizeSurface()
             }
@@ -478,6 +521,14 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                 when (state) {
                     Player.STATE_BUFFERING -> b.loading.visibility = View.VISIBLE
                     Player.STATE_READY -> {
+                        val requestedTrack = when (requestedMime) {
+                            "audio/*" -> C.TRACK_TYPE_AUDIO
+                            "video/*" -> C.TRACK_TYPE_VIDEO
+                            else -> null
+                        }
+                        if (requestedTrack != null && !p.currentTracks.isTypeSupported(requestedTrack) &&
+                            tryExternalMedia(requestedMime)
+                        ) return
                         handler.removeCallbacks(connectTimeout)
                         sourceReady = true
                         sourceFailed = false
@@ -497,17 +548,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                     }
                     Player.STATE_ENDED -> {
                         android.util.Log.d("twig", "player: ended pos=${p.currentPosition} dur=${p.duration}")
-                        b.btnPlay.setImageResource(R.drawable.ic_play)
-                        if (remote == null) saveProgress()
-                        if (com.twig.app.Prefs.autoNextEpisode(this@MediaPlayerActivity) &&
-                            queueIndex in 0 until queue.size - 1
-                        ) {
-                            playAt(queueIndex + 1)
-                        } else {
-                            // Nothing plays next: leave instead of parking on the last frame.
-                            // onPause/onDestroy save the (end) position as usual.
-                            finish()
-                        }
+                        completePlayback()
                     }
                     else -> {}
                 }
@@ -530,6 +571,18 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
+                if (player === p && p.repeatMode == Player.REPEAT_MODE_ONE &&
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                ) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (saveGate.canSave(now)) {
+                        skippedEnding = true
+                        saveProgress()
+                        skippedEnding = false
+                        episodeCompleted = false
+                    }
+                    saveGate.seek(now, p.isPlaying)
+                }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                     saveGate.seek(SystemClock.elapsedRealtime(), p.isPlaying)
                 }
@@ -590,6 +643,9 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                 handler.removeCallbacks(reconnect)
                 b.loading.visibility = View.GONE
                 b.toolbar.subtitle = getString(R.string.viewer_load_failed, error.errorCodeName)
+                if (error.errorCode in PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED..
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                ) tryExternalMedia(requestedMime)
             }
             override fun onCues(cueGroup: CueGroup) {
                 if (cues.isNotEmpty() || !subEnabled) {
@@ -627,6 +683,15 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         })
 
         loadSource(p, holder, disableAudio, resumePositionMs)
+    }
+
+    private fun tryExternalMedia(mime: String?): Boolean {
+        if (mime == null || isFinishing || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            return false
+        }
+        if (!OpenFiles.openWith(this, file, forceChooser = true, mime = mime)) return false
+        finish()
+        return true
     }
 
     private fun cancelSourceLoad() {
@@ -798,6 +863,8 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             PlaybackConnection.closeLater(fsSrc)
             fsSrc = null
             loadSource(p, if (isVideo) b.surface.holder else null, fallbackStage >= 2, retryPositionMs)
+        } else if (p.playbackState == Player.STATE_ENDED || skippedEnding) {
+            restartVideo()
         } else if (p.playWhenReady) {
             stopRetries()
         } else {
@@ -1376,8 +1443,24 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
 
     private fun applySubtitleAppearance() {
         b.tvSubtitle.textSize = com.twig.app.Prefs.subtitleSize(this).toFloat()
-        b.tvSubtitle.setTextColor(com.twig.app.Prefs.subtitleTextColor(this))
+        applySubtitleColor()
         b.tvSubtitle.setShadowLayer(4f, 1f, 1f, Color.BLACK)
+        syncSubtitleInset()
+    }
+
+    private fun applySubtitleColor() {
+        val color = com.twig.app.Prefs.subtitleTextColor(this)
+        val red = Color.red(color)
+        val green = Color.green(color)
+        val blue = Color.blue(color)
+        val peak = maxOf(red, green, blue)
+        // Mid-gray is about 22% of SDR white in linear sRGB. Scale bright custom colors
+        // proportionally to keep their hue.
+        val limit = 128
+        val textColor = if (hdrVideo && peak > limit) {
+            Color.argb(Color.alpha(color), red * limit / peak, green * limit / peak, blue * limit / peak)
+        } else color
+        b.tvSubtitle.setTextColor(textColor)
     }
 
     private fun showSubtitleDialog() {
@@ -1660,6 +1743,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private fun setControlsVisible(show: Boolean) {
         val v = if (show) View.VISIBLE else View.GONE
         b.toolbar.visibility = v
+        b.btnLoop.visibility = if (show && isVideo) View.VISIBLE else View.GONE
         b.controls.visibility = v
         syncSubtitleInset() // a hidden bar gets no layout pass, so the restore has to happen here
         scheduleControlsHide()
@@ -1674,16 +1758,17 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         }
     }
 
-    /**
-     * Lift the subtitles clear of the control bar while it is up. The bar is three rows tall,
-     * so the margin is read from its measured height instead of being a second hard-coded number
-     * that would drift the moment a row is added.
-     */
     private fun syncSubtitleInset() {
         val lp = b.tvSubtitle.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
         val d = resources.displayMetrics.density
-        val want = if (b.controls.visibility == View.VISIBLE) b.controls.height + (8 * d).toInt()
-        else (56 * d).toInt()
+        val gap = (8 * d).toInt()
+        val controlsInset = if (b.controls.visibility == View.VISIBLE) b.controls.height else 0
+        val surfaceHeight = b.surface.layoutParams.height
+        val viewportHeight = b.root.height - b.root.paddingTop - b.root.paddingBottom
+        // The centered surface can leave a black bar below the picture in best-fit mode.
+        val letterbox = if (surfaceHeight in 1 until viewportHeight) (viewportHeight - surfaceHeight + 1) / 2 else 0
+        val maxBelowPicture = (b.tvSubtitle.lineHeight * 1.2f).toInt()
+        val want = maxOf(controlsInset + gap, letterbox - maxBelowPicture)
         if (lp.bottomMargin != want) { lp.bottomMargin = want; b.tvSubtitle.layoutParams = lp }
     }
 
@@ -1726,6 +1811,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         }
         b.surface.layoutParams = b.surface.layoutParams.apply { width = w; height = h }
         b.surface.requestLayout()
+        syncSubtitleInset()
         // Bitmap subtitles are mapped to the video display rectangle (centered)
         b.pgsView.setVideoRect((vw - w) / 2f, (vh - h) / 2f, w.toFloat(), h.toFloat())
     }
@@ -1827,6 +1913,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
 
     private fun loadSkipMarks() {
         skipMarks = skipScope()?.let { MediaPrefStore.skipFor(this, it) } ?: EpisodeSkip()
+        syncVideoRepeat()
         headApplied = false
         skippedEnding = false
         tailArmed = true
@@ -1859,6 +1946,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             return
         }
         skipMarks = marks
+        syncVideoRepeat()
         // Setting a mark records the boundary without changing the current playback.
         if (head) headApplied = true else tailArmed = false
         MediaPrefStore.putSkip(this, key, marks)
@@ -1871,6 +1959,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private fun clearEpisodeSkip(head: Boolean) {
         val key = skipScope() ?: return
         skipMarks = if (head) skipMarks.copy(headMs = 0) else skipMarks.copy(tailMs = 0)
+        syncVideoRepeat()
         MediaPrefStore.putSkip(this, key, skipMarks)
         syncSkipMarks()
         showGestureHint(getString(R.string.player_skip_cleared,
@@ -1878,7 +1967,64 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             autoHide = true, holdMs = 1000)
     }
 
-    /** Stop this ticker when switching episodes or finishing the final episode. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        manualLoopOverride?.let { outState.putBoolean("loop_video", it) }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun updateVideoLoop(durationMs: Long = C.TIME_UNSET) {
+        val enabled = manualLoopOverride ?: (durationMs in 1L..autoLoopVideoLimitMs)
+        if (loopVideo == enabled) return
+        loopVideo = enabled
+        syncVideoRepeat()
+        syncLoopButton()
+    }
+
+    private fun syncLoopButton() {
+        b.btnLoop.visibility = if (isVideo && b.toolbar.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+        b.btnLoop.setImageResource(if (loopVideo) R.drawable.ic_repeat_one else R.drawable.ic_repeat)
+        b.btnLoop.imageTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(this, if (loopVideo) R.color.accent else R.color.white),
+        )
+        b.btnLoop.isSelected = loopVideo
+    }
+
+    private fun syncVideoRepeat() {
+        val repeat = isVideo && loopVideo && skipMarks.headMs == 0L && skipMarks.tailMs == 0L
+        player?.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
+    private fun restartVideo(skipOpening: Boolean = false) {
+        val p = player ?: return
+        skippedEnding = false
+        episodeCompleted = false
+        headApplied = skipOpening
+        tailArmed = true
+        playbackWanted = true
+        p.seekTo(if (skipOpening) skipMarks.headEnd(p.duration) else 0L)
+        p.play()
+    }
+
+    /** Returns true only when switching episodes takes ownership of the ticker. */
+    private fun completePlayback(): Boolean {
+        saveProgress()
+        if (isVideo && loopVideo) {
+            restartVideo(skipOpening = true)
+        } else if (com.twig.app.Prefs.autoNextEpisode(this) && queueIndex in 0 until queue.lastIndex) {
+            playAt(queueIndex + 1)
+            return true
+        } else if (isVideo) {
+            stopRetries()
+            b.loading.visibility = View.GONE
+            b.btnPlay.setImageResource(R.drawable.ic_play)
+            setControlsVisible(true)
+        } else {
+            finish()
+        }
+        return false
+    }
+
+    /** Stop this ticker only when switching episodes. */
     private fun applyEpisodeSkip(): Boolean {
         val p = player ?: return false
         if (skipScope() == null || scrubbing || gesture == Gesture.SEEK || !p.isPlaying ||
@@ -1893,8 +2039,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         if (tail != null && tailArmed && p.currentPosition >= tail) {
             // An explicit ending mark completes the episode without reading the credits.
             skippedEnding = true
-            if (queueIndex < queue.lastIndex) playAt(queueIndex + 1) else finish()
-            return true
+            return completePlayback()
         }
         return false
     }
@@ -1920,6 +2065,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         handler.removeCallbacks(ticker)
         player?.release()
         player = null
+        updateVideoLoop()
         prepared = false
         startedReported = false
         lastRemotePosition = 0L
@@ -1941,6 +2087,8 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         subFiles = emptyList()
         subChoice = 0
         subEnabled = true
+        hdrVideo = false
+        applySubtitleColor()
         b.tvSubtitle.visibility = View.GONE
         b.pgsView.setCues(emptyList())
         loadMemo()
@@ -2014,19 +2162,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
 
     private fun immersive() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        val c = WindowCompat.getInsetsController(window, window.decorView)
-        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (com.twig.app.Prefs.fillCutout(this@MediaPlayerActivity)) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-                }
-            }
-        }
+        StatusBarFullscreen.configureImmersiveWindow(this, com.twig.app.Prefs.fillCutout(this))
     }
 
     override fun onResume() {
@@ -2156,6 +2292,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         private const val EXTRA_PATH = "path"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_SIZE = "size"
+        private const val EXTRA_FALLBACK_MIME = "fallbackMime"
         private const val EXTRA_AS_VIDEO = "asVideo"
         private const val EXTRA_FROM_START = "fromStart"
         private const val EXTRA_HISTORY_CONNECTION = "historyConnection"
@@ -2166,6 +2303,12 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
          * by extension, so the file is not among them. */
         fun start(context: Context, file: XFile, asVideo: Boolean = false, fromStart: Boolean = false) {
             context.startActivity(playerIntent(context, file, asVideo, fromStart))
+        }
+
+        fun startAsMedia(context: Context, file: XFile, video: Boolean) {
+            context.startActivity(playerIntent(context, file, asVideo = video, fromStart = false).apply {
+                putExtra(EXTRA_FALLBACK_MIME, if (video) "video/*" else "audio/*")
+            })
         }
 
         /** Start immediately; the activity resolves the connection and real metadata behind its spinner. */

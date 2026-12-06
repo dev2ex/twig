@@ -31,13 +31,13 @@ Twig keeps a left and a right pane. By default, portrait shows one and landscape
 | Active pane | The side you are operating on. Touching a side in dual-pane mode activates it. | Most file actions take their source items from this pane. |
 | Current directory | The location in the path bar, usually the highlighted directory in the tree. | New items are created here. Transfers normally use the other pane's current directory as their destination. |
 | Checked items | Files or folders selected with checkboxes. | Copy, move, compress, rename, delete and properties prefer checked items; with none checked, they normally use the highlighted item. Roots have additional protections. |
-| Other pane | The opposite side, even when hidden. | Supplies the default transfer destination. Compare uses both panes' current directories. |
+| Other pane | The opposite side, even when hidden. | Supplies the default transfer destination. Compare includes checked files from both panes. |
 
 Folders **expand and collapse in place**. Ancestors and other branches can remain visible after you expand a child directory. Check the path bar when choosing a destination; visible filenames alone do not identify the current directory.
 
 ## Title bar and pane switching
 
-When the title bar is hidden, Terminal, Music, Panes and Menu move to a fixed area above the scrolling action strip. Their long-press actions work in either position.
+Terminal, Music, Panes and Menu are in the title bar by default. When the title bar is hidden, all visible actions share the scrolling action strip in the configured order. These four shortcuts come first by default. Long presses work in either position.
 
 | Icon / control | Tap | Long press |
 |---|---|---|
@@ -54,7 +54,7 @@ The main menu includes Settings, View, Thumbnails, Remember location, Fullscreen
 
 ## File action strip
 
-The strip scrolls and normally has one column in portrait and two in landscape. Use **Menu → Action strip** to reorder or hide entries. Duplicate, Properties and Exit are hidden by default.
+The strip scrolls and normally has one column in portrait and two in landscape. Use **Menu → Action strip** to reorder entries, toggle **Show**, and move shortcuts to the **Toolbar**. The Menu shortcut is always visible. Duplicate, Properties and Exit are hidden by default. Swipe across the title-bar icons if they exceed the available width.
 
 “—” means there is no separate long-press shortcut. Availability depends on the source and current state; see [Missing or disabled buttons](#missing-or-disabled-buttons).
 
@@ -67,13 +67,14 @@ The strip scrolls and normally has one column in portrait and two in landscape. 
 | <img src="img/buttons/ic_copy.svg" width="32" alt="Copy"> Copy | Open confirmation to review or change the destination. | Start copying directly when the other pane has a valid destination; otherwise open destination selection or confirmation. |
 | <img src="img/buttons/ic_duplicate.svg" width="32" alt="Duplicate"> Duplicate (hidden by default) | Create numbered copies in each source item's own directory, with a name preview and editable copy names. | Create copies directly with automatic numbered names. |
 | <img src="img/buttons/ic_move.svg" width="32" alt="Move"> Move | Open confirmation to review or change the destination. | Start moving directly when the other pane has a valid destination; otherwise open destination selection or confirmation. |
-| <img src="img/buttons/ic_compress.svg" width="32" alt="Compress"> Compress | Choose the archive name, destination, ZIP/7z format, compression level, password and other options. Supports saving beside the source and Move mode. | Pack directly to a valid destination in the other pane, using an automatic name and the remembered format and compression level, without a password or Move mode. An existing archive still requires overwrite confirmation. An invalid destination opens the options instead. |
+| <img src="img/buttons/ic_compress.svg" width="32" alt="Compress"> Compress | Choose the archive name, destination, ZIP/7z/tar.gz format and compression level. ZIP and 7z can use a password. Supports saving beside the source and Move mode. | Pack directly to a valid destination in the other pane, using an automatic name and the remembered format and compression level, without a password or Move mode. An existing archive still requires overwrite confirmation. An invalid destination opens the options instead. |
 | <img src="img/buttons/ic_rename.svg" width="32" alt="Rename"> Rename | Edit one name, or open batch rename with a preview for multiple items. | **Immediately rename the original items with numbered names**, such as `notes.txt` → `notes_1.txt`, skipping occupied numbers. Does not create copies. |
 | <img src="img/buttons/ic_delete.svg" width="32" alt="Delete"> Delete | Confirm deletion; eligible local items can use the recycle bin. | Skip confirmation only when the recycle bin is enabled and every item can be recycled. Otherwise still confirm. App entries go through Android's uninstall UI. |
 | <img src="img/buttons/ic_info.svg" width="32" alt="Properties"> Properties (hidden by default) | Toggle properties, or show aggregate properties for a multiple selection. | Open the second properties tab for one item; its contents depend on the file type. Multiple selections still show aggregate properties. |
-| <img src="img/buttons/ic_compare.svg" width="32" alt="Compare"> Compare | Compare the left and right current directories. | Open comparison with left and right inputs reversed. Does not swap the main panes' contents. |
+| <img src="img/buttons/ic_compare.svg" width="32" alt="Compare"> Compare | Compare two readable checked files, in the same pane or across panes, even if their names differ. With no eligible pair, compare the two current directories. | Open comparison with the inputs reversed. |
 | <img src="img/buttons/ic_treemap.svg" width="32" alt="Usage"> Usage | Analyse the highlighted directory or archive; leave the usage map when already viewing it. | Open Android's storage settings. The system determines the page's appearance. |
-| <img src="img/buttons/ic_search.svg" width="32" alt="Search"> Search | Search names recursively in the highlighted or current directory, with patterns such as `*.jpg`; for SQLite databases/tables, open the corresponding search. | Open the configured search-engine homepage in the built-in browser. Works even when file search is unavailable. |
+| <img src="img/buttons/ic_search.svg" width="32" alt="Search"> Search | Search names recursively in the highlighted or current directory. Match every space-separated keyword in any order, or use a wildcard pattern such as `*.jpg`. SQLite and media-server search use their own rules. | In the main screen, search saved indexes as you type. The filter selects which indexes to search, and the globe sends the query to the configured search engine. In file pickers, open the search-engine homepage. |
+| Pattern | Choose Files, Folders or both, then match direct children by keyword or by a wildcard pattern such as `*.jpg`. The history icon recalls one of the last 20 patterns. Invert selection flips all checks for the chosen types without requiring a pattern. | Invert checks on direct children of the last used types. |
 | <img src="img/buttons/ic_history.svg" width="32" alt="Recent"> Recent | Open recent locations. | Open the Continue watching tab directly. |
 | <img src="img/buttons/ic_share_wifi.svg" width="32" alt="Sharing off"> <img src="img/buttons/ic_share_wifi_on.svg" width="32" alt="Sharing on"> Share | Open Wi-Fi sharing configuration or the active share's status and address. | Start in the background with saved options, preferring the current directory, and show a toast; stop sharing if it is already running. The solid icon indicates an active share. |
 | <img src="img/buttons/ic_exit.svg" width="32" alt="Exit"> Exit (hidden by default) | Request exit, asking first if tasks are active. | **Exit directly and stop tasks, without confirmation.** |
@@ -93,7 +94,7 @@ Copy, Move and Compare icons mirror with the active pane; the table shows one di
 | Folder row or expansion arrow | Tap | Normally expand or collapse in place. With Tap rows to select enabled and items already checked, an ordinary folder row toggles selection instead; its arrow still expands or collapses. Confirmed empty folders may have no arrow. |
 | Folder icon | Tap | Expand or collapse the folder **and keep the branch open**: expanding another folder afterwards does not fold this one away. See [Keep a branch open](#keep-a-branch-open) below. |
 | File row or icon | Tap | Normally open the file. With Tap rows to select enabled and items already checked, the row toggles selection instead; the icon still opens it. |
-| File or folder | Long press | Open its context menu, with actions such as Open with, Share, Favourite, Copy and Properties as supported by the source. |
+| File or folder | Long press | Open its context menu, with actions such as Open as…, Open with other app, Share, Favourite, Copy and Properties as supported by the source. |
 | Checkbox | Tap | Check or uncheck. In the list, an expanded folder with children cycles through selecting the folder itself → its direct children → clearing that branch’s selection. |
 | Checkbox | Long press | Repeat the last check or uncheck action across a range. Both endpoints must share a directory, depth and tree branch. |
 | Transparent area at the far left of a file row | Tap / long press | Toggle that row's properties / open its second tab. See [Hidden properties button](#hidden-properties-button-at-the-left-edge) below for its location. |
@@ -147,13 +148,17 @@ Sorting and view mode are independent: a directory can sort by size while stayin
 3. Review the destination path. Choose another directory if needed; dual-pane mode also lets you browse the other pane before confirming.
 4. Confirm and follow progress. Once familiar with the destination, long-press Copy to start directly.
 
-Copy and Move offer **Keep directory structure**, with a preview of relative output paths. It starts at the highest selected or containing directories: `/photos/trip/a.jpg` and `/downloads/docs/b.pdf` become `trip/a.jpg` and `docs/b.pdf`; their ancestors are omitted. Same-named source directories get numbered prefixes. Existing destination entries still use the conflict dialog. The destination is the other pane’s highlighted directory, independently of its checked items.
+Copy and Move show **Keep directory structure** only when the selected items come from different directories. The confirmation previews output paths. It starts at the highest selected or containing directories: `/photos/trip/a.jpg` and `/downloads/docs/b.pdf` become `trip/a.jpg` and `docs/b.pdf`; their ancestors are omitted. Same-named source directories get numbered prefixes. Existing destination entries still use the conflict dialog. The destination is the other pane’s highlighted directory, independently of its checked items.
 
 Move uses the same destination flow and removes source files after transfer. Duplicate makes another copy in each source item's own directory, useful before editing.
 
 ### Pack files and keep the originals
 
-Check the items, tap Compress, choose ZIP or 7z, review the destination and leave Move mode off. Set a password here if needed; encrypted 7z archives can also hide filenames. A single highest selected or containing folder supplies the archive name when Compress is opened from the action strip, regardless of **Keep directory structure**. Enabling that option omits the folder layer inside the archive: `trip.zip` contains `a.jpg` and `day2/b.jpg`. Independent top-level folders retain their separate prefixes. Opening Compress from a selected entry’s long-press menu names the whole batch after that entry (a file’s last extension is removed; directory names are kept whole). Manually edited archive names survive structure and format changes. Without it, duplicate top-level names must be resolved by changing the selection or enabling this option. Save beside the sources is available only when they share one writable containing folder. The long-press shortcut uses no password and keeps the sources.
+Check the items, tap Compress, choose ZIP, 7z or tar.gz, review the destination and leave Move mode off. Store with tar.gz creates a plain tar. Set a password for ZIP or 7z if needed. Encrypted 7z archives can also hide filenames. A single highest selected or containing folder supplies the archive name when Compress is opened from the action strip, regardless of **Keep directory structure**. Compress also shows this option only for selections spanning multiple directories. Enabling it omits the folder layer inside the archive: `trip.zip` contains `a.jpg` and `day2/b.jpg`. Independent top-level folders retain their separate prefixes. Opening Compress from a selected entry’s long-press menu names the whole batch after that entry (a file’s last extension is removed; directory names are kept whole). Manually edited archive names survive structure and format changes. Without it, duplicate top-level names must be resolved by changing the selection or enabling this option. Save beside the sources is available only when they share one writable containing folder. The long-press shortcut uses no password and keeps the sources.
+
+### Extract an archive
+
+Long-press the archive and choose **Extract to…**. In the extraction dialog, tap the destination to pick a directory in the opposite pane, or enable **Save to source folder** to extract beside the archive. An archive with multiple top-level entries gets a folder named after the archive. To extract selected files, expand the archive, check the entries and copy them to the destination.
 
 ### Recover deleted files
 
@@ -310,11 +315,11 @@ With this option enabled, Twig handles the second tap. Disable it to retain the 
 | Symptom | What to check |
 |---|---|
 | An action-strip button is missing | Scroll the strip, then check Menu → Action strip. Duplicate, Properties and Exit are hidden by default. |
-| Terminal, Music or Panes is missing | When the title bar is hidden, look in the fixed area above the action strip. |
+| Terminal, Music or Panes is missing | Check visibility and placement under Menu → Action strip. |
 | File actions are dimmed or menu entries absent | Check the selected items, source capabilities, destination write access and whether destination selection is active. Archives and media servers have different capabilities. |
 | Long-press Copy still opens a dialog | The other pane needs a valid writable destination; otherwise selection or confirmation is still required. |
 | Long-press Delete still asks | Recycling is disabled or at least one selected item cannot be recycled. |
-| Long-press Search opens a website | This is the search-engine shortcut. Tap for file-name search. Configure the engine through the Websites heading menu. |
+| Change the engine used by the globe in instant search | Open the Websites heading menu and choose Search engine. |
 | The path bar is missing | Check single-pane path-bar hiding and bottom path-bar placement. |
 | Controls move after rotation | Orientation, pane-layout settings and title-bar visibility determine placement. Find controls by icon and name; their actions stay the same. |
 

@@ -11,19 +11,24 @@ import com.twig.core.FsException
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 /** Persisted external-storage grants keep their original local paths in the file tree. */
 class AndroidDataAccess(private val ctx: Context) {
     private val saf = SafFileSystem(ctx)
     private data class Grant(val uri: Uri, val id: String, val path: String, val write: Boolean, val direct: Boolean)
     @Volatile private var grants = emptyList<Grant>()
+    private val refreshSequence = AtomicLong()
+    private var appliedRefresh = 0L
+    @Volatile internal var revision = 0L
+        private set
 
     init { refresh() }
 
     fun refresh(): Boolean {
-        val before = grants
+        val sequence = refreshSequence.incrementAndGet()
         val volumes = StorageVolumes.cached(ctx)
-        grants = ctx.contentResolver.persistedUriPermissions.flatMap { permission ->
+        val next = ctx.contentResolver.persistedUriPermissions.flatMap { permission ->
             if (!permission.isReadPermission) return@flatMap emptyList()
             val uri = permission.uri
             if (uri.authority != AUTHORITY) return@flatMap emptyList()
@@ -48,13 +53,22 @@ class AndroidDataAccess(private val ctx: Context) {
                 Grant(uri, id, path, permission.isWritePermission, direct)
             }
         }.sortedByDescending { it.path.length }
-        return grants != before
+        // A grant added or revoked explicitly may be published while an older scan is still on IO.
+        return synchronized(this) {
+            if (sequence < appliedRefresh) return@synchronized false
+            appliedRefresh = sequence
+            if (grants == next) return@synchronized false
+            grants = next
+            revision++
+            true
+        }
     }
 
     fun route(path: String): FileSystem? {
-        if (grants.isEmpty()) return null
+        val snapshot = grants
+        if (snapshot.all { it.direct }) return null
         val normalized = runCatching { File(path).canonicalPath }.getOrNull() ?: return null
-        val grant = grants.firstOrNull { normalized == it.path || normalized.startsWith(it.path + "/") } ?: return null
+        val grant = snapshot.firstOrNull { normalized == it.path || normalized.startsWith(it.path + "/") } ?: return null
         if (grant.direct) return null
         val relative = documentId(normalized)?.substringAfter(':')
         val own = "Android/data/${ctx.packageName}"
@@ -153,7 +167,7 @@ class AndroidDataAccess(private val ctx: Context) {
             val path = File(grant.path, suffix).canonicalPath
             if (path != grant.path && !path.startsWith(grant.path + "/")) throw FsException(ctx.getString(R.string.android_data_wrong_folder))
             return file.copy(scheme = scheme, path = path, displayName = null, canRead = true,
-                canWrite = grant.write && file.canWrite)
+                canWrite = grant.write && file.isWritable)
         }
         override fun root() = local(saf.rootOf(grant.uri))
         override fun resolve(path: String) = stat(path) ?: throw FsException(ctx.getString(R.string.err_read_failed, File(path).name))
@@ -219,7 +233,34 @@ class AndroidDataAccess(private val ctx: Context) {
             return if (relative == "Android/data" || relative.startsWith("Android/data/")) "$volume:$relative" else null
         }
         fun supports(file: XFile) = Build.VERSION.SDK_INT >= 30 && file.scheme == "file" && documentId(file.path) != null
-        fun isRoot(file: XFile) = supports(file) && documentId(file.path)?.substringAfter(':') == "Android/data"
+        private val observedDataRoots = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+        /** Render-time hint only; documentId/route still validate actual canonical identities on workers. */
+        fun isRootHint(file: XFile): Boolean {
+            if (Build.VERSION.SDK_INT < 30 || file.scheme != "file" || !file.isDir || file.isSymbolicLink) return false
+            val path = file.path.trimEnd('/')
+            if (!path.endsWith("/Android/data")) return false
+            if (path in observedDataRoots) return true
+            val root = path.removeSuffix("/Android/data")
+            if (root == "/sdcard" || root == "/storage/self/primary") return true
+            val parts = root.split('/')
+            return when {
+                parts.size == 4 && parts[1] == "storage" && parts[2] == "emulated" ->
+                    parts[3].isNotEmpty() && parts[3].all { it in '0'..'9' }
+                parts.size == 3 && parts[1] == "storage" -> volumeName(parts[2])
+                parts.size == 4 && parts[1] == "mnt" && parts[2] == "media_rw" -> volumeName(parts[3])
+                else -> false
+            }
+        }
+        private fun volumeName(name: String) = name.isNotEmpty() &&
+            name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
+
+        fun isRoot(file: XFile): Boolean {
+            if (Build.VERSION.SDK_INT < 30 || file.scheme != "file" || !file.isDir) return false
+            val root = documentId(file.path)?.substringAfter(':') == "Android/data"
+            if (root) observedDataRoots += file.path.trimEnd('/')
+            return root
+        }
         fun initialUri(file: XFile): Uri {
             val id = documentId(file.path)!!
             val volume = DocumentsContract.buildTreeDocumentUri(AUTHORITY, id.substringBefore(':') + ":")

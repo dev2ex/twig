@@ -46,7 +46,7 @@ class InfoCardSpinnerTest {
                     FileInfo.Section(
                         app.getString(R.string.info_section_basic),
                         listOf(
-                            app.getString(R.string.info_name) to "seven",
+                            app.getString(R.string.common_name) to "seven",
                             app.getString(R.string.info_total_size) to "12.3 GB (13,234,567,890 bytes)",
                         ),
                     ),

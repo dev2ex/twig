@@ -2,29 +2,41 @@ package com.twig.app
 
 import android.content.Context
 import android.content.res.Resources
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.text.DateFormat
 import java.text.DecimalFormat
 import java.util.Date
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 /** Lightweight formatting utilities, avoiding extra dependencies. */
 object Format {
-    private data class DateFormats(val locale: Locale, val mode: Int, val date: DateFormat, val time: DateFormat)
+    private data class DateFormats(
+        val locale: Locale, val mode: Int, val zone: TimeZone,
+        val date: DateFormat, val time: DateFormat, val timeWithSeconds: DateFormat,
+    )
     // File properties can be fetched concurrently; DateFormat is not thread-safe.
     private val dates = ThreadLocal<DateFormats>()
-    private val sizeFmt = DecimalFormat("#.#")
+    private val sizeUnits = arrayOf("KB", "MB", "GB", "TB")
+    private val sizePrecision = MathContext(3, RoundingMode.HALF_UP)
+    private val sizeFormats = ThreadLocal<DecimalFormat>()
 
     fun size(bytes: Long): String {
         if (bytes < 1024) return "$bytes B"
-        val units = arrayOf("KB", "MB", "GB", "TB")
         var v = bytes / 1024.0
         var i = 0
-        while (v >= 1024 && i < units.lastIndex) {
+        while (v >= 1024 && i < sizeUnits.lastIndex) {
             v /= 1024.0
             i++
         }
-        return "${sizeFmt.format(v)} ${units[i]}"
+        val format = sizeFormats.get() ?: DecimalFormat("0.##").also { sizeFormats.set(it) }
+        // Keep all four integer digits just below the next unit boundary.
+        val displayValue = if (v >= 1000 && v < 1024) v.toLong()
+            else BigDecimal(v, sizePrecision)
+        return "${format.format(displayValue)} ${sizeUnits[i]}"
     }
 
     /**
@@ -58,27 +70,33 @@ object Format {
     }
 
     fun time(millis: Long, ctx: Context): String {
-        if (millis <= 0) return ""
+        return if (millis > 0) dateTime(millis, ctx) else ""
+    }
+
+    fun dateTime(millis: Long, ctx: Context, seconds: Boolean = false): String {
+        val formats = dateFormats(ctx)
+        val date = Date(millis)
+        val time = if (seconds) formats.timeWithSeconds else formats.time
+        return "${formats.date.format(date)} ${time.format(date)}"
+    }
+
+    private fun dateFormats(ctx: Context): DateFormats {
         // AppCompat's app language must not override the user's regional date order.
         val locale = Resources.getSystem().configuration.locales[0]
         val mode = Prefs.dateFormat(ctx)
-        val formats = dates.get()?.takeIf { it.locale == locale && it.mode == mode }
+        val zone = TimeZone.getDefault()
+        return dates.get()?.takeIf { it.locale == locale && it.mode == mode && it.zone == zone }
             ?: DateFormats(
-                locale, mode,
+                locale, mode, zone,
                 when (mode) {
                     1 -> SimpleDateFormat("yy-MM-dd", locale)
                     2 -> SimpleDateFormat("dd.MM.yy", locale)
                     3 -> SimpleDateFormat("MM/dd/yy", locale)
                     else -> DateFormat.getDateInstance(DateFormat.SHORT, locale)
-                },
-                SimpleDateFormat("HH:mm", locale),
+                }.apply { timeZone = zone },
+                SimpleDateFormat("HH:mm", locale).apply { timeZone = zone },
+                SimpleDateFormat("HH:mm:ss", locale).apply { timeZone = zone },
             ).also { dates.set(it) }
-        // Refresh the timezone too: a running app may cross timezones without restarting.
-        val zone = java.util.TimeZone.getDefault()
-        formats.date.timeZone = zone
-        formats.time.timeZone = zone
-        val date = Date(millis)
-        return "${formats.date.format(date)} ${formats.time.format(date)}"
     }
 
     /** Each server / repository has a unique scheme = type + hash (see PaneViewModel.schemeForConn) */

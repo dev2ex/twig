@@ -13,6 +13,12 @@
   thumbnails and search all benefit with zero changes. **Elevation happens only at the step
   where the ordinary API failed** — anything readable normally never goes through it, since
   every command forks a process and listing `/sdcard` that way is dozens of times slower.
+  Recursive index reuse must preserve the bulk `walk` fallback: switching to per-directory
+  `list` plus privileged mtime probes made incremental scans slower than full scans.
+  Android indexing now prunes completed child tasks only; fresh subtrees retain the
+  original walker. Test with a path the ordinary File API cannot list and assert the
+  privileged stream invocation count.
+
 - **root and Shizuku converge at `PrivilegedLauncher`**: both provide "a privileged process with
   stdin/stdout", and below that they share the same `PrivilegedShell` + `PrivilegedFs`. The only
   difference is the uid (su = 0; Shizuku is usually shell = 2000, **but if Shizuku itself was
@@ -210,6 +216,23 @@
   byte count falls short of the source size, as a net for any backend with the same habit.
   Regression tests: `a write that cannot land fails on close`,
   `a read that cannot happen fails instead of looking empty` (both fail on the old code).
+  Recursive scans may classify exit 1 as expected skipped entries only after all stderr
+  diagnostics are consumed and every line names an in-scope permission/disappearance
+  failure. Inspect every line, not the bounded error-message tail: an early I/O error
+  followed by many permission denials must still leave incomplete coverage. Keep this
+  exception local to scanning; ordinary listing and content streams retain strict errors.
+  A whole-system `/` scan must also prune `/proc`, `/sys` and `/dev` after emitting
+  their directory entries: `/proc` alone exceeded 1.2 million entries on the test device,
+  hitting the properties entry limit even when all permission errors were classified.
+  Explicitly selected virtual directories remain traversable; enforce the same policy
+  in native, bulk privileged and legacy privileged walkers.
+  Rule-aware live properties/usage must retain this protection when configurable
+  exclusion filtering is disabled; bypassing user rules must not enter kernel trees.
+  The fixed kernel exclusions alone are insufficient: `/data` still exceeded a million
+  entries because `/data/user/0` repeats `/data/data`; data mirrors, storage views and
+  versioned APEX mounts add more duplicates. Use mountinfo device/root identities rather
+  than growing a directory-name blacklist. Check the preferred path's accessibility
+  and overmounts, and preserve unique nested disks before pruning a containing alias.
 
 - **The root terminal exited with code 1 the instant it opened, printing nothing at all
   (★ 2026-09-19, Magisk 26.3 / Android 9)**: `su` must be a **child of a shell**, never the

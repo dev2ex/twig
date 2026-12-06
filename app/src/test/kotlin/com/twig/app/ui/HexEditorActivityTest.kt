@@ -134,7 +134,7 @@ class HexEditorActivityTest {
     }
     private fun openSearch(hex: Boolean = true) {
         assertFalse((0 until menu.size()).map(menu::getItem).any { it.title == activity.getString(R.string.large_editor_search) })
-        click(R.string.viewer_search)
+        click(R.string.action_search)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.search_bar).visibility)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.hex_replace_row).visibility)
         if (hex) activity.findViewById<View>(R.id.search_mode).performClick()
@@ -198,7 +198,7 @@ class HexEditorActivityTest {
             controller = Robolectric.buildActivity(HexViewerActivity::class.java, Intent(context, HexViewerActivity::class.java)
                 .putExtra("scheme", file.scheme).putExtra("path", file.path).putExtra("name", file.name)).setup().visible()
             await { ReflectionHelpers.getField<Boolean>(activity, "ready") && !busy }
-            click(R.string.viewer_search)
+            click(R.string.action_search)
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.search_bar).visibility)
             assertEquals(View.GONE, activity.findViewById<View>(R.id.hex_replace_row).visibility)
             assertTrue(activity.findViewById<View>(R.id.search_input).isEnabled)

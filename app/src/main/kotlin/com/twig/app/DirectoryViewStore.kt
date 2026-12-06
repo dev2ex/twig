@@ -23,13 +23,16 @@ object DirectoryViewStore {
             runCatching {
                 val json = JSONObject(value as String)
                 val sort = json.optJSONObject("sort")?.let {
+                    val folder = StoredFolderOrder.valueOf(it.getString("folderBy"))
                     SortSpec(
-                        FileSortKey.valueOf(it.getString("by")),
-                        it.getBoolean("reversed"),
-                        FolderSortKey.valueOf(it.getString("folderBy")),
+                        by = FileSortKey.valueOf(it.getString("by")),
+                        reversed = it.getBoolean("reversed"),
+                        folderBy = folder.key,
+                        folderReversed = folder.reversed,
+                        filesFirst = it.optBoolean("filesFirst"),
                     )
                 }
-                val grid = if (json.has("grid")) json.getInt("grid").takeIf { it in 0..2 } else null
+                val grid = if (json.has("grid")) json.getInt("grid").takeIf { it in 0..3 } else null
                 key to DirectoryView(sort, grid,
                     sort != null && json.optBoolean("sortRecursive"),
                     grid != null && json.optBoolean("viewRecursive"))
@@ -83,9 +86,10 @@ object DirectoryViewStore {
             val json = JSONObject()
             view.sort?.let {
                 json.put("sort", JSONObject().put("by", it.by.name)
-                    .put("reversed", it.reversed).put("folderBy", it.folderBy.name))
+                    .put("reversed", it.reversed).put("folderBy", it.storedFolderOrder.name)
+                    .put("filesFirst", it.filesFirst))
             }
-            view.gridMode?.let { json.put("grid", it.coerceIn(0, 2)) }
+            view.gridMode?.let { json.put("grid", it.coerceIn(0, 3)) }
             if (view.sort != null && view.sortRecursive) json.put("sortRecursive", true)
             if (view.gridMode != null && view.viewRecursive) json.put("viewRecursive", true)
             editor.putString(key(dir), json.toString())

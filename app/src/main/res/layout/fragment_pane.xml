@@ -2,6 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:layoutDirection="ltr"
     android:orientation="vertical"
     android:background="?attr/twigSurface">
 
@@ -87,11 +88,38 @@
             android:visibility="gone" />
 
         <!-- Space-usage rectangular treemap (replaces the tree in place; toggled by the "Usage" switch in the action bar) -->
-        <com.twig.app.ui.TreemapView
-            android:id="@+id/map"
+        <LinearLayout
+            android:id="@+id/map_panel"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="gone" />
+            android:orientation="vertical"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/map_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:padding="8dp"
+                android:textColor="@color/primary"
+                android:textSize="13sp" />
+            <TextView
+                android:id="@+id/map_scan_path"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:lines="3"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="8dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                android:visibility="gone" />
+            <com.twig.app.ui.TreemapView
+                android:id="@+id/map"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <ImageButton
             android:id="@+id/map_reset_zoom"
@@ -105,14 +133,7 @@
             android:contentDescription="@string/treemap_reset_zoom"
             android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/map_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp"
-            android:visibility="gone" />
+
     </FrameLayout>
 
 </LinearLayout>

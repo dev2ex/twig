@@ -45,6 +45,26 @@ class StatusBarFullscreen(private val activity: Activity, private val root: View
     }
 
     companion object {
+        /** Immersive image/video viewers share the same system-bar and cutout window policy. */
+        fun configureImmersiveWindow(activity: Activity, fillCutout: Boolean) {
+            WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+            val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            if (Build.VERSION.SDK_INT >= 28) {
+                activity.window.attributes = activity.window.attributes.apply {
+                    layoutInDisplayCutoutMode = if (fillCutout)
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                }
+            }
+        }
+
+        /** Insets needed by controls in immersive viewers, respecting the fill-cutout preference. */
+        fun immersiveInsets(insets: WindowInsetsCompat, fillCutout: Boolean): androidx.core.graphics.Insets =
+            insets.getInsets(WindowInsetsCompat.Type.systemBars() or
+                (if (fillCutout) 0 else WindowInsetsCompat.Type.displayCutout()))
+
         /** Music remains edge-to-edge even with the status bar visible; its own views apply insets. */
         fun configureWindow(activity: Activity, fullscreen: Boolean, fittedWhenNormal: Boolean = true) {
             if (Build.VERSION.SDK_INT >= 28) {

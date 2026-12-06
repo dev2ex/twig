@@ -156,7 +156,7 @@ class PlaylistImportUiTest {
             assertEquals("Saved mix", activity.findViewById<android.widget.TextView>(R.id.plTitle).text.toString())
             controller.recreate()
             assertFalse(controller.get().isFinishing)
-            clickMenu(controller.get(), R.string.music_rename)
+            clickMenu(controller.get(), R.string.action_rename)
             (ShadowDialog.getLatestDialog() as AlertDialog).dismiss()
             pick(controller.get(), R.string.music_export)
             assertEquals(saved.id, ViewModelProvider(controller.get())[PlaylistDrawer.ExportState::class.java].id)
@@ -172,7 +172,7 @@ class PlaylistImportUiTest {
             val titles = (0 until menu.size()).map { menu.getItem(it).title.toString() }
             assertTrue(activity.getString(R.string.music_export) in titles)
             assertTrue(activity.getString(R.string.music_resume) in titles)
-            assertFalse(activity.getString(R.string.music_rename) in titles)
+            assertFalse(activity.getString(R.string.action_rename) in titles)
             assertFalse(activity.getString(R.string.music_save) in titles)
             clickMenu(activity, R.string.music_resume)
             assertFalse(MusicEngine.loadingQueue)

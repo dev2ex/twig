@@ -2,6 +2,7 @@ package com.twig.app
 
 import android.app.Application
 import android.content.Context
+import com.twig.app.ui.InstantIndexSearchState
 import com.twig.core.FsRegistry
 import com.twig.fs.archive.SevenZFileSystem
 import com.twig.fs.archive.SingleFileSystem
@@ -11,6 +12,8 @@ import com.twig.fs.local.LocalFileSystem
 
 /** App entry point: apply the persisted theme as early as possible to avoid startup flash; also register the base sources that don't depend on user configuration. */
 class TwigApp : Application() {
+    internal val instantIndexSearchState = InstantIndexSearchState()
+
     override fun onCreate() {
         super.onCreate()
         // The disposable regex process needs no filesystem registry, privileged access or UI state.
@@ -49,8 +52,14 @@ class TwigApp : Application() {
                 try { android.system.Os.readlink(path) } catch (_: android.system.ErrnoException) { null }
             }
             LocalFileSystem.unixMetadataReader = UnixFiles::stat
+            LocalFileSystem.unixMetadataWriter = UnixFiles::apply
+            LocalFileSystem.symbolicLinkWriter = UnixFiles::symlink
             LocalFileSystem.selinuxContextReader = UnixFiles::context
-            FsRegistry.register(LocalFileSystem())
+            FsRegistry.register(LocalFileSystem(
+                unixModifiedHasMillis = android.os.Build.VERSION.SDK_INT >= 27,
+                hasReadWriteAccess = UnixFiles::hasReadWriteAccess,
+                openExclusiveOutput = if (android.os.Build.VERSION.SDK_INT >= 26) UnixFiles::openExclusiveOutput else null,
+            ))
             FsRegistry.register(ZipFileSystem { TextCodec.preferred })
             FsRegistry.register(SevenZFileSystem())
             FsRegistry.register(TarFileSystem())

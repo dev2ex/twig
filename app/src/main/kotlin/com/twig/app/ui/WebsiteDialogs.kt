@@ -106,8 +106,8 @@ object WebsiteDialogs {
             setText(site?.basicAuthUsername.orEmpty())
         }
         val authPassword = EditText(ctx).apply {
-            tag = R.string.website_basic_auth_password
-            hint = ctx.getString(R.string.website_basic_auth_password)
+            tag = R.string.common_password
+            hint = ctx.getString(R.string.common_password)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
             if (android.os.Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO

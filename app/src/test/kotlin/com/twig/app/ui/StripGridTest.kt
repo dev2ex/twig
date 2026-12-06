@@ -36,64 +36,62 @@ class StripGridTest {
     @Test fun `hidden buttons leave no gaps before or after layout and rotation`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val strip = ActionStripBinding.inflate(LayoutInflater.from(ContextThemeWrapper(app, R.style.Theme_Twig)))
-        for (grid in listOf(strip.asGrid, strip.asTop)) {
-            grid.visibility = View.VISIBLE
-            grid.setColumns(2)
-            layout(grid, 2)
-            assertPacked(grid, 2)
-            val hidden = grid.getChildAt(1)
-            hidden.visibility = View.GONE
-            layout(grid, 2)
-            assertPacked(grid, 2)
-            grid.setColumns(1)
-            layout(grid, 1)
-            assertPacked(grid, 1)
-            grid.setColumns(2)
-            layout(grid, 2)
-            assertPacked(grid, 2)
-            hidden.visibility = View.VISIBLE
-            layout(grid, 2)
-            assertPacked(grid, 2)
-        }
+        val grid = strip.asGrid
+        grid.visibility = View.VISIBLE
+        grid.setColumns(2)
+        layout(grid, 2)
+        assertPacked(grid, 2)
+        val hidden = grid.getChildAt(1)
+        hidden.visibility = View.GONE
+        layout(grid, 2)
+        assertPacked(grid, 2)
+        grid.setColumns(1)
+        layout(grid, 1)
+        assertPacked(grid, 1)
+        grid.setColumns(2)
+        layout(grid, 2)
+        assertPacked(grid, 2)
+        hidden.visibility = View.VISIBLE
+        layout(grid, 2)
+        assertPacked(grid, 2)
     }
 
     @Test fun `measured action grids can repeatedly shrink to one column without losing button state`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val strip = ActionStripBinding.inflate(LayoutInflater.from(ContextThemeWrapper(app, R.style.Theme_Twig)))
-        for (grid in listOf(strip.asGrid, strip.asTop)) {
-            grid.visibility = View.VISIBLE
-            val first = grid.getChildAt(0)
-            val hidden = grid.getChildAt(grid.childCount - 1)
+        val grid = strip.asGrid
+        grid.visibility = View.VISIBLE
+        val first = grid.getChildAt(0)
+        val hidden = grid.getChildAt(grid.childCount - 1)
+        grid.setColumns(2)
+        layout(grid, 2)
+        hidden.visibility = View.GONE
+        var clicks = 0
+        first.setOnClickListener { clicks++ }
+        repeat(10) {
             grid.setColumns(2)
             layout(grid, 2)
-            hidden.visibility = View.GONE
-            var clicks = 0
-            first.setOnClickListener { clicks++ }
-            repeat(10) {
-                grid.setColumns(2)
-                layout(grid, 2)
-                assertEquals(2, grid.columnCount)
-                assertEquals(52, first.width)
-                assertTrue((0 until grid.childCount).map { grid.getChildAt(it) }
-                    .any { it.visibility != View.GONE && it.left >= 52 })
-                grid.setColumns(1)
-                layout(grid, 1)
-                assertEquals(1, grid.columnCount)
-                assertEquals(52, first.width)
-                for (index in 0 until grid.childCount) {
-                    val child = grid.getChildAt(index)
-                    if (child.visibility != View.GONE) assertEquals(0, child.left)
-                }
-                assertEquals(View.GONE, hidden.visibility)
-                first.performClick()
-            }
-            assertEquals(10, clicks)
-            // A previously hidden action must also have had its stale two-column index cleared.
-            hidden.visibility = View.VISIBLE
+            assertEquals(2, grid.columnCount)
+            assertEquals(52, first.width)
+            assertTrue((0 until grid.childCount).map { grid.getChildAt(it) }
+                .any { it.visibility != View.GONE && it.left >= 52 })
+            grid.setColumns(1)
             layout(grid, 1)
-            assertEquals(0, hidden.left)
-            assertEquals(52, hidden.width)
+            assertEquals(1, grid.columnCount)
+            assertEquals(52, first.width)
+            for (index in 0 until grid.childCount) {
+                val child = grid.getChildAt(index)
+                if (child.visibility != View.GONE) assertEquals(0, child.left)
+            }
+            assertEquals(View.GONE, hidden.visibility)
+            first.performClick()
         }
+        assertEquals(10, clicks)
+        // A previously hidden action must also have had its stale two-column index cleared.
+        hidden.visibility = View.VISIBLE
+        layout(grid, 1)
+        assertEquals(0, hidden.left)
+        assertEquals(52, hidden.width)
     }
     @Test fun `custom order and visibility survive measured rotations and picker filtering`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -124,6 +122,7 @@ class StripGridTest {
             layout(strip.asGrid, 2)
             assertPacked(strip.asGrid, 2)
             assertEquals(View.GONE, strip.asCopy.visibility)
+            assertEquals(View.GONE, strip.asMenu.visibility)
             assertEquals(View.VISIBLE, strip.asInfo.visibility)
             strip.asInfo.performClick()
             assertEquals(1, clicks)
@@ -132,7 +131,7 @@ class StripGridTest {
             strip.asGrid.setColumns(1)
             layout(strip.asGrid, 1)
             assertEquals(View.VISIBLE, strip.asDelete.visibility)
-            assertSame(strip.asExit, strip.asGrid.getChildAt(0))
+            assertEquals(com.twig.app.StripItems.all.last().viewId, strip.asGrid.getChildAt(0).id)
         } finally {
             prefs.edit().clear().commit()
         }
@@ -147,7 +146,6 @@ class StripGridTest {
             strip.asGrid.applyItems()
             assertEquals(View.GONE, strip.asInfo.visibility)
             assertEquals(View.GONE, strip.asExit.visibility)
-            assertEquals("exit", com.twig.app.Prefs.stripItemOrder(app).last().id)
             assertEquals(View.VISIBLE, strip.asCopy.visibility)
             val ids = com.twig.app.StripItems.all.map { it.id }
             com.twig.app.Prefs.setStripItems(app, ids, ids.toSet())

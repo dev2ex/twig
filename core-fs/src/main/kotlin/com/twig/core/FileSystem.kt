@@ -132,7 +132,7 @@ interface FileSystem {
 
     /**
      * Whether this whole file system supports writing (a different question from
-     * an individual entry's [XFile.canWrite] — the latter is computed by
+     * an individual entry's [XFile.isWritable] — the latter is computed by
      * resolve()/list(), but some call sites such as favorites bypass them and
      * assemble XFile directly, in which case this "per-scheme" judgment is the
      * fallback that catches them). Sources that are read-only end-to-end, such
@@ -239,4 +239,13 @@ interface RandomSource : java.io.Closeable {
     fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int
     /** Total length; returns <=0 when unknown. */
     fun length(): Long
+}
+
+/** Marks an output stream that uploads its buffered contents during close. */
+interface DeferredUpload
+
+/** A native move composed of multiple requests that can stop between them. */
+interface CancellableMove {
+    /** [checkCancelled] throws when the transfer has been cancelled. */
+    fun moveWithin(src: XFile, destDir: XFile, newName: String, checkCancelled: () -> Unit): Boolean
 }

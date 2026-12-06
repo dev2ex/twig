@@ -31,7 +31,7 @@ fun AppCompatActivity.enableOnWritableDir(pane: PaneFragment, button: View): kot
 
 /** Source selection needs read access, including directories on read-only backends. */
 fun AppCompatActivity.enableOnReadableDir(pane: PaneFragment, button: View): kotlinx.coroutines.Job =
-    enableOnDirectory(pane, button) { it.isDir && it.canRead }
+    enableOnDirectory(pane, button) { it.isDir && it.isReadable }
 
 private fun AppCompatActivity.enableOnDirectory(
     pane: PaneFragment, button: View, accepts: (XFile) -> Boolean,

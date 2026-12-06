@@ -14,6 +14,23 @@ interface GitFs {
     /** Read an entire file; returns null if it does not exist. */
     fun readBytes(path: String): ByteArray?
 
+    /** Read a file with an allocation limit. Throws if an existing file cannot be read within it. */
+    fun readBytes(path: String, maxSize: Int): ByteArray? {
+        if (stat(path)?.takeUnless { it.isDir } == null) return null
+        val source = checkNotNull(openRandom(path))
+        return source.use {
+            check(it.size in 0..maxSize.toLong())
+            val bytes = ByteArray(it.size.toInt())
+            var offset = 0
+            while (offset < bytes.size) {
+                val read = it.read(offset.toLong(), bytes, offset, bytes.size - offset)
+                check(read > 0)
+                offset += read
+            }
+            bytes
+        }
+    }
+
     /** Stat a file/directory; returns null if it does not exist. */
     fun stat(path: String): Entry?
 
@@ -69,27 +86,36 @@ class WorktreeGitFs(private val own: GitFs, val common: GitFs) : GitFs {
 
     override fun readBytes(path: String): ByteArray? = fs(path).readBytes(path)
 
+    override fun readBytes(path: String, maxSize: Int): ByteArray? = fs(path).readBytes(path, maxSize)
+
     override fun stat(path: String): GitFs.Entry? = fs(path).stat(path)
 
     override fun openRandom(path: String): GitRandom? = fs(path).openRandom(path)
 }
 
 /** Local file implementation; [root] is this fs's root directory. */
-class LocalGitFs(private val root: java.io.File) : GitFs {
+class LocalGitFs(
+    private val root: java.io.File,
+    private val readLink: (java.io.File) -> String? = { null },
+) : GitFs {
 
     private fun f(p: String) = if (p.isEmpty()) root else java.io.File(root, p)
 
     override fun list(path: String): List<GitFs.Entry> =
         f(path).listFiles()?.map {
-            GitFs.Entry(it.name, it.isDirectory, it.length(), it.lastModified() / 1000)
+            GitFs.Entry(it.name, it.isDirectory && readLink(it) == null, it.length(), it.lastModified() / 1000)
         } ?: emptyList()
 
     override fun readBytes(path: String): ByteArray? =
         f(path).takeIf { it.isFile }?.readBytes()
 
+    override fun readBytes(path: String, maxSize: Int): ByteArray? =
+        readLink(f(path))?.encodeToByteArray()?.also { check(it.size <= maxSize) }
+            ?: super.readBytes(path, maxSize)
+
     override fun stat(path: String): GitFs.Entry? =
         f(path).takeIf { it.exists() }?.let {
-            GitFs.Entry(it.name, it.isDirectory, it.length(), it.lastModified() / 1000)
+            GitFs.Entry(it.name, it.isDirectory && readLink(it) == null, it.length(), it.lastModified() / 1000)
         }
 
     override fun openRandom(path: String): GitRandom? {

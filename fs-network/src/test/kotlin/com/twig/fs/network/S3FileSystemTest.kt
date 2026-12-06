@@ -1,6 +1,8 @@
 package com.twig.fs.network
 
+import com.twig.core.CopyEngine
 import com.twig.core.FsException
+import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -9,6 +11,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 
@@ -378,6 +381,128 @@ class S3FileSystemTest {
         val e = runCatching { fs().delete(XFile("s3", "/", isDir = true)) }.exceptionOrNull()
         assertTrue(e is FsException)
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun sameConnectionCopyUsesOneServerSideRequestForTheFinalObject() {
+        val fs = fs()
+        FsRegistry.register(fs)
+        server.enqueue(okXml(listBody()))
+        server.enqueue(okXml("<CopyObjectResult/>"))
+
+        CopyEngine.transfer(listOf(XFile(fs.scheme, "/a +.txt", false, size = 5)),
+            XFile(fs.scheme, "/target", true), move = false, plannedBytes = 5)
+
+        assertEquals("GET", server.takeRequest().method) // Listing only
+        val copy = server.takeRequest()
+        assertEquals("/buck/target/a%20%2B.txt", copy.requestUrl!!.encodedPath)
+        assertEquals("PUT", copy.method)
+        assertEquals("/buck/a%20%2B.txt", copy.getHeader("x-amz-copy-source"))
+        assertEquals("*", copy.getHeader("If-None-Match"))
+        assertEquals(0L, copy.bodySize)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun largeCopyPinsTheSourceAndPublishesOnlyAfterAllRanges() {
+        val fs = fs()
+        val size = 5_000_000_137L
+        val partSize = 256L * 1024 * 1024
+        val count = ((size - 1) / partSize + 1).toInt()
+        server.enqueue(MockResponse().setHeader("Content-Length", size).setHeader("ETag", "\"source\"")
+            .setHeader("Content-Type", "image/png"))
+        server.enqueue(okXml("<InitiateMultipartUploadResult><UploadId>UP1</UploadId></InitiateMultipartUploadResult>"))
+        repeat(count) { server.enqueue(okXml("<CopyPartResult><ETag>\"part\"</ETag></CopyPartResult>")) }
+        server.enqueue(okXml("<CompleteMultipartUploadResult/>"))
+        val progress = mutableListOf<Long>()
+
+        fs.copyAtomically(XFile(fs.scheme, "/large", false, size), XFile(fs.scheme, "/copied", false),
+            replacing = false, checkCancelled = {}, onIndeterminate = { error("Multipart progress is known") },
+            onBytes = { progress.add(it) })
+
+        assertEquals("HEAD", server.takeRequest().method)
+        val create = server.takeRequest()
+        assertEquals("image/png", create.getHeader("Content-Type"))
+        assertEquals("POST", create.method)
+        repeat(count) { index ->
+            val part = server.takeRequest()
+            val start = index * partSize
+            val end = minOf(size, start + partSize) - 1
+            assertEquals("bytes=$start-$end", part.getHeader("x-amz-copy-source-range"))
+            assertEquals("\"source\"", part.getHeader("x-amz-copy-source-if-match"))
+            assertEquals((index + 1).toString(), part.requestUrl!!.queryParameter("partNumber"))
+            assertEquals(0L, part.bodySize)
+        }
+        val complete = server.takeRequest()
+        assertEquals("POST", complete.method)
+        assertEquals("*", complete.getHeader("If-None-Match"))
+        assertEquals(size, progress.sum())
+        assertEquals(count + 3, server.requestCount)
+    }
+
+    @Test
+    fun failedMultipartMoveAbortsTheUploadAndKeepsTheSource() {
+        val fs = fs()
+        val size = 5_000_000_001L
+        server.enqueue(MockResponse().setHeader("Content-Length", size).setHeader("ETag", "\"source\""))
+        server.enqueue(okXml("<InitiateMultipartUploadResult><UploadId>UP1</UploadId></InitiateMultipartUploadResult>"))
+        server.enqueue(okXml("<Error><Code>InternalError</Code></Error>"))
+        server.enqueue(MockResponse())
+
+        assertThrows(FsException::class.java) {
+            fs.moveWithin(XFile(fs.scheme, "/large", false, size), XFile(fs.scheme, "/target", true), "large")
+        }
+        repeat(3) { server.takeRequest() }
+        val abort = server.takeRequest()
+        assertEquals("DELETE", abort.method)
+        assertEquals("/buck/target/large", abort.requestUrl!!.encodedPath)
+        assertEquals("UP1", abort.requestUrl!!.queryParameter("uploadId"))
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test
+    fun multipartMoveDeletesOnlyTheCopiedSourceVersion() {
+        val fs = fs()
+        val size = 5_000_000_001L
+        val partCount = ((size - 1) / (256L * 1024 * 1024) + 1).toInt()
+        server.enqueue(MockResponse().setHeader("Content-Length", size).setHeader("ETag", "\"source\""))
+        server.enqueue(okXml("<InitiateMultipartUploadResult><UploadId>UP1</UploadId></InitiateMultipartUploadResult>"))
+        repeat(partCount) { server.enqueue(okXml("<CopyPartResult><ETag>part</ETag></CopyPartResult>")) }
+        server.enqueue(okXml("<CompleteMultipartUploadResult/>"))
+        server.enqueue(MockResponse().setResponseCode(412))
+
+        val failure = assertThrows(FsException::class.java) {
+            fs.moveWithin(XFile(fs.scheme, "/large", false, size), XFile(fs.scheme, "/target", true))
+        }
+
+        assertTrue(failure.message.orEmpty().contains("412"))
+        repeat(partCount + 3) { server.takeRequest() }
+        val delete = server.takeRequest()
+        assertEquals("DELETE", delete.method)
+        assertEquals("/buck/large", delete.requestUrl!!.encodedPath)
+        assertEquals("\"source\"", delete.getHeader("If-Match"))
+        assertEquals(partCount + 4, server.requestCount)
+    }
+
+    @Test
+    fun cancellingNativeMoveAfterCopyKeepsTheSource() {
+        val fs = fs()
+        FsRegistry.register(fs)
+        server.enqueue(okXml(listBody()))
+        server.enqueue(okXml("<CopyObjectResult/>"))
+        server.enqueue(MockResponse())
+
+        CopyEngine.transfer(
+            listOf(XFile(fs.scheme, "/source", false, size = 5)),
+            XFile(fs.scheme, "/target", true),
+            move = true,
+            plannedBytes = 5,
+            cancelled = { server.requestCount >= 2 },
+        )
+
+        assertEquals("GET", server.takeRequest().method)
+        assertEquals("PUT", server.takeRequest().method)
+        assertEquals(2, server.requestCount)
     }
 
     // ---- rename / move ----

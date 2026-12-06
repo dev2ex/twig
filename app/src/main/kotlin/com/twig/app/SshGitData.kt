@@ -1,6 +1,7 @@
 package com.twig.app
 
 import com.twig.git.ChangeKind
+import com.twig.git.Diff
 import com.twig.git.GitBranch
 import com.twig.git.GitChange
 import com.twig.git.GitCommit
@@ -193,6 +194,54 @@ class SshGitData(
         "WORK" -> exec("cat ${sq("$repoPath/$path")}")
         "INDEX" -> run("show ${sq(":$path")}")
         else -> run("show ${sq("$rev:$path")}") // HEAD / sha / sha^
+    }
+
+    override fun lineStats(
+        oldRev: String?, newRev: String, paths: List<String>?, checkActive: () -> Unit,
+    ): Diff.LineStats? {
+        if (paths?.isEmpty() == true) return Diff.LineStats()
+        if (oldRev == null && newRev == "WORK") {
+            var total = Diff.LineStats()
+            val untracked = checkNotNull(paths)
+            val files = if (untracked.any { it.endsWith('/') }) {
+                val listing = runText("ls-files --others --exclude-standard -z") ?: return null
+                listing.split('\u0000').filter { it.isNotEmpty() }
+            } else untracked
+            for (path in files) {
+                checkActive()
+                val file = sq("$repoPath/$path")
+                val bytes = exec(
+                    "if [ -L $file ]; then readlink -n -- $file; " +
+                        "elif [ -f $file ]; then head -c ${Diff.LINE_STATS_LIMIT + 1} -- $file; else exit 1; fi",
+                ) ?: return null
+                if (bytes.size > Diff.LINE_STATS_LIMIT) return null
+                total += Diff.lineStats(null, bytes)
+            }
+            return total
+        }
+
+        val flags = "--numstat -z --no-renames --no-ext-diff --no-textconv --ignore-submodules"
+        val command = when {
+            newRev == "INDEX" -> "diff --cached $flags --"
+            newRev == "WORK" -> "diff $flags --"
+            oldRev == null -> "diff-tree --root -r --no-commit-id $flags ${sq(newRev)} --"
+            else -> "diff $flags ${sq(oldRev)} ${sq(newRev)} --"
+        }
+        checkActive()
+        val file = paths?.singleOrNull()
+        val pathspec = file?.let { " ${sq(":(literal)$it")}" }.orEmpty()
+        val output = runText(command + pathspec) ?: return null
+        var total = Diff.LineStats()
+        for (record in output.splitToSequence('\u0000').filter { it.isNotEmpty() }) {
+            val fields = record.split('\t', limit = 3)
+            if (fields.size != 3) return null
+            if (file != null && fields[2] != file) continue
+            if (fields[0] == "-" && fields[1] == "-") continue
+            val added = fields[0].toLongOrNull() ?: return null
+            val removed = fields[1].toLongOrNull() ?: return null
+            total += Diff.LineStats(added, removed)
+        }
+        return total
     }
 
     override fun close() = Unit

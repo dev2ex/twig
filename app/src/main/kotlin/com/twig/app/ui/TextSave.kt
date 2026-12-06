@@ -115,5 +115,5 @@ internal fun canWriteTo(file: XFile): Boolean {
     // asked the source), so ask for the real entry — resolve() would hand back an optimistic
     // stub on half the backends. Unknown (stat returned null) stays permissive: the write
     // itself will report the truth.
-    return fs.writable() && (runCatching { fs.stat(file.path) }.getOrNull()?.canWrite ?: true)
+    return fs.writable() && (runCatching { fs.stat(file.path) }.getOrNull()?.isWritable ?: true)
 }

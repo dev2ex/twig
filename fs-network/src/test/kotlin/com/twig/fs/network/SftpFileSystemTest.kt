@@ -6,6 +6,7 @@ import com.twig.core.UnixPermissions
 import com.twig.core.XFile
 import com.twig.core.edit.readFully
 import com.twig.fs.local.LocalFileSystem
+import org.apache.sshd.common.file.nativefs.NativeFileSystemFactory
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory
 import org.apache.sshd.common.session.Session
 import org.apache.sshd.common.session.SessionListener
@@ -13,8 +14,11 @@ import org.apache.sshd.server.SshServer
 import org.apache.sshd.server.auth.password.PasswordAuthenticator
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider
 import org.apache.sshd.server.session.ServerSession
+import org.apache.sshd.server.shell.InvertedShellWrapper
+import org.apache.sshd.server.shell.ProcessShell
 import org.apache.sshd.sftp.server.SftpEventListener
 import org.apache.sshd.sftp.server.DirectoryHandle
+import org.apache.sshd.sftp.server.FileHandle
 import org.apache.sshd.sftp.SftpModuleProperties
 import org.apache.sshd.sftp.server.SftpSubsystemFactory
 import org.apache.sshd.sftp.server.SftpErrorStatusDataHandler
@@ -30,6 +34,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.nio.file.CopyOption
+import java.nio.file.FileSystemException
 import java.nio.file.Path
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -42,9 +48,12 @@ class SftpFileSystemTest {
     private lateinit var fs: SftpFileSystem
 
     @Volatile private var dropAfterCreate = false
+    @Volatile private var dropAfterMove = false
+    @Volatile private var rejectCrossDirectoryMove = false
     @Volatile private var blankServerErrors = false
     private val sessions = AtomicInteger()
     private val directoryReads = AtomicInteger()
+    private val fileReads = AtomicInteger()
 
     @Volatile private var dropEditorWrite = false
     private val editorWrites = java.util.Collections.synchronizedList(ArrayList<Pair<Long, Int>>())
@@ -77,8 +86,26 @@ class SftpFileSystemTest {
                                 if (dropEditorWrite) { dropEditorWrite = false; session.close(true) }
                             }
                         }
+                        override fun reading(session: ServerSession, remoteHandle: String, handle: FileHandle,
+                                             offset: Long, data: ByteArray, dataOffset: Int, dataLen: Int) {
+                            fileReads.incrementAndGet()
+                        }
                         override fun readingEntries(session: ServerSession, remoteHandle: String, handle: DirectoryHandle) {
                             directoryReads.incrementAndGet()
+                        }
+                        override fun moving(session: ServerSession, srcPath: Path, dstPath: Path, opts: Collection<CopyOption>) {
+                            if (rejectCrossDirectoryMove && srcPath.parent != dstPath.parent) {
+                                throw FileSystemException(srcPath.toString(), dstPath.toString(), "Cross-device link")
+                            }
+                        }
+                        override fun moved(
+                            session: ServerSession, srcPath: Path, dstPath: Path, opts: Collection<CopyOption>,
+                            thrown: Throwable?,
+                        ) {
+                            if (thrown == null && dropAfterMove) {
+                                dropAfterMove = false
+                                session.close(true)
+                            }
                         }
                         override fun created(session: ServerSession, path: Path, attrs: MutableMap<String, *>, thrown: Throwable?) {
                             // Simulates "the request landed, the reply never made it back"
@@ -202,6 +229,141 @@ class SftpFileSystemTest {
                 }
             }
         } finally { scratch.deleteRecursively() }
+    }
+
+    @Test
+    fun tarGzipPreservesSftpMetadataLinksAndConnectionRoot() {
+        val source = File(home, "srv/source").apply { mkdirs() }
+        val script = File(source, "run.sh").apply { writeText("#!/bin/sh\nexit 0\n") }
+        Files.setPosixFilePermissions(script.toPath(), PosixFilePermissions.fromString("rwxr-x---"))
+        script.setLastModified(1600000000000)
+        Files.createSymbolicLink(File(source, "cycle").toPath(), Path.of("."))
+        Files.createSymbolicLink(File(source, "missing").toPath(), Path.of("nowhere"))
+        val rooted = SftpFileSystem(SftpConfig("localhost", server.port, "u", "p", path = "srv"), "sftp-tar")
+        FsRegistry.register(rooted)
+        val destination = Files.createTempDirectory("sftp-tar-output").toFile()
+        try {
+            val item = rooted.list(rooted.root()).single()
+            val entries = rooted.list(item).associateBy { it.name }
+            val metadata = rooted.unixMetadata(entries.getValue("run.sh"))!!
+            assertEquals(0x1E8, metadata.mode and 0xFFF) // 0750.
+            assertEquals((Files.getAttribute(script.toPath(), "unix:uid") as Number).toLong(), metadata.uid)
+            assertEquals((Files.getAttribute(script.toPath(), "unix:gid") as Number).toLong(), metadata.gid)
+            assertEquals(1600000000000, metadata.modified)
+            assertNull(metadata.changed)
+            assertTrue(rooted.unixMetadata(entries.getValue("missing"))!!.isSymbolicLink)
+            assertEquals("nowhere", rooted.linkTarget(entries.getValue("missing")))
+            val archive = File(destination, "sftp.tar.gz")
+            val local = LocalFileSystem()
+            com.twig.fs.archive.ArchiveWriter.compress(listOf(item), local.resolve(destination.path),
+                XFile("file", archive.path, false), com.twig.fs.archive.ArchiveWriter.Format.TAR_GZ)
+            val seen = mutableSetOf<String>()
+            java.util.zip.GZIPInputStream(archive.inputStream()).use { gzip ->
+                org.apache.commons.compress.archivers.tar.TarArchiveInputStream(gzip).use { tar ->
+                    while (true) {
+                        val entry = tar.nextTarEntry ?: break
+                        seen += entry.name
+                        when (entry.name) {
+                            "source/run.sh" -> {
+                                assertEquals(0x1E8, entry.mode and 0xFFF)
+                                assertEquals(metadata.uid, entry.longUserId)
+                                assertEquals(metadata.gid, entry.longGroupId)
+                                assertEquals(metadata.modified, entry.lastModifiedDate.time)
+                                assertEquals(script.readText(), tar.readBytes().decodeToString())
+                            }
+                            "source/cycle", "source/missing" -> {
+                                assertTrue(entry.isSymbolicLink)
+                                assertEquals(if (entry.name.endsWith("cycle")) "." else "nowhere", entry.linkName)
+                            }
+                        }
+                    }
+                }
+            }
+            assertEquals(setOf("source/", "source/run.sh", "source/cycle", "source/missing"), seen)
+            assertTrue(rooted.list(rooted.root()).isNotEmpty())
+        } finally {
+            rooted.disconnect()
+            FsRegistry.unregister(rooted.scheme)
+            destination.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun copyingLocalToSftpPreservesPermissionsAndTimeWithoutCopyingForeignOwnership() {
+        val directory = Files.createTempDirectory("sftp-metadata-local").toFile()
+        try {
+            val file = File(directory, "run").apply { writeText("script"); setLastModified(1600000000123) }
+            val local = LocalFileSystem()
+            val item = local.resolve(file.path).copy(unixMode = 0x81E9, unixUid = 900001, unixGid = 900002)
+            val applied = mutableListOf<com.twig.core.TransferAttributes>()
+            val destination = object : com.twig.core.FileSystem by fs, com.twig.core.UnixMetadataSource by fs,
+                com.twig.core.UnixMetadataWrite {
+                override fun applyMetadata(file: XFile, attributes: com.twig.core.TransferAttributes): com.twig.core.MetadataResult {
+                    applied += attributes
+                    return fs.applyMetadata(file, attributes)
+                }
+                override fun createSymbolicLink(parent: XFile, name: String, target: String) = fs.createSymbolicLink(parent, name, target)
+            }
+            FsRegistry.register(destination)
+            val checkpoint = com.twig.core.TransferCheckpoint()
+            CopyEngine.transfer(listOf(item), fs.root(), false, checkpoint = checkpoint)
+            val output = fs.stat("/run")!!
+            assertEquals("script", File(home, "run").readText())
+            assertEquals(0x1E9, output.unixMode!! and 0xFFF)
+            assertEquals(1600000000000L, output.lastModified)
+            assertEquals(output.lastModified, checkpoint.outputs.values.single().lastModified)
+            assertNull(applied.single().uid)
+            assertNull(applied.single().gid)
+            assertTrue(checkpoint.metadataFailures.isEmpty())
+            val link = fs.createSymbolicLink(fs.root(), "relative-link", "run")
+            assertEquals("run", fs.linkTarget(link))
+            assertEquals("run", Files.readSymbolicLink(File(home, "relative-link").toPath()).toString())
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test
+    fun connectionsToTheSameServerShareOwnershipEvenWithDifferentRoots() {
+        val from = File(home, "from").apply { mkdirs() }
+        File(from, "payload").writeText("same user namespace")
+        File(home, "to").mkdir()
+        val source = SftpFileSystem(SftpConfig("localhost", server.port, "u", "p", path = "from"), "sftp-source")
+        val target = SftpFileSystem(SftpConfig("localhost", server.port, "u", "p", path = "to"), "sftp-target")
+        var applied: com.twig.core.TransferAttributes? = null
+        val destination = object : com.twig.core.FileSystem by target, com.twig.core.UnixMetadataSource by target,
+            com.twig.core.UnixMetadataWrite {
+            override fun applyMetadata(file: XFile, attributes: com.twig.core.TransferAttributes): com.twig.core.MetadataResult {
+                applied = attributes
+                return target.applyMetadata(file, attributes)
+            }
+            override fun createSymbolicLink(parent: XFile, name: String, value: String) = target.createSymbolicLink(parent, name, value)
+        }
+        FsRegistry.register(source); FsRegistry.register(destination)
+        try {
+            val item = source.list(source.root()).single()
+            val info = source.unixMetadata(item)!!
+            CopyEngine.transfer(listOf(item), target.root(), false)
+            assertEquals(info.uid, applied!!.uid)
+            assertEquals(info.gid, applied!!.gid)
+            assertEquals("same user namespace", File(home, "to/payload").readText())
+        } finally {
+            source.disconnect(); target.disconnect()
+            FsRegistry.unregister(source.scheme); FsRegistry.unregister(target.scheme)
+        }
+    }
+
+    @Test
+    fun metadataOnASftpLinkNeverChangesItsTarget() {
+        val target = File(home, "target").apply { writeText("unchanged"); setLastModified(1600000000000) }
+        val permissions = Files.getPosixFilePermissions(target.toPath())
+        Files.createSymbolicLink(File(home, "link").toPath(), Path.of("target"))
+        val result = fs.applyMetadata(fs.stat("/link")!!, com.twig.core.TransferAttributes(mode = 0, modified = 1700000000000))
+        assertTrue(result.complete)
+        assertEquals(permissions, Files.getPosixFilePermissions(target.toPath()))
+        assertEquals(1600000000000L, target.lastModified())
+        assertEquals("unchanged", target.readText())
+        val cannotChownLink = fs.applyMetadata(fs.stat("/link")!!, com.twig.core.TransferAttributes(uid = 900001))
+        assertFalse(cannotChownLink.complete)
+        assertEquals(permissions, Files.getPosixFilePermissions(target.toPath()))
     }
 
     @Test
@@ -336,6 +498,111 @@ class SftpFileSystemTest {
         } finally {
             sub.disconnect()
         }
+    }
+
+    @Test
+    fun crossDirectoryMoveRecoversACommittedRenameAfterLostReply() {
+        val source = File(home, "source").apply { mkdir() }
+        File(source, "child").writeText("moved directory")
+        val target = File(home, "target").apply { mkdir() }
+        dropAfterMove = true
+
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/target")!!, move = true)
+
+        assertFalse(source.exists())
+        assertEquals("moved directory", File(target, "source/child").readText())
+        assertEquals(0, fileReads.get())
+        assertEquals(2, sessions.get())
+    }
+
+    @Test
+    fun crossDeviceRenameFailureFallsBackToCopyAndDelete() {
+        val source = File(home, "source").apply { writeText("cross-device") }
+        val target = File(home, "target").apply { mkdir() }
+        rejectCrossDirectoryMove = true
+
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/target")!!, move = true)
+
+        assertFalse(source.exists())
+        assertEquals("cross-device", File(target, "source").readText())
+        assertTrue(fileReads.get() > 0)
+    }
+
+    @Test
+    fun sameConnectionCopyUsesAdvertisedCopyDataAndReportsChunks() {
+        SftpModuleProperties.OPENSSH_EXTENSIONS.set(server, "copy-data=1")
+        val chunk = 16 * 1024 * 1024
+        val payload = ByteArray(chunk + 137) { (it % 251).toByte() }
+        File(home, "source").writeBytes(payload)
+        File(home, "destination").mkdir()
+        val source = fs.stat("/source")!!
+        val destination = fs.stat("/destination")!!
+        val progress = mutableListOf<Long>()
+        CopyEngine.transfer(listOf(source), destination, move = false,
+            listener = object : CopyEngine.ProgressListener {
+                override fun onFileBytes(copied: Long, size: Long) { progress.add(copied) }
+            },
+            checkpoint = com.twig.core.TransferCheckpoint(),
+        )
+        assertEquals(listOf(0L, chunk.toLong(), payload.size.toLong()), progress)
+        assertEquals(0, fileReads.get())
+        assertTrue(payload.contentEquals(File(home, "destination/source").readBytes()))
+    }
+
+    @Test
+    fun sameConnectionCopyStreamsWhenCopyDataIsNotAdvertised() {
+        File(home, "source").writeText("streamed content")
+        File(home, "destination").mkdir()
+        CopyEngine.transfer(
+            listOf(fs.stat("/source")!!), fs.stat("/destination")!!, move = false,
+            checkpoint = com.twig.core.TransferCheckpoint(),
+        )
+
+        assertTrue(fileReads.get() > 0)
+        assertEquals("streamed content", File(home, "destination/source").readText())
+    }
+
+    private fun enableCopyCommand() {
+        SftpModuleProperties.OPENSSH_EXTENSIONS.set(server, "hardlink@openssh.com=1")
+        server.commandFactory = org.apache.sshd.server.command.CommandFactory { _, command ->
+            InvertedShellWrapper(ProcessShell("/bin/sh", "-c", command))
+        }
+    }
+
+    @Test
+    fun sameConnectionCopyRunsCpUsingSftpCreatedHardLink() {
+        enableCopyCommand()
+        server.fileSystemFactory = NativeFileSystemFactory.INSTANCE
+        fs = SftpFileSystem(SftpConfig("localhost", server.port, "u", "p", path = home.absolutePath))
+        FsRegistry.register(fs)
+
+        val content = "copied by cp"
+        val destination = File(home, "dest ' files").apply { mkdir() }
+        File(home, "source").writeText(content)
+        File(destination, "source").writeText("old content")
+
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/${destination.name}")!!, move = false,
+            checkpoint = com.twig.core.TransferCheckpoint(),
+        )
+
+        assertEquals(0, fileReads.get())
+        assertEquals(content, File(destination, "source").readText())
+        assertEquals(listOf("source"), destination.list()!!.toList())
+        assertEquals(content, File(home, "source").readText())
+    }
+
+    @Test
+    fun sameConnectionCopyStreamsWhenShellCannotSeeSftpPaths() {
+        enableCopyCommand()
+        File(home, "source").writeText("content from virtual filesystem")
+        val destination = File(home, home.name).apply { mkdir() }
+        CopyEngine.transfer(listOf(fs.stat("/source")!!), fs.stat("/${destination.name}")!!, move = false,
+            checkpoint = com.twig.core.TransferCheckpoint(),
+        )
+
+        assertTrue(fileReads.get() > 0)
+        assertEquals("content from virtual filesystem", File(destination, "source").readText())
+        assertEquals(listOf("source"), destination.list()!!.toList())
     }
 
     @Test

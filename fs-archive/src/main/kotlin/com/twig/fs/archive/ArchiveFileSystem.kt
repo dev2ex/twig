@@ -18,7 +18,40 @@ import java.io.OutputStream
  * Read-only by default; formats that can write (e.g. zip) override the write operations.
  * Hosts can be local files or registered remote sources with positional reads.
  */
-abstract class ArchiveFileSystem : FileSystem {
+abstract class ArchiveFileSystem : FileSystem, com.twig.core.ReadBatchSource {
+
+    protected interface ArchiveReader : java.io.Closeable {
+        val entries: List<ArchiveEntry>
+        fun open(inner: String): InputStream
+        fun order(files: List<XFile>): List<XFile> = files
+    }
+
+    protected open fun openReader(archivePath: String): ArchiveReader = object : ArchiveReader {
+        override val entries = readEntries(archivePath)
+        override fun open(inner: String) = openEntry(archivePath, inner)
+        override fun close() = Unit
+    }
+
+    override fun openReadBatch(): com.twig.core.ReadBatch = object : com.twig.core.ReadBatch,
+        FileSystem by this@ArchiveFileSystem {
+        private val readers = LinkedHashMap<String, ArchiveReader>()
+        private fun reader(path: String) = readers.getOrPut(archiveOf(path)) { openReader(archiveOf(path)) }
+        override fun list(dir: XFile) = listEntries(dir, reader(dir.path).entries)
+        override fun openInput(file: XFile) = reader(file.path).open(innerOf(file.path))
+        override fun order(files: List<XFile>): List<XFile> =
+            if (files.isNotEmpty() && files.map { archiveOf(it.path) }.distinct().size == 1)
+                reader(files.first().path).order(files) else files
+        override fun openRandom(file: XFile) = super<com.twig.core.ReadBatch>.openRandom(file)
+        override fun close() {
+            try {
+                var failure: Throwable? = null
+                for (reader in readers.values) try { reader.close() } catch (t: Throwable) {
+                    if (failure == null) failure = t else failure.addSuppressed(t)
+                }
+                failure?.let { throw it }
+            } finally { readers.clear() }
+        }
+    }
 
     /** One entry inside an archive. `name` is '/'-separated; directory names end with '/'. */
     protected data class ArchiveEntry(
@@ -26,6 +59,10 @@ abstract class ArchiveFileSystem : FileSystem {
         val isDir: Boolean,
         val size: Long,
         val time: Long,
+        val mode: Int? = null,
+        val uid: Long? = null,
+        val gid: Long? = null,
+        val linkTarget: String? = null,
     )
 
     protected abstract fun readEntries(archivePath: String): List<ArchiveEntry>
@@ -136,7 +173,7 @@ abstract class ArchiveFileSystem : FileSystem {
         return if (match != null && !match.isDir) {
             fileXFile(archive, inner, match)
         } else {
-            dirXFile(archive, inner)
+            dirXFile(archive, inner, match)
         }
     }
 
@@ -155,7 +192,7 @@ abstract class ArchiveFileSystem : FileSystem {
             val n = normalize(e)
             val trimmed = n.trimEnd('/')
             if (trimmed == inner) {
-                return if (e.isDir) dirXFile(archive, inner) else fileXFile(archive, inner, e)
+                return if (e.isDir) dirXFile(archive, inner, e) else fileXFile(archive, inner, e)
             }
             if (!isDirPrefix && n.startsWith("$inner/")) isDirPrefix = true
         }
@@ -163,15 +200,21 @@ abstract class ArchiveFileSystem : FileSystem {
     }
 
     override fun list(dir: XFile): List<XFile> {
+        return listEntries(dir, entries(archiveOf(dir.path)))
+    }
+
+    private fun listEntries(dir: XFile, entries: List<ArchiveEntry>): List<XFile> {
         val archive = archiveOf(dir.path)
         val inner = innerOf(dir.path)
         val prefix = if (inner.isEmpty()) "" else "$inner/"
 
         val dirNames = LinkedHashSet<String>()
+        val explicitDirectories = HashMap<String, ArchiveEntry>()
         val files = LinkedHashMap<String, ArchiveEntry>()
 
-        for (e in entries(archive)) {
+        for (e in entries) {
             val name = normalize(e)
+            if (e.isDir) explicitDirectories[name.trimEnd('/')] = e
             if (!name.startsWith(prefix) || name == prefix) continue
             val remainder = name.substring(prefix.length)
             if (remainder.isEmpty()) continue
@@ -184,7 +227,10 @@ abstract class ArchiveFileSystem : FileSystem {
         }
 
         val result = ArrayList<XFile>(dirNames.size + files.size)
-        for (d in dirNames) result.add(dirXFile(archive, prefix + d))
+        for (d in dirNames) {
+            val path = prefix + d
+            result.add(dirXFile(archive, path, explicitDirectories[path]))
+        }
         for ((seg, e) in files) if (seg !in dirNames) result.add(fileXFile(archive, prefix + seg, e))
 
         result.sortWith(compareByDescending<XFile> { it.isDir }.thenBy { it.name.lowercase() })
@@ -239,11 +285,12 @@ abstract class ArchiveFileSystem : FileSystem {
 
     // ---- utilities (subclasses may use) ----
 
-    protected fun dirXFile(archive: String, inner: String) = XFile(
+    protected fun dirXFile(archive: String, inner: String, entry: ArchiveEntry? = null) = XFile(
         scheme = scheme,
         path = "$archive$SEP$inner",
         isDir = true,
         canWrite = writable(archive),
+        lastModified = entry?.time ?: 0, unixMode = entry?.mode, unixUid = entry?.uid, unixGid = entry?.gid,
     )
 
     protected fun fileXFile(archive: String, inner: String, e: ArchiveEntry) = XFile(
@@ -253,6 +300,8 @@ abstract class ArchiveFileSystem : FileSystem {
         size = if (e.size >= 0) e.size else 0L,
         lastModified = e.time,
         canWrite = writable(archive),
+        unixMode = e.mode, unixUid = e.uid, unixGid = e.gid,
+        isSymbolicLink = e.linkTarget != null, linkTarget = e.linkTarget,
     )
 
     /**

@@ -6,13 +6,11 @@
     <string name="action_up">Up</string>
     <string name="action_refresh">Refresh</string>
     <string name="strip_up">Up</string>
-    <string name="strip_refresh">Refresh</string>
     <string name="strip_new_folder">New</string>
     <string name="strip_copy">Copy</string>
     <string name="strip_move">Move</string>
     <string name="strip_rename">Rename</string>
     <string name="strip_compress">Compress</string>
-    <string name="strip_delete">Delete</string>
     <string name="confirm_delete_server">Delete server %1$s?</string>
     <string name="msg_pick_dir_first">Tap a folder first to set it as the target</string>
     <string name="msg_pick_other_dir_first">Tap a folder in the other pane first to set it as the target</string>
@@ -29,14 +27,14 @@
     <string name="action_remember_location">Remember last location</string>
     <string name="action_fullscreen">Fullscreen (hide status bar)</string>
     <string name="sort_by">Sort by</string>
-    <string name="sort_name">Name</string>
+    <string name="sort_name">Name: 1 → 2 → 10 (Natural)</string>
     <string name="sort_size">Size</string>
     <string name="sort_ext">Extension</string>
     <string name="sort_date">Date</string>
     <string name="sort_reversed">Reversed</string>
+    <string name="sort_files_first">Files first</string>
+    <string name="sort_files_by">File order</string>
     <string name="sort_folders_by">Folder order</string>
-    <string name="sort_date_old">Date: oldest → newest</string>
-    <string name="sort_date_new">Date: newest → oldest</string>
     <string name="density_compact">Compact</string>
     <string name="density_normal">Normal</string>
     <string name="density_large">Relaxed</string>
@@ -75,7 +73,12 @@
     <string name="strip_term">Term</string>
     <string name="strip_swap">Panes</string>
     <string name="strip_menu">Menu</string>
-    <string name="strip_search">Search</string>
+    <string name="action_search">Search</string>
+    <string name="strip_pattern">Pattern</string>
+    <string name="pattern_history">Recent patterns</string>
+    <string name="pattern_files">Files</string>
+    <string name="pattern_invert">Invert selection</string>
+    <string name="pattern_no_matches">No matching items</string>
     <string name="strip_share">Share</string>
     <string name="strip_history">Recent</string>
     <string name="history_title">Recent</string>
@@ -100,7 +103,6 @@
     <string name="err_goto_not_dir">%1$s is not a folder</string>
     <string name="action_add_favorite">Add to favorites</string>
     <string name="action_remove_favorite">Remove from favorites</string>
-    <string name="action_rename_favorite">Rename</string>
     <string name="action_show_compare_paths">Show both paths</string>
     <string name="compare_paths_msg">Left: %1$s\nRight: %2$s</string>
     <string name="action_clip_add">Copy to clipboard</string>
@@ -122,11 +124,10 @@
     <string name="action_pin_shortcut">Add shortcut to home screen</string>
     <string name="pin_shortcut_unsupported">Current launcher doesn\'t support pinning shortcuts</string>
     <string name="shortcut_open_mode_title">Shortcut opens with</string>
-    <string name="shortcut_open_auto">Automatic (same as tapping it)</string>
     <string name="shortcut_source_unavailable">Couldn\'t reach this file\'s source; opening Twig instead</string>
     <string name="confirm_remove_favorite">Remove %1$s from favorites?</string>
     <string name="action_rename">Rename</string>
-    <string name="hint_name">Name</string>
+    <string name="common_name">Name</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancel</string>
     <string name="perm_needed_title">Storage access needed</string>
@@ -177,6 +178,7 @@
     <string name="action_settings">Settings</string>
     <string name="action_view_mode">View</string>
     <string name="action_thumbs">Thumbnails</string>
+    <string name="view_mode_compact">List · Compact</string>
     <string name="view_mode_grid_off">List</string>
     <string name="view_mode_grid_media">Grid · Media only</string>
     <string name="view_mode_grid_all">Grid · All files</string>
@@ -186,13 +188,12 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_oled">Black (OLED)</string>
     <string name="conn_connect">Connect</string>
-    <string name="conn_delete">Delete</string>
     <string name="no_saved_connections">No saved connections</string>
     <string name="saf_failed">SAF open failed: %1$s</string>
     <string name="ftp_host">Host</string>
     <string name="ftp_port">Port</string>
-    <string name="ftp_user">Username</string>
-    <string name="ftp_pass">Password</string>
+    <string name="common_username">Username</string>
+    <string name="common_password">Password</string>
     <string name="conn_name">Name/note (optional)</string>
     <string name="sftp_pass_hint">Password / private key passphrase (optional)</string>
     <string name="sftp_key">Private key file (optional)</string>
@@ -382,18 +383,20 @@
     <string name="compare_remove_confirm">Delete the saved comparison %1$s?</string>
     <string name="compare_save_unsupported">This source can\'t be saved (restic snapshots and archives can\'t be reopened later)</string>
     <string name="compare_open_failed">Couldn\'t reach one of the two sides</string>
-    <string name="open_how">Open with</string>
-    <string name="open_with_app">Other app</string>
+    <string name="open_as">Open as…</string>
+    <string name="open_type_hex">Hex</string>
+    <string name="open_type_audio">Audio</string>
+    <string name="open_type_archive">Archive</string>
+    <string name="open_type_webpage">Web page</string>
+    <string name="open_type_any">Any type (*/*)</string>
+    <string name="open_type_markdown" translatable="false">Markdown</string>
+    <string name="open_type_sqlite" translatable="false">SQLite</string>
+    <string name="shortcut_open_other_app">Other app</string>
     <string name="open_with_external">Open with other app</string>
-    <string name="open_hex">View as hex</string>
-    <string name="open_text">View as text</string>
-    <string name="open_video">View as video</string>
-    <string name="open_as_archive">Open as archive</string>
     <string name="viewer_theme">Color scheme</string>
     <string name="viewer_theme_follow_app">Follow app (Twig)</string>
     <string name="viewer_wrap">Word wrap</string>
     <string name="viewer_line_numbers">Line numbers</string>
-    <string name="viewer_search">Search</string>
     <string name="viewer_load_external_resources">Load external resources</string>
     <string name="viewer_text_bigger">Larger text</string>
     <string name="viewer_text_smaller">Smaller text</string>
@@ -446,7 +449,6 @@
     <string name="music_playlists">Playlists</string>
     <string name="music_new_playlist">New playlist</string>
     <string name="music_new_playlist_hint">Playlist name</string>
-    <string name="music_rename">Rename</string>
     <string name="music_export">Export</string>
     <string name="music_export_missing">Playlist no longer exists</string>
     <string name="music_export_source_missing">Source unavailable: %1$s</string>
@@ -504,7 +506,6 @@
     <string name="install_failed">Install failed: %1$s</string>
     <string name="install_done">Installed</string>
     <string name="install_need_permission">Installing an app bundle needs the \"install unknown apps\" permission for Twig.</string>
-    <string name="install_settings">Go to settings</string>
     <string name="capacity_format">%1$s free / %2$s total</string>
     <string name="action_add_smb">Add SMB server…</string>
     <string name="action_add_ftp">Add FTP server…</string>
@@ -618,7 +619,7 @@
     <string name="settings_section_privileged">Privileged access</string>
     <string name="settings_privileged">Elevated file access</string>
     <string name="settings_privileged_desc">Read and write directories the app cannot reach on its own, such as /data and Android/data</string>
-    <string name="priv_mode_off">Off</string>
+    <string name="common_off">Off</string>
     <string name="priv_mode_root">Root (su)</string>
     <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">Off</string>
@@ -718,7 +719,6 @@
     <string name="info_section_media">Media</string>
     <string name="info_section_app">App</string>
     <string name="info_selected">Selected</string>
-    <string name="info_name">Name</string>
     <string name="info_path">Path</string>
     <string name="info_copied">Copied</string>
     <string name="info_source">Source</string>
@@ -728,13 +728,19 @@
     <string name="info_contains_value">%1$d folders, %2$d files</string>
     <string name="info_contains_all">Contains (all)</string>
     <string name="info_total_size">Total size</string>
-    <string name="info_size">Size</string>
+    <string name="common_size">Size</string>
     <string name="info_size_value">%1$s (%2$s bytes)</string>
     <string name="info_modified">Modified</string>
     <string name="info_writable">Writable</string>
     <string name="info_yes">Yes</string>
     <string name="info_no">No</string>
     <string name="info_default_app">Default app</string>
+    <string name="default_app_choose">Choose default app</string>
+    <string name="default_app_matching">Matching type</string>
+    <string name="default_app_all">All types */*</string>
+    <string name="default_app_automatic">Restore automatic</string>
+    <string name="default_app_pdf" translatable="false">PDF</string>
+    <string name="default_app_twig" translatable="false">Twig · %1$s</string>
     <string name="info_dimensions">Dimensions</string>
     <string name="info_taken_at">Date taken</string>
     <string name="info_camera">Camera</string>
@@ -820,19 +826,14 @@
 
     <!-- Pages served to the browser -->
     <string name="share_web_sources">All sources</string>
-    <string name="share_web_name">Name</string>
-    <string name="share_web_size">Size</string>
     <string name="share_web_modified">Modified</string>
     <string name="share_web_empty">This folder is empty</string>
     <string name="share_web_upload">Upload</string>
-    <string name="share_web_new_folder">New folder</string>
     <string name="share_web_drop_hint">Drop files here to upload</string>
     <string name="share_web_readonly">This share is read-only.</string>
     <string name="share_web_confirm_delete">Delete?</string>
     <string name="share_web_parent">Parent folder</string>
     <string name="share_web_download">Download</string>
-    <string name="share_web_rename">Rename</string>
-    <string name="share_web_delete">Delete</string>
     <string name="share_web_delete_selected">Delete selected</string>
     <string name="share_web_new_name">New name</string>
     <string name="share_web_filter">Filter…</string>
@@ -845,8 +846,6 @@
     <string name="action_add_emby">Add Emby server…</string>
     <string name="group_media">Media servers</string>
     <string name="jf_url">Server URL (http(s)://host:8096)</string>
-    <string name="jf_user">Username</string>
-    <string name="jf_pass">Password</string>
     <string name="jf_api_key">API key (optional; used instead of the password)</string>
     <string name="jf_api_key_hint">With an API key, the username only selects whose watch state to use — leave it empty to take the first user.</string>
     <string name="media_resume">Continue watching</string>
@@ -1017,7 +1016,6 @@
     <string name="website_advanced">Advanced</string>
     <string name="website_basic_auth">HTTP Basic authentication (optional)</string>
     <string name="website_basic_auth_username">Username</string>
-    <string name="website_basic_auth_password">Password</string>
     <string name="website_basic_auth_invalid">The username cannot contain a colon; credentials cannot contain control characters.</string>
     <string name="website_download_location">Choose another location</string>
     <string name="website_download_name">File name</string>
@@ -1208,7 +1206,6 @@
     <string name="directory_view_reset">Use defaults</string>
     <string name="directory_view_recursive">Apply to subdirectories</string>
     <string name="sort_name_az">Name: A → Z</string>
-    <string name="sort_name_za">Name: Z → A</string>
 
     <!-- Preparing files for system sharing -->
     <string name="share_preparing">Preparing to share…</string>
@@ -1222,8 +1219,6 @@
     <string name="transfer_skip_failed">Skip this item</string>
     <string name="root_drag_to_reorder">Drag to reorder</string>
     <string name="root_reorder_hint">Drag the handles to reorder both panes.</string>
-    <string name="action_sort_favorites">Reorder favorites</string>
-    <string name="action_sort_websites">Reorder websites</string>
     <string name="conn_section_login">Sign-in</string>
     <string name="conn_section_options">Options</string>
     <string name="music_import_playlist">Import from playlist file</string>
@@ -1236,7 +1231,9 @@
     <string name="music_import_source_unsupported">This source cannot be saved in a playlist</string>
     <string name="info_track_number">Track no.</string>
     <string name="settings_action_strip">Action panel</string>
-    <string name="strip_reorder_hint">Drag the handles to reorder actions. Uncheck actions to hide them.</string>
+    <string name="strip_reorder_hint">Drag the handles to reorder actions.</string>
+    <string name="strip_column_toolbar">Toolbar</string>
+    <string name="strip_column_visible">Show</string>
     <string name="info_symbolic_link">Symbolic link</string>
     <string name="info_link_target">Points to</string>
     <string name="info_unavailable">Unavailable</string>
@@ -1281,10 +1278,8 @@
     <string name="settings_auto_tree_indent_desc">Smoothly reduce indentation when parent folders scroll off screen.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Open as SQLite</string>
     <string name="sqlite_columns">Columns</string>
     <string name="sqlite_copy">Copy</string>
-    <string name="sqlite_name">Name</string>
     <string name="sqlite_type">Type</string>
     <string name="sqlite_not_null">Not null</string>
     <string name="sqlite_default">Default</string>
@@ -1312,8 +1307,13 @@
     <string name="sqlite_export_columns">Choose columns</string>
     <string name="sqlite_sort_ascending">Ascending</string>
     <string name="sqlite_sort_descending">Descending</string>
-    <string name="sqlite_sql_query">SQL query</string>
-    <string name="sqlite_sql_run">Run</string>
+    <string name="sqlite_sql_query">SQL</string>
+    <string name="sqlite_sql_run">Execute</string>
+    <string name="sqlite_sql_unsupported">Unsupported SQL statement.</string>
+    <string name="sqlite_sql_write_confirm">Execute this statement and modify “%1$s”?</string>
+    <string name="sqlite_sql_write_local">SQL writes require a directly writable local database.</string>
+    <string name="sqlite_sql_changes">Rows affected: %1$d</string>
+    <string name="sqlite_sql_no_returning">SQL writes with RETURNING are not supported.</string>
     <string name="sqlite_sql_result">Query result</string>
     <string name="sqlite_sql_running">Running · %1$d s</string>
     <string name="sqlite_sql_read_only">Enter one read-only SELECT, WITH, VALUES, EXPLAIN or PRAGMA statement.</string>
@@ -1350,6 +1350,7 @@
     <string name="restic_location_snapshot">Snapshot</string>
     <string name="settings_hide_toolbar">Hide toolbar</string>
     <string name="settings_hide_toolbar_desc">Move terminal, pane switch, music and menu actions to the top of the action strip in a single column</string>
+    <string name="settings_auto_loop_short_videos">Auto-loop short videos</string>
     <string name="settings_start_videos_without_audio">Start videos with audio off</string>
     <string name="settings_start_videos_without_audio_desc">Disable audio tracks when opening a video. Use the audio-track button to turn sound on.</string>
     <string name="settings_current_user_internal_storage_only">Only show current user’s internal storage</string>
@@ -1461,4 +1462,68 @@
     <string name="transfer_keep_structure">Keep directory structure</string>
     <string name="selection_clear_all">Clear all</string>
     <string name="transfer_duplicate_paths">Sources have duplicate output paths. Enable directory structure or change the selection.</string>
+    <string name="extract_to">Extract to…</string>
+    <string name="progress_extract">Extracting…</string>
+    <string name="msg_metadata_not_preserved">Some attributes could not be preserved for %1$d item(s).</string>
+    <string name="transfer_preserve_permissions">Preserve permissions and owner</string>
+    <string name="transfer_preserve_permissions_hint">Owners are preserved only between compatible locations.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Indexed %1$s</string>
+    <string name="index_partial">Partial</string>
+    <string name="index_truncated">First 5,000 matches</string>
+    <string name="index_search_failed">Search failed or access changed. Scan again.</string>
+    <string name="index_updating">Updating</string>
+    <string name="index_update_incomplete">Last update incomplete</string>
+    <string name="index_scan_entry_limit">Scan stopped at the limit of %1$d entries.</string>
+    <string name="index_scanned">Live scan</string>
+    <string name="index_range_to">to</string>
+    <string name="index_filter_invalid">Enter valid bounds in ascending order.</string>
+    <string name="index_mixed">%1$d indexed directories · %2$d live scans</string>
+    <string name="index_other_entries">Other entries (%1$d)</string>
+    <string name="index_read_failed">Read failed or access changed. Scan again.</string>
+    <string name="index_known_bytes">Known size (incomplete)</string>
+
+    <string name="scan_exclusions">Directory exclusions</string>
+    <string name="scan_exclusions_common">Global rules</string>
+    <string name="scan_exclusions_help">One directory rule per line. Supports *, **, ?, [a-z], # comments and ! exceptions. A leading / anchors the pattern to this directory, or to the source root for global rules.</string>
+    <string name="scan_exclusions_mounts">System scans also skip automatically detected storage mounts. Use ! to include a detected path. Duplicate mount views are deduplicated.</string>
+    <string name="scan_exclusions_files">.twigignore is inherited by child directories. Optional .gitignore rules apply first; .twigignore overrides them. Files inside excluded directories are not read.</string>
+    <string name="scan_gitignore">Read .gitignore for directory exclusions</string>
+    <string name="scan_exclusions_settings_desc">Default directory rules for all sources.</string>
+    <string name="scan_rules_error">Could not read or save scan rules: %1$s</string>
+    <string name="index_generate">Generate index</string>
+    <string name="index_use">Use index</string>
+    <string name="index_properties_use">Use indexes for properties</string>
+    <string name="index_usage_use">Use indexes for storage usage</string>
+    <string name="index_use_complete">Reuse complete indexes only. Directories without a complete index are scanned live.</string>
+    <string name="index_generated">Index generated.</string>
+    <string name="index_generation_progress">%1$d directories · %2$d files · %3$s</string>
+    <string name="index_rules_current">Rules for this directory</string>
+    <string name="index_rules_inherited">Inherited rules (read-only)</string>
+    <string name="index_rules_descendants">Configured subdirectories</string>
+    <string name="index_rules_add">Add directory with picker</string>
+    <string name="index_rule_pick_scope">Choose a subdirectory of this directory in the same source.</string>
+    <string name="index_import">Import index</string>
+    <string name="index_import_dated">Import index (%1$s)</string>
+    <string name="index_import_replace">Replace the existing index for this directory and its subdirectories?\n%1$s</string>
+    <string name="index_importing">Importing index…</string>
+    <string name="index_imported">Index imported.</string>
+    <string name="index_import_failed">Could not import index: %1$s</string>
+    <string name="index_import_busy">An overlapping index scan is running. Try again after it finishes.</string>
+    <string name="index_import_invalid">Invalid or unsupported index database.</string>
+    <string name="index_import_limit">The index exceeds the storage limit.</string>
+    <string name="index_title">Index</string>
+    <string name="index_local_source">Local files</string>
+    <string name="index_delete">Delete index</string>
+    <string name="index_delete_exclude">Exclude from future scans</string>
+    <string name="index_go_to_directory">Go to containing directory</string>
+    <string name="index_search_all">Search all libraries</string>
+    <string name="index_regenerate">Regenerate index</string>
+    <string name="sqlite_invalid_value">Invalid format for this value</string>
+    <string name="sqlite_blob_select_file">Select file</string>
+    <string name="sqlite_blob_import_limit">The file exceeds the %1$s BLOB import limit.</string>
+    <string name="sqlite_add_row">Add row</string>
+    <string name="sqlite_delete_row_confirm">Delete this row from the database?</string>
+    <string name="index_instant_empty">No saved indexes</string>
 </resources>

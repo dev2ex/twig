@@ -305,13 +305,14 @@ class SettingsActivity : TwigActivity() {
             set = { Prefs.setBackAction(this, Prefs.BackAction.entries[it]) },
         )
 
-        section(getString(R.string.settings_section_grid))
+        section(getString(R.string.action_view_mode))
         choiceRow(
-            getString(R.string.settings_grid_mode),
+            getString(R.string.action_view_mode),
             arrayOf(
-                getString(R.string.settings_grid_off),
-                getString(R.string.settings_grid_media),
-                getString(R.string.settings_grid_all),
+                getString(R.string.view_mode_grid_off),
+                getString(R.string.view_mode_grid_media),
+                getString(R.string.view_mode_grid_all),
+                getString(R.string.view_mode_compact),
             ),
             get = { Prefs.thumbsGrid(this) },
             set = { Prefs.setThumbsGrid(this, it) },
@@ -411,6 +412,21 @@ class SettingsActivity : TwigActivity() {
             },
         )
 
+        section(getString(R.string.index_generate))
+        switchRow(getString(R.string.index_properties_use), getString(R.string.index_use_complete),
+            get = { com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(this) },
+            set = { com.twig.app.index.ScanExclusionSettings.setPropertiesUseIndex(this, it) })
+        switchRow(getString(R.string.index_usage_use), getString(R.string.index_use_complete),
+            get = { com.twig.app.index.ScanExclusionSettings.usageUseIndex(this) },
+            set = { com.twig.app.index.ScanExclusionSettings.setUsageUseIndex(this, it) })
+        section(getString(R.string.scan_exclusions))
+        actionRow(getString(R.string.scan_exclusions_common), getString(R.string.scan_exclusions_settings_desc)) { _ ->
+            showScanExclusions(this, this, listOf(com.twig.core.XFile("file", "/", true)), commonOnly = true)
+        }
+        switchRow(getString(R.string.scan_gitignore), getString(R.string.scan_exclusions_files),
+            get = { com.twig.app.index.ScanExclusionSettings.gitignore(this) },
+            set = { com.twig.app.index.ScanExclusionSettings.setGitignore(this, it) })
+
         section(getString(R.string.trash_title))
         switchRow(getString(R.string.settings_trash_enabled), getString(R.string.settings_trash_enabled_desc),
             get = { Prefs.trashEnabled(this) }, set = { Prefs.setTrashEnabled(this, it) })
@@ -436,7 +452,7 @@ class SettingsActivity : TwigActivity() {
         section(getString(R.string.settings_section_privileged))
         actionRow(getString(R.string.settings_privileged), privilegedSubtitle()) { sub ->
             val options = arrayOf(
-                getString(R.string.priv_mode_off),
+                getString(R.string.common_off),
                 getString(R.string.priv_mode_root),
                 getString(R.string.priv_mode_shizuku),
             )
@@ -499,6 +515,16 @@ class SettingsActivity : TwigActivity() {
         }
 
         section(getString(R.string.settings_section_player))
+        val autoLoopSeconds = listOf(0, 30, 60, 120, 300, 600)
+        val autoLoopOptions = arrayOf(
+            getString(R.string.common_off), "30s", "60s", "2m", "5m", "10m",
+        )
+        choiceRow(
+            getString(R.string.settings_auto_loop_short_videos),
+            autoLoopOptions,
+            get = { autoLoopSeconds.indexOf(Prefs.autoLoopVideoSeconds(this)).coerceAtLeast(0) },
+            set = { Prefs.setAutoLoopVideoSeconds(this, autoLoopSeconds[it]) },
+        )
         switchRow(
             getString(R.string.settings_start_videos_without_audio),
             getString(R.string.settings_start_videos_without_audio_desc),

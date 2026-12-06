@@ -151,7 +151,7 @@ class WebsiteCustomizationTest {
             val dialog = ShadowDialog.getLatestDialog() as AlertDialog
             val root = dialog.window!!.decorView
             val user = root.findViewWithTag<EditText>(R.string.website_basic_auth_username)
-            val password = root.findViewWithTag<EditText>(R.string.website_basic_auth_password)
+            val password = root.findViewWithTag<EditText>(R.string.common_password)
             assertTrue(user.isShown)
             assertTrue(password.isShown)
             assertTrue(password.transformationMethod is android.text.method.PasswordTransformationMethod)
@@ -165,7 +165,7 @@ class WebsiteCustomizationTest {
             shadowOf(Looper.getMainLooper()).idle()
             val reopened = ShadowDialog.getLatestDialog() as AlertDialog
             assertEquals(" pass:word ", reopened.window!!.decorView
-                .findViewWithTag<EditText>(R.string.website_basic_auth_password).text.toString())
+                .findViewWithTag<EditText>(R.string.common_password).text.toString())
             reopened.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             assertEquals(saved, WebsiteStore.all(app).single())
         }

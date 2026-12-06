@@ -1,18 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">Панель 1</string>
     <string name="pane_right">Панель 2</string>
     <string name="action_up">Вверх</string>
     <string name="action_refresh">Обновить</string>
     <string name="strip_up">Вверх</string>
-    <string name="strip_refresh">Обновить</string>
     <string name="strip_new_folder">Новая</string>
     <string name="strip_copy">Копировать</string>
     <string name="strip_move">Переместить</string>
     <string name="strip_rename">Переименовать</string>
     <string name="strip_compress">Сжать</string>
-    <string name="strip_delete">Удалить</string>
     <string name="confirm_delete_server">Удалить сервер %1$s?</string>
     <string name="msg_pick_dir_first">Сначала нажмите на папку, чтобы выбрать её как целевую</string>
     <string name="msg_pick_other_dir_first">Сначала нажмите на папку в другой панели, чтобы выбрать её как целевую</string>
@@ -29,14 +26,14 @@
     <string name="action_remember_location">Помнить посл. расположение</string>
     <string name="action_fullscreen">Полный экран (скр. статусбар)</string>
     <string name="sort_by">Сортировать по</string>
-    <string name="sort_name">Имени</string>
+    <string name="sort_name">Имя: 1 → 2 → 10 (естественный порядок)</string>
     <string name="sort_size">Размеру</string>
     <string name="sort_ext">Расширению</string>
     <string name="sort_date">Дате</string>
     <string name="sort_reversed">Обратная</string>
-    <string name="sort_folders_by">Порядок папок по</string>
-    <string name="sort_date_old">Дате: старые → новые</string>
-    <string name="sort_date_new">Дате: новые → старые</string>
+    <string name="sort_files_first">Сначала файлы</string>
+    <string name="sort_files_by">Порядок файлов</string>
+    <string name="sort_folders_by">Порядок папок</string>
     <string name="density_compact">Компактная</string>
     <string name="density_normal">Нормальная</string>
     <string name="density_large">Увеличенная</string>
@@ -61,7 +58,6 @@
     <string name="info_tab_hash">Хеш</string>
     <string name="info_hash_compute">Вычисление (чтение всего файла)</string>
     <string name="info_hash_computing">Вычисление…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">Предыдущее отличие</string>
     <string name="diff_next">Следующее отличие</string>
     <string name="strip_map">Использование</string>
@@ -75,13 +71,17 @@
     <string name="strip_term">Терминал</string>
     <string name="strip_swap">Панели</string>
     <string name="strip_menu">Меню</string>
-    <string name="strip_search">Поиск</string>
+    <string name="action_search">Поиск</string>
+    <string name="strip_pattern">Маска</string>
+    <string name="pattern_history">Недавние маски</string>
+    <string name="pattern_files">Файлы</string>
+    <string name="pattern_invert">Инвертировать выбор</string>
+    <string name="pattern_no_matches">Нет подходящих элементов</string>
     <string name="strip_share">Поделиться</string>
     <string name="strip_history">Недавние</string>
     <string name="history_title">История</string>
     <string name="history_empty">История пока пуста</string>
     <string name="history_clear">Очистить</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">Это соединение больше не существует</string>
     <string name="history_continue">Продолжить просмотр</string>
     <string name="history_locations">Недавние расположения</string>
@@ -100,7 +100,6 @@
     <string name="err_goto_not_dir">%1$s не является папкой</string>
     <string name="action_add_favorite">Добавить в избранное</string>
     <string name="action_remove_favorite">Удалить из избранного</string>
-    <string name="action_rename_favorite">Переименовать</string>
     <string name="action_show_compare_paths">Показать оба пути</string>
     <string name="compare_paths_msg">Слева: %1$s\nСправа: %2$s</string>
     <string name="action_clip_add">Копировать в буфер обмена</string>
@@ -122,12 +121,10 @@
     <string name="action_pin_shortcut">Добавить ярлык на главный экран</string>
     <string name="pin_shortcut_unsupported">Текущий лаунчер не поддерживает закрепление ярлыков</string>
     <string name="shortcut_open_mode_title">Ярлык открывается с помощью</string>
-    <string name="shortcut_open_auto">Автоматически (аналогично нажатию)</string>
     <string name="shortcut_source_unavailable">Не удалось получить доступ к источнику этого файла; вместо этого открывается Twig</string>
     <string name="confirm_remove_favorite">Удалить %1$s из избранного?</string>
     <string name="action_rename">Переименовать</string>
-    <string name="hint_name">Имя</string>
-    <string name="dialog_ok">OK</string>
+    <string name="common_name">Имя</string>
     <string name="dialog_cancel">Отмена</string>
     <string name="perm_needed_title">Требуется доступ к хранилищу</string>
     <string name="perm_needed_msg">Twig необходим "Доступ ко всем файлам" для просмотра хранилища. Пожалуйста, включите его на следующей странице настроек.</string>
@@ -161,6 +158,7 @@
     <string name="action_settings">Настройки</string>
     <string name="action_view_mode">Режим просмотра</string>
     <string name="action_thumbs">Миниатюры</string>
+    <string name="view_mode_compact">Список · Компактный</string>
     <string name="view_mode_grid_off">Список</string>
     <string name="view_mode_grid_media">Сетка · Только медиа</string>
     <string name="view_mode_grid_all">Сетка · Все файлы</string>
@@ -169,13 +167,12 @@
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
     <string name="conn_connect">Подключиться</string>
-    <string name="conn_delete">Удалить</string>
     <string name="no_saved_connections">Нет сохраненных подключений</string>
     <string name="saf_failed">Открытие SAF не удалось: %1$s</string>
     <string name="ftp_host">Хост</string>
     <string name="ftp_port">Порт</string>
-    <string name="ftp_user">Имя пользователя</string>
-    <string name="ftp_pass">Пароль</string>
+    <string name="common_username">Имя пользователя</string>
+    <string name="common_password">Пароль</string>
     <string name="conn_name">Название/примечание (опционально)</string>
     <string name="sftp_pass_hint">Пароль / пароль-фраза приватного ключа (опционально)</string>
     <string name="sftp_key">Файл приватного ключа (опционально)</string>
@@ -215,7 +212,6 @@
     <!-- The fast-forward glyph is drawn by MediaPlayerActivity.fastForwardIcon and is not in the
          copy: U+25B6 would fall back to the symbol font, where the triangle is a full em tall
          and ends up looking bigger next to digits whose x-height is only half an em. -->
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">Заблокировать ориентацию экрана</string>
     <string name="player_orientation_locked">Поворот заблокирован</string>
     <string name="player_orientation_auto">Поворот как в системе</string>
@@ -365,18 +361,18 @@
     <string name="compare_remove_confirm">Удалить сохранённое сравнение %1$s?</string>
     <string name="compare_save_unsupported">Этот источник нельзя сохранить (снимки и архивы restic нельзя будет открыть повторно)</string>
     <string name="compare_open_failed">Не удалось связаться с одной из двух сторон</string>
-    <string name="open_how">Открыть с помощью</string>
-    <string name="open_with_app">Другое приложение</string>
+    <string name="open_as">Открыть как…</string>
+    <string name="open_type_hex">Шестнадцатеричный вид</string>
+    <string name="open_type_audio">Аудио</string>
+    <string name="open_type_archive">Архив</string>
+    <string name="open_type_webpage">Веб-страница</string>
+    <string name="open_type_any">Любой тип (*/*)</string>
+    <string name="shortcut_open_other_app">Другое приложение</string>
     <string name="open_with_external">Открыть в другом приложении</string>
-    <string name="open_hex">Посмотреть как hex</string>
-    <string name="open_text">Посмотреть как текст</string>
-    <string name="open_video">Посмотреть как видео</string>
-    <string name="open_as_archive">Открыть как архив</string>
     <string name="viewer_theme">Цветовая схема</string>
     <string name="viewer_theme_follow_app">Как в приложении (Twig)</string>
     <string name="viewer_wrap">Перенос слов</string>
     <string name="viewer_line_numbers">Номера строк</string>
-    <string name="viewer_search">Поиск</string>
     <string name="viewer_load_external_resources">Загрузить внешние ресурсы</string>
     <string name="viewer_text_bigger">Увеличить текст</string>
     <string name="viewer_text_smaller">Уменьшить текст</string>
@@ -429,7 +425,6 @@
     <string name="music_playlists">Плейлисты</string>
     <string name="music_new_playlist">Новый плейлист</string>
     <string name="music_new_playlist_hint">Название плейлиста</string>
-    <string name="music_rename">Переименовать</string>
     <string name="music_export">Экспорт</string>
     <string name="music_export_missing">Плейлист больше не существует</string>
     <string name="music_export_source_missing">Источник недоступен: %1$s</string>
@@ -487,7 +482,6 @@
     <string name="install_failed">Установка не удалась: %1$s</string>
     <string name="install_done">Установлено</string>
     <string name="install_need_permission">Для установки пакета приложений требуется разрешение Twig на \"установку неизвестных приложений\".</string>
-    <string name="install_settings">Перейти в настройки</string>
     <string name="capacity_format">%1$s свободно / %2$s всего</string>
     <string name="action_add_smb">Добавить SMB сервер…</string>
     <string name="action_add_ftp">Добавить FTP сервер…</string>
@@ -555,7 +549,6 @@
     <string name="settings_text_charsets">Текстовая кодировка</string>
     <string name="charsets_none">Только Unicode</string>
     <string name="charsets_dialog_note">Если текст не в Unicode, проверяемые кодировки перебираются в указанном порядке, и первой срабатывает та, которая обеспечивает корректное декодирование. Однобайтовые кодировки (windows-125x, ISO-8859-x, KOI8-R) следует размещать в конце — так как они принимают практически любые байты, из-за чего до проверки остальных кодировок очередь никогда не дойдёт.</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">Выше</string>
     <string name="charset_move_down">Ниже</string>
     <string name="charset_lang_zh_cn">Упрощённый китайский</string>
@@ -575,7 +568,6 @@
 
     <string name="settings_section_player">Видеоплеер</string>
     <string name="settings_longpress_speed">Скорость при удержании нажатия</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">Помнить позицию воспроизведения</string>
     <string name="settings_resume_playback_desc">Продолжить видео с того места, где вы остановились. Просмотренные видео забываются; запоминается до %1$d названий</string>
     <string name="settings_fill_cutout">Выводить видео под вырезом камеры</string>
@@ -601,9 +593,7 @@
     <string name="settings_section_privileged">Привилегированный доступ</string>
     <string name="settings_privileged">Расширенный доступ к файлам</string>
     <string name="settings_privileged_desc">Чтение и запись в каталоги, к которым приложение не может получить доступ самостоятельно, например /data и Android/data</string>
-    <string name="priv_mode_off">Выключен</string>
-    <string name="priv_mode_root">Root (su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
+    <string name="common_off">Выключен</string>
     <string name="priv_state_off">Выключен</string>
     <string name="priv_state_root">Root — работает как uid 0</string>
     <string name="priv_state_shizuku">Shizuku — работает как shell (uid %1$d)</string>
@@ -701,7 +691,6 @@
     <string name="info_section_media">Медиа</string>
     <string name="info_section_app">Приложение</string>
     <string name="info_selected">Выбрано</string>
-    <string name="info_name">Имя</string>
     <string name="info_path">Путь</string>
     <string name="info_copied">Скопировано</string>
     <string name="info_source">Источник</string>
@@ -711,13 +700,17 @@
     <string name="info_contains_value">%1$d папок, %2$d файлов</string>
     <string name="info_contains_all">Содержит (всё)</string>
     <string name="info_total_size">Общий размер</string>
-    <string name="info_size">Размер</string>
+    <string name="common_size">Размер</string>
     <string name="info_size_value">%1$s (%2$s байт)</string>
     <string name="info_modified">Изменено</string>
     <string name="info_writable">Доступно для записи</string>
     <string name="info_yes">Да</string>
     <string name="info_no">Нет</string>
     <string name="info_default_app">Приложение по умолчанию</string>
+    <string name="default_app_choose">Выбрать приложение по умолчанию</string>
+    <string name="default_app_matching">Подходящий тип</string>
+    <string name="default_app_all">Все типы */*</string>
+    <string name="default_app_automatic">Восстановить автовыбор</string>
     <string name="info_dimensions">Размеры</string>
     <string name="info_taken_at">Дата съёмки</string>
     <string name="info_camera">Камера</string>
@@ -784,7 +777,6 @@
     <string name="share_copy_address">Копировать адрес</string>
     <string name="share_copied">Адрес скопирован</string>
     <string name="share_address_more">Также доступно: %s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">только для чтения</string>
     <string name="share_mode_writable">доступно для записи</string>
     <string name="share_auth_on">пароль установлен</string>
@@ -794,7 +786,6 @@
     <string name="share_bad_port">Порт должен быть между 1024 и 65535</string>
     <string name="share_failed">Не удалось начать шаринг: %s</string>
     <string name="share_notif_title">Шаринг в %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">Поиск устройств с Twig</string>
     <string name="share_scanning">Поиск устройств в локальной сети…</string>
     <string name="share_scan_none">В этой сети нет устройств с Twig, осуществляющих обмен данными.</string>
@@ -803,19 +794,14 @@
 
     <!-- Pages served to the browser -->
     <string name="share_web_sources">Все источники</string>
-    <string name="share_web_name">Имя</string>
-    <string name="share_web_size">Размер</string>
     <string name="share_web_modified">Изменено</string>
     <string name="share_web_empty">Эта папка пуста</string>
     <string name="share_web_upload">Загрузить</string>
-    <string name="share_web_new_folder">Новая папка</string>
     <string name="share_web_drop_hint">Перетащите файлы сюда для загрузки</string>
     <string name="share_web_readonly">Этот ресурс только для чтения.</string>
     <string name="share_web_confirm_delete">Удалить?</string>
     <string name="share_web_parent">Родительская папка</string>
     <string name="share_web_download">Скачать</string>
-    <string name="share_web_rename">Переименовать</string>
-    <string name="share_web_delete">Удалить</string>
     <string name="share_web_delete_selected">Удалить выбранное</string>
     <string name="share_web_new_name">Новое название</string>
     <string name="share_web_filter">Фильтр…</string>
@@ -828,8 +814,6 @@
     <string name="action_add_emby">Добавить Emby сервер…</string>
     <string name="group_media">Медиасерверы</string>
     <string name="jf_url">URL сервера (http(s)://host:8096)</string>
-    <string name="jf_user">Имя пользователя</string>
-    <string name="jf_pass">Пароль</string>
     <string name="jf_api_key">API ключ (опционально; используется вместо пароля)</string>
     <string name="jf_api_key_hint">При наличии ключа API имя пользователя определяет лишь то, чьи данные о просмотре следует использовать — оставьте поле пустым, чтобы выбрать первого пользователя.</string>
     <string name="media_resume">Продолжить просмотр</string>
@@ -923,9 +907,6 @@
     <string name="pdf_open_failed">Не удаётся открыть этот PDF</string>
     <string name="settings_date_format">Формат даты</string>
     <string name="date_format_system">Регион системы</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">Временный плейлист</string>
     <string name="smb1_mode">Совместимость с SMB1 (для устаревших устройств)</string>
     <string name="settings_folder_counts">Количество элементов в папках</string>
@@ -966,13 +947,10 @@
     <string name="website_orientation_locked">Зафиксировать текущую ориентацию</string>
     <string name="website_orientation_landscape">Альбомная</string>
     <string name="website_orientation_portrait">Портретная</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">Пусто = мобильный/настольный UA; свой UA имеет приоритет</string>
     <string name="website_headers">Заголовки запросов</string>
     <string name="website_headers_hint">Один Имя: значение в строке</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">Без тегов script; один запуск после полной загрузки каждой страницы</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">Без тегов style; изменения применяются сразу</string>
     <string name="website_custom_scope">JS/CSS: только главная страница того же источника. Изменение JS перезагружает страницу.\nЗаголовки: только GET-навигация того же источника, без API/ресурсов. Перенаправления и управляемые заголовки зависят от WebView.</string>
     <string name="website_user_agent_invalid">User-Agent не может содержать переводы строк и управляющие символы</string>
@@ -980,7 +958,6 @@
     <string name="website_advanced">Дополнительно</string>
     <string name="website_basic_auth">Аутентификация HTTP Basic (необязательно)</string>
     <string name="website_basic_auth_username">Имя пользователя</string>
-    <string name="website_basic_auth_password">Пароль</string>
     <string name="website_basic_auth_invalid">Имя пользователя не может содержать двоеточие; учетные данные не могут содержать управляющие символы.</string>
     <string name="website_download_location">Выбрать другое место</string>
     <string name="website_download_name">Имя файла</string>
@@ -1131,7 +1108,6 @@
     <string name="website_group_privacy">Конфиденциальность и работа в фоне</string>
     <string name="player_skip_head">Пропустить вступление</string>
     <string name="player_skip_tail">Пропустить концовку</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">%1$s сброшено</string>
     <string name="player_skip_invalid">Выберите точку между вступлением и концовкой.</string>
 
@@ -1163,8 +1139,7 @@
     <string name="directory_view_custom_view">Свой вид</string>
     <string name="directory_view_reset">Использовать по умолчанию</string>
     <string name="directory_view_recursive">Применить к подпапкам</string>
-    <string name="sort_name_az">Имени: А → Я</string>
-    <string name="sort_name_za">Имени: Я → А</string>
+    <string name="sort_name_az">Имя: А → Я</string>
 
     <!-- Preparing files for system sharing -->
     <string name="share_preparing">Подготовка к отправке…</string>
@@ -1174,8 +1149,6 @@
     <string name="nfs_port">Порт (по умолчанию 2049)</string>
     <string name="root_drag_to_reorder">Перетащите для изменения порядка</string>
     <string name="root_reorder_hint">Перетаскивайте маркеры, чтобы изменить порядок элементов корня в обеих панелях.</string>
-    <string name="action_sort_favorites">Упорядочить избранное</string>
-    <string name="action_sort_websites">Упорядочить сайты</string>
     <string name="conn_section_login">Вход</string>
     <string name="conn_section_options">Параметры</string>
     <string name="music_import_playlist">Импорт из файла плейлиста</string>
@@ -1188,17 +1161,16 @@
     <string name="music_import_source_unsupported">Этот источник нельзя сохранить в плейлисте</string>
     <string name="info_track_number">Номер трека</string>
     <string name="settings_action_strip">Панель действий</string>
-    <string name="strip_reorder_hint">Перетаскивайте маркеры для изменения порядка действий. Снимите флажок, чтобы скрыть действие.</string>
+    <string name="strip_reorder_hint">Перетаскивайте за ручки для изменения порядка.</string>
+    <string name="strip_column_toolbar">Заголовок</string>
+    <string name="strip_column_visible">Показ</string>
     <string name="info_symbolic_link">Символическая ссылка</string>
     <string name="info_link_target">Указывает на</string>
     <string name="info_unavailable">Недоступно</string>
     <string name="info_permissions">Права доступа</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">Последний доступ</string>
     <string name="info_changed">Изменение состояния</string>
     <string name="info_selinux_context">Контекст SELinux</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">Показывать права Unix</string>
     <string name="settings_unix_permissions_desc">Показывать доступные права в списках файлов. Полные сведения находятся на вкладке Unix в свойствах.</string>
     <string name="player_subtitle_appearance">Оформление субтитров</string>
@@ -1238,10 +1210,8 @@
     <string name="settings_auto_tree_indent_desc">Плавно уменьшать отступ, когда родительские папки уходят за пределы экрана.</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">Открыть как SQLite</string>
     <string name="sqlite_columns">Столбцы</string>
     <string name="sqlite_copy">Копировать</string>
-    <string name="sqlite_name">Имя</string>
     <string name="sqlite_type">Тип</string>
     <string name="sqlite_not_null">Не NULL</string>
     <string name="sqlite_default">По умолчанию</string>
@@ -1252,7 +1222,6 @@
     <string name="sqlite_no_tables">Нет таблиц</string>
     <string name="sqlite_open_failed">Не удалось открыть базу SQLite</string>
     <string name="sqlite_read_failed">Не удалось прочитать данные таблицы</string>
-    <string name="sqlite_blob">BLOB (%1$s)</string>
     <string name="sqlite_grid_description">%1$s строк, %2$d столбцов</string>
     <string name="sqlite_value_truncated">Предпросмотр обрезан; исходная длина: %1$d. Копируется только показанная часть.</string>
     <string name="sqlite_journal_active">У базы есть журнал отката. Закройте записывающую программу или сначала экспортируйте копию.</string>
@@ -1269,8 +1238,12 @@
     <string name="sqlite_export_columns">Выбор столбцов</string>
     <string name="sqlite_sort_ascending">По возрастанию</string>
     <string name="sqlite_sort_descending">По убыванию</string>
-    <string name="sqlite_sql_query">SQL-запрос</string>
     <string name="sqlite_sql_run">Выполнить</string>
+    <string name="sqlite_sql_unsupported">Инструкция SQL не поддерживается.</string>
+    <string name="sqlite_sql_write_confirm">Выполнить инструкцию и изменить «%1$s»?</string>
+    <string name="sqlite_sql_write_local">Для записи через SQL нужна локальная база данных, доступная для прямой записи.</string>
+    <string name="sqlite_sql_changes">Затронуто строк: %1$d</string>
+    <string name="sqlite_sql_no_returning">Запись через SQL с RETURNING не поддерживается.</string>
     <string name="sqlite_sql_result">Результат запроса</string>
     <string name="sqlite_sql_running">Выполнение · %1$d с</string>
     <string name="sqlite_sql_read_only">Введите одну инструкцию только для чтения: SELECT, WITH, VALUES, EXPLAIN или PRAGMA.</string>
@@ -1307,6 +1280,7 @@
     <string name="restic_location_snapshot">Снимок</string>
     <string name="settings_hide_toolbar">Скрывать панель инструментов</string>
     <string name="settings_hide_toolbar_desc">Показывать терминал, переключение панелей, музыку и меню в один столбец вверху панели действий</string>
+    <string name="settings_auto_loop_short_videos">Автоповтор коротких видео</string>
     <string name="settings_start_videos_without_audio">Открывать видео без звука</string>
     <string name="settings_start_videos_without_audio_desc">Отключать аудиодорожки при открытии видео. Звук можно включить кнопкой выбора аудиодорожки.</string>
     <string name="settings_current_user_internal_storage_only">Только внутренняя память текущего пользователя</string>
@@ -1418,4 +1392,68 @@
     <string name="transfer_keep_structure">Сохранить структуру папок</string>
     <string name="selection_clear_all">Снять выделение</string>
     <string name="transfer_duplicate_paths">Пути назначения повторяются. Сохраните структуру папок или измените выбор.</string>
+    <string name="extract_to">Распаковать в…</string>
+    <string name="progress_extract">Распаковка…</string>
+    <string name="msg_metadata_not_preserved">Не удалось сохранить некоторые атрибуты %1$d элементов.</string>
+    <string name="transfer_preserve_permissions">Сохранять права и владельца</string>
+    <string name="transfer_preserve_permissions_hint">Владелец сохраняется только между совместимыми расположениями.</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">Индекс: %1$s</string>
+    <string name="index_partial">Частичный</string>
+    <string name="index_truncated">Первые 5 000 совпадений</string>
+    <string name="index_search_failed">Ошибка поиска или изменение доступа. Повторите сканирование.</string>
+    <string name="index_updating">Обновление</string>
+    <string name="index_update_incomplete">Последнее обновление не завершено</string>
+    <string name="index_scan_entry_limit">Сканирование достигло предела в %1$d элементов.</string>
+    <string name="index_scanned">Сканирование в реальном времени</string>
+    <string name="index_range_to">до</string>
+    <string name="index_filter_invalid">Введите допустимые границы по возрастанию.</string>
+    <string name="index_mixed">Индекс: %1$d папок · Сканирование: %2$d</string>
+    <string name="index_other_entries">Другие элементы (%1$d)</string>
+    <string name="index_read_failed">Ошибка чтения или изменение доступа. Повторите сканирование.</string>
+    <string name="index_known_bytes">Известный размер (неполный)</string>
+
+    <string name="scan_exclusions">Исключение каталогов</string>
+    <string name="scan_exclusions_common">Глобальные правила</string>
+    <string name="scan_exclusions_help">Одно правило папки на строку. Поддерживаются *, **, ?, [a-z], комментарии # и исключения !. Начальный / задаёт привязку к этой папке, а в глобальных правилах — к корню источника.</string>
+    <string name="scan_exclusions_mounts">При сканировании системы также пропускаются автоматически обнаруженные точки монтирования. Используйте !, чтобы включить такой путь. Дублирующие представления монтирования объединяются.</string>
+    <string name="scan_exclusions_files">.twigignore наследуется подкаталогами. Необязательные правила .gitignore применяются первыми; .twigignore может их переопределить. Правила внутри исключённых каталогов не читаются.</string>
+    <string name="scan_gitignore">Читать .gitignore для исключения каталогов</string>
+    <string name="scan_exclusions_settings_desc">Правила папок по умолчанию для всех источников.</string>
+    <string name="scan_rules_error">Не удалось прочитать или сохранить правила: %1$s</string>
+    <string name="index_generate">Создать индекс</string>
+    <string name="index_use">Использовать индекс</string>
+    <string name="index_properties_use">Индексы для свойств</string>
+    <string name="index_usage_use">Индексы для анализа хранилища</string>
+    <string name="index_use_complete">Используются только полные индексы. Каталоги без полного индекса сканируются напрямую.</string>
+    <string name="index_generated">Индекс создан.</string>
+    <string name="index_generation_progress">%1$d каталогов · %2$d файлов · %3$s</string>
+    <string name="index_rules_current">Правила этого каталога</string>
+    <string name="index_rules_inherited">Унаследованные правила (только чтение)</string>
+    <string name="index_rules_descendants">Настроенные подкаталоги</string>
+    <string name="index_rules_add">Добавить каталог через выбор</string>
+    <string name="index_rule_pick_scope">Выберите подкаталог этого каталога в том же источнике.</string>
+    <string name="index_import">Импортировать индекс</string>
+    <string name="index_import_dated">Импортировать индекс (%1$s)</string>
+    <string name="index_import_replace">Заменить существующий индекс этой папки и её подпапок?\n%1$s</string>
+    <string name="index_importing">Импорт индекса…</string>
+    <string name="index_imported">Индекс импортирован.</string>
+    <string name="index_import_failed">Не удалось импортировать индекс: %1$s</string>
+    <string name="index_import_busy">В этой области идёт сканирование индекса. Повторите после завершения.</string>
+    <string name="index_import_invalid">Недопустимая или неподдерживаемая база индекса.</string>
+    <string name="index_import_limit">Индекс превышает лимит хранилища.</string>
+    <string name="index_title">Индекс</string>
+    <string name="index_local_source">Локальные файлы</string>
+    <string name="index_delete">Удалить индекс</string>
+    <string name="index_delete_exclude">Исключить из будущих сканирований</string>
+    <string name="index_go_to_directory">Перейти в содержащую папку</string>
+    <string name="index_search_all">Искать во всех библиотеках</string>
+    <string name="index_regenerate">Пересоздать индекс</string>
+    <string name="sqlite_invalid_value">Недопустимый формат значения</string>
+    <string name="sqlite_blob_select_file">Выбрать файл</string>
+    <string name="sqlite_blob_import_limit">Размер файла превышает предел импорта BLOB в %1$s.</string>
+    <string name="sqlite_add_row">Добавить строку</string>
+    <string name="sqlite_delete_row_confirm">Удалить эту строку из базы данных?</string>
+    <string name="index_instant_empty">Нет сохранённых индексов</string>
 </resources>

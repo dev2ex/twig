@@ -63,7 +63,7 @@
             android:inputType="text"
             android:importantForAutofill="no"
             style="@style/ConnectionField"
-            android:hint="@string/ftp_user" />
+            android:hint="@string/common_username" />
         <EditText
             android:id="@+id/et_pass"
             android:layout_width="match_parent"

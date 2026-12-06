@@ -25,6 +25,62 @@ class UnixMetadataTest {
             time("lastModifiedTime"), time("lastAccessTime"), time("ctime"))
     }
 
+    @Test fun `browsing checks access only when requested and keeps listing equality stable`() {
+        val target = tmp.newFile("target")
+        val root = XFile("file", tmp.root.path, true)
+        val checks = mutableListOf<String>()
+        val fs = LocalFileSystem(tmp.root, readUnix = ::stat,
+            hasReadWriteAccess = { checks.add(it); true })
+        val first = fs.listForBrowsing(root).single()
+        val second = fs.listForBrowsing(root).single()
+        assertEquals(stat(target.path).mode, first.unixMode)
+        assertTrue(checks.isEmpty())
+
+        assertTrue(first.isReadable)
+        assertTrue(first.isWritable)
+        assertEquals(listOf(target.path), checks)
+        assertEquals(first, second)
+        assertEquals(first.hashCode(), second.hashCode())
+
+        assertTrue(fs.list(root).single().canWrite)
+        assertEquals(listOf(target.path, target.path), checks)
+    }
+
+    @Test fun `named staging lookups preserve size and defer access checks`() {
+        val target = tmp.newFile("partial").apply { writeText("payload") }
+        val root = XFile("file", tmp.root.path, true)
+        var checks = 0
+        val fs = LocalFileSystem(tmp.root, readUnix = ::stat,
+            hasReadWriteAccess = { checks++; true })
+
+        val entry = fs.findWriteEntries(root, setOf("partial", "missing")).single()
+        assertEquals(target.length(), entry.size)
+        assertEquals(0, checks)
+        assertTrue(entry.isWritable)
+        assertEquals(1, checks)
+    }
+
+    @Test fun `precise native metadata is reused while symlinks report target timestamps`() {
+        val target = tmp.newFile("target")
+        val targetTime = 1600000000123L
+        val snapshotTime = 1600000000456L
+        Files.setLastModifiedTime(target.toPath(), FileTime.fromMillis(targetTime))
+        val link = File(tmp.root, "link")
+        Files.createSymbolicLink(link.toPath(), target.toPath())
+        val accessChecks = mutableListOf<String>()
+        val fs = LocalFileSystem(tmp.root,
+            readUnix = { stat(it).copy(modified = snapshotTime) },
+            readLink = { Files.readSymbolicLink(File(it).toPath()).toString() },
+            unixModifiedHasMillis = true,
+            hasReadWriteAccess = { accessChecks.add(it); true },
+        )
+
+        val listed = fs.list(XFile("file", tmp.root.path, true)).associateBy { it.name }
+        assertEquals(snapshotTime, listed.getValue("target").lastModified)
+        assertEquals(targetTime, listed.getValue("link").lastModified)
+        assertEquals(listOf(target.path), accessChecks)
+    }
+
     @Test fun `ordinary listings use stat without context reads and links retain stream sizes`() {
         val target = tmp.newFile("target").apply { writeText("target bytes are longer than the link") }
         val preciseTime = 1600000000123L
@@ -47,10 +103,35 @@ class UnixMetadataTest {
         assertEquals(stat(link.path).mode, listed.getValue("link").unixMode)
         assertEquals(target.length(), listed.getValue("link").size)
         assertEquals(link.path, listed.getValue("link").path)
+        val basic = fs.unixMetadata(listed.getValue("link"), includeContext = false)!!
+        assertEquals(stat(link.path).uid, basic.uid)
+        assertEquals(0, contexts)
         val metadata = fs.unixMetadata(listed.getValue("link"))!!
         assertEquals(stat(link.path).uid, metadata.uid)
         assertEquals("u:object_r:app_data_file:s0", metadata.selinuxContext)
         assertEquals(1, contexts)
+    }
+
+    @Test fun `privileged metadata writes preserve quoted paths without following links`() {
+        val file = tmp.newFile("permissions ' newline\nfile").apply { writeText("keep"); setLastModified(1600000000000) }
+        val link = File(tmp.root, "link ' newline\nname")
+        val shell = PrivilegedShell(SuLauncher("/bin/sh"), timeoutMs = 10000)
+        assertTrue(shell.connect(grantTimeoutMs = 10000))
+        try {
+            val privileged = PrivilegedFs(shell)
+            val info = stat(file.path)
+            val result = privileged.applyMetadata(file.path, com.twig.core.TransferAttributes(
+                mode = 0x1E8, uid = info.uid, gid = info.gid, modified = 1600000100000))
+            assertTrue(result.complete)
+            assertEquals(0x1E8, stat(file.path).mode and 0xFFF)
+            assertEquals(1600000100000L, file.lastModified())
+            assertTrue(privileged.createSymbolicLink(link.path, file.path))
+            assertEquals(file.path, privileged.readLink(link.path))
+            assertTrue(privileged.applyMetadata(link.path, com.twig.core.TransferAttributes(mode = 0, modified = 1700000000000)).complete)
+            assertEquals(0x1E8, stat(file.path).mode and 0xFFF)
+            assertEquals(1600000100000L, file.lastModified())
+            assertEquals("keep", file.readText())
+        } finally { shell.close() }
     }
 
     @Test fun `privileged properties use lstat with quoted newline paths and unreadable attributes stay unknown`() {
@@ -71,7 +152,7 @@ class UnixMetadataTest {
             Files.setAttribute(plain.toPath(), "unix:mode", "6750".toInt(8))
             assertEquals(stat(plain.path).mode, privileged.list(tmp.root.path)!!.first { it.path == plain.path }.unixMode)
             val scanned = ArrayList<XFile>()
-            privileged.walk(tmp.root.path, 1, { false }, scanned::add)
+            privileged.walk(tmp.root.path, 1, { false }, visit = scanned::add)
             assertEquals(stat(plain.path).mode, scanned.first { it.path == plain.path }.unixMode)
             assertNull(privileged.unixMetadata(File(tmp.root, "missing").path))
             LocalFileSystem.elevation = privileged

@@ -5,6 +5,12 @@ import com.twig.core.DirectoryCountSource
 import com.twig.core.ChildCounts
 import com.twig.core.FsException
 import com.twig.core.RandomSource
+import com.twig.core.ServerSideCopy
+import com.twig.core.UnixMetadata
+import com.twig.core.UnixMetadataSource
+import com.twig.core.UnixMetadataWrite
+import com.twig.core.TransferAttributes
+import com.twig.core.MetadataResult
 import com.twig.core.XFile
 import net.schmizz.keepalive.KeepAliveProvider
 import net.schmizz.sshj.DefaultConfig
@@ -12,14 +18,20 @@ import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.OpenMode
+import net.schmizz.sshj.sftp.PacketType
+import net.schmizz.sshj.sftp.RemoteFile
+import net.schmizz.sshj.sftp.SFTPEngine
 import net.schmizz.sshj.sftp.Response
 import net.schmizz.sshj.sftp.SFTPClient
 import net.schmizz.sshj.sftp.SFTPException
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.EnumSet
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * Configuration for an SFTP connection; when [keyPath] is non-empty, public-key
@@ -59,10 +71,11 @@ data class SftpConfig(
 class SftpFileSystem(
     private val config: SftpConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, com.twig.core.RandomWrite, com.twig.core.ResumableWrite, DirectoryCountSource {
+) : FileSystem, com.twig.core.RandomWrite, com.twig.core.ResumableWrite, DirectoryCountSource, UnixMetadataSource, UnixMetadataWrite, ServerSideCopy {
 
     /** [SftpConfig.path] without the surrounding slashes; "" = rooted at the server root. */
     private val base = config.path.trim('/')
+    override val ownershipDomain = "sftp:${config.host.lowercase()}:${config.port}:${config.user}"
 
     override val displayName: String =
         "SFTP (${config.host}" + (if (base.isEmpty()) "" else "/$base") + ")"
@@ -245,7 +258,7 @@ class SftpFileSystem(
         disconnect()
         val s = newAuthedClient()
         ssh = s
-        return s.newSFTPClient().also { client = it }
+        return SFTPClient(CopyDataEngine(s).apply { init() }).also { client = it }
     }
 
     /**
@@ -563,6 +576,18 @@ class SftpFileSystem(
         return toXFile(path, attrs)
     }
 
+    override fun unixMetadata(file: XFile, includeContext: Boolean): UnixMetadata? {
+        val attrs = retry { it.lstat(serverPath(file.path)) }
+        if (listOf(FileAttributes.Flag.MODE, FileAttributes.Flag.UIDGID,
+                FileAttributes.Flag.SIZE, FileAttributes.Flag.ACMODTIME).any { !attrs.has(it) }) return null
+        return UnixMetadata(attrs.mode.mask, attrs.uid.toLong() and 0xFFFFFFFFL,
+            attrs.gid.toLong() and 0xFFFFFFFFL, attrs.size, attrs.mtime * 1000L,
+            attrs.atime * 1000L, changed = null) // SFTP v3 has no inode change time.
+    }
+
+    override fun linkTarget(file: XFile): String? =
+        file.linkTarget ?: retry { it.readlink(serverPath(file.path)) }
+
     private fun toXFile(path: String, attrs: FileAttributes): XFile {
         val link = attrs.type == FileMode.Type.SYMLINK
         val sp = serverPath(path)
@@ -578,16 +603,14 @@ class SftpFileSystem(
             isSymbolicLink = link,
             linkTarget = if (link) runCatching { retry { it.readlink(sp) } }.getOrNull() else null,
             unixMode = attrs.takeIf { it.has(FileAttributes.Flag.MODE) }?.mode?.mask,
+            unixUid = attrs.takeIf { it.has(FileAttributes.Flag.UIDGID) }?.uid?.let { it.toLong() and 0xFFFFFFFFL },
+            unixGid = attrs.takeIf { it.has(FileAttributes.Flag.UIDGID) }?.gid?.let { it.toLong() and 0xFFFFFFFFL },
         )
     }
 
     /** Unlike statExistence, a dangling link still exists. Other server errors must propagate. */
-    private fun entryExists(client: SFTPClient, serverPath: String): Boolean = try {
-        client.lstat(serverPath)
-        true
-    } catch (e: SFTPException) {
-        if (e.statusCode == Response.StatusCode.NO_SUCH_FILE) false else throw e
-    }
+    private fun entryExists(client: SFTPClient, serverPath: String): Boolean =
+        entryAttributes(client, serverPath) != null
 
     override fun openInput(file: XFile): InputStream {
         val rf = retry { it.open(serverPath(file.path)) }
@@ -615,6 +638,189 @@ class SftpFileSystem(
 
     override fun openRandomWrite(file: XFile): com.twig.core.RandomWriteHandle = retry { client ->
         openSftpRandomWrite(client, serverPath(file.path)) { remote -> writeChunk(client, remote) }
+    }
+
+    private class CopyDataEngine(ssh: SSHClient) : SFTPEngine(ssh) {
+        // SSHJ 0.38's public extension lookup only supports names containing '@'.
+        val supportsCopyData get() = serverExtensions["copy-data"] == "1"
+        val supportsHardLink get() = getServerExtensionData("hardlink", "openssh.com") == "1"
+
+        fun makePrivateDirectory(path: String) {
+            val req = newRequest(PacketType.MKDIR)
+                .putString(path, subsystem.remoteCharset)
+                .putFileAttributes(FileAttributes.Builder().withPermissions(0x1C0).build()) // 0700
+            request(req).retrieve(timeoutMs.toLong(), TimeUnit.MILLISECONDS).ensureStatusPacketIsOK()
+        }
+
+        fun hardLink(source: String, link: String) {
+            val req = newExtendedRequest("hardlink@openssh.com")
+                .putString(source, subsystem.remoteCharset).putString(link, subsystem.remoteCharset)
+            request(req).retrieve(timeoutMs.toLong(), TimeUnit.MILLISECONDS).ensureStatusPacketIsOK()
+        }
+
+        fun renameWithoutOverwrite(source: String, target: String) {
+            // SFTP v3 RENAME refuses an existing target. The OpenSSH POSIX extension
+            // allows replacement, so it cannot be used for this transfer fast path.
+            val req = newRequest(PacketType.RENAME)
+                .putString(source, subsystem.remoteCharset).putString(target, subsystem.remoteCharset)
+            request(req).retrieve(timeoutMs.toLong(), TimeUnit.MILLISECONDS).ensureStatusPacketIsOK()
+        }
+
+        class CopyHandle(engine: SFTPEngine, path: String, id: ByteArray) : RemoteFile(engine, path, id) {
+            val id get() = handle
+        }
+
+        fun openForCopy(path: String, modes: Set<OpenMode>): CopyHandle {
+            val req = newRequest(PacketType.OPEN)
+                .putString(path, subsystem.remoteCharset)
+                .putUInt32(OpenMode.toMask(modes).toLong())
+                .putFileAttributes(FileAttributes.EMPTY)
+            val reply = request(req).retrieve(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            return CopyHandle(this, path, reply.ensurePacketTypeIs(PacketType.HANDLE).readBytes())
+        }
+
+        fun copyData(source: CopyHandle, target: CopyHandle, offset: Long, length: Long) {
+            val req = newExtendedRequest("copy-data")
+                .putBytes(source.id).putUInt64(offset).putUInt64(length)
+                .putBytes(target.id).putUInt64(offset)
+            request(req).retrieve(timeoutMs.toLong(), TimeUnit.MILLISECONDS).ensureStatusPacketIsOK()
+        }
+    }
+
+    override fun copyToPartial(
+        source: XFile,
+        partial: XFile,
+        offset: Long,
+        checkCancelled: () -> Unit,
+        onIndeterminate: () -> Unit,
+        onBytes: (Long) -> Unit,
+    ): Boolean {
+        val engine = cli().sftpEngine as CopyDataEngine
+        if (offset == source.size) return false
+        checkCancelled()
+        if (engine.supportsCopyData && copyData(engine, source, partial, offset, checkCancelled, onBytes)) return true
+        if (offset != 0L || !engine.supportsHardLink) return false
+        return copyWithCommand(engine, source, partial, checkCancelled, onIndeterminate, onBytes)
+    }
+
+    private fun copyData(
+        engine: CopyDataEngine,
+        source: XFile,
+        partial: XFile,
+        offset: Long,
+        checkCancelled: () -> Unit,
+        onBytes: (Long) -> Unit,
+    ): Boolean {
+        try {
+            engine.openForCopy(serverPath(source.path), EnumSet.of(OpenMode.READ)).use { input ->
+                val attributes = input.fetchAttributes()
+                if (attributes.type != FileMode.Type.REGULAR || attributes.size != source.size) return false
+                val modes = if (offset == 0L) EnumSet.of(OpenMode.WRITE, OpenMode.CREAT) else EnumSet.of(OpenMode.WRITE)
+                engine.openForCopy(serverPath(partial.path), modes).use { output ->
+                    var position = offset
+                    while (position < source.size) {
+                        checkCancelled()
+                        val length = minOf(16L * 1024 * 1024, source.size - position)
+                        try {
+                            engine.copyData(input, output, position, length)
+                        } catch (e: SFTPException) {
+                            if (position == offset && e.statusCode == Response.StatusCode.OP_UNSUPPORTED) return false
+                            throw e
+                        }
+                        position += length
+                        onBytes(length)
+                    }
+                }
+            }
+        } catch (e: SFTPException) {
+            throw e.reportSftpFailure()
+        }
+        checkCancelled()
+        return true
+    }
+
+    private fun copyWithCommand(
+        engine: CopyDataEngine,
+        source: XFile,
+        partial: XFile,
+        checkCancelled: () -> Unit,
+        onIndeterminate: () -> Unit,
+        onBytes: (Long) -> Unit,
+    ): Boolean {
+        val sourcePath = serverPath(source.path)
+        val partialPath = serverPath(partial.path)
+        val directory = join(serverPath(partial.parentPath), ".twig-copy-${UUID.randomUUID()}")
+        val input = join(directory, "source")
+        val output = join(directory, "output")
+        var created = false
+        var promoting = false
+        try {
+            val attributes = engine.lstat(sourcePath)
+            if (attributes.type != FileMode.Type.REGULAR || attributes.size != source.size) return false
+            engine.makePrivateDirectory(directory)
+            created = true
+            // Use the unique SFTP-created hard link as the command's source. A shell in a
+            // different path namespace cannot accidentally copy another same-named file.
+            engine.hardLink(sourcePath, input)
+            val linked = engine.lstat(input)
+            if (linked.type != FileMode.Type.REGULAR || linked.size != source.size) return false
+            engine.open(output, EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)).close()
+            checkCancelled()
+            onIndeterminate()
+            if (!runCopyCommand(input, output, checkCancelled)) return false
+            checkCancelled()
+            val copied = engine.lstat(output)
+            if (copied.type != FileMode.Type.REGULAR || copied.size != source.size) return false
+            // A rejected copy-data request can leave an empty staging file behind.
+            val existing = cli().statExistence(partialPath)
+            if (existing != null) {
+                if (existing.type != FileMode.Type.REGULAR || existing.size != 0L) return false
+                engine.remove(partialPath)
+            }
+            promoting = true
+            mutate(
+                { it.rename(output, partialPath) },
+                { !entryExists(it, output) && entryExists(it, partialPath) },
+            )
+            onBytes(copied.size)
+            checkCancelled()
+            return true
+        } catch (e: IOException) {
+            if (promoting) throw e
+            // The command only writes inside its private directory. The transfer can
+            // safely fall back to streaming even if the exec channel was interrupted.
+            checkCancelled()
+            return false
+        } finally {
+            if (created) {
+                for (path in listOf(output, input, directory)) {
+                    runCatching {
+                        mutate({ client ->
+                            if (entryExists(client, path)) {
+                                if (path == directory) client.rmdir(path) else client.rm(path)
+                            }
+                        }, { !entryExists(it, path) })
+                    }.onFailure { System.err.println("twig: SFTP copy cleanup failed: ${it.message}") }
+                }
+            }
+        }
+    }
+
+    private fun runCopyCommand(input: String, output: String, checkCancelled: () -> Unit): Boolean {
+        fun quote(path: String) = "'${path.replace("'", "'\"'\"'")}'"
+        val from = quote(input)
+        val to = quote(output)
+        val ssh = synchronized(this) { ssh } ?: return false
+        ssh.startSession().use { session ->
+            val command = session.exec(
+                "exec </dev/null >/dev/null 2>&1; umask 077; [ -f $from ] && [ ! -L $from ] && exec cp $from $to",
+            )
+            while (command.isOpen && command.exitStatus == null) {
+                checkCancelled()
+                Thread.sleep(100)
+            }
+            return command.exitStatus == 0
+        }
     }
 
     override fun appendPartial(file: XFile): OutputStream = openOutput(file, true)
@@ -696,10 +902,98 @@ class SftpFileSystem(
         return file.copy(path = to)
     }
 
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+        if (src.scheme != scheme || destDir.scheme != scheme) return false
+        val from = serverPath(src.path)
+        val to = serverPath(join(destDir.path, newName))
+        if (from == to) throw FsException("Source and destination are the same: $newName")
+        val engine = cli().sftpEngine as CopyDataEngine
+        val original = engine.lstat(from)
+        try {
+            engine.renameWithoutOverwrite(from, to)
+            return true
+        } catch (e: IOException) {
+            if (e.isServerAnswer()) {
+                val status = (e as SFTPException).statusCode
+                // SFTP v3 has no EXDEV status. A server can report a cross-filesystem
+                // rename as FAILURE, so only decline when both paths confirm no move.
+                if (status in setOf(Response.StatusCode.FAILURE, Response.StatusCode.OP_UNSUPPORTED)) {
+                    val current = retry { entryAttributes(it, from) }
+                    if (current?.sameMoveEntry(original) == true && !retry { entryExists(it, to) }) return false
+                }
+                throw e.reportSftpFailure()
+            }
+
+            disconnect()
+            try {
+                val landed = retry { client ->
+                    !entryExists(client, from) && entryAttributes(client, to)?.sameMoveEntry(original) == true
+                }
+                if (landed) return true
+            } catch (probe: Exception) {
+                e.addSuppressed(probe)
+            }
+            throw FsException("Could not confirm SFTP move of ${src.name}: ${e.message}", e)
+        }
+    }
+
+    private fun entryAttributes(client: SFTPClient, path: String): FileAttributes? = try {
+        client.lstat(path)
+    } catch (e: SFTPException) {
+        if (e.statusCode == Response.StatusCode.NO_SUCH_FILE) null else throw e
+    }
+
+    private fun FileAttributes.sameMoveEntry(other: FileAttributes): Boolean =
+        type == other.type && size == other.size && mtime == other.mtime && mode.mask == other.mode.mask &&
+            uid == other.uid && gid == other.gid
+
     override fun exists(file: XFile): Boolean =
         runCatching { retry { entryExists(it, serverPath(file.path)) } }.getOrDefault(false)
 
+    override fun createSymbolicLink(parent: XFile, name: String, target: String): XFile {
+        require(name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\u0000' !in name)
+        val path = join(parent.path, name)
+        val sp = serverPath(path)
+        mutate({ it.symlink(target, sp) }, { it.lstat(sp).type == FileMode.Type.SYMLINK && it.readlink(sp) == target })
+        return XFile(scheme, path, false, isSymbolicLink = true, linkTarget = target)
+    }
+
+    override fun applyMetadata(file: XFile, attributes: TransferAttributes): MetadataResult {
+        if (attributes.mode == null && attributes.uid == null && attributes.gid == null && attributes.modified == null)
+            return MetadataResult(true)
+        val sp = serverPath(file.path)
+        val current = retry { it.lstat(sp) }
+        val ownerChange = (attributes.uid != null && attributes.uid != (current.uid.toLong() and 0xFFFFFFFFL)) ||
+            (attributes.gid != null && attributes.gid != (current.gid.toLong() and 0xFFFFFFFFL))
+        // SFTP v3 SETSTAT follows symlinks; never use it to change the link's target.
+        if (current.type == FileMode.Type.SYMLINK) return MetadataResult(!ownerChange)
+        fun set(owner: Boolean) {
+            val builder = FileAttributes.Builder()
+            if (owner) builder.withUIDGID(attributes.uid?.toInt() ?: current.uid, attributes.gid?.toInt() ?: current.gid)
+            attributes.mode?.let {
+                val mode = it and 0xFFF
+                if (owner || current.mode.mask and 0xFFF != mode) builder.withPermissions(mode)
+            }
+            attributes.modified?.let { builder.withAtimeMtime(current.atime, it / 1000) }
+            retry { it.setattr(sp, builder.build()) }
+        }
+        var complete = true
+        try { set(ownerChange) } catch (error: SFTPException) {
+            if (!ownerChange || error.statusCode != Response.StatusCode.PERMISSION_DENIED) throw error
+            // An unprivileged account may set mode/time even when chown is refused.
+            set(false)
+            complete = false
+        }
+        // Servers may clear setuid/setgid during chown; set them in a later request.
+        if (ownerChange && attributes.mode != null && attributes.mode!! and 0xC00 != 0) {
+            retry { it.setattr(sp, FileAttributes.Builder().withPermissions(attributes.mode!! and 0xFFF).build()) }
+        }
+        return MetadataResult(complete, attributes.modified != null, attributes.modified?.let { it / 1000 * 1000 })
+    }
+
     override fun setModifiedTime(file: XFile, time: Long): Boolean = runCatching {
+        val current = retry { it.lstat(serverPath(file.path)) }
+        if (current.type == FileMode.Type.SYMLINK) return false
         val sec = time / 1000
         // SFTPv3's atime/mtime come as a pair, and the protocol has no notion of
         // "change mtime only"; with no better source for atime, just move it

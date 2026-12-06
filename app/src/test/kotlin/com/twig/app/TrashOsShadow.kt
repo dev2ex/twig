@@ -15,7 +15,11 @@ import java.nio.file.Paths
 @Implements(Os::class)
 class TrashOsShadow {
     companion object {
-        @Implementation @JvmStatic fun lstat(path: String): StructStat = read(path, false)
+        val onLstat = ThreadLocal<(String) -> Unit>()
+        @Implementation @JvmStatic fun lstat(path: String): StructStat {
+            onLstat.get()?.invoke(path)
+            return read(path, false)
+        }
         @Implementation @JvmStatic fun stat(path: String): StructStat = read(path, true)
         @Implementation @JvmStatic fun readlink(path: String): String = try {
             Files.readSymbolicLink(Paths.get(path)).toString()

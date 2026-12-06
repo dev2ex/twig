@@ -8,17 +8,98 @@ Update this reference in place when behavior changes.
 
 Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 `MediaPlayerActivity` (ExoPlayer + ffmpeg software audio decoding).
+Images opened from the Index tree page through the displayed images in that directory;
+both ordinary and indexed search results page through their result images, including
+different directories. The pane retains the exact row keys and owner heading for viewer
+return, keeping navigation in that occurrence even when the same file also exists in
+the live tree. Search return scrolls within its original result branch; closing that
+search never redirects viewer return to a real directory.
+Foreground index reauthorization marks the pane as restoring until its rows return;
+viewer scroll requests are applied after that reload begins and remain pending through
+its intermediate lists, locating the last viewed image rather than the parent heading.
+Scoped index searches survive their owner rows being temporarily hidden during this
+reauthorization; only the final list prunes searches whose owners really disappeared.
+Missing results never fall back to revealing the real source path. Indexed usage maps
+also remain in map mode after viewing an image.
+
+External and embedded text subtitles share an SDR text overlay above the video
+surface. For HDR decoder input, the overlay caps the largest sRGB channel at 128
+out of 255, scaling bright text colors proportionally. HEVC falls back to the
+base-layer SPS when the container omits the transfer function. The cap applies
+only to text and leaves the stored color intact. SDR video and bitmap subtitles
+use their original colors. The display compositor controls physical luminance.
+The text overlay keeps an 8 dp minimum gap above the viewport bottom or visible controls.
+In best-fit mode its bottom edge can extend at most 1.2 subtitle line heights
+below the picture. This follows the current font size and scale.
+
+When paging or playing a slideshow, the image viewer reapplies the current double-tap
+zoom mode (fit, fill, or actual size) to each image. The new image is centered and
+its scale is calculated from its own dimensions, independent of the previous image's
+pinch zoom and pan. A horizontal or vertical drag pans the current image as far
+as its edge allows. A fling within a zoomed image continues panning with inertia
+and stops at the image edge. An outward drag that starts within 12 dp of the image edge
+moves the current and cached adjacent images together with a 12 dp gap. A short page drag
+returns to the current image unless released with a fling in the same direction.
+For an uncached adjacent image, a committed swipe keeps the current image visible
+with a loading indicator, then slides in the new image when decoding finishes.
+If loading fails during manual browsing, the viewer stays on that page and shows
+a dark gray square fitted to the viewport. The square supports the same zoom, pan,
+and swipe transitions as other images. Once prefetch or foreground decoding
+identifies an unreadable image, its placeholder follows the next page drag.
+Slideshows skip unreadable images without a message and stop if they exhaust
+the available images.
+
 The image viewer plays GIF and animated WebP on Android 9+ using the platform decoder;
-Android 7/8 and image comparison retain static frames. Only the displayed animation
-owns a decoder, outside the bitmap cache and prefetch. Pause it when leaving the
-foreground or switching images; never overlay static hi-res regions on live frames.
+Android 7/8 and image comparison retain static frames. Animation decoders stay
+outside the bitmap cache. Neighbor prefetch caches a static first frame for
+animated formats so the incoming page follows the drag. Twig opens the animation
+decoder when the page is selected. Pause playback when leaving the foreground or
+switching images; never overlay static hi-res regions on live frames.
 Rotation wraps the live drawable and forwards invalidations. Detach the previous
 drawable before wrapping it, so ImageView does not clear the new callback chain.
-Music inside mounted restic repositories and archives uses an in-memory queue
+
+**Which extensions count as an image is version-aware** (`OpenFiles`): HEIF
+(`.heic`, `.heif`) counts from Android 9 and AVIF (`.avif`) from Android 12, because
+that is when the platform decoder learned the format. Below that version the file
+stays outside the image type table — the built-in viewer could only report a load
+failure, while the system resolver can still hand it to an app that understands it.
+An AVIF sequence plays as an animation from Android 12; a still AVIF simply comes
+back as a non-animated drawable and takes the static decode path. The content
+sniffer recognizes the AVIF and HEIC brands (`FileSniff`) so extensionless files
+land in the same table.
+An extensionless file recognized as audio opens in the music player with its
+original name. Music inside mounted restic repositories and archives uses an in-memory queue
 (`Playlist.TEMP`), with same-directory siblings and ordinary playback controls.
 These tracks cannot be favorited, saved into playlists or exported; player exit
 clears the queue. Resolve them through the live filesystem, without reopening a
 repository or archive from a persisted descriptor.
+Manual Next and Previous wrap at the ends of the current playback order, including
+shuffle, in any repeat mode. After more than three seconds into a track, Previous
+first returns to the start of that track.
+With repeat off, reaching the end of the music queue pauses playback and keeps the
+foreground service, notification and media session available. Play from the end starts
+at the first track in the current playback order. Previous from the ended position
+selects the preceding track, or restarts a single track. Skipping or seeking from the
+end leaves playback paused until Play.
+Network music uses `AudioCache` to share disk blocks between playback, waveform
+reads and prefetch. Entry locks protect state only: remote open/close runs outside
+those locks. Eviction, retention changes and cache clearing invalidate entries and
+clean up local files immediately, with remote reader closure on a single background
+worker so a slow backend cannot block the UI. Late opens cannot revive disposed entries.
+The video player has a session-only loop toggle floating below the toolbar at the
+right, sharing control visibility and the music player's repeat icons.
+`Prefs.autoLoopVideoSeconds` defaults off and is included in `twig_prefs` backups.
+The available thresholds are 30 seconds, 60 seconds, 2 minutes, 5 minutes, and 10 minutes.
+Videos with a known positive duration at or below the selected threshold loop automatically.
+The player evaluates the full duration as its timeline becomes available for each video.
+Tapping Loop reverses the effective state and overrides the preference for the rest of
+the player session, including episode changes and activity recreation.
+Looping repeats the current video before auto-next;
+opening/ending skip marks apply on every pass. With looping off, auto-next follows its
+setting; otherwise playback stays open with controls visible, and Play restarts from zero.
+Without skip marks, single-video looping uses Media3 repeat-one to let the player buffer
+the next pass on the same playback pipeline. With skip marks, each loop seeks directly
+to the opening boundary.
 Continue Watching (`PlaybackStore`) retains a `pendingNext` destination after confirmed
 local/file-backend episode completion, including automatic ending skips. This is a zero-position
 destination, never watched progress: quick exits, buffering and failures leave it intact;
@@ -55,7 +136,17 @@ search hits and byte differences take the same rendering path.
 Git: `GitActivity` (status/history), `DiffActivity` (two-column patience diff);
 SFTP repositories run git remotely over exec via `SshGitData`.
 
+In the pane tree, commits, status groups and their individual changed files show
+added and removed text lines in the row metadata. Commit totals compare against the first parent or the
+empty tree for a root commit. Changes sums the staged, unstaged and untracked
+totals. Folded untracked directories include their non-ignored files. Visible rows
+request totals on a background worker, independent of the folder-count setting.
+Binary files contribute no lines. The embedded reader omits the summary when a
+required file exceeds its 4 MiB read limit or its content is unavailable.
+
 ## Terminal to pane navigation
+
+The terminal's extra-key rows keep their left-to-right key order in every locale.
 
 **Terminal → pane** (`TerminalActivity.locateCurrentDir`): "Locate current directory" takes one of
 two routes, and which one depends on whether the directory is in the pane's tree at all.
@@ -91,6 +182,12 @@ and a queue slot.
 Package directories in Android/data, Android/media, Android/obb and private app storage
 use the same installed-app icon cache (`AppPackageFolders` identifies direct children,
 including local aliases and external-storage SAF documents). Missing apps retain the folder icon.
+When a pane file uses an icon, an available external opener selected in Twig replaces
+its ordinary icon with the activity's icon. Changing or restoring the association
+refreshes that extension in both panes. A successful thumbnail replaces the icon;
+the application icon remains the placeholder while a thumbnail is pending or unavailable.
+System opener and activity icon cache entries, including misses, expire after one
+minute and reload when bound again.
 
 ## Network video thumbnails
 

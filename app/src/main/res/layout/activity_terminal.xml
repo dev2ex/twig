@@ -42,6 +42,7 @@
         android:id="@+id/extra_keys"
         android:layout_width="match_parent"
         android:layout_height="80dp"
+        android:layoutDirection="ltr"
         android:orientation="vertical"
         android:background="#1A1A1A" />
 </LinearLayout>

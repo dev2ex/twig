@@ -7,8 +7,6 @@ import com.twig.core.FsRegistry
 import com.twig.core.SafeWrite
 import com.twig.core.XFile
 import java.io.InputStream
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 /**
  * The browser-side face: directory listing + upload / new / rename / delete
@@ -67,7 +65,7 @@ class WebUi(
             )
             return
         }
-        val writable = !cfg.readOnly && root.writable(dir) && dir.canWrite
+        val writable = !cfg.readOnly && root.writable(dir) && dir.isWritable
         val sorted = children.sortedWith(
             compareByDescending<XFile> { it.isDir }.thenBy { it.name.lowercase() },
         )
@@ -127,7 +125,7 @@ class WebUi(
     ): String {
         val cat = if (isDir) Cat.FOLDER else Cat.of(name)
         val sizeText = if (isDir) "—" else Format.size(maxOf(0L, size))
-        val timeText = if (mtime > 0) DATE_FMT.get()!!.format(java.util.Date(mtime)) else "—"
+        val timeText = Format.time(mtime, ctx).ifEmpty { "—" }
         // Image / audio / video file names preview inline; everything else
         // just downloads or drills into the directory
         val prev = if (isDir) null else previewKind(name)
@@ -135,8 +133,8 @@ class WebUi(
         val acts = buildString {
             if (!isDir) append(act("dl", "i-dl", str(R.string.share_web_download), href = href))
             if (writable) {
-                append(act("rn", "i-pen", str(R.string.share_web_rename), name = name))
-                append(act("del", "i-x", str(R.string.share_web_delete), name = name))
+                append(act("rn", "i-pen", str(R.string.action_rename), name = name))
+                append(act("del", "i-x", str(R.string.action_delete), name = name))
             }
         }
         val check = if (writable) {
@@ -151,7 +149,7 @@ class WebUi(
               <td class="ic">${icon(cat.icon)}</td>
               <td class="nm"><a href="${attr(href)}"$prevAttr>${html(name)}</a></td>
               <td class="sz">$sizeText</td>
-              <td class="dt">$timeText</td>
+              <td class="dt">${html(timeText)}</td>
               <td class="ac">$acts</td>
             </tr>
         """.trimIndent()
@@ -207,7 +205,7 @@ class WebUi(
             """
             <div class="tools">
               <button id="pick" class="primary">${icon("i-up-arrow")}${html(str(R.string.share_web_upload))}</button>
-              <button id="mk">${icon("i-plus")}${html(str(R.string.share_web_new_folder))}</button>
+              <button id="mk">${icon("i-plus")}${html(str(R.string.action_new_folder))}</button>
               <button id="delsel" class="danger" hidden>${icon("i-x")}<span></span></button>
               <input type="file" id="files" multiple hidden>
             </div>
@@ -247,8 +245,8 @@ class WebUi(
                   <thead><tr>
                     $selHead
                     <th class="ic"></th>
-                    <th class="s" data-k="name"><span>${html(str(R.string.share_web_name))}</span></th>
-                    <th class="s sz" data-k="size"><span>${html(str(R.string.share_web_size))}</span></th>
+                    <th class="s" data-k="name"><span>${html(str(R.string.common_name))}</span></th>
+                    <th class="s sz" data-k="size"><span>${html(str(R.string.common_size))}</span></th>
                     <th class="s dt" data-k="time"><span>${html(str(R.string.share_web_modified))}</span></th>
                     <th class="ac"></th>
                   </tr></thead>
@@ -289,7 +287,7 @@ class WebUi(
         ${'$'}('#pick').onclick=function(){input.click();};
         input.onchange=function(){upload(input.files);input.value='';};
         ${'$'}('#mk').onclick=function(){
-          var n=prompt(${jsStr(str(R.string.share_web_new_folder))});if(!n)return;
+          var n=prompt(${jsStr(str(R.string.action_new_folder))});if(!n)return;
           var fd=new FormData();fd.append('name',n);post('mkdir',fd);};
         ['dragenter','dragover'].forEach(function(e){
           document.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add('over');});});
@@ -334,7 +332,7 @@ class WebUi(
     fun post(req: HttpRequest, res: HttpResponder) {
         val dir = root.resolve(req.path)
         if (dir == null || !dir.isDir) { res.sendText(404, "Not found"); return }
-        if (!root.writable(dir) || !dir.canWrite) { res.sendText(403, "Read-only"); return }
+        if (!root.writable(dir) || !dir.isWritable) { res.sendText(403, "Read-only"); return }
         val boundary = boundaryOf(req.header("content-type"))
             ?: run { res.sendText(400, "Expected multipart/form-data"); return }
         val fs = FsRegistry.of(dir)
@@ -507,12 +505,6 @@ class WebUi(
         }
 
     companion object {
-        // Per thread: pages are rendered on the HTTP worker threads concurrently, and
-        // SimpleDateFormat is not thread-safe (dates came out garbled under parallel requests).
-        private val DATE_FMT = object : ThreadLocal<SimpleDateFormat>() {
-            override fun initialValue() = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-        }
-
         // The formats browsers can actually be relied on to play (see previewKind)
         private val PREVIEW_IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "svg", "ico")
         private val PREVIEW_VIDEO = setOf("mp4", "webm", "m4v", "ogv")

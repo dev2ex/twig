@@ -168,7 +168,7 @@ class HexViewerActivity : TwigActivity() {
             setIcon(R.drawable.ic_save)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         }
-        searchMenuItem = b.toolbar.menu.add(R.string.viewer_search).apply {
+        searchMenuItem = b.toolbar.menu.add(R.string.action_search).apply {
             setIcon(R.drawable.ic_search)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(true); true }

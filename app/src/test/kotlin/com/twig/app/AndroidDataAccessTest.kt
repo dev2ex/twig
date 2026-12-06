@@ -73,6 +73,22 @@ class AndroidDataAccessTest {
         AndroidDataAccess.instance!!.refresh()
     }
 
+    @Test fun `only the Android data directory and its aliases are grant roots`() {
+        val data = File(Environment.getExternalStorageDirectory(), "Android/data").apply { mkdirs() }
+        val child = File(data, "ordinary").apply { mkdirs() }
+        val alias = File(data, "alias")
+        java.nio.file.Files.createSymbolicLink(alias.toPath(), data.toPath())
+        try {
+            assertTrue(AndroidDataAccess.isRoot(XFile("file", data.path, true)))
+            assertTrue(AndroidDataAccess.isRoot(XFile("file", child.path + "/..", true)))
+            assertTrue(AndroidDataAccess.isRoot(XFile("file", alias.path, true, isSymbolicLink = true)))
+            assertFalse(AndroidDataAccess.isRoot(XFile("file", child.path, true)))
+            assertFalse(AndroidDataAccess.isRoot(XFile("file", data.path, false)))
+        } finally {
+            java.nio.file.Files.delete(alias.toPath())
+        }
+    }
+
     @Test fun `grants map only their exact subtree and retain real SAF children`() {
         assertNull(AndroidDataAccess.instance!!.route(root.path))
         grant()
@@ -94,7 +110,7 @@ class AndroidDataAccessTest {
         File(provider.base, "sheet.xlsx").writeText("sheet")
         val local = XFile("file", root.path + "/sheet.xlsx", false)
         val intent = OpenFiles.externalIntent(app, local)
-        assertEquals(Intent.ACTION_EDIT, intent.action)
+        assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals(AndroidDataAccess.AUTHORITY, intent.data!!.authority)
         assertEquals("$packageId/sheet.xlsx", DocumentsContract.getDocumentId(intent.data!!))
         assertTrue(intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0)

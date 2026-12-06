@@ -421,6 +421,20 @@ class LargeTextSelectionTest {
         assertEquals("رحب", clipboard.primaryClip!!.getItemAt(0).text.toString())
     }
 
+    @Test fun `unwrapped Arabic stays within the viewport beside a right gutter`() = withView("مرحبا بالعالم\nEnglish") { view ->
+        view.wrap = false
+        view.lineNumberPosition = com.twig.app.Prefs.ViewerLineNumbers.RIGHT
+        view.selectVisibleRange(0, 10)
+        draw(view).recycle()
+        val handles = view.selectionHandles()
+        val rightEdge = view.width - view.horizontalScrollRightInset
+        val start = handles.single { it.start }.tipX
+        val end = handles.single { !it.start }.tipX
+        assertTrue(start > end)
+        assertTrue("The caret inset stays next to the right gutter", rightEdge - start in 0f..5f)
+        assertFalse(view.canScrollHorizontally)
+    }
+
     @Test fun `read only dragging preserves surrogate boundaries and cut uses one encoded edit`() = withView("A😀BC 中文 tail") { view ->
         val target = position(view, 5)
         view.selectVisibleRange(0, 5) // A plus a complete supplementary scalar.

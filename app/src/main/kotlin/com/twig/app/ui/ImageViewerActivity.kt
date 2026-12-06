@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
@@ -25,9 +26,7 @@ import androidx.appcompat.app.AlertDialog
 import com.twig.app.TwigActivity
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.twig.app.OpenFiles
@@ -37,6 +36,7 @@ import com.twig.app.databinding.ActivityImageViewerBinding
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -68,10 +68,18 @@ class ImageViewerActivity : TwigActivity() {
     private var pos = 0                          // position within order; current = order[pos] is the real index
     private var shuffle = false
     private var playing = false
+    private val failedSinceLastImage = mutableSetOf<Int>()
     private var loadToken = 0                    // prevent stale loads from overwriting
     private var autoFit = true                   // rotate the image to fit the screen orientation
+    private val failedImage by lazy {
+        Bitmap.createBitmap(96, 96, Bitmap.Config.RGB_565).apply {
+            eraseColor(Color.rgb(40, 40, 40))
+        }
+    }
+    private var currentFailed = false
     private var currentLoading = false           // the current image is loading (downloading)
-    private var prefetching = false              // prefetching the next image
+    private val prefetching = mutableSetOf<String>()
+    private val unreadableImages = mutableSetOf<String>()
     private var scanDone = true                  // whether the slideshow's recursive scan has finished (always true in fixed-list mode)
     private var wantAutoPlay = false              // slideshow mode: start playing automatically once an image is ready
     private var canSelect = true                 // Only same-directory browsing can sync selection back to the tree
@@ -80,11 +88,19 @@ class ImageViewerActivity : TwigActivity() {
     private val picked = LinkedHashMap<Pair<String, String>, XFile>()
     private var changed = false                  // an image was deleted, the file panel needs a refresh
 
+    private sealed interface PageResult {
+        data class Still(val image: Decoded) : PageResult
+        data class Animated(val image: AnimatedImage) : PageResult
+        data object Failed : PageResult
+    }
+
+    private data class CachedImage(val image: Decoded, val previewOnly: Boolean = false)
+
     /** Capacity by byte count: with the downsampling cap relaxed, a single bitmap can reach tens of MB; "6 of those" would OOM. */
-    private val cache = object : LruCache<String, Decoded>(
+    private val cache = object : LruCache<String, CachedImage>(
         ((Runtime.getRuntime().maxMemory() / 4) / 1024).toInt().coerceAtLeast(16 * 1024),
     ) {
-        override fun sizeOf(key: String, value: Decoded) = value.bmp.byteCount / 1024
+        override fun sizeOf(key: String, value: CachedImage) = (value.image.bmp.byteCount / 1024).coerceAtLeast(1)
     }
 
     private var shown: Decoded? = null // currently displayed decoded result
@@ -93,7 +109,11 @@ class ImageViewerActivity : TwigActivity() {
     private var hiResToken = 0
     private val handler = Handler(Looper.getMainLooper())
     private val advance = Runnable {
-        if (scanDone && pos == order.lastIndex && !Prefs.slideshowLoop(this)) stop() else go(1)
+        when {
+            failedSinceLastImage.isNotEmpty() -> skipFailedImage()
+            scanDone && pos == order.lastIndex && !Prefs.slideshowLoop(this) -> stop()
+            else -> go(1)
+        }
     }
 
     private val current get() = order[pos]
@@ -122,7 +142,8 @@ class ImageViewerActivity : TwigActivity() {
         }
         b.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitControls() }
         ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, insets ->
-            controlsInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val fillCutout = Prefs.fillCutout(this)
+            controlsInsets = StatusBarFullscreen.immersiveInsets(insets, fillCutout)
             fitControls()
             insets
         }
@@ -134,9 +155,21 @@ class ImageViewerActivity : TwigActivity() {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { showActions(); true }
         }
+        b.image.keepZoomMode = true
         b.image.onTap = { toggleControls() }
         b.image.onLongPress = { showActions() }
-        b.image.onPage = { dir -> scheduleHide(); go(dir) }
+        b.image.onPage = { dir, axis ->
+            if (!currentLoading) {
+                scheduleHide()
+                go(dir, axis)
+            }
+        }
+        b.image.pagePreview = preview@{ dir ->
+            if (currentLoading || order.size < 2) return@preview null
+            val file = images[order[neighborPos(dir)]]
+            cache.get(file.path)?.let { return@preview pagePreview(it.image) }
+            if (!playing && file.path in unreadableImages) failedPagePreview() else null
+        }
         b.image.onNeedHiRes = { rect, scale -> loadHiRes(rect, scale) }
         b.btnPrev.setOnClickListener { scheduleHide(); go(-1) }
         b.btnNext.setOnClickListener { scheduleHide(); go(1) }
@@ -207,10 +240,7 @@ class ImageViewerActivity : TwigActivity() {
     }
 
     private fun immersive() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        val c = WindowCompat.getInsetsController(window, window.decorView)
-        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
+        StatusBarFullscreen.configureImmersiveWindow(this, Prefs.fillCutout(this))
     }
 
     // ---- slideshow recursive scan (scan while playing) ----
@@ -240,6 +270,10 @@ class ImageViewerActivity : TwigActivity() {
             scanDone = true
             handler.removeCallbacks(scanTick)
             if (order.isNotEmpty()) updateTitle()
+            if (playing && currentFailed) {
+                handler.removeCallbacks(advance)
+                handler.post(advance)
+            }
             if (!started) {
                 if (images.isEmpty()) {
                     Toast.makeText(this@ImageViewerActivity, R.string.no_images, Toast.LENGTH_SHORT).show()
@@ -271,51 +305,146 @@ class ImageViewerActivity : TwigActivity() {
 
     // ---- paging / loading ----
 
-    private fun go(delta: Int) {
-        if (order.isEmpty()) return
-        pos = (pos + delta + order.size) % order.size
-        loadCurrent() // the next auto-play tick is scheduled in onCurrentReady only after the current image finishes loading
-    }
+    private fun neighborPos(delta: Int) = (pos + delta + order.size) % order.size
 
-    private fun loadCurrent() {
-        (animation?.drawable as? Animatable)?.stop()
-        val idx = current
-        val path = images[idx].path
-        updateTitle()
-        val token = ++loadToken
-
-        cache.get(path)?.let {
-            currentLoading = false; updateSpinner()
-            show(it)
-            onCurrentReady()
+    private fun go(delta: Int, slideAxis: Boolean? = null) {
+        if (order.size < 2) {
+            if (playing) scheduleNext()
             return
         }
-        // Keep the current image (don't clear it); the spinner in the top-right shows it's downloading / loading
+        pos = neighborPos(delta)
+        handler.removeCallbacks(advance)
+        loadCurrent(delta, slideAxis)
+    }
+
+    private fun loadCurrent(direction: Int = 0, slideAxis: Boolean? = null) {
+        val token = ++loadToken
+        currentFailed = false
+        b.image.resetPaging()
+        (animation?.drawable as? Animatable)?.stop()
+        val idx = current
+        val file = images[idx]
+        val path = file.path
+        updateTitle()
+
+        fun display(result: PageResult) {
+            val failed = result == PageResult.Failed
+            val preview = if (slideAxis != null && (!failed || !playing) && b.image.drawable != null && b.image.isShown &&
+                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            ) {
+                when (result) {
+                    PageResult.Failed -> failedPagePreview()
+                    is PageResult.Still -> pagePreview(result.image)
+                    is PageResult.Animated -> {
+                        val drawable = result.image.drawable
+                        val w = drawable.intrinsicWidth
+                        val h = drawable.intrinsicHeight
+                        val rotation = if (autoFit) screenFitRotation(w, h) else 0
+                        ZoomableImageView.PagePreview(drawable, w, h, result.image.actual, rotation)
+                    }
+                }
+            } else null
+            val showResult = {
+                if (token == loadToken) {
+                    currentLoading = false
+                    currentFailed = failed
+                    updateSpinner()
+                    if (failed && playing) {
+                        failedSinceLastImage.add(idx)
+                        skipFailedImage()
+                    } else {
+                        failedSinceLastImage.clear()
+                        when (result) {
+                            PageResult.Failed -> showFailedPage(showPlaceholder = true)
+                            is PageResult.Animated -> showAnimation(result.image)
+                            is PageResult.Still -> show(result.image)
+                        }
+                        onCurrentReady()
+                    }
+                }
+            }
+            if (slideAxis != null && preview != null) {
+                b.image.slideToLoadedPage(direction, slideAxis, preview, showResult)
+            } else {
+                showResult()
+            }
+        }
+
+        val cached = cache.get(path)
+        if (cached != null && !cached.previewOnly) {
+            display(PageResult.Still(cached.image))
+            return
+        }
+        val explicit = intent.getBooleanExtra(EXTRA_AS_IMAGE, false)
+        if (!explicit && !playing && path in unreadableImages) {
+            display(PageResult.Failed)
+            return
+        }
+        // After a committed drag, keep the incoming first frame visible while animation initializes.
+        if (cached != null && slideAxis == null && !playing) show(cached.image)
         currentLoading = true; updateSpinner()
         lifecycleScope.launch {
-            val result = runCatching { withContext(Dispatchers.IO) {
-                val file = images[idx]
-                if (Build.VERSION.SDK_INT >= 28 && animationCandidate(file)) {
-                    val local = OpenFiles.materialize(this@ImageViewerActivity, file)
-                    val animated = runCatching { decodeAnimation(this@ImageViewerActivity, local) }.getOrNull()
-                    if (animated != null) null to animated
-                    else decodeImage(this@ImageViewerActivity, file, local) to null
-                } else decodeImage(this@ImageViewerActivity, file) to null
-            } }.getOrNull()
+            val result = runCatching {
+                withContext(Dispatchers.IO) { decodePage(file, explicit, cached?.image) }
+            }.getOrNull()
+            ensureActive()
             if (token != loadToken) return@launch // already switched to a different image
-            currentLoading = false; updateSpinner()
-            val (bmp, animated) = result ?: (null to null)
-            if (animated != null) showAnimation(animated)
-            else if (bmp != null) { cache.put(path, bmp); show(bmp) }
-            onCurrentReady()
+            val page = result ?: PageResult.Failed
+            if (explicit && !playing && page == PageResult.Failed && !isFinishing &&
+                lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                OpenFiles.openWith(this@ImageViewerActivity, file, forceChooser = true, mime = "image/*")
+            ) {
+                finish()
+                return@launch
+            }
+            if (page != PageResult.Failed) unreadableImages.remove(path)
+            else if (result != null && !explicit) unreadableImages.add(path)
+            if (page is PageResult.Still) cache.put(path, CachedImage(page.image))
+            display(page)
         }
     }
 
-    /** Current image finished loading: only now do we schedule the next auto-play tick and prefetch the next image
-     *  (don't start downloading later images until the current one has finished loading). */
+    private fun needsAnimationCheck(file: XFile, explicit: Boolean): Boolean =
+        Build.VERSION.SDK_INT >= 28 && (explicit || animationCandidate(file))
+
+    private fun decodePage(file: XFile, explicit: Boolean, firstFrame: Decoded? = null): PageResult {
+        if (needsAnimationCheck(file, explicit)) {
+            val local = OpenFiles.materialize(this, file)
+            val animated = runCatching { decodeAnimation(this, local) }.getOrNull()
+            if (animated != null) return PageResult.Animated(animated)
+            return (firstFrame ?: decodeImage(this, file, local))?.let { PageResult.Still(it) } ?: PageResult.Failed
+        }
+        return decodeImage(this, file)?.let { PageResult.Still(it) } ?: PageResult.Failed
+    }
+
+    private fun failedPagePreview() =
+        b.image.bitmapPage(failedImage, 1f, 0, zoomMode = ZoomableImageView.MODE_FIT)
+
+    private fun skipFailedImage() {
+        if (!scanDone && pos == order.lastIndex) {
+            scheduleNext()
+            return
+        }
+        val next = neighborPos(1)
+        if ((next == 0 && !Prefs.slideshowLoop(this)) || order[next] in failedSinceLastImage) {
+            stop()
+        } else {
+            go(1)
+        }
+    }
+
+    private fun showFailedPage(showPlaceholder: Boolean) {
+        (animation?.drawable as? Animatable)?.stop()
+        animation = null
+        shown = null
+        ++hiResToken
+        if (showPlaceholder) b.image.setImage(failedImage, temporaryMode = ZoomableImageView.MODE_FIT)
+        else b.image.clearImage()
+    }
+
     private fun onCurrentReady() {
         if (playing) scheduleNext()
-        prefetchNext()
+        prefetchNeighbors()
     }
 
     /** Display the image: rotate to fit the screen orientation (don't change the screen orientation, only rotate the image content); pass in the actual size multiplier. */
@@ -329,7 +458,13 @@ class ImageViewerActivity : TwigActivity() {
         b.image.setImage(if (extra == 0) d.bmp else rotate(d.bmp, extra), d.actual, d.vector != null)
     }
 
+    private fun pagePreview(image: Decoded): ZoomableImageView.PagePreview {
+        val rotation = if (autoFit) screenFitRotation(image.bmp) else 0
+        return b.image.bitmapPage(image.bmp, image.actual, rotation)
+    }
+
     private fun redrawCurrent() {
+        b.image.resetPaging()
         animation?.let { showAnimation(it); return }
         shown?.let { show(it) }
     }
@@ -356,23 +491,47 @@ class ImageViewerActivity : TwigActivity() {
         return if (imgLandscape == screenLandscape || width == height) 0 else 90
     }
 
-    /** Prefetch the next image into the cache (with spinner); if the current image is still loading, don't prefetch — avoid "downloading ahead". */
-    private fun prefetchNext() {
-        if (currentLoading || order.isEmpty()) return
-        val i = order[(pos + 1) % order.size]
-        if (animationCandidate(images[i])) return // Do not retain idle animation decoders.
-        val p = images[i].path
-        if (cache.get(p) != null) return
-        prefetching = true; updateSpinner()
+    /** Use the existing byte-bounded cache and prioritize the next slideshow image. */
+    private fun prefetchNeighbors() {
+        if (currentLoading || order.size < 2) return
+        val neighbors = listOf(images[order[neighborPos(1)]], images[order[neighborPos(-1)]]).distinct()
+        val token = loadToken
+        val explicit = intent.getBooleanExtra(EXTRA_AS_IMAGE, false)
         lifecycleScope.launch {
-            val bmp = runCatching { withContext(Dispatchers.IO) { decodeImage(this@ImageViewerActivity, images[i]) } }.getOrNull()
-            prefetching = false; updateSpinner()
-            if (bmp != null && cache.get(p) == null) cache.put(p, bmp)
+            for (file in neighbors) {
+                if (token != loadToken) break
+                val path = file.path
+                if (cache.get(path) != null || path in unreadableImages || !prefetching.add(path)) continue
+                updateSpinner()
+                try {
+                    val checkAnimation = needsAnimationCheck(file, explicit)
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            val firstFrame = decodeImage(this@ImageViewerActivity, file)
+                            when {
+                                firstFrame != null -> PageResult.Still(firstFrame)
+                                checkAnimation -> decodePage(file, explicit)
+                                else -> PageResult.Failed
+                            }
+                        }
+                    }.getOrNull()
+                    if (token == loadToken) {
+                        when (result) {
+                            is PageResult.Still -> cache.put(path, CachedImage(result.image, previewOnly = checkAnimation))
+                            PageResult.Failed -> if (!explicit) unreadableImages.add(path)
+                            is PageResult.Animated, null -> Unit
+                        }
+                    }
+                } finally {
+                    prefetching.remove(path)
+                    updateSpinner()
+                }
+            }
         }
     }
 
     private fun updateSpinner() {
-        b.loading.visibility = if (currentLoading || prefetching) View.VISIBLE else View.GONE
+        b.loading.visibility = if (currentLoading || prefetching.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun scheduleNext() {
@@ -386,11 +545,17 @@ class ImageViewerActivity : TwigActivity() {
         playing = true
         b.btnPlay.setImageResource(R.drawable.ic_pause)
         if (Prefs.slideshowKeepAwake(this)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (!currentLoading) scheduleNext() // current image is still loading; wait for it to be ready before starting the timer
+        if (currentFailed) {
+            loadCurrent()
+        } else if (!currentLoading) {
+            scheduleNext()
+        }
     }
 
     private fun stop() {
         playing = false
+        if (failedSinceLastImage.isNotEmpty() && !currentLoading) showFailedPage(showPlaceholder = false)
+        failedSinceLastImage.clear()
         b.btnPlay.setImageResource(R.drawable.ic_play)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         handler.removeCallbacks(advance)
@@ -398,11 +563,13 @@ class ImageViewerActivity : TwigActivity() {
 
     private fun toggleShuffle() {
         if (images.isEmpty()) return
+        b.image.resetPaging()
         val cur = current
         shuffle = !shuffle
         order = images.indices.toMutableList()
         if (shuffle) { order.shuffle(); order.remove(cur); order.add(0, cur) }
         pos = order.indexOf(cur).coerceAtLeast(0)
+        prefetchNeighbors()
         b.btnShuffle.alpha = if (shuffle) 1f else 0.5f
     }
 
@@ -481,6 +648,7 @@ class ImageViewerActivity : TwigActivity() {
                 val idx = images.indexOfFirst { it.path == file.path && it.scheme == file.scheme }
                 if (idx >= 0) {
                     cache.remove(file.path)
+                    unreadableImages.remove(file.path)
                     picked.remove(file.scheme to file.path)
                     images.removeAt(idx)
                     order = order.filter { it != idx }.map { if (it > idx) it - 1 else it }.toMutableList()
@@ -536,6 +704,7 @@ class ImageViewerActivity : TwigActivity() {
     }
 
     override fun onPause() {
+        b.image.resetPaging()
         (animation?.drawable as? Animatable)?.stop()
         super.onPause()
         stop()
@@ -555,6 +724,7 @@ class ImageViewerActivity : TwigActivity() {
         private const val EXTRA_SCHEME = "scheme"
         private const val EXTRA_ROOT_PATH = "root_path"
         private const val EXTRA_INDEX = "index"
+        private const val EXTRA_AS_IMAGE = "asImage"
         private const val EXTRA_ALLOW_SELECT = "allow_select"
         private const val MODE_FIXED = 0
         private const val MODE_SCAN = 1
@@ -593,6 +763,7 @@ class ImageViewerActivity : TwigActivity() {
             startIndex: Int,
             allowSelect: Boolean = true,
             selection: List<XFile> = emptyList(),
+            asImage: Boolean = false,
         ) {
             if (images.isEmpty()) return
             pendingImages = PendingImages(images, selection)
@@ -602,6 +773,7 @@ class ImageViewerActivity : TwigActivity() {
                     putExtra(EXTRA_MODE, MODE_FIXED)
                     putExtra(EXTRA_INDEX, startIndex)
                     putExtra(EXTRA_ALLOW_SELECT, allowSelect)
+                    if (asImage) putExtra(EXTRA_AS_IMAGE, true)
                 },
             )
         }

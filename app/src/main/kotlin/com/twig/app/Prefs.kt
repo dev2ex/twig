@@ -3,6 +3,7 @@ package com.twig.app
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import com.twig.fs.archive.ArchiveWriter
+import org.json.JSONArray
 
 /** Lightweight preferences (SharedPreferences). */
 object Prefs {
@@ -10,8 +11,14 @@ object Prefs {
     private const val KEY_THEME = "theme_mode"
     private const val KEY_DENSITY = "row_density"
     private const val KEY_TEXT_SIZE = "row_text_size"
+    private const val KEY_SELECTION_PATTERNS = "selection_patterns"
+    private const val MAX_SELECTION_PATTERNS = 20
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    internal const val DEFAULT_APP_PREFIX = "default_app."
+
+    internal fun defaultAppPreferences(ctx: Context) = sp(ctx)
 
     fun compressFormat(ctx: Context): ArchiveWriter.Format {
         val saved = sp(ctx).getString("compress_format", null)
@@ -102,17 +109,63 @@ object Prefs {
         sp(ctx).edit().putString("root_item_order", RootItems.ordered(ids).joinToString(",") { it.id }).apply()
     }
 
+    fun documentTreeOrder(ctx: Context): List<String> {
+        val raw = sp(ctx).getString("document_tree_order", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            List(array.length(), array::getString)
+        }.getOrDefault(emptyList())
+    }
+
+    fun setDocumentTreeOrder(ctx: Context, paths: List<String>) {
+        sp(ctx).edit().putString("document_tree_order", JSONArray(paths).toString()).apply()
+    }
+
     fun stripItemOrder(ctx: Context): List<StripItems.Item> =
         StripItems.ordered(sp(ctx).getString("strip_item_order", null)?.split(',').orEmpty())
 
-    fun stripItemVisible(ctx: Context, id: String): Boolean =
-        sp(ctx).getBoolean("strip_item_$id", StripItems.all.first { it.id == id }.visibleByDefault)
+    fun stripItemVisible(ctx: Context, id: String): Boolean {
+        val item = StripItems.all.first { it.id == id }
+        return !item.canHide || sp(ctx).getBoolean("strip_item_$id", item.visibleByDefault)
+    }
 
-    fun setStripItems(ctx: Context, ids: List<String>, visible: Set<String>) {
+    fun toolbarItems(ctx: Context): Set<String> =
+        sp(ctx).getStringSet("strip_toolbar_items", null)?.minus("up")
+            ?: StripItems.toolbarDefaults
+
+    fun setStripItems(ctx: Context, ids: List<String>, visible: Set<String>, toolbar: Set<String> = toolbarItems(ctx)) {
         val items = StripItems.ordered(ids)
         val edit = sp(ctx).edit().putString("strip_item_order", items.joinToString(",") { it.id })
-        items.forEach { edit.putBoolean("strip_item_${it.id}", it.id in visible) }
+            .putStringSet("strip_toolbar_items", toolbar - "up")
+        items.forEach { edit.putBoolean("strip_item_${it.id}", !it.canHide || it.id in visible) }
         edit.apply()
+    }
+
+    fun selectionPatterns(ctx: Context): List<String> {
+        val raw = sp(ctx).getString(KEY_SELECTION_PATTERNS, null) ?: return emptyList()
+        val patterns = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return (0 until minOf(patterns.length(), MAX_SELECTION_PATTERNS))
+            .map { patterns.optString(it) }.filter { it.isNotBlank() }
+    }
+
+    fun rememberSelectionPattern(ctx: Context, pattern: String) {
+        val recent = (listOf(pattern) + selectionPatterns(ctx).filter { it != pattern }).take(MAX_SELECTION_PATTERNS)
+        sp(ctx).edit().putString(KEY_SELECTION_PATTERNS, JSONArray(recent).toString()).apply()
+    }
+
+    data class PatternSelectionTypes(val files: Boolean, val folders: Boolean) {
+        val any: Boolean get() = files || folders
+
+        fun includes(isDir: Boolean): Boolean = if (isDir) folders else files
+    }
+
+    fun patternSelectionTypes(ctx: Context): PatternSelectionTypes = sp(ctx).let {
+        PatternSelectionTypes(it.getBoolean("pattern_select_files", true), it.getBoolean("pattern_select_folders", false))
+    }
+
+    fun setPatternSelectionTypes(ctx: Context, types: PatternSelectionTypes) {
+        sp(ctx).edit().putBoolean("pattern_select_files", types.files)
+            .putBoolean("pattern_select_folders", types.folders).apply()
     }
 
     /** 0=system region, 1=yy-MM-dd, 2=dd.MM.yy, 3=MM/dd/yy. */
@@ -221,11 +274,20 @@ object Prefs {
         sp(ctx).edit().putBoolean("viewer_wrap", on).apply()
     }
 
-    /** Text viewer line-number gutter, default on. */
-    fun viewerLineNumbers(ctx: Context): Boolean = sp(ctx).getBoolean("viewer_line_numbers", true)
+    enum class ViewerLineNumbers { LEFT, RIGHT, OFF }
 
-    fun setViewerLineNumbers(ctx: Context, on: Boolean) {
-        sp(ctx).edit().putBoolean("viewer_line_numbers", on).apply()
+    fun viewerLineNumbers(ctx: Context): ViewerLineNumbers {
+        val prefs = sp(ctx)
+        return when (prefs.getString("viewer_line_numbers_position", null)) {
+            "LEFT" -> ViewerLineNumbers.LEFT
+            "RIGHT" -> ViewerLineNumbers.RIGHT
+            "OFF" -> ViewerLineNumbers.OFF
+            else -> if (prefs.getBoolean("viewer_line_numbers", true)) ViewerLineNumbers.LEFT else ViewerLineNumbers.OFF
+        }
+    }
+
+    fun setViewerLineNumbers(ctx: Context, position: ViewerLineNumbers) {
+        sp(ctx).edit().putString("viewer_line_numbers_position", position.name).apply()
     }
 
     /** Text viewer font size (sp), remembered after pinch-zoom; default 13 (matches the layout initial value). */
@@ -314,6 +376,12 @@ object Prefs {
 
     fun setStartVideosWithoutAudio(ctx: Context, on: Boolean) {
         sp(ctx).edit().putBoolean("start_videos_without_audio", on).apply()
+    }
+
+    fun autoLoopVideoSeconds(ctx: Context): Int = sp(ctx).getInt("auto_loop_video_seconds", 0)
+
+    fun setAutoLoopVideoSeconds(ctx: Context, seconds: Int) {
+        sp(ctx).edit().putInt("auto_loop_video_seconds", seconds).apply()
     }
 
     /** Remember video playback position and resume next time, default on (records see [PlaybackStore]). */
@@ -474,11 +542,11 @@ object Prefs {
         sp(ctx).edit().putBoolean("thumbs_on", on).apply()
     }
 
-    /** Grid mode: 0=off (big icons in tree) 1=media files only 2=all files. */
+    /** View mode: 0=list with large thumbnails, 1=media grid, 2=all-files grid, 3=compact list. */
     fun thumbsGrid(ctx: Context): Int = sp(ctx).getInt("thumbs_grid", 0)
 
     fun setThumbsGrid(ctx: Context, mode: Int) {
-        sp(ctx).edit().putInt("thumbs_grid", mode.coerceIn(0, 2)).apply()
+        sp(ctx).edit().putInt("thumbs_grid", mode.coerceIn(0, 3)).apply()
     }
 
     /**

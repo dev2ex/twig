@@ -7,6 +7,10 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.twig.app.index.outermostRoots
+import com.twig.app.index.toFile
+import com.twig.app.sqlite.SqliteSession
+import com.twig.app.ShareSourceFileSystem
 import com.twig.app.AndroidDataAccess
 import com.twig.app.AppsFileSystem
 import com.twig.app.CompareSession
@@ -16,6 +20,8 @@ import com.twig.app.Connections
 import com.twig.app.DirectoryViewStore
 import com.twig.app.Favorite
 import com.twig.app.FavoritesStore
+import com.twig.app.WebsiteStore
+import com.twig.app.inSavedItemOrder
 import com.twig.app.Format
 import com.twig.app.GitFileSystem
 import com.twig.app.HistoryEntry
@@ -32,7 +38,9 @@ import com.twig.app.SortSpec
 import com.twig.app.StorageVolumes
 import com.twig.core.FsException
 import com.twig.core.FsRegistry
+import com.twig.core.StorageSpaceSource
 import com.twig.core.XFile
+import com.twig.fs.local.LocalFileSystem
 import com.twig.fs.archive.ArchiveFileSystem
 import com.twig.fs.archive.ArchivePasswordException
 import com.twig.fs.archive.Archives
@@ -48,7 +56,10 @@ import com.twig.fs.zstd.NativeZstd
 import com.twig.fs.smb.SmbConfig
 import com.twig.fs.smb.SmbFileSystem
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,6 +76,12 @@ private class DirScanState(
 /** Live state for one recursive wildcard search (owner directory fileKey -> this object). */
 private class SearchState(
     val pattern: String,
+    var index: com.twig.app.index.IndexSelection? = null,
+    var truncated: Boolean = false,
+    var failed: Boolean = false,
+    val filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+    val sizeInput: Pair<String, String>? = null,
+    var libraries: Map<String,com.twig.app.index.FileIndexSource> = emptyMap(),
     var scanning: Boolean = true,
     val results: MutableList<XFile> = mutableListOf(),
     var job: kotlinx.coroutines.Job? = null,
@@ -101,6 +118,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val key: String
         val depth: Int
         val reordering: Boolean get() = false
+        val sortId: String get() = key.substringAfter(':')
     }
 
     /** Real file/directory (also including the storage top-level nodes, SAF tree roots, archives). */
@@ -133,12 +151,25 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val usage: Usage? = null,
         /** This row itself was opened with the keep-branch gesture. */
         val keptOpen: Boolean = false,
+        val indexLibrary: com.twig.app.index.FileIndexSource? = null,
+        val indexBrowse: Boolean = false,
+        val indexRecords: Boolean = false,
+        val indexEntry: com.twig.app.index.IndexBrowserEntry? = null,
+        val sourceConnection: SavedConnection? = null,
+        val sourceIcon: Int? = null,
+        override val reordering: Boolean = false,
     ) : Node {
-        override val key: String get() = keyPrefix + fileKey(file)
+        override val key: String = keyPrefix + fileKey(file)
+        override val sortId: String get() = file.path
     }
 
-    /** Virtual group: LAN / FTP / SAF. */
-    data class GroupNode(val id: String, val label: String, val expanded: Boolean) : Node {
+    /** A heading for saved items or document trees. */
+    data class GroupNode(
+        val id: String,
+        val label: String,
+        val expanded: Boolean,
+        val sortable: Boolean = false,
+    ) : Node {
         override val depth: Int get() = 0
         override val key: String get() = "g:$id"
     }
@@ -149,6 +180,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val expanded: Boolean,
         val connecting: Boolean,
         val info: String? = null,
+        override val reordering: Boolean = false,
     ) : Node {
         override val depth: Int get() = 1
         override val key: String get() = "s:${conn.label()}"
@@ -188,7 +220,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * [CompareActivity] for a fresh scan, and the long-press menu is a different one
      * (see `PaneFragment.compareFavMenu`).
      */
-    data class CompareNode(val session: CompareSession, override val depth: Int) : Node {
+    data class CompareNode(
+        val session: CompareSession,
+        override val depth: Int,
+        override val reordering: Boolean = false,
+    ) : Node {
         override val key: String get() = "cmp:${session.id}"
     }
 
@@ -213,6 +249,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val dirStat: DirStat? = null,
         val scanning: Boolean = false,
         val selection: Boolean = false,
+        val expandableFile: Boolean = false,
+        val sqlite: Boolean = false,
     ) : Node {
         override val key: String get() = if (selection) "info:selection" else "info:${fileKey(file)}"
     }
@@ -235,6 +273,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val scanning: Boolean,
         val matchedFiles: Int,
         val matchedDirs: Int,
+        val index: com.twig.app.index.IndexSelection? = null,
+        val truncated: Boolean = false,
+        val failed: Boolean = false,
+        val filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+        val sizeInput: Pair<String, String>? = null,
     ) : Node {
         override val key: String get() = "search:${fileKey(root)}"
     }
@@ -282,6 +325,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         /** Preferred target row when restoring position (the file last opened); when it doesn't resolve, the UI falls back to [currentKey]. */
         val scrollKey: String? = null,
         val dataAccessFor: XFile? = null,
+        val openAsFallback: Pair<XFile, String>? = null,
     )
 
     // ---- State ----
@@ -373,6 +417,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Archive handed in by an external App, pinned at the top of the tree temporarily (see [mountExternal]); only one at a time. */
     private var externalMount: XFile? = null
+    private var mountedSqliteParent: Pair<XFile, XFile>? = null
 
     /** Row label for [externalMount]; a located directory names itself by its full path, an archive by its file name. */
     private var externalLabel: String? = null
@@ -388,11 +433,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private var locateRestore: MountSnapshot? = null
     private var pinnedRestore: MountSnapshot? = null
     private var pinnedExpanded: Set<String> = emptySet()
+    private class PendingPin(val key: String, val restore: MountSnapshot, val firstPin: Boolean) {
+        var job: Job? = null
+    }
+    private var pendingPin: PendingPin? = null
     private val connecting = HashSet<String>()
     /** Node key currently asynchronously loading children (used to show the loading spinner). */
     private val loadingKeys = HashSet<String>()
     /** Visible row showing progress while a recent location is connected and listed. */
     private var revealLoadingKey: String? = null
+    private var revealingPath = false
     private var revealSequence = 0
 
     /**
@@ -449,14 +499,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private val abandoned: MutableSet<String> = ConcurrentHashMap.newKeySet()
     /** Apk default: a tap installs it directly, not expand it as an archive; once the user picks "Open as archive" we record it here and only from that node onward is browsing the archive contents allowed. */
     private val forcedArchive = HashSet<String>()
+    private val forcedArchiveSchemes = ConcurrentHashMap<String, String>()
+    private val pendingArchiveFallback = HashMap<String, String>()
     private val forcedSqlite = HashSet<String>()
+    private val pendingSqliteFallback = HashSet<String>()
     private val pendingSqliteSql = HashMap<String, String>()
     private val pendingSqliteSearch = HashMap<String, Pair<String, String?>>()
     private val sqliteTreeState = lazy { SqliteTree(getApplication(), viewModelScope, { io }, ::rebuild) }
     private val sqliteTree by sqliteTreeState
 
     fun isSqlite(file: XFile, key: String = fileKey(file)): Boolean =
-        com.twig.app.sqlite.SqliteSession.recognizes(file) || key in forcedSqlite
+        key in forcedSqlite || (!forcedArchiveSchemes.containsKey(fileKey(file)) &&
+            SqliteSession.recognizes(file))
 
     fun sqliteCommand(node: SqliteNode, command: SqliteCommand) {
         if (command == SqliteCommand.TOGGLE) closeAllInfo()
@@ -469,24 +523,38 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     fun sqliteFilter(node: SqliteDataNode, column: Int, values: List<com.twig.app.sqlite.SqliteCell>,
         condition: com.twig.app.sqlite.SqliteCondition? = null) = sqliteTree.filter(node, column, values, condition)
     fun sqliteSort(node: SqliteDataNode, column: Int) = sqliteTree.sort(node, column)
+    internal fun canInsertSqliteRow(node: SqliteNode) = sqliteTree.canInsertRow(node)
+    internal suspend fun sqliteNewRowEditor(node: SqliteNode) = sqliteTree.newRowEditor(node)
+    internal suspend fun sqliteRowEditor(node: SqliteDataNode, row: Int) = sqliteTree.rowEditor(node, row)
     suspend fun sqliteCell(node: SqliteDataNode, row: Int, column: Int) = sqliteTree.cell(node, row, column)
     fun sqliteBlobReader(node: SqliteDataNode, row: Int, column: Int, size: Long) =
         sqliteTree.blobReader(node, row, column, size)
 
     fun sqliteCsvWriter(node: SqliteNode, columns: Set<String>) = sqliteTree.csvWriter(node, columns)
 
-    /** Resolve virtual table/result selections without exposing them to filesystem actions. */
-    fun sqliteSearchTarget(): FileNode? {
-        val rows = state.value.rows
-        val key = when (val selected = rows.firstOrNull { it.key == currentKey }) {
-            is SqliteNode -> selected.owner
-            is SqliteSearchNode -> selected.owner
-            is SqliteQueryNode -> selected.owner
-            is FileNode -> selected.key.takeIf { isSqlite(selected.file, it) }
-            else -> null
-        } ?: return null
-        return rows.filterIsInstance<FileNode>().firstOrNull { it.key == key && sqliteTree.canSearch(key) }
+    internal fun hasSqliteVirtualSelection(): Boolean {
+        val state = state.value
+        return when (state.rows.firstOrNull { it.key == state.currentKey }) {
+            is SqliteNode, is SqliteSearchNode, is SqliteQueryNode -> true
+            else -> false
+        }
     }
+
+    /** Resolve SQLite rows for address-bar display without changing the current directory. */
+    internal fun sqlitePathTarget(state: State = this.state.value): FileNode? {
+        return when (val selected = state.rows.firstOrNull { it.key == state.currentKey }) {
+            is FileNode -> selected.takeIf { isSqlite(it.file, it.key) }
+            is SqliteNode -> sqliteOwnerRow(state.rows, selected.owner)
+            is SqliteSearchNode -> sqliteOwnerRow(state.rows, selected.owner)
+            is SqliteQueryNode -> sqliteOwnerRow(state.rows, selected.owner)
+            else -> null
+        }
+    }
+
+    private fun sqliteOwnerRow(rows: List<Node>, key: String): FileNode? =
+        rows.firstOrNull { it.key == key } as? FileNode
+
+    fun sqliteSearchTarget(): FileNode? = sqlitePathTarget()?.takeIf { sqliteTree.canSearch(it.key) }
 
     fun startSqliteSql(node: FileNode, sql: String) {
         if (sql.isBlank()) return
@@ -497,6 +565,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         } else sqliteTree.execute(node.key, sql)
         if (node.key in expanded) currentKey = "${node.key}/sqlite-query"
         rebuild()
+    }
+
+    internal suspend fun executeSqliteWrite(node: FileNode, sql: String): Int {
+        val count = sqliteTree.executeWrite(node.key, node.file, sql)
+        if (currentKey?.let { it == "${node.key}/sqlite-query" || it.startsWith("${node.key}/query:") } == true) {
+            currentKey = node.key
+            rebuild()
+        }
+        return count
     }
 
     fun closeSqliteQuery(node: SqliteQueryNode) {
@@ -522,9 +599,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
     }
 
-    fun openAsSqlite(node: FileNode) {
+    fun openAsSqlite(node: FileNode, offerExternalFallback: Boolean = true) {
+        if (node.reordering || loadingKeys.contains(node.key)) return
+        if (collapseBranch(node.key)) {
+            sqliteTree.close(node.key)
+            leaveArchiveTarget(node)
+        }
         forcedSqlite.add(node.key)
-        if (node.key in expanded) expanded.remove(node.key)
+        if (offerExternalFallback) pendingSqliteFallback.add(node.key)
+        else pendingSqliteFallback.remove(node.key)
         toggleFile(node.copy(expandable = true))
     }
 
@@ -542,7 +625,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
             accordionExpand(key)
-            sqliteTree.open(key, node.file, parentRow(node.file)?.let { mountRoots[it.first] ?: it.second })
+            val fallback = if (pendingSqliteFallback.remove(key)) {
+                { requestOpenAsFallback(node.file, SqliteSession.MIME_TYPE) }
+            } else null
+            val parent = parentRow(node.file)?.let { mountRoots[it.first] ?: it.second }
+                ?: mountedSqliteParent?.takeIf { key.startsWith(EXTERNAL_KEY_PREFIX) && fileKey(it.first) == fileKey(node.file) }?.second
+            sqliteTree.open(key, node.file, parent, onOpenFailure = fallback)
             pendingSqliteSearch.remove(key)?.let { (query, table) -> sqliteTree.search(key, query, table) }
             pendingSqliteSql.remove(key)?.let { sqliteTree.execute(key, it) }
         }
@@ -621,27 +709,40 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     )
     private val usageBranches = ArrayList<UsageBranch>()
 
-    fun retainUsage(target: XFile, root: TreemapEntry) {
-        fun matches(row: Node): Boolean =
-            when (row) {
-                is FileNode -> row.file.scheme == target.scheme && row.file.path == target.path
-                else -> (mountRoots[row.key] ?: keyFile[row.key])?.let {
-                    it.scheme == target.scheme && it.path == target.path
-                } == true
+    internal fun retainUsage(analysis: UsageAnalysis, root: TreemapEntry, page: TreemapEntry? = null) {
+        if (analysis.library != null) return
+        fun matches(row: Node): Boolean {
+            val file = when (row) {
+                is FileNode -> row.file.takeUnless { row.indexBrowse }
+                else -> mountRoots[row.key] ?: keyFile[row.key]
             }
-        val anchor = state.value.rows.firstOrNull { it.key == currentKey && matches(it) }
-            ?: state.value.rows.firstOrNull(::matches) ?: return
-        val prefix = (anchor as? FileNode)?.keyPrefix ?: ""
-        val entries = LinkedHashMap<String, Usage>()
-        fun collect(entry: TreemapEntry, key: String, isTarget: Boolean = false) {
-            entries[key] = Usage(entry.size,
-                if (!isTarget && root.size > 0) (entry.size.toDouble() / root.size).toFloat().coerceIn(0f, 1f) else 0f)
-            entry.children?.forEach { collect(it, prefix + fileKey(it.file)) }
+            return file != null && analysis.isRoot(file)
         }
-        collect(root, anchor.key, isTarget = true)
-        // A new scan replaces overlapping totals.
-        usageBranches.forEach { branch -> branch.entries.keys.removeAll(entries.keys) }
-        usageBranches.removeAll { it.entries.isEmpty() }
+        val visible = state.value.rows
+        val anchor = visible.firstOrNull { it.key == currentKey && matches(it) }
+            ?: visible.firstOrNull(::matches) ?: return
+        val prefix = (anchor as? FileNode)?.keyPrefix.orEmpty()
+        val existing = usageBranches.firstOrNull { it.anchor == anchor.key }
+        val entries = if (page != null && existing != null) existing.entries else
+            object : LinkedHashMap<String, Usage>(256, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Usage>?) = size > 8192
+            }
+        val updated = HashSet<String>()
+        val layer = page ?: root
+        val pending = ArrayDeque<Pair<TreemapEntry, String>>().apply {
+            add(layer to if (layer === root) anchor.key else prefix + fileKey(layer.file))
+        }
+        while (pending.isNotEmpty()) {
+            val (entry, key) = pending.removeLast()
+            if (entry.aggregated > 0) continue
+            updated += key
+            entries[key] = Usage(entry.size, analysis.fraction(entry.file, entry.size))
+            entry.children?.forEach { pending.add(it to (prefix + fileKey(it.file))) }
+        }
+        // New pages extend this analysis, retaining its original denominator and siblings.
+        entries[anchor.key] = Usage(analysis.totalBytes, 0f)
+        usageBranches.forEach { branch -> if (branch !== existing) branch.entries.keys.removeAll(updated) }
+        usageBranches.removeAll { it.anchor == anchor.key || it.entries.isEmpty() }
         usageBranches.add(UsageBranch(anchor.key, ancestorKeysOf(anchor.key), entries))
         rebuild()
     }
@@ -722,33 +823,62 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     private var trashPresenceLoaded = false
     private var trashRefresh: kotlinx.coroutines.Job? = null
+    private var trashResetPending = false
+    private val trashRoot = XFile("trash", "/", isDir = true, canWrite = false)
+    private val trashRootKey = fileKey(trashRoot)
+
+    internal fun refreshTrashOnResume(sibling: PaneViewModel? = null) {
+        if (!Prefs.trashEnabled(getApplication())) return
+        if (sibling == null) {
+            refreshTrashRoot()
+            return
+        }
+        val listing = viewModelScope.async(io) { readTrashRoot() }
+        refreshTrashRoot(load = { listing.await() })
+        sibling.refreshTrashRoot(load = { listing.await() })
+    }
+
+    private fun readTrashRoot(): Listing? = runCatching { listChildren(trashRoot) }.getOrNull()
 
     /** Probe even a hidden/collapsed root so a new deletion can make it visible again. */
-    private fun refreshTrashRoot(resetExpansion: Boolean = false) {
+    private fun refreshTrashRoot(
+        resetExpansion: Boolean = false,
+        load: suspend () -> Listing? = { withContext(io) { readTrashRoot() } },
+    ) {
         if (!Prefs.trashEnabled(getApplication())) return
+        trashResetPending = trashResetPending || resetExpansion
         trashRefresh?.cancel()
         trashRefresh = viewModelScope.launch {
-            val root = XFile("trash", "/", isDir = true, canWrite = false)
-            val listing = withContext(io) { runCatching { listChildren(root) }.getOrNull() }
+            val listing = load() ?: return@launch
+            if (!Prefs.trashEnabled(getApplication())) return@launch
+            val wasVisible = showsTrashRoot()
+            val previous = children[trashRootKey]
+            val previousNotices = trashNotices
+            val previousSelection = currentKey
+            val reset = trashResetPending
+            trashResetPending = false
             trashPresenceLoaded = true
-            if (listing != null) {
-                val key = fileKey(root)
-                if (resetExpansion) {
-                    children.keys.filter { it.startsWith("f:trash:") }.forEach { children.remove(it) }
-                    synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") && it != key } }
-                }
-                putListing(key, listing)
-                if (listing.children.isEmpty() && trashNotices.isEmpty()) {
-                    synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") } }
-                    if (currentDir?.scheme == "trash") { currentDir = null; currentKey = null }
-                } else if (resetExpansion && currentDir?.scheme == "trash") {
-                    currentDir = root
-                    currentKey = key
-                }
+            if (reset) {
+                children.keys.filter { it.startsWith("f:trash:") }.forEach { children.remove(it) }
+                synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") && it != trashRootKey } }
             }
-            rebuild()
+            putListing(trashRootKey, listing)
+            if (!showsTrashRoot()) {
+                synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") } }
+                if (currentDir?.scheme == "trash") { currentDir = null; currentKey = null }
+            } else if (reset && currentDir?.scheme == "trash") {
+                currentDir = trashRoot
+                currentKey = trashRootKey
+            }
+            if (reset || wasVisible != showsTrashRoot() || previousSelection != currentKey ||
+                (trashRootKey in expanded && (previous != children[trashRootKey] || previousNotices != trashNotices))) {
+                rebuild()
+            }
         }
     }
+
+    private fun showsTrashRoot(): Boolean =
+        !trashPresenceLoaded || children[trashRootKey]?.isNotEmpty() != false || trashNotices.isNotEmpty()
 
     fun refreshTrash() = refreshTrashRoot(resetExpansion = true)
 
@@ -762,6 +892,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private fun resortCached() {
         // children may be modified concurrently from IO threads; pull, null-check, then write back — no !!
         for (k in children.keys.toList()) children[k]?.let { children[k] = sortList(k, it) }
+        for (k in indexChildren.keys.toList()) indexChildren[k]?.let { indexChildren[k] = sortIndexRows(k, it) }
         rebuild()
     }
 
@@ -772,7 +903,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * gallery. In grid mode this grouping still happens even with thumbnails off
      * (cells show large icons then), otherwise cells and full-width rows mixed
      * together would be even messier. When both are off (tree list + no thumbnails)
-     * we keep the original sort, matching the long-standing behavior.
+     * we keep the original sort, matching the long-standing behavior. Compact list
+     * always keeps that sort and uses icon-sized thumbnails.
      */
     private fun sortList(key: String, list: List<XFile>): List<XFile> {
         val dir = mountRoots[key] ?: keyFile[key]
@@ -784,19 +916,20 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         if (keepsServerOrder(key)) return list
         val app = getApplication<Application>()
         val view = DirectoryViewStore.resolve(directoryViews, dir, parentOf = ::directoryViewParent)
-        val cmp = (view.sort ?: sort).comparator { file ->
+        val spec = view.sort ?: sort
+        val cmp = spec.comparator { file ->
             if (file.scheme == "trash") (FsRegistry.of(file) as? com.twig.app.TrashFileSystem)?.deletedAt(file) ?: 0L
             else file.lastModified
         }
         val grid = view.gridMode ?: defaultGridMode
-        // Both off (tree list + no thumbnails): no grouping, matching the long-standing behavior.
-        if (!Prefs.thumbs(app) && grid == 0) return SortRules.sorted(list, cmp, null)
+        // Compact rows preserve the selected sort even with thumbnails enabled.
+        if (grid == 3 || (!Prefs.thumbs(app) && grid == 0)) return SortRules.sorted(list, cmp, null)
         // Grid "All files" mode: archives, like directories, render as full expandable rows;
-        // wedged between cells they'd split the grid, so they cluster right after directories;
+        // wedged between cells they'd split the grid, so they cluster at the start of the file group;
         // in other modes an archive is a normal row and doesn't deserve its own group.
         val archivesFirst = grid == 2
         return SortRules.sorted(list, cmp) { f ->
-            SortRules.groupOf(f.isDir, expandableArchive(f) || isSqlite(f), Thumbs.canThumb(f), archivesFirst)
+            SortRules.groupOf(f.isDir, expandableArchive(f) || isSqlite(f), Thumbs.canThumb(f), archivesFirst, spec.filesFirst)
         }
     }
 
@@ -835,8 +968,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * Apks and apk bundles are not expanded by default (a tap goes to install), unless the user
      * manually picked "Open as archive".
      */
-    private fun expandableArchive(f: XFile, key: String = fileKey(f)): Boolean =
-        !f.isDir && f.scheme != "trash" && Archives.isArchive(f) &&
+    internal fun expandableArchive(f: XFile, key: String = fileKey(f)): Boolean =
+        !f.isDir && f.scheme != "trash" && archiveSchemeFor(f) != null &&
             (!OpenFiles.isInstallable(f) || forcedArchive.contains(key))
 
     private val _state = MutableStateFlow(State())
@@ -882,44 +1015,78 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         resolvePending() // Local positions resolve immediately; network ones retry inside the loop once the server is up.
         rebuild()
         viewModelScope.launch {
-            for (p in parsed) {
-                if (p.getOrNull(0) == "group") continue
-                // IO only retrieves data; the table writes happen on the main thread
-                // below — see the class header comment for the threading rule.
-                val fetched = withContext(io) {
-                    runCatching {
-                        when (p[0]) {
-                            "server" -> fetchServer(p[1])
-                            "file", "nestedfile" -> fetchDir(
-                                XFile("file", p[1], isDir = true),
-                                TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!,
-                            )
-                            // A saved app entry can be an APK explicitly opened as an archive.
-                            "apps" -> FsRegistry.of(AppsFileSystem.SCHEME).stat(p[1])?.let { fetchDir(it) }
-                            "conn" -> connFor(p[1])?.let { fetchDir(XFile(schemeForConn(it), p[2], isDir = true)) }
-                            "fav" -> fetchFavoriteById(p[1])
-                            else -> null
-                        }
-                    }.getOrNull()
+            // Start independent local reads together. Fetch network locations in the
+            // original order because they share connection and listing state.
+            val locations = parsed.withIndex().filter { it.value[0] != "group" }
+            val localReads = locations.filter { it.value[0] in LOCAL_DESCRIPTORS }
+                .associate { (index, p) -> index to async(io) { fetchRestored(p) } }
+            try {
+                for ((index, p) in locations) {
+                    if (!restoring) return@launch
+                    val localRead = localReads[index]
+                    val fetched = if (localRead != null) localRead.await()
+                        else withContext(io) { fetchRestored(p) }
+                    if (!restoring) return@launch // A collapse-all action abandoned this restoration.
+                    fetched?.let {
+                        if (p[0] == "apps" && !it.file.isDir) forcedArchive.add(it.key)
+                        applyRestored(it)
+                    }
+                    when (p[0]) {
+                        "server" -> connecting.remove("s:${p[1]}")
+                        "file", "nestedfile" -> loadingKeys.remove(TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!)
+                        "apps" -> loadingKeys.remove(fileKey(XFile(AppsFileSystem.SCHEME, p[1], isDir = true)))
+                        "fav" -> connecting.remove("fav:${p[1]}")
+                        else -> Unit
+                    }
+                    resolvePending()
+                    scheduleRebuild()
                 }
-                if (!restoring) return@launch // A collapse-all action abandoned this restoration.
-                fetched?.let {
-                    if (p[0] == "apps" && !it.file.isDir) forcedArchive.add(it.key)
-                    applyRestored(it)
-                }
-                when (p[0]) {
-                    "server" -> connecting.remove("s:${p[1]}")
-                    "file", "nestedfile" -> loadingKeys.remove(TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!)
-                    "apps" -> loadingKeys.remove(fileKey(XFile(AppsFileSystem.SCHEME, p[1], isDir = true)))
-                    "fav" -> connecting.remove("fav:${p[1]}")
-                    else -> Unit
-                }
-                resolvePending()
-                rebuild()
+            } finally {
+                // Abandoned restoration: the fetches that are still running are of no use.
+                localReads.values.forEach { it.cancel() }
             }
             upgradeContainerKey()
             restoring = false
             refreshRootItems() // Final rows also discard a location whose source was hidden during restoration.
+        }
+    }
+
+    /** Descriptors that point at a local directory: they can be listed side by side. */
+    private val LOCAL_DESCRIPTORS = setOf("file", "nestedfile", "apps")
+
+    /**
+     * One restore location, read on IO. The table writes happen on the main thread — see the
+     * class header comment for the threading rule.
+     */
+    private fun fetchRestored(p: List<String>): Restored? = runCatching {
+        when (p[0]) {
+            "server" -> fetchServer(p[1])
+            "file", "nestedfile" -> fetchDir(
+                XFile("file", p[1], isDir = true),
+                TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!,
+            )
+            // A saved app entry can be an APK explicitly opened as an archive.
+            "apps" -> FsRegistry.of(AppsFileSystem.SCHEME).stat(p[1])?.let { fetchDir(it) }
+            "conn" -> connFor(p[1])?.let { fetchDir(XFile(schemeForConn(it), p[2], isDir = true)) }
+            "fav" -> fetchFavoriteById(p[1])
+            else -> null
+        }
+    }.getOrNull()
+
+    /**
+     * Rebuild the rows, at most once per frame.
+     *
+     * ★ Restoring a saved tree applied one location after another, and every rebuild walks
+     * the whole tree and re-diffs the whole list, so a tree with many expanded locations
+     * paid for that once per location. The locations now arrive together (they are fetched
+     * concurrently), and one rebuild per frame is enough to show them.
+     */
+    private fun scheduleRebuild() {
+        if (rebuildScheduled) return
+        rebuildScheduled = true
+        rebuildHandler.post {
+            rebuildScheduled = false
+            rebuild()
         }
     }
 
@@ -1081,6 +1248,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }?.key ?: fk
     }
 
+    /** Full cached listing, independent of hidden-file display and row placement. */
+    internal fun portableIndexFile(directory: XFile): XFile? {
+        if (Connections.ofScheme(directory.scheme)?.type !in com.twig.app.index.FileIndexes.hierarchicalTypes ||
+            directory.isSymbolicLink) return null
+        val path = directory.path.trimEnd('/') + "/.twigindex.db"
+        val direct = children[fileKey(directory)]
+        val listing = direct ?: keyFile.entries.firstNotNullOfOrNull { (key, file) ->
+            if (file.scheme == directory.scheme && file.path.trimEnd('/') == directory.path.trimEnd('/')) children[key] else null
+        } ?: return null
+        return listing.firstOrNull { it.path == path && !it.isDir && !it.isSymbolicLink }
+    }
+
     /** One pass over cached listings for an operation's ancestry, including hidden and mounted rows. */
     fun sourceParents(): Map<String, XFile> {
         val result = HashMap<String, XFile>()
@@ -1123,14 +1302,59 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         return images to idx
     }
 
+    /** Keep viewer paging and return navigation tied to the exact tree occurrence, including search results. */
+    internal data class TreeImages(val images: List<XFile>, val startIndex: Int,
+        val owner: String?, val rowKeys: Map<String, String>, val indexed: Boolean = true)
+
+    internal fun treeImages(node: FileNode): TreeImages {
+        val rows = state.value.rows
+        val position = rows.indexOfFirst { it === node }.takeIf { it >= 0 }
+            ?: rows.indexOfFirst { it.key == node.key && it.depth == node.depth }
+        val parent = if (position >= 0) (position - 1 downTo 0).firstOrNull { rows[it].depth < node.depth } else null
+        val end = if (parent != null) (parent + 1 until rows.size).firstOrNull { rows[it].depth <= rows[parent].depth } ?: rows.size else 0
+        val siblings = if (parent != null) rows.subList(parent + 1, end).filterIsInstance<FileNode>()
+            .filter { it.indexBrowse == node.indexBrowse && it.depth == node.depth && !it.file.isDir && OpenFiles.isImage(it.file) } else emptyList()
+        val images = siblings.takeIf { list -> list.any { it.key == node.key } } ?: listOf(node)
+        return TreeImages(images.map { if (it.key == node.key) node.file else it.file },
+            images.indexOfFirst { it.key == node.key }.coerceAtLeast(0),
+            parent?.let { rows[it].key }, images.associate { fileKey(it.file) to it.key }, node.indexBrowse)
+    }
+
+    internal fun imageOrigin(node: FileNode): TreeImages? {
+        val origin = treeImages(node)
+        return origin.takeIf { node.indexBrowse || state.value.rows.any { it.key == origin.owner && it is SearchNode } }
+    }
+
+    internal fun revealTreeImage(file: XFile?, origin: TreeImages): Boolean {
+        val rows = state.value.rows
+        val key = file?.let { origin.rowKeys[fileKey(it)] }
+        val row = rows.filterIsInstance<FileNode>().firstOrNull { it.key == key && it.indexBrowse == origin.indexed }
+        val owner = rows.firstOrNull { it.key == origin.owner }
+        if (!origin.indexed && owner !is SearchNode) return false
+        if (row == null && owner == null && !(origin.indexed && indexReloading)) return false
+        currentKey = owner?.key ?: origin.owner ?: row?.key
+        if (owner != null) currentDir = when (owner) {
+            is FileNode -> if (origin.indexed) owner.file.copy(canWrite=false) else owner.file
+            is SearchNode -> owner.root.takeUnless { origin.indexed }
+            else -> null
+        }
+        scrollKey = key ?: owner?.key ?: origin.owner
+        rebuild()
+        return true
+    }
+
     /** Return from a viewer without rebuilding an already-visible branch, including opaque and mounted sources. */
     fun revealViewedFile(file: XFile): Boolean {
-        val row = _state.value.rows.filterIsInstance<FileNode>()
-            .firstOrNull { it.file.scheme == file.scheme && it.file.path == file.path }
-        val parent = parentRow(file)
-        if (row != null && parent != null) {
-            currentKey = parent.first
-            currentDir = mountRoots[parent.first] ?: parent.second
+        val row = _state.value.rows.filterIsInstance<FileNode>().firstOrNull {
+            val parentKey = expansionParents[it.key]
+            !it.indexBrowse && it.file.scheme == file.scheme && it.file.path == file.path &&
+                parentKey != null && parentKey in expanded &&
+                (mountRoots[parentKey] ?: keyFile[parentKey])?.isDir == true
+        }
+        val parentKey = row?.let { expansionParents[it.key] }
+        if (row != null && parentKey != null) {
+            currentKey = parentKey
+            currentDir = mountRoots[parentKey] ?: keyFile[parentKey]
             scrollKey = row.key
             rebuild()
             return true
@@ -1179,19 +1403,39 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     data class PathSegment(val key: String, val file: XFile, val label: String)
 
+    /** Find the open directory in the selected row's branch, including mounted roots. */
+    internal fun openDirectoryRow(rows: List<Node> = state.value.rows): Node? {
+        val dir = currentDir ?: return null
+        val index = rows.indexOfFirst { it.key == currentKey }
+        if (index < 0) return null
+        var depth = rows[index].depth + 1
+        for (i in index downTo 0) {
+            val row = rows[i]
+            if (row.depth >= depth) continue
+            val file = mountRoots[row.key] ?: keyFile[row.key]
+            if (file?.scheme == dir.scheme && file.path == dir.path) {
+                return row.takeIf { it.key in expanded }
+            }
+            depth = row.depth
+            if (depth == 0) break
+        }
+        return null
+    }
+
     var pathBarExpanded = false
     private var pathTrail = emptyList<PathSegment>()
 
     /** Use tree identities, including mount roots, rather than splitting opaque backend paths. */
-    fun pathSegments(): List<PathSegment> {
-        val selected = currentKey
-        if (currentDir == null || selected == null) {
+    fun pathSegments(sqlite: FileNode? = sqlitePathTarget()): List<PathSegment> {
+        val selected = sqlite?.key ?: currentKey
+        if (selected == null || (currentDir == null && sqlite == null)) {
             pathTrail = emptyList()
             return pathTrail
         }
         val keys = ancestorKeysOf(selected) + selected
         val chain = state.value.rows.filter { it.key in keys }.mapNotNull { node ->
-            val file = mountRoots[node.key] ?: keyFile[node.key]?.takeIf { it.isDir }
+            val file = sqlite?.file?.takeIf { node.key == sqlite.key }
+                ?: mountRoots[node.key] ?: keyFile[node.key]?.takeIf { it.isDir }
                 ?: return@mapNotNull null
             val label = when (node) {
                 is FileNode -> node.label ?: node.file.name
@@ -1214,12 +1458,17 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Show this directory's direct children, collapsing descendants while retaining the path trail. */
     fun selectPathSegment(key: String) {
+        if (pendingPin?.key == key) return
         val index = pathTrail.indexOfFirst { it.key == key }
         if (index < 0) return
         closeAllInfo()
         pathTrail.take(index).forEach { expanded.add(it.key) }
         rebuild()
         val node = state.value.rows.firstOrNull { it.key == key } ?: return
+        if (node is FileNode && isSqlite(node.file, key)) {
+            if (key in expanded) highlightNode(node) else toggleSqlite(node)
+            return
+        }
         val file = mountRoots[key] ?: keyFile[key]?.takeIf { it.isDir } ?: return
         clearExpansionBelow(key, includeRoot = false)
         if (key !in expanded && node is FileNode) {
@@ -1247,6 +1496,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             is SqliteSearchNode -> closeSqliteSearch(node)
             is SqliteNode -> sqliteCommand(node, if (node is SqliteInfoNode) SqliteCommand.CLOSE else SqliteCommand.TOGGLE)
             is GroupNode -> {
+                if (node.id == "index") { toggleIndexRoot(node); return }
                 closeAllInfo()
                 currentKey = node.key
                 currentDir = null // Group heading (LAN/FTP/...) isn't a real directory; clear it so copy/new don't pick up the previously-selected directory.
@@ -1284,6 +1534,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun toggleKeepingOpen(node: Node) {
         val key = node.key
+        if (pendingPin?.key == key) return
         val wasOpen = synchronized(expanded) { expanded.contains(key) }
         if (wasOpen) keptOpen.remove(key) else keptOpen[key] = ancestorKeysOf(node)
         toggle(node)
@@ -1344,6 +1595,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissError() { _state.value = _state.value.copy(error = null) }
 
+    fun dismissOpenAsFallback() { _state.value = _state.value.copy(openAsFallback = null) }
+
+    private fun requestOpenAsFallback(file: XFile, mime: String) {
+        _state.value = _state.value.copy(openAsFallback = file to mime)
+    }
+
     fun revealGrantedDataFolder(file: XFile) {
         // Cached parent listings may predate this grant (and must not keep hiding the new entry).
         val root = file.path.substringBefore("/Android/data") + "/Android/data"
@@ -1371,7 +1628,23 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * Only keep the most recent one — external entries don't belong to any real
      * directory, keeping a history would just pile up at the top.
      */
-    fun mountExternal(archive: XFile) = mountAt(archive, null)
+    fun mountExternal(archive: XFile) {
+        cancelPendingPin()
+        mountAt(archive, null)
+    }
+
+    internal fun mountTypedFile(file: XFile, type: OpenType, parent: XFile?) {
+        cancelPendingPin()
+        mountedSqliteParent = parent?.let { file to it }
+        externalMount = file
+        externalLabel = null
+        rebuild()
+        val key = EXTERNAL_KEY_PREFIX + fileKey(file)
+        val node = state.value.rows.filterIsInstance<FileNode>().firstOrNull { it.key == key } ?: return
+        if (type == OpenType.SQLITE) {
+            openAsSqlite(node, offerExternalFallback = file.scheme != ShareSourceFileSystem.SCHEME)
+        } else openAsArchive(node)
+    }
 
     /**
      * Mount [dir] on top of the tree for a terminal session's "Locate current directory", remembering
@@ -1380,6 +1653,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * directory's ordinary row further down.
      */
     fun mountLocated(dir: XFile, label: String?) {
+        cancelPendingPin()
         if (locateRestore == null) {
             locateRestore = MountSnapshot(externalMount, externalLabel, currentDir, currentKey)
         }
@@ -1401,19 +1675,50 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Temporary directory supplied by the other pane; its Back action stays in the file manager. */
-    fun mountPinnedDirectory(dir: XFile, label: String?, focus: XFile? = null) {
+    fun mountPinnedDirectory(dir: XFile, label: String?, focus: XFile? = null, connection: SavedConnection? = null) {
         if (!dir.isDir) return
-        if (pinnedRestore == null) {
-            pinnedRestore = MountSnapshot(externalMount, externalLabel, currentDir, currentKey)
+        val key = EXTERNAL_KEY_PREFIX + fileKey(dir)
+        if (pendingPin?.key == key && pendingExpand == key) return
+        cancelPendingPin()
+        val snapshot = MountSnapshot(externalMount, externalLabel, currentDir, currentKey)
+        val firstPin = pinnedRestore == null
+        if (firstPin) {
+            pinnedRestore = snapshot
             pinnedExpanded = expanded.toSet()
         }
-        mountAt(dir, label, focus)
+        val request = PendingPin(key, snapshot, firstPin)
+        pendingPin = request
+        mountAt(dir, label, focus, connection, request)
+    }
+
+    private fun cancelPendingPin() {
+        val request = pendingPin ?: return
+        pendingPin = null
+        request.job?.cancel()
+        val key = request.key
+        loadingKeys.remove(key)
+        abandoned.remove(key)
+        if (pendingExpand == key) pendingExpand = null
+        externalMount = request.restore.mount
+        externalLabel = request.restore.label
+        if (currentKey == key) {
+            currentKey = request.restore.key
+            currentDir = request.restore.dir
+        }
+        if (request.firstPin) {
+            pinnedRestore = null
+            pinnedExpanded = emptySet()
+        }
     }
 
     fun unmountPinnedDirectory(): Boolean {
+        if (pendingPin != null) {
+            cancelPendingPin()
+            rebuild()
+            return true
+        }
         val snap = pinnedRestore ?: return false
         pinnedRestore = null
-        // Abandon an in-flight listing so it cannot re-expand the temporary directory later.
         pendingExpand?.takeIf { it.startsWith(EXTERNAL_KEY_PREFIX) }?.let {
             abandoned.add(it)
             pendingExpand = null
@@ -1430,20 +1735,45 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private fun mountAt(archive: XFile, label: String?, focus: XFile? = null) {
+    private fun mountAt(archive: XFile, label: String?, focus: XFile? = null,
+        connection: SavedConnection? = null, pin: PendingPin? = null,
+    ) {
         val key = EXTERNAL_KEY_PREFIX + fileKey(archive)
         externalMount = archive
         externalLabel = label
         keyFile[key] = archive
         currentKey = key
-        children.remove(key) // Re-opening the same archive (its contents may have changed) doesn't reuse the children cache.
+        if (pin == null) {
+            // Re-opening an archive must read its current contents.
+            children.remove(key)
+            expanded.add(key)
+        } else {
+            // Until the listing succeeds the selected row cannot be a write target.
+            currentDir = null
+        }
         claimExpand(key)
         loadingKeys.add(key)
-        expanded.add(key)
         rebuild()
-        viewModelScope.launch {
-            val r = runCatching { withContext(io) { listChildren(archive, key) } }
-            val mine = landExpand(key)
+        val job = viewModelScope.launch {
+            val r = runCatching {
+                withContext(io) {
+                    connection?.let { schemeForConn(it, recheck = true) }
+                    listChildren(archive, key)
+                }
+            }
+            if (pin != null && pendingPin !== pin) return@launch
+            pin?.job = null
+            val mine = landExpand(key, independentLoads = pin == null)
+            if (pin != null) {
+                val selected = mine && currentKey == key
+                if (!selected || r.isFailure) {
+                    cancelPendingPin()
+                    rebuild()
+                    if (selected) r.exceptionOrNull()?.let { emitFailure(it, archive) }
+                    return@launch
+                }
+                pendingPin = null
+            }
             r.fold(
                 {
                     putListing(key, it)
@@ -1464,6 +1794,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 { expanded.remove(key); rebuild(); if (mine) emitFailure(it, archive) },
             )
         }
+        pin?.job = job
     }
 
     /** Whether this scheme is a connected server (used by the treemap to decide whether "show on the other side" is possible). */
@@ -1486,7 +1817,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun revealPath(target: XFile, focus: XFile? = null, openGit: Boolean = false) {
         val request = ++revealSequence
-        val previousLoadingKey = revealLoadingKey
         val conn = if (target.scheme == "file") null else
             schemeToConn[target.scheme]
                 ?: ConnectionStore.all(getApplication()).firstOrNull { Connections.schemeOf(it) == target.scheme }
@@ -1503,28 +1833,33 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (root != null && !rootVisible(root)) {
                 revealLoadingKey = null
-                mountPinnedDirectory(target, Format.pathLabel(target), focus)
+                revealingPath = false
+                mountPinnedDirectory(target, Format.pathLabel(target), focus, conn)
                 return
             }
         }
+        val cancelledPinKey = pendingPin?.key
+        cancelPendingPin()
+        revealingPath = true
         revealLoadingKey = conn?.let { c ->
             val visibleDir = _state.value.rows.filterIsInstance<FileNode>()
-                .filter { it.file.scheme == target.scheme && it.file.isDir &&
+                .filter { !it.indexBrowse && it.key != cancelledPinKey && it.file.scheme == target.scheme && it.file.isDir &&
                     (target.path == it.file.path || target.path.startsWith(it.file.path.trimEnd('/') + "/")) }
                 .maxByOrNull { it.file.path.length }
             visibleDir?.key ?: "s:${c.label()}".also { expanded.add("g:${groupIdFor(c)}") }
         }
         revealLoadingKey?.let { claimExpand(it) }
-        if (revealLoadingKey != null || previousLoadingKey != null) rebuild()
+        rebuild()
         viewModelScope.launch {
             val r = runCatching { withContext(io) { planReveal(target, openGit) } }
             if (request != revealSequence) return@launch
             revealLoadingKey = null
+            revealingPath = false
             r.fold(
                 { plan ->
                     applyReveal(plan)   // Main-thread table write
                     currentDir = plan.gitKey?.let { keyFile[it] } ?: target
-                    currentKey = plan.gitKey ?: fileKey(target)
+                    currentKey = plan.gitKey ?: if (conn != null && target.path == "/") "s:${conn.label()}" else fileKey(target)
                     scrollKey = plan.gitKey ?: focus?.let { fileKey(it) }
                     rebuild()
                 },
@@ -1562,7 +1897,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         // The branches opened from a row icon survive this fold as well (see [keptOpen]).
         if (!allowMultipleExpandedNodes()) {
             val keep = plan.keep + keptOpenKeys()
-            synchronized(expanded) { expanded.removeAll { it !in keep } }
+            foldOutside(keep)
         }
     }
 
@@ -1798,7 +2133,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         plan.expand.forEach { (k, x) -> keyFile[k] = x; expanded.add(k) }
         expanded.addAll(rootChain) // the way down to the root has to stay open too
         val keep = rootChain + plan.expand.map { it.first } + plan.fetched.map { it.key } + keptOpenKeys()
-        if (!allowMultipleExpandedNodes()) synchronized(expanded) { expanded.removeAll { it !in keep } }
+        if (!allowMultipleExpandedNodes()) foldOutside(keep)
     }
 
     // ---- Recent locations (see [HistoryStore]: records directories, not files) ----
@@ -1861,7 +2196,9 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun revealResticHistory(e: HistoryEntry, password: String?, onResult: (Boolean, String?) -> Unit) {
+        cancelPendingPin()
         val request = ++revealSequence
+        revealingPath = false
         val repoScheme = if (e.repoConnLabel.isEmpty()) "file" else Connections.schemeOf(connFor(e.repoConnLabel)!!)
         val repoDir = XFile(repoScheme, e.repoPath, true)
         val nodeKey = "restic:${fileKey(repoDir)}"
@@ -1949,6 +2286,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Collapse every branch and abandon pending expansions without discarding cached listings. */
     fun collapseAll() {
+        cancelPendingPin()
         usageBranches.clear()
         pendingSqliteSearch.clear()
         pendingSqliteSql.clear()
@@ -1957,6 +2295,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         pendingExpand = null
         revealSequence++
         revealLoadingKey = null
+        revealingPath = false
         restoring = false
         pendingCurrentDesc = null
         expanded.clear()
@@ -1980,11 +2319,22 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun up() {
         val key = currentKey ?: return
+        val sqlite = sqlitePathTarget()
+        if (sqlite != null) {
+            upFromSqlite(key, sqlite)
+            return
+        }
         when {
             key.startsWith("g:") -> {
                 clearExpansionBelow(key)
                 currentKey = null
                 currentDir = null
+            }
+            key.startsWith("index:") -> {
+                val parent = expansionParents[key]
+                clearExpansionBelow(key)
+                currentKey = parent
+                currentDir = parent?.let { keyFile[it] }
             }
             key.startsWith("s:") -> {
                 clearExpansionBelow(key)
@@ -2012,6 +2362,47 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
         closeAllInfo()
         rebuild()
+    }
+
+    private fun upFromSqlite(key: String, database: FileNode) {
+        if (key != database.key) {
+            closeAllInfo()
+            currentKey = database.key
+            scrollKey = database.key
+            rebuild()
+            return
+        }
+
+        // Follow this row's visible branch first. The same file may also appear under a favorite
+        // or a temporary mount, and currentDir can belong to a different open branch.
+        val ancestors = ancestorKeysOf(database)
+        val rows = state.value.rows
+        val parent = rows.asReversed().firstNotNullOfOrNull { row ->
+            val listed = row.key in ancestors && children[row.key]?.any {
+                it.scheme == database.file.scheme && it.path == database.file.path
+            } == true
+            if (listed) {
+                (mountRoots[row.key] ?: keyFile[row.key])?.takeIf { it.isDir }?.let { row.key to it }
+            } else null
+        } ?: parentRow(database.file)?.takeIf { (parentKey, _) -> rows.any { it.key == parentKey } }
+            ?.let { (parentKey, file) -> parentKey to (mountRoots[parentKey] ?: file) }
+
+        if (parent != null) {
+            clearExpansionBelow(database.key)
+            closeAllInfo()
+            currentKey = parent.first
+            currentDir = parent.second
+            scrollKey = parent.first
+            rebuild()
+        } else {
+            val directory = mountedSqliteParent?.takeIf { fileKey(it.first) == fileKey(database.file) }?.second
+                ?: runCatching { FsRegistry.of(database.file).parentOf(database.file) }.getOrNull()
+                ?: return
+            clearExpansionBelow(database.key)
+            closeAllInfo()
+            rebuild()
+            revealPath(directory)
+        }
     }
 
     /**
@@ -2092,25 +2483,45 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         refreshQuietly(localRefreshTargets())
     }
 
-    /** onResume also checks the current directory on any backend, including server/favorite roots. */
-    fun refreshOnResume() {
-        refreshTrashRoot()
-        val targets = localRefreshTargets().toMap(LinkedHashMap())
+    private var propertiesIndexPolicy = com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(getApplication())
+
+    /**
+     * onResume also checks the current directory on any backend, including server/favorite roots.
+     *
+     * ★ Expanded **local** directories are only re-read when [reReadExpanded] is set.
+     * Every expanded local directory already has a file watcher, so re-listing all of them
+     * on every resume meant reading the whole visible tree again (one stat per file) just
+     * to find nothing — that read is what made "coming back from a file" feel slow.
+     * Events that arrive while the app sits in the background are remembered by the pane
+     * and replayed here, so a change made in another app still shows up.
+     */
+    fun refreshOnResume(reReadExpanded: Boolean = false, checkTrashRoot: Boolean = true) {
+        reloadIndexBrowser(clearBeforeRead = true)
+        val policy = com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(getApplication())
+        if (policy != propertiesIndexPolicy) {
+            propertiesIndexPolicy = policy
+            _state.value.rows.filterIsInstance<InfoNode>().filter { it.selection || it.file.isDir }
+                .distinctBy { if (it.selection) "selection" else fileKey(it.file) }.forEach { updateInfoStats(it) }
+        }
+        if (checkTrashRoot) refreshTrashRoot()
+        val targets = LinkedHashMap<String, XFile>()
+        if (reReadExpanded) localRefreshTargets().forEach { (key, file) -> targets[key] = file }
         expandedSnapshot().forEach { key ->
             keyFile[key]?.takeIf { it.scheme == "trash" && it.isDir }?.let { targets[key] = it }
         }
         currentDir?.let { dir ->
             keyFile.forEach { (key, file) ->
-                if (file.scheme == dir.scheme && file.path == dir.path && file.isDir) targets[key] = file
+                if (!key.startsWith("index:") && file.scheme == dir.scheme && file.path == dir.path && file.isDir) targets[key] = file
             }
             // Archive rows keep the host file in keyFile, while currentDir is the mounted root.
             currentKey?.takeIf { mountRoots[it] == dir }?.let { key -> targets[key] = dir }
         }
+        targets.remove(trashRootKey) // The root probe already lists it, even when collapsed.
         refreshQuietly(targets.toList(), expandedOnly = false)
     }
 
     private fun localRefreshTargets(): List<Pair<String, XFile>> =
-        expandedSnapshot().mapNotNull { key ->
+        expandedSnapshot().filterNot { it.startsWith("index:") }.mapNotNull { key ->
             keyFile[key]?.takeIf { it.scheme == "file" && it.isDir }?.let { key to it }
         }
 
@@ -2194,7 +2605,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 for (file in (roots + listOfNotNull(selected)).distinct()) {
                     if (file.scheme !in setOf("file", "saf")) continue
                     metadata[file] = runCatching { FsRegistry.of(file).stat(file.path) }.getOrNull()
-                        ?: file.copy(canRead = false, canWrite = false)
+                        ?: file.copy(canRead = false, canWrite = false, accessProbe = null)
                 }
                 for ((key, file) in targets) runCatching { fresh[key] = listChildren(file) }
             }
@@ -2212,8 +2623,10 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Refresh after a mutation: re-list every expanded directory. */
     fun refresh() {
+        reloadIndexBrowser()
         refreshTrashRoot()
-        val targets = expandedSnapshot().mapNotNull { k -> keyFile[k]?.let { k to it } }
+        val targets = expandedSnapshot().filterNot { it == trashRootKey || it == pendingPin?.key || it.startsWith("index:") }
+            .mapNotNull { key -> keyFile[key]?.let { key to it } }
         val (databases, directories) = targets.partition { (key, file) -> isSqlite(file, key) }
         databases.forEach { (key, file) -> sqliteTree.refresh(key, file) }
         viewModelScope.launch {
@@ -2238,6 +2651,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * after the fact.
      */
     private fun claimExpand(key: String) {
+        if (pendingPin?.let { it.key != key } == true) cancelPendingPin()
         if (!allowMultipleExpandedNodes()) {
             abandoned.addAll(loadingKeys.filter { it != key })
             abandoned.addAll(connecting.filter { it != key })
@@ -2309,9 +2723,17 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             // [keptOpen]): expanding another node must not fold those away.
             val keep = HashSet(ancestors).apply { add(key); addAll(keptOpenKeys()) }
             // Iterating a synchronizedSet must be guarded by the set itself.
-            synchronized(expanded) { expanded.removeAll { it !in keep } }
+            foldOutside(keep)
         }
         expanded.add(key)
+    }
+
+    private fun foldOutside(keep: Set<String>) {
+        synchronized(expanded) { expanded.removeAll { it !in keep } }
+        // Index searches render even when their owners are collapsed. Keep the
+        // attachment only when the active or pinned branch runs through it.
+        searchState.keys.filter { it.startsWith("f:index:") && "search:$it" !in keep }
+            .forEach { searchState.remove(it)?.job?.cancel() }
     }
 
     /** Snapshot of [expanded]; anywhere we iterate it, take a snapshot first — don't iterate directly (see field comments). */
@@ -2342,7 +2764,76 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * cards can stay open at once, independently; first open reads asynchronously
      * (EXIF / media info / app info may involve IO).
      */
-    fun toggleInfo(n: FileNode) = toggleInfo(n.file)
+    fun toggleInfo(n: FileNode) {
+        if (n.indexBrowse) toggleIndexInfo(n) else toggleInfo(n.file)
+    }
+
+    /** Build a Basic-only card using private libraries, including disconnected sources. */
+    internal fun indexInfo(node: FileNode?): com.twig.app.FileInfo.Details {
+        val runtime = com.twig.app.index.FileIndexes.runtime(getApplication())
+        val available = runtime.libraries().map { it.source }
+        val libraries = node?.indexLibrary?.let { source ->
+            check(source in available) { str(R.string.index_read_failed) }
+            listOf(source)
+        } ?: available
+        var file = node?.file ?: indexSearchRoot
+        var totals: com.twig.app.index.IndexTotals? = null
+        var directCounts: Pair<Long, Long>? = if (node == null) libraries.size.toLong() to 0L else null
+        if (node != null && !file.isDir) {
+            val library = checkNotNull(node.indexLibrary)
+            val row = runtime.browseLibrary(library, file.copy(path=file.parentPath, isDir=true), false)
+                .firstOrNull { it.entry.path == file.path }
+            checkNotNull(row) { str(R.string.index_read_failed) }
+            file = row.entry.toFile(file.scheme)
+        } else {
+            val parts = libraries.flatMap { library ->
+                val directory = if (node != null)
+                    runtime.openStoredRead(library, file)?.use { it.directory() } else null
+                if (directory != null) {
+                    file = directory.entry.toFile(file.scheme)
+                    directCounts = directory.directDirectories.toLong() to directory.directLeaves.toLong()
+                }
+                if (directory != null && node?.indexRecords != true) {
+                    listOf(directory.totals)
+                } else if (node == null || node.indexRecords || file.path == "/") {
+                    runtime.browseLibrary(library, file, true).outermostRoots().mapNotNull { row -> row.totals?.let { total ->
+                        total.copy(directories=total.directories + if (row.entry.path == "/") 0 else 1)
+                    } }
+                } else error(str(R.string.index_read_failed))
+            }
+            totals = com.twig.app.index.IndexTotals(
+                parts.sumOf { it.files }, parts.sumOf { it.directories }, parts.sumOf { it.knownBytes },
+                parts.sumOf { it.unknownSizeFiles }, parts.sumOf { it.unsupportedEntries },
+                if (parts.all { it.exact }) com.twig.app.index.IndexScanState.COMPLETE else com.twig.app.index.IndexScanState.INTERRUPTED,
+                parts.sumOf { it.skippedDirectories })
+        }
+        return com.twig.app.FileInfo.stored(getApplication(), file,
+            node?.label ?: node?.file?.name ?: str(R.string.index_title), totals, directCounts)
+    }
+
+    fun toggleIndexInfo(node: FileNode?) {
+        val anchor = node?.let(::indexAnchor) ?: indexSearchRoot
+        val key = fileKey(anchor)
+        if (!infoOpen.remove(key)) {
+            infoOpen.add(key)
+            val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                try {
+                    val details = withContext(io) { indexInfo(node) }
+                    if (key in infoOpen) { infoCache[key] = details; rebuild() }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    if (key in infoOpen) {
+                        infoCache[key] = com.twig.app.FileInfo.Details(emptyList(), str(R.string.index_read_failed))
+                        rebuild()
+                    }
+                } finally { if (infoLoads[key] === coroutineContext[kotlinx.coroutines.Job]) infoLoads.remove(key) }
+            }
+            infoLoads[key]?.cancel()
+            infoLoads[key] = job
+            job.start()
+        } else infoLoads.remove(key)?.cancel()
+        rebuild()
+    }
 
     /** Open or focus properties; shortcut page indices refer to the final section list. */
     fun showInfo(file: XFile, tab: Int = 0) {
@@ -2376,20 +2867,33 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
         scan.job = viewModelScope.launch {
             val start = android.os.SystemClock.elapsedRealtime()
-            scanSelectionStat(targets, io).collect {
-                scan.stat = it
+            try {
+                selectionStats(getApplication(), targets, io).collect {
+                    scan.stat = it
+                    rebuild()
+                }
+                val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - start)
+                if (left > 0) kotlinx.coroutines.delay(left)
+            } finally {
+                scan.scanning = false
                 rebuild()
             }
-            val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - start)
-            if (left > 0) kotlinx.coroutines.delay(left)
-            scan.scanning = false
-            rebuild()
         }
     }
 
     private fun closeSelectionInfo() {
         selectionInfo?.scan?.job?.cancel()
         selectionInfo = null
+    }
+
+    /**
+     * Drop the properties card of the current selection. The refresh button clears the
+     * selection itself, so the card describing it would be a snapshot of nothing.
+     */
+    fun clearSelectionInfo() {
+        if (selectionInfo == null) return
+        closeSelectionInfo()
+        rebuild()
     }
 
     /** The next rebuild discards card caches and cancels their loading and directory scans. */
@@ -2464,24 +2968,51 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * especially on network sources, is expensive and shouldn't keep running
      * when the card is no longer visible.
      */
-    private fun startDirScan(key: String, dir: XFile) {
+
+    private fun startDirScan(key: String, dir: XFile, forceLive: Boolean = false,
+        selection: com.twig.app.index.IndexSelection? = null,
+    ) {
         dirScan.remove(key)?.job?.cancel()
         val st = DirScanState()
         dirScan[key] = st
         st.job = viewModelScope.launch {
             val t0 = android.os.SystemClock.elapsedRealtime()
-            scanDirStat(dir, io).collect {
-                st.stat = it
+            try {
+                directoryStats(getApplication(), dir, io, forceLive, selection).collect {
+                    st.stat = it
+                    rebuild()
+                }
+                // If the scan finishes too quickly, keep the spinner a bit longer (see
+                // DIR_SCAN_MIN_SPIN_MS): the numbers are already final, this half-second
+                // only affects when the spinner stops.
+                val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - t0)
+                if (left > 0) kotlinx.coroutines.delay(left)
+            } finally {
+                st.scanning = false
                 rebuild()
             }
-            // If the scan finishes too quickly, keep the spinner a bit longer (see
-            // DIR_SCAN_MIN_SPIN_MS): the numbers are already final, this half-second
-            // only affects when the spinner stops.
-            val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - t0)
-            if (left > 0) kotlinx.coroutines.delay(left)
-            st.scanning = false
-            rebuild()
         }
+    }
+
+    fun updateInfoStats(node: InfoNode, forceLive: Boolean = false, selected: com.twig.app.index.IndexSelection? = null) {
+        if (node.file.scheme == "index") return
+        if (node.selection) {
+            val info = selectionInfo ?: return
+            info.scan.job?.cancel()
+            info.scan.stat = DirStat()
+            info.scan.scanning = true
+            info.scan.job = viewModelScope.launch {
+                try {
+                    selectionStats(getApplication(), info.targets, io, forceLive).collect { info.scan.stat = it; rebuild() }
+                } finally {
+                    info.scan.scanning = false
+                    rebuild()
+                }
+            }
+        } else if (fileKey(node.file) in infoOpen) {
+            startDirScan(fileKey(node.file), node.file, forceLive, selected)
+        }
+        rebuild()
     }
 
     private fun stopDirScan(key: String) {
@@ -2498,7 +3029,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * to tap "Compute" (a whole-file read — bandwidth/time is up to the user).
      */
     fun selectInfoTab(n: InfoNode, idx: Int) {
-        if (n.selection) return // Aggregate properties have only the Basic tab, with no single-file hash.
+        if (n.selection || n.file.scheme == "index") return // Aggregate properties have only the Basic tab, with no single-file hash.
         val key = fileKey(n.file)
         requestedInfoTab.remove(key) // A manual tab choice supersedes a pending shortcut.
         infoTab[key] = idx
@@ -2516,7 +3047,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Manual "compute hash" button on the Hash tab (network files). */
     fun computeHash(n: InfoNode) {
-        if (n.selection) return
+        if (n.selection || n.file.scheme == "index") return
         val key = fileKey(n.file)
         if (!hashCache.containsKey(key) && !hashing.contains(key)) startHash(key, n.file)
         rebuild()
@@ -2552,27 +3083,40 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * "directory + search-results virtual-directory title row" and skip the result list
      * one level below (see the fallback in [closeSearch]).
      */
-    fun startSearch(root: XFile, pattern: String) {
+    fun startSearch(root: XFile, pattern: String, forceLive: Boolean = false,
+        selection: com.twig.app.index.IndexSelection? = null,
+        filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+        sizeInput: Pair<String, String>? = null,
+    ) {
         val key = fileKey(root)
         if (!hasSearchAnchor(key)) return
         searchState.remove(key)?.job?.cancel()
-        val st = SearchState(pattern)
+        val st = SearchState(pattern, filter = filter, sizeInput = sizeInput)
         searchState[key] = st
         currentDir = root
         currentKey = "search:$key"
         rebuild()
         var lastUi = 0L
         st.job = viewModelScope.launch {
-            scanSearch(root, pattern).collect { f ->
-                st.results.add(f)
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastUi > 250) {
-                    lastUi = now
-                    rebuild()
+            try {
+                searchFiles(getApplication(), root, pattern, forceLive, selection, filter).collect { event ->
+                    when (event) {
+                        is FileSearchEvent.Source -> { st.index = event.selection }
+                        is FileSearchEvent.Hit -> st.results.add(event.file)
+                        is FileSearchEvent.Finished -> st.truncated = event.truncated
+                        FileSearchEvent.Failed -> { st.results.clear(); st.index = null; st.failed = true }
+                    }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastUi > 250 || event is FileSearchEvent.Source) {
+                        rebuild()
+                        // A slow render must not make the very next hit trigger another render.
+                        lastUi = android.os.SystemClock.elapsedRealtime()
+                    }
                 }
+            } finally {
+                st.scanning = false
+                rebuild()
             }
-            st.scanning = false
-            rebuild()
         }
     }
 
@@ -2617,14 +3161,44 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private fun closeSearch(node: SearchNode) {
         val rootKey = fileKey(node.root)
         searchState.remove(rootKey)?.job?.cancel()
-        if (currentKey == node.key) currentKey = rootKey
+        if (currentKey == node.key) currentKey = if(node.root.scheme=="index") node.root.path.takeUnless { it=="/" } ?: "g:index" else rootKey
         rebuild()
     }
 
-    /** Long-press menu "Open as archive": APKs aren't expandable by default; here we let it through and mount as a normal archive. */
-    fun openAsArchive(n: FileNode) {
-        forcedArchive.add(n.key)
-        toggleFile(n.copy(expandable = true))
+    fun openAsArchive(node: FileNode) {
+        val file = node.file
+        val key = node.key
+        viewModelScope.launch {
+            val detected = withContext(io) { com.twig.app.FileSniff.archiveExtension(file) }
+            val live = state.value.rows.filterIsInstance<FileNode>().firstOrNull { it.key == key }
+                ?: return@launch
+            val named = Archives.schemeFor(file)
+            val detectedScheme = detected?.let { Archives.schemeFor(com.twig.app.FileSniff.typedTwin(file, it)) }
+            val scheme = detectedScheme ?: named
+            val extension = if (detected != null && detectedScheme != named) detected else file.extension
+            val mime = OpenFiles.archiveMime(extension)
+            if (scheme == null || runCatching { FsRegistry.of(scheme) }.isFailure) {
+                requestOpenAsFallback(file, mime)
+                return@launch
+            }
+            if (live.reordering || loadingKeys.contains(key)) return@launch
+            val previousScheme = archiveSchemeFor(file)
+            val wasSqlite = isSqlite(file, key)
+            if (scheme != named) forcedArchiveSchemes[fileKey(file)] = scheme
+            else forcedArchiveSchemes.remove(fileKey(file))
+            forcedSqlite.remove(key)
+            pendingSqliteFallback.remove(key)
+            sqliteTree.close(key)
+            forcedArchive.add(key)
+            if (previousScheme != scheme || wasSqlite) {
+                if (collapseBranch(key)) leaveArchiveTarget(live)
+                children.remove(key)
+                mountRoots.remove(key)
+            }
+            if (key in expanded) return@launch
+            if (!children.containsKey(key)) pendingArchiveFallback[key] = mime
+            toggleFile(live.copy(expandable = true))
+        }
     }
 
     /**
@@ -2657,7 +3231,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     // render with the empty cache, flashing the "registered-at-load
                     // time" branch name before the new one lands.
                     (FsRegistry.of(n.file) as? GitFileSystem)?.invalidate()
-                    if (isExpanded) listChildren(n.file) else null
+                    if (isExpanded) listChildren(n.file, key) else null
                 }
             }
             loadingKeys.remove(key)
@@ -2668,8 +3242,271 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val indexSearchRoot = XFile("index", "/", true, canWrite=false)
+    private var indexSources = emptyList<FileNode>()
+    private var indexEpoch = 0L
+    private val indexChildren = HashMap<String,List<com.twig.app.index.IndexBrowserEntry>>()
+
+    private fun loadIndexSources(): List<FileNode> {
+        val libraries = com.twig.app.index.FileIndexes.runtime(getApplication()).libraries()
+        return libraries.zip(indexLibraryLabels(getApplication(), libraries)).map { (library, label) ->
+            val connection = library.connection
+            FileNode(library.root,1,true,false,
+                label=label,keyPrefix="index:source:${library.source.id}:",indexLibrary=library.source,
+                indexBrowse=true,indexRecords=true,sourceConnection=connection,
+                sourceIcon=connection?.type?.let(FileIcons::sourceIconOfType) ?: R.drawable.ic_storage_root)
+        }
+    }
+
+    private fun toggleIndexRoot(node: GroupNode) {
+        currentKey = node.key; currentDir = null
+        if (collapseIndexBranch(node.key, indexSearchRoot)) return
+        claimExpand(node.key)
+        accordionExpand(node.key)
+        rebuild()
+        val epoch = ++indexEpoch
+        viewModelScope.launch {
+            try {
+                val sources = withContext(io) { loadIndexSources() }
+                if (epoch != indexEpoch) return@launch
+                indexSources = sources
+                rebuild()
+            } catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException) throw e; emitError(e.message) }
+        }
+    }
+
+    private var indexReload: kotlinx.coroutines.Job? = null
+    private var indexReloading = false
+
+    /** Keep same-session rows stable; foreground re-entry discards them before reauthorization. */
+    fun reloadIndexBrowser(clearBeforeRead: Boolean = false) {
+        val opened=state.value.rows.filterIsInstance<FileNode>().filter { it.indexBrowse && it.key in expanded }
+        val epoch=++indexEpoch
+        indexReload?.cancel()
+        if (clearBeforeRead) indexChildren.clear()
+        if (!indexBranchOpen()) {
+            indexReloading = false
+            return
+        }
+        indexReloading = true
+        rebuild()
+        indexReload = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                val fresh=withContext(io) {
+                    val reloadContext = kotlin.coroutines.coroutineContext
+                    reloadContext.ensureActive()
+                    val sources=loadIndexSources()
+                    val listings=HashMap<String,List<com.twig.app.index.IndexBrowserEntry>>()
+                    opened.filter { node -> node.file.scheme=="file" || sources.any { it.file.scheme==node.file.scheme } }.forEach { node ->
+                        try {
+                            reloadContext.ensureActive()
+                            listings[node.key]=com.twig.app.index.FileIndexes.runtime(getApplication()).browseLibrary(checkNotNull(node.indexLibrary),node.file,node.indexRecords) {
+                                reloadContext.ensureActive()
+                            }
+                        } catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException) throw e }
+                    }
+                    sources to listings
+                }
+                if(epoch != indexEpoch) return@launch
+                indexSources=fresh.first
+                indexChildren.clear()
+                fresh.second.forEach { (key, rows) -> indexChildren[key] = sortIndexRows(key, rows) }
+                rebuild()
+            } catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException) throw e; emitError(e.message) }
+            finally {
+                if (indexReload === coroutineContext[kotlinx.coroutines.Job]) {
+                    indexReloading = false
+                    rebuild()
+                }
+            }
+        }
+        indexReload?.start()
+    }
+
+    /** Reuse ordinary sorting and overrides, while retaining stored totals and record timestamps. */
+    private fun sortIndexRows(key: String, rows: List<com.twig.app.index.IndexBrowserEntry>): List<com.twig.app.index.IndexBrowserEntry> {
+        val root = keyFile[key] ?: return rows
+        val byPath = rows.associateBy { it.entry.path }
+        val files = rows.map { row ->
+            val file = row.entry.toFile(root.scheme)
+            row.indexedMs?.let { file.copy(lastModified=it) } ?: file
+        }
+        return sortList(key, files).map { byPath.getValue(it.path) }
+    }
+
+    private fun addIndexedFile(rows: MutableList<Node>, node: FileNode) {
+        val key = node.key
+        val exp = key in expanded
+        val anchor = indexAnchor(node)
+        val readOnlyFile = if (node.file.canWrite) node.file.copy(canWrite = false) else node.file
+        keyFile[key] = readOnlyFile
+        rows += node.copy(file = readOnlyFile, expanded = exp || fileKey(anchor) in searchState, loading = key in loadingKeys)
+        addAttachments(rows, anchor, node.depth)
+        if (exp) {
+            val children = indexChildren[key].orEmpty().map { row ->
+                val file = row.entry.toFile(node.file.scheme)
+                FileNode(file,node.depth+1,file.isDir && !file.isSymbolicLink,false,
+                    label=if(node.indexRecords) file.path else null,
+                    keyPrefix=if(node.indexRecords) "index:scope:${node.indexLibrary?.id}:${fileKey(file)}:" else node.keyPrefix,
+                    indexLibrary=node.indexLibrary,sourceConnection=node.sourceConnection,indexBrowse=true,indexEntry=row)
+            }
+            children.forEach { addIndexedFile(rows, it) }
+        }
+    }
+
+    private fun toggleIndexedFile(node: FileNode) {
+        if(!node.expandable) return
+        currentKey=node.key; currentDir=null
+        if (collapseIndexBranch(node.key, indexAnchor(node))) return
+        claimExpand(node.key)
+        if(!loadingKeys.add(node.key)) { rebuild(); return }
+        rebuild()
+        val epoch = indexEpoch
+        viewModelScope.launch {
+            try {
+                val result=withContext(io) {
+                    val root=node.file
+                    com.twig.app.index.FileIndexes.runtime(getApplication()).browseLibrary(checkNotNull(node.indexLibrary),root,node.indexRecords) to root
+                }
+                if (epoch != indexEpoch) return@launch
+                indexChildren[node.key]=sortIndexRows(node.key,result.first)
+                val mine=landExpand(node.key)
+                if(mine) { accordionExpand(node.key); if(currentKey==node.key) currentDir=result.second.copy(canWrite=false) }
+                rebuild()
+            } catch(e: Exception) {
+                landExpand(node.key); rebuild()
+                if(e is kotlinx.coroutines.CancellationException) throw e
+                emitError(e.message)
+            } finally { loadingKeys.remove(node.key); rebuild() }
+        }
+    }
+
+    internal fun resolveIndexRoot(node: FileNode): XFile {
+        node.sourceConnection?.let { schemeForConn(it) }
+        return node.file
+    }
+
+    /** Match the live tree's entry. A backend's standalone stat can differ from its listing. */
+    internal fun resolveIndexedEntry(file: XFile): XFile? {
+        val fs = FsRegistry.of(file)
+        val parent = XFile(file.scheme, file.parentPath, isDir = true)
+        val entries = if (fs is LocalFileSystem) fs.listForBrowsing(parent) else fs.list(parent)
+        return entries.firstOrNull { it.path == file.path }
+    }
+
+    private fun indexAnchor(node: FileNode) = XFile("index",node.key,true,displayName=node.label ?: node.file.name,canWrite=false)
+
+    private fun indexBranchOpen() = "g:index" in expanded || fileKey(indexSearchRoot) in searchState
+
+    private fun collapseIndexBranch(rowKey: String, searchAnchor: XFile): Boolean {
+        val collapsed = collapseBranch(rowKey)
+        val search = searchState.remove(fileKey(searchAnchor))
+        if (!collapsed && search == null) return false
+        search?.job?.cancel()
+        keptOpen.remove(rowKey)
+        rebuild()
+        return true
+    }
+
+    internal fun indexSearchNode(root: XFile): FileNode? = state.value.rows.filterIsInstance<FileNode>().firstOrNull { it.key==root.path && it.indexBrowse }
+
+    fun isIndexBrowsing(): Boolean = when (val selected = state.value.rows.firstOrNull { it.key == currentKey }) {
+        is GroupNode -> selected.id == "index"
+        is FileNode -> selected.indexBrowse
+        is SearchNode -> selected.root.scheme == "index"
+        else -> false
+    }
+
+    /** The action strip follows the selected index scope, including its result heading. */
+    fun indexSearchTarget(): Node? {
+        val rows = state.value.rows
+        val selected = rows.firstOrNull { it.key == currentKey }
+        return when (selected) {
+            is GroupNode -> selected.takeIf { it.id == "index" }
+            is FileNode -> selected.takeIf { it.indexBrowse && it.file.isDir }
+            is SearchNode -> if (selected.root.scheme == "index") {
+                indexSearchNode(selected.root) ?: rows.filterIsInstance<GroupNode>().firstOrNull { it.id == "index" }
+            } else null
+            else -> null
+        }
+    }
+
+    /** Search the stored facts only, across all current libraries or one directory. */
+    fun startIndexSearch(
+        node: FileNode?,
+        pattern: String,
+        filter: com.twig.app.index.IndexFilter = com.twig.app.index.IndexFilter(),
+        sizeInput: Pair<String, String>? = null,
+    ) {
+        val root=node?.let(::indexAnchor) ?: indexSearchRoot
+        val key=fileKey(root)
+        searchState.remove(key)?.job?.cancel()
+        val search=SearchState(pattern, filter = filter, sizeInput = sizeInput)
+        searchState[key]=search
+        currentKey="search:$key"; currentDir=null
+        rebuild()
+        search.job=viewModelScope.launch {
+            val libraries=HashMap<String,com.twig.app.index.FileIndexSource>()
+            try {
+                val (targets, hits) = withContext(io) {
+                    val scanContext = kotlin.coroutines.coroutineContext
+                    val found=ArrayList<XFile>()
+                    val runtime=com.twig.app.index.FileIndexes.runtime(getApplication())
+                    val query = IndexNameQuery(pattern)
+                    val targets=if(node==null) loadIndexSources() else listOf(node)
+                    for(target in targets) {
+                        val library=checkNotNull(target.indexLibrary)
+                        runtime.searchStored(library, target.file, query, { scanContext.ensureActive() }) { file ->
+                            if (filter.accepts(file) && libraries.putIfAbsent(fileKey(file), library) == null) {
+                                found += file
+                            }
+                            found.size<5000
+                        }
+                        if(found.size>=5000) break
+                    }
+                    targets to found
+                }
+                if (node == null) indexSources = targets
+                search.libraries=libraries
+                search.results.addAll(hits); search.truncated=hits.size>=5000
+            } catch(e: Exception) {
+                if(e is kotlinx.coroutines.CancellationException) throw e
+                search.failed=true; emitError(e.message)
+            } finally { search.scanning=false; rebuild() }
+        }
+    }
+
+    fun deleteIndex(node: FileNode, exclude: Boolean = false, onFinished: (() -> Unit)? = null) {
+        if (!node.indexBrowse || node.indexRecords || !node.file.isDir) return
+        val library = node.indexLibrary ?: return
+        indexEpoch++
+        viewModelScope.launch {
+            try {
+                withContext(io) {
+                    val runtime = com.twig.app.index.FileIndexes.runtime(getApplication())
+                    runtime.deleteStored(node.file, exclude, library)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                emitError(e.message)
+            } finally {
+                reloadIndexBrowser()
+                onFinished?.invoke()
+            }
+        }
+    }
+
+    private fun leaveArchiveTarget(node: FileNode) {
+        if (mountRoots.containsKey(node.key)) {
+            runCatching { FsRegistry.of(node.file).parentOf(node.file) }.getOrNull()
+                ?.let { currentDir = it }
+        }
+    }
+
     private fun toggleFile(n: FileNode) {
-        if (!n.expandable) return
+        if (pendingPin?.key == n.key) return
+        if (!n.expandable || n.reordering) return
+        if (n.indexBrowse) { toggleIndexedFile(n); return }
         closeAllInfo()
         if (isSqlite(n.file, n.key)) { toggleSqlite(n); return }
         if (n.file.isDir) currentDir = n.file
@@ -2709,10 +3546,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 searchState.remove(key)?.job?.cancel()
                 // Collapsing an archive: paste target must not stay inside the
                 // archive — fall back to the containing directory.
-                if (mountRoots.containsKey(key)) {
-                    runCatching { FsRegistry.of(n.file).parentOf(n.file) }.getOrNull()
-                        ?.let { currentDir = it }
-                }
+                leaveArchiveTarget(n)
                 rebuild()
             }
             searchState.containsKey(key) -> {
@@ -2761,6 +3595,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     // expands instantly), but no auto-expand, no currentDir move,
                     // no error dialog (see pendingExpand).
                     val mine = landExpand(key)
+                    val fallback = pendingArchiveFallback.remove(key)
                     r.fold(
                         {
                             putListing(key, it)
@@ -2783,7 +3618,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                             val keepOpen = mine && AndroidDataAccess.isRoot(n.file)
                             if (keepOpen) accordionExpand(key)
                             rebuild()
-                            if (mine && !keepOpen) emitFailure(it, n.file)
+                            if (mine && !keepOpen) {
+                                if (fallback != null && it !is ArchivePasswordException && !AndroidDataAccess.supports(n.file)) {
+                                    requestOpenAsFallback(n.file, fallback)
+                                } else emitFailure(it, n.file)
+                            }
                         },
                     )
                     // The branch didn't end up open (abandoned or failed): an icon
@@ -2795,6 +3634,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun toggleServer(n: ServerNode) {
+        if (isSortingGroup(groupIdFor(n.conn))) return
         closeAllInfo()
         val key = n.key
         currentKey = key
@@ -2860,9 +3700,9 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * delegated to [Connections.ensure] (the single source of truth); this method
      * only maintains the VM's reverse-lookup table.
      */
-    private fun schemeForConn(conn: SavedConnection): String {
+    internal fun schemeForConn(conn: SavedConnection, recheck: Boolean = false): String {
         val nodeKey = "s:${conn.label()}"
-        serverScheme[nodeKey]?.let { return it }
+        if (!recheck) serverScheme[nodeKey]?.let { return it }
         val s = Connections.ensure(getApplication(), conn) { info -> serverInfo[conn.label()] = info }
         serverScheme[nodeKey] = s
         schemeToConn[s] = conn
@@ -3000,48 +3840,59 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private var favoriteSortOrder: List<String>? = null
-    private var websiteSortOrder: List<String>? = null
-    val sortingFavorites: Boolean get() = favoriteSortOrder != null
-    val sortingWebsites: Boolean get() = websiteSortOrder != null
-    val sortingItems: Boolean get() = sortingFavorites || sortingWebsites
+    private val connectionGroups = setOf("lan", "nfs", "ftp", "sftp", "dav", "s3", "media")
+    private var sortingGroup: String? = null
+    private var pendingItemOrder: List<String>? = null
+    val sortingItems: Boolean get() = sortingGroup != null
+
+    fun isSortingGroup(group: String): Boolean = sortingGroup == group
+
+    private fun canSortGroup(group: String): Boolean =
+        group == "fav" || group == "websites" || group == "cmp" || group == "saf" || group in connectionGroups
 
     fun startItemSorting(group: String) {
-        require(group == "fav" || group == "websites")
+        require(canSortGroup(group))
         saveItemOrder()
-        favoriteSortOrder = if (group == "fav") FavoritesStore.all(getApplication()).map { it.id } else null
-        websiteSortOrder = if (group == "websites") com.twig.app.WebsiteStore.all(getApplication()).map { it.id } else null
+        sortingGroup = group
         expanded.add("g:$group")
         rebuild()
     }
 
     fun finishItemSorting() {
         saveItemOrder()
-        favoriteSortOrder = null
-        websiteSortOrder = null
+        sortingGroup = null
         rebuild()
     }
 
     /** Move only after the adapter has caught up with the preceding tree update. */
     fun moveSortedItem(source: String, target: String, displayedKeys: List<String>): Boolean {
-        if (!sortingItems) return false
-        val nodes = state.value.rows.filter { it.reordering }
-        val keys = nodes.map { it.key }
-        if (keys != displayedKeys) return false
-        val from = keys.indexOf(source)
-        val to = keys.indexOf(target)
+        val items = state.value.rows.filter { it.reordering }
+        if (items.map { it.key } != displayedKeys) return false
+        val from = displayedKeys.indexOf(source)
+        val to = displayedKeys.indexOf(target)
         if (from < 0 || to < 0 || from == to) return false
-        val moved = nodes.toMutableList().apply { add(to, removeAt(from)) }
-        if (sortingFavorites) favoriteSortOrder = moved.filterIsInstance<FavoriteNode>().map { it.fav.id }
-        else websiteSortOrder = moved.filterIsInstance<WebsiteNode>().map { it.site.id }
+        pendingItemOrder = items.map { it.sortId }.toMutableList().apply { add(to, removeAt(from)) }
         rebuild()
         return true
     }
 
     /** Persist on drop; ordinary directory expansion never writes ordering. */
     fun saveItemOrder() {
-        favoriteSortOrder?.let { FavoritesStore.reorder(getApplication(), it) }
-        websiteSortOrder?.let { com.twig.app.WebsiteStore.reorder(getApplication(), it) }
+        val order = pendingItemOrder ?: return
+        val app = getApplication<Application>()
+        when (sortingGroup) {
+            "fav" -> FavoritesStore.reorder(app, order)
+            "websites" -> WebsiteStore.reorder(app, order)
+            "cmp" -> CompareStore.reorder(app, order)
+            "saf" -> Prefs.setDocumentTreeOrder(app, order)
+            in connectionGroups -> ConnectionStore.reorder(app, order)
+        }
+        pendingItemOrder = null
+    }
+
+    private fun <T> orderedGroupItems(group: String, items: List<T>, idOf: (T) -> String): List<T> {
+        val order = pendingItemOrder
+        return if (isSortingGroup(group) && order != null) items.inSavedItemOrder(order, idOf) else items
     }
 
     fun addFavorite(fav: Favorite) {
@@ -3113,7 +3964,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * dialog to retry).
      */
     fun toggleFavorite(node: FavoriteNode, password: String?, onResult: (Boolean, String?) -> Unit) {
-        if (sortingFavorites) return
+        if (isSortingGroup("fav")) return
         closeAllInfo()
         val key = node.key
         currentKey = key
@@ -3278,25 +4129,29 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * go through the claim/land/[abandoned] dance (session restore, favorites) and so have nothing meaningful to check.
      */
     private fun listChildren(file: XFile, rowKey: String? = null): Listing =
-        if (file.isDir) {
+        if (file.scheme == "trash" && file.path == "/") {
+            val fs = FsRegistry.of(file)
+            val root = (fs as? com.twig.app.TrashFileSystem)?.listRoot()
+            if (root == null) Listing(fs.list(file)) else Listing(root.children, trashNotices = root.notices)
+        } else if (file.isDir) {
             val fs = FsRegistry.of(file)
             val app = getApplication<Application>()
             if (file.scheme == "file" && file.path == PrivateSpace.directory(app).path) {
                 PrivateSpace.ensureDirectory(app)
             }
-            val listed = runCatching { fs.list(file) }
+            val listed = runCatching { if (fs is LocalFileSystem) fs.listForBrowsing(file) else fs.list(file) }
             // Android can deny enumerating / while allowing direct access to known children.
             // These are navigation shortcuts only: filesystem listings must still fail for
             // copy, comparison and recursive scans rather than pretending this is a complete root.
             val rootShortcuts = if (file.scheme == "file" && file.path == "/" && listed.getOrNull().isNullOrEmpty()) {
                 listOf("/system", "/vendor", "/product", "/system_ext", "/apex", "/odm", "/oem", "/proc", "/mnt", "/storage", "/etc")
-                    .mapNotNull { path -> runCatching { fs.stat(path) }.getOrNull()?.takeIf { it.isDir && it.canRead } }
+                    .mapNotNull { path -> runCatching { fs.stat(path) }.getOrNull()?.takeIf { it.isDir && it.isReadable } }
             } else emptyList()
             val granted = if (AndroidDataAccess.isRoot(file)) AndroidDataAccess.instance?.let { access ->
                 (listOfNotNull(access.ownFolder(file)) + access.grantedFolders(file)).distinctBy { it.path }
             }.orEmpty() else emptyList()
             val ownChild = if (file.scheme == "file") PrivateSpace.navigationChild(app, file.path)?.takeIf {
-                runCatching { fs.stat(app.applicationInfo.dataDir) }.getOrNull()?.let { own -> own.isDir && own.canRead } == true
+                runCatching { fs.stat(app.applicationInfo.dataDir) }.getOrNull()?.let { own -> own.isDir && own.isReadable } == true
             } else null
             val kids = when {
                 rootShortcuts.isNotEmpty() -> rootShortcuts
@@ -3306,7 +4161,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             }.let { entries -> if (ownChild != null && entries.none { it.path == ownChild.path }) entries + ownChild else entries }
             Listing(
                 children = kids,
-                trashNotices = (fs as? com.twig.app.TrashFileSystem)?.notices?.takeIf { file.path == "/" },
                 dataRootAccess = if (AndroidDataAccess.isRoot(file)) file.path to (listed.getOrNull()?.let {
                     AndroidDataAccess.instance?.hasFullListing(file, it) == true
                 } == true) else null,
@@ -3354,7 +4208,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * [file]; if not, return false so the UI can ask again.
      * [save] decides whether to persist it ([Prefs.setArchivePassword]).
      */
-    fun unlockArchive(file: XFile, password: String, save: Boolean, onResult: (Boolean) -> Unit) {
+    fun unlockArchive(file: XFile, password: String, save: Boolean, expand: Boolean = true, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = runCatching {
                 withContext(io) {
@@ -3369,20 +4223,40 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             if (!ok) return@launch
             if (save) Prefs.setArchivePassword(getApplication(), archivePwKey(file), password)
             // The previous expansion failed, so its children aren't cached — go through the full mount again here.
-            children.remove(fileKey(file))
-            expandFileNode(file)
+            if (expand) {
+                children.remove(fileKey(file))
+                expandFileNode(file)
+            }
         }
+    }
+
+    /** Same mounting, saved passwords and nested-archive cache policy as tree expansion. */
+    internal suspend fun extractionSources(file: XFile): List<XFile> = withContext(io) {
+        var contents = listChildren(file).children
+        // A tar's conventional ./ prefix is its root, not an enclosing directory.
+        while (contents.size == 1 && contents.single().isDir && contents.single().name == ".") {
+            val root = contents.single()
+            contents = FsRegistry.of(root).list(root)
+        }
+        contents
+    }
+
+    internal suspend fun extractionNeedsMaterialization(file: XFile): Boolean = withContext(io) {
+        materializeConfirmNeeded(file, fileKey(file)) != null
     }
 
     /** Password storage key: use the **file the user tapped** (not the cache copy's path), so changing device cache doesn't break it. */
     private fun archivePwKey(file: XFile): String = "${file.scheme}:${file.path}"
+
+    private fun archiveSchemeFor(file: XFile): String? =
+        if (file.isDir) null else forcedArchiveSchemes[fileKey(file)] ?: Archives.schemeFor(file)
 
     /**
      * Archive file → (matching ArchiveFileSystem, the XFile that actually gets mounted).
      * Materialization rules match [listChildren] exactly — extracted because both places need them. IO thread.
      */
     private fun archiveTarget(file: XFile, rowKey: String? = null): Pair<ArchiveFileSystem, XFile> {
-        val scheme = Archives.schemeFor(file) ?: throw FsException(str(R.string.err_unsupported_type))
+        val scheme = archiveSchemeFor(file) ?: throw FsException(str(R.string.err_unsupported_type))
         val afs = FsRegistry.of(scheme) as ArchiveFileSystem
         val needLocal = needsLocalMaterialization(file)
         return afs to if (needLocal) localArchive(file, rowKey) else file
@@ -3408,7 +4282,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun materializeConfirmNeeded(file: XFile, rowKey: String): XFile? {
         if (rowKey in confirmedMaterialize) return null
-        Archives.schemeFor(file) ?: return null
+        archiveSchemeFor(file) ?: return null
         if (!needsLocalMaterialization(file)) return null
         if (file.size in 1 until materializeConfirmBytes) return null
         val out = archiveCacheFile(file)
@@ -3434,12 +4308,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun answerMaterializeConfirm(file: XFile, proceed: Boolean) {
         _state.value = _state.value.copy(confirmMaterialize = null)
+        val fileKey = fileKey(file)
+        val key = currentKey?.takeIf { it == EXTERNAL_KEY_PREFIX + fileKey } ?: fileKey
         if (!proceed) {
-            pendingSqliteSearch.remove(fileKey(file))
-            pendingSqliteSql.remove(fileKey(file))
+            pendingArchiveFallback.remove(key)
+            pendingSqliteFallback.remove(key)
+            pendingSqliteSearch.remove(key)
+            pendingSqliteSql.remove(key)
             return
         }
-        confirmedMaterialize.add(fileKey(file))
+        confirmedMaterialize.add(key)
         expandFileNode(file)
     }
 
@@ -3447,13 +4325,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private fun expandFileNode(file: XFile) {
         val key = fileKey(file)
         if (externalMount?.let { fileKey(it) } == key) {
-            mountExternal(file) // It uses the EXTERNAL_KEY_PREFIX key family internally.
+            val external = state.value.rows.filterIsInstance<FileNode>()
+                .firstOrNull { it.key == EXTERNAL_KEY_PREFIX + key }
+            if (external != null && (isSqlite(file, external.key) || pendingArchiveFallback.containsKey(external.key))) {
+                expanded.remove(external.key)
+                toggleFile(external.copy(expandable = true))
+            } else mountExternal(file)
             return
         }
         val node = _state.value.rows.filterIsInstance<FileNode>().firstOrNull { it.key == key }
         if (node != null) {
             expanded.remove(key) // toggleFile toggles; ensure it starts collapsed.
-            toggleFile(node)
+            toggleFile(node.copy(expandable = node.expandable || isSqlite(file, key) || pendingArchiveFallback.containsKey(key)))
         }
     }
 
@@ -3509,7 +4392,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Building the tree ----
 
+    private val rebuildHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var rebuildScheduled = false
+
     private fun rebuild() {
+        // A scheduled rebuild is older than this one; drop it instead of rendering twice.
+        if (rebuildScheduled) {
+            rebuildScheduled = false
+            rebuildHandler.removeCallbacksAndMessages(null)
+        }
         pruneUsage()
         val trashEnabled = Prefs.trashEnabled(getApplication())
         if (trashEnabled && !trashPresenceLoaded && trashRefresh?.isActive != true) refreshTrashRoot()
@@ -3571,9 +4462,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 addGroup(rows, "cmp", str(R.string.compare_saved))
             }
             repeat(4) { addNextRoot() }
-            if (trashEnabled && (!trashPresenceLoaded ||
-                    children[fileKey(XFile("trash", "/", isDir = true))]?.isNotEmpty() != false || trashNotices.isNotEmpty())) {
-                addFile(rows, XFile("trash", "/", isDir = true, canWrite = false), 0, str(R.string.trash_title))
+            if (trashEnabled && showsTrashRoot()) {
+                addFile(rows, trashRoot, 0, str(R.string.trash_title))
             }
             while (orderedRoots.hasNext()) addNextRoot()
         }
@@ -3584,7 +4474,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 val anchor = rows[index] as FileNode
                 rows.add(index, InfoNode(anchor.file, anchor.depth + 1,
                     com.twig.app.FileInfo.selection(getApplication(), info.targets, info.scan.stat),
-                    scanning = info.scan.scanning, selection = true))
+                    scanning = info.scan.scanning, selection = true, dirStat = info.scan.stat))
             }
         }
         // Auto-close and discard the cache of info cards whose containing directory was collapsed (so no card row was built).
@@ -3600,7 +4490,10 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         // Auto-cancel and discard search tasks whose root row is no longer visible (ancestor collapsed), same as info cards.
         val liveSearch = rows.mapNotNullTo(HashSet()) { (it as? SearchNode)?.let { n -> fileKey(n.root) } }
         searchState.keys.toList().forEach { k ->
-            if (k !in liveSearch) {
+            // Reauthorization hides index owners temporarily; their searches must survive
+            // until the final list can distinguish a reload from an actual collapse.
+            val reloadingIndex = indexReloading && k.startsWith("f:index:") && indexBranchOpen()
+            if (k !in liveSearch && !reloadingIndex) {
                 searchState.remove(k)?.job?.cancel()
                 if (currentKey == "search:$k") currentKey = null // The highlight used to point at it; if the row is gone, don't leave it dangling.
             }
@@ -3626,7 +4519,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val databases = rows.filterIsInstance<FileNode>().filter { isSqlite(it.file, it.key) }
         sqliteTree.retain(databases.filter { it.expanded }.mapTo(HashSet()) { it.key }, databases.mapTo(HashSet()) { it.key })
         _state.value = State(rows, currentDir, currentKey, _state.value.error, null, null,
-            restoring || revealLoadingKey != null, revealLoadingKey ?: scrollKey)
+            restoring || revealingPath || revealLoadingKey != null || pendingPin != null || indexReloading, revealLoadingKey ?: scrollKey,
+            openAsFallback = _state.value.openAsFallback)
     }
 
     private fun addFile(
@@ -3638,6 +4532,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         /** See [FileNode.keyPrefix]; the whole subtree must carry it, otherwise archive entries would clash with the row at their original location. */
         keyPrefix: String = "",
         gridMode: Int = -1,
+        reordering: Boolean = false,
     ) {
         // Storage shortcuts also occur below / at their real paths. Distinguish
         // that row from the shortcut so accordion ancestry and DiffUtil stay local.
@@ -3649,22 +4544,26 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val rowPrefix = if (keyPrefix.isEmpty() && depth > 0 && fileKey in storageShortcutKeys)
             TreeKeys.NESTED_STORAGE_PREFIX else keyPrefix
         val key = rowPrefix + fileKey
-        val expandable = file.isDir || expandableArchive(file, key) || isSqlite(file, key)
+        val sqlite = isSqlite(file, key)
+        val expandable = file.isDir || expandableArchive(file, key) || sqlite
         if (expandable) keyFile[key] = file
         val exp = expandable && expanded.contains(key)
+        val needsDataGrant = file.path !in readableDataRoots && AndroidDataAccess.isRootHint(file)
         // A directory with a search result hangs shows the chevron as "expanded" (even if not actually expanded) — visually echoing the search-result virtual directory below; this only affects the icon, the actual children list is still only fetched/rendered when exp is true, so a collapsed directory that starts a search won't also show its original files/dirs below.
         rows += FileNode(
-            file, depth, expandable, exp || searchState.containsKey(key),
-            label, capacity, busy(key) || sqliteTree.loading(key), rowPrefix,
+            file, depth, expandable, !reordering && (exp || searchState.containsKey(key)),
+            label, capacity ?: remoteCapacity(file), busy(key) || sqliteTree.loading(key), rowPrefix,
             DirectoryCounts.known(file, showHidden),
             if (usageOf(key) != null) 0 else gridMode,
             usage = usageOf(key),
             keptOpen = exp && key in keptOpen,
+            reordering = reordering,
             hasVirtualChildren = searchState.containsKey(fileKey) || gitInfo.containsKey(fileKey) ||
-                resticRepos.contains(fileKey) || (AndroidDataAccess.isRoot(file) && file.path !in readableDataRoots),
+                resticRepos.contains(fileKey) || needsDataGrant,
         )
-        addAttachments(rows, file, depth)
-        if (exp && isSqlite(file, key)) {
+        if (reordering) return
+        addAttachments(rows, file, depth, expandableFile = expandable && !file.isDir, sqlite = sqlite)
+        if (exp && sqlite) {
             rows.addAll(sqliteTree.rows(key, depth + 1))
         } else if (exp) {
             // Put the git virtual root first, no need to dig through a pile of real files.
@@ -3682,11 +4581,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     rows += ActionNode("trash_notice:$key:$index", text, depth + 1, informational = true)
                 }
             }
-            if (AndroidDataAccess.isRoot(file) && file.path !in readableDataRoots) {
+            if (needsDataGrant) {
                 rows += ActionNode(AndroidDataAccess.ACTION_PREFIX + file.path,
                     str(R.string.android_data_grant), depth + 1)
             }
-            if (resticRepos.contains(fileKey(file))) addRestic(rows, file, depth + 1)
+            addResticIfDetected(rows, file, depth + 1)
         }
     }
 
@@ -3708,7 +4607,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * Favorite rows don't go through [addFile], but their menu can still open
      * properties / start a search — so this method is shared between the two.
      */
-    private fun addAttachments(rows: MutableList<Node>, file: XFile, depth: Int) {
+    private fun addAttachments(
+        rows: MutableList<Node>,
+        file: XFile,
+        depth: Int,
+        expandableFile: Boolean = false,
+        sqlite: Boolean = false,
+    ) {
         val key = fileKey(file)
         // The same directory may appear multiple times in the tree (favorite + its
         // original position in the storage tree, the same directory in search results,
@@ -3723,6 +4628,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 hashing = hashing.contains(key),
                 dirStat = dirScan[key]?.stat,
                 scanning = dirScan[key]?.scanning == true,
+                expandableFile = expandableFile,
+                sqlite = sqlite,
             )
         }
         searchState[key]?.let { st ->
@@ -3730,8 +4637,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 file, depth + 1, st.pattern, st.scanning,
                 matchedFiles = st.results.count { !it.isDir },
                 matchedDirs = st.results.count { it.isDir },
+                index = st.index, truncated = st.truncated, failed = st.failed, filter = st.filter,
+                sizeInput = st.sizeInput,
             )
-            st.results.forEach { addFile(rows, it, depth + 2) }
+            val results = if (file.scheme == "index") sortList(file.path, st.results) else st.results
+            results.forEach { result ->
+                if (file.scheme == "index") addIndexedFile(rows, FileNode(result, depth + 2,
+                    result.isDir && !result.isSymbolicLink, false, keyPrefix="index:search:$key:",
+                    indexLibrary=st.libraries[fileKey(result)],
+                    sourceConnection=indexSources.firstOrNull { it.indexLibrary==st.libraries[fileKey(result)] }?.sourceConnection,
+                    indexBrowse=true))
+                else addFile(rows, result, depth + 2)
+            }
         }
     }
 
@@ -3757,8 +4674,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         return Listing.Git(key, dir, scheme, label, cheap)
     }
 
-    private fun addRestic(rows: MutableList<Node>, repoDir: XFile, depth: Int) {
-        val nodeKey = "restic:${fileKey(repoDir)}"
+    private fun addResticIfDetected(rows: MutableList<Node>, dir: XFile?, depth: Int) {
+        if (dir == null) return
+        val dirKey = fileKey(dir)
+        if (dirKey !in resticRepos) return
+        val nodeKey = "restic:$dirKey"
         // "Unlocked" = the repo is open **AND** the snapshot list was also fetched.
         // If we only checked resticScheme, a single "open succeeded, list snapshots
         // failed" would pin this row as unlocked forever, yet tapping it expands to
@@ -3766,7 +4686,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         // re-walks the unlock path on tap, self-healing.
         val unlocked = resticScheme.containsKey(nodeKey) && children.containsKey(nodeKey)
         val exp = expanded.contains(nodeKey)
-        rows += ResticNode(repoDir, depth, exp, unlocked, busy(nodeKey))
+        rows += ResticNode(dir, depth, exp, unlocked, busy(nodeKey))
         if (exp && unlocked) {
             // fs-restic is a pure JVM module with no string resources available, so
             // the "latest" virtual directory (path=="/latest") only carries the raw,
@@ -3782,58 +4702,49 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         if (id != "cmp" && !rootVisible(id)) return
         val key = "g:$id"
         val exp = expanded.contains(key)
-        rows += GroupNode(id, label, exp)
+        val hasSearch = id == "index" && fileKey(indexSearchRoot) in searchState
+        rows += GroupNode(id, label, exp || hasSearch, sortable = id == "index" || canSortGroup(id))
+        if (id == "index") addAttachments(rows, indexSearchRoot, 0)
         if (!exp) return
         val app = getApplication<Application>()
         when (id) {
-            "lan", "nfs", "ftp", "sftp", "dav", "s3" -> {
-                val type = when (id) {
-                    "lan" -> "smb"
-                    "dav" -> "webdav"
-                    else -> id
-                }
-                for (conn in ConnectionStore.all(app).filter { it.type == type }) addServer(rows, conn)
-                val label = when (type) {
-                    "smb" -> str(R.string.action_add_smb)
-                    "nfs" -> str(R.string.action_add_nfs)
-                    "ftp" -> str(R.string.action_add_ftp)
-                    "sftp" -> str(R.string.action_add_sftp)
-                    "s3" -> str(R.string.action_add_s3)
-                    else -> str(R.string.action_add_webdav)
-                }
-                rows += ActionNode("add_$type", label)
-                // Another Twig's WiFi sharing is WebDAV — scanning saves it directly as a WebDAV connection.
-                if (type == "webdav") rows += ActionNode("add_scan_twig", str(R.string.share_scan))
+            "index" -> {
+                indexSources.forEach { source -> addIndexedFile(rows, source) }
             }
-            // The only group holding two types: Jellyfin and Emby endpoints share the
-            // same origin and the same FileSystem implementation; splitting them into
-            // two groups would just add a near-identical layer to the sidebar.
-            "media" -> {
-                for (conn in ConnectionStore.all(app).filter { it.isMediaServer() }) addServer(rows, conn)
-                rows += ActionNode("add_jellyfin", str(R.string.action_add_jellyfin))
-                rows += ActionNode("add_emby", str(R.string.action_add_emby))
+            in connectionGroups -> {
+                val saved = ConnectionStore.all(app).filter { groupIdFor(it) == id }
+                val sorting = isSortingGroup(id)
+                for (conn in orderedGroupItems(id, saved, SavedConnection::label)) addServer(rows, conn, sorting)
+                when (id) {
+                    "lan" -> rows += ActionNode("add_smb", str(R.string.action_add_smb))
+                    "nfs" -> rows += ActionNode("add_nfs", str(R.string.action_add_nfs))
+                    "ftp" -> rows += ActionNode("add_ftp", str(R.string.action_add_ftp))
+                    "sftp" -> rows += ActionNode("add_sftp", str(R.string.action_add_sftp))
+                    "s3" -> rows += ActionNode("add_s3", str(R.string.action_add_s3))
+                    "dav" -> {
+                        rows += ActionNode("add_webdav", str(R.string.action_add_webdav))
+                        rows += ActionNode("add_scan_twig", str(R.string.share_scan))
+                    }
+                    "media" -> {
+                        rows += ActionNode("add_jellyfin", str(R.string.action_add_jellyfin))
+                        rows += ActionNode("add_emby", str(R.string.action_add_emby))
+                    }
+                }
             }
             "websites" -> {
-                val saved = com.twig.app.WebsiteStore.all(app)
-                val order = websiteSortOrder
-                val sites = if (order == null) saved else {
-                    val byId = saved.associateBy { it.id }
-                    (order + saved.map { it.id }).distinct().mapNotNull { byId[it] }
-                }
-                sites.forEach { rows += WebsiteNode(it, reordering = sortingWebsites) }
+                val sites = orderedGroupItems(id, WebsiteStore.all(app)) { it.id }
+                sites.forEach { rows += WebsiteNode(it, reordering = isSortingGroup(id)) }
                 rows += ActionNode("add_website", str(R.string.website_add))
             }
             "saf" -> {
-                safRoots().forEach { addFile(rows, it, 1) }
+                val sorting = isSortingGroup(id)
+                orderedGroupItems(id, safRoots(), XFile::path).forEach {
+                    addFile(rows, it, depth = 1, reordering = sorting)
+                }
                 rows += ActionNode("add_saf", str(R.string.action_add_saf))
             }
             "fav" -> {
-                val saved = FavoritesStore.all(app)
-                val order = favoriteSortOrder
-                val favs = if (order == null) saved else {
-                    val byId = saved.associateBy { it.id }
-                    (order + saved.map { it.id }).distinct().mapNotNull { byId[it] }
-                }
+                val favs = orderedGroupItems(id, FavoritesStore.all(app)) { it.id }
                 if (favs.isEmpty()) rows += ActionNode("fav_hint", str(R.string.fav_hint))
                 else {
                     val conns = ConnectionStore.all(app).associateBy { it.label() }
@@ -3841,13 +4752,14 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             "cmp" -> {
-                for (s in CompareStore.all(app)) rows += CompareNode(s, depth = 1)
+                val sessions = orderedGroupItems(id, CompareStore.all(app)) { it.id }
+                sessions.forEach { rows += CompareNode(it, depth = 1, reordering = isSortingGroup(id)) }
             }
         }
     }
 
     /**
-     * Authorized document trees, one row each (in the order the system returns them).
+     * Authorized document trees, one row each. New grants follow the saved order.
      *
      * Row names come in two flavors: **third-party app providers use the app name**
      * (see [SafFileSystem.providerApp] — their document id is a real path, with a
@@ -3869,7 +4781,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 Triple(file, SafFileSystem.providerApp(app, file)?.label, tail)
             }.getOrNull()
         }
-        return roots.map { (file, appLabel, tail) ->
+        val order = Prefs.documentTreeOrder(app).withIndex().associate { it.value to it.index }
+        return roots.sortedBy { order[it.first.path] ?: Int.MAX_VALUE }.map { (file, appLabel, tail) ->
             when {
                 appLabel == null -> file
                 roots.count { it.second == appLabel } > 1 -> file.copy(displayName = "$appLabel · $tail")
@@ -3886,6 +4799,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             "restic" -> conns[fav.repoConnLabel]
             else -> null
         }
+        val sortingFavorites = isSortingGroup("fav")
         rows += FavoriteNode(fav, conn, depth = 1, expanded = exp && !sortingFavorites,
             connecting = busy(key) && !sortingFavorites, reordering = sortingFavorites)
         if (sortingFavorites) return // Keep cached expansion state; only hide children while handles are shown.
@@ -3893,27 +4807,40 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         keyFile[key]?.let { dir -> addAttachments(rows, dir, depth = 1) }
         if (exp) {
             addListedFiles(rows, key, 2)
-            // The favorite's directory itself is a restic repo root (fav.kind is
-            // local/conn, not yet through resolveFavorite's restic branch for unlock):
-            // consistent with regular browsing, add a "restic repository" hint row
-            // to allow expand-to-unlock.
-            keyFile[key]?.let { dir -> if (resticRepos.contains(fileKey(dir))) addRestic(rows, dir, 2) }
+            addResticIfDetected(rows, keyFile[key], 2)
         }
     }
 
-    private fun addServer(rows: MutableList<Node>, conn: SavedConnection) {
+    private fun addServer(rows: MutableList<Node>, conn: SavedConnection, reordering: Boolean) {
         val key = "s:${conn.label()}"
         val exp = expanded.contains(key)
-        rows += ServerNode(conn, exp, busy(key), serverInfo[conn.label()])
+        val dir = keyFile[key]
+        val capacity = dir?.let { remoteCapacity(it) }
+        rows += ServerNode(conn, exp && !reordering, busy(key) && !reordering,
+            listOfNotNull(serverInfo[conn.label()], capacity).takeIf { it.isNotEmpty() }?.joinToString("  "),
+            reordering = reordering)
+        if (reordering) return
         // Info cards / search results hang under it like a regular directory row (key based on the server root directory), same as [addFavorite].
-        keyFile[key]?.let { dir -> addAttachments(rows, dir, depth = 1) }
-        if (exp) addListedFiles(rows, key, 2)
+        dir?.let { addAttachments(rows, it, depth = 1) }
+        if (exp) {
+            addListedFiles(rows, key, 2)
+            addResticIfDetected(rows, dir, 2)
+        }
     }
 
     // ---- Utilities ----
 
     /** Get a string resource (multi-language: follows AppCompatDelegate's current locale). */
     private fun str(id: Int, vararg args: Any): String = LanguagePref.appContext(getApplication()).getString(id, *args)
+
+    private fun remoteCapacity(file: XFile): String? {
+        // The endpoint and its immediate source/drive directories are capacity entry points.
+        // Use backend paths so expanding or pinning a deeper folder cannot promote its label.
+        if (!file.isDir || '/' in file.path.trim('/')) return null
+        val source = runCatching { FsRegistry.of(file) }.getOrNull() as? StorageSpaceSource
+        val space = source?.knownStorageSpace(file) ?: return null
+        return str(R.string.capacity_format, Format.size(space.available), Format.size(space.total))
+    }
 
     private data class CapacitySample(val bytes: Pair<Long, Long>?, val checkedAt: Long)
     private val capacities = HashMap<String, CapacitySample>()

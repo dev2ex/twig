@@ -258,7 +258,7 @@ class WebsiteActivity : TwigActivity() {
         title = site.name
         b.toolbar.title = site.name
         b.toolbar.setNavigationOnClickListener { back() }
-        b.toolbar.menu.add(R.string.viewer_search).apply {
+        b.toolbar.menu.add(R.string.action_search).apply {
             setIcon(R.drawable.ic_search)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(true); true }

@@ -20,9 +20,54 @@ object Diff {
         val changed: Boolean,
     )
 
+    data class LineStats(val added: Long = 0, val removed: Long = 0) {
+        operator fun plus(other: LineStats) =
+            LineStats(added + other.added, removed + other.removed)
+    }
+
+    const val LINE_STATS_LIMIT = 4 * 1024 * 1024
+
+    fun lineStats(old: ByteArray?, new: ByteArray?): LineStats {
+        fun lines(bytes: ByteArray?): List<String> {
+            if (bytes == null || bytes.isEmpty()) return emptyList()
+            val lines = bytes.decodeToString().splitToSequence('\n').toMutableList()
+            if (lines.last().isEmpty()) {
+                lines.removeAt(lines.lastIndex)
+            } else {
+                // An unterminated final line must differ from the same line with a newline.
+                lines[lines.lastIndex] = "\n" + lines.last()
+            }
+            return lines
+        }
+
+        fun binary(bytes: ByteArray?) =
+            bytes != null && (0 until minOf(bytes.size, 8192)).any { bytes[it] == 0.toByte() }
+
+        if (binary(old) || binary(new)) return LineStats()
+        fun countLines(bytes: ByteArray?): Long {
+            if (bytes == null || bytes.isEmpty()) return 0
+            val newlines = bytes.count { it == 10.toByte() }.toLong()
+            return newlines + if (bytes.last() == 10.toByte()) 0 else 1
+        }
+
+        if (old == null || old.isEmpty()) return LineStats(added = countLines(new))
+        if (new == null || new.isEmpty()) return LineStats(removed = countLines(old))
+        val before = lines(old)
+        val after = lines(new)
+        var added = 0L
+        var removed = 0L
+        solve(before, after, 0, before.size, 0, after.size) { kind, _, _ ->
+            when (kind) {
+                1 -> removed++
+                2 -> added++
+            }
+        }
+        return LineStats(added, removed)
+    }
+
     fun rows(old: List<String>, new: List<String>): List<Row> {
         val ops = ArrayList<IntArray>(old.size + new.size) // [kind(0 same / 1 delete / 2 add), aIdx, bIdx]
-        solve(old, new, 0, old.size, 0, new.size, ops)
+        solve(old, new, 0, old.size, 0, new.size) { kind, a, b -> ops.add(intArrayOf(kind, a, b)) }
 
         // adjacent del/add segments are paired into "modified" rows; padding with placeholders for length differences
         val rows = ArrayList<Row>(ops.size)
@@ -58,37 +103,37 @@ object Diff {
     private fun solve(
         a: List<String>, b: List<String>,
         aLo0: Int, aHi0: Int, bLo0: Int, bHi0: Int,
-        out: MutableList<IntArray>,
+        emit: (Int, Int, Int) -> Unit,
     ) {
         var aLo = aLo0; var aHi = aHi0
         var bLo = bLo0; var bHi = bHi0
         while (aLo < aHi && bLo < bHi && a[aLo] == b[bLo]) { // common prefix
-            out.add(intArrayOf(0, aLo, bLo)); aLo++; bLo++
+            emit(0, aLo, bLo); aLo++; bLo++
         }
         var suffix = 0
         while (aLo < aHi && bLo < bHi && a[aHi - 1] == b[bHi - 1]) { // common suffix; appended last
             aHi--; bHi--; suffix++
         }
         when {
-            aLo == aHi -> for (j in bLo until bHi) out.add(intArrayOf(2, 0, j))
-            bLo == bHi -> for (j in aLo until aHi) out.add(intArrayOf(1, j, 0))
+            aLo == aHi -> for (j in bLo until bHi) emit(2, 0, j)
+            bLo == bHi -> for (j in aLo until aHi) emit(1, j, 0)
             else -> {
                 val anchors = anchors(a, b, aLo, aHi, bLo, bHi)
                 if (anchors.isEmpty()) { // no anchors: treat the whole segment as a replacement
-                    for (j in aLo until aHi) out.add(intArrayOf(1, j, 0))
-                    for (j in bLo until bHi) out.add(intArrayOf(2, 0, j))
+                    for (j in aLo until aHi) emit(1, j, 0)
+                    for (j in bLo until bHi) emit(2, 0, j)
                 } else {
                     var pa = aLo; var pb = bLo
                     for (p in anchors) {
-                        solve(a, b, pa, p[0], pb, p[1], out)
-                        out.add(intArrayOf(0, p[0], p[1]))
+                        solve(a, b, pa, p[0], pb, p[1], emit)
+                        emit(0, p[0], p[1])
                         pa = p[0] + 1; pb = p[1] + 1
                     }
-                    solve(a, b, pa, aHi, pb, bHi, out)
+                    solve(a, b, pa, aHi, pb, bHi, emit)
                 }
             }
         }
-        for (k in 0 until suffix) out.add(intArrayOf(0, aHi + k, bHi + k))
+        for (k in 0 until suffix) emit(0, aHi + k, bHi + k)
     }
 
     /** Position pairs of lines unique on both sides, picking a consistent anchor chain by longest increasing subsequence. */

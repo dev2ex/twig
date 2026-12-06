@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.R
+import com.twig.app.index.*
 import com.twig.core.XFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -63,7 +64,7 @@ class SelectionInfoCardTest {
         assertFalse(info.scanning)
         val fields = info.details!!.sections.single().rows.toMap()
         assertEquals("2", fields[app.getString(R.string.info_selected)])
-        assertFalse(fields.containsKey(app.getString(R.string.info_name)))
+        assertFalse(fields.containsKey(app.getString(R.string.common_name)))
         assertEquals(app.getString(R.string.info_contains_value, 0, 2), fields[app.getString(R.string.info_contains)])
         assertEquals(app.getString(R.string.info_size_value, "8 B", "8"), fields[app.getString(R.string.info_total_size)])
         assertEquals(2, rows.filterIsInstance<PaneViewModel.InfoNode>().map { it.key }.toSet().size)
@@ -72,6 +73,20 @@ class SelectionInfoCardTest {
         adapter.submitList(listOf(info))
         val holder = adapter.createViewHolder(FrameLayout(app), adapter.getItemViewType(0))
         adapter.bindViewHolder(holder, 0)
+        val provenance = holder.itemView.findViewById<TextView>(R.id.index_status)
+        assertEquals(android.view.View.GONE, provenance.visibility)
+        val saved = IndexSelection(FileIndexSource.of("test", "card", "/", "test"),
+            IndexCandidate("/", "/", 1, 1000, IndexScanState.COMPLETE, IndexAttempt.COMPLETE))
+        val indexedInfo = info.copy(dirStat = info.dirStat!!.copy(indexes = listOf(saved), liveDirectories = 0))
+        val indexedAdapter = FileAdapter(1, {}, {}, {}, { _, _ -> }, {}).apply {
+            submitList(listOf(indexedInfo))
+        }
+        indexedAdapter.bindViewHolder(holder, 0)
+        assertEquals(android.view.View.VISIBLE, provenance.visibility)
+        assertFalse(provenance.hasOnClickListeners())
+        assertFalse(provenance.performClick())
+        adapter.bindViewHolder(holder, 0)
+        assertEquals(android.view.View.GONE, provenance.visibility)
         val tabs = holder.itemView.findViewById<LinearLayout>(R.id.tab_bar)
         val titles = (0 until tabs.childCount).mapNotNull { (tabs.getChildAt(it) as? TextView)?.text?.toString() }
         assertTrue(titles.contains(app.getString(R.string.info_section_basic)))

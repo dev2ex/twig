@@ -106,6 +106,10 @@ of a larger source (downloaded once on opening). Later line counts may widen it;
 deletion, Undo and toggling line numbers never reduce the reserved digit count in that session.
 `LineIndex` caches immutable source-block counts and rope-subtree sums, so edits and Undo/Redo
 reuse unchanged counts. Unknown prefixes display `…`; wrapped continuations do not repeat numbers.
+The Line numbers menu places the gutter on the left or right, or hides it. Existing
+on/off preferences carry over. Paragraph direction follows the first strong character.
+Unwrapped RTL rows align to the viewport edge when they fit and remain horizontally scrollable
+when they exceed the viewport.
 
 GBK/GB18030 alignment can require prefix IO on the first distant seek through ambiguous byte
 runs. Cached finite-state transitions and boundary checkpoints avoid repeating those downloads.

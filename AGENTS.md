@@ -47,6 +47,9 @@ read it when present. Keep one shared guide rather than per-agent copies.
   a compile/build check, such as `:app:compileFullReleaseKotlin`.
 - Default combined APKs contain `arm64-v8a` + `x86_64`; per-ABI releases also support
   `armeabi-v7a`. See the build reference for split options.
+- The server-side index generator is a standalone Rust CLI, not an Android module.
+  Build its static ARM64 binary with `tools/twig-index/build-arm64.sh`; it needs
+  `cargo-zigbuild` and `zig`. See [tools/twig-index/README.md](tools/twig-index/README.md).
 - Keep the configured signing key. Release reads `keystore.properties`; without it
   the APK is unsigned, with no silent debug-key fallback. `debugSign` in
   `local.properties` selects debug signing; `-PdebugSign=true|false` overrides it.
@@ -102,8 +105,9 @@ in the task references below.
 
 - Repository documentation, comments, commit messages and test names/messages use
   English. Conversation language follows the user's preference.
-- In `:app`, use `strings.xml` with default English and all supported locale directories,
-  keeping identical translatable `name` sets. This includes helpers with a Context,
+- In `:app`, define every string in the default English `strings.xml` and translate
+  it in all supported locale directories. Omit locale entries identical to the
+  default so Android can use the fallback. This includes helpers with a Context,
   such as `FileInfo`, `GitVfs` and `SafFileSystem`.
 - Native + English language labels (`language_zh`, `language_en`, etc.) are
   `translatable="false"` and live only in default `values/strings.xml`;
@@ -125,6 +129,7 @@ in the task references below.
 | Viewers, playback, thumbnails, app icons, Git, terminal navigation, highlighting | [Media and tools](docs/engineering/media-and-tools.md) |
 | Themes, action panel, settings, private space, root configuration, security entry points | [UI and settings](docs/engineering/ui-and-settings.md) |
 | HTTP/WebDAV service, discovery, sharing scope, protocol behavior | [WiFi sharing](docs/engineering/wifi-sharing.md) |
+| Persistent filesystem observations, coverage, generations and planned integration | [Local file index](docs/engineering/local-file-index-design.md) |
 | SQLite consistency, limits, future editing boundaries | [SQLite browser](docs/sqlite-browser.md) |
 | Large-file editor architecture, encoding, search, saving and device checks | [Editor guide](docs/large-file-editor.md) |
 | User gestures and buttons | [English](docs/buttons-and-gestures.md) / [Chinese](docs/buttons-and-gestures.zh-CN.md) |
@@ -151,6 +156,7 @@ index to navigation hints; write incident details in the matching file.
 | Recoverable deletion, recovery records, purge safety | [Trash](docs/lessons/trash.md) |
 | Shared-profile/removable storage, detection and capacity | [Storage](docs/lessons/storage.md) |
 | Tree identity, async expansion, pinning, selection, adapter and window behavior | [Tree and adapter](docs/lessons/tree-and-adapter.md) |
+| Fragmented index coverage, alias summaries and bounded memory | [File index](docs/lessons/file-index.md) |
 | Website background execution and foreground-service ownership | [Website background](docs/lessons/website-background.md) |
 | Text decoding/encoding, editor and highlighting limits | [Text handling](docs/lessons/text-handling.md) |
 | Git layouts, worktrees, metadata and cache invalidation | [Git viewer](docs/lessons/git-viewer.md) |

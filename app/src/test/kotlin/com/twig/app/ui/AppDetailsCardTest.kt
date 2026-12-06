@@ -262,7 +262,7 @@ class AppDetailsCardTest {
         val basicTitle = app.getString(R.string.info_section_basic)
         val unixTitle = app.getString(R.string.info_section_unix)
         val details = FileInfo.Details(listOf(
-            FileInfo.Section(basicTitle, listOf(app.getString(R.string.info_name) to "file.bin")),
+            FileInfo.Section(basicTitle, listOf(app.getString(R.string.common_name) to "file.bin")),
             FileInfo.Section(unixTitle, listOf(app.getString(R.string.info_permissions) to "rwxr-xr-x (0755)",
                 app.getString(R.string.info_uid) to "10001")),
         ))
@@ -286,7 +286,7 @@ class AppDetailsCardTest {
     @Test fun `basic EXIF media and hash tabs share wrapped-value alignment and keep copy actions`() {
         val longValue = "1234567890ABCDEF:".repeat(15) + "\n" + "FEDCBA0987654321:".repeat(8)
         val original = node().copy(details = FileInfo.Details(listOf(
-            FileInfo.Section("Basic", listOf(app.getString(R.string.info_name) to longValue)),
+            FileInfo.Section("Basic", listOf(app.getString(R.string.common_name) to longValue)),
             FileInfo.Section("EXIF", listOf("Camera" to longValue)),
             FileInfo.Section("Media", listOf("Track" to longValue)))), hashRows = listOf("SHA-256" to longValue))
         val adapter = adapter()
@@ -324,7 +324,7 @@ class AppDetailsCardTest {
         for (name in names) {
             val path = "/storage/emulated/0/Download/$name"
             val info = node().copy(details = FileInfo.Details(listOf(FileInfo.Section("Basic", listOf(
-                app.getString(R.string.info_name) to name, app.getString(R.string.info_path) to path,
+                app.getString(R.string.common_name) to name, app.getString(R.string.info_path) to path,
                 app.getString(R.string.info_link_target) to "../target/$name")))))
             submitAndAwait(adapter, listOf(info))
             adapter.bindViewHolder(holder, 0)
@@ -349,9 +349,24 @@ class AppDetailsCardTest {
         }
     }
 
+    /** Keep layout offsets in the displayed text, including any soft wrap markers. */
+    private fun displayedValueRange(text: CharSequence, keyStart: Int, key: String, value: String): IntRange {
+        assertTrue("Missing property label: $key", keyStart >= 0)
+        val from = keyStart + key.length
+        var start = from
+        while (text.getOrNull(start) == '\u00A0') start++
+        var end = start
+        for (character in value) {
+            if (text.getOrNull(end) == '\u200B') end++
+            assertEquals("Displayed value for $key", character, text.getOrNull(end))
+            end++
+        }
+        return start until end
+    }
+
     @Test @Config(qualifiers = "zh")
     fun `Chinese property labels stay together before long values`() {
-        val keys = listOf(app.getString(R.string.info_name), app.getString(R.string.info_path), "修改时间")
+        val keys = listOf(app.getString(R.string.common_name), app.getString(R.string.info_path), "修改时间")
         val values = listOf("a.txt", "Make.Zhonghe.Great.Again.2026.2160p.HQ.WEB-DL.H265.HDR.60fps.DTS5.1-CHDWEB.mkv",
             "a".repeat(120), "长名称".repeat(30))
         val adapter = adapter()
@@ -367,17 +382,18 @@ class AppDetailsCardTest {
                 var from = 0
                 for (key in keys) {
                     val start = row.text.indexOf(key, from)
-                    val valueStart = row.text.indexOf(value, start + key.length)
+                    val displayed = displayedValueRange(row.text, start, key, value)
+                    val valueStart = displayed.first
                     val first = row.layout.getLineForOffset(start)
                     assertEquals("$width dp: $key stays on one line", first,
                         row.layout.getLineForOffset(start + key.length - 1))
                     assertEquals("$width dp: $key value starts beside its key", first,
                         row.layout.getLineForOffset(valueStart))
                     val x = row.layout.getPrimaryHorizontal(valueStart)
-                    val last = row.layout.getLineForOffset(valueStart + value.length - 1)
+                    val last = row.layout.getLineForOffset(displayed.last)
                     for (line in first + 1..last)
                         assertEquals(x, row.layout.getPrimaryHorizontal(row.layout.getLineStart(line)), 1f)
-                    from = valueStart + value.length
+                    from = displayed.last + 1
                 }
             }
         }
@@ -397,11 +413,12 @@ class AppDetailsCardTest {
             val row = holder.itemView.findViewById<TextView>(R.id.info_body)
             for ((key, value) in hashes) {
                 val keyStart = row.text.indexOf(key)
-                val valueStart = row.text.indexOf(value)
+                val displayed = displayedValueRange(row.text, keyStart, key, value)
+                val valueStart = displayed.first
                 assertEquals("$width dp: $key starts on its label's line",
                     row.layout.getLineForOffset(keyStart), row.layout.getLineForOffset(valueStart))
                 val first = row.layout.getLineForOffset(valueStart)
-                val last = row.layout.getLineForOffset(valueStart + value.length - 1)
+                val last = row.layout.getLineForOffset(displayed.last)
                 for (line in first + 1..last)
                     assertEquals(row.layout.getPrimaryHorizontal(valueStart),
                         row.layout.getPrimaryHorizontal(row.layout.getLineStart(line)), 1f)

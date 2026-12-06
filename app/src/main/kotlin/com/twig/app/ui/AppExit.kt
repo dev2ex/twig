@@ -42,6 +42,7 @@ object AppExit {
         if (terms > 0) out += ctx.resources.getQuantityString(R.plurals.exit_running_term, terms, terms)
         if (WebShare.isRunning) out += ctx.getString(R.string.exit_running_share)
         if (Transfers.active != null) out += ctx.getString(R.string.exit_running_transfer)
+        if (IndexScanService.active != null) out += ctx.getString(R.string.index_generate)
         return out
     }
 
@@ -63,6 +64,7 @@ object AppExit {
      */
     fun quit(act: Activity) {
         runCatching { Transfers.active?.cancel() }
+        IndexScanService.active?.cancel()
         runCatching { WebShare.stop(act) }
         runCatching { TermManager.closeAll() }
         runCatching { MusicUi.exit(act) }

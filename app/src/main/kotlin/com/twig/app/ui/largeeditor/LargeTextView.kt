@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.text.*
 import android.text.style.ForegroundColorSpan
+import android.text.style.LeadingMarginSpan
 import android.widget.OverScroller
 import android.util.AttributeSet
 import android.view.*
@@ -29,7 +30,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         color = 0xFFEEEEEE.toInt()
     }
     private val numberPaint = TextPaint(paint).apply { alpha = 145; textAlign = Paint.Align.RIGHT }
-    private val textLeft: Int get() = paddingLeft + gutterWidth
+    private val textLeft: Int get() = paddingLeft + if (gutterOnRight) 0 else gutterWidth
+    private val textRight: Int get() = width - paddingRight - if (gutterOnRight) gutterWidth else 0
+    private val gutterOnRight: Boolean get() = lineNumberPosition == Prefs.ViewerLineNumbers.RIGHT
     private var gutterWidth = 0
     private var gutterDigits = 1
     internal val lineNumberGutterWidth: Int get() = gutterWidth
@@ -147,11 +150,21 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             enforceHighlightPolicy()
             invalidate(); onHighlightPolicyChanged?.invoke()
         }
-    var lineNumbers = true
+    var lineNumberPosition = Prefs.ViewerLineNumbers.LEFT
         set(value) {
             field = value
-            gutterWidth = if (value) numberPaint.measureText("9".repeat(gutterDigits)).toInt() + dp(12) else 0
+            gutterWidth = if (lineNumbers) numberPaint.measureText("9".repeat(gutterDigits)).toInt() + dp(12) else 0
+            if (following != null) clearFollowingRows()
             layoutDirty = true; invalidate()
+        }
+    var lineNumbers: Boolean
+        get() = lineNumberPosition != Prefs.ViewerLineNumbers.OFF
+        set(value) {
+            lineNumberPosition = when {
+                !value -> Prefs.ViewerLineNumbers.OFF
+                lineNumbers -> lineNumberPosition
+                else -> Prefs.ViewerLineNumbers.LEFT
+            }
         }
     fun applyTheme() {
         val theme = CodeColorTheme.resolve(context)
@@ -332,10 +345,10 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         ensureLayout()
         var extent = horizontalExtent
         if (lineStartViewport) {
-            extent = prefixLayout?.getLineWidth(0) ?: 0f
+            extent = prefixLayout?.horizontalLineWidth(0) ?: 0f
             for (row in 1 until horizontalWidths.size) extent = maxOf(extent, horizontalWidths[row])
         }
-        return if (wrap) 0f else (extent - width + textLeft + paddingRight).coerceAtLeast(0f)
+        return if (wrap) 0f else (extent - (textRight - textLeft)).coerceAtLeast(0f)
     }
     internal val horizontalScrollFraction: Float get() {
         if (lineStartViewport && horizontalLine(ensureLayout()) == 0) {
@@ -352,7 +365,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             val line = l.getLineForOffset(p.indexAt(maxOf(range.start, windowStart)))
             if (range.end in windowStart..windowEnd &&
                 l.getLineForOffset(page!!.indexAt(range.end)) == line &&
-                offsetX >= (l.getPrimaryHorizontal(page!!.indexAt(range.end)) - width + textLeft + paddingRight).coerceAtLeast(0f) - 1f)
+                offsetX >= (l.getPrimaryHorizontal(page!!.indexAt(range.end)) - (textRight - textLeft)).coerceAtLeast(0f) - 1f)
                 return 1f
             return if (range.end <= range.start) 0f else
                 ((p.byteAt(boundary(p, l.getOffsetForHorizontal(line, offsetX))) - range.start).toDouble() /
@@ -366,8 +379,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val first = l.getLineForVertical(offsetY.toInt())
         val last = l.getLineForVertical((offsetY + height - paddingTop - paddingBottom).toInt().coerceAtLeast(0))
         return (first..last).maxByOrNull {
-            if (lineStartViewport && it == 0) prefixLayout?.getLineWidth(0) ?: horizontalWidths.getOrElse(0) { 0f }
-            else horizontalWidths.getOrElse(it) { l.getLineWidth(it) }
+            if (lineStartViewport && it == 0) prefixLayout?.horizontalLineWidth(0) ?: horizontalWidths.getOrElse(0) { 0f }
+            else horizontalWidths.getOrElse(it) { l.horizontalLineWidth(it) }
         } ?: first
     }
     internal val horizontalAnchorByte: Long get() {
@@ -385,6 +398,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             ((end > start && text[end - 1] == '\n') || windowEnd >= documentSize)
     }
     internal val horizontalScrollLeft: Int get() = textLeft
+    internal val horizontalScrollRightInset: Int get() = width - textRight
     internal fun scrollHorizontally(fraction: Float) {
         stopScrolling()
         scrollViewport(maxOffsetX() * fraction.coerceIn(0f, 1f) - offsetX, 0f)
@@ -414,10 +428,10 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val l = ensureLayout()
         val index = window.indexAt(target)
         val line = l.getLineForOffset(index)
-        val maximum = (l.getLineWidth(line) - width + textLeft + paddingRight).coerceAtLeast(0f)
+        val maximum = (l.horizontalLineWidth(line) - (textRight - textLeft)).coerceAtLeast(0f)
         offsetX = when {
             fraction <= 0f -> 0f
-            fraction >= 1f -> (l.getPrimaryHorizontal(index) - width + textLeft + paddingRight).coerceIn(0f, maximum)
+            fraction >= 1f -> (l.getPrimaryHorizontal(index) - (textRight - textLeft)).coerceIn(0f, maximum)
             else -> l.getPrimaryHorizontal(index).coerceIn(0f, maximum)
         }
         reveal = false; invalidate(); onViewportChanged?.invoke()
@@ -463,7 +477,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         else if (bottom > offsetY + available) offsetY = (bottom - available).coerceAtLeast(0f)
         if (!wrap) {
             val x = l.getPrimaryHorizontal(index)
-            val horizontal = (width - textLeft - paddingRight - dp(3)).coerceAtLeast(1)
+            val horizontal = (textRight - textLeft - dp(3)).coerceAtLeast(1)
             if (x < offsetX) offsetX = x
             else if (x > offsetX + horizontal) offsetX = x - horizontal
         }
@@ -488,7 +502,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (!wrap && cached?.bidi == false) {
                 firstIndex = maxOf(firstIndex, l.getOffsetForHorizontal(line, horizontal - paint.textSize * 2))
                 lastIndex = minOf(lastIndex, l.getOffsetForHorizontal(line,
-                    horizontal + width - textLeft - paddingRight + paint.textSize * 2) + 1)
+                    horizontal + textRight - textLeft + paint.textSize * 2) + 1)
             }
             val visibleStart = window.byteAt(boundary(window, firstIndex))
             val visibleEnd = window.byteAt(boundary(window, lastIndex))
@@ -816,17 +830,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     private fun installFollowingRows(rows: FollowingRows) {
         following = rows
-        prefixLayout = rows.prefix?.let { prefix ->
-            StaticLayout.Builder.obtain(SpannableStringBuilder(prefix.text), 0, prefix.text.length, paint, 1_000_000)
-                .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
-                .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
-        }
+        prefixLayout = rows.prefix?.let { buildTextLayout(SpannableStringBuilder(it.text), noWrapWidth, false) }
         prefixDrawing.clear()
-        followingLayouts = rows.rows.map { row ->
-            StaticLayout.Builder.obtain(SpannableStringBuilder(row.window.text), 0, row.window.text.length, paint, 1_000_000)
-                .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
-                .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
-        }
+        followingLayouts = rows.rows.map { buildTextLayout(SpannableStringBuilder(it.window.text), noWrapWidth, false) }
         followingDrawings = rows.rows.map { TextDrawingCache() }
         onHighlightPolicyChanged?.invoke()
     }
@@ -880,7 +886,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             val top = paddingTop + sample.top - offsetY
             if (top > height - paddingBottom || top + rowLayout.height < paddingTop) continue
             canvas.save()
-            canvas.clipRect(textLeft, paddingTop, width - paddingRight, height - paddingBottom)
+            canvas.clipRect(textLeft, paddingTop, textRight, height - paddingBottom)
             canvas.translate(textLeft - sample.horizontal, top)
             drawSearchHighlights(canvas, row.window, rowLayout, (offsetY - sample.top).toInt(), (offsetY + height - sample.top).toInt(), sample.horizontal)
             if (selected != null && selected.first < row.window.end && selected.second > row.window.start) {
@@ -904,15 +910,46 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         return null
     }
 
+    private val noWrapWidth = 1_000_000
+    private class RtlViewportMargin(width: Int) : LeadingMarginSpan.Standard(width)
+
+    private fun Layout.horizontalLineWidth(line: Int): Float {
+        val margin = (text as? Spanned)?.takeIf { getParagraphDirection(line) < 0 }
+            ?.getSpans(getLineStart(line), getLineEnd(line), RtlViewportMargin::class.java)
+            ?.firstOrNull()?.getLeadingMargin(true) ?: 0
+        return (getLineWidth(line) - margin).coerceAtLeast(0f)
+    }
+
+    private fun buildTextLayout(content: SpannableStringBuilder, layoutWidth: Int, wrapped: Boolean): StaticLayout {
+        // An unwrapped layout uses a wide canvas. Anchor RTL paragraphs to the visible
+        // viewport, or to their own width when longer, so their glyphs remain scrollable.
+        for (margin in content.getSpans(0, content.length, RtlViewportMargin::class.java)) content.removeSpan(margin)
+        val direction = TextDirectionHeuristics.FIRSTSTRONG_LTR
+        if (!wrapped && TextDirectionHeuristics.ANYRTL_LTR.isRtl(content, 0, content.length)) {
+            var start = 0
+            while (start < content.length) {
+                val end = content.indexOf('\n', start).let { if (it < 0) content.length else it + 1 }
+                if (direction.isRtl(content, start, end - start)) {
+                    val measured = kotlin.math.ceil(Layout.getDesiredWidth(content, start, end, paint)).toInt()
+                    val lineWidth = maxOf(textRight - textLeft, measured + 1).coerceIn(1, layoutWidth)
+                    content.setSpan(RtlViewportMargin(layoutWidth - lineWidth), start, end, Spanned.SPAN_PARAGRAPH)
+                }
+                start = end
+            }
+        }
+        return StaticLayout.Builder.obtain(content, 0, content.length, paint, layoutWidth)
+            .setTextDirection(direction)
+            .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+            .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
+    }
+
     private fun ensureLayout(): StaticLayout {
-        val width = if (wrap) (width - textLeft - paddingRight).coerceAtLeast(1) else 1_000_000
+        val width = if (wrap) (textRight - textLeft).coerceAtLeast(1) else noWrapWidth
         if (layoutDirty || layout == null || layout!!.width != width) {
             textDrawing.clear()
             caretLayout = null
-            layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
-                .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
-                .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
-            horizontalWidths = if (wrap) FloatArray(0) else FloatArray(layout!!.lineCount) { layout!!.getLineWidth(it) }
+            layout = buildTextLayout(text, width, wrap)
+            horizontalWidths = if (wrap) FloatArray(0) else FloatArray(layout!!.lineCount) { layout!!.horizontalLineWidth(it) }
             horizontalExtent = horizontalWidths.maxOrNull() ?: 0f
             layoutDirty = false
             val displayed = if (following == null) layout!!.height else maxOf(layout!!.height, followingTops(layout!!).last())
@@ -944,6 +981,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 }
             }
         }
+        if (w != oldw && following != null) clearFollowingRows()
         layoutDirty = true
         invalidate()
     }
@@ -951,7 +989,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         super.onDraw(canvas)
         val l = ensureLayout()
         canvas.save()
-        canvas.clipRect(textLeft, paddingTop, width - paddingRight, height - paddingBottom)
+        canvas.clipRect(textLeft, paddingTop, textRight, height - paddingBottom)
         canvas.translate(textLeft - offsetX, paddingTop - offsetY)
         val start = Selection.getSelectionStart(text).coerceAtLeast(0)
         val end = Selection.getSelectionEnd(text).coerceAtLeast(0)
@@ -964,14 +1002,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (bottom > offsetY + available) offsetY = (bottom - available).coerceAtLeast(0f)
             if (!wrap) {
                 val x = caretHorizontal(l, end)
-                val horizontal = (width - textLeft - paddingRight - dp(3)).coerceAtLeast(1)
+                val horizontal = (textRight - textLeft - dp(3)).coerceAtLeast(1)
                 if (x < offsetX) offsetX = x
                 if (x > offsetX + horizontal) offsetX = x - horizontal
             }
             reveal = false
             canvas.restore()
             canvas.save()
-            canvas.clipRect(textLeft, paddingTop, width - paddingRight, height - paddingBottom)
+            canvas.clipRect(textLeft, paddingTop, textRight, height - paddingBottom)
             canvas.translate(textLeft - offsetX, paddingTop - offsetY)
         }
         canvas.save()
@@ -981,7 +1019,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             path.reset(); l.getSelectionPath(minOf(start, end), maxOf(start, end), path)
             decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)
         }
-        if (!wrap && horizontalExtent > (width - textLeft - paddingRight).coerceAtLeast(1) * 2) {
+        if (!wrap && horizontalExtent > (textRight - textLeft).coerceAtLeast(1) * 2) {
             textDrawing.draw(canvas, l, offsetY.toInt(), (offsetY + height - paddingTop - paddingBottom).toInt())
         } else l.draw(canvas)
         if (start == end && !hasSelection && editable && hasFocus() && detachedCaret == null) {
@@ -993,16 +1031,20 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         canvas.restore()
         canvas.restore()
         drawFollowingRows(canvas)
-        canvas.save()
-        canvas.clipRect(paddingLeft, paddingTop, textLeft - dp(4), height - paddingBottom)
-        for ((row, label) in visibleLineLabels()) {
-            canvas.drawText(label, (textLeft - dp(10)).toFloat(), paddingTop + displayBaseline(l, row) - offsetY, numberPaint)
+        if (lineNumbers) {
+            val divider = (if (gutterOnRight) textRight + dp(5) else textLeft - dp(5)).toFloat()
+            val labelX = if (gutterOnRight) width - paddingRight - dp(2) else textLeft - dp(10)
+            canvas.save()
+            canvas.clipRect(if (gutterOnRight) textRight + dp(4) else paddingLeft, paddingTop,
+                if (gutterOnRight) width - paddingRight else textLeft - dp(4), height - paddingBottom)
+            for ((row, label) in visibleLineLabels()) {
+                canvas.drawText(label, labelX.toFloat(), paddingTop + displayBaseline(l, row) - offsetY, numberPaint)
+            }
+            canvas.restore()
+            decoration.color = paint.color; decoration.alpha = 35; decoration.strokeWidth = dp(1).toFloat().coerceAtLeast(1f)
+            canvas.drawLine(divider, paddingTop.toFloat(), divider, (height - paddingBottom).toFloat(), decoration)
+            decoration.alpha = 255
         }
-        canvas.restore()
-        decoration.color = paint.color; decoration.alpha = 35; decoration.strokeWidth = dp(1).toFloat().coerceAtLeast(1f)
-        canvas.drawLine((textLeft - dp(5)).toFloat(), paddingTop.toFloat(), (textLeft - dp(5)).toFloat(),
-            (height - paddingBottom).toFloat(), decoration)
-        decoration.alpha = 255
         decoration.color = 0xFF5A9EFF.toInt()
         for (handle in selectionHandles()) {
             val radius = dp(8).toFloat()
@@ -1168,7 +1210,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             val x = textLeft + horizontal - offsetX
             val top = paddingTop + l.getLineTop(line) - offsetY
             val bottom = paddingTop + l.getLineBottom(line) - offsetY
-            if (bottom < paddingTop || top > height - paddingBottom || x < textLeft || x > width - paddingRight) null
+            if (bottom < paddingTop || top > height - paddingBottom || x < textLeft || x > textRight) null
             else {
                 val direction = if (start != rtl) -1 else 1
                 SelectionHandle(start, x + direction * dp(8), bottom + dp(8), x, bottom)
@@ -1185,7 +1227,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 val at = row.window.indexAt(position)
                 val x = textLeft + endpointHorizontal(l, at, start, row.window.text) - sample.horizontal
                 val bottom = paddingTop + sample.top + l.getLineBottom(0) - offsetY
-                if (bottom < paddingTop || bottom > height - paddingBottom || x < textLeft || x > width - paddingRight) null
+                if (bottom < paddingTop || bottom > height - paddingBottom || x < textLeft || x > textRight) null
                 else {
                     val rtl = row.window.text.isNotEmpty() && l.isRtlCharAt((if (start) at else at - 1).coerceIn(0, row.window.text.lastIndex))
                     SelectionHandle(start, x + (if (start != rtl) -1 else 1) * dp(8), bottom + dp(8), x, bottom)
@@ -1324,7 +1366,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                     else -> 0f
                 }
             }
-            val dx = if (wrap) 0f else speed(dragX, textLeft, width - paddingRight)
+            val dx = if (wrap) 0f else speed(dragX, textLeft, textRight)
             val dy = speed(dragY, paddingTop, height - paddingBottom)
             val oldX = offsetX; val oldY = offsetY
             if (dx != 0f || dy != 0f) {
@@ -1370,7 +1412,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 val at = minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(0)
                 val line = l.getLineForOffset(at)
                 val top = (paddingTop + l.getLineTop(line) - offsetY).toInt().coerceIn(paddingTop, (height - paddingBottom).coerceAtLeast(paddingTop))
-                outRect.set(textLeft, top, (width - paddingRight).coerceAtLeast(textLeft + 1),
+                outRect.set(textLeft, top, textRight.coerceAtLeast(textLeft + 1),
                     (top + l.getLineBottom(line) - l.getLineTop(line)).coerceAtMost(height))
             }
             override fun onDestroyActionMode(mode: ActionMode) {

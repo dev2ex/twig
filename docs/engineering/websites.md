@@ -13,10 +13,11 @@ opens each bookmark in its own reusable document task using the shared WebView p
 `WebSearch.configure`; text viewer/editor, PDF and terminal selection actions use
 the system `ACTION_WEB_SEARCH` chooser through `WebSearch`. Website and preview WebViews
 keep their native selection menus. The exported `WebSearchActivity` makes Twig an
-optional system search handler. Long-pressing the action strip's Search opens this
-entry explicitly, using Twig's configured homepage without a chooser, in Main and
-both pickers. `SearchStripItem` retains that gesture while file search is disabled;
-ordinary taps stay disabled and scrolling cancels the pending long press.
+optional system search handler. In Main, long-press Search opens the instant index
+search dialog. The globe beside its input opens this web entry explicitly with the
+current query. Both pickers open the configured homepage directly on long press.
+`SearchStripItem` retains the gesture while scoped search is disabled, and scrolling
+cancels the pending long press.
 After the app lock gate, `WebSearchActivity` uses the configured template
 and its own `.search` task affinity so system `NEW_TASK` requests cannot bring
 MainActivity forward instead of returning to the calling website, viewer or external app.

@@ -292,7 +292,7 @@ object ApkBundleInstall {
             .setTitle(R.string.install_title)
             .setMessage(R.string.install_need_permission)
             .setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.install_settings) { _, _ ->
+            .setPositiveButton(R.string.perm_go_settings) { _, _ ->
                 val i = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:${ctx.packageName}"),

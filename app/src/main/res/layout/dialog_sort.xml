@@ -41,10 +41,15 @@
 
         <LinearLayout android:id="@+id/sort_options" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical">
+        <CheckBox android:id="@+id/cb_files_first"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/sort_files_first" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/sort_by"
+            android:text="@string/sort_files_by"
             android:textColor="@color/primary"
             android:textStyle="bold"
             android:paddingTop="6dp"
@@ -56,6 +61,8 @@
             android:layout_height="wrap_content">
             <RadioButton android:id="@+id/rb_name" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:text="@string/sort_name" />
+            <RadioButton android:id="@+id/rb_name_alphabetical" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/sort_name_az" />
             <RadioButton android:id="@+id/rb_size" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:text="@string/sort_size" />
             <RadioButton android:id="@+id/rb_ext" android:layout_width="match_parent"
@@ -90,14 +97,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
             <RadioButton android:id="@+id/rf_name" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/sort_name" />
+            <RadioButton android:id="@+id/rf_name_alphabetical" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:text="@string/sort_name_az" />
-            <RadioButton android:id="@+id/rf_name_reversed" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:text="@string/sort_name_za" />
-            <RadioButton android:id="@+id/rf_date_old" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:text="@string/sort_date_old" />
-            <RadioButton android:id="@+id/rf_date_new" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:text="@string/sort_date_new" />
+            <RadioButton android:id="@+id/rf_date" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/sort_date" />
         </RadioGroup>
+
+        <CheckBox
+            android:id="@+id/cb_folder_reversed"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/sort_reversed" />
 
         </LinearLayout>
 
@@ -111,6 +122,8 @@
             android:layout_height="wrap_content">
             <RadioButton android:id="@+id/view_list" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:text="@string/view_mode_grid_off" />
+            <RadioButton android:id="@+id/view_compact" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/view_mode_compact" />
             <RadioButton android:id="@+id/view_media" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:text="@string/view_mode_grid_media" />
             <RadioButton android:id="@+id/view_all" android:layout_width="match_parent"

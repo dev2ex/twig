@@ -29,10 +29,22 @@ class DestinationState : ViewModel() {
     fun prepare(draft: Draft) {
         clear()
         this.draft = draft
+        replan()
+    }
+
+    fun replan() {
+        planning?.cancel()
+        plan.value = null
+        val draft = draft ?: return
+        if (draft.extraction?.streamingTar != null) return
+        val format = draft.compression?.format
         planning = viewModelScope.launch {
             plan.value = withContext(Dispatchers.IO) {
                 val context = currentCoroutineContext()
-                runCatching { CopyEngine.plan(draft.sources) { !context.isActive } }.getOrNull()
+                runCatching {
+                    if (format == null) CopyEngine.plan(draft.sources) { !context.isActive }
+                    else ArchiveWriter.plan(draft.sources, format) { !context.isActive }
+                }.getOrNull()
             }
         }
     }
@@ -56,6 +68,9 @@ class DestinationState : ViewModel() {
         val compression: Compression? = null,
         val relativePaths: Map<String, String>? = runCatching { SourceLayout.paths(sources) }.getOrNull(),
         var keepStructure: Boolean = false,
+        val extraction: Extraction? = null,
+        var preservePermissions: Boolean = false,
+        val canKeepStructure: Boolean = false,
     ) {
         fun outputPaths(): Map<String, String> {
             if (!keepStructure) return emptyMap()
@@ -65,12 +80,29 @@ class DestinationState : ViewModel() {
             }
         }
 
-        fun preview(): String = sources.take(4).joinToString("\n") {
-            outputPaths()[it.toUri()]?.ifEmpty { "./" } ?: it.name
-        } + if (sources.size > 4) "\n…" else ""
+        fun preview(): String {
+            extraction?.streamingProbe?.let { probe ->
+                return probe.roots.joinToString("\n") { name ->
+                    extraction.folderName?.let { "$it/$name" } ?: name
+                } + if (probe.complete) "" else "\n…"
+            }
+            val paths = outputPaths()
+            return sources.take(4).joinToString("\n") {
+                val path = paths[it.toUri()]?.ifEmpty { "./" } ?: it.name
+                extraction?.folderName?.let { folder -> "$folder/$path" } ?: path
+            } + if (sources.size > 4) "\n…" else ""
+        }
 
-        fun effectiveDestination(): XFile? =
-            if (compression?.saveToSource == true) compression.sourceDirectory else destination
+        fun effectiveDestination(): XFile? = when {
+            compression?.saveToSource == true -> compression.sourceDirectory
+            extraction?.saveToSource == true -> extraction.sourceDirectory
+            else -> destination
+        }
+
+        fun usePickedDestination() {
+            compression?.saveToSource = false
+            extraction?.saveToSource = false
+        }
 
         fun blockReason(destination: XFile): Int? {
             if (!destination.isWritableDir()) return R.string.msg_dest_not_writable
@@ -78,15 +110,37 @@ class DestinationState : ViewModel() {
             if (compression != null && !keepStructure && sources.map { it.name }.distinct().size != sources.size)
                 return R.string.transfer_duplicate_paths
             FileClipboard.pasteBlockReason(destination, sources,
-                allowSameDirectory = compression != null || keepStructure)?.let { return it }
+                allowSameDirectory = compression != null || extraction != null || keepStructure)?.let { return it }
             if (compression == null && keepStructure && destination.path.startsWith("/")) {
+                val paths = outputPaths()
+                val prefix = destination.path.trimEnd('/') + "/"
                 if (sources.any { source -> source.scheme == destination.scheme &&
-                    destination.path.trimEnd('/') + "/" + outputPaths()[source.toUri()] == source.path })
+                    prefix + paths[source.toUri()] == source.path })
                     return R.string.clip_same_dir
             }
             return null
         }
 
+    }
+
+    class Extraction(
+        val archive: XFile,
+        val sourceDirectory: XFile?,
+        var saveToSource: Boolean = false,
+        val folderName: String? = null,
+        val streamingTar: XFile? = null,
+        val streamingProbe: com.twig.fs.archive.StreamingTar.Probe? = null,
+    ) {
+        companion object {
+            fun folderName(archive: XFile, itemCount: Int): String? {
+                if (itemCount <= 1) return null
+                var stem = archive.name.substringBeforeLast('.', archive.name)
+                if (archive.extension in setOf("gz", "xz", "bz2", "zst") && stem.endsWith(".tar", ignoreCase = true))
+                    stem = stem.dropLast(4)
+                return stem.map { if (it == '/' || it == '\\' || it.isISOControl()) '_' else it }
+                    .joinToString("").takeIf(SourceLayout::isSafeSegment) ?: "archive"
+            }
+        }
     }
 
     class Compression(

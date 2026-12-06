@@ -9,10 +9,10 @@ import com.twig.app.ui.largeeditor.LargeEditorActivity
 /** Stable entry point for the unified native viewer/editor, including existing shortcuts. */
 class TextViewerActivity : LargeEditorActivity() {
     companion object {
-        fun start(context: Context, file: XFile, preview: Boolean = OpenFiles.isPreviewable(file), edit: Boolean = false) {
+        fun start(context: Context, file: XFile, preview: Boolean = OpenFiles.isPreviewable(file), edit: Boolean = false, previewFormat: String? = null) {
             context.startActivity(Intent(context, TextViewerActivity::class.java)
                 .putExtra("scheme", file.scheme).putExtra("path", file.path).putExtra("name", file.name)
-                .putExtra("preview", preview).putExtra("edit", edit))
+                .putExtra("preview", preview || previewFormat != null).putExtra("previewFormat", previewFormat).putExtra("edit", edit))
         }
     }
 }

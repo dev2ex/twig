@@ -2,8 +2,13 @@ package com.twig.app.ui
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.twig.app.CompareSession
+import com.twig.app.CompareStore
+import com.twig.app.ConnectionStore
+import com.twig.app.NfsSupport
 import com.twig.app.Favorite
 import com.twig.app.FavoritesStore
+import com.twig.app.SavedConnection
 import com.twig.core.FsRegistry
 import com.twig.fs.local.LocalFileSystem
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +62,9 @@ class FavoriteOrderTest {
 
     @Test
     @Config(application = com.twig.app.TwigApp::class)
-    fun `Favorites menu enters sorting and outside taps exit while scrolling keeps it active`() {
+    fun `sortable headings open the Sort menu and outside taps exit sorting`() {
+        val comparisons = favorites.take(2).map { CompareSession(it.label, it, favorites[2], CompareOptions()) }
+        comparisons.forEach { CompareStore.add(app, it) }
         org.robolectric.Shadows.shadowOf(app).grantPermissions(
             android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
         val controller = org.robolectric.Robolectric.buildActivity(com.twig.app.MainActivity::class.java).create().start()
@@ -66,14 +73,14 @@ class FavoriteOrderTest {
             val pane = controller.get().supportFragmentManager.fragments.filterIsInstance<PaneFragment>().first()
             val list = pane.requireView().findViewById<androidx.recyclerview.widget.RecyclerView>(com.twig.app.R.id.list)
             val adapter = list.adapter as FileAdapter
-            fun openMenu(): androidx.appcompat.app.AlertDialog {
+            fun openMenu(group: String = "fav"): androidx.appcompat.app.AlertDialog {
                 adapter.submitList(null)
                 adapter.submitList(pane.viewModel.state.value.rows)
-                val position = adapter.currentList.indexOfFirst { it is PaneViewModel.GroupNode && it.id == "fav" }
+                val position = adapter.currentList.indexOfFirst { it is PaneViewModel.GroupNode && it.id == group }
                 assertTrue(position >= 0)
                 val holder = adapter.createViewHolder(list, adapter.getItemViewType(position))
                 adapter.bindViewHolder(holder, position)
-                assertTrue("The actual Favorites heading must dispatch long presses", holder.itemView.performLongClick())
+                assertTrue("The $group heading must dispatch long presses", holder.itemView.performLongClick())
                 return org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
             }
             fun choose(dialog: androidx.appcompat.app.AlertDialog, label: Int) {
@@ -81,8 +88,8 @@ class FavoriteOrderTest {
                 assertEquals(controller.get().getString(label), menu.adapter.getItem(0).toString())
                 menu.performItemClick(menu.adapter.getView(0, null, menu), 0, 0)
             }
-            choose(openMenu(), com.twig.app.R.string.action_sort_favorites)
-            assertTrue(pane.viewModel.sortingFavorites)
+            choose(openMenu(), com.twig.app.R.string.action_sort)
+            assertTrue(pane.viewModel.isSortingGroup("fav"))
             val activity = controller.get()
             adapter.submitList(null)
             adapter.submitList(pane.viewModel.state.value.rows)
@@ -108,7 +115,7 @@ class FavoriteOrderTest {
                 handleTouch.dispatch(activity, event) { false }
                 event.recycle()
             }
-            assertTrue("A handle tap must keep sorting active", pane.viewModel.sortingFavorites)
+            assertTrue("A handle tap must keep sorting active", pane.viewModel.isSortingGroup("fav"))
             fun touch(action: Int, x: Float, y: Float) {
                 val event = android.view.MotionEvent.obtain(0, 10, action, x, y, 0)
                 activity.dispatchTouchEvent(event)
@@ -117,22 +124,64 @@ class FavoriteOrderTest {
             touch(android.view.MotionEvent.ACTION_DOWN, 0f, 0f)
             touch(android.view.MotionEvent.ACTION_MOVE, 0f, 200f)
             touch(android.view.MotionEvent.ACTION_UP, 0f, 200f)
-            assertTrue("Scrolling must leave sorting active", pane.viewModel.sortingFavorites)
+            assertTrue("Scrolling must leave sorting active", pane.viewModel.isSortingGroup("fav"))
             // Fast scrolling may deliver UP without an intervening MOVE.
             touch(android.view.MotionEvent.ACTION_DOWN, 0f, 0f)
             touch(android.view.MotionEvent.ACTION_UP, 0f, 200f)
-            assertTrue(pane.viewModel.sortingFavorites)
+            assertTrue(pane.viewModel.isSortingGroup("fav"))
             val menuWhileSorting = openMenu()
             assertEquals(1, menuWhileSorting.listView.adapter.count)
-            assertEquals(activity.getString(com.twig.app.R.string.action_sort_favorites),
+            assertEquals(activity.getString(com.twig.app.R.string.action_sort),
                 menuWhileSorting.listView.adapter.getItem(0).toString())
             menuWhileSorting.dismiss()
             touch(android.view.MotionEvent.ACTION_DOWN, 0f, 0f)
             touch(android.view.MotionEvent.ACTION_UP, 0f, 0f)
-            assertFalse(pane.viewModel.sortingFavorites)
+            assertFalse(pane.viewModel.isSortingGroup("fav"))
             pane.viewModel.startItemSorting("fav")
             assertTrue(pane.handleBack())
-            assertFalse(pane.viewModel.sortingFavorites)
+            assertFalse(pane.viewModel.isSortingGroup("fav"))
+
+            val serviceGroups = listOf("lan", "ftp", "sftp", "dav", "s3", "media") +
+                if (NfsSupport.enabled) listOf("nfs") else emptyList()
+            for (group in serviceGroups) {
+                choose(openMenu(group), com.twig.app.R.string.action_sort)
+                assertTrue(pane.viewModel.isSortingGroup(group))
+                assertTrue(pane.handleBack())
+            }
+
+            val resolver = app.contentResolver
+            val readGrant = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            val grants = listOf("primary:DCIM/Trips", "primary:Notes,+").map {
+                android.provider.DocumentsContract.buildTreeDocumentUri("com.android.externalstorage.documents", it)
+            }
+            grants.forEach { resolver.takePersistableUriPermission(it, readGrant) }
+            choose(openMenu("saf"), com.twig.app.R.string.action_sort)
+            val trees = pane.viewModel.state.value.rows.filter { it.reordering }
+            val treeKeys = trees.map { it.key }
+            assertEquals(2, treeKeys.size)
+            assertTrue(pane.viewModel.moveSortedItem(treeKeys.last(), treeKeys.first(), treeKeys))
+            pane.viewModel.saveItemOrder()
+            assertTrue(pane.handleBack())
+            fun treeRows() = pane.viewModel.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+                .filter { it.file.scheme == "saf" }
+            assertEquals(treeKeys.reversed(), treeRows().map { it.key })
+            assertTrue(treeRows().none { it.reordering })
+            grants.forEach { resolver.releasePersistableUriPermission(it, readGrant) }
+            pane.viewModel.refreshTree()
+            assertTrue(treeRows().isEmpty())
+
+            choose(openMenu("cmp"), com.twig.app.R.string.action_sort)
+            val rows = pane.viewModel.state.value.rows.filterIsInstance<PaneViewModel.CompareNode>()
+            val keys = rows.map { it.key }
+            assertEquals(comparisons, rows.map { it.session })
+            assertTrue(rows.all { it.reordering })
+            assertTrue(pane.viewModel.moveSortedItem(keys.last(), keys.first(), keys))
+            val renamed = comparisons.last().copy(label = "Renamed")
+            CompareStore.rename(app, comparisons.last(), renamed.label)
+            pane.viewModel.saveItemOrder()
+            assertEquals(listOf(renamed, comparisons.first()), CompareStore.all(app))
+            assertTrue(pane.handleBack())
+            assertTrue(pane.viewModel.state.value.rows.filterIsInstance<PaneViewModel.CompareNode>().none { it.reordering })
         } finally { controller.stop().destroy() }
     }
 
@@ -143,7 +192,8 @@ class FavoriteOrderTest {
         var dragged = 0
         val adapter = FileAdapter(1, { clicked++ }, {}, {}, { _, _ -> }, {})
         adapter.onItemDrag = { dragged++ }
-        val node = PaneViewModel.FavoriteNode(favorites[0], null, 1, false, false, reordering = true)
+        val tree = com.twig.core.XFile("saf", "content://provider/tree/photos/document/photos", isDir = true)
+        val node = PaneViewModel.FileNode(tree, 1, expandable = true, expanded = false, reordering = true)
         adapter.submitList(listOf(node))
         val holder = adapter.createViewHolder(parent, adapter.getItemViewType(0))
         adapter.bindViewHolder(holder, 0)
@@ -169,6 +219,32 @@ class FavoriteOrderTest {
         assertEquals(1, dragged)
         holder.itemView.performClick()
         assertEquals(1, clicked)
+    }
+
+    @Test fun `sorting a service heading only enables dragging for its own connections`() = runTest(dispatcher) {
+        val lan = listOf("one", "two").map { SavedConnection("smb", it) }
+        val ftp = SavedConnection("ftp", "other")
+        ConnectionStore.replaceAll(app, listOf(lan.first(), ftp, lan.last()))
+        val vm = PaneViewModel(app).apply { io = dispatcher }
+        vm.bootstrap()
+        advanceUntilIdle()
+        val ftpGroup = vm.state.value.rows.filterIsInstance<PaneViewModel.GroupNode>().first { it.id == "ftp" }
+        vm.toggle(ftpGroup)
+
+        vm.startItemSorting("lan")
+        val draggable = vm.state.value.rows.filter { it.reordering }.map { it.key }
+        assertEquals(lan.map { "s:${it.label()}" }, draggable)
+        assertFalse(vm.moveSortedItem(draggable.last(), "s:${ftp.label()}", draggable))
+        assertTrue(vm.moveSortedItem(draggable.last(), draggable.first(), draggable))
+        vm.saveItemOrder()
+        assertEquals(listOf(lan.last(), ftp, lan.first()), ConnectionStore.all(app))
+
+        vm.finishItemSorting()
+        assertTrue(vm.state.value.rows.none { it.reordering })
+        val sibling = PaneViewModel(app).apply { io = dispatcher; paneIndex = 1 }
+        sibling.bootstrap()
+        sibling.toggle(sibling.state.value.rows.filterIsInstance<PaneViewModel.GroupNode>().first { it.id == "lan" })
+        assertEquals(lan.reversed(), sibling.state.value.rows.filterIsInstance<PaneViewModel.ServerNode>().map { it.conn })
     }
 
     @Test fun `inline sorting hides children restores expansion and saves on drop`() = runTest(dispatcher) {
@@ -197,7 +273,7 @@ class FavoriteOrderTest {
         sibling.bootstrap()
         assertEquals(favorite.id, sibling.state.value.rows.filterIsInstance<PaneViewModel.FavoriteNode>().first().fav.id)
         vm.finishItemSorting()
-        assertFalse(vm.sortingFavorites)
+        assertFalse(vm.isSortingGroup("fav"))
         assertTrue(vm.state.value.rows.any { it is PaneViewModel.FileNode && it.file.path == child.path })
         assertTrue(vm.state.value.rows.filterIsInstance<PaneViewModel.FavoriteNode>().none { it.reordering })
         dir.deleteRecursively()

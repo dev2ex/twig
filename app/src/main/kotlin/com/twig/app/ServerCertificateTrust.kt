@@ -52,8 +52,9 @@ object ServerCertificateTrust : Application.ActivityLifecycleCallbacks {
                         val message = activity.getString(
                             R.string.certificate_details, authority,
                             certificate.subjectX500Principal.name, certificate.issuerX500Principal.name,
-                            java.text.DateFormat.getDateTimeInstance().format(certificate.notBefore),
-                            java.text.DateFormat.getDateTimeInstance().format(certificate.notAfter), fingerprint,
+                            Format.dateTime(certificate.notBefore.time, activity, seconds = true),
+                            Format.dateTime(certificate.notAfter.time, activity, seconds = true),
+                            fingerprint,
                         ) + (remembered(authority)?.let {
                             "\n\n" + activity.getString(R.string.certificate_previous, it)
                         } ?: "")

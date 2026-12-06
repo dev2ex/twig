@@ -74,7 +74,7 @@
                 android:layout_marginHorizontal="16dp"
                 android:singleLine="true"
                 android:inputType="text"
-                android:hint="@string/viewer_search"
+                android:hint="@string/action_search"
                 android:textColor="@color/white"
                 android:textColorHint="#B3FFFFFF"
                 android:visibility="gone" />

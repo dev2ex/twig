@@ -4,6 +4,18 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Photo search under Android/data caused an ANR (2026-11-16)**: the device's
+  input timeout stack resolved to `PaneViewModel.addAttachments → addFile →
+  AndroidDataAccess.isRoot → documentId → File.getCanonicalPath` on the main thread.
+  Every matching JPG below Android/data triggered canonicalization while rebuilding
+  thousands of result rows; slow rebuilds also consumed the entire refresh interval,
+  immediately scheduling another rebuild on the next hit. Render root authorization
+  hints from path spelling and worker-observed root identities only. Keep canonical
+  path/grant validation in the real access layer, never in a per-row render predicate.
+  Start the search refresh interval after rebuilding, rather than before it.
+  `AndroidDataRootHintTest` covers root aliases and photo descendants;
+  `LargePhotoSearchTest` covers 5,000 Android/data photo results and closing the search.
+
 - **Pinned favorite children lost their ancestor protection when another alias appeared
   (2026-11-16)**: the same file key can occur below both a favorite and its source.
   Recomputing a pin's ancestors with the first matching key in the current rows
@@ -97,7 +109,7 @@
   `Prefs.paneLayout` selects Follow screen orientation (the existing default), Single
   pane or Dual pane. `Prefs.dualPane` is the shared visibility decision for Main,
   both picker hosts, `PaneLayout`, touch/swipe handling and count subscriptions.
-  Orientation still controls toolbar visibility, pinned actions and strip columns.
+  Orientation still controls toolbar visibility and strip columns.
   Single-pane mode keeps its continuous sliding track in either orientation;
   dual-pane mode keeps both sides visible around the middle strip. Hidden panes
   cannot receive keyboard or accessibility focus. Picker resume reapplies changed
@@ -276,6 +288,12 @@
   timestamp TextView must use maxLines/ellipsize: singleLine with end gravity can leave a
   horizontally scrolling text layout wider than its visible bounds and hide the date.
 
+- **Searching Android/data froze the pane on large result sets (2026-11-30)**:
+  the ANR trace showed row construction repeatedly canonicalizing ordinary descendant
+  paths to decide whether to show the Android/data authorization action. Reject
+  non-root candidates from their row metadata and path before touching the filesystem,
+  and reuse the result when building an expanded row and its authorization action.
+
 - **Cached remote directories stayed stale after reopening or returning from another Activity
   (2026-10-14)**: only local directory expansion ran a quiet re-list, and onResume only refreshed
   local directories. All cached directory expansions (including server and favorite roots) now
@@ -286,6 +304,16 @@
   unconditional `adapter.notifyDataSetChanged()` on resume: it rebinds unchanged thumbnail rows
   and resets their geometry. Default-opener icons use a separate icon-only payload.
   Covered by `PaneDirectoryRefreshTest`, `ResumeIconRefreshTest` and `SlowExpandRaceTest`.
+  - **Refined (2026-11-28)**: re-reading *every* expanded local directory on every resume was
+    the fix's other half, and it made coming back from a file slow — one stat per file in the
+    whole visible tree, on every return. The watchers now stay registered while the app is in
+    the background (an inotify watch each, no polling), so the resume only re-reads the current
+    directory, and re-reads the expanded local ones when a watcher event was missed or the app
+    was away for more than five seconds. Do not stop the watchers in `onPause`: that was what
+    made the missed-event flag impossible to set.
+  - Restore reads saved local locations concurrently and coalesces pending rebuilds.
+    Fetch and apply network locations in sequence because they share connection state.
+  Covered by `PaneResumeLocalRefreshTest`.
 
 - **Collapsing Apps / Installed crashed after restarting (2026-10-12)**: an app APK
   explicitly opened as an archive was saved as an `apps` expansion descriptor. Restore
@@ -423,7 +451,7 @@
     changing directory or ticking items updates it) plus `setActiveIndex` — ★ the latter must come
     **after** `activeIndex` is updated, otherwise it reads the previous pane. All three action bars
     must be refreshed, same as `syncShareIcon`.
-    Search has an independent web-search long press (2026-11-04): keep its file-search
+    Search has an independent long press (2026-11-04): keep its scoped-search
     `isEnabled`/alpha gate, while `SearchStripItem.dispatchTouchEvent` recognizes only
     the disabled-state long press. A short tap still does nothing; movement or a parent
     scroll's cancellation clears the gesture. `SearchStripItemTest` sends real touch
@@ -457,9 +485,9 @@
 - **Landscape Terminal button disappeared without a session (2026-10-12)**: the
   portrait toolbar always offered Terminal, but the landscape strip still removed
   the button when the session list was empty. That rule predates local sessions:
-  Terminal now creates a local shell when no session exists. Keep all four pinned
-  buttons present, ordered Terminal / Panes, then Music / Menu. `IssueOneLayoutTest`
-  checks the empty-session case and the actual two-row geometry.
+  Terminal now creates a local shell when no session exists. Keep Terminal available
+  without sessions when enabled in the action panel. `IssueOneLayoutTest` checks
+  that Terminal follows the saved order alongside the other visible actions.
 
 - **Fullscreen retained an empty band above the toolbar on cutout screens (2026-10-12)**:
   hiding the status bar alone allowed the window manager to reserve the cutout area.

@@ -1,13 +1,38 @@
 package com.twig.app.ui
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.util.LruCache
 import android.view.View
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import com.twig.app.ConnectionStore
+import com.twig.app.Connections
+import com.twig.app.HistoryStore
 import com.twig.app.MainActivity
+import com.twig.app.Playlist
+import com.twig.app.PlaylistStore
+import com.twig.app.Prefs
 import com.twig.app.R
+import com.twig.app.SavedConnection
+import com.twig.app.index.FileIndexSource
+import com.twig.app.index.FileIndexes
+import com.twig.app.index.IndexEntry
+import com.twig.app.index.IndexKind
+import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.core.isMutable
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,7 +43,14 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
+import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.concurrent.withLock
 
 /**
  * ★ Checking a file has to re-evaluate the action strip's write entries.
@@ -41,7 +73,8 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [28])
 class StripWriteActionsTest {
 
-    private lateinit var activity: MainActivity
+    private lateinit var controller: ActivityController<MainActivity>
+    private val activity: MainActivity get() = controller.get()
 
     @Before
     fun setUp() {
@@ -49,7 +82,7 @@ class StripWriteActionsTest {
         // builds the panes -- sdk 28 is what keeps that on the grantable legacy check.
         shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
             .grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        activity = Robolectric.buildActivity(MainActivity::class.java).create().start().get()
+        controller = Robolectric.buildActivity(MainActivity::class.java).create().start()
         idle()
     }
 
@@ -189,6 +222,24 @@ class StripWriteActionsTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    private fun awaitSearchResult(condition: () -> Boolean) {
+        repeat(200) {
+            idle()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        assertTrue(condition())
+    }
+
+    private fun layoutSearchResults(dialog: android.app.Dialog): RecyclerView {
+        val list = dialog.findViewById<RecyclerView>(R.id.index_search_results)
+        val density = list.resources.displayMetrics.density
+        list.measure(View.MeasureSpec.makeMeasureSpec((400 * density).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((360 * density).toInt(), View.MeasureSpec.AT_MOST))
+        list.layout(0, 0, list.measuredWidth, list.measuredHeight)
+        return list
+    }
+
     /** Every strip instance (landscape middle + portrait left/right) has to agree — they all show the same state. */
     private fun writeActions(): List<Pair<String, Boolean>> {
         val out = ArrayList<Pair<String, Boolean>>()
@@ -216,6 +267,9 @@ class StripWriteActionsTest {
 
     @Test
     fun `holding any Up icon collapses expanded groups when no frame is offscreen`() {
+        // The toolbar posts listener binding when its views attach to the window.
+        controller.visible()
+        idle()
         val toolbar = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         val navigation = (0 until toolbar.childCount).map { toolbar.getChildAt(it) }
             .first { it is android.widget.ImageButton && it.drawable === toolbar.navigationIcon }
@@ -246,6 +300,63 @@ class StripWriteActionsTest {
         }
     }
 
+    @Test
+    fun `compare strip uses two checked files from either pane and can reverse them`() {
+        val leftAdapter = adapterOf(pane0())
+        val rightAdapter = adapterOf(pane1())
+        val first = XFile("file", "/source/test", isDir = false)
+        val second = XFile("saf", "content://provider/document/42", isDir = false, displayName = "test-1")
+        val third = XFile("file", "/source/test-2", isDir = false)
+        val directory = XFile("file", "/source", isDir = true)
+        val originalImage = XFile("file", "/source/original.png", isDir = false)
+        val editedImage = XFile("file", "/source/edited.jpg", isDir = false)
+        val files = listOf(first, second, third, directory, originalImage, editedImage)
+        for (adapter in listOf(leftAdapter, rightAdapter)) {
+            adapter.submitList(files.map { PaneViewModel.FileNode(it, 1, it.isDir, false) })
+            awaitList(adapter, files.size)
+        }
+        pane0().viewModel.currentDir = null
+        pane1().viewModel.currentDir = null
+        val button = activity.findViewById<View>(R.id.strip_mid).findViewById<View>(R.id.as_compare)
+
+        leftAdapter.setSelection(listOf(first))
+        rightAdapter.setSelection(listOf(second))
+        assertStrip(R.id.as_compare, true)
+        button.performClick()
+        val across = shadowOf(activity).nextStartedActivity
+        assertEquals(DiffActivity::class.java.name, across.component?.className)
+        assertEquals(first.path, across.getStringExtra("path"))
+        assertEquals(second.path, across.getStringExtra("r_path"))
+        assertEquals(second.displayName, across.getStringExtra("r_name"))
+
+        leftAdapter.clearSelection()
+        rightAdapter.setSelection(listOf(first, second))
+        assertStrip(R.id.as_compare, true)
+        button.performLongClick()
+        val reversed = shadowOf(activity).nextStartedActivity
+        assertEquals(second.path, reversed.getStringExtra("path"))
+        assertEquals(first.path, reversed.getStringExtra("r_path"))
+
+        rightAdapter.setSelection(listOf(originalImage, editedImage))
+        button.performClick()
+        assertEquals(ImageCompareActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+
+        rightAdapter.setSelection(listOf(first, second, third))
+        assertStrip(R.id.as_compare, false)
+        rightAdapter.setSelection(listOf(first, directory))
+        assertStrip(R.id.as_compare, false)
+        leftAdapter.setSelection(listOf(first))
+        rightAdapter.setSelection(listOf(first))
+        assertStrip(R.id.as_compare, false)
+
+        pane0().viewModel.currentDir = directory
+        pane1().viewModel.currentDir = directory.copy(path = "/destination")
+        activity.onClipTargetChanged()
+        assertStrip(R.id.as_compare, true)
+        button.performClick()
+        assertEquals(CompareActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+    }
+
     private fun adapterOf(pane: PaneFragment): FileAdapter =
         ReflectionHelpers.getField<FileAdapter>(pane, "adapter")
 
@@ -257,6 +368,48 @@ class StripWriteActionsTest {
             Thread.sleep(10)
         }
         assertEquals("the rows never landed, so a selection over them could not be asserted", size, adapter.currentList.size)
+    }
+
+    @Test fun `SQLite virtual selection disables file actions without using the containing directory`() {
+        val pane = pane0()
+        val vm = pane.viewModel
+        val directory = XFile("file", "/source", true)
+        val database = PaneViewModel.FileNode(XFile("file", "/source/example.db", false), 1, true, true)
+        val schema = com.twig.app.sqlite.SqliteTable("entries", "", emptyList(),
+            com.twig.app.sqlite.SqliteIdentity(null, emptyList()))
+        val table = SqliteTableNode(database.key, 2, SqliteTableState(schema))
+        val data = SqliteDataNode(database.key, 3, table.state)
+        val query = SqliteQueryNode(database.key, 2, "run", "SELECT 1", true, false, 0L, null, null)
+        val state = ReflectionHelpers.getField<kotlinx.coroutines.flow.MutableStateFlow<PaneViewModel.State>>(vm, "_state")
+        ReflectionHelpers.setField(activity, "activeIndex", 0)
+        ReflectionHelpers.getField<MutableMap<String, XFile>>(vm, "keyFile")[database.key] = database.file
+        vm.currentDir = directory
+
+        fun select(node: PaneViewModel.Node) {
+            ReflectionHelpers.setField(vm, "currentKey", node.key)
+            state.value = state.value.copy(rows = listOf(database, table, data, query),
+                currentKey = node.key, currentDir = directory)
+            idle()
+            activity.onClipTargetChanged()
+        }
+
+        select(database)
+        assertStrip(R.id.as_copy, true)
+        for (node in listOf(table, data, query)) {
+            select(node)
+            for (button in listOf(R.id.as_copy, R.id.as_compress, R.id.as_move, R.id.as_delete,
+                R.id.as_rename, R.id.as_duplicate, R.id.as_new_folder, R.id.as_compare, R.id.as_pattern,
+                R.id.as_map, R.id.as_info)) {
+                assertStrip(button, false)
+            }
+            assertEquals(null, pane.clipTarget())
+            assertEquals(directory, vm.currentDir)
+            pane.actionCopy(move = false)
+            assertEquals(null, pane.destinationState.draft)
+        }
+        select(database)
+        assertStrip(R.id.as_copy, true)
+        assertEquals(directory, pane.clipTarget())
     }
 
     @Test fun `search strip follows the framed database before and after collapse and opens LIKE search`() {
@@ -301,7 +454,8 @@ class StripWriteActionsTest {
         activity.findViewById<View>(R.id.strip_right).findViewById<View>(R.id.as_search).performClick()
         idle()
         val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
-        assertEquals(activity.getString(R.string.search_hint), editInputs(dialog.window!!.decorView).single().hint.toString())
+        assertEquals(activity.getString(R.string.search_hint), editInputs(dialog.window!!.decorView)
+            .single { it.hint == activity.getString(R.string.search_hint) }.hint.toString())
         dialog.dismiss()
         vm.currentDir = null
         activity.onClipTargetChanged()
@@ -385,6 +539,7 @@ class StripWriteActionsTest {
         assertStrip(R.id.as_compare, true)
         assertStrip(R.id.as_map, true)
         assertStrip(R.id.as_search, true)
+        adapter.setSelection(files.take(1))
         pane1().viewModel.currentDir = null
         activity.onClipTargetChanged()
         assertStrip(R.id.as_compare, true)
@@ -396,7 +551,7 @@ class StripWriteActionsTest {
         assertStrip(R.id.as_move, true)
     }
 
-    @Test fun `all search strips retain Twig web search when file search is disabled`() {
+    @Test fun `all search strips offer instant index and configured web search when scoped search is disabled`() {
         pane0().viewModel.toggle(PaneViewModel.GroupNode("fav", "Favorites", expanded = false))
         idle()
         activity.onClipTargetChanged()
@@ -404,9 +559,363 @@ class StripWriteActionsTest {
         for (id in listOf(R.id.strip_left, R.id.strip_mid, R.id.strip_right)) {
             val search = activity.findViewById<View>(id).findViewById<View>(R.id.as_search)
             assertTrue(search.performLongClick())
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            val input = dialog.currentFocus as android.widget.EditText
+            input.setText("  项目 & budget  ")
+            assertTrue(dialog.findViewById<View>(R.id.web_search).performClick())
             val intent = shadowOf(activity).nextStartedActivity
             assertEquals(WebSearchActivity::class.java.name, intent.component!!.className)
             assertEquals(android.content.Intent.ACTION_WEB_SEARCH, intent.action)
+            assertEquals("项目 & budget", intent.getStringExtra(android.app.SearchManager.QUERY))
+            dialog.dismiss()
+        }
+    }
+
+    @Test
+    fun `instant index library filter starts with all libraries and searches only checked libraries`() {
+        val runtime = FileIndexes.runtime(activity)
+        val names = listOf("Budget-项目-budget-alpha.txt", "budget-项目-beta.jpg")
+        val folders = names.associateWith { it.substringBeforeLast('.') + "-folder" }
+        val remote = SavedConnection(type = "ftp", host = "preview.example.invalid", port = 21)
+        ConnectionStore.save(activity, remote)
+        val remoteSource = FileIndexSource.connection(remote.label())
+        val sources = mapOf(FileIndexSource.of("file", names.first(), "/", "filter-fixture") to names.first(),
+            remoteSource to names.last())
+        val cached = XFile(Connections.schemeOf(remote), "/${names.last()}", false, size = 4096, lastModified = 42)
+        val uncachedName = "budget-项目-uncached.jpg"
+        Prefs.setThumbs(activity, true)
+        val cacheKey = ReflectionHelpers.callInstanceMethod<String>(Thumbs, "keyOf",
+            ReflectionHelpers.ClassParameter.from(XFile::class.java, cached))
+        val cache = ReflectionHelpers.getStaticField<LruCache<String, Bitmap>>(Thumbs::class.java, "mem")
+        cache.put(cacheKey, Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888))
+        sources.forEach { (source, name) ->
+            runtime.repository(source).begin(IndexEntry("/", "/", "/", IndexKind.DIRECTORY), "fixture")!!.use { writer ->
+                val entry = IndexEntry("/$name", "/$name", name, IndexKind.FILE, cached.size, cached.lastModified)
+                val entries = if (source == remoteSource) listOf(entry,
+                    IndexEntry("/$uncachedName", "/$uncachedName", uncachedName, IndexKind.FILE, 2048, 42))
+                else listOf(entry)
+                val prefix = if (source == remoteSource) "batch-a" else "batch-z"
+                val batch = (1..60).map {
+                    val path = "/$prefix-$it.txt"
+                    IndexEntry(path, path, "$prefix-$it.txt", IndexKind.FILE)
+                }
+                val folder = "/${folders.getValue(name)}"
+                assertTrue(writer.listing("/", entries + batch +
+                    IndexEntry(folder, folder, folders.getValue(name), IndexKind.DIRECTORY), coveredMs = 100))
+                assertTrue(writer.listing(folder, emptyList(), coveredMs = 100))
+                assertTrue(writer.finish())
+            }
+        }
+        val strip = activity.findViewById<View>(R.id.strip_left)
+        strip.findViewById<View>(R.id.as_search).performLongClick()
+        var search = ShadowDialog.getLatestDialog()
+        val field = search.currentFocus as android.widget.EditText
+        assertEquals(null, field.background)
+        val filter = search.findViewById<View>(R.id.index_library_filter)
+        awaitSearchResult { filter.isEnabled }
+
+        fun resultPosition(name: String): Int {
+            val list = search.findViewById<RecyclerView>(R.id.index_search_results)
+            val items = (list.adapter as ListAdapter<*, *>).currentList
+            return items.indexOfFirst { (it as InstantIndexHit).file.name == name }
+        }
+        fun result(name: String): TextView? {
+            val position = resultPosition(name)
+            if (position < 0) return null
+            val list = search.findViewById<RecyclerView>(R.id.index_search_results)
+            @Suppress("UNCHECKED_CAST")
+            val adapter = list.adapter as RecyclerView.Adapter<RecyclerView.ViewHolder>
+            val holder = adapter.createViewHolder(list, adapter.getItemViewType(position))
+            adapter.bindViewHolder(holder, position)
+            val matches = ArrayList<View>()
+            holder.itemView.findViewsWithText(matches, name, View.FIND_VIEWS_WITH_TEXT)
+            return matches.filterIsInstance<TextView>().firstOrNull { it.text.toString() == name }
+        }
+        fun hasResult(name: String) = resultPosition(name) >= 0
+        val results = search.findViewById<RecyclerView>(R.id.index_search_results)
+        val layout = results.layoutManager as LinearLayoutManager
+        runtime.repository(remoteSource).lock.withLock {
+            field.setText("batch")
+            shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+            awaitSearchResult { results.adapter?.itemCount == 50 }
+            layoutSearchResults(search)
+            assertEquals(0, layout.findFirstVisibleItemPosition())
+        }
+        awaitSearchResult { results.adapter?.itemCount == 100 }
+        layoutSearchResults(search)
+        assertEquals(0, layout.findFirstVisibleItemPosition())
+        val topHit = (results.adapter as ListAdapter<*, *>).currentList.first() as InstantIndexHit
+        assertTrue(topHit.file.name.startsWith("batch-a"))
+        val content = results.parent as View
+        val metrics = activity.resources.displayMetrics
+        content.measure(View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.AT_MOST))
+        val halfScreen = (activity.resources.configuration.screenHeightDp / 2 * metrics.density).toInt()
+        assertTrue(content.measuredHeight in 1..halfScreen)
+        field.setText("bUdGeT 项目")
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+        @Suppress("UNCHECKED_CAST")
+        val resultAdapter = results.adapter as ListAdapter<InstantIndexHit, *>
+        awaitSearchResult { resultAdapter.itemCount == 5 }
+        assertEquals((names + uncachedName + folders.values).toSet(),
+            resultAdapter.currentList.map { it.file.name }.toSet())
+        awaitSearchResult { (names + uncachedName).all(::hasResult) }
+        fun icon(name: String): ImageView {
+            val row = result(name)!!.parent.parent as ViewGroup
+            return row.getChildAt(0) as ImageView
+        }
+        assertEquals(R.drawable.ic_file_doc, shadowOf(icon(names.first()).drawable).createdFromResId)
+        assertTrue(icon(names.last()).drawable is BitmapDrawable)
+        assertEquals(R.drawable.ic_file_image, shadowOf(icon(uncachedName).drawable).createdFromResId)
+        assertTrue(FsRegistry.all().none { it.scheme == cached.scheme })
+        val title = result(names.first())!!.text as Spanned
+        val highlights = title.getSpans(0, title.length, BackgroundColorSpan::class.java)
+            .sortedBy(title::getSpanStart)
+            .map { title.subSequence(title.getSpanStart(it), title.getSpanEnd(it)).toString() }
+        assertEquals(listOf("Budget", "项目", "budget"), highlights)
+
+        filter.performClick()
+        val picker = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val folderCheck = picker.findViewById<CheckBox>(R.id.index_filter_folders)!!
+        val fileCheck = picker.findViewById<CheckBox>(R.id.index_filter_files)!!
+        val selectAll = picker.findViewById<CheckBox>(R.id.index_filter_all)!!
+        val list = picker.listView
+        val firstIndex = list.adapter.getView(0, null, list) as CheckBox
+        assertTrue(selectAll.compoundDrawablesRelative[2] != null)
+        for (checkBox in listOf(folderCheck, fileCheck, firstIndex)) {
+            assertTrue(checkBox.buttonDrawable != null)
+            assertEquals(folderCheck.compoundPaddingStart, checkBox.compoundPaddingStart)
+        }
+        val sections = folderCheck.parent.parent as View
+        assertEquals(sections.paddingStart, list.paddingStart + firstIndex.paddingStart)
+        fun click(index: Int) {
+            list.performItemClick(null, index, list.adapter.getItemId(index))
+        }
+        assertEquals(2, list.count)
+        assertTrue(selectAll.isChecked)
+        assertTrue((0..1).all(list::isItemChecked))
+        click(1)
+        assertFalse(selectAll.isChecked)
+        selectAll.performClick()
+        assertTrue((0..1).all(list::isItemChecked))
+        selectAll.performClick()
+        assertTrue((0..1).none(list::isItemChecked))
+        assertTrue(folderCheck.isChecked)
+        assertTrue(fileCheck.isChecked)
+        click(0)
+        folderCheck.performClick()
+        picker.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+        val included = runtime.libraries().first().source.let(sources::getValue)
+        val excluded = names.single { it != included }
+        awaitSearchResult { hasResult(included) }
+        assertFalse(hasResult(excluded))
+        assertTrue(resultAdapter.currentList.none { it.file.isDir })
+        search.dismiss()
+
+        assertTrue(strip.findViewById<View>(R.id.as_search).performLongClick())
+        search = ShadowDialog.getLatestDialog()
+        val restoredInput = search.currentFocus as android.widget.EditText
+        assertEquals("bUdGeT 项目", restoredInput.text.toString())
+        assertEquals(0, restoredInput.selectionStart)
+        assertEquals(restoredInput.length(), restoredInput.selectionEnd)
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+        awaitSearchResult { hasResult(included) }
+        assertFalse(hasResult(excluded))
+        assertTrue(search.findViewById<View>(R.id.index_library_filter).performClick())
+        val restoredPicker = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val restoredList = restoredPicker.listView
+        assertFalse(restoredPicker.findViewById<CheckBox>(R.id.index_filter_folders)!!.isChecked)
+        assertTrue(restoredPicker.findViewById<CheckBox>(R.id.index_filter_files)!!.isChecked)
+        assertTrue(restoredList.isItemChecked(0))
+        assertFalse(restoredList.isItemChecked(1))
+        assertFalse(restoredPicker.findViewById<CheckBox>(R.id.index_filter_all)!!.isChecked)
+        search.dismiss()
+        cache.remove(cacheKey)
+        Prefs.setThumbs(activity, false)
+    }
+
+    @Test
+    fun `instant search retains results from readable libraries when another library fails`() {
+        val runtime = FileIndexes.runtime(activity)
+        val root = IndexEntry("/", "/", "/", IndexKind.DIRECTORY)
+        val good = FileIndexSource.of("file", "good-search-library", "/", "fixture")
+        val broken = FileIndexSource.of("file", "broken-search-library", "/", "fixture")
+        val entry = IndexEntry("/match.txt", "/match.txt", "match.txt", IndexKind.FILE)
+        runtime.repository(good).begin(root, "fixture")!!.use { writer ->
+            assertTrue(writer.listing("/", listOf(entry), coveredMs = 100))
+            assertTrue(writer.finish())
+        }
+        runtime.repository(broken).close()
+        val libraries = runtime.libraries()
+        val failedLabel = indexLibraryLabels(activity, libraries)[libraries.indexOfFirst { it.source == broken }]
+
+        val strip = activity.findViewById<View>(R.id.strip_left)
+        assertTrue(strip.findViewById<View>(R.id.as_search).performLongClick())
+        val dialog = ShadowDialog.getLatestDialog()
+        (dialog.currentFocus as android.widget.EditText).setText("match")
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+        val results = dialog.findViewById<RecyclerView>(R.id.index_search_results)
+        val status = activity.getString(R.string.err_read_failed, failedLabel)
+        awaitSearchResult {
+            val views = ArrayList<View>()
+            dialog.window!!.decorView.findViewsWithText(views, status, View.FIND_VIEWS_WITH_TEXT)
+            views.isNotEmpty() && results.adapter?.itemCount == 1
+        }
+        dialog.dismiss()
+    }
+
+    @Test
+    fun `instant search opens a visible archive in its existing tree row`() {
+        val pane = pane0()
+        val vm = pane.viewModel
+        val directory = File(activity.cacheDir, "instant-archive").apply { mkdirs() }
+        val zip = File(directory, "visible.zip")
+        ZipOutputStream(zip.outputStream()).use {
+            it.putNextEntry(ZipEntry("contents.txt"))
+            it.write("contents".toByteArray())
+            it.closeEntry()
+        }
+        try {
+            vm.mountPinnedDirectory(XFile("file", directory.path, isDir = true), "Archive fixture")
+            fun archiveRows() = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+                .filter { it.file.path == zip.path }
+            awaitSearchResult { archiveRows().isNotEmpty() }
+            val original = archiveRows().single()
+            pane.openInstantIndexFile(original.file)
+            awaitSearchResult {
+                archiveRows().any { it.expanded } &&
+                    vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.name == "contents.txt" }
+            }
+            assertEquals(listOf(original.key), archiveRows().map { it.key })
+            assertEquals(original.key, vm.state.value.currentKey)
+        } finally {
+            zip.delete()
+            directory.delete()
+        }
+    }
+
+    @Test
+    fun `instant search sends sniffed audio on a cold saved connection to the music queue`() {
+        val pane = pane0()
+        val vm = pane.viewModel
+        val app = vm.getApplication<android.app.Application>()
+        val connection = SavedConnection(type = "ftp", host = "instant-audio.example.invalid", port = 21)
+        val scheme = Connections.schemeOf(connection)
+        val path = "/songs/match-audio"
+        ConnectionStore.save(app, connection)
+        ConnectionStore.save(activity, connection)
+        Prefs.setSniffTypes(activity, true)
+        Prefs.setSniffTypes(pane.requireContext(), true)
+        FsRegistry.register(FakeFileSystem(scheme,
+            mapOf("/" to listOf("songs"), "/songs" to listOf("match-audio")), mapOf(path to "ID3fixture")))
+        try {
+            val root = IndexEntry("/", "/", "/", IndexKind.DIRECTORY)
+            val directory = IndexEntry("/songs", "/songs", "songs", IndexKind.DIRECTORY)
+            val entry = IndexEntry(path, path, "match-audio", IndexKind.FILE)
+            val runtime = FileIndexes.runtime(activity)
+            runtime.repository(FileIndexSource.connection(connection.label())).begin(root, "fixture")!!.use { writer ->
+                assertTrue(writer.listing("/", listOf(directory), coveredMs = 100))
+                assertTrue(writer.listing(directory.path, listOf(entry), coveredMs = 100))
+                assertTrue(writer.finish())
+            }
+            activity.focusPane(pane)
+            assertFalse(vm.isConnScheme(scheme))
+            val strip = activity.findViewById<View>(R.id.strip_left)
+            assertTrue(strip.findViewById<View>(R.id.as_search).performLongClick())
+            val dialog = ShadowDialog.getLatestDialog()
+            (dialog.currentFocus as android.widget.EditText).setText("match-audio")
+            shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+            val list = dialog.findViewById<RecyclerView>(R.id.index_search_results)
+            var row: View? = null
+            awaitSearchResult {
+                if (list.adapter?.itemCount == 1) row = layoutSearchResults(dialog).getChildAt(0)
+                row != null
+            }
+            assertTrue(row!!.performClick())
+            awaitSearchResult { PlaylistStore.get(pane.requireContext(), Playlist.NOW)?.tracks?.any { it.path == path } == true }
+            val track = PlaylistStore.get(pane.requireContext(), Playlist.NOW)!!.tracks.single()
+            assertEquals(connection.label(), track.connLabel)
+            assertEquals("match-audio", track.name)
+            assertEquals(MusicPlayerActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+            assertTrue(HistoryStore.all(app).any { it.path == "/songs" && it.connLabel == connection.label() })
+        } finally {
+            FsRegistry.unregister(scheme)
+        }
+    }
+
+    @Test
+    fun `instant search directory gestures dismiss the popup and show history navigation progress`() {
+        val pane = pane0()
+        val vm = pane.viewModel
+        val app = vm.getApplication<android.app.Application>()
+        val connection = SavedConnection(type = "ftp", host = "instant-locate.example.invalid", port = 21)
+        val scheme = Connections.schemeOf(connection)
+        val source = FileIndexSource.connection(connection.label())
+        val folder = "/match-directory"
+        val parent = "/container"
+        val file = "$parent/match-file.txt"
+        val fake = FakeFileSystem(scheme,
+            mapOf("/" to listOf("match-directory", "container"), folder to emptyList(),
+                parent to listOf("match-file.txt")), mapOf(file to "test"))
+        ConnectionStore.save(app, connection)
+        ConnectionStore.save(activity, connection)
+        Prefs.setRootItemVisible(app, 0, "ftp", true)
+        Prefs.setRootItemVisible(activity, 0, "ftp", true)
+        FsRegistry.register(fake)
+        try {
+            fun dir(path: String) = IndexEntry(path, path, path.substringAfterLast('/'), IndexKind.DIRECTORY)
+            val runtime = FileIndexes.runtime(activity)
+            val repository = runtime.repository(source)
+            repository.begin(dir("/"), "fixture")!!.use { writer ->
+                assertTrue(writer.listing("/", listOf(dir(folder), dir(parent)), coveredMs = 100))
+                assertTrue(writer.listing(folder, emptyList(), coveredMs = 100))
+                assertTrue(writer.listing(parent,
+                    listOf(IndexEntry(file, file, "match-file.txt", IndexKind.FILE)), coveredMs = 100))
+                assertTrue(writer.finish())
+            }
+            assertEquals(connection.label(), runtime.libraries().single { it.source == source }.connection?.label())
+
+            activity.focusPane(pane)
+            idle()
+            val listingDispatcher = StandardTestDispatcher()
+            vm.io = listingDispatcher
+            val search = activity.findViewById<View>(R.id.strip_left).findViewById<View>(R.id.as_search)
+            fun choose(name: String, destination: String, longPress: Boolean) {
+                assertTrue(search.performLongClick())
+                val dialog = ShadowDialog.getLatestDialog()
+                (dialog.currentFocus as android.widget.EditText).setText("match")
+                shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+                val matches = ArrayList<View>()
+                awaitSearchResult {
+                    matches.clear()
+                    layoutSearchResults(dialog).findViewsWithText(matches, name, View.FIND_VIEWS_WITH_TEXT)
+                    matches.isNotEmpty()
+                }
+                val row = matches.single().parent.parent as View
+                assertTrue(ConnectionStore.all(app).any { it.label() == connection.label() })
+                assertTrue(if (longPress) row.performLongClick() else row.performClick())
+                assertFalse(dialog.isShowing)
+                idle()
+                assertTrue("Expected loading in the originating pane for $destination. " +
+                    "Current row: ${vm.state.value.currentKey}. " +
+                    "Toast: ${org.robolectric.shadows.ShadowToast.getTextOfLatestToast()}", vm.state.value.restoring)
+                val loadingKey = vm.state.value.scrollKey
+                assertTrue(vm.state.value.rows.any {
+                    it.key == loadingKey && (it is PaneViewModel.ServerNode && it.connecting ||
+                        it is PaneViewModel.FileNode && it.loading)
+                })
+                listingDispatcher.scheduler.advanceUntilIdle()
+                idle()
+                assertEquals(destination, vm.state.value.currentDir?.path)
+                assertEquals(scheme, vm.state.value.currentDir?.scheme)
+                assertFalse(vm.state.value.restoring)
+            }
+            choose("match-directory", folder, longPress = false)
+            choose("match-file.txt", parent, longPress = true)
+            assertTrue(fake.opened.isEmpty())
+        } finally {
+            FsRegistry.unregister(scheme)
         }
     }
 
@@ -525,6 +1034,122 @@ class StripWriteActionsTest {
             Thread.sleep(10)
         }
         assertTrue("background operation did not finish", condition())
+    }
+
+    @Test
+    fun `pattern strip selects deselects and inverts direct files with reusable history`() {
+        val pane = pane0()
+        val adapter = adapterOf(pane)
+        val button = activity.findViewById<View>(R.id.strip_right).findViewById<View>(R.id.as_pattern)
+        pane.viewModel.collapseAll()
+        idle()
+        assertStrip(R.id.as_pattern, false)
+        val dir = java.io.File(activity.cacheDir, "pattern-test").apply { mkdirs() }
+        val matching = java.io.File(dir, "photo1.JPG").apply { writeText("image") }
+        val other = java.io.File(dir, "notes.txt").apply { writeText("text") }
+        val folder = java.io.File(dir, "photo2.jpg").apply { mkdirs() }
+        pane.mountPinnedDirectory(XFile("file", dir.path, true), "Pattern test")
+        awaitCondition {
+            button.isEnabled && adapter.currentList.filterIsInstance<PaneViewModel.FileNode>()
+                .any { it.file.path == matching.path }
+        }
+
+        fun open() = (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog)
+        fun selectedPaths() = adapter.selectedItems().map { it.path }
+        button.performClick()
+        val selectDialog = open()
+        val select = selectDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+        assertFalse(select.isEnabled)
+        editInputs(selectDialog.window!!.decorView).single().setText("photo?.jpg")
+        assertTrue(select.isEnabled)
+        select.performClick()
+        idle()
+        assertEquals(listOf(matching.path), selectedPaths())
+
+        button.performClick()
+        val deselectDialog = open()
+        val history = arrayListOf<View>()
+        deselectDialog.window!!.decorView.findViewsWithText(
+            history, activity.getString(R.string.pattern_history), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
+        )
+        history.single().performClick()
+        open().listView.performItemClick(null, 0, 0)
+        idle()
+        assertEquals("photo?.jpg", editInputs(deselectDialog.window!!.decorView).single().text.toString())
+        deselectDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertTrue(selectedPaths().isEmpty())
+        assertEquals(listOf("photo?.jpg"), com.twig.app.Prefs.selectionPatterns(activity))
+
+        button.performLongClick()
+        assertEquals(setOf(matching.path, other.path), selectedPaths().toSet())
+        button.performLongClick()
+        assertTrue(selectedPaths().isEmpty())
+
+        button.performClick()
+        val folderDialog = open()
+        fun control(dialog: androidx.appcompat.app.AlertDialog, label: Int): View {
+            val views = arrayListOf<View>()
+            val text = activity.getString(label)
+            dialog.window!!.decorView.findViewsWithText(views, text, View.FIND_VIEWS_WITH_TEXT)
+            return views.filterIsInstance<android.widget.Button>().single { it.text.toString() == text }
+        }
+        fun files(dialog: androidx.appcompat.app.AlertDialog) =
+            control(dialog, R.string.pattern_files) as android.widget.CheckBox
+        fun folders(dialog: androidx.appcompat.app.AlertDialog) =
+            control(dialog, R.string.media_folders) as android.widget.CheckBox
+        assertTrue(files(folderDialog).isChecked)
+        assertFalse(folders(folderDialog).isChecked)
+        files(folderDialog).performClick()
+        assertFalse(folderDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).isEnabled)
+        folders(folderDialog).performClick()
+        editInputs(folderDialog.window!!.decorView).single().setText("photo?.jpg")
+        folderDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals(listOf(folder.path), selectedPaths())
+
+        button.performLongClick()
+        assertTrue(selectedPaths().isEmpty())
+        button.performClick()
+        val invertDialog = open()
+        assertFalse(files(invertDialog).isChecked)
+        assertTrue(folders(invertDialog).isChecked)
+        assertTrue(editInputs(invertDialog.window!!.decorView).single().text.isEmpty())
+        val invertButton = invertDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)
+        assertEquals(activity.getString(R.string.pattern_invert), invertButton.text.toString())
+        invertButton.performClick()
+        idle()
+        assertEquals(listOf(folder.path), selectedPaths())
+        assertEquals(listOf("photo?.jpg"), com.twig.app.Prefs.selectionPatterns(activity))
+
+        button.performClick()
+        val cancelDialog = open()
+        files(cancelDialog).performClick()
+        val close = arrayListOf<View>()
+        cancelDialog.window!!.decorView.findViewsWithText(
+            close, activity.getString(R.string.dialog_close), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
+        )
+        close.single().performClick()
+        idle()
+        assertFalse(cancelDialog.isShowing)
+        assertEquals(listOf(folder.path), selectedPaths())
+        assertFalse(com.twig.app.Prefs.patternSelectionTypes(activity).files)
+
+        button.performClick()
+        val keywordDialog = open()
+        editInputs(keywordDialog.window!!.decorView).single().setText(" JPG   TO2 ")
+        keywordDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertTrue(selectedPaths().isEmpty())
+        assertEquals(listOf("JPG   TO2", "photo?.jpg"), com.twig.app.Prefs.selectionPatterns(activity))
+
+        repeat(21) { com.twig.app.Prefs.rememberSelectionPattern(activity, "pattern$it") }
+        com.twig.app.Prefs.rememberSelectionPattern(activity, "pattern5")
+        val recent = com.twig.app.Prefs.selectionPatterns(activity)
+        assertEquals(20, recent.size)
+        assertEquals("pattern5", recent.first())
+        assertEquals(20, recent.distinct().size)
+        assertFalse("pattern0" in recent)
     }
 
     @Test

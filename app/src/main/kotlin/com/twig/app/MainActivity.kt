@@ -15,11 +15,14 @@ import android.provider.Settings
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.widget.AppCompatImageButton
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -29,20 +32,26 @@ import com.twig.app.databinding.ActivityMainBinding
 import com.twig.app.databinding.DialogFtpBinding
 import com.twig.app.databinding.DialogSmbBinding
 import com.twig.app.databinding.DialogWebdavBinding
+import com.twig.app.ui.CompareActivity
 import com.twig.app.ui.FileClipboard
+import com.twig.app.ui.IndexScanService
+import com.twig.app.ui.showIndexScanProgress
 import com.twig.app.share.WebShare
+import com.twig.app.ui.OpenType
 import com.twig.app.ui.PaneFragment
 import com.twig.app.ui.PaneViewModel
 import com.twig.app.ui.DestinationState
 import com.twig.app.ui.ShareDialogs
-import com.twig.app.ui.TermManager
 import com.twig.app.ui.TerminalActivity
 import com.twig.app.ui.sizeIconsLikeRows
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.core.isWritableDir
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * X-plore-style dual pane:
@@ -53,6 +62,10 @@ import kotlinx.coroutines.launch
 class MainActivity : TwigActivity(), PaneFragment.Host {
 
     private lateinit var b: ActivityMainBinding
+    private val toolbarSource by lazy {
+        StripItems.all.associate { it.id to b.browser.stripMid.root.findViewById<View>(it.viewId) }
+    }
+    private val toolbarButtons = mutableMapOf<String, AppCompatImageButton>()
     private var activeIndex = 0
     private var ignoringSourceTouch = false
     private lateinit var fullscreenLayout: com.twig.app.ui.StatusBarFullscreen
@@ -66,42 +79,39 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         /** Disabled-state alpha: visible but clearly grey, so users don't think the button has disappeared. */
         private const val DISABLED_ALPHA = 0.35f
 
-        private const val MENU_TERMINAL = 1
-        private const val MENU_SWAP_PANE = 2
-        private const val MENU_MUSIC = 3
-
         private const val EXTRA_REVEAL_SCHEME = "reveal_scheme"
         private const val EXTRA_REVEAL_PATH = "reveal_path"
         private const val EXTRA_REVEAL_FILE = "reveal_file"
 
-        private const val EXTRA_MOUNT_SCHEME = "mount_scheme"
-        private const val EXTRA_MOUNT_PATH = "mount_path"
-        private const val EXTRA_MOUNT_NAME = "mount_name"
-        private const val EXTRA_MOUNT_SIZE = "mount_size"
+        private const val EXTRA_MOUNT = "typed_mount"
+        private data class MountRequest(val file: XFile, val openAs: OpenType?, val parent: XFile?)
+        private var mountRequest: Pair<String, MountRequest>? = null
+
+        /** A null [openAs] opens a recognized archive using its file name. The relay's read grant stays with its task. */
+        internal fun mountIntent(ctx: Context, file: XFile, openAs: OpenType? = null, parent: XFile? = null): Intent {
+            val token = java.util.UUID.randomUUID().toString()
+            mountRequest = token to MountRequest(file, openAs, parent)
+            return Intent(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_MOUNT, token)
+                .apply {
+                    if (file.scheme == ShareSourceFileSystem.SCHEME && file.path.startsWith("content://")) {
+                        data = Uri.parse(file.path)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+        }
+
         private const val EXTRA_LOCATE_SCHEME = "locate_scheme"
         private const val EXTRA_LOCATE_PATH = "locate_path"
         private const val EXTRA_LOCATE_LABEL = "locate_label"
         private const val EXTRA_SHOW_TRANSFER = "show_transfer"
         private const val EXTRA_SHOW_SHARE = "show_share"
+        private const val ACTION_INSTANT_SEARCH = "com.twig.app.INSTANT_SEARCH"
+        private const val ACTION_SHOW_INDEX_SCAN = "com.twig.app.SHOW_INDEX_SCAN"
 
         /** Interval (ms) for polling removable volumes while in the foreground (see [pollVolumes]). */
         private const val VOLUME_POLL_MS = 3000L
-
-
-        /**
-         * "Open with Twig" for an archive ([ui.ViewIntentActivity]): mount it at the top of
-         * the current pane as a row that expands in place. ★ Don't add FLAG_ACTIVITY_NEW_TASK
-         * — the temporary read grant on a content:// follows the receiving task stack, so
-         * a new stack wouldn't be able to read it (see ViewIntentActivity's class comment).
-         */
-        fun mountIntent(ctx: Context, file: XFile): Intent =
-            Intent(ctx, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(EXTRA_MOUNT_SCHEME, file.scheme)
-                putExtra(EXTRA_MOUNT_PATH, file.path)
-                putExtra(EXTRA_MOUNT_NAME, file.name)
-                putExtra(EXTRA_MOUNT_SIZE, file.size)
-            }
 
         /**
          * Jump to the file manager and locate a directory in the tree (used by the music
@@ -147,6 +157,17 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 putExtra(EXTRA_SHOW_TRANSFER, true)
             }
 
+        internal fun instantSearchIntent(ctx: Context): Intent =
+            Intent(ctx, MainActivity::class.java)
+                .setAction(ACTION_INSTANT_SEARCH)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        internal fun indexScanIntent(ctx: Context): Intent =
+            Intent(ctx, MainActivity::class.java).setAction(ACTION_SHOW_INDEX_SCAN).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+
         /** Tap the "Sharing" notification: return to the file manager and pop up the share status dialog (address / stop). */
         fun shareIntent(ctx: Context): Intent =
             Intent(ctx, MainActivity::class.java).apply {
@@ -160,12 +181,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private var pendingReveal: XFile? = null
     /** File inside the pending target to scroll to (optional, see [revealIntent]). */
     private var pendingRevealFile: XFile? = null
-    /** External archive waiting to mount (see [mountIntent]); same — wait until the pane is ready before mounting. */
-    private var pendingMount: XFile? = null
+    private var pendingMount: MountRequest? = null
     private var pendingLocate: XFile? = null
     private var pendingLocateLabel: String? = null
     /** Returning from a notification tap: re-attach the transfer progress dialog once the pane is ready (see [transferIntent]). */
     private var pendingShowTransfer = false
+    private var instantSearchDialog: androidx.appcompat.app.AppCompatDialog? = null
 
     private val legacyPermLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -256,21 +277,17 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         setContentView(b.root)
         fullscreenLayout = com.twig.app.ui.StatusBarFullscreen(this, b.root)
         com.twig.app.ui.NavBarTint.surface(this) // tint the nav bar to the pane's background, no longer a black strip at the bottom
-        setSupportActionBar(b.toolbar)
-        // Portrait's "up" on the left of the title bar: same action as the strip's as_up
-        // (landscape has no Toolbar, see applyLayoutMode) — placed here because one-handed
-        // use reaches the top-left more easily than the right-side action strip
-        b.toolbar.setNavigationIcon(R.drawable.ic_parent_directory)
+        b.toolbar.setNavigationIcon(R.drawable.ic_up)
         b.toolbar.setNavigationContentDescription(R.string.strip_up)
         b.toolbar.setNavigationOnClickListener { activePane()?.actionUp() }
-        for (i in 0 until b.toolbar.childCount) {
-            val child = b.toolbar.getChildAt(i)
-            if (child is android.widget.ImageButton && child.drawable === b.toolbar.navigationIcon) {
-                child.setOnLongClickListener { activePane()?.actionScrollToTop(); true }
-            }
-        }
-
+        com.twig.app.ui.ToolbarLongPress.bind(
+            b.toolbar,
+            navigation = { activePane()?.actionScrollToTop() },
+            title = { com.twig.app.ui.AboutDialog.show(this) },
+        )
         TwigApp.registerBaseFs(this) // Base sources (local / archive / SAF / apps / content://)
+        volumeRevision = StorageVolumes.revision
+        grantRevision = AndroidDataAccess.instance?.revision
 
         uiSig = Prefs.uiSignature(this)
         wireStrip(b.browser.stripLeft)
@@ -283,6 +300,16 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 WebShare.running.collect { syncShareIcon() }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                IndexScanService.completions.collect {
+                    if (!com.twig.app.secure.Secrets.locked(this@MainActivity)) {
+                        paneAt(0)?.viewModel?.reloadIndexBrowser()
+                        paneAt(1)?.viewModel?.reloadIndexBrowser()
+                    }
+                }
             }
         }
         applyLayoutMode()
@@ -300,7 +327,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         // reconnect to the server last expanded (via "remember last location") — if still
         // locked, the "password" read back then is still ciphertext, and the resulting
         // FileSystem instance keeps carrying it (see that note in Connections.ensure).
-        com.twig.app.ui.SecurityUi.gate(this) { ensurePermissionThenInit() }
+        com.twig.app.ui.SecurityUi.gate(this) {
+            ensurePermissionThenInit()
+            showPendingIndexScan()
+        }
     }
 
 
@@ -313,6 +343,36 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         readTransferExtra(intent)
         readShareExtra(intent)
         applyPendingReveal()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        showPendingIndexScan()
+        showPendingInstantSearch()
+    }
+
+    private fun showPendingInstantSearch() {
+        if (intent?.action != ACTION_INSTANT_SEARCH || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            com.twig.app.secure.Secrets.locked(this)
+        ) return
+        val pane = activePane()?.takeIf { it.isReady() } ?: return
+        intent.action = null
+        openInstantSearch(pane)
+    }
+
+    private fun openInstantSearch(pane: PaneFragment) {
+        if (instantSearchDialog?.isShowing == true) return
+        instantSearchDialog = com.twig.app.ui.showInstantIndexSearch(this, pane) { dismissed ->
+            if (instantSearchDialog === dismissed) instantSearchDialog = null
+        }
+    }
+
+    private fun showPendingIndexScan() {
+        if (intent?.action != ACTION_SHOW_INDEX_SCAN || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            com.twig.app.secure.Secrets.locked(this)
+        ) return
+        intent.action = null
+        showIndexScanProgress(this, this)
     }
 
     private fun readRevealExtras(intent: Intent?) {
@@ -349,13 +409,11 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun readMountExtras(intent: Intent?) {
-        val scheme = intent?.getStringExtra(EXTRA_MOUNT_SCHEME) ?: return
-        val path = intent.getStringExtra(EXTRA_MOUNT_PATH) ?: return
-        pendingMount = XFile(
-            scheme, path, isDir = false,
-            size = intent.getLongExtra(EXTRA_MOUNT_SIZE, 0L),
-            displayName = intent.getStringExtra(EXTRA_MOUNT_NAME),
-        )
+        // MainActivity is exported. The token only resolves to a file supplied by a Twig relay.
+        val request = mountRequest ?: return
+        if (request.first != intent?.getStringExtra(EXTRA_MOUNT)) return
+        mountRequest = null
+        pendingMount = request.second
     }
 
     private fun applyPendingReveal() {
@@ -364,9 +422,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             pendingShowTransfer = false
             activePane()?.showTransferBox()
         }
-        pendingMount?.let {
+        pendingMount?.let { (file, openAs, parent) ->
             pendingMount = null
-            activePane()?.mountExternal(it)
+            activePane()?.mountFile(file, openAs, parent)
         }
         pendingLocate?.let {
             pendingLocate = null
@@ -428,7 +486,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             android.content.IntentFilter(com.twig.app.ui.Transfers.ACTION_FINISHED), ContextCompat.RECEIVER_NOT_EXPORTED)
         // After locking and switching back (or locking elsewhere) must re-enter — onCreate only handles cold start
         if (com.twig.app.secure.Secrets.locked(this)) {
-            com.twig.app.ui.SecurityUi.gate(this) { }
+            com.twig.app.ui.SecurityUi.gate(this) {
+                showPendingIndexScan()
+                showPendingInstantSearch()
+            }
             return
         }
         // Returning from settings: if layout-affecting prefs changed (row height / thumbnails etc.), recreate
@@ -440,14 +501,11 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         // A transfer finished while the UI wasn't around: come back and catch up (clear selection / refresh both sides).
         // Don't consume if the pane isn't ready — taken too early nothing will handle it, defer to next onResume
         consumeFinishedTransfer()
-        invalidateOptionsMenu() // terminal sessions may have been added/removed in another Activity; refresh the entry's visibility
         val hideTitleBar = isLandscape() || Prefs.hideTitleBarPortrait(this)
         for (s in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) applyStripState(s, hideTitleBar)
-        // Sharing may have been turned off via the notification bar's "stop" button (the UI wasn't even present); sync once on returning to foreground
-        syncShareIcon()
+        applyToolbarItems()
         // SD cards / USB drives are usually inserted/removed while the app isn't in the foreground; rescan on return — only refresh the tree if something changed
-        rescanVolumes()
-        if (AndroidDataAccess.instance?.refresh() == true) onSafGrantsChanged()
+        rescanVolumes(checkGrants = true)
         pollVolumes()
     }
 
@@ -469,19 +527,42 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         override fun onReceive(context: Context?, intent: Intent?) = consumeFinishedTransfer()
     }
 
-    /** Rescan removable volumes, refresh the volume row on both trees when something changed. One binder IPC, done on the main thread. */
-    private fun rescanVolumes() {
-        if (StorageVolumes.refresh(this)) {
-            AndroidDataAccess.instance?.refresh()
-            refreshTrees()
-            onSafGrantsChanged()
+    private var volumeScan: Job? = null
+    private var pendingGrantCheck: Boolean? = null
+    private var volumeRevision = 0L
+    private var grantRevision: Long? = null
+
+    /** Coalesce requests that arrive during a scan, keeping any pending resume grant check. */
+    private fun rescanVolumes(checkGrants: Boolean = false) {
+        pendingGrantCheck = checkGrants || pendingGrantCheck == true
+        if (volumeScan?.isActive == true) return
+        volumeScan = lifecycleScope.launch {
+            val app = applicationContext
+            while (true) {
+                val check = pendingGrantCheck ?: break
+                pendingGrantCheck = null
+                val previousVolumes = volumeRevision
+                val volumes = withContext(Dispatchers.IO) {
+                    StorageVolumes.refresh(app)
+                    val volumes = StorageVolumes.revision
+                    if (check || volumes != previousVolumes) AndroidDataAccess.instance?.refresh()
+                    volumes
+                }
+                // This refresh also rebuilds both trees after updating their storage metadata.
+                val volumesChanged = volumes != volumeRevision
+                if (volumesChanged || AndroidDataAccess.instance?.revision != grantRevision) {
+                    volumeRevision = volumes
+                    onSafGrantsChanged()
+                }
+                if (check || volumesChanged) refreshTrashAfterVolumeScan()
+            }
         }
     }
 
     /** Plug/unplug while in foreground: refresh the volume row on both trees when something changed.
      *  ★ Registration goes at the very top of onResume: several paths below early-return (locked / recreate on layout change) but still walk into onPause, so a missed registration would unregister a never-registered receiver there. */
     private val volumeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) = rescanVolumes()
+        override fun onReceive(c: Context?, i: Intent?) { rescanVolumes() }
     }
 
     /**
@@ -494,10 +575,14 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
      * event paths were tried, none fired once, while `getStorageVolumes()` does return
      * that volume. So those two channels stay to cover ordinary SD cards; the actual
      * fallback for "plug-in shows up immediately" is here.
-     * Cost is one binder IPC, and it auto-stops outside RESUMED.
+     * Poll requests stop outside RESUMED. An in-flight scan can finish and publish
+     * its result so the next resume cannot miss a change already recorded in the cache.
      */
+    private var volumePoll: Job? = null
+
     private fun pollVolumes() {
-        lifecycleScope.launch {
+        if (volumePoll != null) return
+        volumePoll = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     delay(VOLUME_POLL_MS)
@@ -534,6 +619,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         s.asSort.setOnLongClickListener { showSortDialog(selectedDirectory = true); true }
         s.asRefresh.setOnLongClickListener { activePane()?.actionRefreshThumbnails(); true }
         s.asNewFolder.setOnLongClickListener { activePane()?.actionNewTextFile(); true }
+        s.asPattern.setOnLongClickListener { activePane()?.actionPatternSelection(invert = true); true }
         s.asCopy.setOnLongClickListener { activePane()?.actionCopy(move = false, immediate = true); true }
         s.asDuplicate.setOnLongClickListener { activePane()?.actionDuplicate(immediate = true); true }
         s.asMove.setOnLongClickListener { activePane()?.actionCopy(move = true, immediate = true); true }
@@ -548,7 +634,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             true
         }
         s.asSearch.setOnLongClickListener {
-            com.twig.app.ui.WebSearch.home(this); true
+            activePane()?.let(::openInstantSearch)
+            true
         }
         s.asHistory.setOnLongClickListener { activePane()?.actionHistory(continueWatching = true); true }
         s.asShare.setOnLongClickListener {
@@ -560,6 +647,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         s.asSort.setOnClickListener { showSortDialog() }
         s.asRefresh.setOnClickListener { activePane()?.actionRefresh() }
         s.asNewFolder.setOnClickListener { activePane()?.actionNewFolder() }
+        s.asPattern.setOnClickListener { activePane()?.actionPatternSelection() }
         s.asCopy.setOnClickListener { activePane()?.actionCopy(move = false) }
         s.asDuplicate.setOnClickListener { activePane()?.actionDuplicate() }
         s.asMove.setOnClickListener { activePane()?.actionCopy(move = true) }
@@ -577,8 +665,6 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             ShareDialogs.show(this, activePane()?.viewModel?.currentDir)
         }
 
-        // Top pinned actions shown when the title bar is hidden: the entries that
-        // used to live on the right of the title bar
         s.asTerm.setOnClickListener { TerminalActivity.resume(this) }
         s.asMusic.setOnClickListener {
             startActivity(Intent(this, com.twig.app.ui.MusicPlayerActivity::class.java))
@@ -601,44 +687,66 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         setActiveIndex(targetIndex, animateSwitch = true)
     }
 
-    /** With the title bar hidden, the overflow menu becomes a PopupMenu anchored on the action strip's "menu" button (items and handling both reuse R.menu.main). */
+    /** Main menu anchored to the current Menu button. */
     private fun showStripOverflow(anchor: View) {
         val popup = PopupMenu(this, anchor)
         popup.inflate(R.menu.main)
         syncMenuChecks(popup.menu)
-        popup.setOnMenuItemClickListener { onOptionsItemSelected(it) }
+        popup.menu.findItem(R.id.action_lock)?.isVisible = com.twig.app.secure.Secrets.hasMasterPassword(this)
+        popup.setOnMenuItemClickListener { onMainMenuItemSelected(it) }
         popup.show()
     }
 
-    /**
-     * Top pinned row visibility and state: appears when the title bar is
-     * hidden; the terminal entry is always available; the pane-swap icon
-     * flips direction with the active pane (matching the one on the Toolbar).
-     */
-    /**
-     * When sharing is on, swap the action strip's icon to a filled fan.
-     *
-     * Sharing can stay on for hours unattended, and a notification alone is easy to forget —
-     * the main UI needs a status that's visible at a glance. All three action strips
-     * (landscape middle + portrait left/right) need to be refreshed.
-     */
     private fun syncShareIcon() {
         val res = if (WebShare.isRunning) R.drawable.ic_share_wifi_on else R.drawable.ic_share_wifi
         for (s in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) s.asShareIcon.setImageResource(res)
+        toolbarButtons["share"]?.setImageResource(res)
     }
 
     private fun applyStripState(s: ActionStripBinding, hideTitleBar: Boolean) {
-        s.asGrid.applyItems()
+        val available = if (hideTitleBar) StripItems.ids else StripItems.ids - Prefs.toolbarItems(this)
+        s.asGrid.applyItems(available)
         val direction = if (activeIndex == 0) 1f else -1f
         s.asCopyIcon.scaleX = direction
         s.asMoveIcon.scaleX = direction
         s.asCompareIcon.scaleX = direction
-        s.asTop.visibility = if (hideTitleBar) View.VISIBLE else View.GONE
-        s.asTopDivider.visibility = if (hideTitleBar) View.VISIBLE else View.GONE
-        if (!hideTitleBar) return
-        s.asSwapIcon.setImageResource(
-            if (activeIndex == 0) R.drawable.ic_pane_to_right else R.drawable.ic_pane_to_left,
-        )
+        s.asSwapIcon.setImageResource(swapIcon())
+    }
+
+    private fun swapIcon() = if (activeIndex == 0) R.drawable.ic_pane_to_right else R.drawable.ic_pane_to_left
+
+    private fun applyToolbarItems() {
+        val pinned = Prefs.toolbarItems(this)
+        val items = Prefs.stripItemOrder(this).filter { it.id in pinned && Prefs.stripItemVisible(this, it.id) }
+        if (toolbarButtons.keys.toList() != items.map { it.id }) {
+            toolbarButtons.clear()
+            b.toolbarActions.removeAllViews()
+            val width = (48 * resources.displayMetrics.density).toInt()
+            for (item in items) {
+                val action = toolbarSource.getValue(item.id)
+                val button = AppCompatImageButton(b.toolbar.context, null, androidx.appcompat.R.attr.actionButtonStyle).apply {
+                    tag = item.id
+                    contentDescription = getString(item.label)
+                    setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.white))
+                    setImageResource(item.icon)
+                    setOnClickListener { anchor ->
+                        if (item.canHide) action.performClick() else showStripOverflow(anchor)
+                    }
+                    setOnLongClickListener { action.performLongClick() }
+                }
+                toolbarButtons[item.id] = button
+                b.toolbarActions.addView(button, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+        }
+        val direction = if (activeIndex == 0) 1f else -1f
+        for (id in listOf("copy", "move", "compare")) toolbarButtons[id]?.scaleX = direction
+        toolbarButtons["swap"]?.setImageResource(swapIcon())
+        syncShareIcon()
+        syncToolbarEnabled()
+    }
+
+    private fun syncToolbarEnabled() {
+        for ((id, button) in toolbarButtons) setStripEnabled(button, toolbarSource.getValue(id).isEnabled)
     }
 
     // ---- Clipboard bar (spans the whole window, doesn't belong to either pane) ----
@@ -661,8 +769,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun renderClipBar(s: FileClipboard.State = FileClipboard.state.value) {
-        b.clipBar.visibility = if (s.items.isEmpty() || destinationSource() != null) View.GONE else View.VISIBLE
-        if (s.items.isEmpty()) return
+        val hasChecks = (0..1).any { index ->
+            paneAt(index)?.takeIf { it.isAdded }?.viewModel?.selection?.keys?.isNotEmpty() == true
+        }
+        val visible = s.items.isNotEmpty() && destinationSource() == null && !hasChecks
+        b.clipBar.visibility = if (visible) View.VISIBLE else View.GONE
+        if (!visible) return
         b.tvClip.text =
             if (s.items.size == 1) getString(R.string.clip_bar_one, s.items[0].name)
             else getString(R.string.clip_bar_n, s.items.size)
@@ -728,9 +840,13 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         }
         val draft = source?.destinationState?.draft ?: return null
-        val target = siblingOf(source)?.viewModel?.currentDir
+        val target = siblingOf(source)?.operationDirectory()
         val reason = if (target == null) R.string.msg_dest_not_writable else draft.blockReason(target)
-        b.tvCopyDestinationLabel.setText(if (draft.compression == null) R.string.copy_to else R.string.compress_save_to)
+        b.tvCopyDestinationLabel.setText(when {
+            draft.extraction != null -> R.string.extract_to
+            draft.compression != null -> R.string.compress_save_to
+            else -> R.string.copy_to
+        })
         b.tvCopyDestinationLabel.visibility = if (target != null && reason == null) View.VISIBLE else View.GONE
         b.tvCopyDestination.text = when {
             target == null -> getString(R.string.picker_hint_dir, getString(R.string.copy_use_destination))
@@ -748,7 +864,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         val draft = state.draft ?: return
         if (!cancelled) {
             draft.destination = renderDestination() ?: return
-            draft.compression?.saveToSource = false
+            draft.usePickedDestination()
         }
         val confirm = !cancelled || state.returnToConfirmation
         state.choosingDestination = false
@@ -782,7 +898,6 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         b.browser.stripMid.root.visibility = if (dual) View.VISIBLE else View.GONE
         b.browser.stripLeft.root.visibility = View.GONE
         b.browser.stripRight.root.visibility = if (!dual) View.VISIBLE else View.GONE
-        // Hidden title bar actions move into the fixed area above the scrolling strip.
         val hideTitleBar = land || Prefs.hideTitleBarPortrait(this)
         b.toolbar.visibility = if (hideTitleBar) View.GONE else View.VISIBLE
         com.twig.app.ui.ToolbarPlacement.apply(this, b.toolbar, Prefs.toolbarAtBottom(this))
@@ -791,6 +906,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             applyStripColumns(s, land)
             applyStripState(s, hideTitleBar)
         }
+        applyToolbarItems()
         b.browser.root.showPane(activeIndex, animateSwitch && !dual)
         b.browser.root.requestLayout()
         paneAt(0)?.setActive(activeIndex == 0)
@@ -803,10 +919,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private fun applyStripColumns(s: ActionStripBinding, land: Boolean) {
         val on = Prefs.rowDivider(this) // shares the switch with list row dividers
         s.asGrid.dividers = on
-        s.asTop.dividers = on
         val cols = if (land) 2 else 1
         s.asGrid.setColumns(cols)
-        s.asTop.setColumns(cols)
         val w = (STRIP_COL_DP * cols * resources.displayMetrics.density).toInt()
         val lp = s.root.layoutParams
         if (lp.width != w) {
@@ -821,27 +935,34 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             activeIndex = i
             Prefs.setActivePane(this, i)
             applyLayoutMode(animateSwitch)
-            invalidateOptionsMenu() // the swap icon direction follows the active pane (including swipe / touch switch)
             // The two panes can land on sources with different capabilities (one local, one a media server); switching active pane means recomputing the action strip — ★ must happen **after** activeIndex updates, otherwise we still read the previous pane
             syncStripEnabled()
         }
     }
 
-    /**
-     * Open the comparison page with the current directories of the two panes. Both sides
-     * need a selected directory first — right after launch, before any directory has been
-     * tapped, `currentDir` is null, so we prompt instead of forcing the root.
-     */
+    private fun checkedComparePair(): List<XFile>? {
+        val checked = (0..1).flatMap { paneAt(it)?.checkedFiles().orEmpty() }
+            .distinctBy { PaneViewModel.fileKey(it) }
+        return checked.takeIf { it.size == 2 && it.all { file -> !file.isDir && file.isReadable } }
+    }
+
     private fun startCompare(reversed: Boolean = false) {
-        val l = paneAt(0)?.viewModel?.currentDir
-        val r = paneAt(1)?.viewModel?.currentDir
+        if (activePane()?.hasSqliteVirtualSelection() == true) return
+        checkedComparePair()?.let { pair ->
+            val (left, right) = if (reversed) pair.asReversed() else pair
+            val title = if (left.name == right.name) left.name else "${left.name} ↔ ${right.name}"
+            startActivity(CompareActivity.filePairIntent(this, left, right, title))
+            return
+        }
+        val l = paneAt(0)?.operationDirectory()
+        val r = paneAt(1)?.operationDirectory()
         if (l == null || r == null) {
             android.widget.Toast.makeText(this, R.string.compare_need_two, android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         paneAt(0)?.viewModel?.noteChangedIn(l)
         paneAt(1)?.viewModel?.noteChangedIn(r)
-        com.twig.app.ui.CompareActivity.start(this, if (reversed) r else l, if (reversed) l else r)
+        CompareActivity.start(this, if (reversed) r else l, if (reversed) l else r)
     }
 
     /** Back-triggered exits always ask; explicit exit shortcuts ask only when tasks are running. */
@@ -888,6 +1009,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         applyLayoutMode()
         // Wait for the fragment transaction to land and the panes to be ready.
+        if (intent?.action == ACTION_INSTANT_SEARCH) b.root.post { showPendingInstantSearch() }
         if (pendingReveal != null || pendingMount != null || pendingLocate != null) {
             b.root.post { applyPendingReveal() }
         }
@@ -896,6 +1018,14 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     // ---- Host ----
 
     override fun siblingOf(self: PaneFragment): PaneFragment? = paneAt(1 - self.paneIndex)
+
+    override val sharesTrashResumeRefresh: Boolean get() = true
+
+    private fun refreshTrashAfterVolumeScan() {
+        val left = paneAt(0)?.viewModel
+        val right = paneAt(1)?.viewModel
+        if (left != null) left.refreshTrashOnResume(right) else right?.refreshTrashOnResume()
+    }
 
     override fun focusPane(pane: PaneFragment) = setActiveIndex(pane.paneIndex)
 
@@ -923,6 +1053,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
      * (only [setActiveIndex] and [onClipTargetChanged] used to call [syncStripEnabled]).
      */
     override fun onSelectionChanged() {
+        renderClipBar()
         syncStripEnabled()
     }
 
@@ -932,9 +1063,11 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         val pane = activePane()?.takeIf { it.isReady() }
         val actions = pane?.stripActions() ?: PaneFragment.StripActions()
         val choosing = destinationSource() != null
-        val compare = pane?.viewModel?.currentDir?.isDir == true
+        val compare = pane?.hasSqliteVirtualSelection() != true &&
+            (pane?.operationDirectory()?.isDir == true || checkedComparePair() != null)
         for (s in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) {
             setStripEnabled(s.asNewFolder, actions.create)
+            setStripEnabled(s.asPattern, actions.pattern && !choosing)
             setStripEnabled(s.asCopy, actions.copy && !choosing)
             setStripEnabled(s.asCompress, actions.copy && !choosing)
             setStripEnabled(s.asDuplicate, actions.rename && !choosing)
@@ -946,6 +1079,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             setStripEnabled(s.asSearch, actions.search)
             setStripEnabled(s.asInfo, actions.info)
         }
+        syncToolbarEnabled()
     }
 
     /**
@@ -960,6 +1094,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     override fun onSafGrantsChanged() {
+        grantRevision = AndroidDataAccess.instance?.revision
         paneAt(0)?.viewModel?.refreshDocumentAccess()
         paneAt(1)?.viewModel?.refreshDocumentAccess()
     }
@@ -1051,7 +1186,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                     edit,
                     SavedConnection(
                         "smb", host, share = share,
-                        user = d.etUser.text.toString().trim().ifEmpty { "guest" },
+                        user = d.etUser.text.toString().trim(),
                         password = d.etPass.text.toString(),
                         domain = d.etDomain.text.toString().trim(),
                         name = d.etName.text.toString().trim(),
@@ -1244,7 +1379,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
     // ---- Menu ----
 
-    /** Checked states of the toggle items in R.menu.main; shared between the Toolbar menu and the landscape strip's PopupMenu. */
+    /** Checked states of the toggle items in R.menu.main. */
     private fun syncMenuChecks(menu: Menu) {
         menu.findItem(R.id.action_settings)?.title = "${getString(R.string.action_settings)}  ⚙︎"
         menu.findItem(R.id.action_remember_location)?.isChecked = Prefs.rememberLocation(this)
@@ -1252,49 +1387,14 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         menu.findItem(R.id.action_thumbs)?.isChecked = Prefs.thumbs(this)
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.main, menu)
-        syncMenuChecks(menu)
-        // Without a master password, "Lock" is meaningless (locking wouldn't require a password to come back)
-        menu.findItem(R.id.action_lock)?.isVisible = com.twig.app.secure.Secrets.hasMasterPassword(this)
-        // Terminal entry is always present: tapping with no sessions creates a fresh local shell (see TerminalActivity.handleIntent)
-        menu.add(0, MENU_TERMINAL, 0, getString(R.string.terminal_menu)).apply {
-            icon = ContextCompat.getDrawable(this@MainActivity, R.drawable.ic_terminal)
-            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        }
-        menu.add(0, MENU_MUSIC, 0, getString(R.string.music_menu)).apply {
-            icon = ContextCompat.getDrawable(this@MainActivity, R.drawable.ic_music_note)
-            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        }
-        com.twig.app.ui.PaneSwitch.add(menu, b.toolbar, MENU_SWAP_PANE, activeIndex,
-            onSwitch = { setActiveIndex(1 - activeIndex, animateSwitch = true) },
-            onLongPress = { showCurrentDirInOtherPane() },
-        )
-        com.twig.app.ui.ToolbarLongPress.bind(b.toolbar,
-            actions = mapOf(MENU_TERMINAL to { activePane()?.actionTerminal(); Unit },
-                MENU_MUSIC to { openMusicPlaying() }),
-            overflow = { confirmExit() },
-            title = { com.twig.app.ui.AboutDialog.show(this) })
-        return true
-    }
-
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
-        MENU_TERMINAL -> {
-            TerminalActivity.resume(this); true
-        }
-        MENU_MUSIC -> {
-            startActivity(Intent(this, com.twig.app.ui.MusicPlayerActivity::class.java)); true
-        }
-        MENU_SWAP_PANE -> {
-            setActiveIndex(1 - activeIndex, animateSwitch = true); true
-        }
+    private fun onMainMenuItemSelected(item: MenuItem): Boolean = when (item.itemId) {
         R.id.action_view_mode -> {
             showViewModeDialog(); true
         }
         R.id.action_strip_items -> {
             com.twig.app.ui.StripItemsDialog.show(this) {
-                for (strip in listOf(b.browser.stripLeft, b.browser.stripMid, b.browser.stripRight)) strip.asGrid.applyItems()
+                applyLayoutMode()
                 syncStripEnabled()
             }
             true
@@ -1333,7 +1433,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         R.id.action_theme -> {
             showThemeDialog(); true
         }
-        else -> super.onOptionsItemSelected(item)
+        else -> false
     }
 
     private fun showRootItemsDialog() {

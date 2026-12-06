@@ -1,18 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Twig</string>
     <string name="pane_left">面板 1</string>
     <string name="pane_right">面板 2</string>
     <string name="action_up">上一级</string>
     <string name="action_refresh">刷新</string>
     <string name="strip_up">上级</string>
-    <string name="strip_refresh">刷新</string>
     <string name="strip_new_folder">新建</string>
     <string name="strip_copy">复制</string>
     <string name="strip_move">移动</string>
     <string name="strip_rename">改名</string>
     <string name="strip_compress">压缩</string>
-    <string name="strip_delete">删除</string>
     <string name="confirm_delete_server">删除服务器 %1$s?</string>
     <string name="msg_pick_dir_first">请先点击一个目录作为目标</string>
     <string name="msg_pick_other_dir_first">请先点击对侧的一个目录作为目标</string>
@@ -29,14 +26,14 @@
     <string name="action_remember_location">记住上次位置</string>
     <string name="action_fullscreen">全屏(隐藏状态栏)</string>
     <string name="sort_by">排序方式</string>
-    <string name="sort_name">名称</string>
+    <string name="sort_name">名称：1 → 2 → 10（自然排序）</string>
     <string name="sort_size">大小</string>
     <string name="sort_ext">扩展名</string>
     <string name="sort_date">日期</string>
     <string name="sort_reversed">反转</string>
+    <string name="sort_files_first">文件优先</string>
+    <string name="sort_files_by">文件排序</string>
     <string name="sort_folders_by">文件夹排序</string>
-    <string name="sort_date_old">时间：旧 → 新</string>
-    <string name="sort_date_new">时间：新 → 旧</string>
     <string name="density_compact">紧凑</string>
     <string name="density_normal">正常</string>
     <string name="density_large">宽松</string>
@@ -61,7 +58,6 @@
     <string name="info_tab_hash">哈希</string>
     <string name="info_hash_compute">计算(需完整读取)</string>
     <string name="info_hash_computing">计算中…</string>
-    <string name="info_close">✕</string>
     <string name="diff_prev">上一处差异</string>
     <string name="diff_next">下一处差异</string>
     <string name="strip_map">占用</string>
@@ -75,13 +71,17 @@
     <string name="strip_term">终端</string>
     <string name="strip_swap">切换</string>
     <string name="strip_menu">菜单</string>
-    <string name="strip_search">搜索</string>
+    <string name="action_search">搜索</string>
+    <string name="strip_pattern">按模式</string>
+    <string name="pattern_history">最近使用的模式</string>
+    <string name="pattern_files">文件</string>
+    <string name="pattern_invert">反选</string>
+    <string name="pattern_no_matches">没有匹配的条目</string>
     <string name="strip_share">共享</string>
     <string name="strip_history">历史</string>
     <string name="history_title">历史</string>
     <string name="history_empty">还没有历史记录</string>
     <string name="history_clear">清空</string>
-    <string name="history_git_prefix">Git · %1$s</string>
     <string name="history_conn_missing">该连接已不存在</string>
     <string name="history_continue">继续播放</string>
     <string name="history_locations">最近位置</string>
@@ -100,7 +100,6 @@
     <string name="err_goto_not_dir">%1$s 不是目录</string>
     <string name="action_add_favorite">添加到收藏</string>
     <string name="action_remove_favorite">取消收藏</string>
-    <string name="action_rename_favorite">重命名</string>
     <string name="action_show_compare_paths">显示两个目录的路径</string>
     <string name="compare_paths_msg">左:%1$s\n右:%2$s</string>
     <string name="action_clip_add">复制到剪贴板</string>
@@ -122,11 +121,10 @@
     <string name="action_pin_shortcut">添加快捷方式到桌面</string>
     <string name="pin_shortcut_unsupported">当前桌面不支持添加快捷方式</string>
     <string name="shortcut_open_mode_title">快捷方式的打开方式</string>
-    <string name="shortcut_open_auto">自动识别(与点按一致)</string>
     <string name="shortcut_source_unavailable">无法连接到该文件的来源,已改为打开 Twig</string>
     <string name="confirm_remove_favorite">从收藏移除 %1$s?</string>
     <string name="action_rename">重命名</string>
-    <string name="hint_name">名称</string>
+    <string name="common_name">名称</string>
     <string name="dialog_ok">确定</string>
     <string name="dialog_cancel">取消</string>
     <string name="perm_needed_title">需要文件访问权限</string>
@@ -161,6 +159,7 @@
     <string name="action_settings">设置</string>
     <string name="action_view_mode">视图</string>
     <string name="action_thumbs">缩略图</string>
+    <string name="view_mode_compact">列表 · 紧凑</string>
     <string name="view_mode_grid_off">列表</string>
     <string name="view_mode_grid_media">网格 · 仅媒体文件</string>
     <string name="view_mode_grid_all">网格 · 全部文件</string>
@@ -170,13 +169,12 @@
     <string name="theme_dark">深色</string>
     <string name="theme_oled">纯黑（OLED）</string>
     <string name="conn_connect">连接</string>
-    <string name="conn_delete">删除</string>
     <string name="no_saved_connections">暂无已保存连接</string>
     <string name="saf_failed">SAF 打开失败:%1$s</string>
     <string name="ftp_host">主机(host)</string>
     <string name="ftp_port">端口</string>
-    <string name="ftp_user">用户名</string>
-    <string name="ftp_pass">密码</string>
+    <string name="common_username">用户名</string>
+    <string name="common_password">密码</string>
     <string name="conn_name">名称/备注(可选)</string>
     <string name="sftp_pass_hint">密码 / 私钥口令(可空)</string>
     <string name="sftp_key">私钥文件(可选)</string>
@@ -213,7 +211,6 @@
     <string name="viewer_too_large">(文件较大,仅显示前 %1$s)</string>
     <string name="viewer_load_failed">读取失败:%1$s</string>
     <string name="player_audio_disabled">音频解码失败(源文件可能损坏),已静音播放视频</string>
-    <string name="player_speed">%1$s×</string>
     <string name="player_orientation">锁定屏幕方向</string>
     <string name="player_orientation_locked">已锁定方向</string>
     <string name="player_orientation_auto">方向跟随系统</string>
@@ -363,18 +360,18 @@
     <string name="compare_remove_confirm">删除保存的对比 %1$s?</string>
     <string name="compare_save_unsupported">该来源无法保存(restic 快照与压缩包下次打不开)</string>
     <string name="compare_open_failed">两侧中有一侧连不上</string>
-    <string name="open_how">打开方式</string>
-    <string name="open_with_app">用其他应用</string>
+    <string name="open_as">打开为…</string>
+    <string name="open_type_hex">十六进制</string>
+    <string name="open_type_audio">音频</string>
+    <string name="open_type_archive">压缩包</string>
+    <string name="open_type_webpage">网页</string>
+    <string name="open_type_any">任意类型 (*/*)</string>
+    <string name="shortcut_open_other_app">用其他应用</string>
     <string name="open_with_external">用其他应用打开</string>
-    <string name="open_hex">十六进制查看</string>
-    <string name="open_text">文本查看</string>
-    <string name="open_video">视频播放</string>
-    <string name="open_as_archive">以压缩包方式打开</string>
     <string name="viewer_theme">配色</string>
     <string name="viewer_theme_follow_app">跟随应用（Twig）</string>
     <string name="viewer_wrap">自动换行</string>
     <string name="viewer_line_numbers">行号</string>
-    <string name="viewer_search">搜索</string>
     <string name="viewer_load_external_resources">加载外部资源</string>
     <string name="viewer_text_bigger">增大字号</string>
     <string name="viewer_text_smaller">减小字号</string>
@@ -427,7 +424,6 @@
     <string name="music_playlists">播放列表</string>
     <string name="music_new_playlist">新建列表</string>
     <string name="music_new_playlist_hint">列表名称</string>
-    <string name="music_rename">重命名</string>
     <string name="music_export">导出</string>
     <string name="music_export_missing">播放列表已不存在</string>
     <string name="music_export_source_missing">来源不可用：%1$s</string>
@@ -485,7 +481,6 @@
     <string name="install_failed">安装失败:%1$s</string>
     <string name="install_done">安装完成</string>
     <string name="install_need_permission">安装应用包需要先允许 Twig「安装未知应用」。</string>
-    <string name="install_settings">去设置</string>
     <string name="capacity_format">可用 %1$s / %2$s</string>
     <string name="action_add_smb">添加 SMB 服务器…</string>
     <string name="action_add_ftp">添加 FTP 服务器…</string>
@@ -553,7 +548,6 @@
     <string name="settings_text_charsets">文本编码</string>
     <string name="charsets_none">仅 Unicode</string>
     <string name="charsets_dialog_note">文本不是 Unicode 时,按下面勾选的顺序逐个尝试,第一个能干净解开的胜出。windows-125x、ISO-8859-x、KOI8-R 这些单字节编码请放最后——它们几乎接受任意字节,排在后面的候选永远轮不上。</string>
-    <string name="charset_item">%1$s \u00b7 %2$s</string>
     <string name="charset_move_up">上移</string>
     <string name="charset_move_down">下移</string>
     <string name="charset_lang_zh_cn">简体中文</string>
@@ -573,7 +567,6 @@
 
     <string name="settings_section_player">视频播放</string>
     <string name="settings_longpress_speed">按住画面加速倍数</string>
-    <string name="settings_speed_n">%1$.1f×</string>
     <string name="settings_resume_playback">记住播放进度</string>
     <string name="settings_resume_playback_desc">下次从上次看到的位置接着播;看完的自动忘掉,最多保留 %1$d 部</string>
     <string name="settings_fill_cutout">画面延伸到摄像头挖孔区域</string>
@@ -599,9 +592,8 @@
     <string name="settings_section_privileged">特权访问</string>
     <string name="settings_privileged">提权文件访问</string>
     <string name="settings_privileged_desc">读写应用自己够不着的目录,如 /data 与 Android/data</string>
-    <string name="priv_mode_off">关闭</string>
+    <string name="common_off">关闭</string>
     <string name="priv_mode_root">Root(su)</string>
-    <string name="priv_mode_shizuku">Shizuku</string>
     <string name="priv_state_off">已关闭</string>
     <string name="priv_state_root">Root —— 以 uid 0 运行</string>
     <string name="priv_state_shizuku">Shizuku —— 以 shell 运行(uid %1$d)</string>
@@ -698,7 +690,6 @@
     <string name="info_section_media">媒体</string>
     <string name="info_section_app">应用</string>
     <string name="info_selected">已选择</string>
-    <string name="info_name">名称</string>
     <string name="info_path">路径</string>
     <string name="info_copied">已复制</string>
     <string name="info_source">来源</string>
@@ -708,13 +699,17 @@
     <string name="info_contains_value">%1$d 个文件夹,%2$d 个文件</string>
     <string name="info_contains_all">递归包含</string>
     <string name="info_total_size">总大小</string>
-    <string name="info_size">大小</string>
+    <string name="common_size">大小</string>
     <string name="info_size_value">%1$s(%2$s 字节)</string>
     <string name="info_modified">修改时间</string>
     <string name="info_writable">可写</string>
     <string name="info_yes">是</string>
     <string name="info_no">否</string>
     <string name="info_default_app">默认应用</string>
+    <string name="default_app_choose">选择默认应用</string>
+    <string name="default_app_matching">匹配类型</string>
+    <string name="default_app_all">所有类型 */*</string>
+    <string name="default_app_automatic">恢复自动选择</string>
     <string name="info_dimensions">尺寸</string>
     <string name="info_taken_at">拍摄时间</string>
     <string name="info_camera">相机</string>
@@ -781,7 +776,6 @@
     <string name="share_copy_address">复制地址</string>
     <string name="share_copied">地址已复制</string>
     <string name="share_address_more">其他地址:%s</string>
-    <string name="share_status">%1$s · %2$s · %3$s</string>
     <string name="share_mode_readonly">只读</string>
     <string name="share_mode_writable">可写</string>
     <string name="share_auth_on">已设密码</string>
@@ -791,7 +785,6 @@
     <string name="share_bad_port">端口需在 1024 到 65535 之间</string>
     <string name="share_failed">共享启动失败:%s</string>
     <string name="share_notif_title">正在共享 %s</string>
-    <string name="share_notif_text">%1$s · %2$s</string>
     <string name="share_scan">扫描 Twig 设备</string>
     <string name="share_scanning">正在局域网内查找设备…</string>
     <string name="share_scan_none">没有发现正在共享的 Twig 设备。</string>
@@ -800,19 +793,14 @@
 
     <!-- Pages served to the browser -->
     <string name="share_web_sources">所有来源</string>
-    <string name="share_web_name">名称</string>
-    <string name="share_web_size">大小</string>
     <string name="share_web_modified">修改时间</string>
     <string name="share_web_empty">这个目录是空的</string>
     <string name="share_web_upload">上传</string>
-    <string name="share_web_new_folder">新建文件夹</string>
     <string name="share_web_drop_hint">把文件拖到这里上传</string>
     <string name="share_web_readonly">此共享为只读。</string>
     <string name="share_web_confirm_delete">确定删除?</string>
     <string name="share_web_parent">上级目录</string>
     <string name="share_web_download">下载</string>
-    <string name="share_web_rename">重命名</string>
-    <string name="share_web_delete">删除</string>
     <string name="share_web_delete_selected">删除所选</string>
     <string name="share_web_new_name">新名称</string>
     <string name="share_web_filter">筛选…</string>
@@ -825,8 +813,6 @@
     <string name="action_add_emby">添加 Emby 服务器…</string>
     <string name="group_media">媒体服务器</string>
     <string name="jf_url">服务器地址(http(s)://主机:8096)</string>
-    <string name="jf_user">用户名</string>
-    <string name="jf_pass">密码</string>
     <string name="jf_api_key">API Key(可选;填了就不用密码)</string>
     <string name="jf_api_key_hint">用 API Key 时,用户名只用来指定看谁的观看记录——留空则取第一个用户。</string>
     <string name="media_resume">继续观看</string>
@@ -918,9 +904,6 @@
     <string name="pdf_open_failed">无法打开该 PDF</string>
     <string name="settings_date_format">日期格式</string>
     <string name="date_format_system">跟随系统地区</string>
-    <string name="date_format_ymd">YY-MM-DD</string>
-    <string name="date_format_dmy">DD.MM.YY</string>
-    <string name="date_format_mdy">MM/DD/YY</string>
     <string name="music_temporary_playlist">临时播放列表</string>
     <string name="smb1_mode">SMB1 兼容模式（仅限旧设备）</string>
     <string name="settings_folder_counts">目录项计数</string>
@@ -963,13 +946,10 @@
     <string name="website_orientation_locked">锁定</string>
     <string name="website_orientation_landscape">横屏</string>
     <string name="website_orientation_portrait">竖屏</string>
-    <string name="website_user_agent">User-Agent</string>
     <string name="website_user_agent_hint">留空使用移动/桌面默认值；自定义 UA 优先</string>
     <string name="website_headers">请求 Header</string>
     <string name="website_headers_hint">每行一个 Header名: 值</string>
-    <string name="website_script">JavaScript</string>
     <string name="website_script_hint">不包含 script 标签；每次页面加载完成后执行一次</string>
-    <string name="website_style">CSS</string>
     <string name="website_style_hint">不包含 style 标签；修改立即应用</string>
     <string name="website_custom_scope">JS/CSS：仅网址同源的主页面生效，修改 JS 会重新加载页面。\nHeader：仅同源 GET 页面导航，不覆盖 API、图片等资源请求。重定向及浏览器管理的头部由 WebView 决定。</string>
     <string name="website_user_agent_invalid">User-Agent 不可包含换行或控制字符</string>
@@ -977,7 +957,6 @@
     <string name="website_advanced">高级</string>
     <string name="website_basic_auth">HTTP Basic 认证（可选）</string>
     <string name="website_basic_auth_username">用户名</string>
-    <string name="website_basic_auth_password">密码</string>
     <string name="website_basic_auth_invalid">用户名不能包含冒号，用户名和密码不能包含控制字符。</string>
     <string name="website_download_location">另选位置</string>
     <string name="website_download_name">文件名</string>
@@ -1126,7 +1105,6 @@
     <string name="website_group_privacy">隐私与后台</string>
     <string name="player_skip_head">跳过片头</string>
     <string name="player_skip_tail">跳过片尾</string>
-    <string name="player_skip_marked">%1$s: %2$s</string>
     <string name="player_skip_cleared">已清除%1$s</string>
     <string name="player_skip_invalid">请选择片头与片尾之间的时间点。</string>
 
@@ -1159,7 +1137,6 @@
     <string name="directory_view_reset">恢复默认</string>
     <string name="directory_view_recursive">应用到子目录</string>
     <string name="sort_name_az">名称：A → Z</string>
-    <string name="sort_name_za">名称：Z → A</string>
 
     <!-- Preparing files for system sharing -->
     <string name="share_preparing">正在准备分享…</string>
@@ -1173,8 +1150,6 @@
     <string name="transfer_skip_failed">跳过此项</string>
     <string name="root_drag_to_reorder">拖动排序</string>
     <string name="root_reorder_hint">拖动把手调整两栏的根项目顺序。</string>
-    <string name="action_sort_favorites">排序收藏项</string>
-    <string name="action_sort_websites">排序网站</string>
     <string name="conn_section_login">登录信息</string>
     <string name="conn_section_options">更多选项</string>
     <string name="music_import_playlist">导入-播放列表</string>
@@ -1187,17 +1162,16 @@
     <string name="music_import_source_unsupported">此来源无法保存到播放列表</string>
     <string name="info_track_number">曲号</string>
     <string name="settings_action_strip">操作栏</string>
-    <string name="strip_reorder_hint">拖动把手调整操作顺序，取消勾选即可隐藏。</string>
+    <string name="strip_reorder_hint">拖动把手调整顺序。</string>
+    <string name="strip_column_toolbar">标题栏</string>
+    <string name="strip_column_visible">显示</string>
     <string name="info_symbolic_link">符号链接</string>
     <string name="info_link_target">指向</string>
     <string name="info_unavailable">无法获取</string>
     <string name="info_permissions">权限</string>
-    <string name="info_uid">UID</string>
-    <string name="info_gid">GID</string>
     <string name="info_accessed">访问时间</string>
     <string name="info_changed">状态变更时间</string>
     <string name="info_selinux_context">SELinux 上下文</string>
-    <string name="info_section_unix">Unix</string>
     <string name="settings_unix_permissions">显示 Unix 权限</string>
     <string name="settings_unix_permissions_desc">在文件列表中显示可获取的权限位。完整信息可在属性的 Unix 页签中查看。</string>
     <string name="player_subtitle_appearance">字幕样式</string>
@@ -1232,10 +1206,8 @@
     <string name="settings_auto_tree_indent_desc">父目录滚出屏幕后，平滑收回子级缩进。</string>
 
     <!-- SQLite browsing -->
-    <string name="sqlite_open_as">作为 SQLite 打开</string>
     <string name="sqlite_columns">列信息</string>
     <string name="sqlite_copy">复制</string>
-    <string name="sqlite_name">名称</string>
     <string name="sqlite_type">类型</string>
     <string name="sqlite_not_null">非空</string>
     <string name="sqlite_default">默认值</string>
@@ -1263,8 +1235,12 @@
     <string name="sqlite_export_columns">选择导出的列</string>
     <string name="sqlite_sort_ascending">升序</string>
     <string name="sqlite_sort_descending">降序</string>
-    <string name="sqlite_sql_query">SQL 查询</string>
-    <string name="sqlite_sql_run">运行</string>
+    <string name="sqlite_sql_run">执行</string>
+    <string name="sqlite_sql_unsupported">不支持这条 SQL 语句。</string>
+    <string name="sqlite_sql_write_confirm">执行这条语句并修改「%1$s」？</string>
+    <string name="sqlite_sql_write_local">执行 SQL 写入需要可直接写入的本地数据库。</string>
+    <string name="sqlite_sql_changes">受影响的行数：%1$d</string>
+    <string name="sqlite_sql_no_returning">SQL 写入不支持 RETURNING。</string>
     <string name="sqlite_sql_result">查询结果</string>
     <string name="sqlite_sql_running">执行中 · %1$d 秒</string>
     <string name="sqlite_sql_read_only">输入一条只读的 SELECT、WITH、VALUES、EXPLAIN 或 PRAGMA 语句。</string>
@@ -1301,6 +1277,7 @@
     <string name="restic_location_snapshot">快照</string>
     <string name="settings_hide_toolbar">隐藏工具栏</string>
     <string name="settings_hide_toolbar_desc">将终端、切换面板、音乐和菜单按钮移到操作栏顶部，单列显示</string>
+    <string name="settings_auto_loop_short_videos">自动循环短视频</string>
     <string name="settings_start_videos_without_audio">打开视频时关闭音轨</string>
     <string name="settings_start_videos_without_audio_desc">打开视频时不播放音轨，可通过音轨按钮恢复声音。</string>
     <string name="settings_current_user_internal_storage_only">仅显示当前用户的内部存储</string>
@@ -1412,4 +1389,68 @@
     <string name="transfer_keep_structure">保持目录结构</string>
     <string name="selection_clear_all">清空选择</string>
     <string name="transfer_duplicate_paths">来源包含重复的输出路径，请开启保持目录结构或调整选择。</string>
+    <string name="extract_to">解压到…</string>
+    <string name="progress_extract">正在解压…</string>
+    <string name="msg_metadata_not_preserved">%1$d 个项目的部分属性未能保留。</string>
+    <string name="transfer_preserve_permissions">保留权限和所有者</string>
+    <string name="transfer_preserve_permissions_hint">仅在兼容的位置之间保留所有者。</string>
+
+    <!-- On-device file index -->
+    <string name="index_recorded">索引时间：%1$s</string>
+    <string name="index_partial">部分</string>
+    <string name="index_truncated">仅显示前 5,000 个匹配项</string>
+    <string name="index_search_failed">搜索失败或访问权限已变化，请重新扫描。</string>
+    <string name="index_updating">更新中</string>
+    <string name="index_update_incomplete">上次更新未完成</string>
+    <string name="index_scan_entry_limit">扫描已达到 %1$d 个条目的上限。</string>
+    <string name="index_scanned">实时扫描</string>
+    <string name="index_range_to">到</string>
+    <string name="index_filter_invalid">请输入有效范围，下限不能大于上限。</string>
+    <string name="index_mixed">%1$d 个目录使用索引 · %2$d 个目录实时扫描</string>
+    <string name="index_other_entries">其他项目（%1$d）</string>
+    <string name="index_read_failed">读取失败或访问权限已变化，请重新扫描。</string>
+    <string name="index_known_bytes">已知大小（不完整）</string>
+
+    <string name="scan_exclusions">目录排除</string>
+    <string name="scan_exclusions_common">全局规则</string>
+    <string name="scan_exclusions_help">每行一条目录规则。支持 *、**、?、[a-z]、# 注释和 ! 例外。开头的 / 相对于当前目录，全局规则则相对于来源根目录。</string>
+    <string name="scan_exclusions_mounts">扫描系统根目录时也会跳过自动识别的存储挂载路径。可用 ! 加回指定路径。重复挂载会去重。</string>
+    <string name="scan_exclusions_files">.twigignore 向子目录继承。可选的 .gitignore 先应用，.twigignore 可覆盖它。排除目录内部的规则文件不会读取。</string>
+    <string name="scan_gitignore">读取 .gitignore 的目录排除规则</string>
+    <string name="scan_exclusions_settings_desc">所有来源共用的默认目录规则。</string>
+    <string name="scan_rules_error">无法读取或保存扫描规则：%1$s</string>
+    <string name="index_generate">生成索引</string>
+    <string name="index_use">使用索引</string>
+    <string name="index_properties_use">属性使用索引</string>
+    <string name="index_usage_use">用量分析使用索引</string>
+    <string name="index_use_complete">只复用完整索引，没有完整索引的目录实际扫描。</string>
+    <string name="index_generated">索引生成完成。</string>
+    <string name="index_generation_progress">%1$d 个目录 · %2$d 个文件 · %3$s</string>
+    <string name="index_rules_current">当前目录规则</string>
+    <string name="index_rules_inherited">继承的规则（只读）</string>
+    <string name="index_rules_descendants">已配置规则的子目录</string>
+    <string name="index_rules_add">通过选择器添加目录</string>
+    <string name="index_rule_pick_scope">请选择同一来源中当前目录下的子目录。</string>
+    <string name="index_import">导入索引</string>
+    <string name="index_import_dated">导入索引（%1$s）</string>
+    <string name="index_import_replace">替换当前目录及其子目录的已有索引？\n%1$s</string>
+    <string name="index_importing">正在导入索引…</string>
+    <string name="index_imported">索引导入完成。</string>
+    <string name="index_import_failed">无法导入索引：%1$s</string>
+    <string name="index_import_busy">此范围内有索引扫描正在运行，请完成后重试。</string>
+    <string name="index_import_invalid">索引数据库无效或格式不受支持。</string>
+    <string name="index_import_limit">索引超过存储空间限制。</string>
+    <string name="index_title">索引</string>
+    <string name="index_local_source">本地文件</string>
+    <string name="index_delete">删除索引</string>
+    <string name="index_delete_exclude">从后续扫描中排除</string>
+    <string name="index_go_to_directory">跳转到所在目录</string>
+    <string name="index_search_all">搜索所有库</string>
+    <string name="index_regenerate">重新生成索引</string>
+    <string name="sqlite_invalid_value">此值的格式无效</string>
+    <string name="sqlite_blob_select_file">选择文件</string>
+    <string name="sqlite_blob_import_limit">文件超过 BLOB 导入上限 %1$s。</string>
+    <string name="sqlite_add_row">添加行</string>
+    <string name="sqlite_delete_row_confirm">从数据库中删除此行？</string>
+    <string name="index_instant_empty">没有已保存的索引</string>
 </resources>

@@ -20,7 +20,8 @@ class ThumbnailImageView @JvmOverloads constructor(
     private val imageBounds = RectF()
     private val barHeight = resources.getDimension(R.dimen.highlight_stroke_width)
     private val progressColor = ContextCompat.getColor(context, R.color.accent)
-    private var thumbnailReady = false
+    internal var thumbnailReady = false
+        private set
 
     private val linkArrow by lazy { ContextCompat.getDrawable(context, R.drawable.ic_symbolic_link)!! }
     private val branchPin by lazy { ContextCompat.getDrawable(context, R.drawable.ic_kept_open)!! }
@@ -47,6 +48,7 @@ class ThumbnailImageView @JvmOverloads constructor(
         }
 
     fun resetThumbnail() {
+        setTag(R.id.file_icon_request, null)
         thumbnailReady = false
         playbackFraction = 0f
         invalidate()

@@ -94,7 +94,6 @@ open class PickerActivity : TwigActivity(), PaneFragment.Host {
         setContentView(b.root)
         fullscreenLayout = StatusBarFullscreen(this, b.root)
         fullscreenLayout.apply(com.twig.app.Prefs.fullscreen(this))
-        ToolbarPlacement.apply(this, b.toolbar, com.twig.app.Prefs.toolbarAtBottom(this))
         b.toolbar.title = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.picker_title)
         b.toolbar.setNavigationOnClickListener { cancel() }
         b.tvSummary.text = if (pickDir) {
@@ -139,7 +138,6 @@ open class PickerActivity : TwigActivity(), PaneFragment.Host {
     override fun onResume() {
         super.onResume()
         if (::browser.isInitialized) browser.refreshLayout()
-        if (::b.isInitialized) ToolbarPlacement.apply(this, b.toolbar, com.twig.app.Prefs.toolbarAtBottom(this))
         if (::fullscreenLayout.isInitialized) fullscreenLayout.apply(com.twig.app.Prefs.fullscreen(this))
         ShareTransfers.attach(this)
     }

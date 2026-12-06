@@ -5,6 +5,7 @@ import android.os.Environment
 import android.system.Os
 import android.system.OsConstants
 import android.system.ErrnoException
+import android.system.StructStat
 import android.util.AtomicFile
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
@@ -38,21 +39,43 @@ class TrashStore(
     private fun inTrash(file: File, root: File) = file == File(root, DIRECTORY) || inside(file, File(root, DIRECTORY))
 
     /** Called on IO before confirmation; the resulting decision never upgrades itself to permanent deletion. */
-    fun plan(files: List<XFile>): List<Target> = synchronized(lock) {
-        val roots = canonicalRoots()
+    fun plan(files: List<XFile>, checkRecycle: Boolean = true): List<Target> = synchronized(lock) {
+        val parents = HashMap<File, File?>()
         val normalized = files.distinctBy { it.scheme to it.path }.map { file ->
-            val local = if (file.scheme == "file") runCatching { normalized(File(file.path)) }.getOrNull() else null
-            val root = local?.let { f -> roots.filter { inside(f, it) }.maxByOrNull { it.path.length } }
-            val supported = root != null && !inTrash(local, root) &&
-                LocalFileSystem.documentAccess?.invoke(file.path) == null &&
-                root.canWrite() && local.parentFile?.canWrite() == true && exists(local) &&
-                runCatching { Os.stat(local.parent).st_dev == Os.stat(root.path).st_dev }.getOrDefault(false)
-            Target(if (local == null) file else file.copy(path = local.path), root.takeIf { supported })
+            val local = File(file.path)
+            val parent = local.parentFile
+            val canonical = if (file.scheme != "file" || parent == null) null
+                else if (parent in parents) parents[parent]
+                else runCatching { parent.canonicalFile }.getOrNull().also { parents[parent] = it }
+            val target = canonical?.let { File(it, local.name) }
+            val entry = target?.let { if (it.path == file.path) file else file.copy(path = it.path) } ?: file
+            Triple(file, entry, target)
+        }.distinctBy { (_, entry) -> entry.scheme to entry.path }
+        val directories = normalized.asSequence().map { it.second }
+            .filter { it.scheme == "file" && it.isDir }.map { it.path.trimEnd('/').ifEmpty { "/" } }.toHashSet()
+        val topLevel = if (directories.isEmpty()) normalized else normalized.filter { (_, entry) ->
+            if (entry.scheme != "file") return@filter true
+            var parent = File(entry.path).parentFile
+            while (parent != null) {
+                if (parent.path in directories) return@filter false
+                parent = parent.parentFile
+            }
+            true
         }
-        normalized.filter { target ->
-            normalized.none { parent -> parent !== target && parent.file.scheme == target.file.scheme &&
-                parent.file.scheme == "file" && parent.file.isDir &&
-                target.file.path.startsWith(parent.file.path.trimEnd('/') + "/") }
+        if (!checkRecycle) return@synchronized topLevel.map { (_, entry) -> Target(entry, null) }
+
+        val roots = canonicalRoots().sortedByDescending { it.path.length }
+        val directoryAccess = HashMap<Pair<File, File>, Boolean>()
+        topLevel.map { (file, entry, local) ->
+            val parent = local?.parentFile
+            val root = local?.let { target -> roots.firstOrNull { inside(target, it) } }
+            val supported = root != null && parent != null && !inTrash(local, root) &&
+                LocalFileSystem.documentAccess?.invoke(file.path) == null &&
+                directoryAccess.getOrPut(root to parent) {
+                    root.canWrite() && parent.canWrite() &&
+                        runCatching { Os.stat(parent.path).st_dev == Os.stat(root.path).st_dev }.getOrDefault(false)
+                } && exists(local)
+            Target(entry, root.takeIf { supported })
         }
     }
 
@@ -150,8 +173,12 @@ class TrashStore(
         if (!validDirectory(entry.directory, bucket)) fail(entry.directory.path)
     }
 
+    internal data class Payload(val file: File, val stat: StructStat)
+
+    fun payload(entry: Entry, relative: String = ""): File = inspectPayload(entry, relative).file
+
     /** Validate every ancestor without following links; a final symlink may only be moved or purged. */
-    fun payload(entry: Entry, relative: String = ""): File = synchronized(lock) {
+    internal fun inspectPayload(entry: Entry, relative: String): Payload = synchronized(lock) {
         checkEntry(entry)
         val root = File(entry.directory, PAYLOAD)
         var current = root
@@ -163,8 +190,15 @@ class TrashStore(
                 current = File(current, part)
             }
         }
-        if (!exists(current)) fail(current.path)
-        current
+        Payload(current, stat(current) ?: fail(current.path))
+    }
+
+    /** Validate the directory once, then lstat its immediate children without following links. */
+    internal fun listPayload(entry: Entry, relative: String): List<Payload> = synchronized(lock) {
+        val directory = inspectPayload(entry, relative)
+        if (!OsConstants.S_ISDIR(directory.stat.st_mode)) fail(directory.file.path)
+        val children = directory.file.listFiles() ?: fail(directory.file.path)
+        children.map { child -> Payload(child, stat(child) ?: fail(child.path)) }
     }
 
     fun originalPath(entry: Entry, relative: String = ""): String = synchronized(lock) {

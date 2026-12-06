@@ -80,7 +80,7 @@ class PdfViewerActivity : TwigActivity() {
         // ★ Only offered where the platform can actually read the text. Below Android 15 there is
         // no text API at all, so the entry is absent rather than present-and-dead.
         if (PdfDoc.TEXT_SUPPORTED) {
-            b.toolbar.menu.add(R.string.viewer_search).apply {
+            b.toolbar.menu.add(R.string.action_search).apply {
                 setIcon(R.drawable.ic_search)
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 setOnMenuItemClickListener { toggleSearch(true); true }

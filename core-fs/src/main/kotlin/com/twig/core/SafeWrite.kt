@@ -51,6 +51,7 @@ object SafeWrite {
         name: String,
         existing: XFile?,
         fallbackToDirect: Boolean = true,
+        preserveMetadata: Boolean = true,
         write: (OutputStream) -> Unit,
     ): XFile {
         if (existing == null) {
@@ -65,6 +66,7 @@ object SafeWrite {
 
         // A leftover from an interrupted attempt needs no cleanup: path-based backends
         // truncate it on open, and SAF simply creates "name (1)" next to it.
+        val attributes = if (preserveMetadata && !existing.isSymbolicLink) TransferMetadata.read(fs, existing, refresh = true).copy(modified = null) else null
         val tmpName = name + PART_SUFFIX
         val opened = runCatching {
             val tmp = fs.createFile(parent, tmpName)
@@ -83,10 +85,16 @@ object SafeWrite {
             throw t
         }
 
+        return commitStaged(fs, tmp, name, existing).also { target ->
+            attributes?.let { TransferMetadata.apply(fs, target, it) }
+        }
+    }
+
+    internal fun commitStaged(fs: FileSystem, tmp: XFile, name: String, existing: XFile?): XFile {
         // ★ From here on tmp is the only complete copy: never delete it again. A failed
         // delete is not fatal by itself — the rename below then fails on the existing
         // target, and that error names the temp file the content is in.
-        runCatching { fs.delete(existing) }
+        if (existing != null) runCatching { fs.delete(existing) }
         return try {
             fs.rename(tmp, name)
         } catch (t: Throwable) {

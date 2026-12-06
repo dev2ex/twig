@@ -55,10 +55,11 @@ internal object SqliteBlobDialog {
             addView(frame, LinearLayout.LayoutParams(-1,
                 minOf(360 * dp, context.resources.displayMetrics.heightPixels * 0.6f).toInt()))
         }
-        val builder = AlertDialog.Builder(context).setTitle(title).setView(content)
-            .setPositiveButton(R.string.dialog_close, null)
+        val dialogTitle = ClosableDialogTitle(context, title)
+        val builder = AlertDialog.Builder(context).setCustomTitle(dialogTitle).setView(content)
         if (onSave != null) builder.setNeutralButton(R.string.save_as, null)
         val dialog = builder.create()
+        dialogTitle.closeDialogOnClick(dialog)
         fun maxFirstRow(): Int {
             val visible = (pane.lastVisibleRow() - pane.firstVisibleRow() + 1).coerceAtLeast(1)
             return (pane.rowCount - visible).coerceAtLeast(1)

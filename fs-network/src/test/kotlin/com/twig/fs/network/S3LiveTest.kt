@@ -1,5 +1,7 @@
 package com.twig.fs.network
 
+import com.twig.core.CopyEngine
+import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -229,6 +231,21 @@ class S3LiveTest {
             fs.openInput(XFile(S3FileSystem.SCHEME, "/$PREFIX/new/inside.txt", isDir = false))
                 .use { String(it.readBytes()) },
         )
+    }
+
+    @Test
+    fun sameConnectionCopyKeepsSourceAndCopiesToTheExactName() {
+        FsRegistry.register(fs)
+        val source = fs.createFile(dir, "source +.txt")
+        fs.openOutput(source).use { it.write("server-side copy".toByteArray()) }
+        val target = fs.mkdir(dir, "destination")
+        val listed = fs.list(dir).first { it.path == source.path }
+        CopyEngine.transfer(listOf(listed), target, move = false)
+
+        assertTrue(fs.exists(source))
+        val copied = fs.list(target).single()
+        assertEquals(source.name, copied.name)
+        assertEquals("server-side copy", fs.openInput(copied).use { it.reader().readText() })
     }
 
     @Test

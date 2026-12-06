@@ -317,6 +317,17 @@
                 <data android:scheme="file" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.sqlite3" />
+                <data android:mimeType="application/x-sqlite3" />
+                <data android:mimeType="application/x-sqlite" />
+                <data android:mimeType="application/sqlite3" />
+                <data android:mimeType="application/sqlite" />
+            </intent-filter>
         </activity>
 
         <!-- Validate external browser requests without exporting bookmark/task internals. -->
@@ -405,6 +416,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity android:name=".ui.CreateSearchShortcutActivity"
+            android:exported="true" android:label="@string/action_search"
+            android:icon="@drawable/ic_shortcut_search"
+            android:theme="@style/Theme.Twig.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <activity android:name=".ui.LauncherShortcutActivity"
             android:exported="true" android:taskAffinity="${applicationId}.shortcut"
             android:theme="@style/Theme.Twig.Translucent" />
@@ -442,6 +462,11 @@
              is not reaped -->
         <service
             android:name=".ui.TransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".ui.IndexScanService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

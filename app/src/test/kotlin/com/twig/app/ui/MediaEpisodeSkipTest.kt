@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.view.View
+import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.EpisodeSkip
@@ -31,12 +33,18 @@ class MediaEpisodeSkipTest {
     )
     private var position = 0L
     private var playing = true
+    private var playWhenReady = true
     private var playbackState = androidx.media3.common.Player.STATE_READY
+    private var repeatMode = Player.REPEAT_MODE_OFF
     private val seeks = mutableListOf<Long>()
     private val fakePlayer = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader,
         arrayOf(ExoPlayer::class.java)) { _, method, args ->
         when (method.name) {
             "getPlaybackState" -> playbackState
+            "setRepeatMode" -> { repeatMode = args!![0] as Int; null }
+            "getPlayWhenReady" -> playWhenReady
+            "pause" -> { playing = false; playWhenReady = false; null }
+            "play" -> { playing = true; playWhenReady = true; null }
             "getDuration" -> 1_800_000L
             "getCurrentPosition" -> position
             "isPlaying", "isCurrentMediaItemSeekable" -> playing
@@ -52,6 +60,10 @@ class MediaEpisodeSkipTest {
     } as ExoPlayer
 
     private fun setup(index: Int = 0) {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val binding = ActivityMediaPlayerBinding.inflate(LayoutInflater.from(ContextThemeWrapper(ctx, R.style.Theme_Twig)))
+        ReflectionHelpers.setField(activity, "b", binding)
+        Prefs.setAutoNextEpisode(ctx, false)
         ReflectionHelpers.setField(activity, "file", files[index])
         ReflectionHelpers.setField(activity, "queue", files)
         ReflectionHelpers.setField(activity, "queueIndex", index)
@@ -88,7 +100,7 @@ class MediaEpisodeSkipTest {
         assertEquals(listOf(90_000L), seeks)
     }
 
-    @Test fun `last episode ends at tail mark and removes stale resume even after a recent seek`() {
+    @Test fun `last episode pauses at tail mark and removes stale resume even after a recent seek`() {
         setup(index = 1)
         val ctx: Context = ApplicationProvider.getApplicationContext()
         Prefs.setResumePlayback(ctx, true)
@@ -96,12 +108,105 @@ class MediaEpisodeSkipTest {
         PlaybackStore.save(ctx, files[1], 600_000, 1_800_000)
         assertEquals(600_000L, PlaybackStore.positionFor(ctx, files[1]))
         position = 1_680_000
-        assertTrue(apply())
-        assertTrue(activity.isFinishing)
+        assertFalse(apply())
+        assertFalse(activity.isFinishing)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "saveProgress",
             ReflectionHelpers.ClassParameter.from(com.twig.core.PlayState::class.java, com.twig.core.PlayState.STOP))
         assertEquals(0L, PlaybackStore.positionFor(ctx, files[1]))
         assertTrue(seeks.isEmpty()) // Completing must not fetch credits over the network.
+    }
+
+    @Test fun `looping at the ending repeats this episode and reapplies the opening skip`() {
+        setup()
+        ReflectionHelpers.setField(activity, "loopVideo", true)
+        position = 1_680_000
+        assertFalse(apply())
+        assertFalse(activity.isFinishing)
+        assertEquals(listOf(90_000L), seeks)
+        assertTrue(playing)
+        assertFalse(apply())
+        assertEquals(listOf(90_000L), seeks)
+        assertEquals(0, ReflectionHelpers.getField<Int>(activity, "queueIndex"))
+    }
+
+    @Test fun `natural ending stays open and play restarts even with playWhenReady still true`() {
+        setup(index = 1)
+        playbackState = androidx.media3.common.Player.STATE_ENDED
+        playing = false
+        position = 1_800_000
+        ReflectionHelpers.callInstanceMethod<Boolean>(activity, "completePlayback")
+        assertFalse(activity.isFinishing)
+        assertTrue(seeks.isEmpty())
+        val binding = ReflectionHelpers.getField<ActivityMediaPlayerBinding>(activity, "b")
+        assertEquals(View.VISIBLE, binding.controls.visibility)
+        assertEquals(View.VISIBLE, binding.btnLoop.visibility)
+        playWhenReady = true // ExoPlayer may retain this flag at natural EOF.
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "toggle")
+        assertEquals(listOf(0L), seeks)
+        assertTrue(playing)
+    }
+
+    @Test fun `single video uses native repeat only while looping without skip marks`() {
+        setup()
+        ReflectionHelpers.setField(activity, "loopVideo", true)
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "syncVideoRepeat")
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+
+        ReflectionHelpers.setField(activity, "skipMarks", EpisodeSkip())
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "syncVideoRepeat")
+        assertEquals(Player.REPEAT_MODE_ONE, repeatMode)
+
+        ReflectionHelpers.setField(activity, "loopVideo", false)
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "syncVideoRepeat")
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+    }
+
+    @Test fun `short video loop uses the full duration and respects an explicit off override`() {
+        setup()
+        ReflectionHelpers.setField(activity, "skipMarks", EpisodeSkip())
+        val binding = ReflectionHelpers.getField<ActivityMediaPlayerBinding>(activity, "b")
+        fun update(durationMs: Long) {
+            ReflectionHelpers.callInstanceMethod<Unit>(activity, "updateVideoLoop",
+                ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType!!, durationMs))
+        }
+        update(60_000)
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+
+        ReflectionHelpers.setField(activity, "autoLoopVideoLimitMs", 60_000L)
+        update(C.TIME_UNSET)
+        assertFalse(binding.btnLoop.isSelected)
+        update(60_000)
+        assertTrue(binding.btnLoop.isSelected)
+        assertEquals(Player.REPEAT_MODE_ONE, repeatMode)
+        update(60_001)
+        assertFalse(binding.btnLoop.isSelected)
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+
+        ReflectionHelpers.setField(activity, "autoLoopVideoLimitMs", 120_000L)
+        update(120_000)
+        assertEquals(Player.REPEAT_MODE_ONE, repeatMode)
+        update(120_001)
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+
+        update(20_000)
+        ReflectionHelpers.setField(activity, "manualLoopOverride", false)
+        update(20_000)
+        update(30_000)
+        assertFalse(binding.btnLoop.isSelected)
+        assertEquals(Player.REPEAT_MODE_OFF, repeatMode)
+    }
+
+    @Test fun `natural ending loops before automatic next episode`() {
+        setup()
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        Prefs.setAutoNextEpisode(ctx, true)
+        ReflectionHelpers.setField(activity, "loopVideo", true)
+        playbackState = androidx.media3.common.Player.STATE_ENDED
+        position = 1_800_000
+        assertFalse(ReflectionHelpers.callInstanceMethod<Boolean>(activity, "completePlayback"))
+        assertEquals(listOf(90_000L), seeks)
+        assertEquals(0, ReflectionHelpers.getField<Int>(activity, "queueIndex"))
+        assertFalse(activity.isFinishing)
     }
 
     private fun save() = ReflectionHelpers.callInstanceMethod<Unit>(activity, "saveProgress",
@@ -247,15 +352,19 @@ class MediaEpisodeSkipTest {
         position = 1_600_000
         assertFalse(apply())
         position = 1_680_000
-        assertTrue(apply())
-        assertTrue(activity.isFinishing)
+        assertFalse(apply())
+        assertFalse(activity.isFinishing)
+        assertFalse(playing)
+        assertTrue(ReflectionHelpers.getField<Boolean>(activity, "skippedEnding"))
     }
 
     @Test fun `saved ending becomes active when loading another playback`() {
         markEnding()
         assertFalse(apply())
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "loadSkipMarks")
-        assertTrue(apply())
-        assertTrue(activity.isFinishing)
+        assertFalse(apply())
+        assertFalse(activity.isFinishing)
+        assertFalse(playing)
+        assertTrue(ReflectionHelpers.getField<Boolean>(activity, "skippedEnding"))
     }
 }

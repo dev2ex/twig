@@ -35,7 +35,7 @@ class ImageGestureTest {
         image.layout(0, 0, 400, 400)
         image.setImage(Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888))
         image.onLongPress = { menus++ }
-        image.onPage = { pages++ }
+        image.onPage = { _, _ -> pages++ }
     }
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))

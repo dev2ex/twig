@@ -20,7 +20,7 @@ object SortRules {
      *
      * | Group | Contents | Why |
      * |---|---|---|
-     * | 0 | Directories | Standard for a file manager. |
+     * | 0 or 4 | Directories | Depends on [filesFirst]. |
      * | 1 | Expandable archives (only when [archivesFirst]) | They render as full rows in grid "All files"; wedged between cells, they would split the grid. |
      * | 2 | Files that can produce a thumbnail | With thumbnails on, mixed image/text rows are hard to scan; grouping them feels more like a gallery. |
      * | 3 | Everything else | |
@@ -30,8 +30,9 @@ object SortRules {
         isExpandableArchive: Boolean,
         canThumb: Boolean,
         archivesFirst: Boolean,
+        filesFirst: Boolean = false,
     ): Int = when {
-        isDir -> 0
+        isDir -> if (filesFirst) 4 else 0
         archivesFirst && isExpandableArchive -> 1
         canThumb -> 2
         else -> 3

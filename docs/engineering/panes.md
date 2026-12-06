@@ -6,6 +6,22 @@ Update this reference in place when behavior changes.
 
 ## Pane layout
 
+The shared `fragment_pane` keeps left-to-right geometry in every locale: tree
+indentation, icons, selection buttons, grid order and path segments retain their
+positions in Main and both pickers. Text retains Android's bidirectional rendering,
+including Arabic file names. Row titles, including root/group names, saved server
+names and Add actions, align to the left edge of their title box regardless of text
+direction. Other screens keep their locale-directed layout.
+The size and date text aligns to the right edge of the metadata row.
+The shared size formatter shows exact byte counts below 1024 B and rounds scaled
+sizes to three significant digits, omitting trailing decimal zeros. From 1000 up
+to the 1024 unit boundary, it displays the whole-unit count.
+
+App list rows keep the version to the right of the name. `AppTitleRow` caps the
+version at one third of the available title width with end ellipsis, preserving
+space for the name even in narrow panes. Short versions keep their natural width;
+the package name remains on the next line.
+
 `MainActivity` + two resident `PaneFragment`s (ViewPager2 was dropped; visibility
 toggling + fling gestures). `Prefs.paneLayout` chooses follow-orientation (default),
 single or dual panes; `Prefs.dualPane` drives visibility, focus, swipe handling and
@@ -16,9 +32,12 @@ separator, using one column in portrait and two in landscape. Action-strip densi
 still follows orientation. Hiding the toolbar disables and dims its bottom-placement
 setting without clearing the saved placement; showing it restores that setting immediately.
 Both settings participate in `uiSignature` and
-configuration backups. `Prefs.hidePathBarSinglePane` defaults off and hides the address
-bar whenever the effective layout is single-pane, including both pickers. Dual-pane
-layouts retain it. The setting participates in `uiSignature` and configuration backups.
+configuration backups. `Prefs.hidePathBarSinglePane` defaults off. In single-pane
+layouts, including both pickers, it hides a pane's address bar while that pane has
+no selection and temporarily shows it below the file list with the count when items
+are selected.
+Dual-pane layouts always show both address bars. The setting participates in
+`uiSignature` and configuration backups.
 `Prefs.pathBarAtBottom` defaults off and places each pane’s address bar below its file
 list in Main and both pickers, independently of toolbar placement and path-bar hiding.
 Its settings row follows single-pane path-bar hiding; it participates in `uiSignature`
@@ -35,6 +54,11 @@ real tree keys and mount roots, retaining child segments when selecting a parent
 replacing them on another branch. `selectPathSegment` opens the selected directory with
 only its direct children visible and all child directories collapsed, keeping ancestors
 open; never split SAF/media-server paths. Long press and double tap still edit paths.
+When a SQLite database or one of its virtual rows is selected, the bar shows its
+database location. Incoming content URIs display the filename. In the expanded
+bar the database is the last segment. Up from a SQLite table or result frames its
+database row. Up from that row frames its containing directory when available.
+Filesystem operations resume when a filesystem row is selected.
 `TreeIndentation` subtracts the shallowest visible depth from display indentation,
 with a shared 250 ms transition; partially visible rows retain their depth, and
 properties cards use their owner's depth. Grid cells retain their full width.
@@ -42,9 +66,29 @@ properties cards use their owner's depth. Grid cells retain their full width.
 `uiSignature` and is backed up with `twig_prefs`. Actual node depths never change.
 Expanding a directory reuses its cached children immediately, then re-lists in the background
 (`relistQuietly`) on every backend, including server and favorite roots. Only changed listings
-update the rows. Expanded local directories stay live through inotify
-(`PaneFragment.syncObservers`); resume also re-lists the current directory on any backend.
+update the rows. Native pane listings retain Unix mode and sort metadata while deferring
+access checks for ordinary entries until an action or destination eligibility needs them.
+Each row snapshot shares its first access result between checks. SAF, privileged listings,
+symlinks, and ordinary filesystem listings keep their existing access checks. Expanded local directories stay live through inotify
+(`PaneFragment.syncObservers`), including attribute-only changes such as timestamp updates.
+Watcher-triggered refreshes wait for an active copy or move into a local destination
+to finish. Transfer completion refreshes both panes, including after cancellation or failure.
+The action strip's refresh button additionally resets the pane: it drops the file
+selection together with the listing (see [Operations](operations.md)).
+During a batch deleting local entries, each watching pane defers its refresh and
+catches up once the deletion session ends.
+The watchers stay registered while the app is in the
+background, so a resume re-lists the current directory on any backend and re-lists the
+expanded local directories only when a watcher event was missed or the app was away for
+more than five seconds. Re-reading the whole tree on every return from a file cost a stat
+per file and made the file list feel slow to come back to.
+The main activity checks storage volumes and persisted local SAF routes on IO
+when resuming. Volume broadcasts and the foreground poll share this scan path;
+both panes refresh their access metadata and trees when the result changes.
 The tree always expands/collapses **in place**, it never "enters" a directory.
+When retained row keys stay in order, the adapter computes insertions, removals and
+content changes in linear time and dispatches adjacent updates as ranges. Reordering
+retains the move-aware diff.
 `Prefs.allowMultipleExpandedNodes` defaults off; enabling it retains other expanded
 branches across folders, archives, sources and path navigation. Independent visible
 loads can finish without replacing the selected destination; folding an ancestor or
@@ -66,16 +110,52 @@ enabled the gesture changes nothing (nothing folds anyway).
 
 ## Usage scan overlays
 
-Returning from the usage treemap keeps the existing tree expansion and adds pane-local
-scan totals: proportional child-row backgrounds using the selection color, recursive directory sizes and descending
+Returning from a usage treemap opened in the ordinary file tree keeps the existing tree
+expansion and adds pane-local scan totals: proportional child-row backgrounds using the
+selection color, recursive directory sizes and descending
 size order within each listing. The scan target has no usage background; selected rows use
 a stronger overlay over the selection background. These snapshots
 live only in `PaneViewModel`, survive view recreation and never rewrite saved sort settings.
 Analyzed directories temporarily render all entries as list rows, overriding global and
 directory grid choices without saving changes; clearing the scan restores those choices.
-Every descendant's proportion uses the scan target's total as its denominator.
+`UsageAnalysis` carries the original target and total bytes through treemap navigation
+and ordinary file-tree overlays. Index-tree treemaps also carry their library identity.
+Archive analyses retain the visible host entry as their target even though page files
+belong to a mounted filesystem.
+`UsageSizes` supplies the shared byte policy: directory summaries retain the reader's
+alias allocation, regular files contribute known bytes, and unknown/link/special leaves
+contribute zero. Every descendant's list proportion uses the analysis total; treemap
+geometry continues to distribute the current layer's rectangle independently.
+Each subsequently loaded treemap layer merges its directory/file totals into the same
+pane analysis, preserving earlier sibling totals. The pane retains at most 8,192 usage
+values per analysis. Usage opened from the Index tree stays in the treemap.
+On return, Index rows keep their recorded sizes and configured sort order.
 Folding/reopening child directories, including accordion folding, retains the scan.
 Folding the scan target or any ancestor discards that scan; Collapse All clears all scans.
+
+Recursive usage, properties and filename-search scans do not follow descendant
+symlinks; the links themselves remain searchable/indexed entries. This also applies
+to remote backends that report link metadata, including SFTP and FTP. An explicitly
+selected starting directory alias such as `/sdcard` remains
+traversable. Byte totals count regular-file contents. Links and special entries
+contribute zero bytes and are omitted from the treemap. The
+[local file index reference](local-file-index-design.md) covers traversal coverage and
+optional index observations.
+
+Filename search, recursive properties and usage reuse only complete, unchanged coverage
+from a completed task at the selected directory or an ancestor. Missing, partial, failed,
+unvisited or active coverage triggers a full selected-scope scan and rebuild, including
+previously indexed child directories. Properties
+and usage have separate Use index settings; search offers a checked option when coverage
+exists. Only source/directory menus generate indexes. Properties read stored summaries;
+usage loads bounded current-layer summaries/details. Neither consumer exposes an index
+rebuild action. See the [shared index reference](local-file-index-design.md) for exclusions,
+scan provenance, storage, reader invalidation and access checks.
+
+Android/data authorization indicators use IO-free path/root hints while rendering;
+canonical identity and grant checks remain in the access layer. Streaming search starts
+its refresh interval after each rebuild so a slow rebuild cannot trigger a repaint
+for every subsequent hit.
 
 ## Directory counts
 
@@ -105,6 +185,8 @@ ordinary listings even with counts disabled; extra nonlocal probes remain opt-in
 
 Persistence: connections in `ConnectionStore`, favorites in `FavoritesStore`,
 preferences in `Prefs` — all SharedPreferences.
+When an expanded directory, saved connection root or favorite points to a restic
+repository, the pane shows a repository row. Tap it to unlock and browse snapshots.
 Recent locations also record directories used inside restic snapshots, storing the repository
 connection/path, snapshot selector and internal path rather than a session scheme. Fixed
 snapshot metadata is frozen for display; `latest` remains a dynamic alias. Restoring reconnects
@@ -112,11 +194,19 @@ and unlocks as needed, expands the repository chain, then matches snapshot rows 
 (their display names are dates). Favorites and Recent share the repository unlock resolver;
 a live unlocked repository needs no password prompt. Missing snapshots/listings report errors
 without changing the selected directory. Newer navigation or Collapse abandons pending restores.
-Favorites and websites keep their stored order. Long-pressing either heading offers
-inline reordering with drag handles; favorite children are temporarily hidden, websites
-temporarily use list rows even in grid mode, and drops
-save the order for both panes. A tap outside the drag handles or Back restores normal
-expansion; scrolling leaves sorting active.
+Favorites, websites, saved services, saved comparisons and document trees keep their
+stored order within each group. Long-press a heading and choose Sort to show inline
+drag handles. Jellyfin and Emby can be reordered together under media services.
+When a location is opened under a hidden source, the pane shows a temporary
+directory row with a loading indicator. The pane enables directory operations
+after the listing succeeds. Failure or Back restores the previous selection,
+and later navigation can supersede the pending listing.
+
+Expanded favorites, services and document trees temporarily hide their children.
+Websites use list rows even in grid mode. Document-tree order uses full document URIs.
+New grants appear after ordered trees, and revoked grants are skipped.
+Dropping an item saves its order for both panes. A tap outside the drag handles or
+Back restores normal expansion. Scrolling leaves sorting active.
 `SortDialog` provides separate sorting and view dialogs, each with defaults or overrides
 for the selected directory. Resetting one leaves the other unchanged.
 Defaults remain in `twig_sort` / `twig_prefs`; `DirectoryViewStore` stores only explicit
@@ -135,19 +225,33 @@ playlist exports. M3U network locations use `type://server/path`; malformed sing
 source addresses are skipped.
 Internal `scheme:path` keys remain separate from display text.
 
-## Grid view
+Folders come first by default. The sorting dialog can put files first in both list and
+grid views. Files and folders each have their own sort key and direction. Both offer natural name
+sorting by default, an alphabetical name option, and date sorting. Natural name sorting
+compares consecutive ASCII digits numerically and uses fewer leading zeros to break ties.
+Files also support size and extension sorting. Extension sorting uses natural name order
+within an extension.
+
+## List and grid views
 
 Grid view (independent of the thumbnail preference): the same RecyclerView switches to
 a `GridLayoutManager` and mixes spans — ordinary rows take a full span, file cells take
 one column, and the column count adapts to the pane width / 96dp. Directories and
 expandable items (archives) always take a full row, and tree expansion logic is
-unchanged. Group sorting lives in `PaneViewModel.sortList` and applies **when the
-thumbnail master switch is on or grid view is on** (tree list and grid are treated
-alike): directories → [in the grid's "All files" mode: expandable archives] → files
-that can produce a thumbnail → everything else, with the user's chosen sort inside each
-group. Archives get their own group only in the "All files" grid — there they are the
+unchanged. Group sorting lives in `PaneViewModel.sortList` and applies when the
+thumbnail master switch is on or grid view is on, except in List · Compact:
+the folder group follows the chosen position, and files are grouped as
+expandable archives (in the "All files" grid), files with thumbnail support, then
+other files, with the chosen sort inside each group. Archives get their own group only in the "All files" grid — there they are the
 only full-width row in a sea of cells, and leaving one in the middle would cut the grid
 in half.
+
+List · Compact (view value `3`) keeps the selected file/folder sorting without media
+grouping. Thumbnails and directory covers stay in the regular square icon slot,
+including memory-cache hits and asynchronous loads; cached large-thumbnail shapes
+do not resize compact rows. The thumbnail master switch still controls image loading.
+It uses the same global defaults, directory overrides, recursion and backup storage
+as the other views.
 
 ## SQLite browsing
 
@@ -166,9 +270,20 @@ Info card: long-press → "Properties" inserts a tab card below the file's row
 (`PaneViewModel.InfoNode` + a second viewType in FileAdapter); the content comes from
 `FileInfo` using system APIs only (EXIF / MediaMetadataRetriever / PackageManager;
 media track details are enumerated with media3's `MetadataRetriever`).
+In RTL locales, property labels start on the right, including rows with LTR values.
+Copy icons sit to the left of their values, with separate spans for text and icon.
+Hex digests read left to right and wrap at invisible boundaries within the value.
 **No-full-read rule**: anything requiring a full file read is not fetched automatically
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.
+
+The Basic tab's Default app row shows the effective Twig or Android opener and
+opens a two-tab picker. Matching type lists the built-in opener first, when available,
+then external handlers for the file's open MIME. All types queries external handlers
+with `*/*`. Tapping an app sets the default for that extension across both panes. Restoring
+automatic selection returns to the built-in or Android opener. The row is hidden
+for extensionless files. For expandable files, the icon still browses the tree,
+even when the file row opens in a saved external app.
 
 ## Space map
 
@@ -182,3 +297,44 @@ stores its multi-selection in `mapSelected`, and the sidebar's copy/move/delete 
 it via `selectionOrCurrent()`; "Show on the other side" is
 `PaneViewModel.revealPath`, expanding level by level (local and connected server
 schemes only).
+
+Usage and recursive properties share the 10,000,000-entry and 64-level traversal limits.
+During a live usage scan, the pane shows the current directory below the item and byte counts.
+The path reserves three lines and truncates at the end. Opening a stored layer shows a
+loading status until the layer is ready.
+Local and saved hierarchical usage scans retain at most 2,000 direct directories and
+2,000 leaves plus a remainder group in the current layer. With index use off, a completed
+traversal also keeps directory totals for the open analysis. Navigation lists the target
+directory and combines its direct files with those retained child totals. The cache is
+bounded to 100,000 directories and eight million path characters. Missing summaries fall
+back to live traversal. Indexed navigation uses the stored layer. Both paths release
+previous layer details and reload them on back. Non-indexable scopes and archives retain
+ordinary tree construction. Search separately caps matched results at 5,000.
+
+## Storage capacity labels
+
+Local internal/removable/root shortcuts read available/total capacity asynchronously,
+with independent in-flight reads and a ten-second success/failure cooldown. Connected
+WebDAV server rows and their immediate top-level directories render `StorageSpaceSource`
+listing snapshots using the same capacity format; deeper folders retain ordinary metadata,
+including when pinned. Unsupported servers retain ordinary metadata.
+Remote labels update on listing/refresh. See [WiFi sharing](wifi-sharing.md#storage-capacity-over-webdav)
+for quota semantics and protocol behavior.
+
+### Shared Twig source rows
+
+A marked Twig all-sources WebDAV endpoint presents its immediate source directories
+with their source icons and prefix-free labels through `SourcePresentationSource`.
+Internal storage, root, apps and trash use the local UI language. Paths and file names
+keep their full canonical addresses; ordinary WebDAV directories are unchanged.
+Available/total capacity remains visible on shared internal storage and root rows.
+See [WiFi sharing](wifi-sharing.md#source-presentation-over-webdav) for the wire contract.
+
+## Index browser
+
+The configurable Index root displays persisted sources and their stored directory trees.
+It uses separate row identities while retaining original files for operations; it never
+populates the ordinary directory-listing cache. Source and directory listings reauthorize
+on workers, including after returning to the foreground. See the
+[local index reference](local-file-index-design.md#index-management-tree) for record-root
+selection, recursive metadata, search and exclusion semantics.

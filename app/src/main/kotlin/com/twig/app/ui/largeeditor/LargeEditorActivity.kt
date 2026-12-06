@@ -13,6 +13,8 @@ import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.twig.app.Format
+import com.twig.app.Prefs
+import com.twig.app.Prefs.ViewerLineNumbers
 import com.twig.app.R
 import com.twig.app.TextEncodingStore
 import com.twig.app.TextCodec
@@ -132,6 +134,7 @@ open class LargeEditorActivity : TwigActivity() {
     private lateinit var editItem: MenuItem
     private var previewMode = false
     private var previewHome = false
+    private val previewFormat: String? get() = intent.getStringExtra("previewFormat")
     private var preview: com.twig.app.ui.TextPreview? = null
     private var previewQuery = ""
     private var convertingSaveAs = false
@@ -194,7 +197,7 @@ open class LargeEditorActivity : TwigActivity() {
         editor = LargeTextView(this).apply {
             id = R.id.content; globalSelectionEnabled = true
             wrap = com.twig.app.Prefs.viewerWrap(this@LargeEditorActivity)
-            lineNumbers = com.twig.app.Prefs.viewerLineNumbers(this@LargeEditorActivity)
+            lineNumberPosition = Prefs.viewerLineNumbers(this@LargeEditorActivity)
         }
         editMode = savedInstanceState?.getBoolean("editing") ?: intent.getBooleanExtra("edit", false)
         fastScroll = FastScrollBar(this).apply { contentDescription = getString(R.string.large_editor_scroll) }
@@ -209,8 +212,9 @@ open class LargeEditorActivity : TwigActivity() {
         body.addView(fastScroll, FrameLayout.LayoutParams(dp(24), -1, Gravity.RIGHT))
         val initialFile = XFile(intent.getStringExtra("scheme") ?: "file", intent.getStringExtra("path").orEmpty(), false,
             displayName = intent.getStringExtra("name"))
-        previewHome = intent.getBooleanExtra("preview", false) && com.twig.app.OpenFiles.isPreviewable(initialFile)
-        if (com.twig.app.OpenFiles.isPreviewable(initialFile)) {
+        val previewable = previewFormat != null || com.twig.app.OpenFiles.isPreviewable(initialFile)
+        previewHome = intent.getBooleanExtra("preview", false) && previewable
+        if (previewable) {
             preview = com.twig.app.ui.TextPreview(this, { currentFile() }) { active, count ->
                 if (previewMode) toolbar.subtitle = "${session.charset.name()} · " +
                     if (count == 0) "0" else "${active + 1}/$count"
@@ -276,12 +280,23 @@ open class LargeEditorActivity : TwigActivity() {
                 com.twig.app.Prefs.setViewerWrap(this@LargeEditorActivity, isChecked); true
             }
         }
-        toolbar.menu.add(R.string.viewer_line_numbers).apply {
-            isCheckable = true; isChecked = editor.lineNumbers
-            setOnMenuItemClickListener {
-                isChecked = !isChecked; editor.lineNumbers = isChecked
-                com.twig.app.Prefs.setViewerLineNumbers(this@LargeEditorActivity, isChecked); true
-            }
+        toolbar.menu.add(R.string.viewer_line_numbers).setOnMenuItemClickListener {
+            val labels = arrayOf(
+                getString(R.string.compare_side_left),
+                getString(R.string.compare_side_right),
+                getString(R.string.common_off),
+            )
+            AlertDialog.Builder(this)
+                .setTitle(R.string.viewer_line_numbers)
+                .setSingleChoiceItems(labels, editor.lineNumberPosition.ordinal) { dialog, which ->
+                    val position = ViewerLineNumbers.entries[which]
+                    Prefs.setViewerLineNumbers(this, position)
+                    editor.lineNumberPosition = position
+                    syncScrollBar()
+                    dialog.dismiss()
+                }
+                .show()
+            true
         }
         toolbar.menu.add(R.string.viewer_theme).setOnMenuItemClickListener {
             com.twig.app.ui.CodeColorTheme.pick(this) {
@@ -422,7 +437,8 @@ open class LargeEditorActivity : TwigActivity() {
         run({ displayText() }) { text ->
             previewMode = true; editor.visibility = View.GONE; fastScroll.visibility = View.GONE; horizontalScroll.isEnabled = false
             preview!!.web.visibility = View.VISIBLE; preview!!.web.onResume()
-            preview!!.render(text, currentFile().name.substringAfterLast('.', "").lowercase() in listOf("html", "htm", "xhtml"))
+            val format = previewFormat ?: currentFile().extension
+            preview!!.render(text, format in listOf("html", "htm", "xhtml"))
             updateEncodingActions()
         }
     }
@@ -900,8 +916,10 @@ open class LargeEditorActivity : TwigActivity() {
         if (!fastScroll.dragging && seekJob?.isActive != true) fastScroll.fraction = editor.scrollFraction
         val horizontalEnabled = !busy && !readOnlyVisible && !previewMode && !editor.hasSelection && editor.canScrollHorizontally
         val params = horizontalScroll.layoutParams as FrameLayout.LayoutParams
-        if (params.leftMargin != editor.horizontalScrollLeft) {
+        val rightMargin = maxOf(dp(24), editor.horizontalScrollRightInset)
+        if (params.leftMargin != editor.horizontalScrollLeft || params.rightMargin != rightMargin) {
             params.leftMargin = editor.horizontalScrollLeft
+            params.rightMargin = rightMargin
             horizontalScroll.layoutParams = params
         }
         if (horizontalScroll.isEnabled != horizontalEnabled) {
@@ -1229,7 +1247,7 @@ open class LargeEditorActivity : TwigActivity() {
             startActivity(Intent(this, com.twig.app.ui.TextViewerActivity::class.java).putExtra("scheme", currentFile().scheme)
                 .putExtra("path", currentFile().path).putExtra("name", currentFile().name)
                 .putExtra("charset", charset?.name()).putExtra("encoding_manual", true)
-                .putExtra("edit", editMode).putExtra("preview", previewHome))
+                .putExtra("edit", editMode).putExtra("preview", previewHome).putExtra("previewFormat", previewFormat))
             finish()
         }
         if (uiDirty || pending > 0) AlertDialog.Builder(this).setMessage(R.string.large_editor_discard)
@@ -1260,7 +1278,7 @@ open class LargeEditorActivity : TwigActivity() {
         startActivity(Intent(this, com.twig.app.ui.TextViewerActivity::class.java)
             .putExtra("scheme", file.scheme).putExtra("path", file.path).putExtra("name", file.name)
             .putExtra("charset", selectedCharset?.name()).putExtra("encoding_manual", true)
-            .putExtra("edit", editMode).putExtra("preview", previewHome).putExtra("reload_offset", windowOffset))
+            .putExtra("edit", editMode).putExtra("preview", previewHome).putExtra("previewFormat", previewFormat).putExtra("reload_offset", windowOffset))
         finish()
     }
     private fun checkExternalChange() {

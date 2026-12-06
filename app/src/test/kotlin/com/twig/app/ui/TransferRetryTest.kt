@@ -29,6 +29,42 @@ class TransferRetryTest {
         }
     }
 
+    @Test fun localDirectoryCopyStartsWithoutAnExtraSizeScan() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val root = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "unplanned-copy").toFile()
+        val source = java.io.File(root, "source").apply { mkdir() }
+        java.io.File(source, "item.txt").writeText("payload")
+        val destination = java.io.File(root, "dest").apply { mkdir() }
+        val local = com.twig.fs.local.LocalFileSystem()
+        val original = runCatching { FsRegistry.of("file") }.getOrNull()
+        var copyListings = 0
+        val fs = object : com.twig.core.FileSystem by local, com.twig.core.CopyListingSource by local {
+            override fun listForCopyPlan(directory: XFile): List<XFile> =
+                error("The worker must begin copying without a size scan")
+            override fun listForCopy(directory: XFile): List<XFile> {
+                copyListings++
+                return local.listForCopy(directory)
+            }
+        }
+        FsRegistry.register(fs)
+        try {
+            val session = Transfers.Session(
+                Transfers.Work.Copy(listOf(fs.resolve(source.path)), fs.resolve(destination.path), false, false),
+                R.string.progress_copy, "target", R.drawable.ic_copy, null,
+            )
+            Transfers.execute(context, session) {}
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(session.finished.toString(), session.finished?.isSuccess == true)
+            assertNull(session.plan)
+            assertEquals(1, copyListings)
+            assertEquals("payload", java.io.File(destination, "source/item.txt").readText())
+        } finally {
+            Transfers.consumeFinished()
+            if (original == null) FsRegistry.unregister("file") else FsRegistry.register(original)
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun failureOffersRetryWithTheSameCompletedItemsAndPartialState() {
         val host = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         val failed = session()

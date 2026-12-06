@@ -40,7 +40,7 @@ class SizeScanTest {
         var launches = 0
         val shell = PrivilegedShell(PrivilegedLauncher { cmd ->
             if (cmd == null) JvmPrivilegedProcess(ProcessBuilder("/bin/sh").start()) else {
-                assertTrue(cmd.startsWith("exec find -H "))
+                assertTrue(cmd.startsWith("export LC_ALL=C; exec find -H "))
                 launches++
                 JvmPrivilegedProcess(ProcessBuilder("/bin/sh", "-c",
                     "printf '%b' ${PrivilegedShell.quote(records)}").start())
@@ -60,7 +60,7 @@ class SizeScanTest {
             assertEquals(DirStat(files = 2, dirs = 3, bytes = 10), scanDirStat(target).toList().last())
             assertEquals(2, launches)
             LocalFileSystem.withoutElevation {
-                assertTrue(TreemapScanner(temp.root).scanRoot(target).children!!.isEmpty())
+                assertTrue(runCatching { TreemapScanner(temp.root).scanRoot(target) }.exceptionOrNull() is TreemapException)
             }
             assertEquals("opt-out must not reach the shell", 2, launches)
         } finally {
@@ -83,6 +83,7 @@ class SizeScanTest {
         assertEquals(13L, tree.size)
         assertEquals(13L, scanner.bytes)
         assertEquals(4, scanner.scanned)
+        assertEquals(File(sub, "empty").path, scanner.currentDirectory)
         assertEquals(listOf("sub", "small"), tree.children!!.map { it.name })
         assertEquals(listOf(10L, 0L), tree.children!![0].children!!.map { it.size })
         assertTrue(tree.children!![0].children!![1].isDir)

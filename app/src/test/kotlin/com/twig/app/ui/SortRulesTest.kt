@@ -25,8 +25,9 @@ class SortRulesTest {
     // ---- groupOf lookup table ----
 
     @Test
-    fun directoriesAlwaysFirst() {
-        // a directory ignores the later conditions, always 0
+    fun directoryGroupFollowsFilesFirstSetting() {
+        assertEquals(4, SortRules.groupOf(isDir = true, isExpandableArchive = true, canThumb = true, archivesFirst = true, filesFirst = true))
+        // Directory placement is independent of the file groups.
         assertEquals(0, SortRules.groupOf(isDir = true, isExpandableArchive = true, canThumb = true, archivesFirst = true))
         assertEquals(0, SortRules.groupOf(isDir = true, isExpandableArchive = false, canThumb = false, archivesFirst = false))
     }

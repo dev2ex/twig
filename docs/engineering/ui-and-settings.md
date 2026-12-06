@@ -34,15 +34,32 @@ screens for theme changes; do not apply palettes or patch window colors there.
 OLED has separate opaque and translucent styles. Keep its window background as a
 resource reference: older `PhoneWindow` versions cannot use an inline color there.
 
+## Dialog close button
+
+For an `AlertDialog` with a dedicated Close action, pass `ui/ClosableDialogTitle`
+to `AlertDialog.Builder.setCustomTitle` to put the close icon at the end of the title bar.
+After creating the dialog, call `title.closeDialogOnClick(dialog)` so the icon
+calls `dialog.cancel()`, like pressing Back.
+
 ## Action panel
 
-Action panel: `StripItems` defines stable action identities; `StripItemsDialog` in
-the main menu uses drag handles and shared visibility choices.
-Order and visibility live in `twig_prefs` and are included in configuration backups. `StripGrid.applyItems`
-reorders existing views while resetting GridLayout specs; retain listeners and
-orientation changes. `StripGrid` assigns cells from visible order during measurement:
-GridLayout's automatic placement counts GONE children and leaves gaps. Main and picker screens apply the same configuration, with
-pickers filtering unsupported actions. Pinned landscape navigation stays fixed.
+Action panel: `StripItems` defines stable action identities. The main menu's
+`StripItemsDialog` uses drag handles, a visibility column and a title-bar column.
+Menu always stays visible. Terminal, Music, Panes and Menu start in the title bar.
+The title bar also has a fixed parent-directory arrow before the app title.
+The Menu visibility and parent-directory title-bar checkboxes are disabled and dimmed.
+A visible action assigned to the title bar moves out of the side strip while the
+title bar is shown. MainActivity's title-bar buttons delegate clicks and long presses
+to the existing strip actions and mirror their enabled state. The title bar scrolls
+horizontally if the buttons exceed its width. With the title bar hidden, all visible
+actions share one scrolling strip in the configured order. By default, the four
+title-bar actions come first. Clearing the title-bar choice puts any shortcut into
+that strip.
+The shared order, visibility and title-bar choices live in `twig_prefs` and are
+included in configuration backups. Pickers use the shared order and visibility and
+filter to their supported actions. `StripGrid` resets GridLayout specs when moving
+existing views and assigns cells from visible order during measurement, since
+automatic placement counts GONE children.
 Duplicate defaults to hidden; tapping confirms editable copy names, while holding
 copies selected entries immediately into their own parents with `_1`, `_2`, … suffixes.
 Holding Rename applies the same numbering as an immediate rename of the originals.
@@ -57,7 +74,10 @@ default; tapping uses the menu confirmation policy, while holding quits immediat
 ## Settings and recreation
 
 Settings: `SettingsActivity` (a hand-written standalone settings page: display / grid
-view / thumbnails, no preference library). `Prefs.toolbarAtBottom` defaults off;
+view / thumbnails, no preference library). Date displays use the configured format through
+`Format`. The default follows the system region independently of the app language.
+Search date filters use the system region for editable dates and their labels.
+`Prefs.toolbarAtBottom` defaults off;
 `ToolbarPlacement` moves the existing browser toolbar below content and matches
 navigation-bar tint to its background. Main and share-picker screens follow it;
 the main landscape layout keeps the toolbar hidden and the strip centered.
@@ -76,6 +96,24 @@ signature and calls `recreate()` on change; in `PaneFragment.onViewCreated`, **w
 VM already has rows, only call `resortAll()` and do not bootstrap again** (after
 recreate the VM survives, and a second bootstrap is either skipped by an internal guard
 or breaks position restoration).
+
+## Index generation and read preferences
+
+Source/directory menus expose Generate index, with progress, cancellation and a link to
+the directory rule editor. Generation always scans fresh and has no child-reuse option.
+Settings exposes independent Use index toggles for properties and storage usage, both on
+by default. Open property cards/usage views refresh when these preferences change. Search
+instead offers a checked Use index checkbox when complete coverage exists at/below its scope.
+Consumers have no index-rebuild action, and incomplete indexes are never reused.
+
+Settings exposes Global rules and optional `.gitignore` recognition (default off).
+Edit the local system root's initial rules in its directory editor. Directory editors show
+inherited text read-only, edit the current source/path layer and expose configured descendants. A directory picker
+adds escaped anchored patterns within the selected scope; no filesystem files are written.
+`.twigignore` is recognized when encountered, replacing `twig-excludes`. All settings live
+in `twig_prefs` and participate in configuration backups. They do not change layout or
+`uiSignature`. See the [local index reference](local-file-index-design.md#generation-and-directory-exclusion-configuration)
+for precedence, snapshot boundaries and traversal behavior.
 
 ## Navigation bar tint
 

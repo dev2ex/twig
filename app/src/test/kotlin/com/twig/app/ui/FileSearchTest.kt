@@ -59,6 +59,17 @@ class FileSearchTest {
         assertTrue(scanSearch(root(), "*.txt").toList().isEmpty())
     }
 
+    @Test fun `keyword search requires every word in any order while globs preserve spaces`() = runBlocking {
+        val reordered = temp.newFile("Vacation_2024_Photo.JPG")
+        val spaced = temp.newFile("2024 photo.jpg")
+        temp.newFile("photo.jpg")
+        temp.newFile("2024.jpg")
+
+        val hits = scanSearch(root(), "photo   \t2024\u3000JPG").toList()
+        assertEquals(setOf(reordered.path, spaced.path), hits.map { it.path }.toSet())
+        assertEquals(listOf(spaced.path), scanSearch(root(), "*2024 photo.jp?").toList().map { it.path })
+    }
+
     @Test fun slowCollectorReceivesEveryHitAndEarlyStopCancelsWalk() = runBlocking {
         repeat(220) { File(temp.root, "hit$it").writeText("x") }
         withTimeout(10_000) {
@@ -79,6 +90,17 @@ class FileSearchTest {
         assertEquals(5000, scanSearch(root(), "limit").toList().size)
     }
 
+    @Test fun filtersAreAppliedBeforeTheLiveResultLimit() = runBlocking {
+        val names = (0..5001).map { "match$it" }
+        val fs = FakeFileSystem("filtered-search", mapOf("/" to names),
+            names.associate { "/$it" to "x" })
+        FsRegistry.register(fs)
+        try {
+            val hits = scanSearchFiltered(fs.root(), "match", accepts = { it.name in setOf("match5000", "match5001") }).toList()
+            assertEquals(setOf("match5000", "match5001"), hits.map { it.name }.toSet())
+        } finally { FsRegistry.unregister(fs.scheme) }
+    }
+
     @Test fun restrictedSearchStreamsOneProcessAndClosesItOnEarlyStop() = runBlocking {
         val denied = File(temp.root, "denied")
         val names = listOf("nested", "nested/photo|one.JPG", "nested/line\nphoto.png", "other.txt")
@@ -90,7 +112,7 @@ class FileSearchTest {
         var closed = 0
         val shell = PrivilegedShell(PrivilegedLauncher { command ->
             if (command == null) JvmPrivilegedProcess(ProcessBuilder("/bin/sh").start()) else {
-                assertTrue(command.startsWith("exec find -H "))
+                assertTrue(command.startsWith("export LC_ALL=C; exec find -H "))
                 launches++
                 val process = JvmPrivilegedProcess(ProcessBuilder("/bin/sh", "-c",
                     "printf '%b' ${PrivilegedShell.quote(records)}").start())

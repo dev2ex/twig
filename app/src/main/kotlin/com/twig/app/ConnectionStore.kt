@@ -2,6 +2,7 @@ package com.twig.app
 
 import android.content.Context
 import com.twig.app.secure.Secrets
+import com.twig.app.index.FileIndexSource
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -175,6 +176,30 @@ data class SavedConnection(
 object ConnectionStore {
     const val FILE = "twig_connections"
     private const val KEY = "list"
+    private const val INDEX_PENDING_REMOVAL = "index_pending_removal"
+    private val indexRevisions = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    internal fun indexRevision(label: String): Long = indexRevisions[label] ?: 0L
+
+    /** Access-changing edits invalidate cached observations without changing source identity. */
+    internal fun indexAccess(conn: SavedConnection): SavedConnection = conn.copy(
+        name = "", hostKey = "", token = "", userId = "",
+    )
+
+    @Synchronized internal fun indexConnectionCurrent(ctx: Context, conn: SavedConnection): Boolean {
+        val current = all(ctx).firstOrNull { it.label() == conn.label() } ?: return false
+        return indexAccess(current) == indexAccess(conn) && current.hostKey == conn.hostKey
+    }
+
+    @Synchronized internal fun pendingIndexRemovals(ctx: Context): Set<FileIndexSource> {
+        return sp(ctx).getStringSet(INDEX_PENDING_REMOVAL, emptySet())!!.mapNotNullTo(HashSet()) {
+            runCatching { FileIndexSource.stored(it) }.getOrNull()
+        }
+    }
+
+    @Synchronized internal fun indexRemoved(ctx: Context, source: FileIndexSource) {
+        val pending = sp(ctx).getStringSet(INDEX_PENDING_REMOVAL, emptySet())!!.toMutableSet()
+        if (pending.remove(source.id)) sp(ctx).edit().putStringSet(INDEX_PENDING_REMOVAL, pending).apply()
+    }
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -233,6 +258,7 @@ object ConnectionStore {
      * importing a backup — the backup strips `hostKey` / `token`, so the first expansion
      * of every server rewrote it and reshuffled the whole list.
      */
+    @Synchronized
     fun save(ctx: Context, conn: SavedConnection) {
         val list = all(ctx).toMutableList()
         val at = list.indexOfFirst { it.label() == conn.label() }
@@ -247,6 +273,7 @@ object ConnectionStore {
      * that collides with the new label is dropped, and when [old] is gone the connection
      * is simply appended.
      */
+    @Synchronized
     fun replace(ctx: Context, old: SavedConnection, conn: SavedConnection) {
         val list = all(ctx).toMutableList()
         val at = list.indexOfFirst { it.label() == old.label() }
@@ -260,17 +287,40 @@ object ConnectionStore {
         persist(ctx, list)
     }
 
+    @Synchronized
     fun remove(ctx: Context, conn: SavedConnection) {
         persist(ctx, all(ctx).filter { it.label() != conn.label() })
     }
 
-    /** Replace the whole table (used by backup import): the caller passes plaintext, which is uniformly encrypted before persisting. */
-    fun replaceAll(ctx: Context, list: List<SavedConnection>) = persist(ctx, list)
+    @Synchronized
+    fun reorder(ctx: Context, labels: List<String>) =
+        reorderSavedItems(sp(ctx), KEY, labels) { SavedConnection.fromJson(it).label() }
 
-    private fun persist(ctx: Context, list: List<SavedConnection>) {
+    /** Replace the whole table (used by backup import): the caller passes plaintext, which is uniformly encrypted before persisting. */
+    @Synchronized
+    fun replaceAll(ctx: Context, list: List<SavedConnection>) = persist(ctx, list, resetIndexes = true)
+
+    private fun persist(ctx: Context, list: List<SavedConnection>, resetIndexes: Boolean = false) {
         val arr = JSONArray()
         val stored = storedByLabel(ctx)
-        list.forEach { arr.put(it.sealed(ctx, stored[it.label()]).toJson()) }
-        sp(ctx).edit().putString(KEY, arr.toString()).apply()
+        // Compare access in memory; sealed ciphertext may change on every write.
+        val before = stored.mapValues { it.value.opened(ctx) }
+        val retired = HashSet<String>()
+        for (conn in list) {
+            val old = before[conn.label()]
+            val sameTrust = old != null && (old.hostKey.isEmpty() || old.hostKey == conn.hostKey)
+            if (resetIndexes || old != null && (indexAccess(old) != indexAccess(conn) || !sameTrust)) retired += conn.label()
+            arr.put(conn.sealed(ctx, stored[conn.label()]).toJson())
+        }
+        val labels = list.mapTo(HashSet()) { it.label() }
+        retired += before.keys - labels
+        retired.forEach { label -> indexRevisions.merge(label, 1L, Long::plus) }
+        val sources = retired.map { FileIndexSource.connection(it) }
+        val pending = sp(ctx).getStringSet(INDEX_PENDING_REMOVAL, emptySet())!!.toMutableSet()
+        pending.addAll(sources.map { it.id })
+        // Revoke in-flight observers before publishing changed access configuration.
+        runCatching { com.twig.app.index.FileIndexes.retireSources(ctx, sources) }
+            .onFailure { android.util.Log.w("twig-index", "Could not schedule retired index removal", it) }
+        sp(ctx).edit().putString(KEY, arr.toString()).putStringSet(INDEX_PENDING_REMOVAL, pending).apply()
     }
 }

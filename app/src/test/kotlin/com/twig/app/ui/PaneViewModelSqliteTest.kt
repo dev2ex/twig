@@ -24,6 +24,31 @@ import java.util.UUID
 @Config(sdk = [34])
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class PaneViewModelSqliteTest {
+    @Test fun `SQLite shortcut opens a renamed database in a temporary tree row`() = runTest {
+        val app: Application = ApplicationProvider.getApplicationContext()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val store = ViewModelStore()
+        val file = File(app.cacheDir, "shortcut-${UUID.randomUUID()}.dat")
+        val vm = PaneViewModel(app).apply { io = dispatcher }
+        store.put("shortcut", vm)
+        try {
+            FsRegistry.register(LocalFileSystem())
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { it.execSQL("CREATE TABLE entries(id INTEGER)") }
+            vm.mountTypedFile(com.twig.core.XFile("file", file.path, isDir = false), OpenType.SQLITE, parent = null)
+            advanceUntilIdle()
+            assertTrue(vm.state.value.rows.any { it is SqliteTableNode && it.state.table.name == "entries" })
+            assertEquals(file.path, vm.sqlitePathTarget()?.file?.path)
+            assertEquals(listOf(file.name), vm.pathSegments().map { it.label })
+            assertNull(vm.state.value.openAsFallback)
+        } finally {
+            store.clear()
+            advanceUntilIdle()
+            Dispatchers.resetMain()
+            file.delete()
+        }
+    }
+
     @Test fun `SQL opens a collapsed database and never becomes a filesystem selection or auto-runs on reopen`() = runTest {
         val app: Application = ApplicationProvider.getApplicationContext()
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -40,6 +65,7 @@ class PaneViewModelSqliteTest {
             advanceUntilIdle()
             fun database() = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.file.path == file.path }
             assertFalse(database().expanded)
+            val directory = vm.state.value.currentDir
             vm.startSqliteSql(database(), "SELECT 42 AS value")
             advanceUntilIdle()
             val query = vm.state.value.rows.filterIsInstance<SqliteQueryNode>().single()
@@ -47,7 +73,13 @@ class PaneViewModelSqliteTest {
             assertNull(query.error)
             assertEquals(1L, query.state!!.count)
             assertEquals(database().key, vm.sqliteSearchTarget()!!.key)
+            assertEquals(database().file, vm.sqlitePathTarget()?.file)
+            assertEquals(database().file, vm.pathSegments().last().file)
+            assertEquals(directory, vm.state.value.currentDir)
             assertNull(vm.currentSelection())
+            vm.selectPathSegment(database().key)
+            assertEquals(database().key, vm.state.value.currentKey)
+            assertEquals(directory, vm.state.value.currentDir)
             assertEquals("42", vm.sqliteCell(vm.state.value.rows.filterIsInstance<SqliteDataNode>().single(), 0, 0)!!.text)
             vm.toggle(query)
             advanceUntilIdle()
@@ -58,6 +90,19 @@ class PaneViewModelSqliteTest {
             advanceUntilIdle()
             assertTrue(vm.state.value.rows.none { it is SqliteQueryNode })
             assertTrue(vm.expandedDescriptors().none { "sqlite-query" in it || "query_result" in it })
+            val rootKey = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+                .first { it.file.path == root.path && it.expanded }.key
+            val table = vm.state.value.rows.filterIsInstance<SqliteTableNode>().single { it.state.table.name == "entries" }
+            vm.currentDir = com.twig.core.XFile("file", "/different-branch", isDir = true)
+            vm.toggle(table)
+            advanceUntilIdle()
+            vm.up()
+            assertEquals(database().key, vm.state.value.currentKey)
+            assertTrue(database().expanded)
+            vm.up()
+            assertEquals(rootKey, vm.state.value.currentKey)
+            assertEquals(root.path, vm.state.value.currentDir?.path)
+            assertFalse(database().expanded)
         } finally {
             store.clear()
             advanceUntilIdle()
