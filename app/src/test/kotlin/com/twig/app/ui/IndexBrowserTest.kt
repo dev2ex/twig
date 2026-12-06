@@ -86,6 +86,19 @@ class IndexBrowserTest {
     private fun source()=vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().singleOrNull { it.indexRecords }
         ?: error("Missing index sources: ${vm.state.value}")
 
+    @Test fun indexedFilesAndLinksUseLiveListingWhenStandaloneStatCannotReadThem() {
+        val indexed = XFile(fs.scheme, "/a/link", isDir = false, size = -1, isSymbolicLink = true)
+        val live = indexed.copy(isDir = true, size = 0)
+        FsRegistry.register(object : com.twig.core.FileSystem by fs {
+            override fun stat(path: String): XFile? = null
+            override fun list(dir: XFile): List<XFile> =
+                if (dir.path == "/a") listOf(live.copy(path = "/a/other"), live) else fs.list(dir)
+        })
+        assertEquals(live, vm.resolveIndexedEntry(indexed))
+        assertEquals(live, vm.resolveIndexedEntry(indexed.copy(isSymbolicLink = false)))
+        assertNull(vm.resolveIndexedEntry(indexed.copy(path = "/a/missing")))
+    }
+
     @Test fun indexPropertiesStayBasicAndNeverAccessDisconnectedSource()=runTest(dispatcher) {
         vm.toggle(group()); advanceUntilIdle()
         vm.toggle(source()); advanceUntilIdle()

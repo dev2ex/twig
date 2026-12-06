@@ -1775,7 +1775,8 @@ class FileAdapter(
             if (file.scheme == "trash") return dateMeta(file)
             // When size is unknown (media servers don't give byte counts for photos) don't show the whole segment, don't write "0 B"
             val known = if (bytes > 0) file.copy(size = bytes) else file
-            val size = Format.sizeOrNull(known)?.takeIf { known.size > 0 || known.lastModified > 0 }
+            val size = known.takeIf { it.size > 0 || it.size == 0L && it.lastModified > 0 }
+                ?.let(Format::sizeOrNull)
             val time = dateMeta(file)
             if (size == null) return time
             val sb = SpannableStringBuilder(size)

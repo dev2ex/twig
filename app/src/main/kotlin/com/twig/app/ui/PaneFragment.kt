@@ -263,7 +263,8 @@ class PaneFragment : Fragment() {
                     if (node.expandable) {
                         openExpandableRow(node, keepOpen)
                     } else if (node.file.scheme != "trash" || node.file.isReadable) {
-                        if (node.indexBrowse) withLiveSources(listOf(node.file)) { open(node.file, node) } else open(node.file, node)
+                        if (node.indexBrowse) openIndexedFile(node)
+                        else open(node.file, node)
                     }
                 is PaneViewModel.WebsiteNode -> startActivity(WebsiteActivity.intent(requireContext(), node.site.id))
                 is PaneViewModel.ActionNode ->
@@ -1044,11 +1045,37 @@ class PaneFragment : Fragment() {
         if (keepOpen) viewModel.toggleKeepingOpen(node) else viewModel.toggle(node)
     }
 
-    internal fun openInstantIndexFile(file: XFile) {
+    private fun openIndexedFile(node: PaneViewModel.FileNode) {
+        val file = node.file
+        val context = requireContext()
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val target = withContext(Dispatchers.IO) {
+                    viewModel.resolveIndexedEntry(viewModel.resolveIndexRoot(node))
+                }
+                if (com.twig.app.secure.Secrets.locked(context)) return@launch
+                if (target == null) toast(getString(R.string.err_read_failed, file.path))
+                else openInstantIndexFile(target, node.copy(file = target))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                toast(e.message ?: getString(R.string.err_read_failed, file.path))
+            }
+        }
+    }
+
+    internal fun openInstantIndexFile(file: XFile, indexNode: PaneViewModel.FileNode? = null) {
         val row = viewModel.state.value.rows.asSequence().filterIsInstance<PaneViewModel.FileNode>()
-            .firstOrNull { !it.indexBrowse && it.file.scheme == file.scheme && it.file.path == file.path }
+            .firstOrNull {
+                !it.indexBrowse && it.file.scheme == file.scheme && it.file.path == file.path &&
+                    it.file.isDir == file.isDir
+            }
         if (row?.expandable == true) {
-            openExpandableRow(row.copy(file = file), reveal = true)
+            if (!file.isDir || !row.expanded) openExpandableRow(row.copy(file = file), reveal = true)
+            else reveal(file)
+            return
+        }
+        if (file.isDir) {
+            mountPinnedDirectory(file, null)
             return
         }
         val sqlite = row == null && viewModel.isSqlite(file)
@@ -1060,7 +1087,7 @@ class PaneFragment : Fragment() {
                 mountFile(file, null, null)
             }
         } else {
-            open(file, row)
+            open(file, indexNode ?: row)
         }
     }
 

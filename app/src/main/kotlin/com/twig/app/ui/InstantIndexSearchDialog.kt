@@ -42,7 +42,6 @@ import com.twig.app.TwigApp
 import com.twig.app.index.FileIndexSource
 import com.twig.app.index.FileIndexes
 import com.twig.app.secure.Secrets
-import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -186,7 +185,7 @@ internal fun showInstantIndexSearch(activity: MainActivity, pane: PaneFragment) 
                         ?: return@withContext null
                     val scheme = library.connection?.let { viewModel.schemeForConn(it, recheck = true) } ?: "file"
                     if (scheme != hit.file.scheme) return@withContext null
-                    FsRegistry.of(scheme).stat(hit.file.path)?.takeUnless { it.isDir }
+                    viewModel.resolveIndexedEntry(hit.file)
                 }
                 if (!dialog.isShowing || Secrets.locked(activity)) return@launch
                 if (target == null) {

@@ -119,8 +119,11 @@ matching keywords in each name. Each result shows its source-type icon and libra
 label before its parent path, which truncates from the start in the remaining width.
 The list uses the Index tree's file icons and thumbnail rules, including local
 generation and cache-only remote previews.
-A file tap registers the live source with the pane before opening the file. It
-uses the existing tree row for an expandable file when available. Open failures
+A file tap in the Index tree or search registers the live source with the pane
+and matches the path in the backend's live parent listing. The listing determines
+how to open the entry, including symbolic links. Directory targets open in the live
+tree. Expandable files use an existing live tree row when available. Rows omit
+the size when the index has no byte count. Open failures
 are shown independently of incremental search updates. A directory tap opens
 that directory through Recent locations' navigation. A file long press locates
 the file inside its live containing directory. Both gestures dismiss the search and
