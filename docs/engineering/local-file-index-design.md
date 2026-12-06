@@ -99,9 +99,10 @@ The action-strip Search follows the selected Index heading, source, directory or
 search-result heading. Stored-data search shares the filename, size and modification-date
 fields of ordinary search. The date filter and result rows use filesystem mtime.
 
-In the main screen, long-press Search to query saved filenames as you type. The
-filter to the left of the input selects libraries and entry types. All libraries,
-files and folders are selected on first use. Twig keeps the query and filters in memory
+Long-press Search on the main screen or choose Search from Twig’s launcher
+long-press menu to query saved filenames as you type. The filter to the left of the
+input selects libraries and entry types. All libraries, files and folders are selected
+on first use. Twig keeps the query and filters in memory
 for the app process and selects the restored query text when reopening the dialog.
 Read up to four selected libraries at a time through the private stored-data gate.
 The Index browser and instant search prepare the same filename query once per request

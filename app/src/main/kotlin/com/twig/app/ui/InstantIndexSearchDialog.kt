@@ -81,8 +81,12 @@ internal class InstantIndexSearchState {
     var includeFiles = true
 }
 
-internal fun showInstantIndexSearch(activity: MainActivity, pane: PaneFragment) {
-    if (Secrets.locked(activity)) return
+internal fun showInstantIndexSearch(
+    activity: MainActivity,
+    pane: PaneFragment,
+    onDismiss: (AppCompatDialog) -> Unit,
+): AppCompatDialog? {
+    if (Secrets.locked(activity)) return null
     val state = (activity.application as TwigApp).instantIndexSearchState
     fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
     fun selectable(view: View) {
@@ -506,6 +510,7 @@ internal fun showInstantIndexSearch(activity: MainActivity, pane: PaneFragment) 
         opening?.cancel()
         results.adapter = null
         activity.lifecycle.removeObserver(lifecycleObserver)
+        onDismiss(dialog)
     }
     activity.lifecycle.addObserver(lifecycleObserver)
     input.doAfterTextChanged { text ->
@@ -521,4 +526,5 @@ internal fun showInstantIndexSearch(activity: MainActivity, pane: PaneFragment) 
     dialog.window?.setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
     input.selectAll()
     query()
+    return dialog
 }

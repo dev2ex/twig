@@ -7,10 +7,11 @@ import android.util.Log
 import android.widget.Toast
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import com.twig.app.MainActivity
 import com.twig.app.R
 
 /**
- * The launcher's long-press menu (Music / Terminal).
+ * The launcher's long-press menu (Music / Terminal / Search).
  *
  * ★ These are **dynamic** shortcuts published from an Activity, not the static
  * `res/xml/shortcuts.xml` they used to be — because a static shortcut's labels are
@@ -34,8 +35,7 @@ import com.twig.app.R
  * when it is missing — unlike `requestPinShortcut`, where the system fills in the
  * default main activity for us, which is why the pinned shortcuts worked without
  * it. That is the *owning* activity (it decides which app icon the menu hangs
- * off), not the one the shortcut opens: both entries open something else and still
- * belong to `MainActivity`.
+ * off). All entries belong to `MainActivity`.
  */
 object Shortcuts {
 
@@ -44,10 +44,12 @@ object Shortcuts {
      * replaced, and a manifest shortcut's id stays reserved for as long as some launcher
      * keeps it pinned — even after the declaration is gone. Reusing one is refused with
      * `IllegalArgumentException: Manifest shortcut ID=music may not be manipulated via
-     * APIs`, and since that hits the whole batch, **both** entries disappear.
+     * APIs`, and since that hits the whole batch, all entries disappear.
      */
     private const val ID_MUSIC = "open_music"
     private const val ID_TERMINAL = "open_terminal"
+
+    private const val ID_INSTANT_SEARCH = "open_instant_search"
 
     fun pinMusic(act: Activity) {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(act)) {
@@ -66,7 +68,7 @@ object Shortcuts {
     }
 
     fun publish(act: Activity) {
-        val owner = ComponentName(act, com.twig.app.MainActivity::class.java)
+        val owner = ComponentName(act, MainActivity::class.java)
         val music = ShortcutInfoCompat.Builder(act, ID_MUSIC)
             .setActivity(owner)
             .setShortLabel(act.getString(R.string.music_menu))
@@ -92,12 +94,19 @@ object Shortcuts {
                 Intent(act, TerminalActivity::class.java).setAction(Intent.ACTION_VIEW),
             )
             .build()
+        val instantSearch = ShortcutInfoCompat.Builder(act, ID_INSTANT_SEARCH)
+            .setActivity(owner)
+            .setShortLabel(act.getString(R.string.action_search))
+            .setIcon(ShortcutIcons.of(act, R.drawable.ic_shortcut_search))
+            .setRank(2)
+            .setIntent(MainActivity.instantSearchIntent(act))
+            .build()
         // ★ Never swallow this silently: a failed publish and "never called at all" look
         // identical on the desktop (an empty menu), and every precondition of this call is
         // reported as an IllegalArgumentException — throwing it away discards the only
         // clue there is (same lesson as the terminal resize).
         try {
-            ShortcutManagerCompat.setDynamicShortcuts(act, listOf(music, terminal))
+            ShortcutManagerCompat.setDynamicShortcuts(act, listOf(music, terminal, instantSearch))
         } catch (e: Exception) {
             Log.w("TwigShortcuts", "publish failed", e)
         }

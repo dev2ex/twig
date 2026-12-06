@@ -107,6 +107,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         private const val EXTRA_LOCATE_LABEL = "locate_label"
         private const val EXTRA_SHOW_TRANSFER = "show_transfer"
         private const val EXTRA_SHOW_SHARE = "show_share"
+        private const val ACTION_INSTANT_SEARCH = "com.twig.app.INSTANT_SEARCH"
         private const val ACTION_SHOW_INDEX_SCAN = "com.twig.app.SHOW_INDEX_SCAN"
 
         /** Interval (ms) for polling removable volumes while in the foreground (see [pollVolumes]). */
@@ -156,6 +157,11 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 putExtra(EXTRA_SHOW_TRANSFER, true)
             }
 
+        internal fun instantSearchIntent(ctx: Context): Intent =
+            Intent(ctx, MainActivity::class.java)
+                .setAction(ACTION_INSTANT_SEARCH)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
         internal fun indexScanIntent(ctx: Context): Intent =
             Intent(ctx, MainActivity::class.java).setAction(ACTION_SHOW_INDEX_SCAN).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -180,6 +186,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private var pendingLocateLabel: String? = null
     /** Returning from a notification tap: re-attach the transfer progress dialog once the pane is ready (see [transferIntent]). */
     private var pendingShowTransfer = false
+    private var instantSearchDialog: androidx.appcompat.app.AppCompatDialog? = null
 
     private val legacyPermLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -341,6 +348,23 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     override fun onPostResume() {
         super.onPostResume()
         showPendingIndexScan()
+        showPendingInstantSearch()
+    }
+
+    private fun showPendingInstantSearch() {
+        if (intent?.action != ACTION_INSTANT_SEARCH || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            com.twig.app.secure.Secrets.locked(this)
+        ) return
+        val pane = activePane()?.takeIf { it.isReady() } ?: return
+        intent.action = null
+        openInstantSearch(pane)
+    }
+
+    private fun openInstantSearch(pane: PaneFragment) {
+        if (instantSearchDialog?.isShowing == true) return
+        instantSearchDialog = com.twig.app.ui.showInstantIndexSearch(this, pane) { dismissed ->
+            if (instantSearchDialog === dismissed) instantSearchDialog = null
+        }
     }
 
     private fun showPendingIndexScan() {
@@ -462,7 +486,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             android.content.IntentFilter(com.twig.app.ui.Transfers.ACTION_FINISHED), ContextCompat.RECEIVER_NOT_EXPORTED)
         // After locking and switching back (or locking elsewhere) must re-enter — onCreate only handles cold start
         if (com.twig.app.secure.Secrets.locked(this)) {
-            com.twig.app.ui.SecurityUi.gate(this) { showPendingIndexScan() }
+            com.twig.app.ui.SecurityUi.gate(this) {
+                showPendingIndexScan()
+                showPendingInstantSearch()
+            }
             return
         }
         // Returning from settings: if layout-affecting prefs changed (row height / thumbnails etc.), recreate
@@ -607,7 +634,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             true
         }
         s.asSearch.setOnLongClickListener {
-            activePane()?.let { com.twig.app.ui.showInstantIndexSearch(this, it) }
+            activePane()?.let(::openInstantSearch)
             true
         }
         s.asHistory.setOnLongClickListener { activePane()?.actionHistory(continueWatching = true); true }
@@ -982,6 +1009,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         applyLayoutMode()
         // Wait for the fragment transaction to land and the panes to be ready.
+        if (intent?.action == ACTION_INSTANT_SEARCH) b.root.post { showPendingInstantSearch() }
         if (pendingReveal != null || pendingMount != null || pendingLocate != null) {
             b.root.post { applyPendingReveal() }
         }
