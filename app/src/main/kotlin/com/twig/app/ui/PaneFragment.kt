@@ -1080,10 +1080,10 @@ class PaneFragment : Fragment() {
     }
 
     /** Show a directory from the other pane as an independent top-level tree entry. */
-    fun mountPinnedDirectory(dir: XFile, label: String?) {
+    fun mountPinnedDirectory(dir: XFile, label: String?, focus: XFile? = null) {
         if (mapMode) exitTreemap()
         pendingScrollToCurrent = true
-        viewModel.mountPinnedDirectory(dir, label)
+        viewModel.mountPinnedDirectory(dir, label, focus)
     }
 
     /** Undo [mountLocated]; false when no such mount is up. */
@@ -3092,7 +3092,7 @@ class PaneFragment : Fragment() {
                                 val path = if (file.isDir) file.path else file.parentPath
                                 fs.stat(path) ?: XFile(file.scheme,path,true,canWrite=false)
                             }
-                            sibling.viewModel.mountPinnedDirectory(dir,null,if(file.isDir) null else file)
+                            sibling.mountPinnedDirectory(dir, null, file.takeUnless { it.isDir })
                             host?.focusPane(sibling)
                         } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e

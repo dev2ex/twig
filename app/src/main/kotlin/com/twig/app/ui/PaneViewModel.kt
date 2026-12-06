@@ -442,6 +442,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private val loadingKeys = HashSet<String>()
     /** Visible row showing progress while a recent location is connected and listed. */
     private var revealLoadingKey: String? = null
+    private var revealingPath = false
     private var revealSequence = 0
 
     /**
@@ -1343,12 +1344,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Return from a viewer without rebuilding an already-visible branch, including opaque and mounted sources. */
     fun revealViewedFile(file: XFile): Boolean {
-        val row = _state.value.rows.filterIsInstance<FileNode>()
-            .firstOrNull { it.file.scheme == file.scheme && it.file.path == file.path }
-        val parent = parentRow(file)
-        if (row != null && parent != null) {
-            currentKey = parent.first
-            currentDir = mountRoots[parent.first] ?: parent.second
+        val row = _state.value.rows.filterIsInstance<FileNode>().firstOrNull {
+            val parentKey = expansionParents[it.key]
+            !it.indexBrowse && it.file.scheme == file.scheme && it.file.path == file.path &&
+                parentKey != null && parentKey in expanded &&
+                (mountRoots[parentKey] ?: keyFile[parentKey])?.isDir == true
+        }
+        val parentKey = row?.let { expansionParents[it.key] }
+        if (row != null && parentKey != null) {
+            currentKey = parentKey
+            currentDir = mountRoots[parentKey] ?: keyFile[parentKey]
             scrollKey = row.key
             rebuild()
             return true
@@ -1811,7 +1816,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun revealPath(target: XFile, focus: XFile? = null, openGit: Boolean = false) {
         val request = ++revealSequence
-        val previousLoadingKey = revealLoadingKey
         val conn = if (target.scheme == "file") null else
             schemeToConn[target.scheme]
                 ?: ConnectionStore.all(getApplication()).firstOrNull { Connections.schemeOf(it) == target.scheme }
@@ -1828,25 +1832,28 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (root != null && !rootVisible(root)) {
                 revealLoadingKey = null
+                revealingPath = false
                 mountPinnedDirectory(target, Format.pathLabel(target), focus, conn)
                 return
             }
         }
         val cancelledPinKey = pendingPin?.key
         cancelPendingPin()
+        revealingPath = true
         revealLoadingKey = conn?.let { c ->
             val visibleDir = _state.value.rows.filterIsInstance<FileNode>()
-                .filter { it.key != cancelledPinKey && it.file.scheme == target.scheme && it.file.isDir &&
+                .filter { !it.indexBrowse && it.key != cancelledPinKey && it.file.scheme == target.scheme && it.file.isDir &&
                     (target.path == it.file.path || target.path.startsWith(it.file.path.trimEnd('/') + "/")) }
                 .maxByOrNull { it.file.path.length }
             visibleDir?.key ?: "s:${c.label()}".also { expanded.add("g:${groupIdFor(c)}") }
         }
         revealLoadingKey?.let { claimExpand(it) }
-        if (revealLoadingKey != null || previousLoadingKey != null || cancelledPinKey != null) rebuild()
+        rebuild()
         viewModelScope.launch {
             val r = runCatching { withContext(io) { planReveal(target, openGit) } }
             if (request != revealSequence) return@launch
             revealLoadingKey = null
+            revealingPath = false
             r.fold(
                 { plan ->
                     applyReveal(plan)   // Main-thread table write
@@ -1889,7 +1896,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         // The branches opened from a row icon survive this fold as well (see [keptOpen]).
         if (!allowMultipleExpandedNodes()) {
             val keep = plan.keep + keptOpenKeys()
-            synchronized(expanded) { expanded.removeAll { it !in keep } }
+            foldOutside(keep)
         }
     }
 
@@ -2125,7 +2132,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         plan.expand.forEach { (k, x) -> keyFile[k] = x; expanded.add(k) }
         expanded.addAll(rootChain) // the way down to the root has to stay open too
         val keep = rootChain + plan.expand.map { it.first } + plan.fetched.map { it.key } + keptOpenKeys()
-        if (!allowMultipleExpandedNodes()) synchronized(expanded) { expanded.removeAll { it !in keep } }
+        if (!allowMultipleExpandedNodes()) foldOutside(keep)
     }
 
     // ---- Recent locations (see [HistoryStore]: records directories, not files) ----
@@ -2190,6 +2197,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private fun revealResticHistory(e: HistoryEntry, password: String?, onResult: (Boolean, String?) -> Unit) {
         cancelPendingPin()
         val request = ++revealSequence
+        revealingPath = false
         val repoScheme = if (e.repoConnLabel.isEmpty()) "file" else Connections.schemeOf(connFor(e.repoConnLabel)!!)
         val repoDir = XFile(repoScheme, e.repoPath, true)
         val nodeKey = "restic:${fileKey(repoDir)}"
@@ -2286,6 +2294,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         pendingExpand = null
         revealSequence++
         revealLoadingKey = null
+        revealingPath = false
         restoring = false
         pendingCurrentDesc = null
         expanded.clear()
@@ -2713,9 +2722,17 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             // [keptOpen]): expanding another node must not fold those away.
             val keep = HashSet(ancestors).apply { add(key); addAll(keptOpenKeys()) }
             // Iterating a synchronizedSet must be guarded by the set itself.
-            synchronized(expanded) { expanded.removeAll { it !in keep } }
+            foldOutside(keep)
         }
         expanded.add(key)
+    }
+
+    private fun foldOutside(keep: Set<String>) {
+        synchronized(expanded) { expanded.removeAll { it !in keep } }
+        // Index searches render even when their owners are collapsed. Keep the
+        // attachment only when the active or pinned branch runs through it.
+        searchState.keys.filter { it.startsWith("f:index:") && "search:$it" !in keep }
+            .forEach { searchState.remove(it)?.job?.cancel() }
     }
 
     /** Snapshot of [expanded]; anywhere we iterate it, take a snapshot first — don't iterate directly (see field comments). */
@@ -4493,7 +4510,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val databases = rows.filterIsInstance<FileNode>().filter { isSqlite(it.file, it.key) }
         sqliteTree.retain(databases.filter { it.expanded }.mapTo(HashSet()) { it.key }, databases.mapTo(HashSet()) { it.key })
         _state.value = State(rows, currentDir, currentKey, _state.value.error, null, null,
-            restoring || revealLoadingKey != null || pendingPin != null || indexReloading, revealLoadingKey ?: scrollKey,
+            restoring || revealingPath || revealLoadingKey != null || pendingPin != null || indexReloading, revealLoadingKey ?: scrollKey,
             openAsFallback = _state.value.openAsFallback)
     }
 

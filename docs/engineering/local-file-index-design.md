@@ -88,7 +88,9 @@ records. Searches stay attached to the index branch and read only stored facts, 
 ordinary 5,000-result cap. An owner with search results shows an expanded chevron.
 The ordinary listing stays hidden if it was closed when the search started. Tapping the
 Index heading, source or directory that owns a search closes its results and folds any
-open listing. Search uses stored paths and skips mount alias entries in the scope.
+open listing. In accordion mode, opening another branch folds the search unless an
+expanded result is on the active or pinned branch. Search uses stored paths and skips
+mount alias entries in the scope.
 When the selected search directory resolves through a mount alias, only that starting
 path is resolved and matching paths are mapped back under it. Independent records without a
 learned parent remain searchable.
@@ -120,9 +122,9 @@ generation and cache-only remote previews.
 A file tap registers the live source with the pane before opening the file. It
 uses the existing tree row for an expandable file when available. Open failures
 are shown independently of incremental search updates. A directory tap opens
-that directory, and a file long press opens its containing directory. Both gestures
-dismiss the search and use Recent locations' navigation and loading indicator
-in the pane where search started.
+that directory through Recent locations' navigation. A file long press locates
+the file inside its live containing directory. Both gestures dismiss the search and
+navigate in the pane where search started.
 
 Index directories offer search, index deletion, usage, generation, slideshow, copy, compression
 and navigation. Navigation mounts the selected directory (or a file's containing directory)

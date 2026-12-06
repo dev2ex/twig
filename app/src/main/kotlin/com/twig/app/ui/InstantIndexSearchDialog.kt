@@ -43,6 +43,7 @@ import com.twig.app.index.FileIndexSource
 import com.twig.app.index.FileIndexes
 import com.twig.app.secure.Secrets
 import com.twig.core.FsRegistry
+import com.twig.core.XFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -168,7 +169,11 @@ internal fun showInstantIndexSearch(activity: MainActivity, pane: PaneFragment) 
         val file = hit.file
         val path = if (file.isDir) file.path else file.parentPath
         dialog.dismiss()
-        pane.jumpToHistory(HistoryEntry("dir", path, hit.library.connection?.label().orEmpty()))
+        if (file.isDir) {
+            pane.jumpToHistory(HistoryEntry("dir", path, hit.library.connection?.label().orEmpty()))
+        } else {
+            pane.reveal(XFile(file.scheme, path, isDir = true), focus = file)
+        }
     }
 
     fun openFile(hit: InstantIndexHit) {

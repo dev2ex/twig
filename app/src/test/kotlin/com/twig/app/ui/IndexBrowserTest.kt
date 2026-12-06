@@ -337,6 +337,47 @@ class IndexBrowserTest {
         assertFalse(vm.state.value.rows.any { it is PaneViewModel.SearchNode || it is PaneViewModel.FileNode && it.indexBrowse })
     }
 
+    @Test fun openingAnUnrelatedBranchFoldsTheIndexSearchOnlyInAccordionMode() = runTest(dispatcher) {
+        for (multiple in listOf(false, true)) {
+            Prefs.setAllowMultipleExpandedNodes(app, multiple)
+            vm.collapseAll()
+            vm.startIndexSearch(null, "*.mp3")
+            advanceUntilIdle()
+
+            val ftp = vm.state.value.rows.filterIsInstance<PaneViewModel.GroupNode>().single { it.id == "ftp" }
+            vm.toggle(ftp)
+            advanceUntilIdle()
+
+            assertEquals(multiple, group().expanded)
+            assertEquals(multiple, vm.state.value.rows.any { it is PaneViewModel.SearchNode })
+        }
+    }
+
+    @Test fun locatingAFileFromOutsideIndexSearchReopensItsLiveDirectory() = runTest(dispatcher) {
+        val target = XFile(fs.scheme, "/a", isDir = true)
+        val file = fs.resolve("/a/song.mp3")
+        vm.revealPath(target, focus = file)
+        advanceUntilIdle()
+        vm.toggle(group())
+        advanceUntilIdle()
+        vm.startIndexSearch(null, "*.mp3")
+        advanceUntilIdle()
+        assertTrue(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+            .single { it.file.path == file.path }.indexBrowse)
+
+        assertTrue(vm.revealViewedFile(file))
+        assertTrue(vm.state.value.restoring)
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        val row = state.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.file.path == file.path }
+        assertFalse(row.indexBrowse)
+        assertEquals(row.key, state.scrollKey)
+        assertEquals(PaneViewModel.fileKey(target), state.currentKey)
+        assertFalse(state.restoring)
+        assertFalse(group().expanded)
+    }
+
     @Test fun tappingAnIndexedDirectoryClosesItsSearchWithOrWithoutAnOpenListing() = runTest(dispatcher) {
         vm.toggle(group())
         advanceUntilIdle()
