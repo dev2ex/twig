@@ -32,7 +32,11 @@ internal inline fun observedScan(
     }
 }
 
-internal data class ScanWalkResult(val limited: Boolean, val failedListings: Boolean, val skippedDirectories: Int)
+internal data class ScanWalkResult(
+    val limited: Boolean,
+    val failedListings: Boolean,
+    val skippedDirectories: Int,
+)
 
 internal fun ScanWalkResult.attempt(reachedLimit: Boolean = false): IndexAttempt = when {
     failedListings -> IndexAttempt.FAILED
@@ -48,6 +52,7 @@ internal fun walkTree(
     stopped: () -> Boolean,
     observation: TreeObservation?,
     onDirectory: ((String) -> Unit)? = null,
+    excludeBeyondDepth: Boolean = false,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): ScanWalkResult {
     var rootFailed = false
@@ -66,7 +71,7 @@ internal fun walkTree(
             observation?.listed(directory, state, completedAtMs)
         }
     }
-    val result = walkTreeRaw(root, maxDepth, forSize, stopped, progress, onDirectory, visit)
+    val result = walkTreeRaw(root, maxDepth, forSize, stopped, progress, onDirectory, excludeBeyondDepth, visit)
     return ScanWalkResult(result.limited || partialListing,
         rootFailed || (result.failedListings && skipped == 0), skipped)
 }
@@ -79,6 +84,7 @@ private fun walkTreeRaw(
     stopped: () -> Boolean,
     observation: TreeObservation?,
     onDirectory: ((String) -> Unit)?,
+    excludeBeyondDepth: Boolean,
     visit: (parent: XFile, file: XFile) -> Unit,
 ): TreeWalkResult {
     val fs = FsRegistry.of(root)
@@ -109,7 +115,10 @@ private fun walkTreeRaw(
         repeat(if (fs is LocalFileSystem && rules != null) 128 else 1) {
             val next = queue.removeFirstOrNull() ?: return@repeat
             val (dir, depth) = next
-            if (depth >= maxDepth) { limited = true; return@repeat }
+            if (depth >= maxDepth) {
+                limited = true
+                return@repeat
+            }
             if (dir.path in exclusions) { observation?.listed(dir, ListingState.UNREADABLE); return@repeat }
             frontier += next
         }
@@ -141,13 +150,20 @@ private fun walkTreeRaw(
                     return TreeWalkResult(true, failed)
                 }
                 val excludedByRule = applyRules && file.isDir && rules?.omitted(file) == true
+                if (!excludedByRule && excludeBeyondDepth && rules != null &&
+                    file.isDir && !file.isSymbolicLink && depth + 1 >= maxDepth) {
+                    rules.recordDepthBoundary(file) { observation?.entry(dir, file) }
+                    continue
+                }
                 observation?.entry(dir, file)
                 if (excludedByRule) continue
                 visit(dir, file)
                 if (file.isDir && !file.isSymbolicLink) {
                     if (file.path in exclusions) observation?.listed(file, ListingState.UNREADABLE)
-                    else if (depth + 1 >= maxDepth) limited = true
-                    else if (seen.add(identity(file))) queue.addLast(file to depth + 1)
+                    else if (seen.add(identity(file))) {
+                        if (depth + 1 >= maxDepth) limited = true
+                        else queue.addLast(file to depth + 1)
+                    }
                 }
             }
             if (state == ListingState.PARTIAL) limited = true

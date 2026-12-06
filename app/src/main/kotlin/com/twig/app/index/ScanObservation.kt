@@ -113,7 +113,8 @@ class FileIndexObservation private constructor(
             throw e
         } catch (e: IndexScopeBusyException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (waitForOwner) throw e
             null
         }
     }

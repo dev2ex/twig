@@ -1261,6 +1261,7 @@
     <string name="index_search_failed">검색 실패 또는 접근 권한 변경. 다시 스캔하세요.</string>
     <string name="index_updating">업데이트 중</string>
     <string name="index_update_incomplete">마지막 업데이트 미완료</string>
+    <string name="index_scan_entry_limit">스캔이 항목 %1$d개 제한에 도달했습니다.</string>
     <string name="index_scanned">실시간 스캔</string>
     <string name="index_range_to">~</string>
     <string name="index_filter_invalid">유효한 범위를 오름차순으로 입력하세요.</string>

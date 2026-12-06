@@ -1261,6 +1261,7 @@
     <string name="index_search_failed">खोज विफल या पहुँच बदली। फिर से स्कैन करें।</string>
     <string name="index_updating">अपडेट हो रहा है</string>
     <string name="index_update_incomplete">पिछला अपडेट अधूरा</string>
+    <string name="index_scan_entry_limit">स्कैन %1$d प्रविष्टियों की सीमा पर रुक गया।</string>
     <string name="index_scanned">लाइव स्कैन</string>
     <string name="index_range_to">से</string>
     <string name="index_filter_invalid">मान्य सीमाएँ आरोही क्रम में दर्ज करें।</string>

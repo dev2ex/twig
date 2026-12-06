@@ -54,12 +54,14 @@ object FileIndexes {
         filterTraversal: Boolean = trigger == "search" || trigger == "generate",
         onPublished: (() -> Unit)? = null,
         waitForOwner: Boolean = false,
+        onFailure: ((Exception) -> Unit)? = null,
     ): ScanObservationFactory = { root ->
         if (Secrets.locked(ctx)) throw IndexAccessException()
         val rules = ScanExclusions(root, ScanExclusionSettings.load(ctx, root))
-        val delegate = try { runtime(ctx).observe(root, trigger, rules, onPublished, waitForOwner) }
+        val delegate = try { runtime(ctx).observe(root, trigger, rules, onPublished, waitForOwner, onFailure) }
         catch (e: Exception) {
             if (e is java.util.concurrent.CancellationException || e is SecurityException || e is IndexScopeBusyException) throw e
+            onFailure?.invoke(e)
             android.util.Log.w("twig-index", "Could not record scan observations", e); null
         }
         object : ScanObservation {
@@ -229,10 +231,14 @@ internal class FileIndexRuntime(
         rules: ScanExclusions = ScanExclusions(root, ScanExclusionSettings.load(context, root)),
         onPublished: (() -> Unit)? = null,
         waitForOwner: Boolean = false,
+        onFailure: ((Exception) -> Unit)? = null,
     ): ScanObservation? {
-        val access = access(root) ?: return null
+        val access = access(root)
+        if (access == null || access.binding.source in revoked) {
+            onFailure?.invoke(IndexAccessException())
+            return null
+        }
         val binding = access.binding
-        if (binding.source in revoked) return null
         val repository = store.open(binding.source)
         rules.localPolicy = (access.fs as? LocalFileSystem)?.scanPolicy(root)
         rules.setStoragePaths(binding.omittedRoots)
@@ -244,7 +250,10 @@ internal class FileIndexRuntime(
                     excludedFromParent = if (rules.isSystemRoot) rules.rootExcluded(file) else null,
                     excludedByRules = rules.excluded(file))
             }, binding.key, waitForOwner = waitForOwner, retainCompletedRoot = trigger in setOf("search", "properties", "usage"))
-        } ?: return null
+        } ?: run {
+            onFailure?.invoke(IndexAccessException())
+            return null
+        }
         return object : ScanObservation {
             override val exclusions = rules
             override val appliesExclusions = trigger in setOf("generate", "search")
@@ -262,8 +271,13 @@ internal class FileIndexRuntime(
             }
             override fun listed(directory: XFile, state: ListingState, completedAtMs: Long) {
                 try {
+                    // A storage view included by the root rules can be the route that was
+                    // actually scanned. Only ignore synthetic unreadable events for pruned aliases.
                     if (ready() && !rules.omitted(directory) &&
-                        (directory.path !in excludedPaths || binding.metadata(directory).targetPath == null)) observer.listed(directory, state, completedAtMs)
+                        (state != ListingState.UNREADABLE || directory.path !in excludedPaths ||
+                            binding.metadata(directory).targetPath == null)) {
+                        observer.listed(directory, state, completedAtMs)
+                    }
                 } finally { currentParent = null }
             }
             override fun finished(outcome: IndexAttempt) {
@@ -274,11 +288,18 @@ internal class FileIndexRuntime(
                     val allowed = access.fullValid() && binding.publishValid()
                     repository.lock.withLock {
                         observer.finish(if (allowed) outcome else IndexAttempt.CANCELLED, allowed)
-                        if (allowed && onPublished != null && observer.published()) onPublished()
+                        val failure = observer.failure
+                        when {
+                            failure != null -> onFailure?.invoke(failure)
+                            !allowed -> onFailure?.invoke(IndexAccessException())
+                            onPublished != null && observer.published() -> onPublished()
+                            else -> Unit
+                        }
                     }
                 } catch (e: Exception) {
                     observer.finish(IndexAttempt.CANCELLED, false)
                     if (e is java.util.concurrent.CancellationException) throw e
+                    onFailure?.invoke(e)
                     android.util.Log.w("twig-index", "Index authorization check failed", e)
                 }
             }

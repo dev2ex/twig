@@ -6,6 +6,7 @@ import com.twig.app.*
 import com.twig.app.secure.Secrets
 import com.twig.app.ui.FakeFileSystem
 import com.twig.app.ui.TreemapScanner
+import com.twig.app.ui.ScanLimits
 import com.twig.app.ui.scanDirStat
 import com.twig.app.ui.scanSearch
 import com.twig.core.FileSystem
@@ -236,6 +237,48 @@ class FileIndexBindingTest {
             observer.listed(root,ListingState.COMPLETE,200)
             observer.finished(IndexAttempt.COMPLETE)
             actual.openRead(root)!!.use { assertEquals(4L,it.totals().knownBytes) }
+        }
+    }
+
+    @Test fun generationPublishesAnIndexAfterSkippingDirectoriesBeyondTheDepthLimit() = runBlocking {
+        var directory = selected
+        repeat(ScanLimits.MAX_DEPTH) {
+            directory = File(directory, "d").apply { mkdir() }
+        }
+        File(directory, "included").writeText("data")
+        val boundary = File(directory, "deep").apply { mkdir() }
+        File(boundary, "excluded").writeText("data")
+
+        val result = scanDirStat(root(), observations = { runtime.observe(it, "generate") },
+            excludeBeyondDepth = true).toList().last()
+
+        assertFalse(result.incomplete)
+        assertEquals(IndexAttempt.COMPLETE, candidate().lastAttempt)
+        assertEquals(IndexScanState.COMPLETE, candidate().scanState)
+        assertEquals(2, result.files)
+        assertNull(repo().candidate(boundary.path)?.takeIf { it.scanState == IndexScanState.COMPLETE })
+    }
+
+    @Test fun rootGenerationRecordsCoverageFromAnIncludedStorageAlias() {
+        val target = File(volume, "target").apply { mkdir() }
+        val identity = com.twig.fs.local.DirectoryIdentity.fromMountInfo(listOf(
+            "10 1 8:1 / ${volume.path} rw - ext4 /dev/test rw",
+            "11 1 8:1 /target /storage rw - ext4 /dev/test rw",
+        ))
+        assertEquals(target.path, identity.resolve("/storage"))
+        FileIndexRuntime(context, volumes = { listOf(IndexVolume(volumeId, volume.path)) },
+            permissions = { permission }, directoryIdentities = { identity }).use { actual ->
+            val root = XFile("file", "/", true)
+            val view = XFile("file", "/storage", true)
+            val rules = ScanExclusions(root, ScanExclusionConfig(directories = mapOf("/" to "!/storage/")))
+            var published = false
+            val observer = actual.observe(root, "generate", rules, onPublished = { published = true })!!
+            observer.entry(root, view)
+            observer.listed(root, ListingState.COMPLETE, 100)
+            observer.entry(view, XFile("file", "/storage/item", false, 4))
+            observer.listed(view, ListingState.COMPLETE, 101)
+            observer.finished(IndexAttempt.COMPLETE)
+            assertTrue("The scanned alias must complete its canonical directory", published)
         }
     }
 

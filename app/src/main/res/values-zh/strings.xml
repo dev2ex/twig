@@ -1296,6 +1296,7 @@
     <string name="index_search_failed">搜索失败或访问权限已变化，请重新扫描。</string>
     <string name="index_updating">更新中</string>
     <string name="index_update_incomplete">上次更新未完成</string>
+    <string name="index_scan_entry_limit">扫描已达到 %1$d 个条目的上限。</string>
     <string name="index_scanned">实时扫描</string>
     <string name="index_range_to">到</string>
     <string name="index_filter_invalid">请输入有效范围，下限不能大于上限。</string>

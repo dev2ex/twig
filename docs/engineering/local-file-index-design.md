@@ -255,7 +255,8 @@ failure fails the task; unreadable descendant directories remain recorded with s
 coverage. Their cached descendants are retained but excluded from totals and search.
 Child symlinks are recorded without following them; an explicitly selected starting
 alias such as `/sdcard` remains traversable. Local privileged listing outcomes are only
-confirmed after the command succeeds. Depth/result/entry limits remain interruptions.
+confirmed after the command succeeds. Result and entry limits remain interruptions.
+Depth limits interrupt live recursive scans, while explicit generation excludes deeper branches.
 Privileged recursive scans also accept a normal `find` exit of 1 when every diagnostic
 identifies an entry-local permission denial, disappeared entry, stale handle or
 non-directory path. Known unreadable directories are skipped; readable siblings remain
@@ -307,7 +308,7 @@ canonical identities prevent repeat traversal; child symbolic links remain leave
 traversal. Temporary filesystems and real disks are not excluded merely by type or name.
 Mount-table failure retains the three fixed kernel exclusions. Explicitly selecting a
 kernel directory still scans it normally. Expected skips do not make a scan incomplete;
-result, depth and entry limits still report incomplete work.
+result and entry limits still report incomplete work.
 
 ### Generation and directory exclusion configuration
 
@@ -322,11 +323,10 @@ touches and Back. Use the title bar button to dismiss it while generation contin
 Tapping the progress notification
 reopens it, and the notification also offers cancellation. If a
 generation is already running, the Generate index action reopens its progress. Completion
-and failures use the shared operation feedback settings. The generation result includes
-the known failure reason, such as a storage limit, read or access error, or incomplete
-coverage. Incomplete coverage reports a directory that contributes to the summary and
-the state that prevented completion, when available. Success identifies the writer's own
-published scan record, including when another scan completes concurrently.
+and failures use the shared operation feedback settings. The result reports known
+storage and entry-count limits and read or access errors. Generation excludes branches
+beyond the depth limit from coverage. Success identifies
+the writer's own published scan record, including when another scan completes concurrently.
 
 All rule text uses directory-only gitignore-style matching: `*`, `?`, component-aware
 `**`, bracket ranges, backslash escapes, blank lines, `#` comments, trailing slashes,

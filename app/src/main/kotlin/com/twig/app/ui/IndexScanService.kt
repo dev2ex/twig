@@ -13,6 +13,7 @@ import android.os.IBinder
 import androidx.core.content.ContextCompat
 import com.twig.app.MainActivity
 import com.twig.app.R
+import com.twig.app.index.IndexStorageLimitException
 import com.twig.core.XFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,8 +29,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** Owns the explicit generation job independently of the progress dialog. */
 class IndexScanService : Service() {
@@ -87,15 +88,12 @@ class IndexScanService : Service() {
                 var outcome = Outcome(getString(R.string.dialog_cancel), cancelled = true)
                 try {
                     if (!session.cancelled) {
-                        val published = scan(session)
-                        outcome = Outcome(getString(
-                            if (published) R.string.index_generated else R.string.index_update_incomplete,
-                        ))
+                        outcome = scan(session)
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    outcome = Outcome(e.message ?: getString(R.string.err_failed), failed = true)
+                    outcome = failure(e)
                 } finally {
                     finish(session, outcome)
                 }
@@ -104,8 +102,19 @@ class IndexScanService : Service() {
         return START_NOT_STICKY
     }
 
-    private suspend fun scan(session: Session): Boolean = coroutineScope {
+    private fun failure(error: Exception): Outcome {
+        android.util.Log.w("twig-index", "Index generation failed", error)
+        val reason = when (error) {
+            is IndexStorageLimitException -> getString(R.string.index_import_limit)
+            is SecurityException -> getString(R.string.index_read_failed)
+            else -> error.localizedMessage?.takeIf { it.isNotBlank() } ?: getString(R.string.err_failed)
+        }
+        return Outcome(reason, failed = true)
+    }
+
+    private suspend fun scan(session: Session): Outcome = coroutineScope {
         val published = AtomicBoolean()
+        val writeFailure = AtomicReference<Exception>()
         val initial = session.progress.value
         val updates = launch {
             var lastNotification = initial
@@ -131,14 +140,23 @@ class IndexScanService : Service() {
             generationStats(applicationContext, session.root, onPublished = { published.set(true) },
                 onWaiting = { session.progress.value = session.progress.value.copy(waiting = true) },
                 onDirectory = { session.directory = it },
+                onFailure = { writeFailure.compareAndSet(null, it) },
             ).collect { stats ->
                 session.progress.value = Progress(session.directory, stats)
-                if (stats.failed) throw IOException(getString(R.string.index_read_failed))
             }
         } finally {
             updates.cancel()
         }
-        published.get()
+        val stats = session.progress.value.stats
+        val error = writeFailure.get()
+        when {
+            error != null -> failure(error)
+            stats.failed -> Outcome(getString(R.string.index_read_failed), failed = true)
+            stats.scanEntryLimitReached ->
+                Outcome(getString(R.string.index_scan_entry_limit, ScanLimits.MAX_ENTRIES), failed = true)
+            published.get() -> Outcome(getString(R.string.index_generated))
+            else -> Outcome(getString(R.string.index_update_incomplete), failed = true)
+        }
     }
 
     private fun finish(session: Session, outcome: Outcome) {

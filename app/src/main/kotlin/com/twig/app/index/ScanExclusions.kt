@@ -107,6 +107,17 @@ class ScanExclusions(val root: XFile, private val config: ScanExclusionConfig,
     private fun direct(file: XFile) = hierarchical(file) && key(file) !in parents && key(file) !in paths
     private val layers = HashMap<String, DirectoryIgnore>()
     private val omitted = HashSet<String>()
+    private var depthBoundary: XFile? = null
+
+    fun recordDepthBoundary(file: XFile, record: () -> Unit) {
+        depthBoundary = file
+        try {
+            record()
+        } finally {
+            depthBoundary = null
+        }
+    }
+
     var localPolicy: com.twig.fs.local.LocalScanPolicy? = null
     val isSystemRoot = root.scheme == "file" && root.path == "/"
     private var detectedStoragePaths: Set<String> = emptySet()
@@ -134,7 +145,7 @@ class ScanExclusions(val root: XFile, private val config: ScanExclusionConfig,
     }
     private fun path(file: XFile) = paths[key(file)] ?: file.path
     private fun decision(file: XFile) = (parentLayer(file) ?: inherited(file)).decision(path(file))
-    fun excluded(file: XFile) = !rootStoragePath(path(file)) && decision(file) == true
+    fun excluded(file: XFile) = file === depthBoundary || !rootStoragePath(path(file)) && decision(file) == true
     fun rootExcluded(file: XFile): Boolean {
         val path = path(file)
         return rootStoragePath(path) && (decision(file) ?: (path in detectedStoragePaths))

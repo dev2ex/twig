@@ -106,3 +106,12 @@ scroll requests pending until their image row returns. Returning before the refr
 clears the list can consume the scroll against the old rows or prune the search as if
 its ancestor had collapsed. Viewer-return tests must include foreground reloading and
 the adapter commit, rather than checking only a stable view-model snapshot.
+
+## An included mount alias can complete its canonical listing
+
+A whole-device scan that included Android storage views stored children through
+aliases such as `/storage`, then discarded their completed listing callbacks
+because the aliases also appeared in the default mount exclusions. The canonical
+directories remained partial. Preserve real listing results for the route that
+was scanned. Suppress synthetic unreadable callbacks for pruned aliases so they
+cannot overwrite coverage from the retained route.

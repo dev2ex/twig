@@ -360,7 +360,11 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
     fun begin(root: IndexEntry, trigger: String, waitForOwner: Boolean = false): FileIndexWriter? = lock.withLock {
         checkOpen()
         require(root.kind == IndexKind.DIRECTORY || root.kind == IndexKind.DIRECTORY_SYMLINK && root.targetPath != null)
-        if (retired || !withinBudget()) return@withLock null
+        if (retired) return@withLock null
+        if (!withinBudget()) {
+            if (waitForOwner) throw IndexStorageLimitException()
+            return@withLock null
+        }
         blockingWriter(root.key)?.let { owner ->
             if (waitForOwner) throw IndexScopeBusyException(owner.released)
             return@withLock null
@@ -401,7 +405,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             writers[writer.jobId] = writer
             trackScope(writer, root.key)
             writer
-        } catch (_: android.database.sqlite.SQLiteException) { null }
+        } catch (error: android.database.sqlite.SQLiteException) {
+            if (waitForOwner) throw error
+            null
+        }
     }
     private fun directory(entry: IndexEntry, parent: String?, seen: Long?): Long {
         val directoryId = intern(entry.key)

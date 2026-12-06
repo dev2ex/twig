@@ -1239,6 +1239,7 @@
     <string name="index_search_failed">Ricerca non riuscita o accesso modificato. Ripeti la scansione.</string>
     <string name="index_updating">Aggiornamento</string>
     <string name="index_update_incomplete">Ultimo aggiornamento incompleto</string>
+    <string name="index_scan_entry_limit">È stato raggiunto il limite di %1$d elementi.</string>
     <string name="index_scanned">Scansione in tempo reale</string>
     <string name="index_range_to">a</string>
     <string name="index_filter_invalid">Inserisci limiti validi in ordine crescente.</string>

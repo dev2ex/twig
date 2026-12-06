@@ -16,6 +16,7 @@ data class DirStat(val files: Int = 0, val dirs: Int = 0, val bytes: Long = 0,
     val incomplete: Boolean = false, val failed: Boolean = false,
     val indexes: List<com.twig.app.index.IndexSelection> = emptyList(), val liveDirectories: Int = 0,
     val skippedDirectories: Int = 0,
+    val scanEntryLimitReached: Boolean = false,
 )
 
 private const val DIR_SCAN_MAX_DEPTH = ScanLimits.MAX_DEPTH
@@ -73,6 +74,7 @@ fun scanSelectionStat(targets: List<XFile>, io: CoroutineDispatcher = Dispatcher
  */
 internal fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO,
     observations: ScanObservationFactory? = null, onDirectory: ((String) -> Unit)? = null,
+    excludeBeyondDepth: Boolean = false,
     finalize: suspend (DirStat) -> DirStat = { it },
 ): Flow<DirStat> = channelFlow {
     lateinit var final: DirStat
@@ -85,7 +87,7 @@ internal fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO,
         val context = coroutineContext
         val result = walkTree(root, DIR_SCAN_MAX_DEPTH + 1, forSize = true,
             stopped = { context.ensureActive(); visited >= DIR_SCAN_MAX_ENTRIES }, observation = observation,
-            onDirectory = onDirectory,
+            onDirectory = onDirectory, excludeBeyondDepth = excludeBeyondDepth,
         ) { _, file ->
             visited++
             if (file.isDir && !file.isSymbolicLink) dirs++ else if (file.isScanRegularFile()) {
@@ -100,7 +102,8 @@ internal fun scanDirStat(root: XFile, io: CoroutineDispatcher = Dispatchers.IO,
         context.ensureActive()
         final = DirStat(files, dirs, bytes,
             incomplete = result.limited || result.failedListings || visited >= DIR_SCAN_MAX_ENTRIES,
-            failed = result.failedListings, skippedDirectories = result.skippedDirectories)
+            failed = result.failedListings, skippedDirectories = result.skippedDirectories,
+            scanEntryLimitReached = visited >= DIR_SCAN_MAX_ENTRIES)
         result.attempt(visited >= DIR_SCAN_MAX_ENTRIES)
     }
     send(finalize(final))

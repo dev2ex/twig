@@ -1265,6 +1265,7 @@
     <string name="index_search_failed">搜尋失敗或存取權限已變更，請重新掃描。</string>
     <string name="index_updating">更新中</string>
     <string name="index_update_incomplete">上次更新未完成</string>
+    <string name="index_scan_entry_limit">掃描已達到 %1$d 個項目的上限。</string>
     <string name="index_scanned">即時掃描</string>
     <string name="index_range_to">到</string>
     <string name="index_filter_invalid">請輸入有效範圍，下限不能大於上限。</string>

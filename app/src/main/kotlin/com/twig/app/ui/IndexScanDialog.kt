@@ -52,11 +52,12 @@ internal fun showGenerateIndex(activity: Activity, owner: LifecycleOwner, root: 
 internal fun generationStats(
     ctx: Context, root: XFile, onPublished: () -> Unit, onWaiting: () -> Unit = {},
     onDirectory: ((String) -> Unit)? = null,
+    onFailure: ((Exception) -> Unit)? = null,
 ) = flow {
-    val observations = FileIndexes.observations(ctx, "generate", onPublished = onPublished, waitForOwner = true)
+    val observations = FileIndexes.observations(ctx, "generate", onPublished = onPublished, waitForOwner = true, onFailure = onFailure)
     while (true) {
         try {
-            emitAll(scanDirStat(root, observations = observations, onDirectory = onDirectory))
+            emitAll(scanDirStat(root, observations = observations, onDirectory = onDirectory, excludeBeyondDepth = true))
             return@flow
         } catch (busy: IndexScopeBusyException) {
             onWaiting()

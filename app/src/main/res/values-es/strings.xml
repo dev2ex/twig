@@ -1248,6 +1248,7 @@
     <string name="index_search_failed">La búsqueda falló o cambió el acceso. Vuelve a analizar.</string>
     <string name="index_updating">Actualizando</string>
     <string name="index_update_incomplete">Última actualización incompleta</string>
+    <string name="index_scan_entry_limit">Se alcanzó el límite de %1$d elementos.</string>
     <string name="index_scanned">Análisis en directo</string>
     <string name="index_range_to">a</string>
     <string name="index_filter_invalid">Introduce límites válidos en orden ascendente.</string>
