@@ -54,6 +54,6 @@
     <color name="folder_badge_dcim">#06C6B2</color>
     <color name="folder_badge_movies">#FF4E59</color>
     <color name="folder_badge_documents">#65AED1</color>
-    <color name="git_lines_added">#2E7D32</color>
-    <color name="git_lines_removed">#C62828</color>
+    <color name="git_lines_added">#087027</color>
+    <color name="git_lines_removed">#BD1724</color>
 </resources>

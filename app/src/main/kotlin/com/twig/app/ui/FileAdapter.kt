@@ -1151,9 +1151,19 @@ class FileAdapter(
             resticSubtitle = null
             b.meta.contentDescription = null
             gitStatsJob?.cancel()
-            b.gitLineStats.visibility = View.GONE
-            b.gitLineStats.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp)
+            val previousFile = countNode?.file
             countNode = (node as? PaneViewModel.FileNode)?.takeUnless { it.reordering }
+            val file = countNode?.file
+            if (file == null || gitStatsSource(file) == null) {
+                b.gitLineStats.visibility = View.GONE
+            } else if (file.scheme != previousFile?.scheme || file.path != previousFile.path ||
+                b.gitLineStats.visibility == View.GONE) {
+                b.gitLineStats.text = "+0 -0"
+                b.gitLineStats.visibility = View.INVISIBLE
+            }
+            b.gitLineStats.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp)
+            // MetadataRow may clip the statistics in a narrow pane. Keep their line height reserved.
+            b.metaRow.minimumHeight = if (b.gitLineStats.visibility == View.GONE) 0 else b.gitLineStats.lineHeight
             countPosition = position
             val ctx = b.root.context
             val dpi = ctx.resources.displayMetrics.density
@@ -1512,17 +1522,25 @@ class FileAdapter(
             } else releaseDirectoryCounts()
         }
 
+        private fun gitStatsSource(file: XFile): GitFileSystem? {
+            if (!file.scheme.startsWith("git")) return null
+            val git = runCatching { FsRegistry.of(file) as? GitFileSystem }.getOrNull()
+            return git?.takeIf { it.hasLineStats(file.path) }
+        }
+
         private fun bindGitLineStats(file: XFile) {
-            if (!directoryCountsActive || this !in attachedCountRows ||
-                !file.scheme.startsWith("git")) return
-            val git = runCatching { FsRegistry.of(file) as? GitFileSystem }.getOrNull() ?: return
-            if (!git.hasLineStats(file.path)) return
+            if (!directoryCountsActive || this !in attachedCountRows) return
+            val git = gitStatsSource(file) ?: return
             gitStatsJob?.cancel()
             gitStatsJob = propertiesScope?.launch {
                 val totals = withContext(gitStatsDispatcher) {
                     val context = currentCoroutineContext()
                     runCatching { git.lineStats(file.path, context::ensureActive) }.getOrNull()
-                } ?: return@launch
+                }
+                if (totals == null) {
+                    b.gitLineStats.visibility = View.INVISIBLE
+                    return@launch
+                }
                 val added = "+${totals.added}"
                 val removed = "-${totals.removed}"
                 val ctx = b.root.context
@@ -1873,7 +1891,7 @@ class FileAdapter(
                 b.meta.text = text
             }
             b.metaRow.visibility = if (b.meta.visibility == View.VISIBLE || b.folderCounts.visibility == View.VISIBLE ||
-                b.permissions.visibility == View.VISIBLE || b.gitLineStats.visibility == View.VISIBLE)
+                b.permissions.visibility == View.VISIBLE || b.gitLineStats.visibility != View.GONE)
                 View.VISIBLE else View.GONE
         }
 

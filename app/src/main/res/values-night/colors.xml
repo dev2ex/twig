@@ -31,6 +31,6 @@
     <color name="media_dir">#C4C7C5</color>
     <!-- PDF reader backdrop: a white page has to separate from it, so it cannot be surface/bg -->
     <color name="palette_pdf_backdrop">#0D0D0D</color>
-    <color name="git_lines_added">#81C784</color>
-    <color name="git_lines_removed">#EF9A9A</color>
+    <color name="git_lines_added">#46C756</color>
+    <color name="git_lines_removed">#FF656C</color>
 </resources>
