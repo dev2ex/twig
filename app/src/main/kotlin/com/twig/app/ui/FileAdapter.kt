@@ -36,6 +36,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.twig.app.AppDetails
 import com.twig.app.FileInfo
 import com.twig.app.FileSniff
+import com.twig.app.GitFileSystem
 import com.twig.app.OpenFiles
 import com.twig.app.PlaybackStore
 import com.twig.app.Prefs
@@ -53,6 +54,8 @@ import com.twig.core.UnixPermissions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -1113,6 +1116,7 @@ class FileAdapter(
     }
 
     inner class VH(private val b: ItemFileBinding) : RecyclerView.ViewHolder(b.root) {
+        private var gitStatsJob: Job? = null
         private var countNode: PaneViewModel.FileNode? = null
         private var countPosition = RecyclerView.NO_POSITION
         private var resticSubtitle: com.twig.app.ResticLocation? = null
@@ -1129,7 +1133,12 @@ class FileAdapter(
                 (b.meta.width - b.meta.compoundPaddingLeft - b.meta.compoundPaddingRight).toFloat())
         }
 
-        fun refreshDirectoryCounts() { countNode?.let(::bindDirectoryCounts) }
+        fun refreshDirectoryCounts() {
+            countNode?.let {
+                bindDirectoryCounts(it)
+                bindGitLineStats(it.file)
+            }
+        }
 
         fun bindDefaultAppIcon(node: PaneViewModel.FileNode) {
             if (!node.indexBrowse) FileIcons.bind(b.icon, node.file, useSavedDefault = true)
@@ -1141,6 +1150,9 @@ class FileAdapter(
         fun bind(node: PaneViewModel.Node, position: Int = RecyclerView.NO_POSITION) {
             resticSubtitle = null
             b.meta.contentDescription = null
+            gitStatsJob?.cancel()
+            b.gitLineStats.visibility = View.GONE
+            b.gitLineStats.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp)
             countNode = (node as? PaneViewModel.FileNode)?.takeUnless { it.reordering }
             countPosition = position
             val ctx = b.root.context
@@ -1459,6 +1471,7 @@ class FileAdapter(
         }
 
         fun releaseDirectoryCounts() {
+            gitStatsJob?.cancel()
             DirectoryCounts.release(b.folderCounts)
             DirectoryCounts.release(b.indicator)
         }
@@ -1497,6 +1510,31 @@ class FileAdapter(
                     }, deliver = ::applyCount)
                 } else releaseDirectoryCounts()
             } else releaseDirectoryCounts()
+        }
+
+        private fun bindGitLineStats(file: XFile) {
+            if (!directoryCountsActive || this !in attachedCountRows ||
+                !file.scheme.startsWith("git")) return
+            val git = runCatching { FsRegistry.of(file) as? GitFileSystem }.getOrNull() ?: return
+            if (!git.hasLineStats(file.path)) return
+            gitStatsJob?.cancel()
+            gitStatsJob = propertiesScope?.launch {
+                val totals = withContext(gitStatsDispatcher) {
+                    val context = currentCoroutineContext()
+                    runCatching { git.lineStats(file.path, context::ensureActive) }.getOrNull()
+                } ?: return@launch
+                val added = "+${totals.added}"
+                val removed = "-${totals.removed}"
+                val ctx = b.root.context
+                b.gitLineStats.text = SpannableStringBuilder("$added $removed").apply {
+                    setSpan(ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.git_lines_added)),
+                        0, added.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.git_lines_removed)),
+                        added.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                b.gitLineStats.visibility = View.VISIBLE
+                b.metaRow.visibility = View.VISIBLE
+            }
         }
 
         private fun bindFile(node: PaneViewModel.FileNode) {
@@ -1635,6 +1673,7 @@ class FileAdapter(
             }
 
             bindDirectoryCounts(node)
+            bindGitLineStats(file)
 
             // Top-level storage nodes don't take part in multi-select; ordinary entries show a grey checkbox
             if (node.label == null) {
@@ -1834,7 +1873,7 @@ class FileAdapter(
                 b.meta.text = text
             }
             b.metaRow.visibility = if (b.meta.visibility == View.VISIBLE || b.folderCounts.visibility == View.VISIBLE ||
-                b.permissions.visibility == View.VISIBLE)
+                b.permissions.visibility == View.VISIBLE || b.gitLineStats.visibility == View.VISIBLE)
                 View.VISIBLE else View.GONE
         }
 
@@ -1868,6 +1907,8 @@ class FileAdapter(
     }
 
     companion object {
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        private val gitStatsDispatcher = Dispatchers.IO.limitedParallelism(1)
         private val plainHex = Regex("[0-9A-Fa-f]{8,}")
         private val colonSeparatedHex = Regex("[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){7,}")
         /** Row icon edge length (dp), scales with the row-height tier; the action-column icons also use this so both sides match. */

@@ -34,6 +34,12 @@ interface GitData : java.io.Closeable {
      * "SHA^" (first parent).
      */
     fun content(rev: String, path: String): ByteArray?
+
+    /**
+     * Text line totals for a commit or a status group. A null [oldRev] represents an empty
+     * tree. Passing null [paths] examines the whole commit. A singleton selects one file.
+     */
+    fun lineStats(oldRev: String?, newRev: String, paths: List<String>?, checkActive: () -> Unit): Diff.LineStats?
 }
 
 /** Implementation based on [GitRepo] (.git parser). */
@@ -63,6 +69,47 @@ class RepoGitData(private val repo: GitRepo) : GitData {
         rev.endsWith("^") -> repo.commit(rev.dropLast(1))?.parents?.firstOrNull()
             ?.let { treeBlob(it, path) }
         else -> treeBlob(rev, path)
+    }
+
+    private val statsTrees = LinkedHashMap<String, Map<String, String>>(3, 0.75f, true)
+
+    private fun statsTree(sha: String): Map<String, String> = synchronized(statsTrees) {
+        statsTrees[sha]?.let { return it }
+        val tree = repo.flattenTree(checkNotNull(repo.commit(sha)).tree)
+        if (statsTrees.size >= 3) statsTrees.remove(statsTrees.keys.first())
+        statsTrees[sha] = tree
+        tree
+    }
+
+    override fun lineStats(
+        oldRev: String?, newRev: String, paths: List<String>?, checkActive: () -> Unit,
+    ): Diff.LineStats? {
+        fun snapshot(rev: String?): Map<String, String> = when (rev) {
+            null, "WORK" -> emptyMap()
+            "INDEX" -> repo.indexEntries().mapValues { it.value.sha }
+            "HEAD" -> repo.headSha()?.let(::statsTree).orEmpty()
+            else -> statsTree(rev)
+        }
+
+        if (paths?.isEmpty() == true) return Diff.LineStats()
+        val before = snapshot(oldRev)
+        val after = snapshot(newRev)
+        val files = if (oldRev == null && newRev == "WORK" && paths.orEmpty().any { it.endsWith('/') }) {
+            repo.untrackedFiles(checkActive)
+        } else paths ?: (before.keys + after.keys)
+        var total = Diff.LineStats()
+        for (path in files) {
+            checkActive()
+            val oldSha = before[path]
+            val newSha = after[path]
+            if (newRev != "WORK" && oldSha == newSha) continue
+            val old = oldSha?.let { repo.readBlob(it, Diff.LINE_STATS_LIMIT) ?: return null }
+            val new = if (newRev == "WORK") {
+                repo.readWorkFileForStats(path)
+            } else newSha?.let { repo.readBlob(it, Diff.LINE_STATS_LIMIT) ?: return null }
+            total += Diff.lineStats(old, new)
+        }
+        return total
     }
 
     private fun treeBlob(commitSha: String, path: String): ByteArray? =

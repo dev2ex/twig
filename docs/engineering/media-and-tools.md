@@ -133,6 +133,14 @@ search hits and byte differences take the same rendering path.
 Git: `GitActivity` (status/history), `DiffActivity` (two-column patience diff);
 SFTP repositories run git remotely over exec via `SshGitData`.
 
+In the pane tree, commits, status groups and their individual changed files show
+added and removed text lines in the row metadata. Commit totals compare against the first parent or the
+empty tree for a root commit. Changes sums the staged, unstaged and untracked
+totals. Folded untracked directories include their non-ignored files. Visible rows
+request totals on a background worker, independent of the folder-count setting.
+Binary files contribute no lines. The embedded reader omits the summary when a
+required file exceeds its 4 MiB read limit or its content is unavailable.
+
 ## Terminal to pane navigation
 
 The terminal's extra-key rows keep their left-to-right key order in every locale.

@@ -94,18 +94,22 @@ class ObjectStore(private val fs: GitFs) : java.io.Closeable {
      * viewer for any repository" — when encountering a broken repo it should just show
      * nothing rather than crash the whole app.
      */
-    fun read(sha: String): RawObject? {
-        cache[sha]?.let { return it }
-        val obj = runCatching { readLoose(sha) ?: readPacked(sha) }.getOrNull() ?: return null
+    fun read(sha: String, maxSize: Int = Int.MAX_VALUE): RawObject? {
+        cache[sha]?.let { return it.takeIf { it.data.size <= maxSize } }
+        val obj = runCatching { readLoose(sha, maxSize) ?: readPacked(sha, maxSize) }.getOrNull() ?: return null
         if (obj.data.size <= 1 shl 16) cache[sha] = obj
         return obj
     }
 
     // ---- loose objects ----
 
-    private fun readLoose(sha: String): RawObject? {
-        val comp = fs.readBytes("objects/${sha.substring(0, 2)}/${sha.substring(2)}") ?: return null
-        val raw = inflateAll(comp)
+    private fun readLoose(sha: String, maxSize: Int): RawObject? {
+        val path = "objects/${sha.substring(0, 2)}/${sha.substring(2)}"
+        val rawLimit = (maxSize.toLong() + 64).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val comp = if (maxSize == Int.MAX_VALUE) fs.readBytes(path)
+            else fs.readBytes(path, (rawLimit.toLong() + 64 * 1024).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        if (comp == null) return null
+        val raw = inflateAll(comp, rawLimit)
         val nul = raw.indexOf(0)
         val header = String(raw, 0, nul, Charsets.US_ASCII) // "commit 123"
         val type = when (header.substringBefore(' ')) {
@@ -113,20 +117,25 @@ class ObjectStore(private val fs: GitFs) : java.io.Closeable {
             "blob" -> ObjType.BLOB; "tag" -> ObjType.TAG
             else -> return null
         }
+        check(raw.size - nul - 1 <= maxSize)
         return RawObject(type, raw.copyOfRange(nul + 1, raw.size))
     }
 
-    private fun inflateAll(comp: ByteArray): ByteArray {
+    private fun inflateAll(comp: ByteArray, maxSize: Int): ByteArray {
         val inf = Inflater()
         inf.setInput(comp)
-        val out = java.io.ByteArrayOutputStream(comp.size * 3)
+        val out = java.io.ByteArrayOutputStream(minOf(comp.size * 3L, maxSize.toLong()).toInt())
         val buf = ByteArray(64 * 1024)
-        while (!inf.finished()) {
-            val n = inf.inflate(buf)
-            if (n == 0 && inf.needsInput()) break
-            out.write(buf, 0, n)
+        try {
+            while (!inf.finished()) {
+                val n = inf.inflate(buf)
+                if (n == 0 && inf.needsInput()) break
+                check(n <= maxSize - out.size())
+                out.write(buf, 0, n)
+            }
+        } finally {
+            inf.end()
         }
-        inf.end()
         return out.toByteArray()
     }
 
@@ -153,11 +162,11 @@ class ObjectStore(private val fs: GitFs) : java.io.Closeable {
             }.getOrNull()
         }
 
-    private fun readPacked(sha: String): RawObject? {
+    private fun readPacked(sha: String, maxSize: Int): RawObject? {
         val bin = hexToBytes(sha)
         for (p in packs) {
             val i = findSha(p, bin)
-            if (i >= 0) return readAt(p, p.offsets[i])
+            if (i >= 0) return readAt(p, p.offsets[i], maxSize)
         }
         return null
     }
@@ -186,7 +195,7 @@ class ObjectStore(private val fs: GitFs) : java.io.Closeable {
     }
 
     /** Reads the object at the given offset inside a pack (recursively restoring deltas). */
-    private fun readAt(p: PackFile, offset: Long): RawObject? {
+    private fun readAt(p: PackFile, offset: Long, maxSize: Int): RawObject? {
         synchronized(p.reader) {
             val r = p.reader
             r.seek(offset)
@@ -202,42 +211,46 @@ class ObjectStore(private val fs: GitFs) : java.io.Closeable {
                         ofs = ((ofs + 1) shl 7) or (b and 0x7f).toLong()
                     }
                     val deltaStart = r.pos
-                    val base = readAt(p, offset - ofs) ?: return null
-                    return RawObject(base.type, applyDelta(base.data, inflateAt(r, deltaStart)))
+                    val base = readAt(p, offset - ofs, maxSize) ?: return null
+                    return RawObject(base.type, applyDelta(base.data, inflateAt(r, deltaStart, maxSize), maxSize))
                 }
                 ObjType.REF_DELTA -> {
                     val baseSha = ByteArray(20)
                     r.readFully(baseSha)
                     val deltaStart = r.pos
-                    val base = read(bytesToHex(baseSha)) ?: return null
-                    return RawObject(base.type, applyDelta(base.data, inflateAt(r, deltaStart)))
+                    val base = read(bytesToHex(baseSha), maxSize) ?: return null
+                    return RawObject(base.type, applyDelta(base.data, inflateAt(r, deltaStart, maxSize), maxSize))
                 }
-                else -> return RawObject(type, inflateAt(r, r.pos))
+                else -> return RawObject(type, inflateAt(r, r.pos, maxSize))
             }
         }
     }
 
-    private fun inflateAt(r: PackReader, start: Long): ByteArray {
+    private fun inflateAt(r: PackReader, start: Long, maxSize: Int): ByteArray {
         r.seek(start)
         val inf = Inflater()
         val out = java.io.ByteArrayOutputStream()
         val inBuf = ByteArray(64 * 1024)
         val outBuf = ByteArray(64 * 1024)
-        while (!inf.finished()) {
-            if (inf.needsInput()) {
-                val n = r.read(inBuf, 0, inBuf.size)
-                if (n <= 0) break
-                inf.setInput(inBuf, 0, n)
+        try {
+            while (!inf.finished()) {
+                if (inf.needsInput()) {
+                    val n = r.read(inBuf, 0, inBuf.size)
+                    if (n <= 0) break
+                    inf.setInput(inBuf, 0, n)
+                }
+                val n = inf.inflate(outBuf)
+                check(n <= maxSize - out.size())
+                out.write(outBuf, 0, n)
             }
-            val n = inf.inflate(outBuf)
-            out.write(outBuf, 0, n)
+        } finally {
+            inf.end()
         }
-        inf.end()
         return out.toByteArray()
     }
 
     /** git delta restoration: copy (with offset/length bits) and insert instructions. */
-    private fun applyDelta(base: ByteArray, delta: ByteArray): ByteArray {
+    private fun applyDelta(base: ByteArray, delta: ByteArray, maxSize: Int): ByteArray {
         var pos = 0
         fun varint(): Long {
             var v = 0L; var s = 0
@@ -249,8 +262,9 @@ class ObjectStore(private val fs: GitFs) : java.io.Closeable {
             }
         }
         varint() // source length (skip validation)
-        val outLen = varint().toInt()
-        val out = ByteArray(outLen)
+        val outLen = varint()
+        check(outLen in 0..maxSize.toLong())
+        val out = ByteArray(outLen.toInt())
         var o = 0
         while (pos < delta.size) {
             val cmd = delta[pos++].toInt() and 0xff

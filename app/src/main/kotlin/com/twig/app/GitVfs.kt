@@ -3,8 +3,10 @@ package com.twig.app
 import com.twig.core.FileSystem
 import com.twig.core.FsException
 import com.twig.core.FsRegistry
+import com.twig.core.UnixMetadataSource
 import com.twig.core.XFile
 import com.twig.git.ChangeKind
+import com.twig.git.Diff
 import com.twig.git.GitBranch
 import com.twig.git.GitChange
 import com.twig.git.GitCommit
@@ -33,14 +35,14 @@ class XFileGitFs(private val base: XFile) : GitFs {
     }
 
     override fun list(path: String): List<GitFs.Entry> =
-        kids(path).map { GitFs.Entry(it.name, it.isDir, it.size, it.lastModified / 1000) }
+        kids(path).map { GitFs.Entry(it.name, it.isDir && !it.isSymbolicLink, it.size, it.lastModified / 1000) }
 
     override fun stat(path: String): GitFs.Entry? {
         if (path.isEmpty()) return GitFs.Entry(base.name, true, 0, 0)
         val dir = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         return kids(dir).firstOrNull { it.name == name }
-            ?.let { GitFs.Entry(it.name, it.isDir, it.size, it.lastModified / 1000) }
+            ?.let { GitFs.Entry(it.name, it.isDir && !it.isSymbolicLink, it.size, it.lastModified / 1000) }
     }
 
     override fun readBytes(path: String): ByteArray? {
@@ -48,6 +50,27 @@ class XFileGitFs(private val base: XFile) : GitFs {
         if (st.isDir) return null
         val x = XFile(base.scheme, join(path), isDir = false, size = st.size)
         return runCatching { fs.openInput(x).use { OpenFiles.readAllBytes(it, 1 shl 18) } }.getOrNull()
+    }
+
+    override fun readBytes(path: String, maxSize: Int): ByteArray? {
+        val file = kids(path.substringBeforeLast('/', "")).firstOrNull { it.name == path.substringAfterLast('/') }
+            ?: return null
+        if (file.isSymbolicLink) {
+            val target = file.linkTarget ?: (fs as? UnixMetadataSource)?.linkTarget(file)
+            return checkNotNull(target).encodeToByteArray().also { check(it.size <= maxSize) }
+        }
+        if (file.isDir) return null
+        return fs.openInput(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            val output = java.io.ByteArrayOutputStream()
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                check(count <= maxSize - output.size())
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
     }
 
     override fun openRandom(path: String): GitRandom? {
@@ -122,7 +145,13 @@ fun openRemoteRepo(dir: XFile): com.twig.git.GitRepo? {
  */
 fun gitDataFor(dir: XFile): Pair<GitData, Boolean>? {
     if (dir.scheme == "file") {
-        return com.twig.git.GitRepo.open(java.io.File(dir.path))?.let { com.twig.git.RepoGitData(it) to true }
+        return com.twig.git.GitRepo.open(java.io.File(dir.path)) { file ->
+            try {
+                android.system.Os.readlink(file.path)
+            } catch (_: android.system.ErrnoException) {
+                null
+            }
+        }?.let { com.twig.git.RepoGitData(it) to true }
     }
     val hostFs = FsRegistry.of(dir)
     // SFTP: when the server has a git binary, run it remotely (compute on the server, an order of magnitude faster)
@@ -188,6 +217,8 @@ class GitFileSystem(
 
     // IO thread writes in invalidate(), main thread's displayName reads without sync — must be volatile for visibility
     @Volatile private var branchCache: String? = null
+    private val commitStats = android.util.LruCache<String, Diff.LineStats>(LOG_LIMIT)
+    private val statusStats = android.util.LruCache<String, Diff.LineStats>(LOG_LIMIT)
     private var statusCache: Pair<Long, GitStatus>? = null
     private var logCache: List<GitCommit>? = null
     private var branchesCache: List<GitBranch>? = null
@@ -200,7 +231,10 @@ class GitFileSystem(
         val c = statusCache
         val now = System.currentTimeMillis()
         if (c != null && now - c.first < STATUS_TTL_MS) return c.second
-        return data.status().also { statusCache = now to it }
+        return data.status().also {
+            statusCache = System.currentTimeMillis() to it
+            statusStats.evictAll()
+        }
     }
 
     @Synchronized
@@ -427,6 +461,59 @@ class GitFileSystem(
         else -> null
     }
 
+    fun hasLineStats(path: String): Boolean = when {
+        path.endsWith('/') -> false
+        path.startsWith("/history/") -> path.removePrefix("/history/").substringAfter('/', "") != INFO
+        path == "/changes" -> true
+        path.startsWith("/changes/") -> path.removePrefix("/changes/").substringBefore('/') in changeGroups
+        else -> false
+    }
+
+    /** Called on a worker for a visible metadata row. */
+    fun lineStats(path: String, checkActive: () -> Unit): Diff.LineStats? {
+        if (path.startsWith("/history/")) {
+            commitStats.get(path)?.let { return it }
+            val rest = path.removePrefix("/history/")
+            val sha = rest.substringBefore('/')
+            val file = rest.substringAfter('/', "").takeIf { it.isNotEmpty() }
+            val commit = data.commit(sha) ?: return null
+            return data.lineStats(commit.parents.firstOrNull(), sha, file?.let(::listOf), checkActive)
+                ?.also { commitStats.put(path, it) }
+        }
+        val status = statusNow()
+        fun groupStats(group: String, file: String = ""): Diff.LineStats? {
+            val key = if (file.isEmpty()) group else "$group/$file"
+            synchronized(this) {
+                if (statusCache?.second === status) statusStats.get(key)?.let { return it }
+            }
+            checkActive()
+            val paths = if (file.isNotEmpty()) listOf(file) else when (group) {
+                "staged" -> status.staged.map { it.path }
+                "unstaged" -> status.unstaged.map { it.path }
+                "untracked" -> status.untracked
+                else -> return null
+            }
+            val stats = when (group) {
+                "staged" -> data.lineStats("HEAD", "INDEX", paths, checkActive)
+                "unstaged" -> data.lineStats("INDEX", "WORK", paths, checkActive)
+                "untracked" -> data.lineStats(null, "WORK", paths, checkActive)
+                else -> null
+            } ?: return null
+            synchronized(this) {
+                if (statusCache?.second === status) statusStats.put(key, stats)
+            }
+            return stats
+        }
+
+        if (path != "/changes") {
+            val rest = path.removePrefix("/changes/")
+            return groupStats(rest.substringBefore('/'), rest.substringAfter('/', ""))
+        }
+        var total = Diff.LineStats()
+        for (group in changeGroups) total += groupStats(group) ?: return null
+        return total
+    }
+
     private fun commitInfo(c: GitCommit): String = buildString {
         append("commit ").append(c.sha).append('\n')
         append(c.author).append(" <").append(c.email).append(">\n")
@@ -487,6 +574,7 @@ class GitFileSystem(
     @Synchronized
     fun invalidate() {
         statusCache = null
+        statusStats.evictAll()
         logCache = null
         branchesCache = null
         worktreesCache = null
@@ -498,6 +586,7 @@ class GitFileSystem(
     companion object {
         private const val STATUS_TTL_MS = 8_000L
         private const val LOG_LIMIT = 200
+        private val changeGroups = listOf("staged", "unstaged", "untracked")
         private const val INFO = "#info"
     }
 }
