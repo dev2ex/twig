@@ -2,9 +2,12 @@ package com.twig.app.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.menu.MenuBuilder
@@ -64,12 +67,12 @@ class TextViewerSaveAsTest {
         assertTrue("The asynchronous save/load did not finish", condition())
     }
 
-    private fun open(bytes: ByteArray, edit: Boolean = true) {
+    private fun open(bytes: ByteArray, edit: Boolean = true, preview: Boolean = false) {
         source.writeBytes(bytes)
         controller = Robolectric.buildActivity(TextViewerActivity::class.java,
             Intent(ApplicationProvider.getApplicationContext(), TextViewerActivity::class.java)
                 .putExtra("scheme", "file").putExtra("path", source.path).putExtra("name", source.name)
-                .putExtra("edit", edit).putExtra("preview", false)).setup().visible()
+                .putExtra("edit", edit).putExtra("preview", preview)).setup().visible()
         await { !ReflectionHelpers.getField<Boolean>(activity, "loading") }
         if (edit) assertTrue(ReflectionHelpers.getField<Boolean>(activity, "editMode"))
     }
@@ -83,6 +86,28 @@ class TextViewerSaveAsTest {
         }
         list.performItemClick(list.adapter.getView(index, null, list), index, index.toLong())
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun `large HTML preview streams the complete document`() {
+        source = File(directory, "large page.html")
+        val tail = "<p>End of document</p></body></html>"
+        val html = "<!doctype html><html><body><!--" + "x".repeat(1024 * 1024) + "-->" + tail
+        open(html.toByteArray(), edit = false, preview = true)
+
+        val webView = activity.findViewById<WebView>(R.id.webview)
+        assertEquals(View.VISIBLE, webView.visibility)
+        val url = requireNotNull(shadowOf(webView).lastLoadedUrl)
+        val request = object : WebResourceRequest {
+            override fun getUrl(): Uri = Uri.parse(url)
+            override fun isForMainFrame() = true
+            override fun isRedirect() = false
+            override fun hasGesture() = false
+            override fun getMethod() = "GET"
+            override fun getRequestHeaders() = emptyMap<String, String>()
+        }
+        val response = requireNotNull(webView.webViewClient.shouldInterceptRequest(webView, request))
+        assertEquals("text/html", response.mimeType)
+        assertEquals(html, response.data.bufferedReader().use { it.readText() })
     }
 
     @Test fun `manual UTF16 without BOM is remembered across opens and Auto clears the override`() {

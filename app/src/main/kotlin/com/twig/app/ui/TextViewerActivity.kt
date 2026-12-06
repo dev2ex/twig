@@ -50,10 +50,8 @@ import java.nio.charset.Charset
  * like Monokai, switchable from the menu); the search icon in the action bar opens a search bar, highlights every hit,
  * and ▲▼ jump between them.
  *
- * Markdown and HTML open **rendered** (a WebView, see [renderPreview]) — that is what you want to see nine times out
- * of ten, so it is the default and there is no Preview toggle in the menu. The action bar's pencil is the way to the
- * source: it leaves the render and enters edit mode in one tap, and backing out of editing returns to the render
- * ([previewHome]). "Open as text" in the long-press menu still opens the raw source.
+ * Markdown and HTML open rendered by default. The pencil opens the source editor when available.
+ * "Open as text" in the long-press menu opens read-only source.
  *
  * Editing: the same EditText toggles read-only / editable in place ([enterEdit]); save goes through [writeAtomically]
  * back to the same source. Editing is disallowed in three cases (see [editBlockReason] and [canEdit]) — all are
@@ -90,12 +88,9 @@ class TextViewerActivity : TwigActivity() {
     private var externalResourcesMenuItem: MenuItem? = null
     private var previewScrollToRestore: Pair<Int, Int>? = null
 
-    /**
-     * Preview is this file's *home* view — set when the activity was opened in preview mode.
-     * There is no preview toggle in the menu any more (markdown/html open rendered by default,
-     * and the pencil is the way out), so this is what tells [exitEdit] to go back to the render
-     * instead of dropping the reader into raw source they never asked for.
-     */
+    @Volatile private var htmlDocument: HtmlDocument? = null
+    private var htmlPreviewVersion = 0
+    // Return to the selected view when editing ends.
     private var previewHome = false
     private var searchMenuItem: MenuItem? = null
 
@@ -211,7 +206,7 @@ class TextViewerActivity : TwigActivity() {
                 loadExternalResources = true
                 b.webview.settings.blockNetworkLoads = false
                 previewScrollToRestore = b.webview.scrollX to b.webview.scrollY
-                renderPreview() // Reuse raw: do not re-read the file just to change resource loading.
+                renderPreview()
                 true
             }
         }
@@ -294,6 +289,19 @@ class TextViewerActivity : TwigActivity() {
                     val network = request.url.scheme == "http" || request.url.scheme == "https"
                     return if (loadExternalResources && network) null else emptyResponse()
                 }
+                val document = htmlDocument
+                if (request.isForMainFrame && document != null && request.url.toString() == document.url) {
+                    return runCatching {
+                        val input = FsRegistry.of(document.file).openInput(document.file)
+                        WebResourceResponse(
+                            "text/html", document.charset, 200, "OK",
+                            mapOf("Cache-Control" to "no-store"), input,
+                        )
+                    }.getOrElse {
+                        val message = getString(R.string.viewer_load_failed, it.message.orEmpty())
+                        WebResourceResponse("text/plain", "UTF-8", message.byteInputStream())
+                    }
+                }
                 return runCatching {
                     // Uri.path is already decoded, and the base URL itself is the file's real directory
                     // (see webviewBaseUrl()), so when the browser resolves "../" it climbs along the real directory
@@ -314,7 +322,7 @@ class TextViewerActivity : TwigActivity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
-                if (url.scheme == "http" || url.scheme == "https") {
+                if ((url.scheme == "http" || url.scheme == "https") && url.host != WEBVIEW_HOST) {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
                 }
                 return true
@@ -329,6 +337,13 @@ class TextViewerActivity : TwigActivity() {
     }
 
     private fun renderPreview() {
+        if (isHtml && truncated) {
+            val url = webviewBaseUrl() + Uri.encode(currentFile.name) + "?preview=" + ++htmlPreviewVersion
+            htmlDocument = HtmlDocument(url, currentFile, fileCharset?.name())
+            b.webview.loadUrl(url)
+            return
+        }
+        htmlDocument = null
         val html = if (isHtml) raw else MarkdownHtml.render(raw)
         b.webview.loadDataWithBaseURL(webviewBaseUrl(), html, "text/html", "utf-8", null)
     }
@@ -343,7 +358,7 @@ class TextViewerActivity : TwigActivity() {
     private fun webviewBaseUrl(): String {
         val dir = currentFile.parentPath.trim('/')
         val encoded = if (dir.isEmpty()) "" else dir.split('/').joinToString("/") { Uri.encode(it) }
-        return "https://$WEBVIEW_HOST/$encoded/"
+        return if (encoded.isEmpty()) "https://$WEBVIEW_HOST/" else "https://$WEBVIEW_HOST/$encoded/"
     }
 
     private fun applyPreviewVisibility() {
@@ -613,8 +628,6 @@ class TextViewerActivity : TwigActivity() {
     }
 
     private fun syncEditMenu() {
-        // The pencil stays up in preview mode: it is the only way out of the render now that
-        // the Preview toggle is gone (see [enterEdit]).
         editMenuItem?.isVisible = canEdit && !editMode
         saveMenuItem?.isVisible = editMode
         saveAsMenuItem?.isVisible = editMode
@@ -1002,6 +1015,8 @@ class TextViewerActivity : TwigActivity() {
             .show()
     }
 
+    private class HtmlDocument(val url: String, val file: XFile, val charset: String?)
+
     private class Loaded(
         val text: String,
         val lower: String,
@@ -1036,10 +1051,7 @@ class TextViewerActivity : TwigActivity() {
         private const val WEBVIEW_HOST = "twig.local"
 
         /**
-         * [preview]: markdown/html open **rendered by default** — that is what you want to see
-         * nine times out of ten, and the pencil in the action bar takes you to the source.
-         * Pass `false` explicitly for the entry points that mean "show me the text"
-         * (the Text option in Open as…).
+         * [preview]: markdown/html open rendered by default. Pass `false` to open the source.
          *
          * [edit]: go straight into edit mode once loaded (used when opening a newly-created empty file, saves one tap).
          */

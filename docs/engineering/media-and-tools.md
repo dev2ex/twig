@@ -8,6 +8,14 @@ Update this reference in place when behavior changes.
 
 Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 `MediaPlayerActivity` (ExoPlayer + ffmpeg software audio decoding).
+
+HTML opens in the built-in preview by default. The pencil opens the source editor
+for writable, fully decoded files. Source reads are capped at 1 MiB, and truncated
+files cannot be edited. When HTML exceeds that limit, WebView streams the full
+document from its filesystem backend. Relative resources continue to resolve
+from the document directory. JavaScript is disabled, and external resources
+require consent for each viewer session.
+
 Images opened from the Index tree page through the displayed images in that directory;
 both ordinary and indexed search results page through their result images, including
 different directories. The pane retains the exact row keys and owner heading for viewer
