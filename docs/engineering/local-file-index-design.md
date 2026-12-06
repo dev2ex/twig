@@ -113,8 +113,10 @@ As each library finishes, merge its first 50 matches into the displayed list and
 rank the combined results by keyword order, exact or prefix matches and gaps
 between terms. A failed library is reported alongside results from readable
 libraries. Keep the top result visible until the user scrolls. Highlight the
-matching keywords in each name. The list uses the Index tree's file icons and
-thumbnail rules, including local generation and cache-only remote previews.
+matching keywords in each name. Each result shows its source-type icon and library
+label before its parent path, which truncates from the start in the remaining width.
+The list uses the Index tree's file icons and thumbnail rules, including local
+generation and cache-only remote previews.
 A file tap registers the live source with the pane before opening the file. It
 uses the existing tree row for an expandable file when available. Open failures
 are shown independently of incremental search updates. A directory tap opens

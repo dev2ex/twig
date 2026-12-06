@@ -62,7 +62,8 @@ private class InstantIndexResultRow(
     val view: LinearLayout,
     val icon: ImageView,
     val title: TextView,
-    val detail: TextView,
+    val source: TextView,
+    val path: TextView,
 ) : RecyclerView.ViewHolder(view)
 
 private val resultDiff = object : DiffUtil.ItemCallback<InstantIndexHit>() {
@@ -219,16 +220,29 @@ internal fun showInstantIndexSearch(activity: MainActivity, pane: PaneFragment) 
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
-            val detail = TextView(activity).apply {
-                setTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
+            val detailColor = ContextCompat.getColor(activity, R.color.text_secondary)
+            val source = TextView(activity).apply {
+                setTextColor(detailColor)
+                textSize = 12f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                compoundDrawablePadding = dp(4)
+            }
+            val path = TextView(activity).apply {
+                setTextColor(detailColor)
                 textSize = 12f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.START
             }
+            val detail = LinearLayout(activity)
+            detail.addView(source, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            detail.addView(path, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(6)
+            })
             text.addView(title)
             text.addView(detail)
             row.addView(text, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            return InstantIndexResultRow(row, icon, title, detail)
+            return InstantIndexResultRow(row, icon, title, source, path)
         }
 
         override fun onBindViewHolder(holder: InstantIndexResultRow, position: Int) {
@@ -258,7 +272,12 @@ internal fun showInstantIndexSearch(activity: MainActivity, pane: PaneFragment) 
                     setSpan(BackgroundColorSpan(MATCH_BACKGROUND), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
-            holder.detail.text = listOfNotNull(labels[hit.library.source], file.parentPath).joinToString(" · ")
+            holder.source.text = labels[hit.library.source]
+            val sourceIcon = ContextCompat.getDrawable(activity, FileIcons.sourceIconRes(file.scheme))?.apply {
+                setBounds(0, 0, dp(14), dp(14))
+            }
+            holder.source.setCompoundDrawablesRelative(sourceIcon, null, null, null)
+            holder.path.text = file.parentPath
             if (thumbnailsEnabled) Thumbs.bind(holder.icon, file, fixedSize = true, indexed = true)
         }
 
