@@ -1618,7 +1618,9 @@ class FileAdapter(
                 node.indexBrowse -> {
                     b.icon.setImageResource(if (file.isDir)
                         FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder else FileIcons.baseIconRes(file))
-                    if (thumbs && Thumbs.canThumbIndexed(file)) {
+                    if (thumbs && Thumbs.isHtml(file)) {
+                        Thumbs.bind(b.icon, file, indexed = true)
+                    } else if (thumbs && Thumbs.canThumbIndexed(file)) {
                         if (!compact) iconVMargin(b.icon, dpi.toInt())
                         val previewSize = if (compact) 0 else (thumbDp * dpi).toInt()
                         Thumbs.bind(b.icon, file, previewSize, fixedSize = compact, indexed = true)
@@ -1662,7 +1664,9 @@ class FileAdapter(
                     FileIcons.bind(b.icon, file, onTyped(this, file), useSavedDefault = true)
                     // Tree-style thumbnail (rows not handled by grid): the icon slot becomes a larger thumbnail;
                     // add minimum top/bottom margin so that thumbnails on adjacent rows don't touch when filenames are short
-                    if (hasThumbnail) {
+                    if (thumbs && Thumbs.isHtml(file)) {
+                        Thumbs.bind(b.icon, file)
+                    } else if (hasThumbnail) {
                         if (!compact) {
                             size(b.icon, thumbDp, dpi)
                             iconVMargin(b.icon, dpi.toInt())
@@ -1671,8 +1675,8 @@ class FileAdapter(
                         // go through this branch instead of the directory branch above — without giving growPx,
                         // `maxH = maxOf(box.height, w)` crops 2:3 posters back to squares.
                         // Video / image thumbnails don't get this; the existing "crop if too tall" behaviour stands.
-                        val poster = if (!compact && Thumbs.hasCover(file)) (thumbDp * dpi).toInt() else 0
-                        Thumbs.bind(b.icon, file, poster, fixedSize = compact)
+                        val grow = if (!compact && Thumbs.hasCover(file)) (thumbDp * dpi).toInt() else 0
+                        Thumbs.bind(b.icon, file, grow, fixedSize = compact)
                     }
                 }
             }

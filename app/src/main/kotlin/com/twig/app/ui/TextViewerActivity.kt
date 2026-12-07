@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.res.Configuration
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -271,7 +272,8 @@ class TextViewerActivity : TwigActivity() {
         b.scroll.post { applyWrap() }
 
         // Carry the displayName: content:// paths don't include the file name; losing it means losing the extension (used for syntax-highlight / preview detection)
-        currentFile = XFile(scheme = scheme, path = path, isDir = false, displayName = name)
+        currentFile = XFile(scheme = scheme, path = path, isDir = false, displayName = name,
+            size = intent.getLongExtra(EXTRA_SIZE, 0), lastModified = intent.getLongExtra(EXTRA_MODIFIED, 0))
         selectedCharset = TextEncodingStore.get(this, currentFile)
         setupWebView()
         wireSearchBar()
@@ -326,6 +328,13 @@ class TextViewerActivity : TwigActivity() {
         b.webview.settings.builtInZoomControls = true
         b.webview.settings.displayZoomControls = false
         b.webview.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedIcon(view: WebView, icon: Bitmap) {
+                val document = htmlDocument ?: return
+                if (previewMode && view.url?.substringBefore('#') == document.url) {
+                    Thumbs.recordHtmlFavicon(this@TextViewerActivity, document.file, icon)
+                }
+            }
+
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>,
                 params: FileChooserParams): Boolean {
                 if (activeScriptOrigin(view) != null) {
@@ -349,6 +358,10 @@ class TextViewerActivity : TwigActivity() {
                 fun emptyResponse() = WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
                 val document = htmlDocument
                 val script = document?.script
+                // Inline image URLs stay in WebView. They do not require network permission.
+                if (script != null && !request.isForMainFrame &&
+                    request.url.toString().startsWith("data:image/", ignoreCase = true)
+                ) return null
                 if (isScriptHost(request.url.host) &&
                     (request.url.host != script?.host || request.url.scheme != "https")
                 ) return emptyResponse()
@@ -382,6 +395,7 @@ class TextViewerActivity : TwigActivity() {
                         val mime = when (resource.extension.lowercase()) {
                             "js", "mjs" -> "text/javascript"
                             "css" -> "text/css"
+                            "ico" -> "image/x-icon"
                             else -> OpenFiles.mimeOf(resource.name).takeIf { it.startsWith("image/") }
                                 ?: return emptyResponse()
                         }
@@ -1288,6 +1302,8 @@ class TextViewerActivity : TwigActivity() {
         private const val EXTRA_SCHEME = "scheme"
         private const val EXTRA_PATH = "path"
         private const val EXTRA_NAME = "name"
+        private const val EXTRA_SIZE = "size"
+        private const val EXTRA_MODIFIED = "modified"
         private const val EXTRA_PREVIEW = "preview"
         private const val EXTRA_PREVIEW_FORMAT = "previewFormat"
         private const val EXTRA_EDIT = "edit"
@@ -1333,6 +1349,8 @@ class TextViewerActivity : TwigActivity() {
                     putExtra(EXTRA_SCHEME, file.scheme)
                     putExtra(EXTRA_PATH, file.path)
                     putExtra(EXTRA_NAME, file.name)
+                    putExtra(EXTRA_SIZE, file.size)
+                    putExtra(EXTRA_MODIFIED, file.lastModified)
                     if (preview || previewFormat != null) putExtra(EXTRA_PREVIEW, true)
                     if (previewFormat != null) putExtra(EXTRA_PREVIEW_FORMAT, previewFormat)
                     if (edit) putExtra(EXTRA_EDIT, true)

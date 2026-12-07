@@ -3,8 +3,12 @@ package com.twig.app.ui
 import android.app.Activity
 import android.net.Uri
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.view.MenuItem
+import android.view.ViewGroup
+import android.widget.ImageView
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient.FileChooserParams
 import android.webkit.WebResourceRequest
@@ -13,6 +17,7 @@ import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.widget.Toolbar
 import com.twig.app.R
 import com.twig.core.FsRegistry
+import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
 import org.junit.Assert.*
 import org.junit.Before
@@ -24,6 +29,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.nio.file.Files
@@ -79,12 +85,16 @@ class PreviewResourcesTest {
                 .putExtra("preview", true),
         ).setup().visible().get()
         web = activity.findViewById(R.id.webview)
+        await { !ReflectionHelpers.getField<Boolean>(activity, "loading") }
+    }
+
+    private fun await(condition: () -> Boolean) {
         repeat(400) {
             shadowOf(Looper.getMainLooper()).idle()
-            if (!ReflectionHelpers.getField<Boolean>(activity, "loading")) return
+            if (condition()) return
             Thread.sleep(5)
         }
-        fail("Preview did not load")
+        assertTrue("Preview operation did not complete", condition())
     }
 
     private fun request(value: String, mainFrame: Boolean = false) = object : WebResourceRequest {
@@ -94,6 +104,59 @@ class PreviewResourcesTest {
         override fun hasGesture() = false
         override fun getMethod() = "GET"
         override fun getRequestHeaders() = emptyMap<String, String>()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `opening HTML caches its favicon and updates a row that was waiting for it`() {
+        val directory = temp.newFolder("first")
+        val page = directory.resolve("index.html").apply { writeText("<link rel='icon' href='favicon.ico'>") }
+        val ico = directory.resolve("favicon.ico").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        open(page)
+        val file = XFile("file", page.path, false, page.length(), page.lastModified())
+        val other = file.copy(path = temp.newFolder("second").resolve("index.html").path)
+        val row = ImageView(activity).apply {
+            layoutParams = ViewGroup.LayoutParams(26, 26)
+            setPadding(2, 2, 2, 2)
+        }
+        Thumbs.bind(row, file, growPx = 96)
+        assertFalse(Thumbs.canThumb(file))
+        assertNull(Thumbs.cached(file))
+        assertNull(row.drawable)
+
+        val origin = "https://" + Uri.parse(shadowOf(web).lastLoadedUrl).authority
+        val iconResponse = web.webViewClient.shouldInterceptRequest(web, request(origin + ico.path))!!
+        assertEquals("image/x-icon", iconResponse.mimeType)
+        assertArrayEquals(ico.readBytes(), iconResponse.data.use { it.readBytes() })
+        val external = request("https://example.org/favicon.ico")
+        assertEquals("", web.webViewClient.shouldInterceptRequest(web, external)!!.data.bufferedReader().use { it.readText() })
+
+        val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        web.webChromeClient!!.onReceivedIcon(web, bitmap)
+        await { row.drawable is BitmapDrawable }
+        assertEquals(26, row.layoutParams.width)
+        assertEquals(26, row.layoutParams.height)
+        assertEquals(2, row.paddingLeft)
+        assertEquals(ImageView.ScaleType.FIT_CENTER, row.scaleType)
+        assertNotNull(Thumbs.cached(file))
+        assertNull(Thumbs.cached(other))
+        assertNull(Thumbs.cached(file.copy(lastModified = file.lastModified + 1)))
+        assertTrue(File(activity.cacheDir, "thumbs").listFiles().orEmpty().any { it.length() > 0 })
+    }
+
+    @Test
+    fun `HTML leaves inline images to WebView while blocking data navigations and remote icons`() {
+        open(temp.newFile("inline-icon.html"))
+        for (url in listOf(
+            "data:image/svg+xml,%3Csvg%2F%3E",
+            "data:image/png;base64,iVBORw0KGgo=",
+        )) {
+            assertNull(web.webViewClient.shouldInterceptRequest(web, request(url)))
+            assertNotNull(web.webViewClient.shouldInterceptRequest(web, request(url, mainFrame = true)))
+        }
+        assertNotNull(web.webViewClient.shouldInterceptRequest(web, request("data:text/html,test")))
+        assertNotNull(web.webViewClient.shouldInterceptRequest(web, request("https://example.org/favicon.png")))
+        assertTrue(web.settings.blockNetworkLoads)
     }
 
     @Test

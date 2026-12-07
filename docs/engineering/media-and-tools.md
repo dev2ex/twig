@@ -184,8 +184,14 @@ Where the directory itself comes from is its own problem, see
 ## Thumbnails and app icons
 
 Thumbnails: `Thumbs` (the engine). Two cache layers: an in-memory LruCache and a
-100 MB disk LRU under `cacheDir/thumbs`; the key is md5(name:size:mtime) and is
-**path-independent** (moving a file or remounting still hits, changing it invalidates).
+100 MB disk LRU under `cacheDir/thumbs`. Most file thumbnails use the path-independent
+key md5(name:size:mtime), so moving or remounting can reuse them.
+HTML thumbnails come from the WebView favicon callback when the user opens the
+page. WebView handles inline image URLs directly. The cache key includes source,
+path, size and modification time because relative icons can differ across directories. Rows read this cache without opening
+the HTML or fetching a favicon. A favicon replaces the ordinary file icon at the
+same size and keeps the file out of the thumbnail-only grid. The preview's
+permission controls remote icon loads.
 There used to be an optional "share a `.thumbnails` folder next to the file" layer;
 it was removed entirely on 2026-08-06. Network images are gated by a preference —
 when off, only the embedded EXIF thumbnail in the JPEG header is read; PDFs need a

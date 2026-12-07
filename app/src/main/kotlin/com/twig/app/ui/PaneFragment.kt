@@ -3624,7 +3624,7 @@ class PaneFragment : Fragment() {
     ) {
         val ctx = requireContext()
         val id = "shortcut_" + (file.scheme + ":" + file.path).hashCode()
-        val thumb = if (Prefs.thumbs(ctx) && Thumbs.canThumb(file)) Thumbs.cached(file) else null
+        val thumb = if (Prefs.thumbs(ctx) && (Thumbs.canThumb(file) || Thumbs.isHtml(file))) Thumbs.cached(file) else null
         val icon = if (thumb != null) ShortcutIcons.of(ctx, thumb) else ShortcutIcons.of(ctx, FileIcons.baseIconRes(file))
         val parent = if (mode == OpenType.SQLITE.id && file.scheme == SafFileSystem.SCHEME) {
             viewModel.renameParent(file)
