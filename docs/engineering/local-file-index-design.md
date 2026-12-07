@@ -104,13 +104,14 @@ long-press menu to query saved filenames as you type. Launchers that list Twig
 Shortcut in their widget picker also offer a Search shortcut that opens the same
 dialog. The filter to the left of
 the input selects libraries and entry types. All libraries, files and folders are
-selected on first use. Twig keeps the query and filters in memory for the app process
-and selects the restored query text when reopening the dialog.
+selected on first use. Twig keeps the filters in memory for the app process. The dialog opens with
+an empty query and shows up to 50 files most recently added to the system media library when
+the Files filter is enabled. Clearing the query restores this list.
 Read up to four selected libraries at a time through the private stored-data gate.
 Instant search also queries the system media library (`MediaStore.Files`, external volume) with the same filename
 query and merges those rows with the stored ones, so files created after the last index run are still found. The
-media library contributes files only, reads at most 500 candidates ordered by `DATE_ADDED`, and accepts at most 50
-matches. It needs no additional permission beyond the storage access Twig already requires, and any failure (denied
+media library contributes files only. The provider filters candidates by filename keywords before returning
+them in `DATE_ADDED` order. Twig reads at most 500 of those candidates and accepts up to 50 matches. It needs no additional permission beyond the storage access Twig already requires, and any failure (denied
 access, absent provider, unsupported query) contributes nothing instead of failing the search. Rows are deduplicated
 by backend path. Each source publishes its results as soon as they are ready. A stored row replaces a media-library
 row for the same backend path, regardless of which source finished first.

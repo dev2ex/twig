@@ -74,7 +74,6 @@ private val resultDiff = object : DiffUtil.ItemCallback<InstantIndexHit>() {
 }
 
 internal class InstantIndexSearchState {
-    var query = ""
     // Null includes all libraries, even ones added between searches.
     var selectedSources: Set<FileIndexSource>? = null
     var includeDirectories = true
@@ -121,7 +120,6 @@ internal fun showInstantIndexSearch(
     val input = EditText(activity).apply {
         setSingleLine()
         setHint(R.string.action_search)
-        setText(state.query)
         background = null
         minHeight = dp(48)
         setPaddingRelative(dp(4), 0, dp(4), 0)
@@ -334,7 +332,7 @@ internal fun showInstantIndexSearch(
         hits = emptyList()
         failed = false
         failedSources.clear()
-        searching = text.isNotEmpty() || labels.isEmpty()
+        searching = text.isNotEmpty() || state.includeFiles || labels.isEmpty()
         render()
         search = activity.lifecycleScope.launch {
             var matcher: InstantIndexMatcher? = null
@@ -350,12 +348,16 @@ internal fun showInstantIndexSearch(
                 coroutineScope {
                     // The system media library knows files the index has not recorded yet.
                     // Only file matches from the media library are included.
-                    if (queryMatcher != null && includeFiles) launch mediaSearch@{
+                    if (includeFiles) launch mediaSearch@{
                         val matches: List<InstantIndexHit> = try {
                             withContext(Dispatchers.IO) {
                                 val queryContext = coroutineContext
                                 MediaStoreSearch.search(activity, queryMatcher) { queryContext.ensureActive() }
-                                    .map { file -> InstantIndexHit(null, file, queryMatcher.relevance(file.name)) }
+                                    .map { file ->
+                                        val relevance = queryMatcher?.relevance(file.name)
+                                            ?: InstantIndexRelevance(true, 0, 0)
+                                        InstantIndexHit(null, file, relevance)
+                                    }
                             }
                         } catch (e: CancellationException) {
                             throw e
@@ -367,7 +369,7 @@ internal fun showInstantIndexSearch(
                             return@mediaSearch
                         }
                         if (matches.isNotEmpty()) {
-                            hits = mergeInstantIndexHits(hits, matches)
+                            hits = if (queryMatcher == null) matches else mergeInstantIndexHits(hits, matches)
                             render(matcher = queryMatcher)
                         }
                     }
@@ -553,8 +555,7 @@ internal fun showInstantIndexSearch(
         onDismiss(dialog)
     }
     activity.lifecycle.addObserver(lifecycleObserver)
-    input.doAfterTextChanged { text ->
-        state.query = text.toString()
+    input.doAfterTextChanged {
         query()
     }
     dialog.window?.apply {
@@ -564,7 +565,6 @@ internal fun showInstantIndexSearch(
     input.requestFocus()
     dialog.show()
     dialog.window?.setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-    input.selectAll()
     query()
     return dialog
 }

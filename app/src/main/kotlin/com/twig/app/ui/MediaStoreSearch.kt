@@ -36,16 +36,16 @@ internal object MediaStoreSearch {
         MediaStore.MediaColumns.DATE_MODIFIED,
     )
 
-    /** Files matching [matcher], newest first, at most [INSTANT_INDEX_LIMIT] accepted rows. */
-    fun search(ctx: Context, matcher: InstantIndexMatcher, checkpoint: () -> Unit): List<XFile> {
+    /** Matching files, or recent files when [matcher] is null, newest added first. */
+    fun search(ctx: Context, matcher: InstantIndexMatcher?, checkpoint: () -> Unit): List<XFile> {
         // Every keyword is a necessary substring, also for wildcard patterns, so SQL can
         // prefilter; the shared matcher still decides what a row really matches.
-        val keywords = matcher.nameQuery.keywords
-        if (keywords.isEmpty()) return emptyList()
+        val keywords = matcher?.nameQuery?.keywords.orEmpty()
         val nameSelection = keywords.joinToString(" AND ") {
             "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\'"
         }
-        val selection = "(format IS NULL OR format != ?) AND $nameSelection"
+        val filesOnly = "(format IS NULL OR format != ?)"
+        val selection = if (nameSelection.isEmpty()) filesOnly else "$filesOnly AND $nameSelection"
         val arguments = (listOf(DIRECTORY_FORMAT.toString()) + keywords.map(::likeArgument)).toTypedArray()
         val order = "${MediaStore.MediaColumns.DATE_ADDED} DESC"
         val cursor = try {
@@ -66,7 +66,7 @@ internal object MediaStoreSearch {
                 checkpoint()
                 val path = rows.getStringOrNull(pathColumn) ?: continue
                 val name = rows.getStringOrNull(nameColumn) ?: path.substringAfterLast('/')
-                if (path.isBlank() || name.isBlank() || !matcher.nameQuery.matches(name)) continue
+                if (path.isBlank() || name.isBlank() || matcher?.nameQuery?.matches?.invoke(name) == false) continue
                 found.putIfAbsent(path, XFile("file", path, isDir = false,
                     size = rows.getLongOrZero(sizeColumn),
                     lastModified = rows.getLongOrZero(modifiedColumn) * 1000L,
