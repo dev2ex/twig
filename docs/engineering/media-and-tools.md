@@ -65,6 +65,11 @@ moves the current and cached adjacent images together with a 12 dp gap. A short 
 returns to the current image unless released with a fling in the same direction.
 For an uncached adjacent image, a committed swipe keeps the current image visible
 with a loading indicator, then slides in the new image when decoding finishes.
+A reverse page swipe while the current image is still visible cancels the pending
+manual turn and preserves the visible image's zoom and pan. The pending load
+continues with the loading indicator visible and caches a successfully decoded
+still image without changing the displayed page. Still-image prefetch and
+foreground loading share an in-flight decode for the same path.
 If loading fails during manual browsing, the viewer stays on that page and shows
 a dark gray square fitted to the viewport. The square supports the same zoom, pan,
 and swipe transitions as other images. Once prefetch or foreground decoding
