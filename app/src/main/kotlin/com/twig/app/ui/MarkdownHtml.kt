@@ -56,8 +56,10 @@ object MarkdownHtml {
                 closeLists()
                 // Wrapped in a scroller: a wide table has to scroll on its own rather than either
                 // squeeze its columns to shreds or push the whole page sideways. See TABLE_WRAP_CLASS.
-                body.append("<div class=\"$TABLE_WRAP_CLASS\"><table><thead><tr>")
-                for (h in splitRow(trimmed)) body.append("<th dir=\"auto\">").append(inline(h)).append("</th>")
+                val headers = splitRow(trimmed)
+                val direction = if (startsRtl(headers.joinToString(" "))) "rtl" else "ltr"
+                body.append("<div class=\"$TABLE_WRAP_CLASS\" dir=\"$direction\"><table><thead><tr>")
+                for (h in headers) body.append("<th dir=\"auto\">").append(inline(h)).append("</th>")
                 body.append("</tr></thead><tbody>\n")
                 i += 2
                 while (i < lines.size && lines[i].isNotBlank() && lines[i].contains('|')) {
@@ -82,17 +84,21 @@ object MarkdownHtml {
                 closeLists()
                 body.append("<blockquote dir=\"auto\">")
                 val paragraph = StringBuilder()
+                var firstParagraph = true
                 while (i < lines.size && lines[i].trimStart().startsWith(">")) {
                     val content = lines[i++].trimStart().removePrefix(">").trimStart()
                     if (content.isBlank()) {
-                        appendParagraph(body, paragraph)
-                        paragraph.clear()
+                        if (paragraph.isNotEmpty()) {
+                            appendParagraph(body, paragraph, autoDirection = !firstParagraph)
+                            firstParagraph = false
+                            paragraph.clear()
+                        }
                     } else {
                         if (paragraph.isNotEmpty()) paragraph.append('\n')
                         paragraph.append(content)
                     }
                 }
-                appendParagraph(body, paragraph)
+                appendParagraph(body, paragraph, autoDirection = !firstParagraph)
                 body.append("</blockquote>\n")
                 continue
             }
@@ -134,10 +140,26 @@ object MarkdownHtml {
             "<style>$CSS</style></head><body>$body</body></html>"
     }
 
-    private fun appendParagraph(body: StringBuilder, text: StringBuilder) {
+    private fun appendParagraph(body: StringBuilder, text: StringBuilder, autoDirection: Boolean = true) {
         if (text.isNotEmpty()) {
-            body.append("<p dir=\"auto\">").append(inline(text.toString())).append("</p>\n")
+            // The first paragraph in a quote inherits direction so the quote can inspect its text.
+            body.append(if (autoDirection) "<p dir=\"auto\">" else "<p>")
+                .append(inline(text.toString())).append("</p>\n")
         }
+    }
+
+    private fun startsRtl(text: String): Boolean {
+        var offset = 0
+        while (offset < text.length) {
+            val codePoint = text.codePointAt(offset)
+            when (Character.getDirectionality(codePoint)) {
+                Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+            }
+            offset += Character.charCount(codePoint)
+        }
+        return false
     }
 
     private fun isBlockStart(t: String): Boolean =
@@ -276,8 +298,9 @@ object MarkdownHtml {
         table { border-collapse: collapse; margin: 0; width: max-content; }
         th, td { border: 1px solid #d0d7de; padding: 6px 12px; }
         th { font-weight: 600; }
-        ul, ol { padding-left: 1.6em; margin: .6em 0; }
-        li[dir="auto"]:dir(rtl) { list-style-position: inside; }
+        ul, ol { padding: 0; margin: .6em 0; }
+        li { margin-inline-start: 1.6em; }
+        li[dir="auto"]:dir(rtl) { list-style-position: inside; margin-inline-start: 0; }
         img { max-width: 100%; }
         hr { border: none; height: 1px; background: rgba(128,128,128,.3); margin: 1.2em 0; }
         @media (prefers-color-scheme: dark) {
