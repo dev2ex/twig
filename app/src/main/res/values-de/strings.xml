@@ -1269,6 +1269,7 @@
     <string name="index_import_limit">Der Index überschreitet das Speicherlimit.</string>
     <string name="index_title">Index</string>
     <string name="index_local_source">Lokale Dateien</string>
+    <string name="index_media_store">System-Medienbibliothek</string>
     <string name="index_delete">Index löschen</string>
     <string name="index_delete_exclude">Von künftigen Scans ausschließen</string>
     <string name="index_go_to_directory">Zum übergeordneten Ordner</string>

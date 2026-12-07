@@ -1269,6 +1269,7 @@
     <string name="index_import_limit">L’index dépasse la limite de stockage.</string>
     <string name="index_title">Index</string>
     <string name="index_local_source">Fichiers locaux</string>
+    <string name="index_media_store">Médiathèque système</string>
     <string name="index_delete">Supprimer l’index</string>
     <string name="index_delete_exclude">Exclure des analyses ultérieures</string>
     <string name="index_go_to_directory">Aller au dossier contenant</string>

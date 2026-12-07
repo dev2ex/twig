@@ -1296,6 +1296,7 @@
     <string name="index_import_limit">Chỉ mục vượt giới hạn lưu trữ.</string>
     <string name="index_title">Chỉ mục</string>
     <string name="index_local_source">Tệp cục bộ</string>
+    <string name="index_media_store">Thư viện phương tiện hệ thống</string>
     <string name="index_delete">Xóa chỉ mục</string>
     <string name="index_delete_exclude">Loại trừ khỏi các lần quét sau</string>
     <string name="index_go_to_directory">Đi đến thư mục chứa</string>

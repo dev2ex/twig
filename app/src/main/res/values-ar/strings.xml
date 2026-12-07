@@ -1306,6 +1306,7 @@
     <string name="index_import_limit">يتجاوز الفهرس حد التخزين.</string>
     <string name="index_title">الفهرس</string>
     <string name="index_local_source">الملفات المحلية</string>
+    <string name="index_media_store">مكتبة وسائط النظام</string>
     <string name="index_delete">حذف الفهرس</string>
     <string name="index_delete_exclude">استبعاد من عمليات الفحص المستقبلية</string>
     <string name="index_go_to_directory">الانتقال إلى المجلد الحاوي</string>

@@ -1306,6 +1306,7 @@
     <string name="index_import_limit">索引超過儲存空間限制。</string>
     <string name="index_title">索引</string>
     <string name="index_local_source">本機檔案</string>
+    <string name="index_media_store">系統媒體庫</string>
     <string name="index_delete">刪除索引</string>
     <string name="index_delete_exclude">從後續掃描中排除</string>
     <string name="index_go_to_directory">跳至所在目錄</string>

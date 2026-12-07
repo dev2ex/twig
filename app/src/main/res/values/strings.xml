@@ -1411,6 +1411,7 @@
     <string name="index_import_limit">The index exceeds the storage limit.</string>
     <string name="index_title">Index</string>
     <string name="index_local_source">Local files</string>
+    <string name="index_media_store">System media library</string>
     <string name="index_delete">Delete index</string>
     <string name="index_delete_exclude">Exclude from future scans</string>
     <string name="index_go_to_directory">Go to containing directory</string>

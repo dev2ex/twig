@@ -1302,6 +1302,7 @@
     <string name="index_import_limit">अनुक्रमणिका संग्रहण सीमा से अधिक है।</string>
     <string name="index_title">अनुक्रमणिका</string>
     <string name="index_local_source">स्थानीय फ़ाइलें</string>
+    <string name="index_media_store">सिस्टम मीडिया लाइब्रेरी</string>
     <string name="index_delete">अनुक्रमणिका हटाएँ</string>
     <string name="index_delete_exclude">आगे की स्कैनिंग से बाहर रखें</string>
     <string name="index_go_to_directory">मूल फ़ोल्डर पर जाएँ</string>

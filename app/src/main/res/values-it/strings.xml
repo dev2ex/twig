@@ -1280,6 +1280,7 @@
     <string name="index_import_limit">L’indice supera il limite di archiviazione.</string>
     <string name="index_title">Indice</string>
     <string name="index_local_source">File locali</string>
+    <string name="index_media_store">Libreria multimediale di sistema</string>
     <string name="index_delete">Elimina indice</string>
     <string name="index_delete_exclude">Escludi dalle scansioni future</string>
     <string name="index_go_to_directory">Vai alla cartella contenitore</string>

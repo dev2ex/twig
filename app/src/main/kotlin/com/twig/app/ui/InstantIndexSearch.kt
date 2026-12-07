@@ -7,8 +7,9 @@ import com.twig.core.XFile
 
 internal const val INSTANT_INDEX_LIMIT = 50
 
+/** A hit from a stored library, or from the system media library when [library] is null. */
 internal data class InstantIndexHit(
-    val library: IndexLibrary,
+    val library: IndexLibrary?,
     val file: XFile,
     val relevance: InstantIndexRelevance,
 )
@@ -56,7 +57,7 @@ internal val instantIndexOrder = compareByDescending<InstantIndexHit> { it.relev
     .thenBy { it.relevance.gap }
     .thenComparator { a, b -> a.file.name.compareTo(b.file.name, ignoreCase = true) }
     .thenBy { it.file.path }
-    .thenBy { it.library.source.id }
+    .thenBy { it.library?.source?.id ?: "" }
 
 internal fun searchInstantIndexLibrary(
     runtime: FileIndexRuntime,
@@ -77,4 +78,25 @@ internal fun searchInstantIndexLibrary(
         true
     }
     return hits
+}
+
+/**
+ * Merge [added] into [current], keeping one row per backend path.
+ *
+ * A stored-library row wins over a media-library row for the same path: it carries the
+ * library label and the index's own metadata. Rows from one library are never duplicated
+ * by a later library that reaches the same path through an alias.
+ */
+internal fun mergeInstantIndexHits(
+    current: List<InstantIndexHit>,
+    added: List<InstantIndexHit>,
+): List<InstantIndexHit> {
+    if (added.isEmpty()) return current
+    val merged = LinkedHashMap<String, InstantIndexHit>(current.size + added.size)
+    for (hit in current + added) {
+        val key = hit.file.scheme + "\u0000" + hit.file.path
+        val existing = merged[key]
+        if (existing == null || (existing.library == null && hit.library != null)) merged[key] = hit
+    }
+    return merged.values.sortedWith(instantIndexOrder)
 }

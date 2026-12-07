@@ -1285,6 +1285,7 @@
     <string name="index_import_limit">O índice excede o limite de armazenamento.</string>
     <string name="index_title">Índice</string>
     <string name="index_local_source">Arquivos locais</string>
+    <string name="index_media_store">Biblioteca de mídia do sistema</string>
     <string name="index_delete">Excluir índice</string>
     <string name="index_delete_exclude">Ignorar em futuras verificações</string>
     <string name="index_go_to_directory">Ir para a pasta que contém</string>

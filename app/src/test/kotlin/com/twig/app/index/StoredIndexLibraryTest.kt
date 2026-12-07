@@ -3,8 +3,10 @@ package com.twig.app.index
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.ui.IndexNameQuery
+import com.twig.app.ui.InstantIndexHit
 import com.twig.app.ui.InstantIndexMatcher
 import com.twig.app.ui.instantIndexOrder
+import com.twig.app.ui.mergeInstantIndexHits
 import com.twig.app.ui.searchInstantIndexLibrary
 import com.twig.core.XFile
 import org.junit.Assert.*
@@ -86,6 +88,32 @@ class StoredIndexLibraryTest {
                 assertEquals(pattern, expected, popup.map { it.file.name }.toSet())
                 assertEquals(pattern, expected, browser)
             }
+        }
+    }
+
+    @Test fun mediaLibraryRowsAreDeduplicatedAgainstStoredLibraries() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        File(ctx.noBackupFilesDir, "file-index").deleteRecursively()
+        FileIndexRuntime(ctx, volumes = { error("Search must remain offline") }).use { runtime ->
+            val source = FileIndexSource.of("file", "dedupe", "/", "saved")
+            runtime.repository(source).begin(IndexEntry("/", "/", "/", IndexKind.DIRECTORY), "fixture")!!.use { writer ->
+                assertTrue(writer.listing("/", listOf(
+                    IndexEntry("/known.txt", "/known.txt", "known.txt", IndexKind.FILE),
+                ), coveredMs = 100))
+                assertTrue(writer.finish())
+            }
+            val library = IndexLibrary(source)
+            val matcher = InstantIndexMatcher("t")
+            val indexed = searchInstantIndexLibrary(runtime, library, matcher) {}
+            val media = listOf("/known.txt", "/fresh.txt").map { path ->
+                InstantIndexHit(null, XFile("file", path, isDir = false), matcher.relevance(path.substringAfterLast('/')))
+            }
+            val merged = mergeInstantIndexHits(media, indexed)
+            assertEquals(2, merged.size)
+            assertEquals(setOf("/known.txt", "/fresh.txt"), merged.map { it.file.path }.toSet())
+            // The stored row wins: it carries the library label and index metadata.
+            assertEquals(library.source, merged.single { it.file.path == "/known.txt" }.library?.source)
+            assertNull(merged.single { it.file.path == "/fresh.txt" }.library)
         }
     }
 

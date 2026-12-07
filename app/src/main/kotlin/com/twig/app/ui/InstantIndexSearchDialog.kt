@@ -68,7 +68,7 @@ private class InstantIndexResultRow(
 
 private val resultDiff = object : DiffUtil.ItemCallback<InstantIndexHit>() {
     override fun areItemsTheSame(old: InstantIndexHit, new: InstantIndexHit): Boolean =
-        old.library.source == new.library.source && old.file.path == new.file.path
+        old.library?.source == new.library?.source && old.file.path == new.file.path
 
     override fun areContentsTheSame(old: InstantIndexHit, new: InstantIndexHit): Boolean = old == new
 }
@@ -173,7 +173,7 @@ internal fun showInstantIndexSearch(
         val path = if (file.isDir) file.path else file.parentPath
         dialog.dismiss()
         if (file.isDir) {
-            pane.jumpToHistory(HistoryEntry("dir", path, hit.library.connection?.label().orEmpty()))
+            pane.jumpToHistory(HistoryEntry("dir", path, hit.library?.connection?.label().orEmpty()))
         } else {
             pane.reveal(XFile(file.scheme, path, isDir = true), focus = file)
         }
@@ -185,9 +185,12 @@ internal fun showInstantIndexSearch(
         opening = activity.lifecycleScope.launch {
             try {
                 val target = withContext(Dispatchers.IO) {
-                    val library = FileIndexes.runtime(activity).libraries().firstOrNull { it.source == hit.library.source }
-                        ?: return@withContext null
-                    val scheme = library.connection?.let { viewModel.schemeForConn(it, recheck = true) } ?: "file"
+                    // A media-library row has no library; its path is local by definition.
+                    val scheme = hit.library?.let { library ->
+                        val current = FileIndexes.runtime(activity).libraries()
+                            .firstOrNull { it.source == library.source } ?: return@withContext null
+                        current.connection?.let { viewModel.schemeForConn(it, recheck = true) } ?: "file"
+                    } ?: "file"
                     if (scheme != hit.file.scheme) return@withContext null
                     viewModel.resolveIndexedEntry(hit.file)
                 }
@@ -280,13 +283,15 @@ internal fun showInstantIndexSearch(
                     setSpan(BackgroundColorSpan(MATCH_BACKGROUND), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
-            holder.source.text = labels[hit.library.source]
+            holder.source.text = hit.library?.source?.let(labels::get)
+                ?: activity.getString(R.string.index_media_store)
             val sourceIcon = ContextCompat.getDrawable(activity, FileIcons.sourceIconRes(file.scheme))?.apply {
                 setBounds(0, 0, dp(14), dp(14))
             }
             holder.source.setCompoundDrawablesRelative(sourceIcon, null, null, null)
             holder.path.text = file.parentPath
-            if (thumbnailsEnabled) Thumbs.bind(holder.icon, file, fixedSize = true, indexed = true)
+            // Indexed rows reuse cached previews only; a media-library row is an ordinary local file.
+            if (thumbnailsEnabled) Thumbs.bind(holder.icon, file, fixedSize = true, indexed = hit.library != null)
         }
 
         override fun onViewRecycled(holder: InstantIndexResultRow) {
@@ -308,9 +313,10 @@ internal fun showInstantIndexSearch(
             searching -> activity.getString(R.string.info_loading)
             failedSources.isNotEmpty() -> activity.getString(R.string.err_read_failed,
                 failedSources.mapNotNull(labels::get).joinToString(" · "))
-            labels.isEmpty() -> activity.getString(R.string.index_instant_empty)
-            (!state.includeDirectories && !state.includeFiles) ||
-                state.selectedSources?.none { it in labels } == true -> activity.getString(R.string.msg_no_selection)
+            labels.isEmpty() && hits.isEmpty() -> activity.getString(R.string.index_instant_empty)
+            hits.isEmpty() && ((!state.includeDirectories && !state.includeFiles) ||
+                (!state.includeFiles && state.selectedSources?.none { it in labels } == true)) ->
+                activity.getString(R.string.msg_no_selection)
             hits.isEmpty() && input.text.isNotBlank() -> activity.getString(R.string.pattern_no_matches)
             else -> null
         }
@@ -334,19 +340,54 @@ internal fun showInstantIndexSearch(
             var matcher: InstantIndexMatcher? = null
             try {
                 if (text.isNotEmpty()) delay(180)
-                val runtime = FileIndexes.runtime(activity)
-                val libraries = withContext(Dispatchers.IO) { runtime.libraries() }
-                labels = libraries.zip(indexLibraryLabels(activity, libraries))
-                    .associate { (library, label) -> library.source to label }
-                filter.isEnabled = labels.isNotEmpty()
-                filter.alpha = if (filter.isEnabled) 1f else 0.45f
-                val selectedLibraries = libraries.filter { state.selectedSources?.contains(it.source) != false }
                 val includeDirectories = state.includeDirectories
                 val includeFiles = state.includeFiles
-                if (text.isNotEmpty() && selectedLibraries.isNotEmpty() && (includeDirectories || includeFiles)) {
-                    val queryMatcher = withContext(Dispatchers.Default) { InstantIndexMatcher(text) }
-                    matcher = queryMatcher
-                    coroutineScope {
+                val selectedSources = state.selectedSources
+                val queryMatcher = text.takeIf { it.isNotEmpty() }?.let {
+                    withContext(Dispatchers.Default) { InstantIndexMatcher(it) }
+                }
+                matcher = queryMatcher
+                coroutineScope {
+                    // The system media library knows files the index has not recorded yet.
+                    // Only file matches from the media library are included.
+                    if (queryMatcher != null && includeFiles) launch mediaSearch@{
+                        val matches: List<InstantIndexHit> = try {
+                            withContext(Dispatchers.IO) {
+                                val queryContext = coroutineContext
+                                MediaStoreSearch.search(activity, queryMatcher) { queryContext.ensureActive() }
+                                    .map { file -> InstantIndexHit(null, file, queryMatcher.relevance(file.name)) }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            return@mediaSearch // A supplement never fails the whole search.
+                        }
+                        if (!dialog.isShowing || Secrets.locked(activity)) {
+                            dialog.dismiss()
+                            return@mediaSearch
+                        }
+                        if (matches.isNotEmpty()) {
+                            hits = mergeInstantIndexHits(hits, matches)
+                            render(matcher = queryMatcher)
+                        }
+                    }
+                    val (runtime, libraries) = try {
+                        withContext(Dispatchers.IO) {
+                            val runtime = FileIndexes.runtime(activity)
+                            runtime to runtime.libraries()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        failed = true
+                        return@coroutineScope
+                    }
+                    labels = libraries.zip(indexLibraryLabels(activity, libraries))
+                        .associate { (library, label) -> library.source to label }
+                    filter.isEnabled = labels.isNotEmpty()
+                    filter.alpha = if (filter.isEnabled) 1f else 0.45f
+                    val selectedLibraries = libraries.filter { selectedSources?.contains(it.source) != false }
+                    if (queryMatcher != null && selectedLibraries.isNotEmpty() && (includeDirectories || includeFiles)) {
                         for (library in selectedLibraries) launch librarySearch@{
                             val matches: List<InstantIndexHit> = try {
                                 withContext(indexSearchDispatcher) {
@@ -372,7 +413,7 @@ internal fun showInstantIndexSearch(
                                 return@librarySearch
                             }
                             if (matches.isNotEmpty()) {
-                                hits = (hits + matches).sortedWith(instantIndexOrder)
+                                hits = mergeInstantIndexHits(hits, matches)
                                 render(matcher = queryMatcher)
                             }
                         }
@@ -381,7 +422,6 @@ internal fun showInstantIndexSearch(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                hits = emptyList()
                 failed = true
             }
             if (!dialog.isShowing || Secrets.locked(activity)) {

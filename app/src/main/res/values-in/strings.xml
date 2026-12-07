@@ -1268,6 +1268,7 @@
     <string name="index_import_limit">Indeks melebihi batas penyimpanan.</string>
     <string name="index_title">Indeks</string>
     <string name="index_local_source">Berkas lokal</string>
+    <string name="index_media_store">Pustaka media sistem</string>
     <string name="index_delete">Hapus indeks</string>
     <string name="index_delete_exclude">Kecualikan dari pemindaian berikutnya</string>
     <string name="index_go_to_directory">Buka folder induk</string>

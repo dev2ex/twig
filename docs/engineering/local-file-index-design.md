@@ -107,6 +107,13 @@ the input selects libraries and entry types. All libraries, files and folders ar
 selected on first use. Twig keeps the query and filters in memory for the app process
 and selects the restored query text when reopening the dialog.
 Read up to four selected libraries at a time through the private stored-data gate.
+Instant search also queries the system media library (`MediaStore.Files`, external volume) with the same filename
+query and merges those rows with the stored ones, so files created after the last index run are still found. The
+media library contributes files only, reads at most 500 candidates ordered by `DATE_ADDED`, and accepts at most 50
+matches. It needs no additional permission beyond the storage access Twig already requires, and any failure (denied
+access, absent provider, unsupported query) contributes nothing instead of failing the search. Rows are deduplicated
+by backend path. Each source publishes its results as soon as they are ready. A stored row replaces a media-library
+row for the same backend path, regardless of which source finished first.
 The Index browser and instant search prepare the same filename query once per request
 and reuse it for each library. Plain queries require every keyword in the name.
 Wildcards use the same matcher as ordinary search. SQLite applies the instant search

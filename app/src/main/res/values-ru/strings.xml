@@ -1339,6 +1339,7 @@
     <string name="index_import_limit">Индекс превышает лимит хранилища.</string>
     <string name="index_title">Индекс</string>
     <string name="index_local_source">Локальные файлы</string>
+    <string name="index_media_store">Системная медиатека</string>
     <string name="index_delete">Удалить индекс</string>
     <string name="index_delete_exclude">Исключить из будущих сканирований</string>
     <string name="index_go_to_directory">Перейти в содержащую папку</string>

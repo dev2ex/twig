@@ -1294,6 +1294,7 @@
     <string name="index_import_limit">Dizin depolama sınırını aşıyor.</string>
     <string name="index_title">Dizin</string>
     <string name="index_local_source">Yerel dosyalar</string>
+    <string name="index_media_store">Sistem medya kitaplığı</string>
     <string name="index_delete">Dizini sil</string>
     <string name="index_delete_exclude">Sonraki taramalarda hariç tut</string>
     <string name="index_go_to_directory">Üst klasöre git</string>
