@@ -20,6 +20,7 @@ import com.twig.app.TextEncodingStore
 import com.twig.app.TextCodec
 import com.twig.app.ui.EditorFileActions
 import com.twig.app.ui.SaveAsDialog
+import com.twig.app.ui.TextPreview
 import com.twig.app.TwigActivity
 import com.twig.core.XFile
 import com.twig.core.edit.ReplaceMode
@@ -135,7 +136,9 @@ open class LargeEditorActivity : TwigActivity() {
     private var previewMode = false
     private var previewHome = false
     private val previewFormat: String? get() = intent.getStringExtra("previewFormat")
-    private var preview: com.twig.app.ui.TextPreview? = null
+    private var preview: TextPreview? = null
+    private val isHtmlPreview: Boolean
+        get() = (previewFormat ?: currentFile().extension) in listOf("html", "htm", "xhtml")
     private var previewQuery = ""
     private var convertingSaveAs = false
 
@@ -215,9 +218,8 @@ open class LargeEditorActivity : TwigActivity() {
         val previewable = previewFormat != null || com.twig.app.OpenFiles.isPreviewable(initialFile)
         previewHome = intent.getBooleanExtra("preview", false) && previewable
         if (previewable) {
-            preview = com.twig.app.ui.TextPreview(this, { currentFile() }) { active, count ->
-                if (previewMode) toolbar.subtitle = "${session.charset.name()} · " +
-                    if (count == 0) "0" else "${active + 1}/$count"
+            preview = TextPreview(this, ::currentFile, saveAs) { active, count ->
+                if (previewMode) toolbar.subtitle = if (count == 0) "0" else "${active + 1}/$count"
             }.also { it.web.id = R.id.webview; it.web.visibility = View.GONE; body.addView(it.web, FrameLayout.LayoutParams(-1, -1)) }
         }
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -227,7 +229,14 @@ open class LargeEditorActivity : TwigActivity() {
         editItem = toolbar.menu.add(0, R.id.viewer_edit, 0, R.string.viewer_edit).apply {
             setIcon(R.drawable.ic_edit); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener {
-                if (session.writable) enterEdit()
+                if (previewMode && isHtmlPreview && !session.initialized) {
+                    openSource(openEditor = true)
+                } else if (session.writable) {
+                    enterEdit()
+                } else if (previewMode && isHtmlPreview) {
+                    showSource()
+                    updateEncodingActions()
+                }
                 true
             }
         }
@@ -309,9 +318,7 @@ open class LargeEditorActivity : TwigActivity() {
                 editor.changeTextSize(com.twig.app.Prefs.viewerTextSize(this) + delta); true
             }
         }
-        toolbar.menu.add(R.string.viewer_load_external_resources).setOnMenuItemClickListener {
-            preview?.loadExternalResources = true; true
-        }
+        preview?.addActions(toolbar.menu)
         fastScroll.onDrag = { fraction, _ -> seekTo(fraction) }
         editor.onViewportChanged = { syncScrollBar(); updateFollowingRows(); updateSearchHighlights(); updateScopeButton() }
         editor.onDelta = { start, end, text ->
@@ -357,8 +364,24 @@ open class LargeEditorActivity : TwigActivity() {
         val preferred = intent.getStringExtra("charset")?.let { runCatching { Charset.forName(it) }.getOrNull() }
             ?: if (intent.getBooleanExtra("encoding_manual", false)) null else TextEncodingStore.get(this, XFile(scheme, path, false))
         selectedCharset = preferred
+        if (previewHome && isHtmlPreview && !editMode && !session.sourceConflict &&
+            (savedInstanceState?.getBoolean("rendered_preview", true) != false)
+        ) {
+            if (intent.getBooleanExtra("encoding_manual", false)) {
+                TextEncodingStore.put(this, initialFile, selectedCharset)
+            }
+            showPreview()
+            restoreSearch(savedInstanceState, restoreDocument)
+        } else {
+            openSource(savedInstanceState, restoreDocument)
+        }
+    }
+
+    private fun openSource(savedInstanceState: Bundle? = null, restoreDocument: Boolean = false, openEditor: Boolean = false) {
+        val file = intentFile()
+        val preferred = selectedCharset
         run({
-            openUnified(XFile(scheme, path, false), preferred)
+            openUnified(file, preferred)
             val pendingInput = restoreDocument && savedInstanceState!!.getBoolean("pending_document_input")
             val caret = if (restoreDocument && !pendingInput) savedInstanceState!!.getLong("caret").coerceIn(documentBom.toLong(), document.size) else cursor
             val at = if (intent.hasExtra("reload_offset") && !restoreDocument) intent.getLongExtra("reload_offset", 0).coerceIn(documentBom.toLong(), document.size)
@@ -367,7 +390,12 @@ open class LargeEditorActivity : TwigActivity() {
             Triple(if (sourceConflict && conflictWindow != null) conflictWindow!! else window(at), document.size, caret)
         }) { (window, size, caret) ->
             fileSize = size; uiDirty = session.document.dirty
-            if (!session.writable) editMode = false
+            if (openEditor) {
+                showSource()
+                editMode = session.writable
+            } else if (!session.writable) {
+                editMode = false
+            }
             editor.editable = editMode && session.writable && !session.sourceConflict
             rememberEncoding()
             updateEncodingActions()
@@ -376,19 +404,25 @@ open class LargeEditorActivity : TwigActivity() {
                 editor.selectRange(savedInstanceState.getLong("selection_start").coerceIn(session.documentBom.toLong(), size),
                     savedInstanceState.getLong("selection_end").coerceIn(session.documentBom.toLong(), size))
             if (session.sourceConflict) sourceConflictDialog()
-            else if (previewHome && !editMode) showPreview()
-            if (savedInstanceState != null) {
-                findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
-                searchMatchCase = savedInstanceState.getBoolean("searchMatchCase", true)
-                caseButton.isChecked = searchMatchCase
-                searchMode = ReplaceMode.entries[savedInstanceState.getInt("searchMode", 0).coerceIn(0, 2)]
-                modeButton.text = when (searchMode) { ReplaceMode.LITERAL -> "Ab"; ReplaceMode.REGEX_LINES -> ".*"; else -> "↵.*" }
-                searchScope = SearchScope.entries.firstOrNull { it.name == savedInstanceState.getString("searchScope") } ?: SearchScope.FILE
-                if (restoreDocument && savedInstanceState.containsKey("searchStart")) searchRange = savedInstanceState.getLong("searchStart") to savedInstanceState.getLong("searchEnd")
-                else if (searchScope == SearchScope.SELECTION) searchScope = SearchScope.FILE
-                updateScopeButton()
-                if (savedInstanceState.getBoolean("searchOpen")) searchPanel.visibility = View.VISIBLE
+            else if (!openEditor && previewHome && !editMode && savedInstanceState?.getBoolean("rendered_preview", true) != false) {
+                showPreview()
             }
+            restoreSearch(savedInstanceState, restoreDocument)
+        }
+    }
+
+    private fun restoreSearch(savedInstanceState: Bundle?, restoreDocument: Boolean) {
+        if (savedInstanceState != null) {
+            findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
+            searchMatchCase = savedInstanceState.getBoolean("searchMatchCase", true)
+            caseButton.isChecked = searchMatchCase
+            searchMode = ReplaceMode.entries[savedInstanceState.getInt("searchMode", 0).coerceIn(0, 2)]
+            modeButton.text = when (searchMode) { ReplaceMode.LITERAL -> "Ab"; ReplaceMode.REGEX_LINES -> ".*"; else -> "↵.*" }
+            searchScope = SearchScope.entries.firstOrNull { it.name == savedInstanceState.getString("searchScope") } ?: SearchScope.FILE
+            if (restoreDocument && savedInstanceState.containsKey("searchStart")) searchRange = savedInstanceState.getLong("searchStart") to savedInstanceState.getLong("searchEnd")
+            else if (searchScope == SearchScope.SELECTION) searchScope = SearchScope.FILE
+            updateScopeButton()
+            if (savedInstanceState.getBoolean("searchOpen")) searchPanel.visibility = View.VISIBLE
         }
     }
 
@@ -424,22 +458,45 @@ open class LargeEditorActivity : TwigActivity() {
             } catch (e: Exception) { session.pendingTextAction = null; error(e) }
         }
     }
+    private fun showSource() {
+        previewMode = false
+        preview?.hide()
+        editor.visibility = if (readOnlyVisible) View.GONE else View.VISIBLE
+        readOnlyPanel.visibility = if (readOnlyVisible) View.VISIBLE else View.GONE
+        fastScroll.visibility = if (readOnlyVisible) View.GONE else View.VISIBLE
+        syncScrollBar()
+    }
+
     private fun enterEdit() {
         if (session.sourceConflict) { sourceConflictDialog(); return }
-        previewMode = false; preview?.web?.visibility = View.GONE; preview?.web?.onPause()
-        editor.visibility = View.VISIBLE; fastScroll.visibility = View.VISIBLE
+        showSource()
         editMode = true; editor.editable = session.writable; updateEncodingActions()
     }
+
     private fun showPreview() {
-        if (preview == null || !session.fullText || session.document.size > com.twig.core.edit.EditorLimits.SMALL_FILE_BYTES * 2) {
-            Toast.makeText(this, R.string.editor_large_preview, Toast.LENGTH_LONG).show(); return
+        val viewer = preview ?: return
+        fun show() {
+            previewMode = true
+            previewQuery = ""
+            editor.visibility = View.GONE
+            fastScroll.visibility = View.GONE
+            horizontalScroll.isEnabled = false
+            readOnlyPanel.visibility = View.GONE
+            viewer.web.visibility = View.VISIBLE
+            viewer.web.onResume()
         }
-        run({ displayText() }) { text ->
-            previewMode = true; editor.visibility = View.GONE; fastScroll.visibility = View.GONE; horizontalScroll.isEnabled = false
-            preview!!.web.visibility = View.VISIBLE; preview!!.web.onResume()
-            val format = previewFormat ?: currentFile().extension
-            preview!!.render(text, format in listOf("html", "htm", "xhtml"))
+        if (isHtmlPreview) {
+            show()
+            viewer.renderHtml(selectedCharset)
             updateEncodingActions()
+        } else if (!session.fullText || session.document.size > com.twig.core.edit.EditorLimits.SMALL_FILE_BYTES * 2) {
+            Toast.makeText(this, R.string.editor_large_preview, Toast.LENGTH_LONG).show()
+        } else {
+            run({ displayText() }) { text ->
+                show()
+                viewer.renderMarkdown(text)
+                updateEncodingActions()
+            }
         }
     }
     private fun offerSaveAs(encoding: Charset? = null) {
@@ -685,7 +742,7 @@ open class LargeEditorActivity : TwigActivity() {
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                 .hideSoftInputFromWindow(findField.windowToken, 0)
             editor.requestFocus()
-        } else if (!busy && session.initialized && editor.finishComposition()) {
+        } else if (!busy && (previewMode || session.initialized && editor.finishComposition())) {
             editor.selectedBytes?.let {
                 searchScope = SearchScope.SELECTION; searchRange = it
             }
@@ -697,15 +754,15 @@ open class LargeEditorActivity : TwigActivity() {
     }
     private fun search(backwards: Boolean, replaceCurrent: Boolean = false) {
         if (replaceCurrent && (!editMode || !session.writable || previewMode)) return
-        if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized || !editor.finishComposition()) return
-        if (searchMode == ReplaceMode.LITERAL && findField.text.isEmpty()) return
-        val old = found
         if (previewMode) {
             val query = findField.text.toString()
             if (query != previewQuery) { previewQuery = query; preview?.web?.findAllAsync(query) }
-            else preview?.web?.findNext(!backwards)
+            else if (query.isNotEmpty()) preview?.web?.findNext(!backwards)
             return
         }
+        if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized || !editor.finishComposition()) return
+        if (searchMode == ReplaceMode.LITERAL && findField.text.isEmpty()) return
+        val old = found
         if (!validateSearchScope()) return
         if (replaceCurrent && old == null) { search(false); return }
         val scope = activeSearchRange()
@@ -1142,22 +1199,28 @@ open class LargeEditorActivity : TwigActivity() {
             item.isVisible = when (item.title) {
                 getString(R.string.viewer_save), getString(R.string.large_editor_replace),
                 getString(R.string.large_editor_undo), getString(R.string.large_editor_redo) -> editMode && !previewMode
-                getString(R.string.viewer_load_external_resources) -> previewMode
+                getString(R.string.viewer_load_external_resources), getString(R.string.viewer_enable_javascript) -> previewMode
                 getString(R.string.viewer_wrap), getString(R.string.viewer_line_numbers), getString(R.string.viewer_theme),
                 getString(R.string.viewer_text_bigger), getString(R.string.viewer_text_smaller) -> !previewMode
                 else -> true
             }
             item.isEnabled = when (item.title) {
-                getString(R.string.settings_text_charsets), getString(R.string.save_as) -> available
+                getString(R.string.settings_text_charsets) -> available || previewMode && isHtmlPreview && !busy
+                getString(R.string.save_as) -> available
+                getString(R.string.viewer_load_external_resources), getString(R.string.viewer_enable_javascript),
+                getString(R.string.large_editor_search) -> previewMode || available && session.initialized && !readOnlyVisible
                 getString(R.string.large_editor_convert_utf8) -> available && session.encodingIssue != LargeEditorSession.EncodingIssue.UNKNOWN
                 else -> available && session.initialized && !readOnlyVisible
             }
         }
-        editItem.isVisible = session.writable && !editMode && !readOnlyVisible
+        editItem.isVisible = !editMode && (previewMode && isHtmlPreview || session.writable && !readOnlyVisible)
+        if (previewMode && isHtmlPreview) editItem.isEnabled = !busy
+        preview?.updateActions(previewMode)
         readOnlyConvert.isEnabled = available && session.encodingIssue != LargeEditorSession.EncodingIssue.UNKNOWN
     }
 
     private fun showReadOnly() {
+        if (previewMode) showSource()
         readOnlyVisible = true; navigationVersion++
         highlightJob?.cancel(); lineJob?.cancel(); seekJob?.cancel(); seekPending = null
         editor.stopScrolling(); editor.editable = false; editor.visibility = View.GONE
@@ -1186,9 +1249,24 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun pickEncoding() {
-        if (busy || saveAs.isSaving || !session.sourceReady || !editor.finishComposition()) return
+        if (busy || saveAs.isSaving || !editor.finishComposition()) return
         val names = (listOf("UTF-8", "UTF-16LE", "UTF-16BE", "GBK", "US-ASCII") + TextCodec.CANDIDATES + "ISO-8859-1").distinct()
         val choices = listOf(getString(R.string.viewer_encoding_auto)) + names
+        if (previewMode && isHtmlPreview && !session.sourceReady) {
+            val checked = selectedCharset?.let { names.indexOf(it.name()) + 1 } ?: 0
+            AlertDialog.Builder(this).setTitle(R.string.settings_text_charsets)
+                .setSingleChoiceItems(choices.toTypedArray(), checked) { dialog, index ->
+                    dialog.dismiss()
+                    val charset = names.getOrNull(index - 1)?.let(Charset::forName)
+                    if (charset != selectedCharset) {
+                        selectedCharset = charset
+                        TextEncodingStore.put(this, currentFile(), charset)
+                        showPreview()
+                    }
+                }.setNegativeButton(android.R.string.cancel, null).show()
+            return
+        }
+        if (!session.sourceReady) return
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
         val spinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@LargeEditorActivity, android.R.layout.simple_spinner_dropdown_item, choices)
@@ -1378,7 +1456,9 @@ open class LargeEditorActivity : TwigActivity() {
                         uiDirty = false; show(window); leaveEdit()
                     }
                 }.setNegativeButton(android.R.string.cancel, null).show()
-        } else if (editMode) leaveEdit() else finish()
+        } else if (editMode) leaveEdit()
+        else if (previewHome && isHtmlPreview && !previewMode) showPreview()
+        else finish()
     }
     private fun leaveEdit() {
         editMode = false; editor.editable = false; updateEncodingActions()
@@ -1398,10 +1478,15 @@ open class LargeEditorActivity : TwigActivity() {
             }
         }
     }
+    override fun onStop() {
+        preview?.stop()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         cancelSearchHighlights()
         conflictDialog?.dismiss()
-        preview?.web?.stopLoading(); preview?.web?.destroy()
+        preview?.destroy()
         searchActive?.set(false); searchProcess?.cancel(); searchProcess?.close()
         replacementActive?.set(false); regexProcess?.cancel(); regexProcess?.close()
         replacementDialog?.dismiss(); session.work { discardReplacement() }
@@ -1416,6 +1501,7 @@ open class LargeEditorActivity : TwigActivity() {
         outState.putBoolean("pending_document_input", pending > 0 || documentReplacementPending)
         editor.selectedBytes?.let { outState.putLong("selection_start", it.first); outState.putLong("selection_end", it.second) }
         outState.putBoolean("editing", editMode)
+        outState.putBoolean("rendered_preview", previewMode)
         outState.putLong("offset", editor.viewportByte); outState.putLong("caret", editor.caretByte)
         outState.putString("find", findField.text.toString()); outState.putString("replacement", replaceField.text.toString())
         outState.putBoolean("searchMatchCase", searchMatchCase)

@@ -186,6 +186,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private var pendingLocateLabel: String? = null
     /** Returning from a notification tap: re-attach the transfer progress dialog once the pane is ready (see [transferIntent]). */
     private var pendingShowTransfer = false
+    private var pendingPaneInit = false
     private var instantSearchDialog: androidx.appcompat.app.AppCompatDialog? = null
 
     private val legacyPermLauncher =
@@ -347,6 +348,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
     override fun onPostResume() {
         super.onPostResume()
+        if (pendingPaneInit && !com.twig.app.secure.Secrets.locked(this)) initPanesIfNeeded()
         showPendingIndexScan()
         showPendingInstantSearch()
     }
@@ -487,6 +489,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         // After locking and switching back (or locking elsewhere) must re-enter — onCreate only handles cold start
         if (com.twig.app.secure.Secrets.locked(this)) {
             com.twig.app.ui.SecurityUi.gate(this) {
+                if (pendingPaneInit) initPanesIfNeeded()
                 showPendingIndexScan()
                 showPendingInstantSearch()
             }
@@ -1001,8 +1004,16 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     private fun activePane(): PaneFragment? = paneAt(activeIndex)
 
     private fun initPanesIfNeeded() {
-        if (supportFragmentManager.findFragmentByTag("pane0") == null) {
-            supportFragmentManager.beginTransaction()
+        if (isFinishing || isDestroyed) return
+        val fragments = supportFragmentManager
+        // Authentication or a permission result can arrive after the Activity saves fragment state.
+        if (fragments.isStateSaved) {
+            pendingPaneInit = true
+            return
+        }
+        pendingPaneInit = false
+        if (fragments.findFragmentByTag("pane0") == null) {
+            fragments.beginTransaction()
                 .replace(R.id.pane_a, PaneFragment.newInstance(0), "pane0")
                 .replace(R.id.pane_b, PaneFragment.newInstance(1), "pane1")
                 .commit()

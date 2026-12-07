@@ -7,6 +7,7 @@ import com.twig.core.FsException
 import com.twig.core.FsRegistry
 import com.twig.core.SafeWrite
 import com.twig.core.XFile
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
@@ -39,29 +40,38 @@ internal class TextRead(
  * that's **our** cut, not a flaw in the file's encoding (truncation already disables
  * editing, no need to layer another reason on top).
  */
-internal fun readTextFile(file: XFile, max: Int, charset: Charset? = null, fallback: Boolean = false): TextRead {
-    FsRegistry.of(file).openInput(file).use { input ->
-        val buf = ByteArray(max)
-        var read = 0
-        while (read < buf.size) {
-            val n = input.read(buf, read, buf.size - read)
-            if (n < 0) break
-            read += n
-        }
-        val truncated = input.read() >= 0
-        val d = if (charset == null) TextCodec.decode(buf, 0, read) else {
-            // A viewer limit can split a character. Decode the complete prefix without
-            // accepting malformed bytes elsewhere; truncated documents cannot be edited.
-            var decoded = TextCodec.decodeAs(buf, 0, read, charset)
-            if (truncated) for (cut in 1..minOf(4, read)) {
-                if (decoded != null) break
-                decoded = TextCodec.decodeAs(buf, 0, read - cut, charset)
-            }
-            decoded ?: if (fallback) TextCodec.decode(buf, 0, read)
-                else throw java.nio.charset.CharacterCodingException()
-        }
-        return TextRead(d.text, truncated, d.charset ?: if (truncated) Charsets.UTF_8 else null, d.bom)
+internal fun readTextFile(file: XFile, max: Int, charset: Charset? = null, fallback: Boolean = false): TextRead =
+    FsRegistry.of(file).openInput(file).use { readTextFile(it, max, charset, fallback) }
+
+internal fun readTextFile(
+    input: InputStream,
+    max: Int,
+    charset: Charset? = null,
+    fallback: Boolean = false,
+    sample: Boolean = false,
+): TextRead {
+    val buf = ByteArray(max)
+    var read = 0
+    while (read < buf.size) {
+        val n = input.read(buf, read, buf.size - read)
+        if (n < 0) break
+        read += n
     }
+    val truncated = input.read() >= 0
+    val d = if (charset == null) {
+        TextCodec.decode(buf, 0, read, allowIncompleteTail = sample && truncated)
+    } else {
+        // A viewer limit can split a character. Decode the complete prefix without
+        // accepting malformed bytes elsewhere; truncated documents cannot be edited.
+        var decoded = TextCodec.decodeAs(buf, 0, read, charset)
+        if (truncated) for (cut in 1..minOf(4, read)) {
+            if (decoded != null) break
+            decoded = TextCodec.decodeAs(buf, 0, read - cut, charset)
+        }
+        decoded ?: if (fallback) TextCodec.decode(buf, 0, read)
+            else throw java.nio.charset.CharacterCodingException()
+    }
+    return TextRead(d.text, truncated, d.charset ?: if (truncated) Charsets.UTF_8 else null, d.bom)
 }
 
 /**
