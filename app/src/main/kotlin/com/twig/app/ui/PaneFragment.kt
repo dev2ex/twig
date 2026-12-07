@@ -3197,6 +3197,12 @@ class PaneFragment : Fragment() {
         }
         val actions = ArrayList<MenuAct>()
         if (node.id == "websites") {
+            actions.item(getString(R.string.website_open_url), R.drawable.ic_website) {
+                val context = requireContext()
+                WebsiteDialogs.openAddress(context) { address ->
+                    context.startActivity(WebsiteActivity.browserIntent(context, address))
+                }
+            }
             actions.item(getString(R.string.search_engine), R.drawable.ic_search) {
                 WebSearch.configure(requireContext())
             }
