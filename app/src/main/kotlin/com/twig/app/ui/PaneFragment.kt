@@ -2023,9 +2023,13 @@ class PaneFragment : Fragment() {
     private fun selectionOrCurrent(readOnly: Boolean = false): List<XFile> {
         if (hasSqliteVirtualSelection()) return emptyList()
         // Reading may include a favorite or storage root; mutation keeps the VM's root protections.
-        val current = viewModel.currentSelection() ?: viewModel.currentDir.takeIf { readOnly }?.let {
-            // A filesystem root is readable, but '/' is not a valid destination entry name.
-            if (it.name == "/") it.copy(displayName = "root") else it
+        val current = if (readOnly) {
+            viewModel.currentReadSelection() ?: viewModel.currentDir?.let {
+                // A filesystem root is readable, but '/' is not a valid destination entry name.
+                if (it.name == "/") it.copy(displayName = "root") else it
+            }
+        } else {
+            viewModel.currentSelection()
         }
         return normalizedSources(when {
             mapMode && mapSelected.isNotEmpty() -> mapSelected.map { it.file }

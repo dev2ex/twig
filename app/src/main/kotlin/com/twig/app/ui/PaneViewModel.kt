@@ -1584,6 +1584,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Include mounted archive rows as file sources without changing the pane directory. */
+    internal fun currentReadSelection(): XFile? = currentSelection() ?: currentKey?.let { key ->
+        if (mountRoots.containsKey(key)) keyFile[key]?.takeUnless { it.isDir } else null
+    }
+
     /** Get (creating if needed) the registered scheme for a connection; blocking IO, returns null on failure. */
     fun connSchemeBlocking(conn: SavedConnection): String? =
         runCatching { schemeForConn(conn) }.getOrNull()

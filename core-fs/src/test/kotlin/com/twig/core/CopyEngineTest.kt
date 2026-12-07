@@ -622,6 +622,22 @@ class CopyEngineTest {
         assertFalse(CopyEngine.pipe(ByteArrayInputStream(data), out2, { true }))
     }
 
+    @Test
+    fun pipeCoalescesShortReadsBeforeWriting() {
+        val blockSize = 1 shl 20
+        val data = ByteArray(blockSize + 123) { (it % 251).toByte() }
+        val input = object : ByteArrayInputStream(data) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                super.read(buffer, offset, minOf(length, 512))
+        }
+        val output = ByteArrayOutputStream()
+        val chunks = mutableListOf<Int>()
+
+        assertTrue(CopyEngine.pipe(input, output, { false }) { chunks.add(it) })
+        assertArrayEquals(data, output.toByteArray())
+        assertEquals(listOf(blockSize, 123), chunks)
+    }
+
     // ---- Unsafe names (zip slip) ----
 
     /**

@@ -234,8 +234,10 @@ before reporting success. Retries replay the stream to find entries, skip comple
 writes and resume owned partials; they do not seek backward in compressed input.
 Extraction uses ordinary background copy work, including
 conflicts, cancellation, progress and retries. Archive-entry copies also benefit from
-the shared read batch. Small files (up to 64 KiB) copy on the transfer thread; larger
-streams retain the pipelined reader.
+the shared read batch. Selecting the archive row copies the original file even when
+the archive is expanded. The mounted root can still serve as the destination.
+Small files (up to 64 KiB) copy on the transfer thread; larger streams retain the
+pipelined reader. Both paths combine short reads before writing to the destination.
 
 Outgoing system sharing sends directly readable local files and known-size remote
 files up to 512 KiB directly. If a batch includes a larger or unknown-size nonlocal
