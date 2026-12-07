@@ -173,6 +173,7 @@
     <string name="language_id" translatable="false">Bahasa Indonesia (Indonesian)</string>
     <string name="language_hi" translatable="false">हिन्दी (Hindi)</string>
     <string name="language_ar" translatable="false">العربية (Arabic)</string>
+    <string name="language_sv" translatable="false">Svenska (Swedish)</string>
     <string name="language_tr" translatable="false">Türkçe (Turkish)</string>
     <string name="language_vi" translatable="false">Tiếng Việt (Vietnamese)</string>
     <string name="action_settings">Settings</string>
