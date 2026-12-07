@@ -241,3 +241,86 @@ fn rule_symlinks_and_non_utf8_names_fail_safely() {
     assert!(!run(root.path(), &[]).status.success());
     assert!(!root.path().join(".twigindex.db").exists());
 }
+
+#[test]
+fn inspection_commands_read_an_existing_index_without_modifying_it() {
+    use std::{io::Write, process::Stdio};
+
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("Movies")).unwrap();
+    fs::create_dir(root.path().join("Movies-extra")).unwrap();
+    fs::write(root.path().join("Movies/Film.MKV"), [0; 2048]).unwrap();
+    fs::write(root.path().join("Movies-extra/Other.mkv"), [0; 64]).unwrap();
+    for index in 0..21 {
+        fs::write(root.path().join(format!("entry-{index:02}")), []).unwrap();
+    }
+    assert!(run(root.path(), &[]).status.success());
+
+    let db = root.path().join(".twigindex.db");
+    let copy = root.path().join("offline.db");
+    fs::rename(db, &copy).unwrap();
+    Connection::open(&copy)
+        .unwrap()
+        .execute(
+            "UPDATE index_entries SET mtime_ms = ? WHERE name = 'Film.MKV'",
+            [1765812290000_i64],
+        )
+        .unwrap();
+    let original = fs::read(&copy).unwrap();
+    fs::remove_dir_all(root.path().join("Movies")).unwrap();
+
+    let query = run(
+        root.path(),
+        &[
+            "query",
+            "mkv",
+            "--db",
+            "offline.db",
+            "--path",
+            "/Movies",
+            "--min-size",
+            "2048",
+            "--max-size",
+            "2048",
+        ],
+    );
+    assert!(query.status.success(), "{:?}", query.stderr);
+    let matches = String::from_utf8(query.stdout).unwrap();
+    assert_eq!(matches, "2.00 KiB\t2025-12-15 15:24:50\t/Movies/Film.MKV\n");
+
+    let du = run(root.path(), &["du", "--db", "offline.db"]);
+    assert!(du.status.success(), "{:?}", du.stderr);
+    assert_eq!(
+        String::from_utf8(du.stdout).unwrap(),
+        "2112\t23\t2\t/\n2048\t1\t0\t/Movies\n64\t1\t0\t/Movies-extra\n"
+    );
+
+    let mut browse = Command::new(env!("CARGO_BIN_EXE_twig-index"))
+        .current_dir(root.path())
+        .args(["browse", "--db", "offline.db"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    browse
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"n\np\n/film\n1\n1\nu\nq\n")
+        .unwrap();
+    let output = browse.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let pages = String::from_utf8(output.stdout).unwrap();
+    assert!(pages.contains("Page 2"));
+    assert!(pages.contains("Search: film"));
+    assert!(pages.contains("Directory: /Movies\n"));
+    assert!(pages.contains("Film.MKV | 2048 bytes"));
+    assert_eq!(fs::read(copy).unwrap(), original);
+
+    assert!(!run(root.path(), &["query"]).status.success());
+    assert!(!root.path().join(".twigindex.db").exists());
+    assert_eq!(
+        run(root.path(), &["query", "--limit", "0"]).status.code(),
+        Some(2)
+    );
+}

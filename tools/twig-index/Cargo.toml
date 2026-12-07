@@ -6,8 +6,10 @@ license = "GPL-3.0-only"
 description = "Generate a portable .twigindex.db for a server directory"
 
 [dependencies]
+crossterm = { version = "0.29", default-features = false, features = ["events", "windows"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 tempfile = "3"
+unicode-width = "0.2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

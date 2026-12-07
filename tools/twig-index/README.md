@@ -41,6 +41,63 @@ that stops early or a directory that changes during scanning remains incomplete.
 Fatal traversal/database errors preserve the previous
 published database and return exit status 1. Invalid arguments return 2.
 
+## Inspect an existing index
+
+```sh
+twig-index query mkv --db /srv/media/.twigindex.db --path /Movies --min-size 1073741824
+twig-index du /Movies --db /srv/media/.twigindex.db
+twig-index browse /Movies --db /srv/media/.twigindex.db
+```
+
+These commands open a portable index read-only and default to `.twigindex.db` in
+the current directory. Paths inside an index start at its virtual `/`.
+The indexed filesystem can be offline. To scan a relative directory named
+`query`, `du` or `browse`, pass it after `--` or prefix it with `./`.
+
+- `query` matches literal text in filenames, ignoring ASCII case. It prints up
+  to 100 matches by default in descending size order. Use `--limit` to change
+  the cap. Output columns are human-readable size, UTC modification time
+  (`YYYY-MM-DD HH:MM:SS`) and virtual path. Inclusive size and time bounds use
+  bytes and Unix milliseconds, respectively.
+- `du` opens an interactive space-usage view sorted by size. It shows directory
+  totals, file sizes and each entry's share of the current directory. Open a
+  directory to see its breakdown. With redirected input or output, or with
+  `--summary` or `--depth N`, it prints recursive bytes, files, directories
+  and virtual path. Depth defaults to 1. Totals reflect the last scan's coverage.
+- `browse` shows the parent, current directory and a preview of the selected
+  directory or file metadata. It switches to a compact list in narrow terminals.
+  With redirected input or output it accepts line commands such as row numbers,
+  `n`, `p`, `u`, `/text` and `q`.
+
+In either interactive view, use the arrows or `h/j/k/l` to navigate,
+`Page Up` and `Page Down` to scroll, `/` to search filenames and `D` to search
+directory names across the index,
+`s` to cycle through name, size and modification time, `i` for details and
+`q` to quit. Modification time sorts newest first, with unknown times last.
+In search results, Left or Enter opens the file's directory and highlights the
+file. Select a directory result to open that directory. After jumping, Left goes to the parent and highlights the directory you
+just left. Esc returns to the directory and selection where you started the
+search. Pressing Esc in the results closes the results without jumping.
+Each search prepares an ordered temporary result set so scrolling does not have
+to repeat the search.
+
+The batch output is tab-separated without headers. Unknown
+metadata appears as `-`. Paths escape control characters and backslashes
+so each result occupies a single line.
+
+### Open a shell from browse
+
+Run `twig-index browse` and press `c` to leave the browser and open an
+interactive shell in the highlighted directory or the containing directory
+of a highlighted file. It also works from search results. On Unix this uses
+`$SHELL`, defaulting to `/bin/sh`. Type `exit` to return to the original shell
+session. Press `q` to leave the browser without opening a shell.
+
+The directory holding the database is the default local root. Use
+`--root /path/to/mounted/files` if the database was copied elsewhere. When the
+selected directory is unavailable locally, the browser shows an error and stays
+open.
+
 ## Database format
 
 The shared core follows Android's current schema version 11:
