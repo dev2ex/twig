@@ -980,6 +980,14 @@ class PaneFragment : Fragment() {
 
     // ---- Actions (called by MainActivity's side action column) ----
 
+    fun actionShareFiles() {
+        val files = selectionOrCurrent(readOnly = true)
+        if (canShareFiles(files)) shareFiles(files)
+    }
+
+    private fun canShareFiles(files: List<XFile>): Boolean =
+        files.isNotEmpty() && files.all { !it.isDir && it.isReadable }
+
     fun actionUp() {
         if (mapMode) { handleBack(); return }
         if (viewModel.sqlitePathTarget() != null) pendingScrollToCurrent = true
@@ -2076,6 +2084,7 @@ class PaneFragment : Fragment() {
     data class StripActions(
         val create: Boolean = false,
         val copy: Boolean = false,
+        val share: Boolean = false,
         val move: Boolean = false,
         val rename: Boolean = false,
         val delete: Boolean = false,
@@ -2085,16 +2094,18 @@ class PaneFragment : Fragment() {
         val info: Boolean = false,
     )
 
-    /** Check source availability without IO; transfer destinations are validated when clicked. */
+    /** Check source availability; transfer destinations are validated when clicked. */
     fun stripActions(): StripActions {
         if (hasSqliteVirtualSelection()) return StripActions(search = viewModel.sqliteSearchTarget() != null)
         val sources = selectionOrCurrent()
         val modify = sources.isNotEmpty() && sources.all { it.isMutable() }
-        val transfer = selectionOrCurrent(readOnly = true).isNotEmpty()
+        val readSources = selectionOrCurrent(readOnly = true)
+        val transfer = readSources.isNotEmpty()
         val target = viewModel.currentSelection() ?: operationDirectory()
         return StripActions(
             create = canCreateHere(),
             copy = transfer,
+            share = canShareFiles(readSources),
             move = sources.isNotEmpty() && sources.all { it.isMovableSource() },
             rename = modify,
             delete = modify,
@@ -3352,7 +3363,7 @@ class PaneFragment : Fragment() {
             pendingSelectionInfoScroll = true
             viewModel.toggleSelectionInfo(targets, infoAnchor?.key)
         }
-        if (targets.all { it.isReadable } && targets.none { it.isDir }) {
+        if (canShareFiles(targets)) {
             actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFiles(targets) }
         }
         if (targets.all { it.isReadable } && targets.any { it.isDir || Thumbs.canThumb(it) }) {

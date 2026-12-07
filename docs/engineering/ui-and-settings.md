@@ -60,6 +60,9 @@ included in configuration backups. Pickers use the shared order and visibility a
 filter to their supported actions. `StripGrid` resets GridLayout specs when moving
 existing views and assigns cells from visible order during measurement, since
 automatic placement counts GONE children.
+Share defaults to hidden. It uses the active pane's checked entries or current
+entry and is enabled only when the targets are all readable files. It opens the
+Android share sheet.
 Duplicate defaults to hidden; tapping confirms editable copy names, while holding
 copies selected entries immediately into their own parents with `_1`, `_2`, … suffixes.
 Holding Rename applies the same numbering as an immediate rename of the originals.

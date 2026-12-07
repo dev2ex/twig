@@ -653,6 +653,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         s.asPattern.setOnClickListener { activePane()?.actionPatternSelection() }
         s.asCopy.setOnClickListener { activePane()?.actionCopy(move = false) }
         s.asDuplicate.setOnClickListener { activePane()?.actionDuplicate() }
+        s.asShareFiles.setOnClickListener { activePane()?.actionShareFiles() }
         s.asMove.setOnClickListener { activePane()?.actionCopy(move = true) }
         s.asCompress.setOnClickListener { activePane()?.actionCompress() }
         s.asRename.setOnClickListener { activePane()?.actionRename() }
@@ -1081,6 +1082,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             setStripEnabled(s.asPattern, actions.pattern && !choosing)
             setStripEnabled(s.asCopy, actions.copy && !choosing)
             setStripEnabled(s.asCompress, actions.copy && !choosing)
+            setStripEnabled(s.asShareFiles, actions.share && !choosing)
             setStripEnabled(s.asDuplicate, actions.rename && !choosing)
             setStripEnabled(s.asMove, actions.move && !choosing)
             setStripEnabled(s.asRename, actions.rename && !choosing)

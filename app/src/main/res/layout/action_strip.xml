@@ -69,6 +69,12 @@
             <TextView style="@style/StripLabel" android:text="@string/strip_compress" />
         </LinearLayout>
 
+        <LinearLayout android:id="@+id/as_share_files" style="@style/StripItem" android:visibility="gone">
+            <ImageView style="@style/StripIcon" android:src="@drawable/ic_share"
+                android:contentDescription="@null" />
+            <TextView style="@style/StripLabel" android:text="@string/action_share" />
+        </LinearLayout>
+
         <LinearLayout android:id="@+id/as_rename" style="@style/StripItem">
             <ImageView style="@style/StripIcon" android:src="@drawable/ic_rename"
                 android:contentDescription="@null" />

@@ -25,6 +25,7 @@ object StripItems {
         Item("duplicate", R.id.as_duplicate, R.string.strip_duplicate, R.drawable.ic_duplicate, visibleByDefault = false),
         Item("move", R.id.as_move, R.string.strip_move, R.drawable.ic_move),
         Item("compress", R.id.as_compress, R.string.strip_compress, R.drawable.ic_compress),
+        Item("share_files", R.id.as_share_files, R.string.action_share, R.drawable.ic_share, visibleByDefault = false),
         Item("rename", R.id.as_rename, R.string.strip_rename, R.drawable.ic_rename),
         Item("delete", R.id.as_delete, R.string.action_delete, R.drawable.ic_delete),
         Item("info", R.id.as_info, R.string.file_info, R.drawable.ic_info, visibleByDefault = false),
