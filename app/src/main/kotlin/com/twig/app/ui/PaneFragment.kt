@@ -794,7 +794,11 @@ class PaneFragment : Fragment() {
         }
     }
 
-    private fun open(file: XFile, treeNode: PaneViewModel.FileNode? = null) {
+    private fun open(
+        file: XFile,
+        treeNode: PaneViewModel.FileNode? = null,
+        revealImageOnReturn: Boolean = true,
+    ) {
         if (host?.onPickFile(file) == true) return // Picker mode: tap selects, doesn't open.
         if (file.scheme.startsWith("git")) return openGitEntry(file)
         viewModel.noteChangedIn(XFile(file.scheme, file.parentPath, isDir = true))
@@ -802,7 +806,7 @@ class PaneFragment : Fragment() {
         // No extension: nothing below can match by name, so read the head first (see FileSniff).
         if (com.twig.app.FileSniff.applies(file) && file.scheme != AppsFileSystem.SCHEME &&
             com.twig.app.Prefs.sniffTypes(requireContext())
-        ) return openSniffed(file, treeNode)
+        ) return openSniffed(file, treeNode, revealImageOnReturn)
         // Installed app rows launch the app or show its system details.
         if (file.scheme == AppsFileSystem.SCHEME) {
             launchApp(file, fallbackToInfo = true)
@@ -814,10 +818,7 @@ class PaneFragment : Fragment() {
             OpenDispatch.BuiltIn.IMAGE -> {
                 val origin = treeNode?.let(viewModel::imageOrigin)
                 val (images, index) = origin?.let { it.images to it.startIndex } ?: viewModel.imageSiblings(file)
-                awaitingTreeImages = origin
-                awaitingIndexedMapImage = mapMode && mapLibrary != null
-                awaitingImageResult = true
-                ImageViewerActivity.start(requireContext(), images, index, selection = adapter.selectedItems())
+                openImages(images, index, origin, revealImageOnReturn)
             }
             // xapk/apks/apkm: base + splits in one zip, which the system installer cannot
             // take. Streamed into a PackageInstaller session instead, see ApkBundleInstall.
@@ -826,7 +827,7 @@ class PaneFragment : Fragment() {
             OpenDispatch.BuiltIn.PLAYLIST -> openM3u(file)
             OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
             // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the Open as menu.
-            else -> if (!OpenFiles.openWith(requireContext(), file)) showOpenAsMenu(file)
+            else -> if (!OpenFiles.openWith(requireContext(), file)) showOpenAsMenu(file, revealImageOnReturn = revealImageOnReturn)
         }
     }
 
@@ -836,7 +837,11 @@ class PaneFragment : Fragment() {
      * route as an unknown extension. Images and audio open on their own when the sibling
      * lists, which are built by extension, do not contain the file.
      */
-    private fun openSniffed(file: XFile, treeNode: PaneViewModel.FileNode? = null) {
+    private fun openSniffed(
+        file: XFile,
+        treeNode: PaneViewModel.FileNode?,
+        revealImageOnReturn: Boolean,
+    ) {
         val ctx = requireContext()
         val wasKnown = com.twig.app.FileSniff.cached(file) != null
         viewLifecycleOwner.lifecycleScope.launch {
@@ -854,14 +859,11 @@ class PaneFragment : Fragment() {
                 OpenDispatch.BuiltIn.PDF -> PdfViewerActivity.start(ctx, file)
                 OpenDispatch.BuiltIn.TEXT -> TextViewerActivity.start(ctx, file)
                 OpenDispatch.BuiltIn.IMAGE -> {
-                    awaitingTreeImages = treeNode?.let(viewModel::imageOrigin)
-                    awaitingIndexedMapImage = mapMode && mapLibrary != null
-                    awaitingImageResult = true
-                    ImageViewerActivity.start(ctx, listOf(file), 0, selection = adapter.selectedItems())
+                    openImages(listOf(file), 0, treeNode?.let(viewModel::imageOrigin), revealImageOnReturn)
                 }
                 OpenDispatch.BuiltIn.AUDIO -> openAudio(file)
                 OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(ctx, file, asVideo = true)
-                else -> if (!OpenFiles.openWith(ctx, file)) showOpenAsMenu(file)
+                else -> if (!OpenFiles.openWith(ctx, file)) showOpenAsMenu(file, revealImageOnReturn = revealImageOnReturn)
             }
         }
     }
@@ -920,7 +922,11 @@ class PaneFragment : Fragment() {
         }
     }
 
-    private fun showOpenAsMenu(file: XFile, sourceNode: PaneViewModel.FileNode? = null) {
+    private fun showOpenAsMenu(
+        file: XFile,
+        sourceNode: PaneViewModel.FileNode? = null,
+        revealImageOnReturn: Boolean = true,
+    ) {
         val context = requireContext()
         val node = sourceNode ?: viewModel.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
             .firstOrNull { it.file.scheme == file.scheme && it.file.path == file.path }
@@ -930,6 +936,7 @@ class PaneFragment : Fragment() {
                 type.open(context, file,
                     image = {
                         awaitingImageResult = true
+                        this.revealImageOnReturn = revealImageOnReturn
                         ImageViewerActivity.start(context, listOf(file), 0, selection = adapter.selectedItems(), asImage = true)
                     },
                     tree = {
@@ -1087,7 +1094,7 @@ class PaneFragment : Fragment() {
                 mountFile(file, null, null)
             }
         } else {
-            open(file, indexNode ?: row)
+            open(file, indexNode ?: row, revealImageOnReturn = indexNode != null)
         }
     }
 
@@ -3664,6 +3671,20 @@ class PaneFragment : Fragment() {
     }
 
     /** This pane just launched an image viewer; pick up its result on return (both panes hit onResume, don't steal the other pane's). */
+    private fun openImages(
+        images: List<XFile>,
+        index: Int,
+        origin: PaneViewModel.TreeImages?,
+        revealImageOnReturn: Boolean,
+    ) {
+        awaitingTreeImages = origin.takeIf { revealImageOnReturn }
+        awaitingIndexedMapImage = mapMode && mapLibrary != null
+        awaitingImageResult = true
+        this.revealImageOnReturn = revealImageOnReturn
+        ImageViewerActivity.start(requireContext(), images, index, selection = adapter.selectedItems())
+    }
+
+    private var revealImageOnReturn = true
     private var awaitingImageResult = false
     private var awaitingTreeImages: PaneViewModel.TreeImages? = null
     private var awaitingIndexedMapImage = false
@@ -3677,6 +3698,7 @@ class PaneFragment : Fragment() {
         awaitingImageResult = false
         val origin = awaitingTreeImages.also { awaitingTreeImages = null }
         val indexedMap = awaitingIndexedMapImage.also { awaitingIndexedMapImage = false }
+        val revealImage = revealImageOnReturn.also { revealImageOnReturn = true }
         val r = ImageViewerActivity.takeResult() ?: return
         if (indexedMap) {
             if (r.changed) viewModel.reloadIndexBrowser()
@@ -3693,6 +3715,7 @@ class PaneFragment : Fragment() {
         }
         r.selection?.let { adapter.setSelection(it) }
         if (r.changed) viewModel.refresh()
+        if (!revealImage) return
         r.currentImage?.let { file ->
             if (mapMode) exitTreemap()
             pendingScrollToCurrent = true

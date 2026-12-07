@@ -138,7 +138,8 @@ the size when the index has no byte count. Open failures
 are shown independently of incremental search updates. A directory tap opens
 that directory through Recent locations' navigation. A file long press locates
 the file inside its live containing directory. Both gestures dismiss the search and
-navigate in the pane where search started.
+navigate in the pane where search started. Returning from an image opened by
+a file tap preserves the pane location.
 
 Index directories offer search, index deletion, usage, generation, slideshow, copy, compression
 and navigation. Navigation mounts the selected directory (or a file's containing directory)
