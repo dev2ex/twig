@@ -37,15 +37,56 @@ internal class FileIndexDatabase(context: Context, file: File) : SQLiteOpenHelpe
         db.execSQL("""CREATE TABLE index_records (
             directory_id INTEGER PRIMARY KEY REFERENCES index_directories(id), run_id INTEGER NOT NULL,
             started_ms INTEGER NOT NULL, finished_ms INTEGER, trigger TEXT NOT NULL, state INTEGER NOT NULL)""")
+
+        // Keep these inspection views in sync with tools/twig-index/src/schema.sql.
+        db.execSQL("""CREATE VIEW index_files AS
+            SELECT d.path AS directory_path, e.name,
+                CASE e.kind
+                    WHEN 0 THEN 'file'
+                    WHEN 2 THEN 'symlink'
+                    WHEN 3 THEN 'special'
+                    WHEN 4 THEN 'unsupported'
+                    WHEN 5 THEN 'directory_symlink'
+                    ELSE 'unknown'
+                END AS kind,
+                e.size_bytes,
+                strftime('%Y-%m-%dT%H:%M:%fZ', e.mtime_ms / 1000.0, 'unixepoch') AS modified_at_utc,
+                e.directory_id
+            FROM index_entries e
+            JOIN index_directories d ON d.id = e.directory_id""")
+        db.execSQL("""CREATE VIEW index_folders AS
+            SELECT d.path, p.path AS parent_path, t.path AS target_path,
+                CASE d.listing_state
+                    WHEN 0 THEN 'unvisited'
+                    WHEN 1 THEN 'complete'
+                    WHEN 2 THEN 'partial'
+                    WHEN 3 THEN 'unreadable'
+                    ELSE 'unknown'
+                END AS listing_state,
+                CASE d.scan_state
+                    WHEN 0 THEN 'unvisited'
+                    WHEN 1 THEN 'complete'
+                    WHEN 2 THEN 'interrupted'
+                    WHEN 3 THEN 'failed'
+                    ELSE 'unknown'
+                END AS scan_state,
+                d.total_files, d.total_dirs, d.total_bytes,
+                d.present, d.is_link, d.excluded_from_parent, d.rules_excluded,
+                d.id AS directory_id, d.parent_id, d.target_id
+            FROM index_directories d
+            LEFT JOIN index_directories p ON p.id = d.parent_id
+            LEFT JOIN index_directories t ON t.id = d.target_id""")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // This is a disposable cache; no records are migrated.
+        db.execSQL("DROP VIEW IF EXISTS index_files")
+        db.execSQL("DROP VIEW IF EXISTS index_folders")
         for (table in listOf("index_entries", "index_records", "index_directories")) db.execSQL("DROP TABLE IF EXISTS $table")
         onCreate(db)
     }
 }
 
-/** Projections reconstruct transient API paths; they are not stored views or extra tables. */
+/** Projections reconstruct transient API paths; they are separate from the inspection views. */
 internal fun directoryRowsSql(where: String = "1") = """SELECT d.path AS entry_key,d.path AS path,d.name,
     CASE WHEN d.is_link=1 THEN ${IndexKind.DIRECTORY_SYMLINK.ordinal} ELSE ${IndexKind.DIRECTORY.ordinal} END AS kind,
     d.size_bytes,d.mtime_ms,p.path AS parent_key,

@@ -30,3 +30,43 @@ CREATE INDEX portable_symlinks ON index_entries(directory_id,name) WHERE kind=2;
 CREATE TABLE index_records (
             directory_id INTEGER PRIMARY KEY REFERENCES index_directories(id), run_id INTEGER NOT NULL,
             started_ms INTEGER NOT NULL, finished_ms INTEGER, trigger TEXT NOT NULL, state INTEGER NOT NULL);
+
+-- Keep these inspection views in sync with FileIndexDatabase.
+CREATE VIEW index_files AS
+SELECT d.path AS directory_path, e.name,
+    CASE e.kind
+        WHEN 0 THEN 'file'
+        WHEN 2 THEN 'symlink'
+        WHEN 3 THEN 'special'
+        WHEN 4 THEN 'unsupported'
+        WHEN 5 THEN 'directory_symlink'
+        ELSE 'unknown'
+    END AS kind,
+    e.size_bytes,
+    strftime('%Y-%m-%dT%H:%M:%fZ', e.mtime_ms / 1000.0, 'unixepoch') AS modified_at_utc,
+    e.directory_id
+FROM index_entries e
+JOIN index_directories d ON d.id = e.directory_id;
+
+CREATE VIEW index_folders AS
+SELECT d.path, p.path AS parent_path, t.path AS target_path,
+    CASE d.listing_state
+        WHEN 0 THEN 'unvisited'
+        WHEN 1 THEN 'complete'
+        WHEN 2 THEN 'partial'
+        WHEN 3 THEN 'unreadable'
+        ELSE 'unknown'
+    END AS listing_state,
+    CASE d.scan_state
+        WHEN 0 THEN 'unvisited'
+        WHEN 1 THEN 'complete'
+        WHEN 2 THEN 'interrupted'
+        WHEN 3 THEN 'failed'
+        ELSE 'unknown'
+    END AS scan_state,
+    d.total_files, d.total_dirs, d.total_bytes,
+    d.present, d.is_link, d.excluded_from_parent, d.rules_excluded,
+    d.id AS directory_id, d.parent_id, d.target_id
+FROM index_directories d
+LEFT JOIN index_directories p ON p.id = d.parent_id
+LEFT JOIN index_directories t ON t.id = d.target_id;

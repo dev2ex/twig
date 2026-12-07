@@ -208,7 +208,13 @@ Hierarchical source adapters preserve
 real filename components separately from optional display names. Opaque document routes
 stay on live traversal until an explicit identity adapter exists.
 
-There are no staging, version, state or tombstone tables and no stored SQL views.
+There are no staging, version, state or tombstone tables. New Android and portable
+databases expose two read-only inspection views. `index_files` shows the directory
+path, real filename, entry kind, byte size and UTC modification time. `index_folders`
+shows the stored directory rows with parent and target paths, readable listing and
+scan states, summary counts and exclusion flags. It includes absent rows and shows
+each alias row's own stored fields alongside its immediate target path. The views
+share the existing schema version and are installed during database creation.
 Short-lived in-memory counters identify writes and invalidate open readers after data
 changes. They do not retain old data or SQLite read transactions. Existing indexed
 views request a refresh when their reader becomes stale; they cannot read a mixture of
