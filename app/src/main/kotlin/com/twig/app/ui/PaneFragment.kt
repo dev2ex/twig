@@ -1512,8 +1512,8 @@ class PaneFragment : Fragment() {
     /** Last-entered glob; pre-filled in the dialog so consecutive searches don't re-type. */
     private var lastSearchPattern = ""
 
-    /** Search the selected database/table, otherwise the highlighted or current directory. */
-    fun actionSearch() {
+    /** Search the selected index, database/table, or directory when available. */
+    fun actionSearch(onUnavailable: () -> Unit = { toast(getString(R.string.msg_pick_dir_first)) }) {
         viewModel.indexSearchTarget()?.let { target ->
             promptIndexSearch(target as? PaneViewModel.FileNode)
             return
@@ -1532,7 +1532,8 @@ class PaneFragment : Fragment() {
         }
         val t = viewModel.currentSelection() ?: operationDirectory()
         if (t == null || !t.isDir) {
-            toast(getString(R.string.msg_pick_dir_first)); return
+            onUnavailable()
+            return
         }
         viewModel.noteChangedIn(t)
         promptSearch(t)
@@ -2089,14 +2090,13 @@ class PaneFragment : Fragment() {
         val rename: Boolean = false,
         val delete: Boolean = false,
         val treemap: Boolean = false,
-        val search: Boolean = false,
         val pattern: Boolean = false,
         val info: Boolean = false,
     )
 
     /** Check source availability; transfer destinations are validated when clicked. */
     fun stripActions(): StripActions {
-        if (hasSqliteVirtualSelection()) return StripActions(search = viewModel.sqliteSearchTarget() != null)
+        if (hasSqliteVirtualSelection()) return StripActions()
         val sources = selectionOrCurrent()
         val modify = sources.isNotEmpty() && sources.all { it.isMutable() }
         val readSources = selectionOrCurrent(readOnly = true)
@@ -2110,7 +2110,6 @@ class PaneFragment : Fragment() {
             rename = modify,
             delete = modify,
             treemap = mapMode || target?.let { it.isDir || com.twig.fs.archive.Archives.isArchive(it) } == true,
-            search = viewModel.indexSearchTarget() != null || viewModel.sqliteSearchTarget() != null || target?.isDir == true,
             pattern = !mapMode && viewModel.openDirectoryRow() != null,
             info = if (mapMode) mapLibrary != null else transfer || viewModel.indexSearchTarget() != null,
         )

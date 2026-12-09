@@ -99,8 +99,9 @@ The action-strip Search follows the selected Index heading, source, directory or
 search-result heading. Stored-data search shares the filename, size and modification-date
 fields of ordinary search. The date filter and result rows use filesystem mtime.
 
-Long-press Search on the main screen or choose Search from Twig’s launcher
-long-press menu to query saved filenames as you type. Launchers that list Twig
+On the main screen, tap Search when the current target has no scoped search, or long-press
+Search from any target, to query saved filenames as you type. Search in Twig’s launcher
+long-press menu opens the same dialog. Launchers that list Twig
 Shortcut in their widget picker also offer a Search shortcut that opens the same
 dialog. The filter to the left of
 the input selects libraries and entry types. All libraries, files and folders are

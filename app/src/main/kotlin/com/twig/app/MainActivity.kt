@@ -660,7 +660,11 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         s.asDelete.setOnClickListener { activePane()?.actionDelete() }
         s.asCompare.setOnClickListener { startCompare() }
         s.asMap.setOnClickListener { activePane()?.actionTreemap() }
-        s.asSearch.setOnClickListener { activePane()?.actionSearch() }
+        s.asSearch.setOnClickListener {
+            activePane()?.takeIf { it.isReady() }?.let { pane ->
+                pane.actionSearch { openInstantSearch(pane) }
+            }
+        }
         s.asHistory.setOnClickListener { activePane()?.actionHistory() }
         // Shared scope defaults to the green-highlighted directory ([PaneViewModel.currentDir]),
         // the dialog no longer offers a separate directory picker — the entry point is
@@ -1089,7 +1093,6 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             setStripEnabled(s.asDelete, actions.delete && !choosing)
             setStripEnabled(s.asCompare, compare && !choosing)
             setStripEnabled(s.asMap, actions.treemap && !choosing)
-            setStripEnabled(s.asSearch, actions.search)
             setStripEnabled(s.asInfo, actions.info)
         }
         syncToolbarEnabled()
