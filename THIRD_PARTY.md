@@ -11,7 +11,7 @@ below are otherwise common to both, except optional libnfs, included only
 when building with `-PwithNfs=true`.
 
 This file inventories every third-party component Twig uses, as of
-**1.19.0-preview.1 (versionCode 329)**. Keep it in sync when dependencies change.
+**1.19.0-preview.2 (versionCode 330)**. Keep it in sync when dependencies change.
 
 ---
 
