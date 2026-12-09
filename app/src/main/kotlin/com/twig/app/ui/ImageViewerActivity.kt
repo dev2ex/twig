@@ -385,7 +385,7 @@ class ImageViewerActivity : TwigActivity() {
                         when (result) {
                             PageResult.Failed -> showFailedPage(showPlaceholder = true)
                             is PageResult.Animated -> showAnimation(result.image)
-                            is PageResult.Still -> show(result.image)
+                            is PageResult.Still -> if (shown !== result.image) show(result.image)
                         }
                         onCurrentReady()
                     }
@@ -420,7 +420,12 @@ class ImageViewerActivity : TwigActivity() {
             val result = load.await()
             ensureActive()
             if (token != loadToken) return@launch // already switched to a different image
-            val page = result ?: PageResult.Failed
+            // Animation initialization can fail after a valid prefetched frame was displayed.
+            val page = when {
+                result != null && result != PageResult.Failed -> result
+                !playing && cached != null -> PageResult.Still(cached.image)
+                else -> PageResult.Failed
+            }
             if (explicit && !playing && page == PageResult.Failed && !isFinishing &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
                 OpenFiles.openWith(this@ImageViewerActivity, file, forceChooser = true, mime = "image/*")
