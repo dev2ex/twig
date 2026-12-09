@@ -45,6 +45,14 @@ reauthorization; only the final list prunes searches whose owners really disappe
 Missing results never fall back to revealing the real source path. Indexed usage maps
 also remain in map mode after viewing an image.
 
+Videos opened with the built-in player from pane index search or instant index
+search show the player and loading indicator immediately. The player resolves
+the current source and reads the live directory entry in the background before
+looking up resume progress. The player shares its background loading and failure
+handling with Continue Watching. Other index entries show a cancellable loading
+dialog before dispatch, including while detecting an unknown type or reading a
+playlist. Both search surfaces resolve live entries through the same source check.
+
 External and embedded text subtitles share an SDR text overlay above the video
 surface. For HDR decoder input, the overlay caps the largest sRGB channel at 128
 out of 255, scaling bright text colors proportionally. HEVC falls back to the

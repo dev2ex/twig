@@ -1,6 +1,13 @@
 package com.twig.app.ui
 
 import android.content.Context
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import android.view.Gravity
+import androidx.appcompat.app.AlertDialog
+import com.twig.app.Connections
+import com.twig.app.R
+import com.twig.app.SavedConnection
 import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexAccessException
 import com.twig.app.index.IndexFilter
@@ -8,8 +15,15 @@ import com.twig.app.index.IndexSelection
 import com.twig.app.index.ScanExclusions
 import com.twig.app.index.ScanExclusionSettings
 import com.twig.app.secure.Secrets
+import com.twig.core.FsRegistry
 import com.twig.core.XFile
+import com.twig.fs.local.LocalFileSystem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -119,3 +133,65 @@ fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean =
 }.flowOn(Dispatchers.IO)
 
 private class IndexSearchLimitReached : RuntimeException(null, null, false, false)
+
+/** Match the live tree's entry. A backend's standalone stat can differ from its listing. */
+internal fun resolveIndexedEntry(file: XFile): XFile? {
+    val fs = FsRegistry.of(file)
+    val parent = XFile(file.scheme, file.parentPath, isDir = true)
+    val entries = if (fs is LocalFileSystem) fs.listForBrowsing(parent) else fs.list(parent)
+    return entries.firstOrNull { it.path == file.path }
+}
+
+/** Resolve the current binding before touching the live source. */
+internal fun resolveIndexedTarget(
+    context: Context,
+    file: XFile,
+    sourceId: String?,
+    connect: (SavedConnection) -> Unit = { Connections.ensure(context, it) },
+): XFile {
+    fun unreadable() = context.getString(R.string.err_read_failed, file.path)
+    check(!Secrets.locked(context)) { unreadable() }
+    val connection = sourceId?.let { id ->
+        val library = FileIndexes.runtime(context).libraries().firstOrNull { it.source.id == id }
+            ?: error(unreadable())
+        library.connection
+    }
+    val scheme = connection?.let(Connections::schemeOf) ?: "file"
+    check(scheme == file.scheme) { unreadable() }
+    connection?.let(connect)
+    return resolveIndexedEntry(file) ?: error(unreadable())
+}
+
+internal suspend fun <T> loadOpenTarget(read: () -> T): Result<T> = withContext(Dispatchers.IO) {
+    try {
+        Result.success(read())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+}
+
+/** Keep the current screen visible when dispatch needs to wait for source I/O. */
+internal suspend fun <T> withFileOpeningFeedback(context: Context, file: XFile, load: suspend () -> T): T = coroutineScope {
+    val job = coroutineContext.job
+    val content = FrameLayout(context).apply {
+        val padding = (24 * resources.displayMetrics.density).toInt()
+        setPadding(padding, padding, padding, padding)
+        addView(ProgressBar(context), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
+        ))
+    }
+    val dialog = AlertDialog.Builder(context)
+        .setTitle(R.string.info_loading)
+        .setMessage(file.name)
+        .setView(content)
+        .setNegativeButton(android.R.string.cancel) { _, _ -> job.cancel() }
+        .setOnCancelListener { job.cancel() }
+        .show()
+    try {
+        async { load() }.await()
+    } finally {
+        dialog.dismiss()
+    }
+}

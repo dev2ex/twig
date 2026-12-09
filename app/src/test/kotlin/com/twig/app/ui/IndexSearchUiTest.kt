@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.descendants
+import androidx.lifecycle.lifecycleScope
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.MainActivity
 import com.twig.app.Prefs
@@ -20,6 +21,8 @@ import com.twig.app.index.IndexFilter
 import com.twig.core.XFile
 import com.twig.core.FsRegistry
 import com.twig.core.isWritableDir
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -53,6 +56,29 @@ class IndexSearchUiTest {
     @After fun cleanup() {
         ShadowDialog.getLatestDialog()?.dismiss()
         controller.stop().destroy()
+    }
+
+    @Test fun openingFeedbackIsVisibleBeforeLoadAndCancelPreventsDispatch() {
+        val pending = CompletableDeferred<XFile>()
+        val file = XFile("file", "/documents/example.txt", isDir = false)
+        var opened: XFile? = null
+        val opening = activity.lifecycleScope.launch {
+            opened = withFileOpeningFeedback(activity, file) { pending.await() }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(dialog.isShowing)
+        assertEquals(activity.getString(R.string.info_loading),
+            dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.text)
+        assertNull(opened)
+
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        pending.complete(file)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(opening.isCancelled)
+        assertFalse(dialog.isShowing)
+        assertNull(opened)
     }
 
     @Test fun longPressOnTheIndexRowOpensTheAllLibrariesSearchMenu() {

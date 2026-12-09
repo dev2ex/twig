@@ -94,9 +94,9 @@ class IndexBrowserTest {
             override fun list(dir: XFile): List<XFile> =
                 if (dir.path == "/a") listOf(live.copy(path = "/a/other"), live) else fs.list(dir)
         })
-        assertEquals(live, vm.resolveIndexedEntry(indexed))
-        assertEquals(live, vm.resolveIndexedEntry(indexed.copy(isSymbolicLink = false)))
-        assertNull(vm.resolveIndexedEntry(indexed.copy(path = "/a/missing")))
+        assertEquals(live, resolveIndexedEntry(indexed))
+        assertEquals(live, resolveIndexedEntry(indexed.copy(isSymbolicLink = false)))
+        assertNull(resolveIndexedEntry(indexed.copy(path = "/a/missing")))
     }
 
     @Test fun indexPropertiesStayBasicAndNeverAccessDisconnectedSource()=runTest(dispatcher) {

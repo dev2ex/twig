@@ -175,32 +175,25 @@ internal fun showInstantIndexSearch(
 
     fun openFile(hit: InstantIndexHit) {
         if (opening?.isActive == true || Secrets.locked(activity)) return
+        if (pane.tryOpenIndexedVideo(hit.file, hit.library?.source)) {
+            dialog.dismiss()
+            return
+        }
         val viewModel = pane.viewModel
         opening = activity.lifecycleScope.launch {
-            try {
-                val target = withContext(Dispatchers.IO) {
-                    // A media-library row has no library; its path is local by definition.
-                    val scheme = hit.library?.let { library ->
-                        val current = FileIndexes.runtime(activity).libraries()
-                            .firstOrNull { it.source == library.source } ?: return@withContext null
-                        current.connection?.let { viewModel.schemeForConn(it, recheck = true) } ?: "file"
-                    } ?: "file"
-                    if (scheme != hit.file.scheme) return@withContext null
-                    viewModel.resolveIndexedEntry(hit.file)
+            val result = withFileOpeningFeedback(activity, hit.file) {
+                loadOpenTarget {
+                    resolveIndexedTarget(activity, hit.file, hit.library?.source?.id) {
+                        viewModel.schemeForConn(it, recheck = true)
+                    }
                 }
-                if (!dialog.isShowing || Secrets.locked(activity)) return@launch
-                if (target == null) {
-                    pane.toast(activity.getString(R.string.err_read_failed, hit.file.path))
-                } else {
-                    dialog.dismiss()
-                    pane.openInstantIndexFile(target)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (dialog.isShowing && !Secrets.locked(activity)) {
-                    pane.toast(e.message ?: activity.getString(R.string.err_read_failed, hit.file.path))
-                }
+            }
+            if (!dialog.isShowing || Secrets.locked(activity)) return@launch
+            result.onSuccess {
+                dialog.dismiss()
+                pane.openInstantIndexFile(it)
+            }.onFailure {
+                pane.toast(it.message ?: activity.getString(R.string.err_read_failed, hit.file.path))
             }
         }
     }

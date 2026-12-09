@@ -3394,14 +3394,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         return node.file
     }
 
-    /** Match the live tree's entry. A backend's standalone stat can differ from its listing. */
-    internal fun resolveIndexedEntry(file: XFile): XFile? {
-        val fs = FsRegistry.of(file)
-        val parent = XFile(file.scheme, file.parentPath, isDir = true)
-        val entries = if (fs is LocalFileSystem) fs.listForBrowsing(parent) else fs.list(parent)
-        return entries.firstOrNull { it.path == file.path }
-    }
-
     private fun indexAnchor(node: FileNode) = XFile("index",node.key,true,displayName=node.label ?: node.file.name,canWrite=false)
 
     private fun indexBranchOpen() = "g:index" in expanded || fileKey(indexSearchRoot) in searchState

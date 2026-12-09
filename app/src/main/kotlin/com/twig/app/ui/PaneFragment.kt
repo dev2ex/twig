@@ -798,6 +798,7 @@ class PaneFragment : Fragment() {
         file: XFile,
         treeNode: PaneViewModel.FileNode? = null,
         revealImageOnReturn: Boolean = true,
+        fromIndex: Boolean = false,
     ) {
         if (host?.onPickFile(file) == true) return // Picker mode: tap selects, doesn't open.
         if (file.scheme.startsWith("git")) return openGitEntry(file)
@@ -806,7 +807,7 @@ class PaneFragment : Fragment() {
         // No extension: nothing below can match by name, so read the head first (see FileSniff).
         if (com.twig.app.FileSniff.applies(file) && file.scheme != AppsFileSystem.SCHEME &&
             com.twig.app.Prefs.sniffTypes(requireContext())
-        ) return openSniffed(file, treeNode, revealImageOnReturn)
+        ) return openSniffed(file, treeNode, revealImageOnReturn, fromIndex)
         // Installed app rows launch the app or show its system details.
         if (file.scheme == AppsFileSystem.SCHEME) {
             launchApp(file, fallbackToInfo = true)
@@ -824,7 +825,7 @@ class PaneFragment : Fragment() {
             // take. Streamed into a PackageInstaller session instead, see ApkBundleInstall.
             OpenDispatch.BuiltIn.BUNDLE -> ApkBundleInstall.start(requireContext(), file)
             OpenDispatch.BuiltIn.AUDIO -> openAudio(file)
-            OpenDispatch.BuiltIn.PLAYLIST -> openM3u(file)
+            OpenDispatch.BuiltIn.PLAYLIST -> openM3u(file, fromIndex)
             OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
             // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the Open as menu.
             else -> if (!OpenFiles.openWith(requireContext(), file)) showOpenAsMenu(file, revealImageOnReturn = revealImageOnReturn)
@@ -841,11 +842,14 @@ class PaneFragment : Fragment() {
         file: XFile,
         treeNode: PaneViewModel.FileNode?,
         revealImageOnReturn: Boolean,
+        fromIndex: Boolean,
     ) {
         val ctx = requireContext()
         val wasKnown = com.twig.app.FileSniff.cached(file) != null
         viewLifecycleOwner.lifecycleScope.launch {
-            val ext = withContext(Dispatchers.IO) { com.twig.app.FileSniff.sniff(file) }
+            suspend fun sniff() = withContext(Dispatchers.IO) { com.twig.app.FileSniff.sniff(file) }
+            val ext = if (fromIndex && !wasKnown) withFileOpeningFeedback(ctx, file) { sniff() } else sniff()
+            if (fromIndex && com.twig.app.secure.Secrets.locked(ctx)) return@launch
             // Tapped before its bind-time sniff finished (or the row was never re-bound since):
             // now that the type is known, redraw it so the icon says what the file is.
             if (!wasKnown && ext != null && ::adapter.isInitialized) {
@@ -891,15 +895,14 @@ class PaneFragment : Fragment() {
      * load its tracks into "Now playing" and play from the start. Mounted archive/restic entries make the queue temporary. Unsupported entries are skipped.
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private fun openM3u(file: XFile) {
+    private fun openM3u(file: XFile, fromIndex: Boolean) {
         val ctx = requireContext()
         val name = file.name.substringBeforeLast('.').ifEmpty { file.name }
         viewLifecycleOwner.lifecycleScope.launch {
-            val tracks = runCatching {
-                withContext(Dispatchers.IO) {
-                    com.twig.app.M3uPlaylist.tracks(ctx, file)
-                }
-            }.getOrDefault(emptyList())
+            suspend fun loadTracks() = loadOpenTarget { com.twig.app.M3uPlaylist.tracks(ctx, file) }
+            val result = if (fromIndex) withFileOpeningFeedback(ctx, file) { loadTracks() } else loadTracks()
+            if (fromIndex && com.twig.app.secure.Secrets.locked(ctx)) return@launch
+            val tracks = result.getOrDefault(emptyList())
             if (tracks.isEmpty()) { toast(getString(R.string.music_no_playable)); return@launch }
             val now = com.twig.app.PlaylistStore.setNow(ctx, name, tracks)
             MusicEngine.play(ctx, now, 0, autoPlay = true)
@@ -1060,30 +1063,47 @@ class PaneFragment : Fragment() {
         if (keepOpen) viewModel.toggleKeepingOpen(node) else viewModel.toggle(node)
     }
 
+    private var indexedOpenJob: kotlinx.coroutines.Job? = null
+
     private fun openIndexedFile(node: PaneViewModel.FileNode) {
         val file = node.file
         val context = requireContext()
-        viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val target = withContext(Dispatchers.IO) {
-                    viewModel.resolveIndexedEntry(viewModel.resolveIndexRoot(node))
+        if (indexedOpenJob?.isActive == true || com.twig.app.secure.Secrets.locked(context)) return
+        if (tryOpenIndexedVideo(file, node.indexLibrary)) return
+        indexedOpenJob = viewLifecycleOwner.lifecycleScope.launch {
+            val result = withFileOpeningFeedback(context, file) {
+                loadOpenTarget {
+                    resolveIndexedTarget(context, file, node.indexLibrary?.id) {
+                        viewModel.schemeForConn(it, recheck = true)
+                    }
                 }
-                if (com.twig.app.secure.Secrets.locked(context)) return@launch
-                if (target == null) toast(getString(R.string.err_read_failed, file.path))
-                else openInstantIndexFile(target, node.copy(file = target))
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                toast(e.message ?: getString(R.string.err_read_failed, file.path))
             }
+            if (com.twig.app.secure.Secrets.locked(context)) return@launch
+            result.onSuccess { openInstantIndexFile(it, node.copy(file = it)) }
+                .onFailure { toast(it.message ?: getString(R.string.err_read_failed, file.path)) }
         }
     }
 
-    internal fun openInstantIndexFile(file: XFile, indexNode: PaneViewModel.FileNode? = null) {
-        val row = viewModel.state.value.rows.asSequence().filterIsInstance<PaneViewModel.FileNode>()
+    internal fun tryOpenIndexedVideo(file: XFile, source: com.twig.app.index.FileIndexSource?): Boolean {
+        val activity = activity as? MainActivity ?: return false
+        if (OpenDispatch.builtIn(file) != OpenDispatch.BuiltIn.VIDEO ||
+            com.twig.app.secure.Secrets.locked(activity) || activity.onPickFile(file) ||
+            DefaultApps.configured(activity, file) != null ||
+            liveIndexResultRow(file)?.expandable == true ||
+            viewModel.isSqlite(file) || viewModel.expandableArchive(file)
+        ) return false
+        MediaPlayerActivity.startIndexed(activity, file, source)
+        return true
+    }
+
+    private fun liveIndexResultRow(file: XFile): PaneViewModel.FileNode? =
+        viewModel.state.value.rows.asSequence().filterIsInstance<PaneViewModel.FileNode>()
             .firstOrNull {
                 !it.indexBrowse && it.file.scheme == file.scheme && it.file.path == file.path &&
                     it.file.isDir == file.isDir
             }
+    internal fun openInstantIndexFile(file: XFile, indexNode: PaneViewModel.FileNode? = null) {
+        val row = liveIndexResultRow(file)
         if (row?.expandable == true) {
             if (!file.isDir || !row.expanded) openExpandableRow(row.copy(file = file), reveal = true)
             else reveal(file)
@@ -1102,7 +1122,7 @@ class PaneFragment : Fragment() {
                 mountFile(file, null, null)
             }
         } else {
-            open(file, indexNode ?: row, revealImageOnReturn = indexNode != null)
+            open(file, indexNode ?: row, revealImageOnReturn = indexNode != null, fromIndex = true)
         }
     }
 
