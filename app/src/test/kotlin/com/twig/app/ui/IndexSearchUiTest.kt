@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.DatePickerDialog
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ImageButton
@@ -162,8 +163,12 @@ class IndexSearchUiTest {
         val root = pane.viewModel.state.value.rows.single { it.key == "g:index" }
         pane.viewModel.highlightNode(root)
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(pane.stripActions().search)
-        pane.actionSearch()
+        val strip = listOf(R.id.strip_left, R.id.strip_mid, R.id.strip_right)
+            .map { activity.findViewById<View>(it) }
+            .single { it.visibility == View.VISIBLE }
+        val search = strip.findViewById<SearchStripItem>(R.id.as_search)
+        assertTrue(search.isEnabled)
+        assertTrue(search.performClick())
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         assertEquals(activity.getString(R.string.index_search_all),
             dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())

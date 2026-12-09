@@ -26,7 +26,7 @@ sealed class FileSearchEvent {
 /** Prepare once and reuse across all stored libraries in a request. */
 internal class IndexNameQuery(pattern: String) {
     private val glob = pattern.any { it == '*' || it == '?' }
-    val keywords: List<String> = (if (glob) pattern.split('*', '?').filter(String::isNotEmpty) else searchKeywords(pattern))
+    val keywords: List<String> = searchNameTerms(pattern)
         .fold(mutableListOf<String>()) { terms, term ->
             if (terms.none { it.equals(term, ignoreCase = true) }) terms.add(term)
             terms

@@ -24,16 +24,6 @@ internal class InstantIndexMatcher(private val query: String) {
     val nameQuery = IndexNameQuery(query)
     private val keywords = nameQuery.keywords
 
-    fun forEachMatch(name: String, mark: (start: Int, end: Int) -> Unit) {
-        for (term in keywords) {
-            var start = name.indexOf(term, ignoreCase = true)
-            while (start >= 0) {
-                mark(start, start + term.length)
-                start = name.indexOf(term, start + 1, ignoreCase = true)
-            }
-        }
-    }
-
     fun relevance(name: String): InstantIndexRelevance {
         val nameMatch = when {
             name.equals(query, ignoreCase = true) -> 2

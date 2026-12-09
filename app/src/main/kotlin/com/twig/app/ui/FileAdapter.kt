@@ -672,9 +672,12 @@ class FileAdapter(
             b.thumbBox.layoutParams = b.thumbBox.layoutParams.apply { height = edge }
             if (gridNames) {
                 b.cellName.visibility = View.VISIBLE
-                b.cellName.text = when (node) {
-                    is PaneViewModel.WebsiteNode -> node.site.name
-                    is PaneViewModel.FileNode -> rowName(ctx, node)
+                when (node) {
+                    is PaneViewModel.WebsiteNode -> {
+                        b.cellName.clearMatches()
+                        b.cellName.text = node.site.name
+                    }
+                    is PaneViewModel.FileNode -> b.cellName.bindName(rowName(ctx, node), node.searchTerms)
                     else -> return
                 }
                 b.cellName.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 0.5f)
@@ -1170,6 +1173,7 @@ class FileAdapter(
 
             b.root.minimumHeight = (rowH * dpi).toInt()
             size(b.icon, iconDp, dpi)
+            b.name.clearMatches()
             b.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, nameSp)
             b.meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp)
             for (count in listOf(b.directoryCount, b.fileCount)) {
@@ -1563,7 +1567,7 @@ class FileAdapter(
             b.infoToggle.setOnLongClickListener { onInfoLongClick(node); true }
 
             b.infoToggle.visibility = View.VISIBLE
-            b.name.text = rowName(ctx, node)
+            b.name.bindName(rowName(ctx, node), node.searchTerms)
             if (file.scheme == com.twig.app.AppsFileSystem.SCHEME) bindApp(file)
             if (file.isSymbolicLink && !node.indexBrowse) LinkTargets.bind(b.sub, file)
             file.unixMode?.takeIf { node.depth > 0 && Prefs.unixPermissions(ctx) }?.let { mode ->

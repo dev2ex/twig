@@ -85,7 +85,9 @@ private class SearchState(
     var scanning: Boolean = true,
     val results: MutableList<XFile> = mutableListOf(),
     var job: kotlinx.coroutines.Job? = null,
-)
+) {
+    val searchTerms = searchNameTerms(pattern)
+}
 
 /**
  * The X-plore-style "whole tree" model: top-level nodes are internal storage / root
@@ -157,6 +159,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val indexEntry: com.twig.app.index.IndexBrowserEntry? = null,
         val sourceConnection: SavedConnection? = null,
         val sourceIcon: Int? = null,
+        val searchTerms: List<String> = emptyList(),
         override val reordering: Boolean = false,
     ) : Node {
         override val key: String = keyPrefix + fileKey(file)
@@ -4538,6 +4541,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         keyPrefix: String = "",
         gridMode: Int = -1,
         reordering: Boolean = false,
+        searchTerms: List<String> = emptyList(),
     ) {
         // Storage shortcuts also occur below / at their real paths. Distinguish
         // that row from the shortcut so accordion ancestry and DiffUtil stay local.
@@ -4562,6 +4566,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             if (usageOf(key) != null) 0 else gridMode,
             usage = usageOf(key),
             keptOpen = exp && key in keptOpen,
+            searchTerms = searchTerms,
             reordering = reordering,
             hasVirtualChildren = searchState.containsKey(fileKey) || gitInfo.containsKey(fileKey) ||
                 resticRepos.contains(fileKey) || needsDataGrant,
@@ -4651,8 +4656,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     result.isDir && !result.isSymbolicLink, false, keyPrefix="index:search:$key:",
                     indexLibrary=st.libraries[fileKey(result)],
                     sourceConnection=indexSources.firstOrNull { it.indexLibrary==st.libraries[fileKey(result)] }?.sourceConnection,
-                    indexBrowse=true))
-                else addFile(rows, result, depth + 2)
+                    indexBrowse=true, searchTerms=st.searchTerms))
+                else addFile(rows, result, depth + 2, searchTerms = st.searchTerms)
             }
         }
     }

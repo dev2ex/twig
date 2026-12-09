@@ -157,6 +157,10 @@ canonical identity and grant checks remain in the access layer. Streaming search
 its refresh interval after each rebuild so a slow rebuild cannot trigger a repaint
 for every subsequent hit.
 
+Long filenames in pane and instant index search results keep the earliest literal
+match in view. Nearby matches are retained as width permits, with an ellipsis at
+each omitted edge. The row still refers to the full filename.
+
 ## Directory counts
 
 Directory counts (`DirectoryCounts`) use separate background workers for direct local

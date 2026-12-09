@@ -2,10 +2,7 @@ package com.twig.app.ui
 
 import android.graphics.Typeface
 import android.os.CancellationSignal
-import android.text.SpannableString
-import android.text.Spanned
 import android.text.TextUtils
-import android.text.style.BackgroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -54,14 +51,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-private const val MATCH_BACKGROUND = 0x66FFC107
 @OptIn(ExperimentalCoroutinesApi::class)
 private val indexSearchDispatcher = Dispatchers.IO.limitedParallelism(4)
 
 private class InstantIndexResultRow(
     val view: LinearLayout,
     val icon: ImageView,
-    val title: TextView,
+    val title: SearchFilenameView,
     val source: TextView,
     val path: TextView,
 ) : RecyclerView.ViewHolder(view)
@@ -223,7 +219,7 @@ internal fun showInstantIndexSearch(
             val icon = ImageView(activity)
             row.addView(icon, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
             val text = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            val title = TextView(activity).apply {
+            val title = SearchFilenameView(activity).apply {
                 setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
                 setTypeface(typeface, Typeface.BOLD)
                 maxLines = 1
@@ -276,11 +272,7 @@ internal fun showInstantIndexSearch(
                 setImageResource(if (file.isDir) FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder
                     else FileIcons.baseIconRes(file))
             }
-            holder.title.text = SpannableString(file.name).apply {
-                matcher?.forEachMatch(file.name) { start, end ->
-                    setSpan(BackgroundColorSpan(MATCH_BACKGROUND), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-            }
+            holder.title.bindName(file.name, matcher?.nameQuery?.keywords.orEmpty())
             holder.source.text = hit.library?.source?.let(labels::get)
                 ?: activity.getString(R.string.index_media_store)
             val sourceIcon = ContextCompat.getDrawable(activity, FileIcons.sourceIconRes(file.scheme))?.apply {
