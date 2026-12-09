@@ -375,8 +375,9 @@ class ZoomableImageView @JvmOverloads constructor(
     }
 
     /** Animated frames share the ordinary pan/zoom matrix, without static region overlays. */
-    fun setAnimatedImage(image: Drawable, actual: Float) {
-        resetPaging()
+    fun setAnimatedImage(image: Drawable, actual: Float, preserveViewport: Boolean = false) {
+        val previousViewport = if (preserveViewport) viewport() else null
+        if (!preserveViewport) resetPaging()
         temporaryMode = null
         if (!keepZoomMode || !hasShownImage) mode = initialMode
         hasShownImage = true
@@ -386,7 +387,8 @@ class ZoomableImageView @JvmOverloads constructor(
         setImageDrawable(image)
         imgW = image.intrinsicWidth.toFloat(); imgH = image.intrinsicHeight.toFloat()
         actualScale = actual
-        if (width > 0) applyMode()
+        if (previousViewport != null) applyViewport(previousViewport)
+        else if (width > 0) applyMode()
     }
 
     fun clearImage() {

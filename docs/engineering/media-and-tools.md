@@ -81,10 +81,11 @@ The image viewer plays GIF and animated WebP on Android 9+ using the platform de
 Android 7/8 and image comparison retain static frames. Animation decoders stay
 outside the bitmap cache. Neighbor prefetch caches a static first frame for
 animated formats so the incoming page follows the drag. Twig opens the animation
-decoder when the page is selected. If initialization fails during manual browsing,
-retain the cached first frame when available and preserve its viewport if it is
-already displayed. Pause playback when leaving the foreground or switching
-images; never overlay static hi-res regions on live frames.
+decoder when the page is selected. During manual browsing, a displayed first
+frame can be paged away from while the decoder initializes. If the animation
+starts, it keeps the first frame's viewport. If initialization fails, keep the
+cached first frame when available. Pause playback when leaving the foreground
+or switching images; never overlay static hi-res regions on live frames.
 Rotation wraps the live drawable and forwards invalidations. Detach the previous
 drawable before wrapping it, so ImageView does not clear the new callback chain.
 

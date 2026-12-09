@@ -82,6 +82,7 @@ class ImageViewerActivity : TwigActivity() {
     private var currentLoading = false           // the current image is loading (downloading)
     private data class PendingPage(val previousIndex: Int, val direction: Int, val previousFailed: Boolean)
     private var pendingPage: PendingPage? = null
+    private var showingFirstFrame = false
     private val pageLoads = mutableMapOf<String, Deferred<PageResult?>>()
     private val prefetching = mutableSetOf<String>()
     private val unreadableImages = mutableSetOf<String>()
@@ -164,13 +165,13 @@ class ImageViewerActivity : TwigActivity() {
         b.image.onTap = { toggleControls() }
         b.image.onLongPress = { showActions() }
         b.image.onPage = { dir, axis ->
-            if (pendingPage != null || !currentLoading) {
+            if (pendingPage != null || showingFirstFrame || !currentLoading) {
                 scheduleHide()
                 go(dir, axis)
             }
         }
         b.image.pagePreview = preview@{ dir ->
-            if (currentLoading || order.size < 2) return@preview null
+            if ((currentLoading && !showingFirstFrame) || order.size < 2) return@preview null
             val file = images[order[neighborPos(dir)]]
             cache.get(file.path)?.let { return@preview pagePreview(it.image) }
             if (!playing && file.path in unreadableImages) failedPagePreview() else null
@@ -335,7 +336,7 @@ class ImageViewerActivity : TwigActivity() {
             if (playing) scheduleNext()
             return
         }
-        val previous = if (!playing && !currentLoading && b.image.drawable != null) {
+        val previous = if (!playing && (!currentLoading || showingFirstFrame) && b.image.drawable != null) {
             PendingPage(current, delta, currentFailed)
         } else null
         pos = neighborPos(delta)
@@ -346,6 +347,7 @@ class ImageViewerActivity : TwigActivity() {
     private fun loadCurrent(direction: Int = 0, slideAxis: Boolean? = null, previous: PendingPage? = null) {
         val token = ++loadToken
         pendingPage = null
+        showingFirstFrame = false
         currentFailed = false
         b.image.resetPaging()
         (animation?.drawable as? Animatable)?.stop()
@@ -373,7 +375,9 @@ class ImageViewerActivity : TwigActivity() {
             } else null
             val showResult = {
                 if (token == loadToken) {
+                    val preserveViewport = showingFirstFrame
                     pendingPage = null
+                    showingFirstFrame = false
                     currentLoading = false
                     currentFailed = failed
                     updateSpinner()
@@ -384,7 +388,7 @@ class ImageViewerActivity : TwigActivity() {
                         failedSinceLastImage.clear()
                         when (result) {
                             PageResult.Failed -> showFailedPage(showPlaceholder = true)
-                            is PageResult.Animated -> showAnimation(result.image)
+                            is PageResult.Animated -> showAnimation(result.image, preserveViewport)
                             is PageResult.Still -> if (shown !== result.image) show(result.image)
                         }
                         onCurrentReady()
@@ -410,6 +414,7 @@ class ImageViewerActivity : TwigActivity() {
         }
         // After a committed drag, keep the incoming first frame visible while animation initializes.
         if (cached != null && slideAxis == null && !playing) {
+            showingFirstFrame = true
             show(cached.image)
         } else {
             pendingPage = previous
@@ -528,7 +533,7 @@ class ImageViewerActivity : TwigActivity() {
         shown?.let { show(it) }
     }
 
-    private fun showAnimation(image: AnimatedImage) {
+    private fun showAnimation(image: AnimatedImage, preserveViewport: Boolean = false) {
         (animation?.drawable as? Animatable)?.stop()
         animation = image
         shown = null
@@ -537,7 +542,9 @@ class ImageViewerActivity : TwigActivity() {
         val extra = if (autoFit) screenFitRotation(drawable.intrinsicWidth, drawable.intrinsicHeight) else 0
         // Detach before wrapping: ImageView clears the old drawable's callback on replacement.
         b.image.setImageDrawable(null)
-        b.image.setAnimatedImage(if (extra == 0) drawable else RotatedImageDrawable(drawable), image.actual)
+        b.image.setAnimatedImage(
+            if (extra == 0) drawable else RotatedImageDrawable(drawable), image.actual, preserveViewport,
+        )
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) (drawable as? Animatable)?.start()
     }
 
