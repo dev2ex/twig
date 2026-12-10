@@ -14,7 +14,7 @@
 
 如果你喜欢 Twig，或它对你有所帮助，欢迎点个 ⭐ 或分享出去。
 
-**版本 1.19.0-preview.2**(versionCode 330)· minSdk 24 / targetSdk 34 / compileSdk 36 ·
+**版本 1.19.0-preview.3**(versionCode 331)· minSdk 24 / targetSdk 34 / compileSdk 36 ·
 [GPL-3.0](LICENSE)
 
 [下载](#下载) · [按钮与手势指南](docs/buttons-and-gestures.zh-CN.md) · [支持](#支持)
