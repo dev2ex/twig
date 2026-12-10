@@ -1951,7 +1951,7 @@ class FileAdapter(
         private const val TYPE_SQLITE_DATA = 3
         private const val TYPE_SQLITE_INFO = 4
 
-        private const val IDLE_CHECK_ALPHA = 0.45f
+        private const val IDLE_CHECK_ALPHA = 0.6f
 
         /** Partial-refresh marker: only the selection state has changed, the rest of the row (especially icon / thumbnail) doesn't need rebinding. */
         private val PAYLOAD_SELECTION = Any()
