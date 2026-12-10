@@ -166,6 +166,8 @@ object Transfers {
         @Volatile internal var tick: (() -> Unit)? = null
 
         internal val completion = CompletableDeferred<Unit>()
+        // Written by the worker and read only after the session finishes.
+        internal val deletedFiles = mutableListOf<XFile>()
 
         val cancelled = AtomicBoolean(false)
 
@@ -406,6 +408,8 @@ object Transfers {
                         val target = w.targets[index]
                         if (w.recycle && target.volume != null) store.move(target)
                         else FsRegistry.of(target.file).delete(target.file)
+                        s.deletedFiles += target.file
+                        if (target.original.path != target.file.path) s.deletedFiles += target.original
                     }
                 }
                 is Work.Purge -> {

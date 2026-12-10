@@ -34,12 +34,14 @@ object DeleteUi {
 
     fun confirm(
         context: Context, owner: LifecycleOwner, files: List<XFile>,
-        onDismiss: (() -> Unit)? = null, skipTrashConfirmation: Boolean = false, onFinished: (Boolean) -> Unit,
-    ) = confirm(context, owner.lifecycleScope, files, onDismiss, skipTrashConfirmation, onFinished)
+        onDismiss: (() -> Unit)? = null, skipTrashConfirmation: Boolean = false,
+        onDeleted: (List<XFile>) -> Unit = {}, onFinished: (Boolean) -> Unit,
+    ) = confirm(context, owner.lifecycleScope, files, onDismiss, skipTrashConfirmation, onDeleted, onFinished)
 
     fun confirm(
         context: Context, scope: CoroutineScope, files: List<XFile>,
-        onDismiss: (() -> Unit)? = null, skipTrashConfirmation: Boolean = false, onFinished: (Boolean) -> Unit,
+        onDismiss: (() -> Unit)? = null, skipTrashConfirmation: Boolean = false,
+        onDeleted: (List<XFile>) -> Unit = {}, onFinished: (Boolean) -> Unit,
     ) {
         val app = context.applicationContext
         scope.launch {
@@ -54,7 +56,7 @@ object DeleteUi {
             if (context is LifecycleOwner && !context.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
                 return@launch
             if (skipTrashConfirmation && enabled && plan.all { it.volume != null }) {
-                runConfirmed(context, scope, Transfers.Work.Delete(plan, true), onFinished)
+                runConfirmed(context, scope, Transfers.Work.Delete(plan, true), onDeleted, onFinished)
                 return@launch
             }
             val useTrash = if (enabled && plan.any { it.volume != null }) CheckBox(context).apply {
@@ -77,14 +79,15 @@ object DeleteUi {
                 .setOnDismissListener { onDismiss?.invoke() }
                 .setPositiveButton(R.string.action_delete) { _, _ ->
                     val recycle = useTrash?.isChecked == true
-                    runConfirmed(context, scope, Transfers.Work.Delete(plan, recycle), onFinished)
+                    runConfirmed(context, scope, Transfers.Work.Delete(plan, recycle), onDeleted, onFinished)
                 }.show()
         }
     }
 
     /** Start only after a deletion or purge confirmation; execution owns no screen references. */
     internal fun runConfirmed(
-        context: Context, scope: CoroutineScope, work: Transfers.Work, onFinished: (Boolean) -> Unit,
+        context: Context, scope: CoroutineScope, work: Transfers.Work,
+        onDeleted: (List<XFile>) -> Unit = {}, onFinished: (Boolean) -> Unit,
     ) {
         require(work is Transfers.Work.Delete || work is Transfers.Work.Purge)
         if (work.items.isEmpty()) return
@@ -120,6 +123,7 @@ object DeleteUi {
             try {
                 session.completion.await()
                 // Refresh even after cancellation or a partial batch failure.
+                if (session.deletedFiles.isNotEmpty()) onDeleted(session.deletedFiles)
                 onFinished(session.finished?.isSuccess == true && !session.cancelled.get())
             } finally { box.detach() }
         }

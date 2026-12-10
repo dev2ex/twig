@@ -175,6 +175,7 @@ class DeleteProgressTest {
         release.countDown()
         waitFor { Transfers.active == null }
         assertEquals(listOf("first"), deleted)
+        assertEquals(listOf("/first"), session.deletedFiles.map { it.path })
         assertEquals(500, session.totalProgress)
         assertEquals(1, session.filesLeft)
         assertTrue(session.completion.isCompleted)
@@ -190,6 +191,7 @@ class DeleteProgressTest {
         assertTrue(session.finished!!.isFailure)
         assertTrue(session.finished!!.exceptionOrNull()!!.message!!.contains("first failed"))
         assertEquals(listOf("second"), deleted)
+        assertEquals(listOf("/second"), session.deletedFiles.map { it.path })
         assertEquals(1000, session.totalProgress)
     }
 

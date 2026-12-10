@@ -87,6 +87,35 @@ private class SearchState(
     var job: kotlinx.coroutines.Job? = null,
 ) {
     val searchTerms = searchNameTerms(pattern)
+    val deletedPaths = SearchDeletedPaths()
+}
+
+private class SearchDeletedPaths {
+    private val entries = HashSet<Pair<String, String>>()
+    private val directories = HashSet<Pair<String, String>>()
+
+    fun add(files: List<XFile>) {
+        for (file in files) {
+            val key = file.scheme to file.path.trimEnd('/')
+            entries.add(key)
+            if (file.isDir && !file.isSymbolicLink && file.scheme != SafFileSystem.SCHEME) {
+                directories.add(key)
+            }
+        }
+    }
+
+    fun contains(file: XFile): Boolean {
+        if (entries.isEmpty()) return false
+        val path = file.path.trimEnd('/')
+        if (file.scheme to path in entries) return true
+        if (directories.isEmpty()) return false
+        var slash = path.lastIndexOf('/')
+        while (slash >= 0) {
+            if (file.scheme to path.substring(0, slash) in directories) return true
+            slash = path.lastIndexOf('/', slash - 1)
+        }
+        return false
+    }
 }
 
 /**
@@ -3110,7 +3139,9 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 searchFiles(getApplication(), root, pattern, forceLive, selection, filter).collect { event ->
                     when (event) {
                         is FileSearchEvent.Source -> { st.index = event.selection }
-                        is FileSearchEvent.Hit -> st.results.add(event.file)
+                        is FileSearchEvent.Hit -> if (!st.deletedPaths.contains(event.file)) {
+                            st.results.add(event.file)
+                        }
                         is FileSearchEvent.Finished -> st.truncated = event.truncated
                         FileSearchEvent.Failed -> { st.results.clear(); st.index = null; st.failed = true }
                     }
@@ -3126,6 +3157,18 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 rebuild()
             }
         }
+    }
+
+    internal fun removeDeletedSearchResults(files: List<XFile>) {
+        if (files.isEmpty() || searchState.isEmpty()) return
+        val deleted = SearchDeletedPaths().apply { add(files) }
+        var changed = false
+        for ((key, search) in searchState) {
+            if (key.startsWith("f:${indexSearchRoot.scheme}:")) continue
+            if (search.scanning) search.deletedPaths.add(files)
+            if (search.results.removeAll(deleted::contains)) changed = true
+        }
+        if (changed) rebuild()
     }
 
     /**

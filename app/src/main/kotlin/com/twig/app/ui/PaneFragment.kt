@@ -1487,7 +1487,7 @@ class PaneFragment : Fragment() {
     }
 
     private fun confirmDeleteEntry(e: TreemapEntry) {
-        DeleteUi.confirm(requireContext(), viewLifecycleOwner, listOf(e.file)) { success ->
+        DeleteUi.confirm(requireContext(), viewLifecycleOwner, listOf(e.file), onDeleted = ::removeDeletedSearchResults) { success ->
             if (success) {
                 e.parent?.children?.remove(e)
                 var p = e.parent
@@ -2248,7 +2248,11 @@ class PaneFragment : Fragment() {
         if (apps.isNotEmpty()) uninstallApps(apps)
         val rest = sel.filterNot { it.scheme == AppsFileSystem.SCHEME }
         if (rest.isEmpty()) return
-        DeleteUi.confirm(requireContext(), viewLifecycleOwner, rest, skipTrashConfirmation = skipTrashConfirmation && apps.isEmpty()) {
+        DeleteUi.confirm(
+            requireContext(), viewLifecycleOwner, rest,
+            skipTrashConfirmation = skipTrashConfirmation && apps.isEmpty(),
+            onDeleted = ::removeDeletedSearchResults,
+        ) {
             adapter.clearSelection(); clearMapSelection(); viewModel.refresh()
         }
     }
@@ -2532,11 +2536,18 @@ class PaneFragment : Fragment() {
     fun finishTransfer(s: Transfers.Session) {
         adapter.clearSelection()
         clearMapSelection()
+        removeDeletedSearchResults(s.deletedFiles)
         viewModel.refresh()
         host?.siblingOf(this)?.viewModel?.refresh()
         if (s.finished == null) return
         host?.onTransferFinished(s)
         showTransferRetry(requireContext(), s, onStarted = { showTransferBox() })
+    }
+
+    private fun removeDeletedSearchResults(files: List<XFile>) {
+        if (files.isEmpty()) return
+        viewModel.removeDeletedSearchResults(files)
+        host?.siblingOf(this)?.viewModel?.removeDeletedSearchResults(files)
     }
 
     /** Android 13+ requires runtime permission for notifications; only ask the moment we go to background — before that the notification is just a side effect. */
