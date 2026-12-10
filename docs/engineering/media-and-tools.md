@@ -31,6 +31,10 @@ use the shared Save as flow and Twig directory picker. HTTP(S) downloads use
 the Website transfer flow after external resource consent, without bookmark credentials
 or WebView cookies.
 
+In Markdown preview, fenced code lines follow their own text direction. In a
+block with an RTL line, each overflowing line scrolls independently from its
+reading edge. LTR-only blocks scroll as a whole.
+
 Images opened from the Index tree page through the displayed images in that directory;
 both ordinary and indexed search results page through their result images, including
 different directories. The pane retains the exact row keys and owner heading for viewer

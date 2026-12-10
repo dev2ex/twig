@@ -287,8 +287,9 @@ object MarkdownHtml {
         pre code { display: block; background: none; padding: 0; white-space: normal; }
         pre code > span { display: block; white-space: pre; text-align: start;
             width: max-content; min-width: 100%; min-height: 1.6em; }
-        /* Keep RTL lines within the viewport so their own scroll origin is at the right edge. */
-        pre code > span:dir(rtl) { width: auto; overflow-x: auto; }
+        /* Keep each line anchored to its start edge when a block contains RTL lines. */
+        pre:has(> code > span:dir(rtl)) { overflow-x: clip; }
+        pre:has(> code > span:dir(rtl)) > code > span { width: auto; overflow-x: auto; }
         /* Table scroller: the div is what is clipped to the page width and scrolls, the table
            itself is left at its natural width (max-content) so columns keep their content on one
            line. Putting overflow on the table instead does nothing — a table is not a block box
