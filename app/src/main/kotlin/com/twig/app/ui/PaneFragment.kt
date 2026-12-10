@@ -34,6 +34,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.OrientationHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.twig.app.ShareSourceFileSystem
 import com.twig.app.sqlite.SqliteSession
@@ -572,12 +573,38 @@ class PaneFragment : Fragment() {
 
     private var pendingSqliteQueryScroll: String? = null
 
+    private fun captureScrollAnchor(next: List<PaneViewModel.Node>): PaneScrollAnchor? {
+        val list = _b?.list ?: return null
+        if (list.visibility != View.VISIBLE || pendingScrollToCurrent ||
+            pendingSelectionInfoScroll || pendingSqliteQueryScroll != null
+        ) return null
+        val layout = list.layoutManager as? LinearLayoutManager ?: return null
+        val orientation = OrientationHelper.createVerticalHelper(layout)
+        val previous = adapter.currentList
+        val visible = buildList {
+            for (i in 0 until layout.childCount) {
+                val child = layout.getChildAt(i) ?: continue
+                val position = list.getChildAdapterPosition(child)
+                if (position !in previous.indices) continue
+                val top = orientation.getDecoratedStart(child)
+                if (top < orientation.endAfterPadding &&
+                    orientation.getDecoratedEnd(child) > orientation.startAfterPadding
+                ) add(PaneScrollAnchor(position, top - orientation.startAfterPadding))
+            }
+        }.sortedBy { it.position }
+        return PaneScrollAnchor.afterUpdate(previous, next, visible)
+    }
+
     private fun render(s: PaneViewModel.State) {
         updateSelectionCount()
         if (!mapMode) renderAddressBar(s)
         adapter.currentKey = s.currentKey
-        adapter.submitList(s.rows) {
+        var anchor: PaneScrollAnchor? = null
+        adapter.submitList(s.rows, beforeCommit = { anchor = captureScrollAnchor(s.rows) }) {
             val bb = _b ?: return@submitList
+            anchor?.let {
+                (bb.list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(it.position, it.offset)
+            }
             if (pendingDestinationSelection.isNotEmpty()) {
                 adapter.setSelection(pendingDestinationSelection)
                 pendingDestinationSelection = emptyList()

@@ -159,6 +159,9 @@ for every subsequent hit.
 Completed deletions remove confirmed entries from pane search results, including
 descendants for backends with hierarchical paths. Pending hits from a running
 search use the same filter, and partial batches remove only successful targets.
+When a pane update displaces the first visible row, the next surviving visible
+row keeps its screen offset. If the viewport loses all its rows, the nearest
+surviving neighbor takes its place. Explicit navigation takes precedence.
 
 Long filenames in pane and instant index search results keep the earliest literal
 match in view. Nearby matches are retained as width permits, with an ellipsis at

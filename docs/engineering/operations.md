@@ -303,8 +303,9 @@ for background progress; cancellation stops between backend calls. `TrashFileSys
 expands in the pane. Child listings validate the payload directory once and reuse
 one no-follow stat per child for display metadata. The resident panes share a root
 probe on resume after volume discovery. A root probe rebuilds rows only when it
-changes what a pane displays. `TrashDialogs` restores or purges entries. No privileged, SAF or
-network fallback for recycling. See [trash safety](../lessons/trash.md).
+changes what a pane displays. `TrashDialogs` restores or purges entries and refreshes
+expanded trash directories while retaining surviving branches and the current directory.
+No privileged, SAF or network fallback for recycling. See [trash safety](../lessons/trash.md).
 
 ## Transfer retries
 

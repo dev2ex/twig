@@ -855,7 +855,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     private var trashPresenceLoaded = false
     private var trashRefresh: kotlinx.coroutines.Job? = null
-    private var trashResetPending = false
+    private var trashRelistPending = false
     private val trashRoot = XFile("trash", "/", isDir = true, canWrite = false)
     private val trashRootKey = fileKey(trashRoot)
 
@@ -874,45 +874,73 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Probe even a hidden/collapsed root so a new deletion can make it visible again. */
     private fun refreshTrashRoot(
-        resetExpansion: Boolean = false,
+        relistExpanded: Boolean = false,
         load: suspend () -> Listing? = { withContext(io) { readTrashRoot() } },
     ) {
         if (!Prefs.trashEnabled(getApplication())) return
-        trashResetPending = trashResetPending || resetExpansion
+        trashRelistPending = trashRelistPending || relistExpanded
         trashRefresh?.cancel()
         trashRefresh = viewModelScope.launch {
             val listing = load() ?: return@launch
+            if (!Prefs.trashEnabled(getApplication())) return@launch
+            val relist = trashRelistPending
+            val targets = if (relist) _state.value.rows.filterIsInstance<FileNode>().filter {
+                it.file.scheme == "trash" && it.key != trashRootKey && it.key in expanded
+            } else emptyList()
+            val fresh = if (targets.isEmpty()) emptyList() else withContext(io) {
+                targets.mapNotNull { row ->
+                    ensureActive()
+                    runCatching { row.key to listChildren(row.file, row.key) }.getOrNull()
+                }
+            }
             if (!Prefs.trashEnabled(getApplication())) return@launch
             val wasVisible = showsTrashRoot()
             val previous = children[trashRootKey]
             val previousNotices = trashNotices
             val previousSelection = currentKey
-            val reset = trashResetPending
-            trashResetPending = false
+            trashRelistPending = false
             trashPresenceLoaded = true
-            if (reset) {
-                children.keys.filter { it.startsWith("f:trash:") }.forEach { children.remove(it) }
-                synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") && it != trashRootKey } }
+            if (relist) {
+                children.keys.filter { it.startsWith("f:trash:") && it != trashRootKey && it !in expanded }
+                    .forEach { children.remove(it) }
             }
-            putListing(trashRootKey, listing)
+            putTrashListing(trashRootKey, listing)
+            var nestedChanged = false
+            for ((key, childrenListing) in fresh) {
+                if (key !in expanded) continue
+                val cached = children[key]
+                putTrashListing(key, childrenListing)
+                if (cached != children[key]) nestedChanged = true
+            }
             if (!showsTrashRoot()) {
                 synchronized(expanded) { expanded.removeAll { it.startsWith("f:trash:") } }
                 if (currentDir?.scheme == "trash") { currentDir = null; currentKey = null }
-            } else if (reset && currentDir?.scheme == "trash") {
-                currentDir = trashRoot
-                currentKey = trashRootKey
             }
-            if (reset || wasVisible != showsTrashRoot() || previousSelection != currentKey ||
+            if (nestedChanged || wasVisible != showsTrashRoot() || previousSelection != currentKey ||
                 (trashRootKey in expanded && (previous != children[trashRootKey] || previousNotices != trashNotices))) {
                 rebuild()
             }
         }
     }
 
+    private fun putTrashListing(key: String, listing: Listing) {
+        val cached = children[key]
+        putListing(key, listing)
+        if (cached.isNullOrEmpty() || cached == children[key]) return
+        val present = listing.children.mapTo(HashSet()) { it.path }
+        for (removed in cached) {
+            if (!removed.isDir || removed.path in present) continue
+            val removedKey = fileKey(removed)
+            clearExpansionBelow(removedKey)
+            children.keys.filter { it == removedKey || it.startsWith(removedKey.trimEnd('/') + "/") }
+                .forEach { children.remove(it) }
+        }
+    }
+
     private fun showsTrashRoot(): Boolean =
         !trashPresenceLoaded || children[trashRootKey]?.isNotEmpty() != false || trashNotices.isNotEmpty()
 
-    fun refreshTrash() = refreshTrashRoot(resetExpansion = true)
+    fun refreshTrash() = refreshTrashRoot(relistExpanded = true)
 
     /** Re-sort cached children after display settings change. */
     fun resortAll() {

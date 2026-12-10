@@ -115,7 +115,11 @@ class FileAdapter(
     override fun getItemCount(): Int = currentList.size
     private fun getItem(position: Int) = currentList[position]
 
-    fun submitList(rows: List<PaneViewModel.Node>?, onCommitted: (() -> Unit)? = null) {
+    fun submitList(
+        rows: List<PaneViewModel.Node>?,
+        beforeCommit: (() -> Unit)? = null,
+        onCommitted: (() -> Unit)? = null,
+    ) {
         val previous = currentList
         val next = rows ?: emptyList()
         val generation = ++listGeneration
@@ -124,6 +128,7 @@ class FileAdapter(
             return
         }
         fun commit(dispatch: () -> Unit) {
+            beforeCommit?.invoke()
             currentList = next
             dispatch()
             reconcileSelection(next)

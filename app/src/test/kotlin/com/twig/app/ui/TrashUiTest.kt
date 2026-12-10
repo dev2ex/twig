@@ -389,6 +389,7 @@ class TrashUiTest {
         File(folder, ".hidden.txt").writeText("hidden")
         File(folder, "nested").mkdir()
         File(folder, "nested/deep.txt").writeText("deep")
+        File(folder, "nested/keep.txt").writeText("keep")
         val fs = FsRegistry.of("trash") as TrashFileSystem
         fs.store.move(fs.store.plan(listOf(XFile("file", folder.path, true))).single())
         val vm = PaneViewModel(app)
@@ -408,9 +409,9 @@ class TrashUiTest {
         val item = fs.item(deep.file)
         fs.store.restoreItem(item.entry, item.relative, "deep.txt", true)
         vm.refreshTrash()
-        waitFor { vm.state.value.currentKey == rootNode.key && vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.name == folder.name } }
-        assertEquals(rootNode.key, vm.state.value.currentKey)
-        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.name == "deep.txt" })
+        waitFor { vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().none { it.file.name == "deep.txt" } }
+        assertEquals(nested.key, vm.state.value.currentKey)
+        assertTrue(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.name == "keep.txt" })
         folder.deleteRecursively()
     }
 
