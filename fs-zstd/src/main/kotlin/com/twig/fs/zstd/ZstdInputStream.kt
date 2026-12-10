@@ -36,6 +36,7 @@ class ZstdInputStream(private val src: InputStream) : InputStream() {
     private var inLen = 0
     private var srcEof = false
     private var finished = false
+    private var frameComplete = false
     private val single = ByteArray(1)
 
     init {
@@ -45,6 +46,7 @@ class ZstdInputStream(private val src: InputStream) : InputStream() {
     override fun read(): Int = if (read(single, 0, 1) < 0) -1 else single[0].toInt() and 0xFF
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (off < 0 || len < 0 || off > b.size || len > b.size - off) throw IndexOutOfBoundsException()
         if (len == 0) return 0
         if (finished) return -1
         val zds = ctx
@@ -54,19 +56,22 @@ class ZstdInputStream(private val src: InputStream) : InputStream() {
             if (inPos >= inLen && !srcEof) {
                 val n = src.read(inBuf, 0, inBuf.size)
                 if (n < 0) srcEof = true else if (n > 0) { inPos = 0; inLen = n }
+                else throw IOException("zstd source made no progress")
+            }
+            if (srcEof && inPos >= inLen && frameComplete) {
+                finished = true
+                return -1
             }
             // srcLen being 0 still requires a call: after input is exhausted, the decoder
             // may still hold unflushed output internally
             val r = nativeDecompress(zds, inBuf, inPos, inLen - inPos, b, off, len)
             if (r < 0) throw IOException("zstd decompression failed")
-            inPos += (r ushr 32).toInt()
-            val produced = (r and 0xFFFFFFFFL).toInt()
+            val consumed = (r ushr 32).toInt()
+            inPos += consumed
+            frameComplete = r and 0x80000000L != 0L
+            val produced = (r and 0x7FFFFFFFL).toInt()
             if (produced > 0) return produced
-            // produced nothing and consumed nothing, and there is no more input to feed — done
-            if (inPos >= inLen && srcEof) {
-                finished = true
-                return -1
-            }
+            if (consumed == 0 && srcEof) throw IOException("truncated zstd stream")
         }
     }
 
@@ -99,7 +104,7 @@ class ZstdInputStream(private val src: InputStream) : InputStream() {
 
         @JvmStatic private external fun nativeFree(ctx: Long)
 
-        /** Returns (consumed shl 32) or produced; a negative value means a decode error. */
+        /** Returns consumed, frame-complete bit, and produced; negative means a decode error. */
         @JvmStatic private external fun nativeDecompress(
             ctx: Long,
             src: ByteArray,
