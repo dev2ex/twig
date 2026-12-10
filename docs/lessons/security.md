@@ -196,17 +196,16 @@ option.**
 - **"Lock" and "Exit" are two different things** (`ui/AppExit.kt`): locking only drops the in-memory
   DEK and moves to the background — **music keeps playing, terminal sessions stay alive, sharing
   keeps serving** — and coming back just needs the password again; exiting stops all of that and
-  calls `finishAffinity()`. They are separate menu items, and "Lock" is only visible when a master
+  calls `finishAndRemoveTask()`. They are separate menu items, and "Lock" is only visible when a master
   password is set (without one, locking would not require a password anyway). Exit **does not show
   a confirmation dialog when nothing is running** — at that point a confirmation prevents no loss.
   - Wording: not "Sign out" (that sounds like leaving an account, and Twig has no accounts) and not
     "Forgot password" (elsewhere that is the entry to *recovering* a password, the opposite
     meaning). "Lock" pairs with the unlock dialog's "Unlock Twig".
   - **Exit does not call `exitProcess`**: `SharedPreferences.apply()` writes asynchronously, and
-    killing the process can lose preferences just written. After stopping services and calling
-    `finishAffinity()` the process gets reclaimed anyway, and `Secrets.lock()` guarantees that
-    **even if the process somehow survives, coming back still requires the password** — the
-    security does not depend on "did the process really die", which we do not control.
+    killing the process can lose preferences just written. Android manages process reclamation,
+    and `Secrets.lock()` ensures that coming back still requires the password even if Android
+    retains the process.
   - **★★ Views and `lateinit` fields must all be created in `onCreate`; only "read the data" belongs
     in `gate`'s callback** — this was stepped on **twice**, the same pattern both times: **deferring
     initialization until after the unlock callback lets lifecycle callbacks run first**. While the

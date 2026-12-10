@@ -92,6 +92,7 @@ until the tree top, then close the screen or confirm exit (two separate choices)
 Legacy `exit_on_back=true` maps to Exit;
 false/absent maps to Close until an explicit choice is saved. Back-triggered exits
 always require confirmation; explicit exit shortcuts ask only with active tasks.
+Both paths request removal of the current task from Android Recents when exiting.
 Music keeps its long-press Shuffle exit shortcut.
 Layout-affecting preferences (row height,
 grid, thumbnails) go through `Prefs.uiSignature` — `MainActivity.onResume` compares the
