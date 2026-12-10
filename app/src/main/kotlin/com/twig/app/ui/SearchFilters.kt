@@ -1,6 +1,7 @@
 package com.twig.app.ui
 
-import android.content.res.Resources
+import android.content.Context
+import com.twig.app.Format
 import com.twig.app.index.IndexFilter
 import com.twig.core.XFile
 import java.math.RoundingMode
@@ -25,8 +26,8 @@ internal fun parseSearchSize(text: String): Long? {
     return bytes.toLong()
 }
 
-internal fun searchDateFormat(): DateFormat {
-    val locale = Resources.getSystem().configuration.locales[0]
+internal fun searchDateFormat(ctx: Context? = null): DateFormat {
+    val locale = Format.regionalDateLocale(ctx)
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "yMd")
     // A missing locale pattern can leave the skeleton unexpanded.
     return SimpleDateFormat(if (pattern == "yMd") "yyyy-MM-dd" else pattern, locale).apply {

@@ -28,7 +28,11 @@ class LanguagePrefTest {
 
     @Test
     fun `selecting a regional language keeps its full tag and selected label`() {
-        for ((tag, label) in listOf("pt-BR" to "Português (Brasil) (Brazilian Portuguese)", "zh-Hant" to "繁體中文 (Traditional Chinese)")) {
+        for ((tag, label) in listOf(
+            "ar-u-nu-latn" to "العربية (Arabic)",
+            "pt-BR" to "Português (Brasil) (Brazilian Portuguese)",
+            "zh-Hant" to "繁體中文 (Traditional Chinese)",
+        )) {
             LanguagePref.apply(LanguagePref.labels(context).indexOf(label))
             assertEquals(tag, AppCompatDelegate.getApplicationLocales().toLanguageTags())
             assertEquals(label, LanguagePref.labels(context)[LanguagePref.current()])

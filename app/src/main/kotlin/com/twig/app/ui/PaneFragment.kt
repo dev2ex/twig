@@ -1611,7 +1611,7 @@ class PaneFragment : Fragment() {
             setText(initialPattern)
             setSelection(text.length)
         }
-        val dateFormat = searchDateFormat()
+        val dateFormat = searchDateFormat(requireContext())
         val dateParser = (dateFormat.clone() as java.text.DateFormat).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }

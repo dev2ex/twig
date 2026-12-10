@@ -108,6 +108,7 @@ object LanguagePref {
         val tag = choices[index].first
         AppCompatDelegate.setApplicationLocales(
             if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList()
+            else if (tag == "ar") LocaleListCompat.forLanguageTags("ar-u-nu-latn")
             else LocaleListCompat.forLanguageTags(tag),
         )
     }

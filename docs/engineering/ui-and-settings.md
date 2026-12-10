@@ -80,6 +80,9 @@ Settings: `SettingsActivity` (a hand-written standalone settings page: display /
 view / thumbnails, no preference library). Date displays use the configured format through
 `Format`. The default follows the system region independently of the app language.
 Search date filters use the system region for editable dates and their labels.
+File sizes and row counts use digits 0–9. Arabic date displays and search date
+fields use 0–9 while retaining the system region's date order. The in-app Arabic
+language option requests Latin digits for numbers formatted by Android resources.
 `Prefs.toolbarAtBottom` defaults off;
 `ToolbarPlacement` moves the existing browser toolbar below content and matches
 navigation-bar tint to its background. Main and share-picker screens follow it;

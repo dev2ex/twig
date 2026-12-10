@@ -38,7 +38,7 @@ internal fun com.twig.app.index.IndexFilter.label(ctx: Context, sizeInput: Pair<
         add("${ctx.getString(R.string.common_size)}: ${"$from .. $to".trim()}")
     }
     if (minMtimeMs != null || maxMtimeMs != null) {
-        val format = searchDateFormat()
+        val format = searchDateFormat(ctx)
         val from = minMtimeMs?.let { format.format(Date(it)) }.orEmpty()
         val to = maxMtimeMs?.let { format.format(Date(it)) }.orEmpty()
         add("${ctx.getString(R.string.info_modified)}: ${"$from .. $to".trim()}")

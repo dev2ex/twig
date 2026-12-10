@@ -14,10 +14,12 @@ import com.twig.app.ui.parseSearchDate
 import com.twig.app.ui.searchDateFormat
 import com.twig.app.ui.searchFilters
 import java.time.LocalDate
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
@@ -73,6 +75,23 @@ class DateFormatTest {
         assertEquals("10/04/26 12:34", Format.time(timestamp, ctx))
         Prefs.setDateFormat(ctx, 0)
         assertEquals("10/4/26 12:34", Format.time(timestamp, ctx))
+    }
+
+    @Test
+    fun `Arabic dates use Latin digits and keep the system date order`() {
+        val arabic = Locale.forLanguageTag("ar-EG")
+        val arabicUi = ctx.createConfigurationContext(
+            Configuration(ctx.resources.configuration).apply { setLocale(arabic) },
+        )
+        region(Locale.GERMANY)
+        assertEquals("04.10.26 12:34", Format.time(timestamp, arabicUi))
+        region(arabic)
+        Prefs.setDateFormat(ctx, 1)
+        assertEquals("26-10-04 12:34", Format.time(timestamp, arabicUi))
+        val searchFormat = searchDateFormat(arabicUi)
+        val displayed = searchFormat.format(Date(timestamp))
+        assertFalse(displayed.any { it.isDigit() && it !in '0'..'9' })
+        assertEquals(LocalDate.of(2026, 10, 4), parseSearchDate(displayed, searchFormat))
     }
 
     @Test
