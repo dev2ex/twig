@@ -3181,6 +3181,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                         is FileSearchEvent.Hit -> if (!st.deletedPaths.contains(event.file)) {
                             st.results.add(event.file)
                         }
+                        is FileSearchEvent.Missing -> st.results.removeAll { it.path in event.paths }
                         is FileSearchEvent.Finished -> st.truncated = event.truncated
                         FileSearchEvent.Failed -> { st.results.clear(); st.index = null; st.failed = true }
                     }

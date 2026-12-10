@@ -138,7 +138,7 @@ class IndexedSearchTest {
         FileIndexes.resetForTests(context)
     }
 
-    @Test fun aliasSearchKeepsLogicalPathsAndFiltersWithoutLiveTraversal() = runBlocking {
+    @Test fun aliasSearchVerifiesTheLogicalParent() = runBlocking {
         searchFiles(context, root, "条目").toList()
         val saved = FileIndexes.candidate(context, root)!!
         val repo = FileIndexes.runtime(context).repository(saved.source)
@@ -157,9 +157,26 @@ class IndexedSearchTest {
             val events = searchFiles(context, view, pattern, filter = IndexFilter(maxBytes = 7)).toList()
             assertNotNull(source(events))
             assertEquals(setOf("/view/item.txt"), hits(events))
-            assertEquals(listOf("/view"), fs.listed)
+            assertEquals(listOf("/view", "/view"), fs.listed)
         }
         assertTrue(hits(searchFiles(context, view, "*", filter = IndexFilter(minBytes = 8)).toList()).isEmpty())
+    }
+
+    @Test fun indexedSearchRetractsOnlyHitsMissingFromSuccessfulListings() = runBlocking {
+        searchFiles(context, root, "条目", forceLive = true).toList()
+        val fs = FakeFileSystem(scheme, mapOf("/" to listOf("目录"), "/目录" to emptyList()),
+            failing = setOf("/目录"))
+        FsRegistry.register(fs)
+
+        val events = searchFiles(context, root, "条目").toList()
+
+        assertNotNull(source(events))
+        assertEquals(setOf("/条目.TXT", "/目录/条目2.txt"), hits(events))
+        val missing = FileSearchEvent.Missing(setOf("/条目.TXT"))
+        assertEquals(listOf(missing), events.filterIsInstance<FileSearchEvent.Missing>())
+        assertTrue(events.takeWhile { it != missing }.any { it is FileSearchEvent.Hit && it.file.path == "/条目.TXT" })
+        assertEquals(listOf("/", "/", "/目录"), fs.listed)
+        assertEquals(FileSearchEvent.Finished(false), events.last())
     }
 
     @Test fun wildcardIndexSearchStopsAtTheMatchingResultLimitAndReleasesItsReader() = runBlocking {

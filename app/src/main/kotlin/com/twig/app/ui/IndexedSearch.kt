@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flowOn
 sealed class FileSearchEvent {
     data class Source(val selection: IndexSelection?) : FileSearchEvent()
     data class Hit(val file: XFile) : FileSearchEvent()
+    data class Missing(val paths: Set<String>) : FileSearchEvent()
     data class Finished(val truncated: Boolean) : FileSearchEvent()
     data object Failed : FileSearchEvent()
 }
@@ -97,22 +98,49 @@ fun searchFiles(ctx: Context, root: XFile, pattern: String, forceLive: Boolean =
     try {
         if (Secrets.locked(ctx)) throw IndexAccessException()
         if (!forceLive) {
+            val fs = FsRegistry.of(root)
             val read = FileIndexes.runtime(ctx).openRead(root,selection)
             if (selection != null && read == null) throw IndexAccessException()
-            if (read != null) read.use {
+            if (read != null) {
                 val rules = ScanExclusions(root, ScanExclusionSettings.load(ctx, root))
                 val query = IndexNameQuery(pattern)
-                send(FileSearchEvent.Source(read.selection))
-                try {
-                    read.forEach(filter = filter, limit = 5000, matches = query.matches, nameLikes = query.nameLikes,
-                        checkpoint = { context.ensureActive(); if (hits >= 5000) throw IndexSearchLimitReached() },
-                        rulesListed = { parent, entries -> rules.listed(read.file(parent), entries.map(read.file)) },
-                        excludeDirectory = { rules.omitted(read.file(it)) }, maxDepth = ScanLimits.MAX_DEPTH + 1,
-                    ) { entry, _, _, _ ->
-                        trySendBlocking(FileSearchEvent.Hit(read.file(entry))).getOrThrow()
-                        hits++
+                val pathsByParent = linkedMapOf<String, MutableList<String>>()
+                read.use {
+                    send(FileSearchEvent.Source(read.selection))
+                    try {
+                        read.forEach(filter = filter, limit = 5000, matches = query.matches, nameLikes = query.nameLikes,
+                            checkpoint = { context.ensureActive(); if (hits >= 5000) throw IndexSearchLimitReached() },
+                            rulesListed = { parent, entries -> rules.listed(read.file(parent), entries.map(read.file)) },
+                            excludeDirectory = { rules.omitted(read.file(it)) }, maxDepth = ScanLimits.MAX_DEPTH + 1,
+                        ) { entry, _, _, _ ->
+                            val file = read.file(entry)
+                            trySendBlocking(FileSearchEvent.Hit(file)).getOrThrow()
+                            pathsByParent.getOrPut(file.parentPath) { ArrayList() }.add(file.path)
+                            hits++
+                        }
+                    } catch (_: IndexSearchLimitReached) { read.validate() }
+                }
+                for ((parent, paths) in pathsByParent) {
+                    context.ensureActive()
+                    if (Secrets.locked(ctx)) throw IndexAccessException()
+                    if (runCatching { FsRegistry.of(root) }.getOrNull() !== fs) break
+                    val directory = XFile(root.scheme, parent, isDir = true)
+                    val children = try {
+                        if (fs is LocalFileSystem) fs.listForBrowsing(directory) else fs.list(directory)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        continue
                     }
-                } catch (_: IndexSearchLimitReached) { read.validate() }
+                    context.ensureActive()
+                    if (Secrets.locked(ctx)) throw IndexAccessException()
+                    if (runCatching { FsRegistry.of(root) }.getOrNull() !== fs) break
+                    // Document routes can return opaque paths that cannot be compared with indexed paths.
+                    if (children.any { it.scheme != root.scheme }) continue
+                    val present = children.mapTo(HashSet()) { it.path }
+                    val missing = paths.filterNotTo(HashSet()) { it in present }
+                    if (missing.isNotEmpty()) send(FileSearchEvent.Missing(missing))
+                }
                 send(FileSearchEvent.Finished(hits >= 5000))
                 return@channelFlow
             }

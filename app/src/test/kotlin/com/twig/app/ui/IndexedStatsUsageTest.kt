@@ -127,7 +127,7 @@ class IndexedStatsUsageTest {
             assertEquals(19L, snapshot.root.size)
             assertEquals(16L, snapshot.root.children!!.single { it.name == "branch" }.size)
         } finally { snapshot.indexed?.close() }
-        assertEquals(listOf("/", "/", "/"), fs.listed)
+        assertEquals(listOf("/", "/", "/branch", "/"), fs.listed)
     }
 
     @Test fun zeroAndMissingLengthsReuseCompletedScansAcrossNetworkBackends() = runBlocking {
@@ -218,7 +218,7 @@ class IndexedStatsUsageTest {
         val search = searchFiles(ctx, root, "*").toList()
         assertEquals(saved, search.filterIsInstance<FileSearchEvent.Source>().single().selection)
         assertEquals(4, search.filterIsInstance<FileSearchEvent.Hit>().size)
-        assertEquals(listOf("/"), fs.listed)
+        assertEquals(listOf("/", "/"), fs.listed)
         fs.listed.clear()
         val snapshot = usage()
         try {

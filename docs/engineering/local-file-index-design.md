@@ -472,7 +472,10 @@ size/time bounds while retaining directories needed to reach matching descendant
 Twig's existing matcher preserves Unicode, case and wildcard behavior. Unknown metadata
 does not satisfy a bound. Results remain capped at 5,000, independently of the stored
 scan state. Search checks cancellation and access as it reads directories and entries;
-partial indexed output is cleared after a read failure. Index-tree offline search uses
+partial indexed output is cleared after a read failure. Scoped pane search streams
+indexed hits first, then checks their live parent listings once per directory in the
+background. It removes paths absent from a successful listing and retains hits when
+a parent listing fails. Verification leaves the saved index intact. Index-tree offline search uses
 SQL path ranges for directory and file rows, including scopes containing mount aliases.
 Both indexed search paths push safe literal fragments from the keywords into SQLite
 before decoding file rows. The same matcher still checks every result. The walker
