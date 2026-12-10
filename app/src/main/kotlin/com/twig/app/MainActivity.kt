@@ -444,7 +444,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     override fun onBackPressed() {
         if (destinationSource() != null) { finishDestination(cancelled = true); return }
         if (activePane()?.handleBack() == true) return // inside a takeover view: go up a level / exit the takeover view
-        if (activePane()?.viewModel?.unmountPinnedDirectory() == true) return
+        if (activePane()?.viewModel?.unmountPinnedEntry() == true) return
         // Came here from a terminal session's "Locate current directory": take the temporary node
         // down, put the pane back the way it was, and return to the session — which is still
         // running in its own task, so this brings that task forward rather than starting anything.

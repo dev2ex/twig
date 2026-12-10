@@ -211,6 +211,9 @@ When a location is opened under a hidden source, the pane shows a temporary
 directory row with a loading indicator. The pane enables directory operations
 after the listing succeeds. Failure or Back restores the previous selection,
 and later navigation can supersede the pending listing.
+Instant search also opens archives without a visible tree row in a temporary
+top-level row. System Back dismisses the row and restores the previous tree and
+selection, just as for a temporary directory.
 
 Expanded favorites, services and document trees temporarily hide their children.
 Websites use list rows even in grid mode. Document-tree order uses full document URIs.

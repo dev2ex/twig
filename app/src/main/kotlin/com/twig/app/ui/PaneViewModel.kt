@@ -1698,6 +1698,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         mountAt(archive, null)
     }
 
+    internal fun mountPinnedArchive(file: XFile) {
+        cancelPendingPin()
+        rememberPinnedTree()
+        currentDir = null
+        mountAt(file, null)
+    }
+
     internal fun mountTypedFile(file: XFile, type: OpenType, parent: XFile?) {
         cancelPendingPin()
         mountedSqliteParent = parent?.let { file to it }
@@ -1747,13 +1754,17 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         cancelPendingPin()
         val snapshot = MountSnapshot(externalMount, externalLabel, currentDir, currentKey)
         val firstPin = pinnedRestore == null
-        if (firstPin) {
-            pinnedRestore = snapshot
-            pinnedExpanded = expanded.toSet()
-        }
+        rememberPinnedTree(snapshot)
         val request = PendingPin(key, snapshot, firstPin)
         pendingPin = request
         mountAt(dir, label, focus, connection, request)
+    }
+
+    private fun rememberPinnedTree(snapshot: MountSnapshot = MountSnapshot(externalMount, externalLabel, currentDir, currentKey)) {
+        if (pinnedRestore == null) {
+            pinnedRestore = snapshot
+            pinnedExpanded = expanded.toSet()
+        }
     }
 
     private fun cancelPendingPin() {
@@ -1776,7 +1787,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun unmountPinnedDirectory(): Boolean {
+    fun unmountPinnedEntry(): Boolean {
         if (pendingPin != null) {
             cancelPendingPin()
             rebuild()

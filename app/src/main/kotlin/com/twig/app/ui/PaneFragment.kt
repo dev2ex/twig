@@ -1146,7 +1146,9 @@ class PaneFragment : Fragment() {
             if (sqlite) {
                 mountFile(file, OpenType.SQLITE, XFile(file.scheme, file.parentPath, isDir = true))
             } else {
-                mountFile(file, null, null)
+                if (mapMode) exitTreemap()
+                pendingScrollToCurrent = true
+                viewModel.mountPinnedArchive(file)
             }
         } else {
             open(file, indexNode ?: row, revealImageOnReturn = indexNode != null, fromIndex = true)
