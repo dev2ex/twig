@@ -442,4 +442,6 @@
     <!-- SQLite browsing -->
     <string name="sqlite_sql_query">SQL query</string>
     <string name="sqlite_sql_run">Run</string>
+    <string name="transfer_skip_future_failures">Hoppa över kommande fel</string>
+    <string name="transfer_failed_items_skipped">Misslyckade objekt som hoppades över: %1$d</string>
 </resources>

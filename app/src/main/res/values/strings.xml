@@ -1216,6 +1216,8 @@
     <string name="transfer_retry_detail">Retry only unfinished items. Completed files are skipped; partial files resume when supported.</string>
     <string name="transfer_failed_target">Target: %1$s</string>
     <string name="transfer_skip_failed">Skip this item</string>
+    <string name="transfer_skip_future_failures">Skip later failures</string>
+    <string name="transfer_failed_items_skipped">Failed items skipped: %1$d</string>
     <string name="root_drag_to_reorder">Drag to reorder</string>
     <string name="root_reorder_hint">Drag the handles to reorder both panes.</string>
     <string name="conn_section_login">Sign-in</string>

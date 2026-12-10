@@ -313,7 +313,10 @@ Transfer retries: failed copy/move/sync operations offer “Retry unfinished ite
 the failure dialog, along with the exact failing destination and “Skip this item”. Outside
 touches must not dismiss this dialog or discard its partial files. Skipping
 continues the remaining entries and keeps the skipped source (including its containing move
-directory); repeated failures identify the next entry independently. `TransferCheckpoint` belongs
+directory); repeated failures identify the next entry independently. During extraction, checking
+“Skip later failures” and choosing “Skip this item” also skips subsequent failed entries that can
+be skipped individually. Archive stream failures without an entry still stop the operation.
+Completion feedback reports the number of failed entries skipped. `TransferCheckpoint` belongs
 to that operation in memory only; there is no task history or persisted queue. Completed roots/files are skipped on retry; owned UUID
 `.twigpart` siblings retain partial bytes until retry, success, cancellation or dismissal.
 `ResumableWrite` is an explicit optional capability (local direct paths, FTP, SFTP, SMB1/2/3, NFSv3/v4);

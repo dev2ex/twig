@@ -1136,6 +1136,8 @@
     <string name="transfer_retry_detail">Chỉ thử lại các mục chưa hoàn tất. Bỏ qua tệp đã hoàn tất; tiếp tục truyền tệp còn dở nếu được hỗ trợ.</string>
     <string name="transfer_failed_target">Đích: %1$s</string>
     <string name="transfer_skip_failed">Bỏ qua mục này</string>
+    <string name="transfer_skip_future_failures">Bỏ qua các lỗi tiếp theo</string>
+    <string name="transfer_failed_items_skipped">Đã bỏ qua %1$d mục bị lỗi</string>
     <string name="dialog_reset">Đặt lại</string>
     <string name="settings_unix_permissions_octal">Hiển thị quyền ở hệ bát phân</string>
     <string name="settings_unix_permissions_octal_desc">Bật: 0755; tắt: rwxr-xr-x. Chỉ áp dụng cho danh sách tệp.</string>

@@ -179,7 +179,9 @@ object CopyEngine {
                         if (rootKey != null) checkpoint?.complete(rootKey)
                     }
                 } catch (t: Throwable) {
-                    checkpoint?.let { if (it.failure == null) it.failure = TransferCheckpoint.Failure(file, directory, parts.last()) }
+                    val failure = TransferCheckpoint.Failure(file, directory, parts.last())
+                    if (skipFailedEntry(task, failure, t)) continue
+                    checkpoint?.let { if (it.failure == null) it.failure = failure }
                     throw t
                 }
             }
@@ -300,7 +302,9 @@ object CopyEngine {
                     if (checkpoint != null && checkpoint.failure == null) {
                         val key = checkpoint.key(item, destDir)
                         val name = checkpoint.partials[key]?.name ?: checkpoint.outputs[key]?.name ?: item.name
-                        checkpoint.failure = TransferCheckpoint.Failure(item, destDir, name)
+                        val failure = TransferCheckpoint.Failure(item, destDir, name)
+                        if (skipFailedEntry(task, failure, t)) continue
+                        checkpoint.failure = failure
                     }
                     throw t
                 }
@@ -324,9 +328,20 @@ object CopyEngine {
         return try {
             copyEntry(src, destDir, task, attempt)
         } catch (t: Throwable) {
+            if (skipFailedEntry(task, attempt, t)) return false
             task.checkpoint?.let { if (it.failure == null) it.failure = attempt }
             throw t
         }
+    }
+
+    private fun skipFailedEntry(task: Task, failure: TransferCheckpoint.Failure, error: Throwable): Boolean {
+        val checkpoint = task.checkpoint ?: return false
+        if (!checkpoint.skipFutureFailures || task.cancelled.isCancelled() || task.aborted ||
+            error !is Exception || error is CopyCancelled || error is java.util.concurrent.CancellationException ||
+            error is InterruptedException) return false
+        checkpoint.skip(failure)
+        skipItem(failure.source, task)
+        return true
     }
 
     private fun skipItem(src: XFile, task: Task) {

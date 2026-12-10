@@ -1125,6 +1125,8 @@
     <string name="transfer_retry_detail">Tenta novamente apenas os itens incompletos. Arquivos concluídos são ignorados; os parciais são retomados quando possível.</string>
     <string name="transfer_failed_target">Destino: %1$s</string>
     <string name="transfer_skip_failed">Ignorar este item</string>
+    <string name="transfer_skip_future_failures">Ignorar falhas posteriores</string>
+    <string name="transfer_failed_items_skipped">Itens com falha ignorados: %1$d</string>
     <string name="dialog_reset">Redefinir</string>
     <string name="settings_unix_permissions_octal">Mostrar permissões em octal</string>
     <string name="settings_unix_permissions_octal_desc">Ativado: 0755; desativado: rwxr-xr-x. Apenas nas listas de arquivos.</string>

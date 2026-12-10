@@ -1179,6 +1179,8 @@
     <string name="transfer_retry_detail">Повторяются только незавершённые операции. Готовые файлы пропускаются; частично записанные продолжаются, если это поддерживается.</string>
     <string name="transfer_failed_target">Назначение: %1$s</string>
     <string name="transfer_skip_failed">Пропустить этот элемент</string>
+    <string name="transfer_skip_future_failures">Пропускать последующие ошибки</string>
+    <string name="transfer_failed_items_skipped">Пропущено элементов с ошибками: %1$d</string>
     <string name="dialog_reset">Сбросить</string>
     <string name="settings_unix_permissions_octal">Права в восьмеричном виде</string>
     <string name="settings_unix_permissions_octal_desc">Включено: 0755; выключено: rwxr-xr-x. Только для списка файлов.</string>

@@ -1146,6 +1146,8 @@
     <string name="transfer_retry_detail">تُعاد محاولة العناصر غير المكتملة فقط. تُتخطى الملفات المكتملة ويُستأنف نقل الملفات الجزئية عند دعم ذلك.</string>
     <string name="transfer_failed_target">الوجهة: %1$s</string>
     <string name="transfer_skip_failed">تخطي هذا العنصر</string>
+    <string name="transfer_skip_future_failures">تخطّي حالات الفشل اللاحقة</string>
+    <string name="transfer_failed_items_skipped">العناصر التي فشل نقلها وتم تخطيها: %1$d</string>
     <string name="dialog_reset">إعادة ضبط</string>
     <string name="settings_unix_permissions_octal">عرض الأذونات بالنظام الثماني</string>
     <string name="settings_unix_permissions_octal_desc">عند التفعيل: 0755؛ عند الإيقاف: rwxr-xr-x. ينطبق على قوائم الملفات فقط.</string>

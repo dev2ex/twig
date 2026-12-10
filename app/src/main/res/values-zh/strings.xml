@@ -1145,6 +1145,8 @@
     <string name="transfer_retry_detail">仅重试未完成项。已完成文件会跳过，支持续传的文件从断点继续。</string>
     <string name="transfer_failed_target">目标地址：%1$s</string>
     <string name="transfer_skip_failed">跳过此项</string>
+    <string name="transfer_skip_future_failures">跳过后续失败项</string>
+    <string name="transfer_failed_items_skipped">已跳过 %1$d 个失败项</string>
     <string name="root_drag_to_reorder">拖动排序</string>
     <string name="root_reorder_hint">拖动把手调整两栏的根项目顺序。</string>
     <string name="conn_section_login">登录信息</string>

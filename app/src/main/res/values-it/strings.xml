@@ -1122,6 +1122,8 @@
     <string name="transfer_retry_detail">Riprova solo gli elementi incompleti. I file completati vengono saltati; i trasferimenti parziali riprendono se supportato.</string>
     <string name="transfer_failed_target">Destinazione: %1$s</string>
     <string name="transfer_skip_failed">Salta questo elemento</string>
+    <string name="transfer_skip_future_failures">Salta gli errori successivi</string>
+    <string name="transfer_failed_items_skipped">Elementi saltati per errore: %1$d</string>
     <string name="dialog_reset">Ripristina</string>
     <string name="settings_unix_permissions_octal">Mostra permessi in ottale</string>
     <string name="settings_unix_permissions_octal_desc">Attivo: 0755; disattivo: rwxr-xr-x. Solo negli elenchi dei file.</string>
