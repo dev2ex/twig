@@ -190,6 +190,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val sourceIcon: Int? = null,
         val searchTerms: List<String> = emptyList(),
         override val reordering: Boolean = false,
+        val searchGroupKey: String? = null,
     ) : Node {
         override val key: String = keyPrefix + fileKey(file)
         override val sortId: String get() = file.path
@@ -4617,6 +4618,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         gridMode: Int = -1,
         reordering: Boolean = false,
         searchTerms: List<String> = emptyList(),
+        searchGroupKey: String? = null,
     ) {
         // Storage shortcuts also occur below / at their real paths. Distinguish
         // that row from the shortcut so accordion ancestry and DiffUtil stay local.
@@ -4642,6 +4644,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             usage = usageOf(key),
             keptOpen = exp && key in keptOpen,
             searchTerms = searchTerms,
+            searchGroupKey = searchGroupKey,
             reordering = reordering,
             hasVirtualChildren = searchState.containsKey(fileKey) || gitInfo.containsKey(fileKey) ||
                 resticRepos.contains(fileKey) || needsDataGrant,
@@ -4731,8 +4734,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     result.isDir && !result.isSymbolicLink, false, keyPrefix="index:search:$key:",
                     indexLibrary=st.libraries[fileKey(result)],
                     sourceConnection=indexSources.firstOrNull { it.indexLibrary==st.libraries[fileKey(result)] }?.sourceConnection,
-                    indexBrowse=true, searchTerms=st.searchTerms))
-                else addFile(rows, result, depth + 2, searchTerms = st.searchTerms)
+                    indexBrowse=true, searchTerms=st.searchTerms, searchGroupKey=key))
+                else addFile(rows, result, depth + 2, searchTerms = st.searchTerms, searchGroupKey = key)
             }
         }
     }

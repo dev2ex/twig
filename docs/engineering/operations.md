@@ -11,7 +11,7 @@ rather than visible adapter rows. Checks span directories and survive view
 recreation; folding clears checks for rows that disappear, while other visible branches
 retain theirs. Aliases share one check. The path-bar count and file context menus open a selection review
 with individual removal and Clear all, including when the path bar is hidden. Directory checkbox cycles and virtual select-all
-affect only their branch; range selection stays within displayed siblings.
+affect only their branch; range selection stays within displayed siblings or a single group of search results. Within a search group, ranges follow display order across directories.
 Copy to clipboard clears the source pane's checks. The clipboard bar is hidden while
 either pane has checked files and returns when all checks are cleared, retaining its contents.
 The refresh button in the action strip is the pane's reset: it re-reads the listings

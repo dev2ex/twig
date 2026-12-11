@@ -250,11 +250,17 @@ class FileAdapter(
     // Bulk selections retain a predictable fallback anchor.
     private val selected get() = selection.keys
     private fun selectionKey(node: PaneViewModel.FileNode): String = PaneViewModel.fileKey(node.file)
-    private var rangeAnchor: String? = null
+    private class RangeRow(val key: String, val searchGroupKey: String?) {
+        fun matches(node: PaneViewModel.Node): Boolean =
+            node is PaneViewModel.FileNode && node.key == key && node.searchGroupKey == searchGroupKey
+    }
+    private fun rangeRow(node: PaneViewModel.FileNode) = RangeRow(node.key, node.searchGroupKey)
+
+    private var rangeAnchor: RangeRow? = null
     private var rangeSelect = true
 
     private fun resetRangeAnchor() {
-        rangeAnchor = currentList.filterIsInstance<PaneViewModel.FileNode>().lastOrNull { selectionKey(it) in selected }?.key
+        rangeAnchor = currentList.filterIsInstance<PaneViewModel.FileNode>().lastOrNull { selectionKey(it) in selected }?.let(::rangeRow)
         rangeSelect = true
     }
     fun selectedItems(): List<XFile> {
@@ -389,36 +395,39 @@ class FileAdapter(
         val key = selectionKey(node)
         selection.files[key] = node.file
         if (!selected.add(key)) selected.remove(key)
-        rangeAnchor = node.key
+        rangeAnchor = rangeRow(node)
         rangeSelect = isSelected(node)
         refreshSelection()
         onSelectionChanged()
     }
 
-    /** Repeat the last check/uncheck action across displayed siblings, including both endpoints. */
+    /** Repeat the last check/uncheck action across displayed siblings or one search group, including both endpoints. */
     fun selectRangeTo(node: PaneViewModel.FileNode): Boolean {
         if (node.label != null || (selectFilesByRow && node.file.isDir)) return false
         val anchorKey = rangeAnchor ?: return false
         val rows = currentList
-        val start = rows.indexOfFirst { it.key == anchorKey }
-        val end = rows.indexOfFirst { it.key == node.key }
+        val start = rows.indexOfFirst(anchorKey::matches)
+        val endpoint = rangeRow(node)
+        val end = rows.indexOfFirst(endpoint::matches)
         val anchor = rows.getOrNull(start) as? PaneViewModel.FileNode ?: return false
-        if (end < 0 || anchor.depth != node.depth || anchor.file.scheme != node.file.scheme ||
-            anchor.file.parentPath != node.file.parentPath) return false
+        val searchGroupKey = node.searchGroupKey
+        fun inRangeGroup(row: PaneViewModel.FileNode): Boolean =
+            row.depth == node.depth && row.searchGroupKey == searchGroupKey &&
+                (searchGroupKey != null || (row.file.scheme == node.file.scheme &&
+                    row.file.parentPath == node.file.parentPath))
+        if (end < 0 || !inRangeGroup(anchor)) return false
         // Tree identity matters too: a directory can appear under multiple roots or favorites.
         fun treeParent(index: Int): String? = (index - 1 downTo 0)
             .firstOrNull { rows[it].depth < node.depth }?.let { rows[it].key }
-        if (treeParent(start) != treeParent(end)) return false
+        if (searchGroupKey == null && treeParent(start) != treeParent(end)) return false
         for (index in minOf(start, end)..maxOf(start, end)) {
             val sibling = rows[index] as? PaneViewModel.FileNode ?: continue
-            if (sibling.depth == node.depth && sibling.label == null &&
-                sibling.file.scheme == node.file.scheme && sibling.file.parentPath == node.file.parentPath &&
-                (!selectFilesByRow || !sibling.file.isDir)) {
+            if (inRangeGroup(sibling) && sibling.label == null && (!selectFilesByRow || !sibling.file.isDir)) {
                 if (rangeSelect) selected.add(selectionKey(sibling)) else selected.remove(selectionKey(sibling))
             }
         }
         // The endpoint becomes the next anchor, including for ranges selected upwards.
-        rangeAnchor = node.key
+        rangeAnchor = rangeRow(node)
         refreshSelection()
         onSelectionChanged()
         return true
@@ -436,7 +445,8 @@ class FileAdapter(
         files.forEach {
             if (selectionKey(it) in selected) selection.files[selectionKey(it)] = it.file
         }
-        if (currentList.none { it.key == rangeAnchor }) rangeAnchor = null
+        val anchor = rangeAnchor
+        if (anchor != null && files.none(anchor::matches)) rangeAnchor = null
         if (changed) onSelectionChanged()
     }
 

@@ -96,7 +96,7 @@ Copy, Move and Compare icons mirror with the active pane; the table shows one di
 | File row or icon | Tap | Normally open the file. With Tap rows to select enabled and items already checked, the row toggles selection instead; the icon still opens it. |
 | File or folder | Long press | Open its context menu, with actions such as Open as…, Open with other app, Share, Favourite, Copy and Properties as supported by the source. |
 | Checkbox | Tap | Check or uncheck. In the list, an expanded folder with children cycles through selecting the folder itself → its direct children → clearing that branch’s selection. |
-| Checkbox | Long press | Repeat the last check or uncheck action across a range. Both endpoints must share a directory, depth and tree branch. |
+| Checkbox | Long press | Repeat the last check or uncheck action across a range. Use displayed siblings in the tree or items within a single search result group. Search ranges can span directories. |
 | Transparent area at the far left of a file row | Tap / long press | Toggle that row's properties / open its second tab. See [Hidden properties button](#hidden-properties-button-at-the-left-edge) below for its location. |
 | Favourites or Websites heading | Long press | Enter reordering and drag the handles. Tap outside the handles or press Back to finish; scrolling keeps reordering active. |
 
@@ -120,7 +120,7 @@ Manually collapsing a parent also folds all its descendants and clears their bra
 
 This only matters while the tree folds to a single branch. With **Menu → Settings → Allow multiple expanded nodes** enabled, every branch stays open anyway and the icon does nothing extra.
 
-For example, check `a.txt`, then tap the name area of `b.txt` to select it too. Tap its icon to open it instead. Checks can span directories and survive view recreation. Folding a folder clears checks inside it, including nested descendants; checks in other visible branches remain. Reopening the folder does not restore cleared checks. Tap the checked-item count in the path bar, or its entry in a file’s context menu, to review the full selection, uncheck individual entries or clear all. Folder checkbox cycles and Select all / none affect only that branch; range selection still requires displayed siblings. Operations process a selected folder once even if some of its descendants are also checked.
+For example, check `a.txt`, then tap the name area of `b.txt` to select it too. Tap its icon to open it instead. Checks can span directories and survive view recreation. Folding a folder clears checks inside it, including nested descendants; checks in other visible branches remain. Reopening the folder does not restore cleared checks. Tap the checked-item count in the path bar, or its entry in a file’s context menu, to review the full selection, uncheck individual entries or clear all. Folder checkbox cycles and Select all / none affect only that branch; range selection uses displayed siblings in the tree and follows display order within a search result group. Operations process a selected folder once even if some of its descendants are also checked.
 
 ### Hidden properties button at the left edge
 
