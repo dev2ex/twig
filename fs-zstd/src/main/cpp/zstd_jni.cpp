@@ -78,9 +78,6 @@ Java_com_twig_fs_zstd_NativeZstd_nativeDecompress(
         if (outSize == ZSTD_CONTENTSIZE_ERROR) return nullptr;
         if (outSize == ZSTD_CONTENTSIZE_UNKNOWN)
             return decompressUnknown(env, in.get(), static_cast<size_t>(len));
-        // Frame content sizes are untrusted; only an explicit expected size may
-        // select an allocation larger than the unknown-size output limit.
-        if (expectedSize < 0 && outSize > kUnknownOutputLimit) return nullptr;
         if (outSize > static_cast<unsigned long long>(std::numeric_limits<jsize>::max()))
             return nullptr;
         jbyteArray out = env->NewByteArray(static_cast<jsize>(outSize));

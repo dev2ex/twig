@@ -91,9 +91,12 @@ public final class NativeZstdHostTest {
         check(decompress(largeWindowFrame(), -1) == null);
         byte[] atLimit = new byte[64 * 1024 * 1024];
         check(decompress(compress(atLimit, false), -1).length == atLimit.length);
-        check(decompress(compress(new byte[atLimit.length + 1], false), -1) == null);
-        byte[] aboveLimit = compress(new byte[atLimit.length + 1], true);
-        check(decompress(aboveLimit, -1) == null);
+        byte[] abovePlain = new byte[atLimit.length + 1];
+        abovePlain[0] = 1;
+        abovePlain[abovePlain.length - 1] = 2;
+        check(decompress(compress(abovePlain, false), -1) == null);
+        byte[] aboveLimit = compress(abovePlain, true);
+        check(Arrays.equals(abovePlain, decompress(aboveLimit, -1)));
         check(decompress(aboveLimit, atLimit.length + 1).length == atLimit.length + 1);
         check(decompress(compress(atLimit, true), -1).length == atLimit.length);
         streamTests(json, known);
