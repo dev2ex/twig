@@ -119,8 +119,9 @@
     name all read). The row's second line shows the decoded document id (`saf:primary:DCIM/Photos`)
     rather than the whole URI. ★ Decode it by hand, not with `URLDecoder`: that one turns `+`
     into a space (form encoding, see the S3 lesson) and a folder with a '+' in its name decodes
-    wrong. **restic repositories on SAF are still unsupported** — that needs the repo location
-    itself to be expressible as `saf`, which `Favorite` cannot say.
+    wrong. Restic repository browsing resolves children through SAF listings and retains their
+    document handles; saved restic favorites on SAF are still unsupported because `Favorite`
+    cannot express the repository location as `saf`.
   - **Saved comparisons take a SAF side too** (`compareSideOf` / `resolveCompareSide`, same day),
     and there the name has to survive one more hop: `CompareActivity.start` passes the two sides
     through an **Intent as scheme + path**, so `displayName` had to be added there as well

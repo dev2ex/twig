@@ -10,6 +10,32 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
+ * Repository-local document handles. SAF document ids are opaque, so a child cannot be
+ * built by appending a name to its parent. Successful listings are reused for this
+ * repository; a miss is not cached.
+ */
+internal class RepositoryPaths(private val fs: FileSystem) {
+    private val entries = HashMap<Pair<String, String>, XFile>()
+
+    @Synchronized
+    fun child(parent: XFile, name: String, isDir: Boolean): XFile {
+        if (parent.scheme != "saf") return XFile(parent.scheme, "${parent.path}/$name", isDir)
+        val key = parent.path to name
+        entries[key]?.takeIf { it.isDir == isDir }?.let { return it }
+        var found: XFile? = null
+        fs.list(parent).forEach { entry ->
+            val entryKey = parent.path to entry.name
+            val cached = entries[entryKey]
+            if (entry.name == name && entry.isDir == isDir) found = entry
+            // A same-name entry of the other type must not hide a later match.
+            if (cached == null || cached.isDir == entry.isDir) entries[entryKey] = entry
+        }
+        return found?.also { entries[key] = it }
+            ?: throw FsException("restic: required repository entry missing")
+    }
+}
+
+/**
  * An unlocked restic repository (read-only). Reads repository files through the underlying
  * [FileSystem], so restic repos on local / SMB / SFTP all work — yet another reuse of the
  * unified abstraction.
@@ -20,6 +46,7 @@ class ResticRepo private constructor(
     private val masterKey: ByteArray,
     private val zstd: Zstd,
     private val cache: ObjectCache = ObjectCache.NONE,
+    private val paths: RepositoryPaths,
 ) {
     data class Snapshot(
         val id: String,
@@ -184,11 +211,9 @@ class ResticRepo private constructor(
     /** Read a blob: locate the pack, read the range, decrypt, decompress if needed. */
     private fun readBlob(id: String): ByteArray {
         val loc = index[id] ?: throw FsException("restic: index is missing blob $id")
-        val packFile = XFile(
-            repoDir.scheme,
-            "${repoDir.path}/data/${loc.pack.take(2)}/${loc.pack}",
-            isDir = false,
-        )
+        val data = paths.child(repoDir, "data", true)
+        val prefix = paths.child(data, loc.pack.take(2), true)
+        val packFile = paths.child(prefix, loc.pack, false)
         val raw = readRange(packFile, loc.offset, loc.length)
         val plain = ResticCrypto.decrypt(masterKey, raw)
         return if (loc.uncompressed >= 0) zstd.decompress(plain, loc.uncompressed) else plain
@@ -208,7 +233,7 @@ class ResticRepo private constructor(
 
     // ---- low-level file reads ----
 
-    private fun sub(name: String) = XFile(repoDir.scheme, "${repoDir.path}/$name", isDir = true)
+    private fun sub(name: String) = paths.child(repoDir, name, true)
 
     /**
      * Read an entire "non-pack" file (config / keyfile / snapshot / index) at once.
@@ -310,10 +335,11 @@ class ResticRepo private constructor(
             zstd: Zstd,
             cache: ObjectCache = ObjectCache.NONE,
         ): ResticRepo {
-            val master = deriveMasterKey(fs, repoDir, password)
-            val repo = ResticRepo(fs, repoDir, master, zstd, cache)
+            val paths = RepositoryPaths(fs)
+            val master = deriveMasterKey(fs, repoDir, password, paths)
+            val repo = ResticRepo(fs, repoDir, master, zstd, cache, paths)
             // Validate: decrypting config means the password is correct
-            val cfg = repo.decryptFile(repo.readWhole(XFile(repoDir.scheme, "${repoDir.path}/config", false)))
+            val cfg = repo.decryptFile(repo.readWhole(paths.child(repoDir, "config", false)))
             runCatching { JSONObject(String(cfg, Charsets.UTF_8)).getInt("version") }
                 .getOrElse { throw FsException("restic: wrong password or corrupt repository") }
             // ★ Do **not** touch the index here: that is the entire reason [index]'s `by lazy`
@@ -326,8 +352,13 @@ class ResticRepo private constructor(
             return repo
         }
 
-        private fun deriveMasterKey(fs: FileSystem, repoDir: XFile, password: String): ByteArray {
-            val keysDir = XFile(repoDir.scheme, "${repoDir.path}/keys", true)
+        private fun deriveMasterKey(
+            fs: FileSystem,
+            repoDir: XFile,
+            password: String,
+            paths: RepositoryPaths,
+        ): ByteArray {
+            val keysDir = paths.child(repoDir, "keys", true)
             val keyList = try {
                 fs.list(keysDir)
             } catch (e: Exception) {
