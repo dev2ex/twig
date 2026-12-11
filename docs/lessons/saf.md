@@ -87,8 +87,9 @@
     video thumbnails degraded to "only the file header can be fed" (MKV/AVI essentially never
     produced an image), player seeking became "reopen the stream and skip", and archives had to be
     fully materialized first. SAF entries are local files after all, and the fd from
-    `openFileDescriptor` supports pread — copy the approach from `ShareSourceFileSystem` and turn
-    `randomAccessEfficient()` on.
+    `openFileDescriptor` supports pread for seekable documents. Keep `randomAccessEfficient()` on
+    and probe each descriptor before positional reads. Providers can return a pipe or socket in
+    read-only mode. Close that descriptor on `ESPIPE` and use the reopen-and-skip fallback.
   - Likewise `Thumbs.genPdf` only accepted `scheme == "file"`, so a SAF PDF was queued for
     generation every time only to return null, wasting a queue slot and eating the 60 s failure
     cooldown. PdfRenderer only needs an fd, which the provider can supply.

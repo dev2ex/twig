@@ -6,6 +6,9 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.webkit.MimeTypeMap
 import com.twig.core.FileSystem
 import com.twig.core.FsException
@@ -114,20 +117,17 @@ class SafFileSystem(context: Context) : FileSystem {
         resolver.openOutputStream(Uri.parse(file.path), if (append) "wa" else "w")
             ?: throw FsException(s(R.string.err_write_failed, file.name))
 
-    /**
-     * Random-access read via fd. A SAF entry is actually a local file (just
-     * delivered via the provider), and the fd from `openFileDescriptor` supports
-     * pread — same approach as `ShareSourceFileSystem`.
-     *
-     * ★ Without this, the entire SAF tree gets treated as "network source":
-     * video thumbnails degrade to "only the file header is fed" (MKV/AVI
-     * basically can't get a frame), player seek becomes "reopen and skip",
-     * archives must be materialized whole. That's half the reason "things in
-     * SAF feel like a separate app".
-     */
+    /** Use positional reads for seekable files and reopen-and-skip for streamed documents. */
     override fun openRandom(file: XFile): RandomSource {
         val pfd = runCatching { resolver.openFileDescriptor(Uri.parse(file.path), "r") }.getOrNull()
             ?: return super.openRandom(file)
+        try {
+            Os.lseek(pfd.fileDescriptor, 0, OsConstants.SEEK_CUR)
+        } catch (e: ErrnoException) {
+            runCatching { pfd.close() }
+            if (e.errno == OsConstants.ESPIPE) return super.openRandom(file)
+            throw e.rethrowAsIOException()
+        }
         val fis = java.io.FileInputStream(pfd.fileDescriptor)
         return object : RandomSource {
             private val ch = fis.channel
@@ -141,7 +141,7 @@ class SafFileSystem(context: Context) : FileSystem {
         }
     }
 
-    /** True random access when an fd is available (local disk); falls back to the base class reopen-and-skip when not. */
+    /** Prefer random access for SAF, where providers can supply seekable file descriptors. */
     override fun randomAccessEfficient(): Boolean = true
 
     override fun createFile(parent: XFile, name: String): XFile {
