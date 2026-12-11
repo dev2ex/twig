@@ -1,6 +1,62 @@
 #include <jni.h>
+#include <algorithm>
+#include <array>
 #include <cstdint>
+#include <limits>
+#include <memory>
+#include <new>
+#include <vector>
 #include "zstd.h"
+
+namespace {
+constexpr size_t kUnknownOutputLimit = 64U * 1024U * 1024U;
+
+class ByteArrayElements {
+public:
+    ByteArrayElements(JNIEnv* env, jbyteArray array)
+        : env_(env), array_(array), data_(env->GetByteArrayElements(array, nullptr)) {}
+    ~ByteArrayElements() { if (data_) env_->ReleaseByteArrayElements(array_, data_, mode_); }
+    jbyte* get() const { return data_; }
+    void commit() { mode_ = 0; }
+    ByteArrayElements(const ByteArrayElements&) = delete;
+    ByteArrayElements& operator=(const ByteArrayElements&) = delete;
+private:
+    JNIEnv* env_;
+    jbyteArray array_;
+    jbyte* data_;
+    jint mode_ = JNI_ABORT;
+};
+
+using DStream = std::unique_ptr<ZSTD_DStream, decltype(&ZSTD_freeDStream)>;
+
+jbyteArray decompressUnknown(JNIEnv* env, const jbyte* input, size_t length) {
+    DStream stream(ZSTD_createDStream(), &ZSTD_freeDStream);
+    if (!stream || ZSTD_isError(ZSTD_DCtx_setParameter(stream.get(), ZSTD_d_windowLogMax, 26)))
+        return nullptr;
+    ZSTD_inBuffer in = {input, length, 0};
+    std::array<jbyte, 64 * 1024> chunk;
+    std::vector<jbyte> result;
+    size_t remaining = 1;
+    while (in.pos < in.size || remaining != 0) {
+        // One extra byte detects output exceeding the cap, including exactly-at-cap frames.
+        size_t capacity = std::min(chunk.size(), kUnknownOutputLimit - result.size() + 1);
+        ZSTD_outBuffer out = {chunk.data(), capacity, 0};
+        size_t before = in.pos;
+        remaining = ZSTD_decompressStream(stream.get(), &out, &in);
+        if (ZSTD_isError(remaining) || out.pos > kUnknownOutputLimit - result.size())
+            return nullptr;
+        result.insert(result.end(), chunk.data(), chunk.data() + out.pos);
+        if (in.pos == before && out.pos == 0) return nullptr;
+    }
+    jbyteArray out = env->NewByteArray(static_cast<jsize>(result.size()));
+    if (!out) return nullptr;
+    if (!result.empty()) {
+        env->SetByteArrayRegion(out, 0, static_cast<jsize>(result.size()), result.data());
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    return out;
+}
+} // namespace
 
 // Java: com.twig.fs.zstd.NativeZstd.nativeDecompress(byte[] input, int expectedSize) -> byte[]?
 // expectedSize >= 0 is used as the output length (pack blob, where the index already
@@ -10,34 +66,34 @@ JNIEXPORT jbyteArray JNICALL
 Java_com_twig_fs_zstd_NativeZstd_nativeDecompress(
         JNIEnv* env, jobject /*thiz*/, jbyteArray input, jint expectedSize) {
 
+    if (!input || env->ExceptionCheck()) return nullptr;
     jsize len = env->GetArrayLength(input);
-    jbyte* in = env->GetByteArrayElements(input, nullptr);
-    if (!in) return nullptr;
-
-    unsigned long long outSize;
-    if (expectedSize >= 0) {
-        outSize = (unsigned long long) expectedSize;
-    } else {
-        outSize = ZSTD_getFrameContentSize(in, (size_t) len);
-        if (outSize == ZSTD_CONTENTSIZE_UNKNOWN || outSize == ZSTD_CONTENTSIZE_ERROR) {
-            env->ReleaseByteArrayElements(input, in, JNI_ABORT);
+    if (env->ExceptionCheck() || len == 0) return nullptr;
+    ByteArrayElements in(env, input);
+    if (!in.get()) return nullptr;
+    try {
+        unsigned long long outSize = expectedSize >= 0
+            ? static_cast<unsigned long long>(expectedSize)
+            : ZSTD_getFrameContentSize(in.get(), static_cast<size_t>(len));
+        if (outSize == ZSTD_CONTENTSIZE_ERROR) return nullptr;
+        if (outSize == ZSTD_CONTENTSIZE_UNKNOWN)
+            return decompressUnknown(env, in.get(), static_cast<size_t>(len));
+        if (outSize > static_cast<unsigned long long>(std::numeric_limits<jsize>::max()))
             return nullptr;
-        }
-    }
-
-    jbyteArray out = env->NewByteArray((jsize) outSize);
-    if (!out) {
-        env->ReleaseByteArrayElements(input, in, JNI_ABORT);
+        jbyteArray out = env->NewByteArray(static_cast<jsize>(outSize));
+        if (!out) return nullptr;
+        ByteArrayElements outBuf(env, out);
+        if (!outBuf.get()) return nullptr;
+        size_t r = ZSTD_decompress(outBuf.get(), static_cast<size_t>(outSize),
+                                   in.get(), static_cast<size_t>(len));
+        if (ZSTD_isError(r) || r != outSize) return nullptr;
+        outBuf.commit();
+        return out;
+    } catch (const std::bad_alloc&) {
+        return nullptr;
+    } catch (...) {
         return nullptr;
     }
-    jbyte* outBuf = env->GetByteArrayElements(out, nullptr);
-
-    size_t r = ZSTD_decompress(outBuf, (size_t) outSize, in, (size_t) len);
-
-    env->ReleaseByteArrayElements(input, in, JNI_ABORT);
-    bool err = ZSTD_isError(r) || r != outSize;
-    env->ReleaseByteArrayElements(out, outBuf, 0);
-    return err ? nullptr : out;
 }
 
 // ---- Streaming decompression (com.twig.fs.zstd.ZstdInputStream) ----
@@ -62,7 +118,7 @@ Java_com_twig_fs_zstd_ZstdInputStream_nativeFree(JNIEnv* /*env*/, jclass /*clazz
     if (ctx) ZSTD_freeDStream((ZSTD_DStream*) (uintptr_t) ctx);
 }
 
-// Returns (consumed << 32) | produced; -1 on error.
+// Returns (consumed << 32) | frame-complete bit 31 | produced; -1 on error.
 // Both counts are bounded by the buffer size (far below 2^31), so packing them
 // into a single jlong saves one cross-language allocation per call — this is
 // the decompression hot path, called once per chunk read.
@@ -74,7 +130,12 @@ Java_com_twig_fs_zstd_ZstdInputStream_nativeDecompress(
         jbyteArray dst, jint dstOff, jint dstLen) {
 
     ZSTD_DStream* zds = (ZSTD_DStream*) (uintptr_t) ctx;
-    if (!zds) return -1;
+    if (!zds || !src || !dst || env->ExceptionCheck()) return -1;
+    jsize srcSize = env->GetArrayLength(src);
+    jsize dstSize = env->GetArrayLength(dst);
+    if (env->ExceptionCheck() || srcOff < 0 || srcLen < 0 || dstOff < 0 || dstLen < 0 ||
+        srcOff > srcSize || srcLen > srcSize - srcOff ||
+        dstOff > dstSize || dstLen > dstSize - dstOff) return -1;
 
     jbyte* in = env->GetByteArrayElements(src, nullptr);
     if (!in) return -1;
@@ -94,5 +155,5 @@ Java_com_twig_fs_zstd_ZstdInputStream_nativeDecompress(
     env->ReleaseByteArrayElements(dst, out, 0);
 
     if (ZSTD_isError(r)) return -1;
-    return ((jlong) inBuf.pos << 32) | (jlong) outBuf.pos;
+    return ((jlong) inBuf.pos << 32) | (r == 0 ? (1LL << 31) : 0) | (jlong) outBuf.pos;
 }
