@@ -396,8 +396,8 @@ public class Rar5Reader {
             throw new IOException("Invalid RAR5 header", e);
         }
     }
-    
-    
+
+
     private static final int MAX_HEADER_SIZE = 2 * 1024 * 1024;
 
     private byte[] deriveHeaderKey() throws IOException {
@@ -462,7 +462,7 @@ public class Rar5Reader {
             return null;
         }
         int type = (int) typeVInt.value;
-        
+
         // Create block based on type
         Rar5Block block;
         switch (type) {
@@ -484,18 +484,18 @@ public class Rar5Reader {
             default:
                 return null;
         }
-        
+
         // Parse common header (relative to headerData buffer)
         int commonEnd = block.parseCommonHeader(headerData, 0, headerDataLength);
         if (commonEnd < 0) {
             return null;
         }
-        
+
         // Parse specific data
         if (!block.parseSpecificData(headerData, commonEnd, headerDataLength)) {
             return null;
         }
-        
+
         // Store positions (absolute file positions)
         block.setBlockStartPosition(blockStart);
         block.setHeaderDataStart(headerDataStart);
@@ -503,7 +503,7 @@ public class Rar5Reader {
         block.setDataEnd(headerDataEnd + block.getDataSize());
         block.setCrc32(crc32);
         block.setHeaderSize(headerSize);
-        
+
         return block;
     }
 

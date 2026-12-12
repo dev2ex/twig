@@ -1,5 +1,6 @@
 package com.twig.fs.archive
 
+import be.stef.rar4.decompress.Rar4BitDecoder
 import com.twig.core.FileSystem
 import com.twig.core.FsRegistry
 import com.twig.core.RandomSource
@@ -8,6 +9,7 @@ import com.twig.fs.local.LocalFileSystem
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -77,6 +79,37 @@ class LibreRarFileSystemTest {
     }
 
     @Test
+    fun rar4BitReaderFillsAcrossShortReads() {
+        val bytes = ByteArray(70_000) { (it % 251 + 1).toByte() }
+        val input = object : ByteArrayInputStream(bytes) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                super.read(buffer, offset, minOf(length, 997))
+        }
+        val decoder = Rar4BitDecoder()
+        decoder.init(input)
+        for (index in bytes.indices) {
+            if (decoder.shouldRefill()) decoder.refill()
+            assertEquals("Byte at offset $index", bytes[index].toInt() and 0xff, decoder.readBits(8))
+        }
+    }
+
+    @Test
+    fun rar4BitLookaheadCrossesRefillBoundaryDuringTableReads() {
+        val bytes = ByteArray(33_000) { (it % 251 + 1).toByte() }
+        val decoder = Rar4BitDecoder()
+        decoder.init(ByteArrayInputStream(bytes))
+        decoder.skip(32_766 * 8)
+        // Model a table read that continues across the buffer boundary without checking shouldRefill.
+        for (index in 32_766 until 32_800) {
+            val nextTwoBytes = ((bytes[index].toInt() and 0xff) shl 8) or (bytes[index + 1].toInt() and 0xff)
+            assertEquals("Lookahead at offset $index", nextTwoBytes, decoder.peek16())
+            decoder.skip(8)
+        }
+        decoder.skip((bytes.size - 32_800 - 1) * 8)
+        assertEquals("End-of-stream padding", (bytes.last().toInt() and 0xff) shl 8, decoder.peek16())
+    }
+
+    @Test
     fun localArchiveUsesTheSameEntryReader() {
         val file = kotlin.io.path.createTempFile(suffix = ".rar").toFile()
         try {
@@ -96,7 +129,8 @@ class LibreRarFileSystemTest {
         bytes[start] = 'X'.code.toByte()
         val (fs, remote, root) = mount(bytes)
         val entry = fs.list(fs.list(root).single()).first { !it.isDir }
-        assertThrows(IOException::class.java) { fs.openInput(entry).use { it.readBytes() } }
+        val error = assertThrows(IOException::class.java) { fs.openInput(entry).use { it.readBytes() } }
+        assertEquals("RAR5 entry checksum mismatch", error.message)
         assertEquals(remote.opened.get(), remote.closed.get())
     }
 
