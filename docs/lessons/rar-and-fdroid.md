@@ -23,9 +23,8 @@ no non-free section, so it would certainly be rejected**. So `:app` has two flav
   affected `Treemap.kt` and `PaneViewModel.archiveTarget`; neither needs a RAR-specific
   materialization rule since the remote-channel change below.
 - **Registration lives in flavor source sets** (`app/src/{full,libre}/kotlin/…/RarSupport.kt`,
-  each with its own `rarFileSystem()`, the libre one returning null), with
-  `?.let { register(it) }` in `TwigApp.registerBaseFs`. In libre, `.rar` degrades to an ordinary
-  file: it does not expand, but nothing crashes.
+  each with its own `rarFileSystem()`). The libre registration now uses
+  `:fs-archive-unrar5j`, while full registers junrar from `:fs-archive-rar`.
 - **The verification criterion is "is junrar in the dependency graph", not "does it compile"**:
   ```
   ./gradlew :app:dependencies --configuration libreReleaseRuntimeClasspath | grep junrar

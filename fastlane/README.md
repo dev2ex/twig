@@ -31,8 +31,8 @@ Locales present: `en-US`, `zh-CN`. Keep both in sync when either changes.
   (not the version name): bumping to 282 means adding
   `changelogs/282.txt` in both locales. A missing file is not an error, it just
   means that version shows no changelog.
-- **The F-Droid build is the `libre` flavor — it has no RAR support.** The
-  descriptions say so. If the flavors ever diverge further, update that paragraph.
+- **The F-Droid build is the `libre` flavor.** Its RAR backend is unrar5j.
+  Update both store descriptions if the flavor capabilities change.
 
 ## Screenshots
 

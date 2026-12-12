@@ -83,7 +83,7 @@ Signed APKs are attached to every [GitHub release](https://github.com/dev2ex/twi
 | File | Take it if |
 |---|---|
 | `Twig-<version>-full.apk` | **You are not sure.** arm64-v8a + x86_64, with read-only RAR |
-| `Twig-<version>-libre.apk` | You want free software throughout — no RAR, because `junrar` is not free software |
+| `Twig-<version>-libre.apk` | You want free software throughout, with read-only RAR via unrar5j |
 | `Twig-<version>-full-arm64-v8a.apk` / `-x86_64.apk` | You want a smaller download for one architecture |
 | `Twig-<version>-full-armeabi-v7a.apk` | You have a 32-bit ARM device — experimental, untested on hardware |
 | `Twig-<version>-full-nfs-arm64-v8a.apk` | You need NFS on a 64-bit ARM device |
@@ -98,7 +98,7 @@ cannot update in the background — `-full\.apk$` for the default build, `-libre
 the free one.
 
 **[Get Twig on F-Droid](https://f-droid.org/packages/com.twig.app/)**: the `libre`
-build includes all features except RAR and uses the same signing key as the GitHub
+build uses unrar5j for RAR and the same signing key as the GitHub
 APKs, verified through reproducible builds. F-Droid automatically tracks stable
 release tags; updates appear after its build and repository publication steps.
 
@@ -215,7 +215,7 @@ and the app can be built in trimmed configurations by dropping modules.
 | **tar** | Read + **create** | Entries are contiguous, so they are read by slicing — a nested archive inside opens without being unpacked first |
 | **gz / xz / bz2 / zst** | Read-only | One stream, not an archive: mounted as a single entry, so `foo.tar.gz` opens to `foo.tar` and expands again — `.tgz`/`.txz`/`.tbz2`/`.tzst` included |
 | **zstd** | Read-only | Streaming decode through the same bundled libzstd that restic uses — no second copy of the library |
-| **RAR** | Read-only (RAR4 + RAR5) | junrar, in its own module — `full` builds only, the `libre` build has no RAR |
+| **RAR** | Read-only (RAR4 + RAR5) | junrar in `full`, unrar5j in `libre` (single-volume, excludes PPMd and some legacy RAR4 filters) |
 | **Encrypted archives** | Read zip/7z/rar, **create** AES-256 zip/7z | WinZip AES and legacy ZipCrypto written by hand |
 | **FTP** | Full read/write | Apache Commons Net |
 | **SFTP** | Full read/write | SSHJ (with full Bouncy Castle for X25519) |
@@ -250,7 +250,7 @@ The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / St
 - **Animated images:** GIF and animated WebP play in the image viewer on Android 9+.
 - **Playback:** completed episodes retain the next episode in Continue Watching, even with auto-play off. Long-press audio/subtitle controls to mute or toggle subtitles. Network playback retries interruptions; unsupported Dolby Vision Profile 7 falls back to HDR10.
 - **Web search and websites:** configure a search homepage and query template, choose a system search handler, and optionally share a bookmark's page settings across its exact hostname. Website links offer copy, share and opening in the default browser.
-- **Remote RAR:** full builds read archive data on demand on sources with efficient random access, without downloading the whole archive.
+- **Remote RAR:** both builds read archive data on demand on sources with efficient random access, without downloading the whole archive.
 - **Optional NFS:** the dedicated arm64 full APK supports NFSv3/v4 browsing, writes and resumable transfers. Ordinary full/libre APKs exclude NFS.
 
 ### Browsing
@@ -683,7 +683,7 @@ Use JDK 21 and the Android SDK/NDK versions pinned in `app/build.gradle.kts`.
 ```bash
 ./gradlew :app:assembleFullDebug       # installable debug APK (with RAR)
 ./gradlew :app:assembleFullRelease     # R8-optimised release (with RAR)
-./gradlew :app:assembleLibreRelease    # F-Droid variant (no RAR, 100% FLOSS)
+./gradlew :app:assembleLibreRelease    # F-Droid variant (100% FLOSS)
 ./gradlew :app:bundleLibreRelease     # libre AAB for store upload
 ./gradlew :app:assembleFullRelease -PabiSplit=true  # three single-ABI APKs
 ./gradlew :app:assembleFullRelease -Planguages=zh   # Chinese translations + default English

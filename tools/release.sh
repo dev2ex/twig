@@ -197,7 +197,7 @@ cat >> "$NOTES" <<EOF
 | File | For | Size |
 |---|---|---|
 | **\`$FULL\`** | **Most people** — 64-bit ARM and x86_64 | $(mb "$FULL") |
-| \`$LIBRE\` | Free software throughout, no RAR. What F-Droid builds | $(mb "$LIBRE") |
+| \`$LIBRE\` | Free software throughout, with unrar5j for RAR. What F-Droid builds | $(mb "$LIBRE") |
 | \`Twig-$VERSION_NAME-full-arm64-v8a.apk\` | 64-bit ARM only, smaller download | $(mb "Twig-$VERSION_NAME-full-arm64-v8a.apk") |
 | \`Twig-$VERSION_NAME-full-x86_64.apk\` | x86_64 only | $(mb "Twig-$VERSION_NAME-full-x86_64.apk") |
 | \`Twig-$VERSION_NAME-full-armeabi-v7a.apk\` | ⚠️ 32-bit ARM — experimental, untested on hardware | $(mb "Twig-$VERSION_NAME-full-armeabi-v7a.apk") |

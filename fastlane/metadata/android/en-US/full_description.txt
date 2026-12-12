@@ -42,7 +42,7 @@ The 1.18.0 libre APK is 10.88 MiB for arm64-v8a + x86_64, including terminal and
 
 <b>About this build</b>
 
-F-Droid distributes the free-software <i>libre</i> build without RAR. The developer’s <i>full</i> build adds read-only RAR through junrar, whose UnRAR license has non-free restrictions. Other features are identical. A separate full arm64 APK adds optional NFSv3/v4 support.
+F-Droid distributes the free-software <i>libre</i> build with read-only RAR via unrar5j. The developer’s <i>full</i> build uses junrar for broader RAR compatibility. A separate full arm64 APK adds optional NFSv3/v4 support.
 
 Twig has no ads, analytics or telemetry. Network access follows your actions. Opened websites may load ads or trackers.
 

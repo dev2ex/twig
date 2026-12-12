@@ -87,7 +87,7 @@ fi
 {
   printf '\n\n### Downloads\n\n'
   printf -- '- **Twig-%s-full.apk** — recommended; includes read-only RAR support.\n' "$VERSION_NAME"
-  printf -- '- **Twig-%s-libre.apk** — without RAR.\n\n' "$VERSION_NAME"
+  printf -- '- **Twig-%s-libre.apk** — with unrar5j for RAR.\n\n' "$VERSION_NAME"
   printf 'Both APKs support arm64-v8a and x86_64 and use the normal Twig release signing key.\n'
   printf 'See [LICENSE-EXCEPTIONS.md](https://github.com/%s/blob/%s/LICENSE-EXCEPTIONS.md) for the RAR license exception.\n' "$REPO" "$TAG"
   printf '\nSource commit: `%s`\n\n### SHA-256\n\n```text\n' "$COMMIT"

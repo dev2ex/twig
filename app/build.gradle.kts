@@ -93,11 +93,7 @@ android {
         externalNativeBuild { cmake { arguments("-DANDROID_STL=none") } }
     }
 
-    // Distribution channels: libre drops RAR (junrar is under the UnRAR
-    // license, non-free, F-Droid rejects it); full is the self-built / self-
-    // distributed complete build. **They differ in RAR alone** — don't sneak
-    // other differences into these two flavors.
-    // See AGENTS.md "RAR and F-Droid".
+    // Distribution channels use separate RAR backends so F-Droid can exclude junrar.
     flavorDimensions += "distribution"
     productFlavors {
         register("full") { dimension = "distribution"; isDefault = true }
@@ -239,7 +235,8 @@ dependencies {
     implementation(project(":core-fs"))
     implementation(project(":fs-local"))
     implementation(project(":fs-archive"))
-    "fullImplementation"(project(":fs-archive-rar")) // full only; see src/libre/.../RarSupport.kt for libre
+    "fullImplementation"(project(":fs-archive-rar"))
+    "libreImplementation"(project(":fs-archive-unrar5j"))
     implementation(project(":fs-network"))
     implementation(libs.okhttp) // Already shipped by fs-network; website downloads share its TLS policy.
     implementation(project(":fs-smb"))

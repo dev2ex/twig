@@ -81,7 +81,7 @@
 | 文件 | 适合 |
 |---|---|
 | `Twig-<版本>-full.apk` | **拿不准就选它。** arm64-v8a + x86_64,带只读 RAR |
-| `Twig-<版本>-libre.apk` | 想要彻底的自由软件——不含 RAR,因为 `junrar` 不是自由软件 |
+| `Twig-<版本>-libre.apk` | 想要彻底的自由软件，使用 unrar5j 只读访问 RAR |
 | `Twig-<版本>-full-arm64-v8a.apk` / `-x86_64.apk` | 只要单一架构、下载更小 |
 | `Twig-<版本>-full-armeabi-v7a.apk` | 32 位 ARM 设备——实验性,未在真机上测试 |
 | `Twig-<版本>-full-nfs-arm64-v8a.apk` | 64 位 ARM 设备，需要 NFS 支持 |
@@ -95,7 +95,7 @@
 默认版填 `-full\.apk$`,自由软件版填 `-libre\.apk$`。
 
 **[从 F-Droid 安装 Twig](https://f-droid.org/packages/com.twig.app/)**：提供 `libre` 版，
-包含除 RAR 外的全部功能，通过可复现构建验证，使用与 GitHub APK 相同的签名密钥。
+使用 unrar5j 读取 RAR，通过可复现构建验证，使用与 GitHub APK 相同的签名密钥。
 F-Droid 自动跟踪正式版标签，完成构建与仓库发布流程后提供更新。
 
 ---
@@ -195,7 +195,7 @@ Bouncy Castle 数据中有 1.16 MiB 来自 `picnic` 后量子签名算法的三�
 | **tar** | 读取和创建 | 条目在包里连续存放，可直接切片读取，内嵌的归档也能直接打开 |
 | **gz / xz / bz2 / zst** | 只读 | 不是归档而是单条数据流:挂成只有一个条目的包,于是 `foo.tar.gz` 打开是 `foo.tar`,再展开就是 tar,`.tgz`/`.txz`/`.tbz2`/`.tzst` 同理 |
 | **zstd** | 只读 | 流式解压,复用 restic 已经带进包里的那份 libzstd,不多打一份 |
-| **RAR** | 只读(RAR4 + RAR5) | junrar,单独一个模块——只有 `full` 版带,`libre` 版没有 RAR |
+| **RAR** | 只读(RAR4 + RAR5) | `full` 使用 junrar，`libre` 使用 unrar5j（支持单卷，不支持 PPMd 和部分旧 RAR4 过滤器） |
 | **加密压缩包** | 读 zip/7z/rar,**创建** AES-256 zip/7z | WinZip AES 与老式 ZipCrypto 全手写 |
 | **FTP** | 读写全功能 | Apache Commons Net |
 | **SFTP** | 读写全功能 | SSHJ(带完整 Bouncy Castle 解决 X25519) |
@@ -224,7 +224,7 @@ Bouncy Castle 数据中有 1.16 MiB 来自 `picnic` 后量子签名算法的三�
 - **动态图片：** Android 9+ 的图片查看器支持播放 GIF 与动态 WebP。
 - **播放改进：** 一集播放完毕后，「继续观看」保留下一集入口，关闭自动播放时也有效。长按音轨／字幕按钮可静音或切换字幕。网络中断后自动重试；不支持的杜比视界 Profile 7 回退到 HDR10。
 - **网页搜索与网站：** 可配置搜索主页及查询模板，选择系统搜索应用，并按完整主机名共用指定书签的网页设置。网页链接可复制、分享或交给默认浏览器打开。
-- **远程 RAR：** full 版可在支持高效随机读取的来源上按需读取压缩包，无需先下载整个文件。
+- **远程 RAR：** 两个版本均可在支持高效随机读取的来源上按需读取压缩包，无需先下载整个文件。
 - **可选 NFS：** 专用 arm64 full 安装包支持 NFSv3/v4 浏览、写入与断点续传；常规 full/libre 安装包不包含 NFS。
 
 ### 浏览
@@ -538,7 +538,7 @@ UDP 探测让另一台 Twig 扫一下就能把它存成连接。
 ```bash
 ./gradlew :app:assembleFullDebug       # 可安装的 debug APK(带 RAR)
 ./gradlew :app:assembleFullRelease     # R8 优化的 release(带 RAR)
-./gradlew :app:assembleLibreRelease    # F-Droid 版(无 RAR,100% 自由软件)
+./gradlew :app:assembleLibreRelease    # F-Droid 版(100% 自由软件)
 ./gradlew :app:bundleLibreRelease     # libre 版上架用 AAB
 ./gradlew :app:assembleFullRelease -PabiSplit=true  # 三个单 ABI APK
 ./gradlew :app:assembleFullRelease -Planguages=zh   # 中文翻译 + 默认英文

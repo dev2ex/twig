@@ -6,8 +6,8 @@ Additional permissions and notices are in
 
 Twig builds in two flavors. **`libre`** (published on F-Droid) is 100% free
 software. **`full`** additionally bundles `junrar` for read-only RAR support;
-that library is **not** free software, and §2.2 applies to `full` only. Rows
-below are otherwise common to both, except optional libnfs, included only
+that library is **not** free software, and §2.2 applies to `full` only. `libre` uses Apache-2.0 unrar5j for RAR. Other dependencies
+are common to both, except optional libnfs, included only
 when building with `-PwithNfs=true`.
 
 This file inventories every third-party component Twig uses, as of
@@ -80,6 +80,9 @@ still comes from the AAR, so the two must be bumped together; see
 
 > **These three are the direct reason Twig is GPL-3.0.** A fork that removes them
 > could consider a more permissive license.
+
+The [vendored unrar5j source](fs-archive-unrar5j/vendor/unrar5j/) is Apache-2.0,
+based on 2.0.4-era upstream code, and used only in `libre`.
 
 ### 2.2 Non-free component — `full` flavor only
 
@@ -199,8 +202,8 @@ font license is involved.
 
 ## 5. Obtaining third-party source
 
-- libsmb2 and zstd: the complete source is in this repository.
-- Everything else is resolved from Maven Central, Google Maven or JitPack.
+- The vendored components in §1 and unrar5j in §2 are included in this repository.
+- External Gradle dependencies are resolved from Maven Central, Google Maven or JitPack.
   Coordinates and versions are in `gradle/libs.versions.toml` and each module's
   `build.gradle.kts`; source is available from those repositories or from each
   project's home page.
