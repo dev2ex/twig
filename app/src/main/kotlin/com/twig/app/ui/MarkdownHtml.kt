@@ -41,11 +41,17 @@ object MarkdownHtml {
                 val marker = if (fence.value[0] == '`') "```" else "~~~"
                 val lang = trimmed.substring(fence.value.length).trim()
                 val langClass = if (lang.isNotEmpty()) " class=\"language-${escape(lang)}\"" else ""
-                body.append("<pre dir=\"ltr\"><code$langClass>")
                 i++
-                while (i < lines.size && !lines[i].trimStart().startsWith(marker)) {
-                    body.append("<span dir=\"auto\">").append(escape(lines[i])).append("</span>\n")
-                    i++
+                var end = i
+                var rtl: Boolean? = null
+                while (end < lines.size && !lines[end].trimStart().startsWith(marker)) {
+                    if (rtl == null) rtl = firstStrongIsRtl(lines[end])
+                    end++
+                }
+                val direction = if (rtl == true) "rtl" else "ltr"
+                body.append("<pre dir=\"$direction\"><code$langClass>")
+                while (i < end) {
+                    body.append("<span dir=\"auto\">").append(escape(lines[i++])).append("</span>\n")
                 }
                 if (i < lines.size) i++ // skip the closing fence line
                 body.append("</code></pre>\n")
@@ -57,7 +63,7 @@ object MarkdownHtml {
                 // Wrapped in a scroller: a wide table has to scroll on its own rather than either
                 // squeeze its columns to shreds or push the whole page sideways. See TABLE_WRAP_CLASS.
                 val headers = splitRow(trimmed)
-                val direction = if (startsRtl(headers.joinToString(" "))) "rtl" else "ltr"
+                val direction = if (firstStrongIsRtl(headers.joinToString(" ")) == true) "rtl" else "ltr"
                 body.append("<div class=\"$TABLE_WRAP_CLASS\" dir=\"$direction\"><table><thead><tr>")
                 for (h in headers) body.append("<th dir=\"auto\">").append(inline(h)).append("</th>")
                 body.append("</tr></thead><tbody>\n")
@@ -148,7 +154,7 @@ object MarkdownHtml {
         }
     }
 
-    private fun startsRtl(text: String): Boolean {
+    private fun firstStrongIsRtl(text: String): Boolean? {
         var offset = 0
         while (offset < text.length) {
             val codePoint = text.codePointAt(offset)
@@ -159,7 +165,7 @@ object MarkdownHtml {
             }
             offset += Character.charCount(codePoint)
         }
-        return false
+        return null
     }
 
     private fun isBlockStart(t: String): Boolean =
@@ -283,13 +289,11 @@ object MarkdownHtml {
         a { color: #0969da; }
         code { font-family: monospace; background: rgba(128,128,128,.15); padding: .15em .35em;
             border-radius: 4px; font-size: .9em; }
-        pre { background: rgba(128,128,128,.12); padding: 12px; border-radius: 6px; overflow-x: auto; }
-        pre code { display: block; background: none; padding: 0; white-space: normal; }
-        pre code > span { display: block; white-space: pre; text-align: start;
-            width: max-content; min-width: 100%; min-height: 1.6em; }
-        /* Keep each line anchored to its start edge when a block contains RTL lines. */
-        pre:has(> code > span:dir(rtl)) { overflow-x: clip; }
-        pre:has(> code > span:dir(rtl)) > code > span { width: auto; overflow-x: auto; }
+        pre { background: rgba(128,128,128,.12); border-radius: 6px; overflow-x: auto; }
+        /* All lines align within the width of the longest line or the viewport, whichever is wider. */
+        pre code { display: block; background: none; padding: 12px; white-space: normal;
+            box-sizing: border-box; width: max-content; min-width: 100%; }
+        pre code > span { display: block; white-space: pre; text-align: start; min-height: 1.6em; }
         /* Table scroller: the div is what is clipped to the page width and scrolls, the table
            itself is left at its natural width (max-content) so columns keep their content on one
            line. Putting overflow on the table instead does nothing — a table is not a block box

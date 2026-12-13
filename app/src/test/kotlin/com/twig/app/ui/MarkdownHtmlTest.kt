@@ -4,6 +4,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarkdownHtmlTest {
+    @Test fun codeBlockUsesFirstStrongCharacterForScrollDirection() {
+        val html = MarkdownHtml.render("~~~text\n123 ...\nأهلا\nEnglish\n~~~")
+
+        assertTrue(html.contains("<pre dir=\"rtl\"><code class=\"language-text\">"))
+        assertTrue(html.contains("<span dir=\"auto\">أهلا</span>\n<span dir=\"auto\">English</span>"))
+    }
+
+    @Test fun englishFirstAndNeutralCodeBlocksOpenOnTheLeft() {
+        for (code in listOf("English\nأهلا", "123 ...")) {
+            assertTrue(MarkdownHtml.render("~~~\n$code\n~~~").contains("<pre dir=\"ltr\"><code>"))
+        }
+    }
+
     @Test fun arabicTableUsesRtlColumnOrderAndScrollDirection() {
         val html = MarkdownHtml.render("| 123 | أهلا | English |\n| --- | --- | --- |")
 
