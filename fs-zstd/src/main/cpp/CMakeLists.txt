@@ -25,6 +25,7 @@ target_compile_definitions(twigzstd PRIVATE
 # Verify: build the same commit at two different paths, then
 #   readelf -n <lib>.so | grep 'Build ID'   must match.
 target_compile_options(twigzstd PRIVATE -O2 -fvisibility=hidden -Wno-unused-function
+    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
     -ffile-prefix-map=${CMAKE_SOURCE_DIR}=.
     -ffile-prefix-map=${CMAKE_BINARY_DIR}=.)
 

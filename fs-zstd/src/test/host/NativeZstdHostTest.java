@@ -90,7 +90,9 @@ public final class NativeZstdHostTest {
         check(decompress(largeWindowFrame(), 0).length == 0);
         check(decompress(largeWindowFrame(), -1) == null);
         byte[] atLimit = new byte[64 * 1024 * 1024];
-        check(decompress(compress(atLimit, false), -1).length == atLimit.length);
+        for (int i = 0; i < atLimit.length; i += 65537) atLimit[i] = (byte) i;
+        atLimit[atLimit.length - 1] = 42;
+        check(Arrays.equals(atLimit, decompress(compress(atLimit, false), -1)));
         byte[] abovePlain = new byte[atLimit.length + 1];
         abovePlain[0] = 1;
         abovePlain[abovePlain.length - 1] = 2;
