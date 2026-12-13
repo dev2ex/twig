@@ -1132,6 +1132,10 @@
     <string name="info_link_target">يشير إلى</string>
     <string name="info_unavailable">غير متاح</string>
     <string name="info_permissions">الأذونات</string>
+    <string name="info_edit_permissions">تعديل الأذونات</string>
+    <string name="info_permission_owner">المالك</string>
+    <string name="info_permission_group">المجموعة</string>
+    <string name="info_permission_others">الآخرون</string>
     <string name="info_accessed">آخر وصول</string>
     <string name="info_changed">تغيير الحالة</string>
     <string name="info_selinux_context">سياق SELinux</string>

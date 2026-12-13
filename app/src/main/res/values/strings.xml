@@ -1240,6 +1240,10 @@
     <string name="info_link_target">Points to</string>
     <string name="info_unavailable">Unavailable</string>
     <string name="info_permissions">Permissions</string>
+    <string name="info_edit_permissions">Edit permissions</string>
+    <string name="info_permission_owner">Owner</string>
+    <string name="info_permission_group">Group</string>
+    <string name="info_permission_others">Others</string>
     <string name="info_uid">UID</string>
     <string name="info_gid">GID</string>
     <string name="info_accessed">Accessed</string>

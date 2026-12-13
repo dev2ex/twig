@@ -1111,6 +1111,10 @@
     <string name="info_link_target">Aponta para</string>
     <string name="info_unavailable">Indisponível</string>
     <string name="info_permissions">Permissões</string>
+    <string name="info_edit_permissions">Editar permissões</string>
+    <string name="info_permission_owner">Proprietário</string>
+    <string name="info_permission_group">Grupo</string>
+    <string name="info_permission_others">Outros</string>
     <string name="info_accessed">Último acesso</string>
     <string name="info_changed">Alteração de estado</string>
     <string name="info_selinux_context">Contexto SELinux</string>

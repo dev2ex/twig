@@ -1128,6 +1128,10 @@
     <string name="info_link_target">대상 경로</string>
     <string name="info_unavailable">확인할 수 없음</string>
     <string name="info_permissions">권한</string>
+    <string name="info_edit_permissions">권한 편집</string>
+    <string name="info_permission_owner">소유자</string>
+    <string name="info_permission_group">그룹</string>
+    <string name="info_permission_others">기타</string>
     <string name="info_accessed">접근 시간</string>
     <string name="info_changed">상태 변경 시간</string>
     <string name="info_selinux_context">SELinux 컨텍스트</string>

@@ -33,6 +33,13 @@ internal object UnixFiles {
         Os.access(path, OsConstants.R_OK or OsConstants.W_OK)
     } catch (_: ErrnoException) { false }
 
+    fun isReadOnlyMount(path: String): Boolean = try {
+        Os.statvfs(path).f_flag and OsConstants.ST_RDONLY.toLong() != 0L
+    } catch (_: ErrnoException) {
+        // An elevated backend may still reach a path the app cannot inspect.
+        false
+    }
+
     fun metadata(st: StructStat) = UnixMetadata(
         st.st_mode, st.st_uid.toLong() and 0xFFFFFFFFL, st.st_gid.toLong() and 0xFFFFFFFFL,
         st.st_size, modified(st), st.st_atime * 1000L, st.st_ctime * 1000L,

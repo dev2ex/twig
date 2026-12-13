@@ -53,6 +53,9 @@ display-only source type/name information. It never changes `XFile.name` or path
 Twig WebDAV uses it for the immediate source rows of a marked all-sources endpoint.
 
 `UnixMetadataSource` (`core-fs/UnixMetadata.kt`) is a read-only capability for Unix properties.
+The permission editor uses the separate `UnixMetadataWrite` capability on native
+local and SFTP regular files and directories. Local eligibility requires app
+ownership or configured elevation. The filesystem may still reject a mode change.
 Local storage uses an injected Android `lstat` reader, with root/Shizuku fallback only for
 failed reads. On API 27 and later, ordinary native entries reuse the millisecond
 modification time from lstat. A combined read/write access check handles fully

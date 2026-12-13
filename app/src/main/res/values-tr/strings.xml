@@ -1120,6 +1120,10 @@
     <string name="info_link_target">Hedef</string>
     <string name="info_unavailable">Kullanılamıyor</string>
     <string name="info_permissions">İzinler</string>
+    <string name="info_edit_permissions">İzinleri düzenle</string>
+    <string name="info_permission_owner">Sahip</string>
+    <string name="info_permission_group">Grup</string>
+    <string name="info_permission_others">Diğerleri</string>
     <string name="info_accessed">Son erişim</string>
     <string name="info_changed">Durum değişikliği</string>
     <string name="info_selinux_context">SELinux bağlamı</string>

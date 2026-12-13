@@ -1132,6 +1132,10 @@
     <string name="info_link_target">指向</string>
     <string name="info_unavailable">無法取得</string>
     <string name="info_permissions">權限</string>
+    <string name="info_edit_permissions">編輯權限</string>
+    <string name="info_permission_owner">擁有者</string>
+    <string name="info_permission_group">群組</string>
+    <string name="info_permission_others">其他使用者</string>
     <string name="info_accessed">存取時間</string>
     <string name="info_changed">狀態變更時間</string>
     <string name="info_selinux_context">SELinux 上下文</string>

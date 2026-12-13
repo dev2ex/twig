@@ -34,6 +34,7 @@ object FileInfo {
         val rows: List<Pair<String, String>>,
         val appGroups: List<AppDetails.Group> = emptyList(),
         val loading: Boolean = false,
+        val editableMode: Int? = null,
     )
     data class Details(val sections: List<Section>, val error: String? = null)
 
@@ -206,7 +207,7 @@ object FileInfo {
         (file.scheme == "trash" && file.path != "/") ||
         runCatching { FsRegistry.of(file) is UnixMetadataSource }.getOrDefault(false)
 
-    private fun unixSection(ctx: Context, file: XFile, attributes: UnixMetadata?): Section {
+    internal fun unixSection(ctx: Context, file: XFile, attributes: UnixMetadata?): Section {
         val rows = buildList {
             val mode = attributes?.mode ?: file.unixMode
             add(s(ctx, R.string.info_permissions) to if (mode != null)
@@ -220,7 +221,20 @@ object FileInfo {
                 attributes.selinuxContext?.let { add(s(ctx, R.string.info_selinux_context) to it) }
             }
         }
-        return Section(s(ctx, R.string.info_section_unix), rows)
+        val editableMode = attributes?.takeIf { canEditPermissions(file, it) }?.mode
+        return Section(s(ctx, R.string.info_section_unix), rows, editableMode = editableMode)
+    }
+
+    internal fun canEditPermissions(file: XFile, attributes: UnixMetadata): Boolean {
+        val type = attributes.mode and 0xF000
+        if (file.isSymbolicLink || (type != 0x8000 && type != 0x4000)) return false
+        return when (val fs = FsRegistry.of(file)) {
+            is com.twig.fs.local.LocalFileSystem ->
+                fs.supportsPermissionEdit(file, attributes.uid == android.os.Process.myUid().toLong()) &&
+                    !UnixFiles.isReadOnlyMount(file.path)
+            is com.twig.fs.network.SftpFileSystem -> true
+            else -> false
+        }
     }
 
     /**

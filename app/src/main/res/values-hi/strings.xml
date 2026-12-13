@@ -1128,6 +1128,10 @@
     <string name="info_link_target">लक्ष्य</string>
     <string name="info_unavailable">अनुपलब्ध</string>
     <string name="info_permissions">अनुमतियाँ</string>
+    <string name="info_edit_permissions">अनुमतियाँ संपादित करें</string>
+    <string name="info_permission_owner">स्वामी</string>
+    <string name="info_permission_group">समूह</string>
+    <string name="info_permission_others">अन्य</string>
     <string name="info_accessed">अंतिम पहुँच</string>
     <string name="info_changed">स्थिति परिवर्तन</string>
     <string name="info_selinux_context">SELinux संदर्भ</string>

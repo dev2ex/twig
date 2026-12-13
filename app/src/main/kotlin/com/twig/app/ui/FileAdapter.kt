@@ -105,6 +105,7 @@ class FileAdapter(
      * branch it opens survives the accordion.
      */
     private val onIconClick: ((PaneViewModel.Node) -> Unit)? = null,
+    private val onEditPermissions: (PaneViewModel.InfoNode, Int) -> Unit = { _, _ -> },
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     var currentList: List<PaneViewModel.Node> = emptyList()
@@ -867,9 +868,11 @@ class FileAdapter(
                     d.sections[sectionIndex].rows
                 }
                 val section = d.sections[sectionIndex]
+                val editableMode = section.editableMode
                 b.infoBody.text = when {
                     section.loading -> ctx.getString(R.string.info_loading)
                     rows.isEmpty() && section.appGroups.isEmpty() -> ctx.getString(R.string.info_failed)
+                    editableMode != null -> renderRows(rows) { onEditPermissions(node, editableMode) }
                     else -> renderRows(rows)
                 }
                 if (sectionIndex == 0 && !node.selection && DefaultApps.supports(node.file)) {
@@ -1014,11 +1017,12 @@ class FileAdapter(
         }
 
         /** Field names are gray and values use the normal text color. */
-        private fun renderRows(rows: List<Pair<String, String>>): CharSequence {
+        private fun renderRows(rows: List<Pair<String, String>>, editPermissions: (() -> Unit)? = null): CharSequence {
             val ctx = b.root.context
             val label = ContextCompat.getColor(ctx, R.color.text_secondary)
             val linkTarget = ctx.getString(R.string.info_link_target)
             val path = ctx.getString(R.string.info_path)
+            val permissions = ctx.getString(R.string.info_permissions)
             val copyable = setOf(ctx.getString(R.string.common_name), path, linkTarget)
             val sb = SpannableStringBuilder()
             rows.forEachIndexed { i, (k, v) ->
@@ -1050,12 +1054,20 @@ class FileAdapter(
                 val indent = kotlin.math.ceil(android.text.Layout.getDesiredWidth(sb, s, sb.length, b.infoBody.paint).toDouble()).toInt()
                 val canCopy = k in copyable && v.isNotEmpty() &&
                     (k != linkTarget || v != ctx.getString(R.string.info_unavailable))
-                val leadingCopy = rtlLocale && canCopy
+                val icon = when {
+                    editPermissions != null && k == permissions -> R.drawable.ic_edit
+                    canCopy -> R.drawable.ic_copy
+                    else -> null
+                }
+                val action = if (icon == R.drawable.ic_edit) editPermissions else { { copyValue(v) } }
+                val description = if (icon == R.drawable.ic_edit) ctx.getString(R.string.info_edit_permissions) else null
+                val leadingIcon = rtlLocale && icon != null
                 val hexValue = rtlLocale && !canCopy && plainHex.matches(v)
                 val fingerprint = rtlLocale && !canCopy && colonSeparatedHex.matches(v)
-                val isolate = leadingCopy || hexValue || fingerprint
+                val isolate = leadingIcon || hexValue || fingerprint
                 if (isolate) sb.append('\u2066')
-                if (leadingCopy) appendCopyIcon(sb, v, leading = true)
+                if (leadingIcon && icon != null && action != null)
+                    appendRowIcon(sb, v, icon, description, leading = true, action)
                 // Give long hexadecimal runs wrap points while keeping the label on the first line.
                 sb.append(when {
                     fingerprint -> v.replace(":", ":\u200B")
@@ -1063,7 +1075,7 @@ class FileAdapter(
                     else -> v
                 })
                 if (isolate) sb.append('\u2069')
-                else if (canCopy) appendCopyIcon(sb, v)
+                else if (icon != null && action != null) appendRowIcon(sb, v, icon, description, leading = false, action)
                 // Explicit value newlines need indentation on their first line too.
                 var start = rowStart
                 while (start < sb.length) {
@@ -1081,14 +1093,17 @@ class FileAdapter(
          * RTL rows place the icon before the value in its LTR isolate. LTR rows
          * attach it to the final grapheme so it cannot wrap onto a line by itself.
          */
-        private fun appendCopyIcon(sb: SpannableStringBuilder, value: String, leading: Boolean = false) {
+        private fun appendRowIcon(
+            sb: SpannableStringBuilder, value: String, iconRes: Int, description: String?, leading: Boolean,
+            action: () -> Unit,
+        ) {
             val ctx = b.root.context
-            val icon = ContextCompat.getDrawable(ctx, R.drawable.ic_copy)?.mutate() ?: return
+            val icon = ContextCompat.getDrawable(ctx, iconRes)?.mutate() ?: return
             val size = (b.infoBody.textSize * 1.15f).toInt()
             icon.setBounds(0, 0, size, size)
             icon.setTint(ContextCompat.getColor(ctx, R.color.primary))
-            val copy = object : ClickableSpan() {
-                override fun onClick(widget: View) = copyValue(value)
+            val click = object : ClickableSpan() {
+                override fun onClick(widget: View) = action()
                 override fun updateDrawState(ds: TextPaint) {
                     ds.isUnderlineText = false
                 }
@@ -1096,8 +1111,10 @@ class FileAdapter(
             if (leading) {
                 val start = sb.length
                 sb.append("\uFFFC\u00A0")
-                sb.setSpan(ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                sb.setSpan(copy, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val span = ImageSpan(icon, ImageSpan.ALIGN_BOTTOM)
+                if (Build.VERSION.SDK_INT >= 30 && description != null) span.setContentDescription(description)
+                sb.setSpan(span, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(click, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 return
             }
             val valueEnd = sb.length
@@ -1108,7 +1125,7 @@ class FileAdapter(
             val tail = value.takeLast(valueEnd - tailStart)
             sb.append("  \uFFFC")
             // Keep the final grapheme and icon in one replacement span, including during forced word breaks.
-            sb.setSpan(object : ImageSpan(icon, ImageSpan.ALIGN_BOTTOM) {
+            val span = object : ImageSpan(icon, ImageSpan.ALIGN_BOTTOM) {
                 private fun textWidth(paint: android.graphics.Paint) = paint.measureText(tail) + paint.measureText("  ")
                 override fun getSize(paint: android.graphics.Paint, text: CharSequence, start: Int, end: Int,
                     fm: android.graphics.Paint.FontMetricsInt?): Int =
@@ -1118,8 +1135,10 @@ class FileAdapter(
                     canvas.drawText(tail, x, y.toFloat(), paint)
                     super.draw(canvas, text, start, end, x + textWidth(paint), top, y, bottom, paint)
                 }
-            }, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(copy, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (Build.VERSION.SDK_INT >= 30 && description != null) span.setContentDescription("$tail, $description")
+            sb.setSpan(span, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(click, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
         private fun copyValue(value: String) {

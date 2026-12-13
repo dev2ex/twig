@@ -1169,6 +1169,10 @@
     <string name="info_link_target">指向</string>
     <string name="info_unavailable">无法获取</string>
     <string name="info_permissions">权限</string>
+    <string name="info_edit_permissions">编辑权限</string>
+    <string name="info_permission_owner">所有者</string>
+    <string name="info_permission_group">所属组</string>
+    <string name="info_permission_others">其他用户</string>
     <string name="info_accessed">访问时间</string>
     <string name="info_changed">状态变更时间</string>
     <string name="info_selinux_context">SELinux 上下文</string>

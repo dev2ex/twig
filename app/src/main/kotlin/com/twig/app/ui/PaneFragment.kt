@@ -305,6 +305,11 @@ class PaneFragment : Fragment() {
             },
             onInfoTab = { node, idx -> viewModel.selectInfoTab(node, idx) },
             onInfoHash = { node -> viewModel.computeHash(node) },
+            onEditPermissions = { node, mode ->
+                PermissionEditor.show(requireContext(), viewLifecycleOwner, mode) { permissions ->
+                    viewModel.savePermissions(node.file, permissions)
+                }
+            },
             propertiesScope = viewLifecycleOwner.lifecycleScope,
             onDefaultApp = { node -> showDefaultApps(node) },
             onInfo = { node -> viewModel.toggleInfo(node) },

@@ -1098,6 +1098,10 @@
     <string name="info_link_target">Verweist auf</string>
     <string name="info_unavailable">Nicht verfügbar</string>
     <string name="info_permissions">Berechtigungen</string>
+    <string name="info_edit_permissions">Berechtigungen bearbeiten</string>
+    <string name="info_permission_owner">Eigentümer</string>
+    <string name="info_permission_group">Gruppe</string>
+    <string name="info_permission_others">Andere</string>
     <string name="info_accessed">Letzter Zugriff</string>
     <string name="info_changed">Statusänderung</string>
     <string name="info_selinux_context">SELinux-Kontext</string>

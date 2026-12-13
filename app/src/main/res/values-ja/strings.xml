@@ -1128,6 +1128,10 @@
     <string name="info_link_target">リンク先</string>
     <string name="info_unavailable">取得できません</string>
     <string name="info_permissions">パーミッション</string>
+    <string name="info_edit_permissions">権限を編集</string>
+    <string name="info_permission_owner">所有者</string>
+    <string name="info_permission_group">グループ</string>
+    <string name="info_permission_others">その他</string>
     <string name="info_accessed">アクセス日時</string>
     <string name="info_changed">状態変更日時</string>
     <string name="info_selinux_context">SELinux コンテキスト</string>

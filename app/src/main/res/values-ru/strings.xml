@@ -1165,6 +1165,10 @@
     <string name="info_link_target">Указывает на</string>
     <string name="info_unavailable">Недоступно</string>
     <string name="info_permissions">Права доступа</string>
+    <string name="info_edit_permissions">Изменить права доступа</string>
+    <string name="info_permission_owner">Владелец</string>
+    <string name="info_permission_group">Группа</string>
+    <string name="info_permission_others">Остальные</string>
     <string name="info_accessed">Последний доступ</string>
     <string name="info_changed">Изменение состояния</string>
     <string name="info_selinux_context">Контекст SELinux</string>

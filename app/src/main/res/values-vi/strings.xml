@@ -1122,6 +1122,10 @@
     <string name="info_link_target">Trỏ đến</string>
     <string name="info_unavailable">Không khả dụng</string>
     <string name="info_permissions">Quyền truy cập</string>
+    <string name="info_edit_permissions">Chỉnh sửa quyền</string>
+    <string name="info_permission_owner">Chủ sở hữu</string>
+    <string name="info_permission_group">Nhóm</string>
+    <string name="info_permission_others">Người khác</string>
     <string name="info_accessed">Truy cập lần cuối</string>
     <string name="info_changed">Thay đổi trạng thái</string>
     <string name="info_selinux_context">Ngữ cảnh SELinux</string>

@@ -1115,6 +1115,10 @@
     <string name="info_link_target">Apunta a</string>
     <string name="info_unavailable">No disponible</string>
     <string name="info_permissions">Permisos</string>
+    <string name="info_edit_permissions">Editar permisos</string>
+    <string name="info_permission_owner">Propietario</string>
+    <string name="info_permission_group">Grupo</string>
+    <string name="info_permission_others">Otros</string>
     <string name="info_accessed">Último acceso</string>
     <string name="info_changed">Cambio de estado</string>
     <string name="info_selinux_context">Contexto SELinux</string>

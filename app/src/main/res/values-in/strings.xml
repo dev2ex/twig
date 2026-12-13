@@ -1098,6 +1098,10 @@
     <string name="info_link_target">Mengarah ke</string>
     <string name="info_unavailable">Tidak tersedia</string>
     <string name="info_permissions">Izin</string>
+    <string name="info_edit_permissions">Edit izin</string>
+    <string name="info_permission_owner">Pemilik</string>
+    <string name="info_permission_group">Grup</string>
+    <string name="info_permission_others">Lainnya</string>
     <string name="info_accessed">Terakhir diakses</string>
     <string name="info_changed">Perubahan status</string>
     <string name="info_selinux_context">Konteks SELinux</string>

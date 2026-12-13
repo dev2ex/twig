@@ -3036,6 +3036,33 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         rebuild()
     }
 
+    internal suspend fun savePermissions(file: XFile, permissions: Int): Boolean {
+        val (section, saved) = withContext(io) {
+            val fs = FsRegistry.of(file)
+            val source = fs as? com.twig.core.UnixMetadataSource ?: return@withContext null to false
+            val writer = fs as? com.twig.core.UnixMetadataWrite ?: return@withContext null to false
+            val current = source.unixMetadata(file, includeContext = false) ?: return@withContext null to false
+            if (!com.twig.app.FileInfo.canEditPermissions(file, current)) return@withContext null to false
+            val mode = (current.mode and 0xE00) or (permissions and 0x1FF)
+            if (current.mode and 0xFFF != mode) {
+                writer.applyMetadata(file, com.twig.core.TransferAttributes(mode = mode))
+            }
+            val updated = source.unixMetadata(file) ?: return@withContext null to false
+            val section = com.twig.app.FileInfo.unixSection(getApplication(), file, updated)
+            section to (!updated.isSymbolicLink && updated.mode and 0xFFF == mode)
+        }
+        if (section != null) {
+            val key = fileKey(file)
+            infoCache[key]?.let { details ->
+                publishInfo(key, file, details.copy(sections = details.sections.map {
+                    if (it.title == section.title) section else it
+                }))
+            }
+            parentRow(file)?.let { refreshQuietly(listOf(it)) }
+        }
+        return saved
+    }
+
     /**
      * Recursive stats for a directory's properties card (file count / dir count /
      * total size): scan begins when the Basic tab is selected, refreshing along the way.

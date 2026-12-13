@@ -1284,4 +1284,8 @@
     <string name="sqlite_add_row">Ajouter une ligne</string>
     <string name="sqlite_delete_row_confirm">Supprimer cette ligne de la base de données ?</string>
     <string name="index_instant_empty">Aucun index enregistré</string>
+    <string name="info_edit_permissions">Modifier les permissions</string>
+    <string name="info_permission_owner">Propriétaire</string>
+    <string name="info_permission_group">Groupe</string>
+    <string name="info_permission_others">Autres</string>
 </resources>

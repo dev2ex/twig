@@ -286,6 +286,11 @@ media track details are enumerated with media3's `MetadataRetriever`).
 In RTL locales, property labels start on the right, including rows with LTR values.
 Copy icons sit to the left of their values, with separate spans for text and icon.
 Hex digests read left to right and wrap at invisible boundaries within the value.
+The Unix tab offers an inline pencil, sized like the path copy icon, beside the
+permission value for eligible local and SFTP entries. Its dialog groups
+`r`, `w`, and `x` by owner, group, and others
+and shows the resulting octal mode. Saving preserves special mode bits, verifies
+the stored mode, and refreshes the property card and the parent listing.
 **No-full-read rule**: anything requiring a full file read is not fetched automatically
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.
