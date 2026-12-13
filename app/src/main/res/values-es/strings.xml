@@ -352,6 +352,7 @@
     <string name="compare_save_unsupported">Origen no guardable (instantáneas restic y archivos comprimidos no se pueden reabrir después)</string>
     <string name="compare_open_failed">No se pudo acceder a uno de los lados</string>
     <string name="open_as">Abrir como…</string>
+    <string name="open_as_archive">Abrir como archivo comprimido</string>
     <string name="open_type_hex">Hexadecimal</string>
     <string name="open_type_archive">Archivo comprimido</string>
     <string name="open_type_webpage">Página web</string>

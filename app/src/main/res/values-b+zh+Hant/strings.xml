@@ -358,6 +358,7 @@
     <string name="compare_save_unsupported">該來源無法儲存(restic 快照與壓縮包下次打不開)</string>
     <string name="compare_open_failed">兩側中有一側連不上</string>
     <string name="open_as">開啟為…</string>
+    <string name="open_as_archive">以壓縮包方式開啟</string>
     <string name="open_type_hex">十六進位</string>
     <string name="open_type_audio">音訊</string>
     <string name="open_type_archive">壓縮檔</string>

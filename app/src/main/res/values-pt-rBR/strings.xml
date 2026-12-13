@@ -347,6 +347,7 @@
     <string name="compare_save_unsupported">Origem não pode ser salva (snapshots restic e arquivos compactados não podem ser reabertos depois)</string>
     <string name="compare_open_failed">Um dos lados está inacessível</string>
     <string name="open_as">Abrir como…</string>
+    <string name="open_as_archive">Abrir como arquivo compactado</string>
     <string name="open_type_hex">Hexadecimal</string>
     <string name="open_type_audio">Áudio</string>
     <string name="open_type_archive">Arquivo compactado</string>

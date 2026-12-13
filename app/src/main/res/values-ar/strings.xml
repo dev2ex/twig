@@ -356,6 +356,7 @@
     <string name="compare_save_unsupported">لا يمكن حفظ هذا المصدر (لقطات restic والأرشيفات لا يمكن إعادة فتحها لاحقا)</string>
     <string name="compare_open_failed">تعذر الوصول إلى أحد الجانبين</string>
     <string name="open_as">فتح كـ…</string>
+    <string name="open_as_archive">فتح كأرشيف</string>
     <string name="open_type_hex">سداسي عشري</string>
     <string name="open_type_audio">الصوت</string>
     <string name="open_type_archive">أرشيف</string>

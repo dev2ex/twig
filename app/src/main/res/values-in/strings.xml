@@ -344,6 +344,7 @@
     <string name="compare_save_unsupported">Sumber tidak dapat disimpan (snapshot restic dan arsip tidak dapat dibuka ulang nanti)</string>
     <string name="compare_open_failed">Salah satu sisi tidak dapat diakses</string>
     <string name="open_as">Buka sebagai…</string>
+    <string name="open_as_archive">Buka sebagai arsip</string>
     <string name="open_type_hex">Heksadesimal</string>
     <string name="open_type_archive">Arsip</string>
     <string name="open_type_webpage">Halaman web</string>

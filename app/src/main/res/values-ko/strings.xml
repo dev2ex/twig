@@ -356,6 +356,7 @@
     <string name="compare_save_unsupported">이 원본은 저장할 수 없습니다 (restic 스냅샷과 압축 파일은 나중에 다시 열 수 없음)</string>
     <string name="compare_open_failed">한쪽에 접근할 수 없습니다</string>
     <string name="open_as">형식 지정하여 열기…</string>
+    <string name="open_as_archive">압축 파일로 열기</string>
     <string name="open_type_hex">16진수</string>
     <string name="open_type_audio">오디오</string>
     <string name="open_type_archive">압축 파일</string>

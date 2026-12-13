@@ -349,6 +349,7 @@
     <string name="compare_save_unsupported">Source non enregistrable (instantanés restic et archives non réouvrables plus tard)</string>
     <string name="compare_open_failed">Un des côtés est inaccessible</string>
     <string name="open_as">Ouvrir en tant que…</string>
+    <string name="open_as_archive">Ouvrir comme archive</string>
     <string name="open_type_hex">Hexadécimal</string>
     <string name="open_type_webpage">Page web</string>
     <string name="open_type_any">Tout type (*/*)</string>

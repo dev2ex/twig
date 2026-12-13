@@ -385,6 +385,7 @@
     <string name="compare_save_unsupported">This source can\'t be saved (restic snapshots and archives can\'t be reopened later)</string>
     <string name="compare_open_failed">Couldn\'t reach one of the two sides</string>
     <string name="open_as">Open as…</string>
+    <string name="open_as_archive">Open as archive</string>
     <string name="open_type_hex">Hex</string>
     <string name="open_type_audio">Audio</string>
     <string name="open_type_archive">Archive</string>

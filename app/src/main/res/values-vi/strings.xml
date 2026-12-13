@@ -354,6 +354,7 @@
     <string name="compare_save_unsupported">Không lưu được nguồn này (ảnh chụp restic và tệp nén không thể mở lại sau)</string>
     <string name="compare_open_failed">Không truy cập được một trong hai bên</string>
     <string name="open_as">Mở dưới dạng…</string>
+    <string name="open_as_archive">Mở như tệp nén</string>
     <string name="open_type_hex">Hệ thập lục phân</string>
     <string name="open_type_audio">Âm thanh</string>
     <string name="open_type_archive">Tệp nén</string>

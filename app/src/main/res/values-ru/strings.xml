@@ -362,6 +362,7 @@
     <string name="compare_save_unsupported">Этот источник нельзя сохранить (снимки и архивы restic нельзя будет открыть повторно)</string>
     <string name="compare_open_failed">Не удалось связаться с одной из двух сторон</string>
     <string name="open_as">Открыть как…</string>
+    <string name="open_as_archive">Открыть как архив</string>
     <string name="open_type_hex">Шестнадцатеричный вид</string>
     <string name="open_type_audio">Аудио</string>
     <string name="open_type_archive">Архив</string>

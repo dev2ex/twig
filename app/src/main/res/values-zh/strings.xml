@@ -361,6 +361,7 @@
     <string name="compare_save_unsupported">该来源无法保存(restic 快照与压缩包下次打不开)</string>
     <string name="compare_open_failed">两侧中有一侧连不上</string>
     <string name="open_as">打开为…</string>
+    <string name="open_as_archive">以压缩包方式打开</string>
     <string name="open_type_hex">十六进制</string>
     <string name="open_type_audio">音频</string>
     <string name="open_type_archive">压缩包</string>

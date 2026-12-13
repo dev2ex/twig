@@ -356,6 +356,7 @@
     <string name="compare_save_unsupported">यह स्रोत नहीं सहेज सकते (restic स्नैपशॉट और आर्काइव बाद में दोबारा नहीं खोल सकते)</string>
     <string name="compare_open_failed">किसी एक पक्ष तक पहुँच नहीं हो सकी</string>
     <string name="open_as">इस रूप में खोलें…</string>
+    <string name="open_as_archive">आर्काइव के रूप में खोलें</string>
     <string name="open_type_hex">हेक्स</string>
     <string name="open_type_audio">ऑडियो</string>
     <string name="open_type_archive">आर्काइव</string>

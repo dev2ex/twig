@@ -3332,7 +3332,7 @@ class PaneFragment : Fragment() {
             showBatchMenu(selItems, node.file)
             return
         }
-        // Tree-node-only items (Select / Properties / Refresh) + the generic items shared with the treemap.
+        // Tree-node-only items + the generic items shared with the treemap.
         val actions = ArrayList<MenuAct>()
         actions.item(getString(R.string.action_select), R.drawable.ic_sel_check) { adapter.toggleSelection(node) }
         actions.item(getString(R.string.file_info), R.drawable.ic_info) { viewModel.toggleInfo(node) }
@@ -3342,6 +3342,11 @@ class PaneFragment : Fragment() {
         if (viewModel.isSqlite(node.file, node.key)) {
             actions.item(getString(R.string.sqlite_sql_query), R.drawable.ic_terminal) { promptSqliteSql(node) }
             actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSqliteSearch(node) }
+        }
+        if (OpenFiles.isInstallable(node.file)) {
+            actions.item(getString(R.string.open_as_archive), R.drawable.ic_file_archive) {
+                viewModel.openAsArchive(node)
+            }
         }
         if (node.file.isDir) {
             // Operate directly on this directory, independent of currentDir — works even if not yet expanded / not yet selected (so we can create / run treemap analysis here).
@@ -3524,7 +3529,7 @@ class PaneFragment : Fragment() {
                     ?.let { ShareDialogs.show(it, file) }
             }
         } else if (file.scheme == AppsFileSystem.SCHEME) {
-            // App entries: open/preview makes no sense (a tap would just reinstall itself), so swap in the app's own three actions.
+            // App entries have package-specific actions. The tree menu supplies archive browsing.
             actions.item(getString(R.string.apps_launch), R.drawable.ic_play) { launchApp(file) }
             actions.item(getString(R.string.apps_app_info), R.drawable.ic_info) { openAppInfo(file) }
             actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFile(file) }

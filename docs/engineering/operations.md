@@ -265,6 +265,8 @@ Archive opening probes the header before falling back to the suffix and mounts s
 archives in the tree. SQLite follows the usual read-only tree path. External fallbacks
 use the selected category's MIME type on both the intent and its Twig stream URI.
 **Any type** immediately offers external apps with `*/*`.
+APK files, split APK bundles and installed app rows also offer **Open as archive**
+directly in their long-press menus to browse the package in the tree.
 
 File launcher shortcuts offer the built-in types plus **Default app** and **Other app**.
 Default app uses the app configured for the file extension when available, then falls

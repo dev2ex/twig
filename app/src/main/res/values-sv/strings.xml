@@ -241,6 +241,7 @@
     <string name="compare_remove">Ta bort den här jämförelsen</string>
     <string name="compare_remove_confirm">Ta bort den sparade jämförelsen %1$s?</string>
     <string name="open_as">Öppna som…</string>
+    <string name="open_as_archive">Öppna som arkiv</string>
     <string name="open_type_audio">Ljud</string>
     <string name="open_type_webpage">Hemsida</string>
     <string name="open_type_any">Vilken typ som helst (*/*)</string>

@@ -349,6 +349,7 @@
     <string name="compare_save_unsupported">Origine non salvabile (snapshot restic e archivi non riapribili in seguito)</string>
     <string name="compare_open_failed">Uno dei lati non è raggiungibile</string>
     <string name="open_as">Apri come…</string>
+    <string name="open_as_archive">Apri come archivio</string>
     <string name="open_type_hex">Esadecimale</string>
     <string name="open_type_archive">Archivio</string>
     <string name="open_type_webpage">Pagina web</string>
