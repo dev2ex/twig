@@ -24,7 +24,7 @@ object OpenFiles {
      * video is far more common than raw TypeScript source, so we yield to [VIDEO_EXT].
      */
     private val TEXT_EXT = setOf(
-        "txt", "log", "md", "markdown", "json", "xml", "csv", "ini", "conf", "cfg", "properties",
+        "txt", "log", "md", "markdown", "json", "xml", "csv", "ini", "conf", "cfg", "properties", "prop",
         "html", "htm", "css", "js", "kt", "kts", "java", "c", "cpp", "h", "py",
         "sh", "gradle", "yml", "yaml", "toml", "rs", "go", "sql",
         "bash", "zsh", "cc", "cxx", "hpp", "hh", "hxx", "mjs", "cjs", "jsx", "tsx", "mts", "cts",

@@ -9,6 +9,9 @@ Update this reference in place when behavior changes.
 Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 `MediaPlayerActivity` (ExoPlayer + ffmpeg software audio decoding).
 
+Android property files such as `build.prop` open in the built-in text viewer
+with configuration syntax highlighting and can be edited when writable.
+
 HTML opens in the built-in preview by default. WebView streams the full document
 directly from its filesystem backend. With automatic encoding, Twig samples up to
 8 KiB from that same stream. The pencil prepares the source view on demand,
