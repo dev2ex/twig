@@ -3,6 +3,7 @@ package com.twig.app.share
 import android.content.Context
 import com.twig.app.Format
 import com.twig.app.R
+import com.twig.core.CopyEngine
 import com.twig.core.FsRegistry
 import com.twig.core.SafeWrite
 import com.twig.core.XFile
@@ -211,6 +212,21 @@ class WebUi(
             </div>
             <div id="drop">${html(str(R.string.share_web_drop_hint))}</div>
             <div id="up"><div id="upname"></div><div id="bar"><div id="fill"></div></div></div>
+            <dialog id="upload-conflict" aria-labelledby="conflict-title" aria-describedby="conflict-name">
+              <form method="dialog">
+                <div class="conflict-heading">
+                  <h2 id="conflict-title">${html(str(R.string.conflict_title))}</h2>
+                  <button class="conflict-close" value="" aria-label="${attr(str(R.string.dialog_close))}">${icon("i-x")}</button>
+                </div>
+                <p id="conflict-name"></p>
+                <label><input type="checkbox" id="conflict-all">${html(str(R.string.conflict_apply_all))}</label>
+                <div class="conflict-actions">
+                  <button value="skip" autofocus>${html(str(R.string.conflict_skip))}</button>
+                  <button value="rename">${html(str(R.string.conflict_rename))}</button>
+                  <button value="overwrite" class="primary">${html(str(R.string.conflict_overwrite))}</button>
+                </div>
+              </form>
+            </dialog>
             """
         } else {
             ""
@@ -281,11 +297,93 @@ class WebUi(
           x.onerror=function(){upBox.style.display='none';
             toast(${jsStr(str(R.string.share_web_net_error))},1);};
           x.send(body);}
-        function upload(fs){if(!fs||!fs.length)return;var fd=new FormData(),names=[];
-          for(var i=0;i<fs.length;i++){fd.append('f',fs[i],fs[i].name);names.push(fs[i].name);}
-          upName.textContent=names.join(', ');upBox.style.display='block';post('upload',fd);}
+        function transferRequest(path,op,name,body,options){
+          return new Promise(function(resolve,reject){
+            var x=new XMLHttpRequest();
+            x.open('POST',path+'?op='+op+'&name='+encodeURIComponent(name)+(options||''));
+            x.setRequestHeader('${ShareHandler.CSRF_HEADER}','1');
+            if(body){x.upload.onprogress=function(e){if(e.lengthComputable&&e.total){
+              fill.style.width=(e.loaded/e.total*100)+'%';}};}
+            x.onload=function(){resolve(x);};
+            x.onerror=function(){reject(new Error(${jsStr(str(R.string.share_web_net_error))}));};
+            x.send(body);
+          });
+        }
+        function requireSuccess(x){
+          if(x.status>=300)throw new Error((x.responseText||'')+' ('+x.status+')');
+        }
+        var remainingConflictAction=null,uploadCancelled=Symbol();
+        async function conflictAction(relativeName){
+          if(remainingConflictAction)return remainingConflictAction;
+          var dialog=${'$'}('#upload-conflict'),all=${'$'}('#conflict-all');
+          ${'$'}('#conflict-name').textContent=relativeName;
+          all.checked=false;
+          dialog.returnValue='';
+          await new Promise(function(resolve){
+            dialog.addEventListener('close',resolve,{once:true});
+            dialog.showModal();
+          });
+          if(!dialog.returnValue)throw uploadCancelled;
+          if(all.checked)remainingConflictAction=dialog.returnValue;
+          return dialog.returnValue;
+        }
+        async function uploadFile(path,file,relativeName){
+          upName.textContent=relativeName;
+          fill.style.width='0';
+          var x=await transferRequest(path,'upload-file',file.name,null,'&check=1');
+          if(x.status!==412){
+            requireSuccess(x);
+            x=await transferRequest(path,'upload-file',file.name,file);
+          }
+          if(x.status===412){
+            var action=await conflictAction(relativeName);
+            if(action==='skip')return;
+            x=await transferRequest(path,'upload-file',file.name,file,'&'+action+'=1');
+          }
+          requireSuccess(x);
+        }
+        async function uploadEntry(path,entry,prefix){
+          var relativeName=prefix+entry.name;
+          if(entry.isFile){
+            var file=await new Promise(function(resolve,reject){entry.file(resolve,reject);});
+            await uploadFile(path,file,relativeName);
+          }else if(entry.isDirectory){
+            requireSuccess(await transferRequest(path,'merge-folder',entry.name,null));
+            var childPath=path.replace(/\/$/,'')+'/'+encodeURIComponent(entry.name)+'/';
+            var reader=entry.createReader();
+            while(true){
+              var children=await new Promise(function(resolve,reject){reader.readEntries(resolve,reject);});
+              if(!children.length)break;
+              for(var child of children)await uploadEntry(childPath,child,relativeName+'/');
+            }
+          }
+        }
+        var uploading=false;
+        async function upload(items){
+          if(uploading||!items.length)return;
+          uploading=true;
+          remainingConflictAction=null;
+          upBox.style.display='block';
+          try{
+            for(var item of items){
+              if(item.entry)await uploadEntry(location.pathname,item.entry,'');
+              else await uploadFile(location.pathname,item.file,item.file.name);
+            }
+            location.reload();
+          }catch(e){
+            if(e===uploadCancelled)location.reload();
+            else toast(e.message||${jsStr(str(R.string.share_web_net_error))},1);
+          }finally{
+            uploading=false;
+            upBox.style.display='none';
+            fill.style.width='0';
+          }
+        }
         ${'$'}('#pick').onclick=function(){input.click();};
-        input.onchange=function(){upload(input.files);input.value='';};
+        input.onchange=function(){
+          upload(Array.from(input.files,function(file){return {file:file};}));
+          input.value='';
+        };
         ${'$'}('#mk').onclick=function(){
           var n=prompt(${jsStr(str(R.string.action_new_folder))});if(!n)return;
           var fd=new FormData();fd.append('name',n);post('mkdir',fd);};
@@ -293,7 +391,13 @@ class WebUi(
           document.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add('over');});});
         ['dragleave','drop'].forEach(function(e){
           document.addEventListener(e,function(ev){ev.preventDefault();drop.classList.remove('over');});});
-        document.addEventListener('drop',function(ev){upload(ev.dataTransfer.files);});
+        document.addEventListener('drop',function(ev){
+          var items=Array.from(ev.dataTransfer.items||[]).filter(function(item){return item.kind==='file';});
+          upload(items.length?items.map(function(item){
+            return {entry:item.webkitGetAsEntry&&item.webkitGetAsEntry(),file:item.getAsFile()};
+          }).filter(function(item){return item.entry||item.file;}):
+            Array.from(ev.dataTransfer.files,function(file){return {file:file};}));
+        });
         document.addEventListener('click',function(ev){
           if(!ev.target.closest)return;var b;
           if((b=ev.target.closest('.del'))){var n=b.getAttribute('data-name');
@@ -323,21 +427,28 @@ class WebUi(
 
     /**
      * The browser-side write operations, distinguished by `?op=`:
-     *  - `upload`: multipart/form-data, **written as it arrives** (see
-     *    [Multipart]), no temporary file;
+     *  - `merge-folder` / `upload-file`: one child of the addressed directory,
+     *    with file data streamed through [SafeWrite].
+     *  - `upload`: streaming multipart upload (see [Multipart]).
      *  - `mkdir` / `delete` / `rename`: also multipart (the front-end uses
      *    FormData everywhere, so there is one fewer encoding to handle).
      *    `delete` can carry multiple `name` fields — that is the bulk delete.
      */
     fun post(req: HttpRequest, res: HttpResponder) {
-        val dir = root.resolve(req.path)
+        val op = req.query["op"]
+        val transfer = op == "merge-folder" || op == "upload-file"
+        val dir = root.resolve(req.path, followLinks = !transfer)
         if (dir == null || !dir.isDir) { res.sendText(404, "Not found"); return }
         if (!root.writable(dir) || !dir.isWritable) { res.sendText(403, "Read-only"); return }
+        if (transfer) {
+            uploadEntry(req, res, dir, folder = op == "merge-folder")
+            return
+        }
         val boundary = boundaryOf(req.header("content-type"))
             ?: run { res.sendText(400, "Expected multipart/form-data"); return }
         val fs = FsRegistry.of(dir)
 
-        when (req.query["op"]) {
+        when (op) {
             "upload" -> {
                 var count = 0
                 try {
@@ -392,6 +503,50 @@ class WebUi(
             }
             else -> res.sendText(400, "Unknown op")
         }
+    }
+
+    private fun uploadEntry(req: HttpRequest, res: HttpResponder, dir: XFile, folder: Boolean) {
+        val name = req.query["name"]
+        if (name.isNullOrEmpty() || name == "." || name == ".." ||
+            name.any { it == '/' || it == '\\' || it == '\u0000' }
+        ) {
+            res.sendText(400, "Bad name")
+            return
+        }
+        val fs = FsRegistry.of(dir)
+        val checking = !folder && req.query["check"] == "1"
+        // Include hidden entries in collision checks so creating a file cannot target them.
+        val children = if (checking) root.list(dir) else fs.list(dir)
+        val existing = children.firstOrNull { it.name == name }
+        if (existing != null && (existing.isSymbolicLink || existing.isDir != folder)) {
+            res.sendText(409, "Cannot copy over ${existing.name}")
+            return
+        }
+        val rename = !folder && !checking && req.query["rename"] == "1"
+        if (!folder && existing != null && !rename && req.query["overwrite"] != "1") {
+            res.send(412)
+            return
+        }
+        if (!folder && !checking && !rename && existing != null && !fs.atomicOverwrite() &&
+            children.any { it.name == name + SafeWrite.PART_SUFFIX }
+        ) {
+            res.sendText(409, "Temporary file already exists for $name")
+            return
+        }
+        try {
+            if (folder && existing == null) fs.mkdir(dir, name)
+            if (!folder && !checking) {
+                val target = if (rename) {
+                    CopyEngine.freeName(children.mapTo(HashSet()) { it.name }, name)
+                } else name
+                SafeWrite.replace(fs, dir, target, existing.takeUnless { rename }, fallbackToDirect = false) { out ->
+                    req.body.pump(out)
+                }
+            }
+        } finally {
+            if (!checking) root.invalidate(dir.path)
+        }
+        res.send(204)
     }
 
     /**

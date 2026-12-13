@@ -791,7 +791,7 @@ object CopyEngine {
     }
 
     /** Generate a non-conflicting rename: "name (1).ext", "name (2).ext" ... */
-    private fun freeName(taken: Set<String>, name: String): String {
+    fun freeName(taken: Set<String>, name: String): String {
         val dot = name.lastIndexOf('.')
         val base = if (dot > 0) name.substring(0, dot) else name
         val ext = if (dot > 0) name.substring(dot) else ""

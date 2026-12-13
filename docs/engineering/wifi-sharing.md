@@ -27,9 +27,9 @@ A few settled decisions:
   `WebDAV-NAS` and `External-SDCARD`. Connection collisions use deterministic suffixes;
   old scheme addresses and previous lowercase source addresses remain aliases. Removable-volume addresses are persisted so
   localization and hotplug do not change saved mount points.
-- **`..` is always rejected** (`ShareRoot.segments` returns null), and uploaded file
-  names are reduced to their last segment — in this feature path traversal means
-  handing out things outside the shared directory.
+- **`..` is always rejected** (`ShareRoot.segments` returns null). Browser folder
+  transfers address the parent directory and validate each uploaded entry as one
+  name. The older multipart upload reduces file names to their last segment.
 - **`DAV: 2` must be advertised and LOCK must be implemented** (even as a fake lock
   that does not actually lock): macOS Finder and Windows Explorer mount read-only as
   soon as they see no LOCK support, which would make writing pointless. Likewise
@@ -42,6 +42,15 @@ A few settled decisions:
 - **No START_STICKY**: if the process really was killed, the sockets and threads are
   gone, and the system restarting the service would only produce an empty shell with
   `session == null`. Dying with the process is more honest.
+
+## Browser uploads
+
+Dropping a folder in a browser that exposes directory entries preserves its tree,
+including empty directories. Existing directories merge in place. For same-name
+files, users can overwrite, skip, or upload under the next available numbered name.
+The selected action can apply to subsequent file conflicts in the same upload batch.
+Closing the conflict dialog cancels the rest of the batch and keeps completed writes.
+A file and directory with the same name cause an error. Replacements are staged.
 
 ## Source presentation over WebDAV
 

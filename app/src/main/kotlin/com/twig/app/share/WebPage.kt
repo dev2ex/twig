@@ -176,6 +176,17 @@ internal object WebPage {
         button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
         button.primary:hover{filter:brightness(1.08)}
         button.danger{color:var(--danger);border-color:var(--danger-line)}
+        #upload-conflict{width:min(420px,calc(100% - 32px));box-sizing:border-box;
+          color:var(--fg);background:var(--card);border:1px solid var(--line);
+          border-radius:14px;padding:20px;box-shadow:var(--shadow)}
+        #upload-conflict::backdrop{background:#0007}
+        .conflict-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+        #conflict-title{font-size:17px;margin:0}
+        .conflict-close{flex:none;justify-content:center;width:32px;height:32px;padding:0;
+          color:var(--muted);border-color:transparent}
+        #conflict-name{color:var(--muted);overflow-wrap:anywhere;margin:6px 0 16px}
+        #upload-conflict label{display:flex;align-items:center;gap:8px}
+        .conflict-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
         #drop{border:1.5px dashed var(--line);border-radius:12px;padding:11px;
           text-align:center;color:var(--muted);font-size:12.5px;margin-bottom:14px;
           transition:border-color .15s,background .15s,color .15s}

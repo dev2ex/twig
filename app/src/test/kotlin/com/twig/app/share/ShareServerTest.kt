@@ -597,6 +597,40 @@ class ShareServerTest {
     // ---- Browser upload ----
 
     @Test
+    fun `browser folder upload merges and needs approval to replace an existing file`() {
+        val sub = File(dir, "sub")
+        File(sub, "keep.txt").writeText("keep")
+        val target = File(sub, "已有 +.txt").apply { writeText("old") }
+        start(readOnly = false)
+
+        fun post(url: String, body: String = "") =
+            request("POST", url, listOf(CSRF), body.toByteArray()).status
+
+        assertEquals(204, post("/?op=merge-folder&name=sub"))
+        assertEquals(204, post("/sub/?op=merge-folder&name=empty"))
+        val upload = "/sub/?op=upload-file&name=" + HttpServer.encodeSegment(target.name)
+        assertEquals(412, post("$upload&check=1"))
+        assertEquals(412, post(upload, "new"))
+        assertEquals("old", target.readText())
+        val numbered = File(sub, "已有 + (1).txt").apply { writeText("numbered") }
+        assertEquals(204, post("$upload&rename=1", "renamed"))
+        assertEquals("renamed", File(sub, "已有 + (2).txt").readText())
+        assertEquals("numbered", numbered.readText())
+        assertEquals("old", target.readText())
+        val partial = File(sub, target.name + ".twigpart").apply { writeText("keep partial") }
+        assertEquals(409, post("$upload&overwrite=1", "new"))
+        assertEquals("keep partial", partial.readText())
+        assertEquals("old", target.readText())
+        assertTrue(partial.delete())
+        assertEquals(204, post("$upload&overwrite=1", "new"))
+        assertEquals("new", target.readText())
+        assertEquals("keep", File(sub, "keep.txt").readText())
+        assertTrue(File(sub, "empty").isDirectory)
+        assertEquals(409, post("/sub/?op=upload-file&name=empty&overwrite=1", "file"))
+        assertEquals(400, post("/sub/?op=merge-folder&name=..%2Fescape"))
+    }
+
+    @Test
     fun `a multipart upload lands on disk`() {
         start(readOnly = false)
         val b = "----twigtest"
