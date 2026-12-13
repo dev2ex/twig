@@ -34,7 +34,11 @@ use the shared Save as flow and Twig directory picker. HTTP(S) downloads use
 the Website transfer flow after external resource consent, without bookmark credentials
 or WebView cookies.
 
-In Markdown preview, fenced code blocks scroll as a whole. Each line aligns to
+Markdown preview renders common inline and block HTML tags with a limited set
+of formatting, link and image attributes. Markdown and HTML images are capped
+at the available content width and keep their aspect ratio when scaled down.
+Table column sizing uses the capped image width, including room for cell padding.
+Fenced code blocks scroll as a whole. Each line aligns to
 its reading edge across the full content width. The first strong character in
 the block determines which edge is visible on open, defaulting to the left.
 

@@ -4,7 +4,7 @@ package com.twig.app.ui
  * Hand-written Markdown → self-contained HTML string conversion (used by the WebView in
  * [TextViewerActivity] preview mode), no third-party library. Only covers a common GFM subset:
  * headings / bold-italic / inline code / links / images / blockquotes / lists / horizontal rules /
- * fenced code blocks / tables; not pursuing the full CommonMark spec (nested lists, footnotes,
+ * fenced code blocks / tables / common HTML tags; not pursuing the full CommonMark spec (nested lists, footnotes,
  * etc. are not supported).
  */
 object MarkdownHtml {
@@ -20,6 +20,23 @@ object MarkdownHtml {
     private val UL = Regex("^[-*+]\\s+(.*)$")
     private val OL = Regex("^\\d+\\.\\s+(.*)$")
     private val TABLE_SEP = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?$")
+    private const val HTML_SPACE = """[ \t\n\f\r]"""
+    private const val HTML_ATTRIBUTE_NAME = """[a-zA-Z_:][\w:.-]*"""
+    private const val HTML_ATTRIBUTE_VALUE = """"[^"]*"|'[^']*'|[^\s"'=<>`]+"""
+    private const val HTML_ATTRIBUTE =
+        """$HTML_SPACE+($HTML_ATTRIBUTE_NAME)(?:$HTML_SPACE*=$HTML_SPACE*($HTML_ATTRIBUTE_VALUE))?"""
+    private val HTML_ATTRIBUTES = Regex(HTML_ATTRIBUTE)
+    private val HTML_TAG = Regex("""<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:$HTML_ATTRIBUTE)*+)$HTML_SPACE*/?>""")
+    private val HTML_BLOCK_TAGS = setOf(
+        "blockquote", "center", "details", "div", "dl", "dt", "dd", "figure", "figcaption",
+        "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "ol", "p", "summary",
+        "table", "thead", "tbody", "tfoot", "tr", "th", "td", "ul",
+    )
+    private val HTML_INLINE_TAGS = setOf(
+        "a", "abbr", "b", "br", "code", "del", "em", "i", "img", "kbd", "mark", "s",
+        "samp", "small", "span", "strong", "sub", "sup", "u", "var",
+    )
+    private val HTML_GLOBAL_ATTRIBUTES = setOf("align", "dir", "lang", "title")
 
     fun render(text: String): String {
         val lines = text.split(LINE_ENDING)
@@ -143,11 +160,18 @@ object MarkdownHtml {
         closeLists()
         return "<!doctype html><html><head><meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; " +
+            "style-src 'unsafe-inline'; img-src 'self' data: http: https:; base-uri 'none'; form-action 'none'\">" +
             "<style>$CSS</style></head><body>$body</body></html>"
     }
 
     private fun appendParagraph(body: StringBuilder, text: StringBuilder, autoDirection: Boolean = true) {
         if (text.isNotEmpty()) {
+            val tag = HTML_TAG.matchAt(text, 0)
+            if (tag?.groupValues?.get(2)?.lowercase() in HTML_BLOCK_TAGS) {
+                body.append(inline(text.toString(), htmlBlock = true)).append('\n')
+                return
+            }
             // The first paragraph in a quote inherits direction so the quote can inspect its text.
             body.append(if (autoDirection) "<p dir=\"auto\">" else "<p>")
                 .append(inline(text.toString())).append("</p>\n")
@@ -179,11 +203,8 @@ object MarkdownHtml {
         "\\".repeat(match.groupValues[1].length / 2) + "<br>\n"
     }
 
-    /** Inline grammar: backtick code, bold/italic, ![alt](src) images, [text](url) links.
-     * Escape first, then scan — markdown marker characters (`*_[]()`) are not affected by HTML
-     * escaping, so the order is safe. */
-    private fun inline(raw: String): String {
-        val text = escape(raw)
+    /** Inline grammar: code, emphasis, images, links and allowed HTML tags. */
+    private fun inline(text: String, htmlBlock: Boolean = false): String {
         val n = text.length
         val out = StringBuilder()
         var i = 0
@@ -194,8 +215,12 @@ object MarkdownHtml {
                     while (out.isNotEmpty() && (out.last() == ' ' || out.last() == '\t')) {
                         out.setLength(out.length - 1)
                     }
-                    out.append("<br>\n")
+                    out.append(if (htmlBlock) "\n" else "<br>\n")
                     i++
+                }
+                c == '\\' && i + 1 < n && text[i + 1] == '<' -> {
+                    out.append("&lt;")
+                    i += 2
                 }
                 c == '\\' -> {
                     val start = i
@@ -212,41 +237,81 @@ object MarkdownHtml {
                 c == '`' -> {
                     val close = text.indexOf('`', i + 1)
                     if (close > i) {
-                        out.append("<code dir=\"ltr\">").append(text.substring(i + 1, close).replace('\n', ' ')).append("</code>"); i = close + 1
+                        out.append("<code dir=\"ltr\">").append(escape(text.substring(i + 1, close).replace('\n', ' '))).append("</code>"); i = close + 1
                     } else { out.append(c); i++ }
                 }
                 (c == '*' || c == '_') && i + 1 < n && text[i + 1] == c -> {
                     val close = text.indexOf("$c$c", i + 2)
                     if (close > i) {
-                        out.append("<strong>").append(renderBreaks(text.substring(i + 2, close))).append("</strong>"); i = close + 2
+                        out.append("<strong>").append(renderBreaks(escape(text.substring(i + 2, close)))).append("</strong>"); i = close + 2
                     } else { out.append(c); i++ }
                 }
                 c == '*' || c == '_' -> {
                     val close = text.indexOf(c, i + 1)
                     if (close > i) {
-                        out.append("<em>").append(renderBreaks(text.substring(i + 1, close))).append("</em>"); i = close + 1
+                        out.append("<em>").append(renderBreaks(escape(text.substring(i + 1, close)))).append("</em>"); i = close + 1
                     } else { out.append(c); i++ }
                 }
                 c == '!' && i + 1 < n && text[i + 1] == '[' -> {
                     val link = parseLink(text, i + 1, n)
                     if (link != null) {
-                        out.append("<img alt=\"").append(link.first.replace('\n', ' '))
-                            .append("\" src=\"").append(link.second.replace('\n', ' ')).append("\">")
+                        out.append("<img alt=\"").append(escape(link.first.replace('\n', ' ')))
+                            .append("\" src=\"").append(escape(link.second.replace('\n', ' '))).append("\">")
                         i = link.third
                     } else { out.append(c); i++ }
                 }
                 c == '[' -> {
                     val link = parseLink(text, i, n)
                     if (link != null) {
-                        out.append("<a href=\"").append(link.second.replace('\n', ' ')).append("\">")
-                            .append(renderBreaks(link.first)).append("</a>")
+                        out.append("<a href=\"").append(escape(link.second.replace('\n', ' '))).append("\">")
+                            .append(renderBreaks(escape(link.first))).append("</a>")
                         i = link.third
                     } else { out.append(c); i++ }
                 }
-                else -> { out.append(c); i++ }
+                c == '<' -> {
+                    val tag = HTML_TAG.matchAt(text, i)
+                    if (tag == null || !appendHtmlTag(out, tag)) {
+                        out.append("&lt;")
+                        i++
+                    } else {
+                        i = tag.range.last + 1
+                    }
+                }
+                else -> { out.appendEscaped(c); i++ }
             }
         }
         return out.toString()
+    }
+
+    private fun appendHtmlTag(out: StringBuilder, tag: MatchResult): Boolean {
+        val closing = tag.groupValues[1]
+        val element = tag.groupValues[2].lowercase()
+        if (element !in HTML_INLINE_TAGS && element !in HTML_BLOCK_TAGS) return false
+        out.append('<').append(closing).append(element)
+        if (closing.isEmpty()) {
+            for (attribute in HTML_ATTRIBUTES.findAll(tag.groupValues[3])) {
+                val key = attribute.groupValues[1].lowercase()
+                val allowed = key in HTML_GLOBAL_ATTRIBUTES || when (element) {
+                    "a" -> key == "href"
+                    "img" -> key == "src" || key == "alt" || key == "width" || key == "height"
+                    "details" -> key == "open"
+                    "th", "td" -> key == "colspan" || key == "rowspan"
+                    else -> false
+                }
+                if (allowed) {
+                    out.append(' ').append(key)
+                    val value = attribute.groups[2]?.value ?: continue
+                    val raw = if (value.first() == '"' || value.first() == '\'') {
+                        value.substring(1, value.lastIndex)
+                    } else {
+                        value
+                    }
+                    out.append("=\"").append(raw.replace("\"", "&quot;")).append('"')
+                }
+            }
+        }
+        out.append('>')
+        return true
     }
 
     /** Parses `[text](url)` starting from `[`; returns (text, url, endIndex) or null (incomplete format). */
@@ -259,7 +324,11 @@ object MarkdownHtml {
     }
 
     private fun escape(s: String): String = buildString(s.length) {
-        for (c in s) when (c) {
+        for (c in s) appendEscaped(c)
+    }
+
+    private fun StringBuilder.appendEscaped(c: Char) {
+        when (c) {
             '&' -> append("&amp;")
             '<' -> append("&lt;")
             '>' -> append("&gt;")
@@ -306,7 +375,10 @@ object MarkdownHtml {
         ul, ol { padding: 0; margin: .6em 0; }
         li { margin-inline-start: 1.6em; }
         li[dir="auto"]:dir(rtl) { list-style-position: inside; margin-inline-start: 0; }
-        img { max-width: 100%; }
+        img { max-width: 100%; max-width: min(100%, calc(100vw - 32px)); height: auto; }
+        /* Use a viewport-only limit so the image is capped during intrinsic column sizing.
+           Subtract the body padding, cell padding and collapsed cell border. */
+        table img { max-width: calc(100vw - 32px - 24px - 1px); }
         hr { border: none; height: 1px; background: rgba(128,128,128,.3); margin: 1.2em 0; }
         @media (prefers-color-scheme: dark) {
             body { color: #e6edf3; background: #0d1117; }

@@ -1,9 +1,27 @@
 package com.twig.app.ui
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarkdownHtmlTest {
+    @Test fun rendersHtmlBlocksAndInlineTags() {
+        val html = MarkdownHtml.render(
+            "<p align=\"center\">\n<img src=\"docs/logo.png\" width=\"120\" alt=\"Logo\">\n</p>\n\n" +
+                "Hello <sub>world</sub>",
+        )
+
+        assertTrue(html.contains("<p align=\"center\">\n<img src=\"docs/logo.png\" width=\"120\" alt=\"Logo\">\n</p>"))
+        assertTrue(html.contains("<p dir=\"auto\">Hello <sub>world</sub></p>"))
+    }
+
+    @Test fun keepsCodeAndUnsupportedMarkupAsTextAndDropsActiveAttributes() {
+        val html = MarkdownHtml.render("`<b>` \\<b> <iframe src=x> <img src=x onerror='run()'> 1 < 2")
+
+        assertTrue(html.contains("<code dir=\"ltr\">&lt;b&gt;</code> &lt;b&gt; &lt;iframe src=x&gt; <img src=\"x\"> 1 &lt; 2"))
+        assertFalse(html.contains("onerror"))
+    }
+
     @Test fun codeBlockUsesFirstStrongCharacterForScrollDirection() {
         val html = MarkdownHtml.render("~~~text\n123 ...\nأهلا\nEnglish\n~~~")
 
