@@ -56,6 +56,10 @@ Twig WebDAV uses it for the immediate source rows of a marked all-sources endpoi
 The permission editor uses the separate `UnixMetadataWrite` capability on native
 local and SFTP regular files and directories. Local eligibility requires app
 ownership or configured elevation. The filesystem may still reject a mode change.
+UID and GID edits use the same writer for SFTP and native local paths with active
+root access. The filesystem or server decides which ownership changes it accepts.
+SFTP sends both IDs in one SETSTAT request, so metadata writes serialize the
+read and update of the pair on each connection.
 Local storage uses an injected Android `lstat` reader, with root/Shizuku fallback only for
 failed reads. On API 27 and later, ordinary native entries reuse the millisecond
 modification time from lstat. A combined read/write access check handles fully

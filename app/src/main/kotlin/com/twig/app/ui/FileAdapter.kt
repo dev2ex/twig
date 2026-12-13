@@ -105,7 +105,7 @@ class FileAdapter(
      * branch it opens survives the accordion.
      */
     private val onIconClick: ((PaneViewModel.Node) -> Unit)? = null,
-    private val onEditPermissions: (PaneViewModel.InfoNode, Int) -> Unit = { _, _ -> },
+    private val onEditUnixField: (PaneViewModel.InfoNode, FileInfo.UnixField, Long) -> Unit = { _, _, _ -> },
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     var currentList: List<PaneViewModel.Node> = emptyList()
@@ -868,12 +868,10 @@ class FileAdapter(
                     d.sections[sectionIndex].rows
                 }
                 val section = d.sections[sectionIndex]
-                val editableMode = section.editableMode
                 b.infoBody.text = when {
                     section.loading -> ctx.getString(R.string.info_loading)
                     rows.isEmpty() && section.appGroups.isEmpty() -> ctx.getString(R.string.info_failed)
-                    editableMode != null -> renderRows(rows) { onEditPermissions(node, editableMode) }
-                    else -> renderRows(rows)
+                    else -> renderRows(rows, section.unixEdits) { field, value -> onEditUnixField(node, field, value) }
                 }
                 if (sectionIndex == 0 && !node.selection && DefaultApps.supports(node.file)) {
                     bindDefaultApp(node)
@@ -1017,12 +1015,16 @@ class FileAdapter(
         }
 
         /** Field names are gray and values use the normal text color. */
-        private fun renderRows(rows: List<Pair<String, String>>, editPermissions: (() -> Unit)? = null): CharSequence {
+        private fun renderRows(
+            rows: List<Pair<String, String>>,
+            unixEdits: Map<FileInfo.UnixField, Long> = emptyMap(),
+            onEdit: (FileInfo.UnixField, Long) -> Unit = { _, _ -> },
+        ): CharSequence {
             val ctx = b.root.context
             val label = ContextCompat.getColor(ctx, R.color.text_secondary)
             val linkTarget = ctx.getString(R.string.info_link_target)
             val path = ctx.getString(R.string.info_path)
-            val permissions = ctx.getString(R.string.info_permissions)
+            val fieldsByLabel = unixEdits.keys.associateBy { ctx.getString(it.label) }
             val copyable = setOf(ctx.getString(R.string.common_name), path, linkTarget)
             val sb = SpannableStringBuilder()
             rows.forEachIndexed { i, (k, v) ->
@@ -1054,19 +1056,16 @@ class FileAdapter(
                 val indent = kotlin.math.ceil(android.text.Layout.getDesiredWidth(sb, s, sb.length, b.infoBody.paint).toDouble()).toInt()
                 val canCopy = k in copyable && v.isNotEmpty() &&
                     (k != linkTarget || v != ctx.getString(R.string.info_unavailable))
-                val icon = when {
-                    editPermissions != null && k == permissions -> R.drawable.ic_edit
-                    canCopy -> R.drawable.ic_copy
-                    else -> null
-                }
-                val action = if (icon == R.drawable.ic_edit) editPermissions else { { copyValue(v) } }
-                val description = if (icon == R.drawable.ic_edit) ctx.getString(R.string.info_edit_permissions) else null
+                val field = fieldsByLabel[k]
+                val icon = if (field != null) R.drawable.ic_edit else if (canCopy) R.drawable.ic_copy else null
+                val action = if (field != null) { { onEdit(field, unixEdits.getValue(field)) } } else { { copyValue(v) } }
+                val description = field?.let { UnixPropertyEditor.title(ctx, it) }
                 val leadingIcon = rtlLocale && icon != null
                 val hexValue = rtlLocale && !canCopy && plainHex.matches(v)
                 val fingerprint = rtlLocale && !canCopy && colonSeparatedHex.matches(v)
                 val isolate = leadingIcon || hexValue || fingerprint
                 if (isolate) sb.append('\u2066')
-                if (leadingIcon && icon != null && action != null)
+                if (leadingIcon && icon != null)
                     appendRowIcon(sb, v, icon, description, leading = true, action)
                 // Give long hexadecimal runs wrap points while keeping the label on the first line.
                 sb.append(when {
@@ -1075,7 +1074,7 @@ class FileAdapter(
                     else -> v
                 })
                 if (isolate) sb.append('\u2069')
-                else if (icon != null && action != null) appendRowIcon(sb, v, icon, description, leading = false, action)
+                else if (icon != null) appendRowIcon(sb, v, icon, description, leading = false, action)
                 // Explicit value newlines need indentation on their first line too.
                 var start = rowStart
                 while (start < sb.length) {

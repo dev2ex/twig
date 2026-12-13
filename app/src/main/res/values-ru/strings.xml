@@ -1166,6 +1166,8 @@
     <string name="info_unavailable">Недоступно</string>
     <string name="info_permissions">Права доступа</string>
     <string name="info_edit_permissions">Изменить права доступа</string>
+    <string name="info_edit_unix_id">Изменить %1$s</string>
+    <string name="info_invalid_unix_id">Введите целое число от 0 до %1$s.</string>
     <string name="info_permission_owner">Владелец</string>
     <string name="info_permission_group">Группа</string>
     <string name="info_permission_others">Остальные</string>

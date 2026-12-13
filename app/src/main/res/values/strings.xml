@@ -1241,6 +1241,8 @@
     <string name="info_unavailable">Unavailable</string>
     <string name="info_permissions">Permissions</string>
     <string name="info_edit_permissions">Edit permissions</string>
+    <string name="info_edit_unix_id">Edit %1$s</string>
+    <string name="info_invalid_unix_id">Enter a whole number from 0 to %1$s.</string>
     <string name="info_permission_owner">Owner</string>
     <string name="info_permission_group">Group</string>
     <string name="info_permission_others">Others</string>

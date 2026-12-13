@@ -1170,6 +1170,8 @@
     <string name="info_unavailable">无法获取</string>
     <string name="info_permissions">权限</string>
     <string name="info_edit_permissions">编辑权限</string>
+    <string name="info_edit_unix_id">编辑 %1$s</string>
+    <string name="info_invalid_unix_id">请输入 0 到 %1$s 之间的整数。</string>
     <string name="info_permission_owner">所有者</string>
     <string name="info_permission_group">所属组</string>
     <string name="info_permission_others">其他用户</string>

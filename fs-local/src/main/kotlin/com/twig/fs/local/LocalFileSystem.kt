@@ -459,6 +459,9 @@ class LocalFileSystem(
     fun supportsPermissionEdit(file: XFile, ownedByApp: Boolean): Boolean =
         documents(file) == null && (ownedByApp || fallback != null)
 
+    fun supportsOwnershipEdit(file: XFile): Boolean =
+        documents(file) == null && fallback?.shell?.isRoot == true
+
     override fun createSymbolicLink(parent: XFile, name: String, target: String): XFile {
         if (documents(parent) != null) throw FsException("Document storage cannot create symbolic links")
         require(name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\u0000' !in name)

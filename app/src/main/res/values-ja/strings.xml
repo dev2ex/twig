@@ -1129,6 +1129,8 @@
     <string name="info_unavailable">取得できません</string>
     <string name="info_permissions">パーミッション</string>
     <string name="info_edit_permissions">権限を編集</string>
+    <string name="info_edit_unix_id">%1$s を編集</string>
+    <string name="info_invalid_unix_id">0 から %1$s までの整数を入力してください。</string>
     <string name="info_permission_owner">所有者</string>
     <string name="info_permission_group">グループ</string>
     <string name="info_permission_others">その他</string>

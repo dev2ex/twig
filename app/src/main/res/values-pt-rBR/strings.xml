@@ -1112,6 +1112,8 @@
     <string name="info_unavailable">Indisponível</string>
     <string name="info_permissions">Permissões</string>
     <string name="info_edit_permissions">Editar permissões</string>
+    <string name="info_edit_unix_id">Editar %1$s</string>
+    <string name="info_invalid_unix_id">Digite um número inteiro de 0 a %1$s.</string>
     <string name="info_permission_owner">Proprietário</string>
     <string name="info_permission_group">Grupo</string>
     <string name="info_permission_others">Outros</string>

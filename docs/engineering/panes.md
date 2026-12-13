@@ -291,6 +291,10 @@ permission value for eligible local and SFTP entries. Its dialog groups
 `r`, `w`, and `x` by owner, group, and others
 and shows the resulting octal mode. Saving preserves special mode bits, verifies
 the stored mode, and refreshes the property card and the parent listing.
+The UID and GID rows use the same pencil for independent numeric edits.
+Each dialog starts with the current ID and accepts values through 4294967294.
+The other ID is preserved. A successful save refreshes the displayed ownership
+and mode, including any special bits the filesystem clears during the change.
 **No-full-read rule**: anything requiring a full file read is not fetched automatically
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.

@@ -1129,6 +1129,8 @@
     <string name="info_unavailable">अनुपलब्ध</string>
     <string name="info_permissions">अनुमतियाँ</string>
     <string name="info_edit_permissions">अनुमतियाँ संपादित करें</string>
+    <string name="info_edit_unix_id">%1$s संपादित करें</string>
+    <string name="info_invalid_unix_id">0 से %1$s तक की कोई पूर्ण संख्या दर्ज करें।</string>
     <string name="info_permission_owner">स्वामी</string>
     <string name="info_permission_group">समूह</string>
     <string name="info_permission_others">अन्य</string>

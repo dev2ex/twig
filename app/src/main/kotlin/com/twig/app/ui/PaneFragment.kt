@@ -305,9 +305,9 @@ class PaneFragment : Fragment() {
             },
             onInfoTab = { node, idx -> viewModel.selectInfoTab(node, idx) },
             onInfoHash = { node -> viewModel.computeHash(node) },
-            onEditPermissions = { node, mode ->
-                PermissionEditor.show(requireContext(), viewLifecycleOwner, mode) { permissions ->
-                    viewModel.savePermissions(node.file, permissions)
+            onEditUnixField = { node, field, current ->
+                UnixPropertyEditor.show(requireContext(), viewLifecycleOwner, field, current) { value ->
+                    viewModel.saveUnixField(node.file, field, value)
                 }
             },
             propertiesScope = viewLifecycleOwner.lifecycleScope,

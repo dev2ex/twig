@@ -446,6 +446,8 @@
     <string name="transfer_skip_future_failures">Hoppa över kommande fel</string>
     <string name="transfer_failed_items_skipped">Misslyckade objekt som hoppades över: %1$d</string>
     <string name="info_edit_permissions">Redigera behörigheter</string>
+    <string name="info_edit_unix_id">Redigera %1$s</string>
+    <string name="info_invalid_unix_id">Ange ett heltal från 0 till %1$s.</string>
     <string name="info_permission_owner">Ägare</string>
     <string name="info_permission_group">Grupp</string>
     <string name="info_permission_others">Övriga</string>

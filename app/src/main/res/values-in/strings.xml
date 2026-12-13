@@ -1099,6 +1099,8 @@
     <string name="info_unavailable">Tidak tersedia</string>
     <string name="info_permissions">Izin</string>
     <string name="info_edit_permissions">Edit izin</string>
+    <string name="info_edit_unix_id">Edit %1$s</string>
+    <string name="info_invalid_unix_id">Masukkan bilangan bulat dari 0 hingga %1$s.</string>
     <string name="info_permission_owner">Pemilik</string>
     <string name="info_permission_group">Grup</string>
     <string name="info_permission_others">Lainnya</string>

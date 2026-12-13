@@ -1133,6 +1133,8 @@
     <string name="info_unavailable">غير متاح</string>
     <string name="info_permissions">الأذونات</string>
     <string name="info_edit_permissions">تعديل الأذونات</string>
+    <string name="info_edit_unix_id">تعديل %1$s</string>
+    <string name="info_invalid_unix_id">أدخل عددًا صحيحًا من 0 إلى %1$s.</string>
     <string name="info_permission_owner">المالك</string>
     <string name="info_permission_group">المجموعة</string>
     <string name="info_permission_others">الآخرون</string>

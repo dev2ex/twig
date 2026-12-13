@@ -11,6 +11,9 @@ import com.twig.core.MetadataResult
 
 /** Android syscall hooks for the JVM local filesystem. No shell or xattr reads during listings. */
 internal object UnixFiles {
+    // All bits set is the sentinel for leaving a UID or GID unchanged.
+    const val MAX_OWNERSHIP_ID = 0xFFFFFFFEL
+
     fun stat(path: String): UnixMetadata? = try {
         metadata(Os.lstat(path))
     } catch (_: ErrnoException) { null }

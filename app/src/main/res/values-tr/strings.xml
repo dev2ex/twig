@@ -1121,6 +1121,8 @@
     <string name="info_unavailable">Kullanılamıyor</string>
     <string name="info_permissions">İzinler</string>
     <string name="info_edit_permissions">İzinleri düzenle</string>
+    <string name="info_edit_unix_id">%1$s kimliğini düzenle</string>
+    <string name="info_invalid_unix_id">0 ile %1$s arasında bir tam sayı girin.</string>
     <string name="info_permission_owner">Sahip</string>
     <string name="info_permission_group">Grup</string>
     <string name="info_permission_others">Diğerleri</string>

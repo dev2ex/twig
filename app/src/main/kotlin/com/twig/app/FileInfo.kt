@@ -15,6 +15,8 @@ import com.twig.core.XFile
 import com.twig.core.UnixMetadata
 import com.twig.core.UnixMetadataSource
 import com.twig.core.UnixPermissions
+import com.twig.fs.local.LocalFileSystem
+import com.twig.fs.network.SftpFileSystem
 import java.io.ByteArrayInputStream
 
 /**
@@ -34,8 +36,12 @@ object FileInfo {
         val rows: List<Pair<String, String>>,
         val appGroups: List<AppDetails.Group> = emptyList(),
         val loading: Boolean = false,
-        val editableMode: Int? = null,
+        val unixEdits: Map<UnixField, Long> = emptyMap(),
     )
+    enum class UnixField(val label: Int) {
+        PERMISSIONS(R.string.info_permissions), UID(R.string.info_uid), GID(R.string.info_gid),
+    }
+
     data class Details(val sections: List<Section>, val error: String? = null)
 
     /** Visible page order; null section denotes the lazily computed Hash page. */
@@ -221,19 +227,28 @@ object FileInfo {
                 attributes.selinuxContext?.let { add(s(ctx, R.string.info_selinux_context) to it) }
             }
         }
-        val editableMode = attributes?.takeIf { canEditPermissions(file, it) }?.mode
-        return Section(s(ctx, R.string.info_section_unix), rows, editableMode = editableMode)
+        return Section(s(ctx, R.string.info_section_unix), rows,
+            unixEdits = attributes?.let { unixEdits(file, it) }.orEmpty())
     }
 
-    internal fun canEditPermissions(file: XFile, attributes: UnixMetadata): Boolean {
+    internal fun unixEdits(file: XFile, attributes: UnixMetadata): Map<UnixField, Long> {
         val type = attributes.mode and 0xF000
-        if (file.isSymbolicLink || (type != 0x8000 && type != 0x4000)) return false
-        return when (val fs = FsRegistry.of(file)) {
-            is com.twig.fs.local.LocalFileSystem ->
-                fs.supportsPermissionEdit(file, attributes.uid == android.os.Process.myUid().toLong()) &&
-                    !UnixFiles.isReadOnlyMount(file.path)
-            is com.twig.fs.network.SftpFileSystem -> true
-            else -> false
+        if (file.isSymbolicLink || (type != 0x8000 && type != 0x4000)) return emptyMap()
+        val fs = FsRegistry.of(file)
+        val local = fs as? LocalFileSystem
+        val sftp = fs is SftpFileSystem
+        val permissions = sftp || local?.supportsPermissionEdit(file, attributes.uid == android.os.Process.myUid().toLong()) == true
+        val ownership = sftp || local?.supportsOwnershipEdit(file) == true
+        if (!permissions && !ownership) return emptyMap()
+        if (local != null && UnixFiles.isReadOnlyMount(file.path)) return emptyMap()
+        return buildMap {
+            if (permissions) {
+                put(UnixField.PERMISSIONS, attributes.mode.toLong())
+            }
+            if (ownership) {
+                put(UnixField.UID, attributes.uid)
+                put(UnixField.GID, attributes.gid)
+            }
         }
     }
 

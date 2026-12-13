@@ -1123,6 +1123,8 @@
     <string name="info_unavailable">Không khả dụng</string>
     <string name="info_permissions">Quyền truy cập</string>
     <string name="info_edit_permissions">Chỉnh sửa quyền</string>
+    <string name="info_edit_unix_id">Chỉnh sửa %1$s</string>
+    <string name="info_invalid_unix_id">Nhập số nguyên từ 0 đến %1$s.</string>
     <string name="info_permission_owner">Chủ sở hữu</string>
     <string name="info_permission_group">Nhóm</string>
     <string name="info_permission_others">Người khác</string>

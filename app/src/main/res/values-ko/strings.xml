@@ -1129,6 +1129,8 @@
     <string name="info_unavailable">확인할 수 없음</string>
     <string name="info_permissions">권한</string>
     <string name="info_edit_permissions">권한 편집</string>
+    <string name="info_edit_unix_id">%1$s 편집</string>
+    <string name="info_invalid_unix_id">0부터 %1$s까지의 정수를 입력하세요.</string>
     <string name="info_permission_owner">소유자</string>
     <string name="info_permission_group">그룹</string>
     <string name="info_permission_others">기타</string>

@@ -1133,6 +1133,8 @@
     <string name="info_unavailable">無法取得</string>
     <string name="info_permissions">權限</string>
     <string name="info_edit_permissions">編輯權限</string>
+    <string name="info_edit_unix_id">編輯 %1$s</string>
+    <string name="info_invalid_unix_id">請輸入 0 到 %1$s 的整數。</string>
     <string name="info_permission_owner">擁有者</string>
     <string name="info_permission_group">群組</string>
     <string name="info_permission_others">其他使用者</string>
