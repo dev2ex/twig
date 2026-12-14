@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{named_params, params, Connection};
 use std::{
     error::Error,
     fs::{self, File, Metadata},
@@ -274,45 +274,37 @@ fn insert(
     } else {
         None
     };
-    insert_values(
-        db,
-        key,
-        parent,
-        name,
-        kind,
-        size,
-        meta.modified().ok().and_then(timestamp),
-        run,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn insert_values(
-    db: &Connection,
-    key: &str,
-    parent: Option<&str>,
-    name: &str,
-    kind: i64,
-    size: Option<i64>,
-    mtime: Option<i64>,
-    run: i64,
-) -> Result<()> {
+    let mtime = meta.modified().ok().and_then(timestamp);
     let path = stored_path(key);
     let parent = parent.map(stored_path);
     if kind == 1 {
         db.prepare_cached(
             "INSERT INTO index_directories(path,parent_id,name,size_bytes,mtime_ms,seen_run)
-            VALUES (?1,(SELECT id FROM index_directories WHERE path=?2),?3,?4,?5,?6)
+            VALUES (:path,(SELECT id FROM index_directories WHERE path=:parent),:name,:size,:mtime,:run)
             ON CONFLICT(path) DO UPDATE SET parent_id=excluded.parent_id,name=excluded.name,
                 size_bytes=excluded.size_bytes,mtime_ms=excluded.mtime_ms,present=1,seen_run=excluded.seen_run",
         )?
-        .execute(params![path, parent, name, size, mtime, run])?;
+        .execute(named_params! {
+            ":path": path,
+            ":parent": parent,
+            ":name": name,
+            ":size": size,
+            ":mtime": mtime,
+            ":run": run,
+        })?;
     } else {
         db.prepare_cached("INSERT INTO index_entries(directory_id,name,kind,size_bytes,mtime_ms,seen_run)
-            VALUES ((SELECT id FROM index_directories WHERE path=?1),?2,?3,?4,?5,?6)
+            VALUES ((SELECT id FROM index_directories WHERE path=:parent),:name,:kind,:size,:mtime,:run)
             ON CONFLICT(directory_id,name) DO UPDATE SET kind=excluded.kind,
                 size_bytes=excluded.size_bytes,mtime_ms=excluded.mtime_ms,seen_run=excluded.seen_run")?
-            .execute(params![parent,name,kind,size,mtime,run])?;
+        .execute(named_params! {
+            ":parent": parent,
+            ":name": name,
+            ":kind": kind,
+            ":size": size,
+            ":mtime": mtime,
+            ":run": run,
+        })?;
     }
     Ok(())
 }
@@ -325,30 +317,30 @@ fn finish_directory(
     fresh: bool,
 ) -> Result<()> {
     db.prepare_cached(
-        "UPDATE index_directories SET total_files=?3,total_dirs=?4,total_bytes=?5,
-         unsupported_entries=?6,direct_leaves=?7,direct_bytes=?8,direct_dirs=?9,
-         skipped_dirs=?10,scan_state=CASE WHEN ?11 THEN 2 ELSE 1 END,
-         listing_state=CASE WHEN ?12 THEN 2 ELSE 1 END,listed_ms=CASE WHEN ?15 THEN ?2 ELSE listed_ms END,
-         direct_files=?13,direct_unsupported=?14,interrupted=?11
-         WHERE path=?1",
+        "UPDATE index_directories SET total_files=:files,total_dirs=:directories,total_bytes=:bytes,
+         unsupported_entries=:unsupported,direct_leaves=:direct_leaves,direct_bytes=:direct_bytes,direct_dirs=:direct_directories,
+         skipped_dirs=:skipped,scan_state=CASE WHEN :interrupted THEN 2 ELSE 1 END,
+         listing_state=CASE WHEN :partial THEN 2 ELSE 1 END,listed_ms=CASE WHEN :fresh THEN :listed_ms ELSE listed_ms END,
+         direct_files=:direct_files,direct_unsupported=:direct_unsupported,interrupted=:interrupted
+         WHERE path=:path",
     )?
-    .execute(params![
-        stored_path(key),
-        now()?,
-        summary.files,
-        summary.directories,
-        summary.bytes,
-        summary.unsupported,
-        summary.direct_leaves,
-        summary.direct_bytes,
-        summary.direct_directories,
-        summary.skipped,
-        summary.interrupted,
-        partial,
-        summary.direct_files,
-        summary.direct_unsupported,
-        fresh
-    ])?;
+    .execute(named_params! {
+        ":path": stored_path(key),
+        ":listed_ms": now()?,
+        ":files": summary.files,
+        ":directories": summary.directories,
+        ":bytes": summary.bytes,
+        ":unsupported": summary.unsupported,
+        ":direct_leaves": summary.direct_leaves,
+        ":direct_bytes": summary.direct_bytes,
+        ":direct_directories": summary.direct_directories,
+        ":skipped": summary.skipped,
+        ":interrupted": summary.interrupted,
+        ":partial": partial,
+        ":direct_files": summary.direct_files,
+        ":direct_unsupported": summary.direct_unsupported,
+        ":fresh": fresh,
+    })?;
     Ok(())
 }
 
@@ -444,13 +436,11 @@ fn omit_child(db: &Connection, frame: &mut Frame, key: &str, name: &str) -> Resu
     Ok(())
 }
 
-fn begin_listing(db: &Connection, key: &str, reused: bool) -> Result<()> {
+fn begin_listing(db: &Connection, key: &str) -> Result<()> {
     let path = stored_path(key);
     db.prepare_cached("UPDATE index_directories SET portable_signature=NULL WHERE path=?1")?
         .execute([&path])?;
-    if !reused {
-        db.prepare_cached("DELETE FROM index_entries WHERE directory_id=(SELECT id FROM index_directories WHERE path=?1)")?.execute([path])?;
-    }
+    db.prepare_cached("DELETE FROM index_entries WHERE directory_id=(SELECT id FROM index_directories WHERE path=?1)")?.execute([path])?;
     Ok(())
 }
 
@@ -610,7 +600,7 @@ fn generate_impl(
     )?;
     insert(&tx, ".", None, "/", &meta, run)?;
     if incremental {
-        begin_listing(&tx, ".", false)?;
+        begin_listing(&tx, ".")?;
     }
     let root_frame = Frame {
         key: ".".into(),
@@ -830,7 +820,7 @@ fn scan_tree(
                                 Summary::default()
                             };
                             if !reuse && incremental {
-                                begin_listing(db, &key, false)?;
+                                begin_listing(db, &key)?;
                             }
                             stack.push(Frame {
                                 key,
