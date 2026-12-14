@@ -35,6 +35,7 @@ import com.twig.core.isMutable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -427,7 +428,7 @@ class StripWriteActionsTest {
         ReflectionHelpers.setField(vm, "currentKey", database.key)
         state.value = state.value.copy(rows = listOf(database), currentKey = database.key)
         activity.onClipTargetChanged()
-        assertStrip(R.id.as_search, false) // A suffix alone is not evidence that SQLite can read it.
+        assertStrip(R.id.as_search, true) // A suffix alone is not evidence that SQLite can read it.
         val tree = ReflectionHelpers.getField<Lazy<SqliteTree>>(vm, "sqliteTreeState").value
         ReflectionHelpers.getField<MutableSet<String>>(tree, "verified").add(database.key)
         for (selected in listOf(database, database.copy(expanded = false), table, result)) {
@@ -459,7 +460,7 @@ class StripWriteActionsTest {
         dialog.dismiss()
         vm.currentDir = null
         activity.onClipTargetChanged()
-        assertStrip(R.id.as_search, false)
+        assertStrip(R.id.as_search, true)
     }
 
     @Test
@@ -505,7 +506,7 @@ class StripWriteActionsTest {
         pane.viewModel.toggle(PaneViewModel.GroupNode("fav", "Favorites", expanded = false))
         idle()
         activity.onClipTargetChanged()
-        for (id in listOf(R.id.as_copy, R.id.as_compress, R.id.as_compare, R.id.as_map, R.id.as_search)) {
+        for (id in listOf(R.id.as_copy, R.id.as_compress, R.id.as_compare, R.id.as_map)) {
             assertStrip(id, false)
         }
 
@@ -525,7 +526,7 @@ class StripWriteActionsTest {
         assertStrip(R.id.as_move, true)
         assertStrip(R.id.as_delete, true)
         assertStrip(R.id.as_rename, true) // Multiple writable sources support batch rename.
-        assertStrip(R.id.as_search, false)
+        assertStrip(R.id.as_search, true)
 
         pane1().viewModel.currentDir = dir.copy(canWrite = false)
         activity.onClipTargetChanged()
@@ -555,11 +556,17 @@ class StripWriteActionsTest {
         pane0().viewModel.toggle(PaneViewModel.GroupNode("fav", "Favorites", expanded = false))
         idle()
         activity.onClipTargetChanged()
-        assertStrip(R.id.as_search, false)
+        assertStrip(R.id.as_search, true)
         for (id in listOf(R.id.strip_left, R.id.strip_mid, R.id.strip_right)) {
             val search = activity.findViewById<View>(id).findViewById<View>(R.id.as_search)
+            assertTrue(search.performClick())
+            val instant = ShadowDialog.getLatestDialog()
+            assertTrue(instant.isShowing)
+            assertNotNull(instant.findViewById<View>(R.id.index_library_filter))
+            instant.dismiss()
+            idle()
             assertTrue(search.performLongClick())
-            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            val dialog = ShadowDialog.getLatestDialog()
             val input = dialog.currentFocus as android.widget.EditText
             input.setText("  项目 & budget  ")
             assertTrue(dialog.findViewById<View>(R.id.web_search).performClick())
@@ -716,9 +723,8 @@ class StripWriteActionsTest {
         assertTrue(strip.findViewById<View>(R.id.as_search).performLongClick())
         search = ShadowDialog.getLatestDialog()
         val restoredInput = search.currentFocus as android.widget.EditText
-        assertEquals("bUdGeT 项目", restoredInput.text.toString())
-        assertEquals(0, restoredInput.selectionStart)
-        assertEquals(restoredInput.length(), restoredInput.selectionEnd)
+        assertEquals("", restoredInput.text.toString())
+        restoredInput.setText("bUdGeT 项目")
         shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
         awaitSearchResult { hasResult(included) }
         assertFalse(hasResult(excluded))

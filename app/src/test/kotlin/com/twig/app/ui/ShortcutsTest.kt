@@ -41,7 +41,8 @@ class ShortcutsTest {
         val published = ShortcutManagerCompat.getDynamicShortcuts(
             ApplicationProvider.getApplicationContext(),
         )
-        assertEquals(listOf("open_music", "open_terminal"), published.map { it.id })
+        assertEquals(listOf("open_music", "open_terminal", "open_instant_search"),
+            published.sortedBy { it.rank }.map { it.id })
         for (s in published) {
             assertNotNull(
                 "${s.id}: no activity — the system refuses to publish it",

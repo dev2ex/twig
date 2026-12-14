@@ -22,12 +22,12 @@ class LauncherShortcutTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `launcher discovers both action factories`() {
+    fun `launcher discovers all shortcut factories`() {
         val entries = ctx.packageManager.queryIntentActivities(
             Intent(Intent.ACTION_CREATE_SHORTCUT).setPackage(ctx.packageName), 0,
         ).map { it.activityInfo }
         assertEquals(setOf(CreateShortcutActivity::class.java.name,
-            CreateCommandShortcutActivity::class.java.name), entries.map { it.name }.toSet())
+            CreateCommandShortcutActivity::class.java.name, CreateSearchShortcutActivity::class.java.name), entries.map { it.name }.toSet())
         assertTrue(entries.all { it.exported })
     }
 

@@ -97,6 +97,7 @@ object Shortcuts {
         val instantSearch = ShortcutInfoCompat.Builder(act, ID_INSTANT_SEARCH)
             .setActivity(owner)
             .setShortLabel(act.getString(R.string.action_search))
+            .setLongLabel(act.getString(R.string.action_search))
             .setIcon(ShortcutIcons.of(act, R.drawable.ic_shortcut_search))
             .setRank(2)
             .setIntent(MainActivity.instantSearchIntent(act))
