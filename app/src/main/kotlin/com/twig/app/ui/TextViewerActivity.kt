@@ -522,10 +522,10 @@ class TextViewerActivity : TwigActivity() {
         applyPreviewNetworkPermission(external)
         externalResourcesMenuItem?.isCheckable = script != null
         externalResourcesMenuItem?.isChecked = script != null && external
-        b.webview.settings.javaScriptEnabled = javascript
         b.webview.settings.domStorageEnabled = javascript
         javascriptMenuItem?.isChecked = javascript
         if (script != null) {
+            b.webview.settings.javaScriptEnabled = javascript
             val url = webviewBaseUrl(script.host) + Uri.encode(currentFile.name) + "?preview=" + ++htmlPreviewVersion
             val text = raw.takeIf { sourceLoaded && !truncated }
             val charset = when {
@@ -550,7 +550,10 @@ class TextViewerActivity : TwigActivity() {
             return
         }
         htmlDocument = null
-        b.webview.loadDataWithBaseURL(webviewBaseUrl(), MarkdownHtml.render(raw), "text/html", "utf-8", null)
+        val markdown = MarkdownHtml.render(raw)
+        // Markdown's CSP permits only the generated table layout script.
+        b.webview.settings.javaScriptEnabled = markdown.hasTableLayout
+        b.webview.loadDataWithBaseURL(webviewBaseUrl(), markdown.html, "text/html", "utf-8", null)
     }
 
     /**
@@ -567,7 +570,7 @@ class TextViewerActivity : TwigActivity() {
     }
 
     private fun applyPreviewVisibility() {
-        if (!previewMode && htmlDocument != null) {
+        if (!previewMode && (htmlDocument != null || b.webview.settings.javaScriptEnabled)) {
             webFilePicker.cancel()
             previewDownloads.cancelRead()
             b.webview.settings.javaScriptEnabled = false

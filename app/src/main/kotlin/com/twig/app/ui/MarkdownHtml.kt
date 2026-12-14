@@ -1,5 +1,7 @@
 package com.twig.app.ui
 
+import java.util.UUID
+
 /**
  * Hand-written Markdown → self-contained HTML string conversion (used by the WebView in
  * [TextViewerActivity] preview mode), no third-party library. Only covers a common GFM subset:
@@ -38,12 +40,15 @@ object MarkdownHtml {
     )
     private val HTML_GLOBAL_ATTRIBUTES = setOf("align", "dir", "lang", "title")
 
-    fun render(text: String): String {
+    data class Preview(val html: String, val hasTableLayout: Boolean)
+
+    fun render(text: String): Preview {
         val lines = text.split(LINE_ENDING)
         val body = StringBuilder()
         var i = 0
         var inUl = false
         var inOl = false
+        var hasTable = false
         fun closeLists() {
             if (inUl) { body.append("</ul>\n"); inUl = false }
             if (inOl) { body.append("</ol>\n"); inOl = false }
@@ -77,6 +82,7 @@ object MarkdownHtml {
 
             if (trimmed.contains('|') && i + 1 < lines.size && TABLE_SEP.matches(lines[i + 1].trim())) {
                 closeLists()
+                hasTable = true
                 // Wrapped in a scroller: a wide table has to scroll on its own rather than either
                 // squeeze its columns to shreds or push the whole page sideways. See TABLE_WRAP_CLASS.
                 val headers = splitRow(trimmed)
@@ -158,11 +164,16 @@ object MarkdownHtml {
             appendParagraph(body, para)
         }
         closeLists()
-        return "<!doctype html><html><head><meta charset=\"utf-8\">" +
+        val nonce = if (hasTable) UUID.randomUUID().toString() else null
+        val scriptPolicy = if (nonce != null) "script-src 'nonce-$nonce'; " else ""
+        val script = if (nonce != null) "<script nonce=\"$nonce\">$TABLE_LAYOUT</script>" else ""
+        val html = "<!doctype html><html><head><meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; " +
+            scriptPolicy +
             "style-src 'unsafe-inline'; img-src 'self' data: http: https:; base-uri 'none'; form-action 'none'\">" +
-            "<style>$CSS</style></head><body>$body</body></html>"
+            "<style>$CSS</style></head><body>$body$script</body></html>"
+        return Preview(html, hasTable)
     }
 
     private fun appendParagraph(body: StringBuilder, text: StringBuilder, autoDirection: Boolean = true) {
@@ -347,8 +358,82 @@ object MarkdownHtml {
      */
     fun pageBg(dark: Boolean): Int = if (dark) 0xFF0D1117.toInt() else 0xFFFFFFFF.toInt()
 
+    private const val TABLE_LAYOUT = """
+        (() => {
+            const tables = document.querySelectorAll(".$TABLE_WRAP_CLASS > table");
+            if (!tables.length) return;
+
+            function compact(rows, columns, budget) {
+                for (const cells of columns) {
+                    for (const cell of cells) cell.style.removeProperty("max-width");
+                }
+                const heights = rows.map(row => row.offsetHeight);
+                for (const cells of columns) {
+                    if (!budget.remaining) break;
+                    if (cells.some(cell => cell.querySelector("img"))) continue;
+                    const first = cells[0];
+                    const style = getComputedStyle(first);
+                    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+                    let high = Math.floor(first.clientWidth - padding);
+                    let low = 0;
+                    const original = high;
+                    // A bounded binary search keeps the number of synchronous layouts predictable.
+                    for (let attempt = 0; attempt < 5 && high - low > 1 && budget.remaining; attempt++) {
+                        budget.remaining--;
+                        const width = Math.floor((low + high) / 2);
+                        for (const cell of cells) cell.style.maxWidth = width + "px";
+                        if (rows.some((row, index) => row.offsetHeight > heights[index])) {
+                            low = width;
+                        } else {
+                            high = width;
+                        }
+                    }
+                    for (const cell of cells) {
+                        cell.style.maxWidth = high < original ? high + "px" : "";
+                    }
+                }
+            }
+
+            const layouts = [];
+            let remainingCells = 512;
+            for (const table of tables) {
+                const rows = Array.from(table.rows);
+                if (!rows.length || rows.length > remainingCells) continue;
+                const columns = [];
+                let cellCount = 0;
+                for (const row of rows) {
+                    cellCount += row.cells.length;
+                    if (cellCount > remainingCells) break;
+                    for (const [index, cell] of Array.from(row.cells).entries()) {
+                        if (!columns[index]) columns[index] = [];
+                        columns[index].push(cell);
+                    }
+                }
+                if (cellCount > remainingCells) continue;
+                if (columns.some(cells => cells.some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1))) continue;
+                remainingCells -= cellCount;
+                layouts.push({rows, columns});
+            }
+
+            let viewportWidth = -1;
+            function layout() {
+                const width = document.documentElement.clientWidth;
+                if (width === viewportWidth) return;
+                viewportWidth = width;
+                const budget = {remaining: 80};
+                for (const {rows, columns} of layouts) compact(rows, columns, budget);
+            }
+            window.addEventListener("load", () => {
+                layout();
+                window.addEventListener("resize", () => requestAnimationFrame(layout));
+            }, {once: true});
+        })();
+    """
+
     private const val CSS = """
-        :root { color-scheme: light dark; }
+        :root { color-scheme: light dark;
+            /* Viewport minus body padding, cell padding and the collapsed cell border. */
+            --table-cell-content-width: calc(100vw - 32px - 24px - 1px); }
         body { font-family: -apple-system, Roboto, sans-serif; line-height: 1.6; padding: 16px;
             margin: 0; color: #24292e; background: #ffffff; word-wrap: break-word; }
         h1, h2, h3, h4, h5, h6 { font-weight: 600; margin: 1.2em 0 .5em; }
@@ -363,23 +448,21 @@ object MarkdownHtml {
         pre code { display: block; background: none; padding: 12px; white-space: normal;
             box-sizing: border-box; width: max-content; min-width: 100%; }
         pre code > span { display: block; white-space: pre; text-align: start; min-height: 1.6em; }
-        /* Table scroller: the div is what is clipped to the page width and scrolls, the table
-           itself is left at its natural width (max-content) so columns keep their content on one
-           line. Putting overflow on the table instead does nothing — a table is not a block box
-           for overflow purposes, and max-width alone just crushes the columns. */
+        /* Cap individual cells and let the wrapper scroll at the table's combined column width. */
         .$TABLE_WRAP_CLASS { overflow-x: auto; max-width: 100%; margin: .6em 0; }
+        .$TABLE_WRAP_CLASS > table { width: max-content; }
         blockquote { margin: .6em 0; padding: 0 1em; color: #656d76; border-inline-start: 4px solid #d0d7de; }
-        table { border-collapse: collapse; margin: 0; width: max-content; }
-        th, td { border: 1px solid #d0d7de; padding: 6px 12px; }
+        table { border-collapse: collapse; margin: 0; }
+        th, td { border: 1px solid #d0d7de; padding: 6px 12px;
+            max-width: var(--table-cell-content-width); overflow-wrap: anywhere; }
         th { font-weight: 600; }
         ul, ol { padding: 0; margin: .6em 0; }
         li { margin-inline-start: 1.6em; }
         li[dir="auto"]:dir(rtl) { list-style-position: inside; margin-inline-start: 0; }
         img { max-width: 100%; max-width: min(100%, calc(100vw - 32px)); height: auto; }
-        /* Avoid cell-relative percentages so the cap applies during intrinsic column sizing.
-           Subtract the body padding, cell padding and collapsed cell border. */
-        table img { max-width: calc(100vw - 32px - 24px - 1px);
-            max-width: min(240px, calc(100vw - 32px - 24px - 1px)); }
+        /* Avoid cell-relative percentages so the cap applies during intrinsic column sizing. */
+        table img { max-width: var(--table-cell-content-width);
+            max-width: min(240px, var(--table-cell-content-width)); }
         hr { border: none; height: 1px; background: rgba(128,128,128,.3); margin: 1.2em 0; }
         @media (prefers-color-scheme: dark) {
             body { color: #e6edf3; background: #0d1117; }

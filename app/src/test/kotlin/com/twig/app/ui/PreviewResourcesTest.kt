@@ -326,10 +326,20 @@ class PreviewResourcesTest {
     }
 
     @Test
-    fun `Markdown keeps JavaScript and DOM storage disabled`() {
+    fun `Markdown without tables keeps JavaScript and DOM storage disabled`() {
         showPreview(true)
         assertFalse(web.settings.javaScriptEnabled)
         assertFalse(web.settings.domStorageEnabled)
+    }
+
+    @Test
+    fun `Markdown table layout runs with DOM storage disabled and network blocked`() {
+        val file = temp.newFile("table.md")
+        file.writeText("| Name | Note |\n| --- | --- |\n| A | B |")
+        open(file)
+        assertTrue(web.settings.javaScriptEnabled)
+        assertFalse(web.settings.domStorageEnabled)
+        assertTrue(web.settings.blockNetworkLoads)
     }
 
     @Test

@@ -37,8 +37,13 @@ or WebView cookies.
 Markdown preview renders common inline and block HTML tags with a limited set
 of formatting, link and image attributes. Markdown and HTML images are capped
 at the available content width and keep their aspect ratio when scaled down.
-Table images are capped at 240 CSS pixels or the available width after cell
-padding, whichever is smaller. Column sizing uses the capped width.
+Markdown tables size columns by their content, with each cell capped at the
+available viewport width after padding. After page load and when the viewport
+width changes, Twig tries narrower text columns and keeps widths that preserve
+the initial row heights. A layout budget bounds the measurements. Wide tables
+scroll horizontally. Images are capped at 240 CSS pixels or the available
+viewport width after padding, whichever is smaller. The Markdown content
+security policy authorizes only Twig's table layout script.
 Fenced code blocks scroll as a whole. Each line aligns to
 its reading edge across the full content width. The first strong character in
 the block determines which edge is visible on open, defaulting to the left.
