@@ -84,14 +84,14 @@ long-press menus. Dragging a handle changes the order shared by both columns.
 Shared actions have independent visibility checkboxes. Actions that apply to just
 one entry type leave the other column blank. Both panes and regular treemap tiles
 use these choices. Availability depends on the entry and source capabilities.
-Specialized actions such as SQL queries, package management and storage grants
+Specialized actions such as SQL queries, index import, package management and storage grants
 keep their original slots when configurable actions move. Visibility is applied
 after ordering, so hidden items leave no gaps. The selected-items review action in a
 multi-selection menu follows the File or Folder visibility setting for the
 long-pressed item. The menu title shows the selected count.
-All actions start visible in their built-in menu order. Reset restores the draft
-defaults, and OK saves the order and both columns to `twig_prefs` for configuration
-backups.
+Menus start in their built-in order, with Select all / none, Select and the
+selected-items review hidden by default. Reset restores the draft defaults,
+and OK saves the order and both columns to `twig_prefs` for configuration backups.
 
 ## Settings and recreation
 

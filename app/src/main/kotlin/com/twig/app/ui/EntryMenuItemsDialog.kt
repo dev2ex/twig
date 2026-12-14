@@ -89,7 +89,9 @@ internal object EntryMenuItemsDialog {
                     items.addAll(EntryMenuItem.entries)
                     customOrder = false
                     hiddenFiles.clear()
+                    hiddenFiles.addAll(EntryMenuItem.hiddenByDefault(folder = false))
                     hiddenFolders.clear()
+                    hiddenFolders.addAll(EntryMenuItem.hiddenByDefault(folder = true))
                     adapter.notifyDataSetChanged()
                 }
             }

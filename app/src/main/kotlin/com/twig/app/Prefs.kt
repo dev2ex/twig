@@ -146,7 +146,8 @@ object Prefs {
     private const val HIDDEN_FOLDER_MENU_ITEMS = "hidden_folder_menu_items"
 
     fun hiddenEntryMenuItems(ctx: Context, folder: Boolean): Set<String> =
-        sp(ctx).getStringSet(if (folder) HIDDEN_FOLDER_MENU_ITEMS else HIDDEN_FILE_MENU_ITEMS, null).orEmpty()
+        sp(ctx).getStringSet(if (folder) HIDDEN_FOLDER_MENU_ITEMS else HIDDEN_FILE_MENU_ITEMS, null)
+            ?: EntryMenuItem.hiddenByDefault(folder)
 
     fun entryMenuItemOrder(ctx: Context): List<String> =
         sp(ctx).getString(ENTRY_MENU_ITEM_ORDER, null)?.split(',').orEmpty()

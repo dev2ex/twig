@@ -12,6 +12,7 @@ import com.twig.app.EntryMenuItem
 import com.twig.app.Prefs
 import com.twig.app.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,9 +39,15 @@ class EntryMenuItemsDialogTest {
             list.layout(0, 0, 900, 1400)
             val select = list.findViewHolderForAdapterPosition(0)!!
             val refresh = list.findViewHolderForAdapterPosition(EntryMenuItem.REFRESH.ordinal)!!
-            select.itemView.findViewById<CheckBox>(R.id.toolbar).performClick()
+            assertFalse(select.itemView.findViewById<CheckBox>(R.id.toolbar).isChecked)
+            val folderSelect = select.itemView.findViewById<CheckBox>(R.id.visible)
+            assertFalse(folderSelect.isChecked)
+            folderSelect.performClick()
             val folderOnly = list.findViewHolderForAdapterPosition(EntryMenuItem.SELECT_ALL.ordinal)!!
             assertEquals(View.INVISIBLE, folderOnly.itemView.findViewById<CheckBox>(R.id.toolbar).visibility)
+            assertFalse(folderOnly.itemView.findViewById<CheckBox>(R.id.visible).isChecked)
+            assertTrue(EntryMenuItem.SELECTION.name in Prefs.hiddenEntryMenuItems(activity, folder = true))
+            assertTrue(EntryMenuItem.SELECTION.name in Prefs.hiddenEntryMenuItems(activity, folder = false))
             val drag = (0 until list.itemDecorationCount).map(list::getItemDecorationAt)
                 .filterIsInstance<ItemTouchHelper>().single()
             val callback = ItemTouchHelper::class.java.getDeclaredField("mCallback")
@@ -67,7 +74,9 @@ class EntryMenuItemsDialogTest {
             reset.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
             reset.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(actions, entryMenuActions(activity, folder = false, actions))
+            val defaultActions = actions.filter { it.entryItem != EntryMenuItem.SELECT }
+            assertEquals(defaultActions, entryMenuActions(activity, folder = false, actions))
+            assertEquals(defaultActions, entryMenuActions(activity, folder = true, actions))
         } finally {
             controller.pause().stop().destroy()
         }

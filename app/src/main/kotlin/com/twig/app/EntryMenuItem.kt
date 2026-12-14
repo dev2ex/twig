@@ -6,18 +6,18 @@ enum class EntryMenuItem(
     val icon: Int,
     val inFileMenu: Boolean = true,
     val inFolderMenu: Boolean = true,
+    val visibleByDefault: Boolean = true,
 ) {
-    SELECT(R.string.action_select, R.drawable.ic_sel_check),
-    SELECT_ALL(R.string.action_select_all, R.drawable.ic_sel_check, inFileMenu = false),
+    SELECT(R.string.action_select, R.drawable.ic_sel_check, visibleByDefault = false),
+    SELECT_ALL(R.string.action_select_all, R.drawable.ic_sel_check, inFileMenu = false, visibleByDefault = false),
     INFO(R.string.file_info, R.drawable.ic_info),
     REFRESH(R.string.action_refresh, R.drawable.ic_refresh),
     NEW_FOLDER(R.string.action_new_folder, R.drawable.ic_new_folder, inFileMenu = false),
     NEW_TEXT(R.string.action_new_text, R.drawable.ic_new_text, inFileMenu = false),
     TREEMAP(R.string.strip_map, R.drawable.ic_treemap, inFileMenu = false),
     SEARCH(R.string.action_search, R.drawable.ic_search),
-    SELECTION(R.string.info_selected, R.drawable.ic_sel_check),
+    SELECTION(R.string.info_selected, R.drawable.ic_sel_check, visibleByDefault = false),
     GENERATE_INDEX(R.string.index_generate, R.drawable.ic_index_generate, inFileMenu = false),
-    IMPORT_INDEX(R.string.index_import, R.drawable.ic_index_import, inFileMenu = false),
     REVEAL(R.string.treemap_reveal, R.drawable.ic_pane_to_right, inFileMenu = false),
     SLIDESHOW(R.string.slideshow, R.drawable.ic_play, inFileMenu = false),
     TERMINAL(R.string.terminal_here, R.drawable.ic_terminal, inFileMenu = false),
@@ -41,6 +41,12 @@ enum class EntryMenuItem(
 
     companion object {
         private val byName = entries.associateBy { it.name }
+
+        private val hiddenFilesByDefault = entries.filter { it.inFileMenu && !it.visibleByDefault }.map { it.name }.toSet()
+        private val hiddenFoldersByDefault = entries.filter { it.inFolderMenu && !it.visibleByDefault }.map { it.name }.toSet()
+
+        fun hiddenByDefault(folder: Boolean): Set<String> =
+            if (folder) hiddenFoldersByDefault else hiddenFilesByDefault
 
         fun ordered(names: List<String>): List<EntryMenuItem> =
             (names.mapNotNull(byName::get) + entries).distinct()

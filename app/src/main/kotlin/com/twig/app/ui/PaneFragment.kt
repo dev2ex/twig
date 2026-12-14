@@ -3360,6 +3360,7 @@ class PaneFragment : Fragment() {
         // Tree-node-only items + the generic items shared with the treemap.
         val actions = ArrayList<MenuAct>()
         actions.entryItem(EntryMenuItem.SELECT) { adapter.toggleSelection(node) }
+        if (node.file.isDir) addSelectAllChildren(actions, node)
         actions.entryItem(EntryMenuItem.INFO) { viewModel.toggleInfo(node) }
         if (node.expandable) {
             actions.entryItem(EntryMenuItem.REFRESH) { viewModel.refreshNode(node) }
@@ -3505,7 +3506,7 @@ class PaneFragment : Fragment() {
                 viewModel.portableIndexFile(file)?.let { index ->
                     val label = if (index.lastModified > 0) getString(R.string.index_import_dated, Format.time(index.lastModified, requireContext()))
                         else getString(R.string.index_import)
-                    actions.entryItem(EntryMenuItem.IMPORT_INDEX, label) { showImportIndex(requireContext(), viewLifecycleOwner, file, index) }
+                    actions.item(label, R.drawable.ic_index_import) { showImportIndex(requireContext(), viewLifecycleOwner, file, index) }
                 }
             }
             if (file.scheme == "file" || viewModel.isConnScheme(file.scheme)) {
@@ -3823,6 +3824,12 @@ class PaneFragment : Fragment() {
         }
     }
 
+    private fun addSelectAllChildren(actions: MutableList<MenuAct>, node: PaneViewModel.Node) {
+        if (adapter.hasChildren(node)) {
+            actions.entryItem(EntryMenuItem.SELECT_ALL) { adapter.toggleChildrenSelection(node) }
+        }
+    }
+
     /**
      * Shared menu body for "directory rows that shouldn't be renamed/deleted" (favorites / server roots / top-level storage nodes / document tree roots):
      * select all children / properties / refresh / new / treemap / search + [commonFileActions] (minus copy/move/rename/delete —
@@ -3841,11 +3848,7 @@ class PaneFragment : Fragment() {
         includeCopy: Boolean = false,
     ): ArrayList<MenuAct> {
         val actions = ArrayList<MenuAct>()
-        if (adapter.hasChildren(node)) {
-            actions.entryItem(EntryMenuItem.SELECT_ALL) {
-                adapter.toggleChildrenSelection(node)
-            }
-        }
+        addSelectAllChildren(actions, node)
         actions.entryItem(EntryMenuItem.INFO) { viewModel.toggleInfo(target) }
         actions.entryItem(EntryMenuItem.REFRESH, run = refresh)
         if (target.isWritableDir()) {
