@@ -16,7 +16,7 @@ object MarkdownHtml {
 
     private val FENCE = Regex("^(`{3,}|~{3,})")
     private val LINE_ENDING = Regex("\\r\\n|[\\r\\n]")
-    private val INLINE_BREAK = Regex("(?:(?<![ \\t])[ \\t]+|(?<!\\\\)(\\\\+))?\\n")
+    private val INLINE_BREAK = Regex("(?:(?<![ \\t])([ \\t]+)|(?<!\\\\)(\\\\+))?\\n")
     private val HEADER = Regex("^(#{1,6})\\s+(.*)$")
     private val HR = Regex("^([-*_])\\1{2,}$")
     private val UL = Regex("^[-*+]\\s+(.*)$")
@@ -42,7 +42,7 @@ object MarkdownHtml {
 
     data class Preview(val html: String, val hasTableLayout: Boolean)
 
-    fun render(text: String): Preview {
+    fun render(text: String, preserveSoftBreaks: Boolean = false): Preview {
         val lines = text.split(LINE_ENDING)
         val body = StringBuilder()
         var i = 0
@@ -52,6 +52,21 @@ object MarkdownHtml {
         fun closeLists() {
             if (inUl) { body.append("</ul>\n"); inUl = false }
             if (inOl) { body.append("</ol>\n"); inOl = false }
+        }
+        fun startsTable(line: String): Boolean =
+            line.contains('|') && i + 1 < lines.size && TABLE_SEP.matches(lines[i + 1].trim())
+
+        fun readParagraph(firstLine: String, listItem: Boolean = false): StringBuilder {
+            val paragraph = StringBuilder(firstLine)
+            i++
+            while (i < lines.size) {
+                val continuation = lines[i].trimStart()
+                if (isBlockStart(continuation)) break
+                if (listItem && (startsTable(continuation) || startsHtmlBlock(continuation))) break
+                paragraph.append('\n').append(continuation)
+                i++
+            }
+            return paragraph
         }
         while (i < lines.size) {
             val line = lines[i]
@@ -80,7 +95,7 @@ object MarkdownHtml {
                 continue
             }
 
-            if (trimmed.contains('|') && i + 1 < lines.size && TABLE_SEP.matches(lines[i + 1].trim())) {
+            if (startsTable(trimmed)) {
                 closeLists()
                 hasTable = true
                 // Wrapped in a scroller: a wide table has to scroll on its own rather than either
@@ -118,7 +133,7 @@ object MarkdownHtml {
                     val content = lines[i++].trimStart().removePrefix(">").trimStart()
                     if (content.isBlank()) {
                         if (paragraph.isNotEmpty()) {
-                            appendParagraph(body, paragraph, autoDirection = !firstParagraph)
+                            appendParagraph(body, paragraph, preserveSoftBreaks, autoDirection = !firstParagraph)
                             firstParagraph = false
                             paragraph.clear()
                         }
@@ -127,7 +142,7 @@ object MarkdownHtml {
                         paragraph.append(content)
                     }
                 }
-                appendParagraph(body, paragraph, autoDirection = !firstParagraph)
+                appendParagraph(body, paragraph, preserveSoftBreaks, autoDirection = !firstParagraph)
                 body.append("</blockquote>\n")
                 continue
             }
@@ -142,26 +157,24 @@ object MarkdownHtml {
             if (ul != null) {
                 if (inOl) { body.append("</ol>\n"); inOl = false }
                 if (!inUl) { body.append("<ul>\n"); inUl = true }
-                body.append("<li dir=\"auto\">").append(inline(ul.groupValues[1])).append("</li>\n")
-                i++; continue
+                val item = readParagraph(ul.groupValues[1], listItem = true)
+                body.append("<li dir=\"auto\">")
+                    .append(inline(item.toString(), preserveSoftBreaks = preserveSoftBreaks)).append("</li>\n")
+                continue
             }
             val ol = OL.find(trimmed)
             if (ol != null) {
                 if (inUl) { body.append("</ul>\n"); inUl = false }
                 if (!inOl) { body.append("<ol>\n"); inOl = true }
-                body.append("<li dir=\"auto\">").append(inline(ol.groupValues[1])).append("</li>\n")
-                i++; continue
+                val item = readParagraph(ol.groupValues[1], listItem = true)
+                body.append("<li dir=\"auto\">")
+                    .append(inline(item.toString(), preserveSoftBreaks = preserveSoftBreaks)).append("</li>\n")
+                continue
             }
 
             closeLists()
             if (trimmed.isBlank()) { i++; continue }
-            val para = StringBuilder(trimmed)
-            i++
-            while (i < lines.size && lines[i].isNotBlank() && !isBlockStart(lines[i].trimStart())) {
-                para.append('\n').append(lines[i].trimStart())
-                i++
-            }
-            appendParagraph(body, para)
+            appendParagraph(body, readParagraph(trimmed), preserveSoftBreaks)
         }
         closeLists()
         val nonce = if (hasTable) UUID.randomUUID().toString() else null
@@ -176,16 +189,15 @@ object MarkdownHtml {
         return Preview(html, hasTable)
     }
 
-    private fun appendParagraph(body: StringBuilder, text: StringBuilder, autoDirection: Boolean = true) {
+    private fun appendParagraph(body: StringBuilder, text: StringBuilder, preserveSoftBreaks: Boolean, autoDirection: Boolean = true) {
         if (text.isNotEmpty()) {
-            val tag = HTML_TAG.matchAt(text, 0)
-            if (tag?.groupValues?.get(2)?.lowercase() in HTML_BLOCK_TAGS) {
+            if (startsHtmlBlock(text)) {
                 body.append(inline(text.toString(), htmlBlock = true)).append('\n')
                 return
             }
             // The first paragraph in a quote inherits direction so the quote can inspect its text.
             body.append(if (autoDirection) "<p dir=\"auto\">" else "<p>")
-                .append(inline(text.toString())).append("</p>\n")
+                .append(inline(text.toString(), preserveSoftBreaks = preserveSoftBreaks)).append("</p>\n")
         }
     }
 
@@ -203,6 +215,9 @@ object MarkdownHtml {
         return null
     }
 
+    private fun startsHtmlBlock(text: CharSequence): Boolean =
+        HTML_TAG.matchAt(text, 0)?.groupValues?.get(2)?.lowercase() in HTML_BLOCK_TAGS
+
     private fun isBlockStart(t: String): Boolean =
         t.isEmpty() || HEADER.containsMatchIn(t) || UL.containsMatchIn(t) || OL.containsMatchIn(t) ||
             HR.matches(t) || t.startsWith(">") || FENCE.containsMatchIn(t) || t.startsWith("|")
@@ -210,12 +225,22 @@ object MarkdownHtml {
     private fun splitRow(row: String): List<String> =
         row.trim().removePrefix("|").removeSuffix("|").split('|').map { it.trim() }
 
-    private fun renderBreaks(text: String): String = INLINE_BREAK.replace(text) { match ->
-        "\\".repeat(match.groupValues[1].length / 2) + "<br>\n"
+    private fun renderBreaks(text: String, preserveSoftBreaks: Boolean, htmlBlock: Boolean): String =
+        INLINE_BREAK.replace(text) { match ->
+            val spaces = match.groupValues[1]
+            val slashes = match.groupValues[2].length
+            val hardBreak = spaces.endsWith("  ") || slashes % 2 != 0
+            "\\".repeat(slashes / 2) + lineBreak(hardBreak, preserveSoftBreaks, htmlBlock)
+        }
+
+    private fun lineBreak(hardBreak: Boolean, preserveSoftBreaks: Boolean, htmlBlock: Boolean): String = when {
+        htmlBlock -> "\n"
+        hardBreak || preserveSoftBreaks -> "<br>\n"
+        else -> " "
     }
 
     /** Inline grammar: code, emphasis, images, links and allowed HTML tags. */
-    private fun inline(text: String, htmlBlock: Boolean = false): String {
+    private fun inline(text: String, htmlBlock: Boolean = false, preserveSoftBreaks: Boolean = false): String {
         val n = text.length
         val out = StringBuilder()
         var i = 0
@@ -223,10 +248,11 @@ object MarkdownHtml {
             val c = text[i]
             when {
                 c == '\n' -> {
+                    val hardBreak = i >= 2 && text[i - 1] == ' ' && text[i - 2] == ' '
                     while (out.isNotEmpty() && (out.last() == ' ' || out.last() == '\t')) {
                         out.setLength(out.length - 1)
                     }
-                    out.append(if (htmlBlock) "\n" else "<br>\n")
+                    out.append(lineBreak(hardBreak, preserveSoftBreaks, htmlBlock))
                     i++
                 }
                 c == '\\' && i + 1 < n && text[i + 1] == '<' -> {
@@ -241,6 +267,8 @@ object MarkdownHtml {
                     // Each escaped pair represents one literal backslash.
                     if (i < n && text[i] == '\n') {
                         repeat(count / 2) { out.append('\\') }
+                        out.append(lineBreak(count % 2 != 0, preserveSoftBreaks, htmlBlock))
+                        i++
                     } else {
                         out.append(text, start, i)
                     }
@@ -254,13 +282,17 @@ object MarkdownHtml {
                 (c == '*' || c == '_') && i + 1 < n && text[i + 1] == c -> {
                     val close = text.indexOf("$c$c", i + 2)
                     if (close > i) {
-                        out.append("<strong>").append(renderBreaks(escape(text.substring(i + 2, close)))).append("</strong>"); i = close + 2
+                        val content = escape(text.substring(i + 2, close))
+                        out.append("<strong>").append(renderBreaks(content, preserveSoftBreaks, htmlBlock)).append("</strong>")
+                        i = close + 2
                     } else { out.append(c); i++ }
                 }
                 c == '*' || c == '_' -> {
                     val close = text.indexOf(c, i + 1)
                     if (close > i) {
-                        out.append("<em>").append(renderBreaks(escape(text.substring(i + 1, close)))).append("</em>"); i = close + 1
+                        val content = escape(text.substring(i + 1, close))
+                        out.append("<em>").append(renderBreaks(content, preserveSoftBreaks, htmlBlock)).append("</em>")
+                        i = close + 1
                     } else { out.append(c); i++ }
                 }
                 c == '!' && i + 1 < n && text[i + 1] == '[' -> {
@@ -275,7 +307,7 @@ object MarkdownHtml {
                     val link = parseLink(text, i, n)
                     if (link != null) {
                         out.append("<a href=\"").append(escape(link.second.replace('\n', ' '))).append("\">")
-                            .append(renderBreaks(escape(link.first))).append("</a>")
+                            .append(renderBreaks(escape(link.first), preserveSoftBreaks, htmlBlock)).append("</a>")
                         i = link.third
                     } else { out.append(c); i++ }
                 }

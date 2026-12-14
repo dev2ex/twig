@@ -366,6 +366,7 @@
     <string name="open_with_external">다른 앱으로 열기</string>
     <string name="viewer_theme">색상 테마</string>
     <string name="viewer_wrap">자동 줄바꿈</string>
+    <string name="viewer_markdown_soft_breaks">소프트 줄바꿈 유지</string>
     <string name="viewer_line_numbers">줄 번호</string>
     <string name="viewer_load_external_resources">외부 리소스 불러오기</string>
     <string name="viewer_enable_javascript">JavaScript 사용</string>

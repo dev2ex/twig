@@ -364,6 +364,7 @@
     <string name="open_with_external">Mở bằng ứng dụng khác</string>
     <string name="viewer_theme">Bảng màu</string>
     <string name="viewer_wrap">Ngắt dòng</string>
+    <string name="viewer_markdown_soft_breaks">Giữ ngắt dòng mềm</string>
     <string name="viewer_line_numbers">Số dòng</string>
     <string name="viewer_load_external_resources">Tải tài nguyên ngoài</string>
     <string name="viewer_enable_javascript">Bật JavaScript</string>

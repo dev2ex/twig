@@ -358,6 +358,7 @@
     <string name="open_with_external">Apri con altra app</string>
     <string name="viewer_theme">Schema colori</string>
     <string name="viewer_wrap">A capo automatico</string>
+    <string name="viewer_markdown_soft_breaks">Mantieni le interruzioni di riga facoltative</string>
     <string name="viewer_line_numbers">Numeri di riga</string>
     <string name="viewer_load_external_resources">Carica risorse esterne</string>
     <string name="viewer_enable_javascript">Abilita JavaScript</string>

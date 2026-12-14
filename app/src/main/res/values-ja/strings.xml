@@ -365,6 +365,7 @@
     <string name="open_with_external">別のアプリで開く</string>
     <string name="viewer_theme">配色</string>
     <string name="viewer_wrap">折り返し</string>
+    <string name="viewer_markdown_soft_breaks">ソフト改行を保持</string>
     <string name="viewer_line_numbers">行番号</string>
     <string name="viewer_load_external_resources">外部リソースを読み込む</string>
     <string name="viewer_enable_javascript">JavaScript を有効にする</string>

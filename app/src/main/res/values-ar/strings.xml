@@ -366,6 +366,7 @@
     <string name="open_with_external">فتح بتطبيق آخر</string>
     <string name="viewer_theme">نظام الألوان</string>
     <string name="viewer_wrap">التفاف النص</string>
+    <string name="viewer_markdown_soft_breaks">احترام فواصل الأسطر اللينة</string>
     <string name="viewer_line_numbers">أرقام الأسطر</string>
     <string name="viewer_load_external_resources">تحميل الموارد الخارجية</string>
     <string name="viewer_enable_javascript">تفعيل JavaScript</string>

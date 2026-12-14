@@ -268,6 +268,12 @@ object Prefs {
     }
 
     /** Text viewer's auto-wrap, default on. */
+    fun markdownSoftBreaks(ctx: Context): Boolean = sp(ctx).getBoolean("markdown_soft_breaks", false)
+
+    fun setMarkdownSoftBreaks(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean("markdown_soft_breaks", on).apply()
+    }
+
     fun viewerWrap(ctx: Context): Boolean = sp(ctx).getBoolean("viewer_wrap", true)
 
     fun setViewerWrap(ctx: Context, on: Boolean) {

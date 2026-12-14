@@ -451,4 +451,5 @@
     <string name="info_permission_owner">Ägare</string>
     <string name="info_permission_group">Grupp</string>
     <string name="info_permission_others">Övriga</string>
+    <string name="viewer_markdown_soft_breaks">Behåll mjuka radbrytningar</string>
 </resources>

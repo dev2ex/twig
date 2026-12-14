@@ -366,6 +366,7 @@
     <string name="open_with_external">दूसरे ऐप से खोलें</string>
     <string name="viewer_theme">रंग योजना</string>
     <string name="viewer_wrap">पंक्ति लपेटें</string>
+    <string name="viewer_markdown_soft_breaks">सॉफ़्ट पंक्ति विराम बनाए रखें</string>
     <string name="viewer_line_numbers">पंक्ति नंबर</string>
     <string name="viewer_load_external_resources">बाहरी संसाधन लोड करें</string>
     <string name="viewer_enable_javascript">JavaScript चालू करें</string>

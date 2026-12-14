@@ -371,6 +371,7 @@
     <string name="open_with_external">用其他应用打开</string>
     <string name="viewer_theme">配色</string>
     <string name="viewer_wrap">自动换行</string>
+    <string name="viewer_markdown_soft_breaks">保留软换行</string>
     <string name="viewer_line_numbers">行号</string>
     <string name="viewer_load_external_resources">加载外部资源</string>
     <string name="viewer_enable_javascript">启用 JavaScript</string>

@@ -397,6 +397,7 @@
     <string name="open_with_external">Open with other app</string>
     <string name="viewer_theme">Color scheme</string>
     <string name="viewer_wrap">Word wrap</string>
+    <string name="viewer_markdown_soft_breaks">Preserve soft line breaks</string>
     <string name="viewer_line_numbers">Line numbers</string>
     <string name="viewer_load_external_resources">Load external resources</string>
     <string name="viewer_enable_javascript">Enable JavaScript</string>

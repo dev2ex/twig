@@ -130,6 +130,7 @@ class TextViewerActivity : TwigActivity() {
     private var editMenuItem: MenuItem? = null
     private var saveMenuItem: MenuItem? = null
     private var saveAsMenuItem: MenuItem? = null
+    private var softBreaksMenuItem: MenuItem? = null
     private var wrapMenuItem: MenuItem? = null
     private var lineNumbersMenuItem: MenuItem? = null
     private var themeMenuItem: MenuItem? = null
@@ -239,6 +240,16 @@ class TextViewerActivity : TwigActivity() {
                     markdownExternalResources = true
                 }
                 b.webview.stopLoading()
+                reloadPreview()
+                true
+            }
+        }
+        softBreaksMenuItem = b.toolbar.menu.add(R.string.viewer_markdown_soft_breaks).apply {
+            isVisible = false
+            isCheckable = true
+            setOnMenuItemClickListener {
+                val on = !Prefs.markdownSoftBreaks(this@TextViewerActivity)
+                Prefs.setMarkdownSoftBreaks(this@TextViewerActivity, on)
                 reloadPreview()
                 true
             }
@@ -550,7 +561,9 @@ class TextViewerActivity : TwigActivity() {
             return
         }
         htmlDocument = null
-        val markdown = MarkdownHtml.render(raw)
+        val preserveSoftBreaks = Prefs.markdownSoftBreaks(this)
+        softBreaksMenuItem?.isChecked = preserveSoftBreaks
+        val markdown = MarkdownHtml.render(raw, preserveSoftBreaks)
         // Markdown's CSP permits only the generated table layout script.
         b.webview.settings.javaScriptEnabled = markdown.hasTableLayout
         b.webview.loadDataWithBaseURL(webviewBaseUrl(), markdown.html, "text/html", "utf-8", null)
@@ -868,6 +881,7 @@ class TextViewerActivity : TwigActivity() {
         externalResourcesMenuItem?.isVisible = previewMode
         // Wrap/line numbers/theme act on the raw-text view (b.content); the rendered
         // WebView has none of those, so they are noise while a markdown/HTML preview is showing.
+        softBreaksMenuItem?.isVisible = previewMode && !isHtml
         wrapMenuItem?.isVisible = !previewMode
         lineNumbersMenuItem?.isVisible = !previewMode
         themeMenuItem?.isVisible = !previewMode && isCode

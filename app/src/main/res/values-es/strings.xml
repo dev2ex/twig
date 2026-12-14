@@ -361,6 +361,7 @@
     <string name="open_with_external">Abrir con otra app</string>
     <string name="viewer_theme">Esquema de colores</string>
     <string name="viewer_wrap">Ajuste de línea</string>
+    <string name="viewer_markdown_soft_breaks">Conservar saltos de línea suaves</string>
     <string name="viewer_line_numbers">Números de línea</string>
     <string name="viewer_load_external_resources">Cargar recursos externos</string>
     <string name="viewer_enable_javascript">Activar JavaScript</string>

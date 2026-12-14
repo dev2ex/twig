@@ -357,6 +357,7 @@
     <string name="open_with_external">Mit anderer App öffnen</string>
     <string name="viewer_theme">Farbschema</string>
     <string name="viewer_wrap">Zeilenumbruch</string>
+    <string name="viewer_markdown_soft_breaks">Weiche Zeilenumbrüche beibehalten</string>
     <string name="viewer_line_numbers">Zeilennummern</string>
     <string name="viewer_load_external_resources">Externe Ressourcen laden</string>
     <string name="viewer_enable_javascript">JavaScript aktivieren</string>

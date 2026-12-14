@@ -372,6 +372,7 @@
     <string name="open_with_external">Открыть в другом приложении</string>
     <string name="viewer_theme">Цветовая схема</string>
     <string name="viewer_wrap">Перенос слов</string>
+    <string name="viewer_markdown_soft_breaks">Сохранять мягкие переносы строк</string>
     <string name="viewer_line_numbers">Номера строк</string>
     <string name="viewer_load_external_resources">Загрузить внешние ресурсы</string>
     <string name="viewer_enable_javascript">Включить JavaScript</string>

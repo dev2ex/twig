@@ -353,6 +353,7 @@
     <string name="open_with_external">Buka dengan aplikasi lain</string>
     <string name="viewer_theme">Skema warna</string>
     <string name="viewer_wrap">Bungkus teks</string>
+    <string name="viewer_markdown_soft_breaks">Pertahankan jeda baris lunak</string>
     <string name="viewer_line_numbers">Nomor baris</string>
     <string name="viewer_load_external_resources">Muat sumber daya eksternal</string>
     <string name="viewer_enable_javascript">Aktifkan JavaScript</string>

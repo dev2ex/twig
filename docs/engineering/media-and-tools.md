@@ -34,6 +34,9 @@ use the shared Save as flow and Twig directory picker. HTTP(S) downloads use
 the Website transfer flow after external resource consent, without bookmark credentials
 or WebView cookies.
 
+Markdown preview displays soft line breaks as spaces by default, including within
+list items. The preview menu can preserve them as visible breaks across Markdown files.
+Explicit Markdown line breaks always render as breaks.
 Markdown preview renders common inline and block HTML tags with a limited set
 of formatting, link and image attributes. Markdown and HTML images are capped
 at the available content width and keep their aspect ratio when scaled down.
