@@ -94,7 +94,7 @@ fn reserved_output_and_log_names_are_root_scoped() {
         fs::write(root.path().join(name), b"old").unwrap();
         fs::write(root.path().join("nested").join(name), b"x").unwrap();
     }
-    let out = run(root.path(), &[]);
+    let out = run(root.path(), &["--full"]);
     assert!(
         out.status.success(),
         "{}",
@@ -323,4 +323,35 @@ fn inspection_commands_read_an_existing_index_without_modifying_it() {
         run(root.path(), &["query", "--limit", "0"]).status.code(),
         Some(2)
     );
+}
+
+#[test]
+fn busy_database_is_not_replaced() {
+    let root = tempfile::tempdir().unwrap();
+    assert!(run(root.path(), &[]).status.success());
+    let path = root.path().join(".twigindex.db");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    for args in [vec![], vec!["--full"]] {
+        let out = run(root.path(), &args);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("locked"));
+    }
+    db.execute_batch("PRAGMA user_version=42; COMMIT").unwrap();
+    assert_eq!(
+        rows(&Connection::open(path).unwrap(), "PRAGMA user_version"),
+        42
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn concurrent_generators_cannot_publish_even_with_full() {
+    let root = tempfile::tempdir().unwrap();
+    let lock = fs::File::open(root.path()).unwrap();
+    lock.try_lock().unwrap();
+    for args in [vec![], vec!["--full"]] {
+        assert!(!run(root.path(), &args).status.success());
+        assert!(!root.path().join(".twigindex.db").exists());
+    }
 }

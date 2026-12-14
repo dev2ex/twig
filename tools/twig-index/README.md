@@ -204,6 +204,11 @@ sync and atomically rename it. Failures preserve the old output. Full replacemen
 needs space for both old and new databases. If another account must serve the
 file, apply the intended permissions after each first/full build. Incremental
 updates retain existing permissions. SQLite lock waits time out after 5 seconds.
+All generators take an exclusive advisory lock on the root directory on Unix
+(or a reserved writer lock file elsewhere) through publication. A concurrent
+generator fails immediately. Both modes check existing SQLite databases for writer
+contention. Lock and I/O errors abort generation. Use `--full` to explicitly
+replace a non-database output. Keep other SQLite writers stopped during generation.
 
 ## Links, errors and progress
 

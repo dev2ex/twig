@@ -530,10 +530,33 @@ fn generate_impl(
     )?;
     let started = now()?;
     let output = root.join(OUTPUT);
-    // The probe connection is dropped before opening the writer, avoiding a held read lock.
-    let incremental = !full_scan
-        && fs::symlink_metadata(&output).is_ok_and(|meta| meta.is_file())
-        && cache::is_compatible(&output);
+    // Lock a stable object across probing, scanning and atomic replacement.
+    #[cfg(unix)]
+    let writer_lock = root_directory.try_clone()?;
+    #[cfg(not(unix))]
+    let writer_lock = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(root.join(".twig-index-writer.lock"))?;
+    writer_lock
+        .try_lock()
+        .map_err(|e| format!("Cannot lock {}: {e}", root.display()))?;
+    let incremental = match fs::symlink_metadata(&output) {
+        Ok(meta) if meta.is_file() => match cache::is_compatible(&output) {
+            Ok(compatible) => compatible && !full_scan,
+            Err(e)
+                if full_scan
+                    && e.sqlite_error_code() == Some(rusqlite::ErrorCode::NotADatabase) =>
+            {
+                false
+            }
+            Err(e) => return Err(e.into()),
+        },
+        Ok(_) => false,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+        Err(e) => return Err(e.into()),
+    };
     let temporary = if incremental {
         None
     } else {
