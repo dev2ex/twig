@@ -53,6 +53,15 @@ search behavior and do not create traversal indexes.
 
 ## Index management tree
 
+Each pane has its own `IndexBrowser`. It loads private sources and listings, sorts
+cached entries through the pane's ordinary sorter, and reads stored properties and
+search results. A reload supersedes outstanding listing reads. Every expansion still
+reports completion so the pane can retire its loading indicator. `PaneViewModel`
+owns expansion, focus, search attachments and navigation across the whole tree.
+`IndexBrowserMenu` handles stored-entry actions and resolves live connections only
+for operations that need them. The fragment supplies its ordinary search form,
+transfer, slideshow and usage actions.
+
 The configurable Index root catalogs app-private databases and saved hierarchical source
 labels without connecting to a backend or inspecting local volumes/mounts. Saved local
 access contexts appear as separate local libraries when several databases exist. Network

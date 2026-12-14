@@ -239,7 +239,7 @@ class PaneFragment : Fragment() {
     /** Pane index: 0=left, 1=right. */
     val paneIndex: Int get() = arguments?.getInt(ARG_INDEX, 0) ?: 0
 
-    private val host get() = activity as? Host
+    internal val host get() = activity as? Host
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?,
@@ -3168,97 +3168,13 @@ class PaneFragment : Fragment() {
     }
 
     private fun indexNodeMenu(node: PaneViewModel.FileNode?) {
-        val actions=ArrayList<MenuAct>()
-        actions.item(getString(R.string.file_info), R.drawable.ic_info) {
-            if (mapMode) showIndexInfo(node) else viewModel.toggleIndexInfo(node)
-        }
-        if(node==null || node.file.isDir) {
-            actions.item(getString(if(node==null) R.string.index_search_all else R.string.action_search),R.drawable.ic_search) { promptIndexSearch(node) }
-            if (node != null && !node.indexRecords) {
-                actions.item(getString(R.string.index_delete), R.drawable.ic_delete, DANGER) { confirmDeleteIndex(node) }
-            }
-        }
-        if(node!=null) {
-            fun resolved(action: (XFile) -> Unit) {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    try {
-                        val root=withContext(Dispatchers.IO) { viewModel.resolveIndexRoot(node) }
-                        action(root)
-                    } catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException) throw e; toast(e.message.orEmpty()) }
-                }
-            }
-            if(node.file.isDir) {
-                actions.item(getString(R.string.strip_map),R.drawable.ic_treemap) { enterTreemap(node.file, library = node.indexLibrary) }
-                actions.item(getString(R.string.index_regenerate), EntryMenuItem.GENERATE_INDEX.icon) {
-                    resolved { showGenerateIndex(requireActivity(), viewLifecycleOwner, it) }
-                }
-                actions.item(getString(R.string.slideshow),R.drawable.ic_play) { resolved { startSlideshow(it, node) } }
-            }
-            actions.item(getString(R.string.strip_copy),R.drawable.ic_copy) { resolved { performCopy(listOf(it),move=false) } }
-            actions.item(getString(R.string.strip_compress),R.drawable.ic_compress) { resolved { performCompressFromMenu(listOf(it),it) } }
-            actions.item(getString(R.string.index_go_to_directory),R.drawable.ic_pane_to_right) {
-                resolved { file ->
-                    val sibling=host?.siblingOf(this) ?: return@resolved
-                    viewLifecycleOwner.lifecycleScope.launch {
-                        try {
-                            val dir = withContext(Dispatchers.IO) {
-                                val fs = FsRegistry.of(file)
-                                val path = if (file.isDir) file.path else file.parentPath
-                                fs.stat(path) ?: XFile(file.scheme,path,true,canWrite=false)
-                            }
-                            sibling.mountPinnedDirectory(dir, null, file.takeUnless { it.isDir })
-                            host?.focusPane(sibling)
-                        } catch (e: Exception) {
-                            if (e is kotlinx.coroutines.CancellationException) throw e
-                            toast(e.message.orEmpty())
-                        }
-                    }
-                }
-            }
-        }
-        showActionMenu(requireContext(),node?.label ?: node?.file?.name ?: getString(R.string.index_title),actions)
-    }
-
-    private fun confirmDeleteIndex(node: PaneViewModel.FileNode) {
-        var exclude = false
-        val dialog = AlertDialog.Builder(requireContext()).setTitle(R.string.index_delete)
-        if (com.twig.app.index.ScanExclusionSettings.canExcludeFromParent(node.file)) {
-            dialog.setMultiChoiceItems(arrayOf(getString(R.string.index_delete_exclude)), booleanArrayOf(false)) { _, _, checked ->
-                exclude = checked
-            }
-        }
-        dialog.setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.action_delete) { _, _ ->
-                viewModel.deleteIndex(node, exclude) { host?.siblingOf(this)?.viewModel?.reloadIndexBrowser() }
-            }
-            .show()
-    }
-
-    /** Map properties use the same stored Basic section as tree cards. */
-    private fun showIndexInfo(node: PaneViewModel.FileNode?) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val details = withContext(Dispatchers.IO) { viewModel.indexInfo(node) }
-                if (_b == null) return@launch
-                val content = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
-                val tabs = LinearLayout(requireContext())
-                val text = TextView(requireContext()).apply {
-                    val density = resources.displayMetrics.density
-                    setPadding((24*density).toInt(), (16*density).toInt(), (24*density).toInt(), (16*density).toInt())
-                    setTextIsSelectable(true)
-                    text = details.sections.single().rows.joinToString("\n\n") { (label, value) -> "$label: $value" }
-                }
-                content.addView(tabs)
-                content.addView(android.widget.ScrollView(requireContext()).apply { addView(text) })
-                val dialog = AlertDialog.Builder(requireContext()).setTitle(R.string.file_info).setView(content).create()
-                InfoCardTabs.bind(tabs, listOf(getString(R.string.info_section_basic)), 0, 13f,
-                    onTab = {}, onClose = { dialog.dismiss() })
-                dialog.show()
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                toast(getString(R.string.index_read_failed))
-            }
-        }
+        showIndexMenu(node, mapMode,
+            search = { promptIndexSearch(node) },
+            usage = { enterTreemap(it.file, library = it.indexLibrary) },
+            slideshow = ::startSlideshow,
+            copy = { performCopy(listOf(it), move = false) },
+            compress = { performCompressFromMenu(listOf(it), it) },
+        )
     }
 
     private fun promptIndexSearch(

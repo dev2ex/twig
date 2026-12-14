@@ -532,6 +532,40 @@ class IndexBrowserTest {
         assertEquals("/a/song.mp3",result.file.path)
     }
 
+    @Test fun foregroundReloadDiscardsPendingListingAndAllowsRetry() = runTest(dispatcher) {
+        vm.toggle(group())
+        advanceUntilIdle()
+        fs.listed.clear()
+        vm.toggle(source())
+        assertTrue(source().loading)
+        vm.reloadIndexBrowser(clearBeforeRead = true)
+        advanceUntilIdle()
+        assertFalse(source().loading)
+        assertFalse(source().expanded)
+        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.indexEntry != null })
+
+        vm.toggle(source())
+        advanceUntilIdle()
+        assertTrue(source().expanded)
+        assertEquals(listOf("/a", "/b"), vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+            .filter { it.indexEntry != null }.map { it.file.path })
+        assertTrue(fs.listed.isEmpty())
+    }
+
+    @Test fun collapsingDuringReloadDoesNotReopenTheBranch() = runTest(dispatcher) {
+        vm.toggle(group())
+        advanceUntilIdle()
+        vm.toggle(source())
+        advanceUntilIdle()
+        vm.reloadIndexBrowser()
+        vm.collapseAll()
+        vm.reloadIndexBrowser(clearBeforeRead = true)
+        advanceUntilIdle()
+        assertFalse(group().expanded)
+        assertFalse(vm.state.value.restoring)
+        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.indexBrowse })
+    }
+
     @Test fun refreshingIndexKeepsVisibleRowsSelectionAndSearchWhileWorkersRun()=runTest(dispatcher) {
         vm.toggle(group()); advanceUntilIdle()
         vm.toggle(source()); advanceUntilIdle()
