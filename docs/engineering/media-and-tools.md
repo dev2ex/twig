@@ -37,7 +37,8 @@ or WebView cookies.
 Markdown preview renders common inline and block HTML tags with a limited set
 of formatting, link and image attributes. Markdown and HTML images are capped
 at the available content width and keep their aspect ratio when scaled down.
-Table column sizing uses the capped image width, including room for cell padding.
+Table images are capped at 240 CSS pixels or the available width after cell
+padding, whichever is smaller. Column sizing uses the capped width.
 Fenced code blocks scroll as a whole. Each line aligns to
 its reading edge across the full content width. The first strong character in
 the block determines which edge is visible on open, defaulting to the left.

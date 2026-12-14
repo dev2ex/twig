@@ -376,9 +376,10 @@ object MarkdownHtml {
         li { margin-inline-start: 1.6em; }
         li[dir="auto"]:dir(rtl) { list-style-position: inside; margin-inline-start: 0; }
         img { max-width: 100%; max-width: min(100%, calc(100vw - 32px)); height: auto; }
-        /* Use a viewport-only limit so the image is capped during intrinsic column sizing.
+        /* Avoid cell-relative percentages so the cap applies during intrinsic column sizing.
            Subtract the body padding, cell padding and collapsed cell border. */
-        table img { max-width: calc(100vw - 32px - 24px - 1px); }
+        table img { max-width: calc(100vw - 32px - 24px - 1px);
+            max-width: min(240px, calc(100vw - 32px - 24px - 1px)); }
         hr { border: none; height: 1px; background: rgba(128,128,128,.3); margin: 1.2em 0; }
         @media (prefers-color-scheme: dark) {
             body { color: #e6edf3; background: #0d1117; }
