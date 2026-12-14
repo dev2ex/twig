@@ -83,7 +83,9 @@ one entry type leave the other column blank. Both panes and regular treemap tile
 use these choices. Availability depends on the entry and source capabilities.
 Specialized actions such as SQL queries, package management and storage grants
 keep their original slots when configurable actions move. Visibility is applied
-after ordering, so hidden items leave no gaps.
+after ordering, so hidden items leave no gaps. The selected-items review action in a
+multi-selection menu follows the File or Folder visibility setting for the
+long-pressed item. The menu title shows the selected count.
 All actions start visible in their built-in menu order. Reset restores the draft
 defaults, and OK saves the order and both columns to `twig_prefs` for configuration
 backups.

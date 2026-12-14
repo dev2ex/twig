@@ -3472,7 +3472,7 @@ class PaneFragment : Fragment() {
             actions.item(getString(R.string.batch_rename), R.drawable.ic_rename) { performBatchRename(targets) }
             actions.item(getString(R.string.action_delete), R.drawable.ic_delete, DANGER) { performDelete(targets) }
         }
-        showActionMenu(requireContext(), getString(R.string.title_selected_count, targets.size), actions) {
+        showEntryMenu(anchor, getString(R.string.title_selected_count, targets.size), actions) {
             noteSourceDirs(targets)
         }
     }
