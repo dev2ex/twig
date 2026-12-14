@@ -423,6 +423,27 @@ fn remove_tree(db: &Connection, key: &str, include_root: bool) -> Result<()> {
     Ok(())
 }
 
+// An omitted child must be reconsidered even if the parent stamp stays unchanged.
+fn omit_child(db: &Connection, frame: &mut Frame, key: &str, name: &str) -> Result<()> {
+    frame.cacheable = false;
+    frame.dirty = true;
+    if frame.incremental {
+        remove_tree(db, key, true)?;
+    }
+    // A fresh listing already cleared the old leaves and signature in begin_listing.
+    if frame.reused {
+        let parent = stored_path(&frame.key);
+        db.prepare_cached(
+            "DELETE FROM index_entries WHERE directory_id =
+            (SELECT id FROM index_directories WHERE path=?1) AND name=?2",
+        )?
+        .execute(params![parent, name])?;
+        db.prepare_cached("UPDATE index_directories SET portable_signature=NULL WHERE path=?1")?
+            .execute([parent])?;
+    }
+    Ok(())
+}
+
 fn begin_listing(db: &Connection, key: &str, reused: bool) -> Result<()> {
     let path = stored_path(key);
     db.prepare_cached("UPDATE index_directories SET portable_signature=NULL WHERE path=?1")?
@@ -712,17 +733,7 @@ fn scan_tree(
                     Ok(meta) => meta,
                     Err(error) if skippable(&error) => {
                         warn_skipped(progress, &path, &error);
-                        // A skipped entry does not interrupt the listing. Retry its
-                        // metadata next run even if this directory's stamp is unchanged.
-                        frame.cacheable = false;
-                        frame.dirty = true;
-                        db.prepare_cached(
-                            "UPDATE index_directories SET portable_signature=NULL WHERE path=?1",
-                        )?
-                        .execute([stored_path(&frame.key)])?;
-                        if incremental {
-                            remove_tree(db, &key, true)?;
-                        }
+                        omit_child(db, frame, &key, &name)?;
                         continue;
                     }
                     Err(error) => return Err(path_error(&path, error).into()),
@@ -735,25 +746,7 @@ fn scan_tree(
                 if meta.is_symlink()
                     && fs::canonicalize(&path).is_ok_and(|target| target.starts_with(root))
                 {
-                    if incremental {
-                        remove_tree(db, &key, true)?;
-                    }
-                    // A target outside this listing can disappear without changing
-                    // the parent stamp. An omitted link cannot be checked on reuse.
-                    frame.cacheable = false;
-                    if cached.is_some() {
-                        let parent = stored_path(&frame.key);
-                        db.prepare_cached(
-                            "DELETE FROM index_entries WHERE directory_id =
-                            (SELECT id FROM index_directories WHERE path=?1) AND name=?2",
-                        )?
-                        .execute(params![parent, name])?;
-                        db.prepare_cached(
-                            "UPDATE index_directories SET portable_signature=NULL WHERE path=?1",
-                        )?
-                        .execute([parent])?;
-                        frame.dirty = true;
-                    }
+                    omit_child(db, frame, &key, &name)?;
                     continue;
                 }
                 progress.record(
@@ -1120,6 +1113,46 @@ mod tests {
         assert_eq!(fs::read(first.output).unwrap(), before);
         check(&db);
     }
+    #[cfg(unix)]
+    #[test]
+    fn skipped_cached_link_is_removed_and_retried() {
+        for errno in [
+            libc::EACCES,
+            libc::ENOENT,
+            #[cfg(target_os = "linux")]
+            libc::ESTALE,
+        ] {
+            let root = fixture();
+            let link = root.path().join("media/link");
+            std::os::unix::fs::symlink("../missing", &link).unwrap();
+            let count = |report: Report| {
+                number(
+                    &Connection::open(report.output).unwrap(),
+                    "SELECT COUNT(*) FROM index_entries WHERE name='link'",
+                )
+            };
+            assert_eq!(count(scan(root.path(), true)), 1);
+            let next = generate_impl(
+                root.path(),
+                &Progress::default(),
+                false,
+                Duration::ZERO,
+                |path, handle| {
+                    if path == link {
+                        Err(io::Error::from_raw_os_error(errno))
+                    } else {
+                        entry_metadata(path, handle)
+                    }
+                },
+            )
+            .unwrap();
+            assert_eq!(next.reused_directories, 2);
+            assert_eq!(next.skipped_errors, 1);
+            assert_eq!(count(next), 0);
+            assert_eq!(count(scan(root.path(), false)), 1);
+        }
+    }
+
     #[test]
     fn skipped_entry_errors_complete_the_record_but_retry_metadata() {
         for errno in [13, 2, 116] {
