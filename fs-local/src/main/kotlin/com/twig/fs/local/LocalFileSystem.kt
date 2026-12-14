@@ -21,6 +21,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.util.UUID
 
 
 /**
@@ -396,8 +397,11 @@ class LocalFileSystem(
         // File.renameTo maps straight to it — without the pre-check, renaming
         // a.txt to b.txt when b.txt already exists in the same directory
         // silently eats b.txt.
-        if (dst.exists()) throw FsException("Target already exists: $newName")
-        if (!src.renameTo(dst)) {
+        if (dst.exists() || readLink(dst.path) != null) {
+            if (src.name == newName || !src.name.equals(newName, ignoreCase = true) ||
+                !renameCaseAlias(src, dst)
+            ) throw FsException("Target already exists: $newName")
+        } else if (!src.renameTo(dst)) {
             val privFs = fallback ?: throw FsException("Rename failed: ${file.path}")
             // dst.exists() above can be a false negative on a path we cannot stat,
             // so the privileged path re-checks before moving — never silently replace.
@@ -410,6 +414,36 @@ class LocalFileSystem(
         changed?.invoke(src.absolutePath) // also report the old path: MediaStore needs to drop it
         changed?.invoke(dst.absolutePath)
         return toXFile(dst)
+    }
+
+    private fun renameCaseAlias(src: File, dst: File): Boolean {
+        val parent = src.parentFile ?: return false
+        // Check the actual directory entries. Two names can reference the same
+        // inode even when both entries exist (hard links).
+        fun matchingNames() = parent.list { _, name -> name.equals(src.name, ignoreCase = true) }?.toList()
+        if (matchingNames() != listOf(src.name)) return false
+
+        src.renameTo(dst)
+        when (matchingNames()) {
+            listOf(dst.name) -> return true
+            listOf(src.name) -> Unit
+            else -> throw FsException("Could not verify rename: ${dst.path}")
+        }
+
+        // Some filesystems treat a rename to the same entry as a no-op.
+        val suffix = src.extension.takeIf { it.isNotEmpty() }?.let { ".$it" }.orEmpty()
+        val temporary = File(parent, "twig-${UUID.randomUUID()}$suffix")
+        if (temporary.exists() || readLink(temporary.path) != null || !src.renameTo(temporary)) {
+            throw FsException("Rename failed: ${src.path}")
+        }
+        if (!dst.exists() && readLink(dst.path) == null && temporary.renameTo(dst)) return true
+
+        if (!src.exists() && readLink(src.path) == null && temporary.renameTo(src)) {
+            throw FsException("Rename failed: ${src.path}")
+        }
+        changed?.invoke(src.absolutePath)
+        changed?.invoke(temporary.absolutePath)
+        throw FsException("Could not restore ${src.path}. Entry remains at ${temporary.path}")
     }
 
     override fun exists(file: XFile): Boolean {

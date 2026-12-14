@@ -47,6 +47,12 @@ rejects duplicate top-level names; archive writing rejects duplicate/conflicting
 paths in all formats, keeping an existing archive intact on failure. Destination
 selection still uses the opposite pane’s current directory, independently of its checks.
 
+Local rename supports changing only capitalization. When the destination resolves
+to the source spelling, the parent listing must confirm that there is only one
+matching entry. If a direct rename leaves the spelling unchanged, Twig renames
+through a temporary sibling and attempts to restore the original name if the
+final rename fails.
+
 ## File comparison
 
 The main action strip compares two distinct, readable checked files across both panes,
