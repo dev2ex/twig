@@ -214,7 +214,9 @@ replace a non-database output. Keep other SQLite writers stopped during generati
 
 Hidden files and empty directories are included. Child symlinks resolving inside
 the scan root are ignored, including duplicate aliases and links back to the root.
-External and unresolved symlinks are recorded without following them. An explicitly
+Directories with ignored links are listed again on each scan because a target
+can disappear without changing the link's parent. External and unresolved
+symlinks are recorded without following them and rechecked on reuse. An explicitly
 selected starting symlink is resolved first. Special files are recorded without
 opening their contents. Non-UTF-8 names fail rather than corrupting identities.
 

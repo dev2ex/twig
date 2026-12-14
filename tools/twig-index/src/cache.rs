@@ -148,7 +148,7 @@ pub(super) fn signature(meta: &Metadata) -> Option<Signature> {
         use std::os::unix::fs::MetadataExt;
         let (sec, nsec) = (meta.mtime(), meta.mtime_nsec()).max((meta.ctime(), meta.ctime_nsec()));
         Some(Signature {
-            fingerprint: format!("{}:{}:{sec}:{nsec}", meta.dev(), meta.ino()),
+            fingerprint: format!("v2:{}:{}:{sec}:{nsec}", meta.dev(), meta.ino()),
             changed_sec: sec,
             changed_nsec: nsec,
         })

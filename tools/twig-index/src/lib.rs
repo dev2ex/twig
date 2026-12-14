@@ -738,7 +738,20 @@ fn scan_tree(
                     if incremental {
                         remove_tree(db, &key, true)?;
                     }
+                    // A target outside this listing can disappear without changing
+                    // the parent stamp. An omitted link cannot be checked on reuse.
+                    frame.cacheable = false;
                     if cached.is_some() {
+                        let parent = stored_path(&frame.key);
+                        db.prepare_cached(
+                            "DELETE FROM index_entries WHERE directory_id =
+                            (SELECT id FROM index_directories WHERE path=?1) AND name=?2",
+                        )?
+                        .execute(params![parent, name])?;
+                        db.prepare_cached(
+                            "UPDATE index_directories SET portable_signature=NULL WHERE path=?1",
+                        )?
+                        .execute([parent])?;
                         frame.dirty = true;
                     }
                     continue;
@@ -928,6 +941,34 @@ mod tests {
             0
         );
     }
+    #[cfg(unix)]
+    #[test]
+    fn links_follow_target_changes_outside_their_parent_listing() {
+        let root = fixture();
+        let target = root.path().join("top");
+        std::os::unix::fs::symlink("../top", root.path().join("media/link")).unwrap();
+        for (step, expected) in [0, 1, 0, 1].into_iter().enumerate() {
+            if expected == 1 {
+                fs::remove_file(&target).unwrap();
+            } else if step != 0 {
+                fs::write(&target, b"123").unwrap();
+            }
+            let report = scan(root.path(), false);
+            if step == 2 {
+                assert_eq!(report.reused_directories, 2);
+            }
+            let db = Connection::open(report.output).unwrap();
+            assert_eq!(
+                number(
+                    &db,
+                    "SELECT count(*) FROM index_entries WHERE name='link' AND kind=2"
+                ),
+                expected
+            );
+            check(&db);
+        }
+    }
+
     #[test]
     fn schema_direct_totals_and_stable_directory_ids() {
         let root = fixture();
