@@ -91,7 +91,7 @@ def expected_abis(name: str) -> set[str] | None:
     return {"arm64-v8a", "x86_64"} if "-full." in name or "-libre." in name else None
 
 
-def check(path: str, want_code: str, want_name: str, want_dn: str, full_nfs: bool = False) -> list[str]:
+def check(path: str, want_code: str, want_name: str, want_dn: str, full_nfs: bool = False, all_nfs: bool = False) -> list[str]:
     problems: list[str] = []
     name = os.path.basename(path)
 
@@ -130,7 +130,7 @@ def check(path: str, want_code: str, want_name: str, want_dn: str, full_nfs: boo
     if want_abis is not None and abis != want_abis:
         problems.append(f"ABIs {sorted(abis)}, expected {sorted(want_abis)}")
 
-    if "-nfs" in name or (full_nfs and "-full" in name):
+    if all_nfs or "-nfs" in name or (full_nfs and "-full" in name):
         nfs_abis = {n.split("/")[1] for n in names if n.endswith("/libtwig_nfs.so")}
         if not abis or nfs_abis != abis:
             problems.append(f"NFS libraries for {sorted(nfs_abis)}, expected {sorted(abis)}")
@@ -159,13 +159,15 @@ def main() -> int:
     ap.add_argument("--version-code", required=True)
     ap.add_argument("--version-name", required=True)
     ap.add_argument("--dn", default=os.environ.get("TWIG_SIGNER_DN", DEFAULT_DN))
-    ap.add_argument("--full-nfs", action="store_true", help="require NFS in full and exclude it from libre")
+    nfs = ap.add_mutually_exclusive_group()
+    nfs.add_argument("--all-nfs", action="store_true", help="require NFS in every APK")
+    nfs.add_argument("--full-nfs", action="store_true", help="require NFS in full and exclude it from libre")
     ap.add_argument("apks", nargs="+")
     args = ap.parse_args()
 
     failed = 0
     for apk in args.apks:
-        if check(apk, args.version_code, args.version_name, args.dn, args.full_nfs):
+        if check(apk, args.version_code, args.version_name, args.dn, args.full_nfs, args.all_nfs):
             failed += 1
     if failed:
         print(f"\n{failed} of {len(args.apks)} APKs failed verification", file=sys.stderr)

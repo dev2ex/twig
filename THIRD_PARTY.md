@@ -7,10 +7,10 @@ Additional permissions and notices are in
 Twig builds in two flavors. **`libre`** (published on F-Droid) is 100% free
 software. **`full`** additionally bundles `junrar` for read-only RAR support;
 that library is **not** free software, and §2.2 applies to `full` only. `libre` uses Apache-2.0 unrar5j for RAR. Other dependencies
-are common to both, except libnfs, which is included by default in full builds.
+are common to both, including libnfs in the default builds.
 
 This file inventories every third-party component Twig uses, as of
-**1.19.0-preview.4 (versionCode 332)**. Keep it in sync when dependencies change.
+**1.19.0 (versionCode 333)**. Keep it in sync when dependencies change.
 
 ---
 

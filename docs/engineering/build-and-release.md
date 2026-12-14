@@ -14,7 +14,7 @@ All commands and code paths below are relative to the repository root.
 #      F-Droid build.
 ./gradlew :app:assembleFullRelease
 
-# Full includes NFS. Libre omits it by default.
+# NFS is enabled by default.
 ./gradlew :app:assembleFullRelease -PwithNfs=false  # Omit NFS
 
 # Verify the version with aapt (★ never trust the pipeline's exit code —

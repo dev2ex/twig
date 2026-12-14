@@ -130,7 +130,9 @@ printf 'tag=%s\ncommit=%s\ncheckout=%s\n' "$TAG" "$COMMIT" "$BUILD_ROOT" > "$OUT
 # Separate passes: AGP refuses to have both ndk.abiFilters and splits.abi set, so the
 # combined APK and the per-ABI ones cannot come out of one invocation.
 NFS_VERIFY=()
-if grep -q '^val fullNfs =' app/build.gradle.kts; then
+if grep -q '^val nfsEnabled =' app/build.gradle.kts; then
+  NFS_VERIFY+=(--all-nfs)
+elif grep -q '^val fullNfs =' app/build.gradle.kts; then
   NFS_VERIFY+=(--full-nfs)
 fi
 
@@ -180,7 +182,7 @@ mb()  { printf '%.2f MB' "$(echo "scale=4; $(stat -c %s "$OUT/$1") / 1048576" | 
 
 NFS_ROW=
 NFS_NOTE=
-if [ "${#NFS_VERIFY[@]}" -gt 0 ]; then
+if [[ " ${NFS_VERIFY[*]} " == *" --full-nfs "* ]]; then
   NFS_NOTE='All `full` downloads include NFS support.'
 fi
 if [ -n "$NFS" ]; then
@@ -207,7 +209,7 @@ cat >> "$NOTES" <<EOF
 | \`$LIBRE\` | Free software throughout, with unrar5j for RAR. What F-Droid builds | $(mb "$LIBRE") |
 | \`Twig-$VERSION_NAME-full-arm64-v8a.apk\` | 64-bit ARM only, smaller download | $(mb "Twig-$VERSION_NAME-full-arm64-v8a.apk") |
 | \`Twig-$VERSION_NAME-full-x86_64.apk\` | x86_64 only | $(mb "Twig-$VERSION_NAME-full-x86_64.apk") |
-| \`Twig-$VERSION_NAME-full-armeabi-v7a.apk\` | ⚠️ 32-bit ARM — experimental, untested on hardware | $(mb "Twig-$VERSION_NAME-full-armeabi-v7a.apk") |
+| \`Twig-$VERSION_NAME-full-armeabi-v7a.apk\` | 32-bit ARM only | $(mb "Twig-$VERSION_NAME-full-armeabi-v7a.apk") |
 $NFS_ROW
 
 The \`full\` builds add read-only RAR through \`junrar\`, which is under the UnRAR licence and is not free software — see [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md).
@@ -264,7 +266,7 @@ gh release create "$TAG" --title "Twig $VERSION_NAME" --notes-file "$NOTES" \
   "$OUT/$LIBRE#Twig $VERSION_NAME (libre — free software, what F-Droid builds)" \
   "$OUT/Twig-$VERSION_NAME-full-arm64-v8a.apk#Twig $VERSION_NAME (full — arm64-v8a only)" \
   "$OUT/Twig-$VERSION_NAME-full-x86_64.apk#Twig $VERSION_NAME (full — x86_64 only)" \
-  "$OUT/Twig-$VERSION_NAME-full-armeabi-v7a.apk#Twig $VERSION_NAME (full — armeabi-v7a, experimental)" \
+  "$OUT/Twig-$VERSION_NAME-full-armeabi-v7a.apk#Twig $VERSION_NAME (full — armeabi-v7a)" \
   "${NFS_ASSET[@]}"
 
 # The Binaries: URL in fdroiddata points at the libre APK by name; if that 404s,

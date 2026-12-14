@@ -1,22 +1,23 @@
 <b>One tree, every source</b>
 
-Browse local storage, archives, FTP, SFTP, SMB, WebDAV, S3, restic and Jellyfin/Emby. Copy or compress across sources. Archives expand in place.
+Browse local storage, archives, FTP, SFTP, SMB, WebDAV, S3, NFSv3/v4, restic and Jellyfin/Emby. Copy or compress across sources. Archives expand in place.
 
 <b>Small and resource-conscious</b>
 
-The 1.18.0 libre APK is 10.88 MiB for arm64-v8a + x86_64, including terminal and media player.
+The 1.19.0 libre APK is 11.09 MiB for arm64-v8a + x86_64, including terminal and media player.
 
 <b>Features</b>
 
 <ul>
 <li>Single/dual panes; cross-directory/range/pattern selection; pinned or independent branches; reorder roots, favorites, sites and actions; OLED theme, folder counts, Unix permissions, per-folder views, natural/alphabetical and files-first sorting</li>
+<li>Same-connection server-side copy/move for SFTP, SMB, WebDAV and S3, and server-side moves for FTP, where supported</li>
 <li>Opposite-pane copy/move targets; optional directory structure for transfers/compression; background transfers, retry and resume; local trash with batch restore/purge</li>
 <li>Dual-pane file picking and shared file/text saving; cache remote picks and shares</li>
 <li>Batch rename with text/regex replacement, numbering and previews</li>
 <li>Encrypted ZIP/7z, create tar/tar.gz, Extract to… dialog, faster ZIP/7z batch copies, stream tar.gz/tar.xz/tar.bz2/tar.zst</li>
 <li>File comparison and cross-source folder comparison/sync</li>
-<li>SQLite tables in the tree: search, sort, filter, read-only SQL, BLOB hex previews and CSV export</li>
-<li>Pinch-zoom treemap, scanned sizes and usage bars in the tree; bottom toolbar/address bar, Back navigation/exit choices, completion vibration and foreground notifications</li>
+<li>SQLite tables and views, search, CSV export, local row editing and confirmed SQL changes</li>
+<li>File indexes for offline browsing, instant search and space analysis; pinch-zoom treemap and tree usage bars; configurable toolbar and transfer notifications</li>
 <li>Private space excluded from backups and configuration exports; files are deleted when Twig is uninstalled</li>
 <li>Open as… and default apps; text editor with highlighting, RTL and per-file encoding; external editing for writable local/SAF files; hex, PDF, SVG, image and media viewers; animated GIF/WebP on Android 9+; subtitle styling and configurable video auto-loop</li>
 <li>Music playlists, M3U imports, lyrics and background playback</li>
@@ -42,7 +43,7 @@ The 1.18.0 libre APK is 10.88 MiB for arm64-v8a + x86_64, including terminal and
 
 <b>About this build</b>
 
-F-Droid distributes the free-software <i>libre</i> build with read-only RAR via unrar5j. The developer’s <i>full</i> build uses junrar for broader RAR compatibility. A separate full arm64 APK adds optional NFSv3/v4 support.
+F-Droid’s <i>libre</i> reads single-volume RAR4/RAR5 via unrar5j. The developer’s <i>full</i> uses junrar for broader read-only RAR support.
 
 Twig has no ads, analytics or telemetry. Network access follows your actions. Opened websites may load ads or trackers.
 

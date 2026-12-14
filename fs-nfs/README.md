@@ -1,7 +1,6 @@
 # NFS backend
 
-Full builds include this module by default. Libre builds omit it by default.
-Use `-PwithNfs=true` or `-PwithNfs=false` to override the defaults. NFS JNI keep
+This module is enabled by default. Use `-PwithNfs=false` to omit it. NFS JNI keep
 rules are supplied by this module.
 
 Vendored libnfs: https://github.com/sahlberg/libnfs

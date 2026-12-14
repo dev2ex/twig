@@ -30,7 +30,7 @@ read it when present. Keep one shared guide rather than per-agent copies.
 # Full includes RAR; libre is the F-Droid flavor. Release uses R8/resource shrinking.
 ./gradlew :app:assembleFullRelease
 
-# Full includes NFS. Libre omits it by default.
+# NFS is enabled by default.
 ./gradlew :app:assembleFullRelease -PwithNfs=false  # Omit NFS
 
 # Always verify the actual APK version before installing

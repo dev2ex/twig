@@ -53,10 +53,7 @@ require(buildAbis.isNotEmpty() && buildAbis.all { it in setOf("armeabi-v7a", "ar
     "abis must be a comma-separated list of armeabi-v7a, arm64-v8a or x86_64"
 }
 
-// Full ships NFS by default. The property overrides both distribution defaults.
-val nfsOverride = providers.gradleProperty("withNfs").map { it.toBooleanStrict() }.orNull
-val fullNfs = nfsOverride ?: true
-val libreNfs = nfsOverride ?: false
+val nfsEnabled = providers.gradleProperty("withNfs").map { it.toBooleanStrict() }.getOrElse(true)
 
 // Optional translation filter, e.g. -Planguages=zh or -Planguages=en,ja.
 // Use Android resource qualifiers (pt-rBR, b+zh+Hant); unqualified resources
@@ -79,8 +76,8 @@ android {
         applicationId = "com.twig.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 332
-        versionName = "1.19.0-preview.4"
+        versionCode = 333
+        versionName = "1.19.0"
         vectorDrawables.useSupportLibrary = true
         languages?.let { resourceConfigurations += it }
         // AGP rejects having both `ndk.abiFilters` and `splits.abi` set at once, so
@@ -101,10 +98,10 @@ android {
         register("libre") { dimension = "distribution" }
     }
 
-    listOf("full" to fullNfs, "libre" to libreNfs).forEach { (flavor, enabled) ->
+    listOf("full", "libre").forEach { flavor ->
         sourceSets.getByName(flavor) {
-            java.srcDir(if (enabled) "src/withNfs/kotlin" else "src/withoutNfs/kotlin")
-            if (enabled) res.srcDir("src/withNfs/res")
+            java.srcDir(if (nfsEnabled) "src/withNfs/kotlin" else "src/withoutNfs/kotlin")
+            if (nfsEnabled) res.srcDir("src/withNfs/res")
         }
     }
 
@@ -234,8 +231,7 @@ dependencies {
     implementation(project(":fs-network"))
     implementation(libs.okhttp) // Already shipped by fs-network; website downloads share its TLS policy.
     implementation(project(":fs-smb"))
-    if (fullNfs) "fullImplementation"(project(":fs-nfs"))
-    if (libreNfs) "libreImplementation"(project(":fs-nfs"))
+    if (nfsEnabled) implementation(project(":fs-nfs"))
     implementation(project(":fs-restic"))
     implementation(project(":fs-zstd"))
     implementation(project(":git-lite"))

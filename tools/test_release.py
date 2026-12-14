@@ -153,6 +153,21 @@ with open(os.environ['EVENT_LOG'], 'a') as f:
                             if e.startswith('verify-apks:'))
         self.assertIn('--full-nfs', json.loads(verification))
 
+    def test_both_flavors_include_nfs_in_standard_artifacts(self):
+        path = self.root / 'app/build.gradle.kts'
+        path.write_text(path.read_text() + 'val nfsEnabled = true\n')
+        self.git('add', 'app/build.gradle.kts')
+        self.git('commit', '-qm', 'enable NFS in both flavors')
+        self.git('tag', '-f', 'v1.16.0')
+        result = self.run_script()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        out = self.root / 'build/release/1.16.0'
+        self.assertEqual(5, len(list(out.glob('*.apk'))))
+        self.assertNotIn('downloads include NFS', (out / 'notes.md').read_text())
+        verification = next(e.removeprefix('verify-apks:') for e in self.events()
+                            if e.startswith('verify-apks:'))
+        self.assertIn('--all-nfs', json.loads(verification))
+
     def enable_nfs(self):
         path = self.root / 'app/build.gradle.kts'
         path.write_text(path.read_text() + 'val withNfs = true\n')
