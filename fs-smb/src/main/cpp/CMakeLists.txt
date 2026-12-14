@@ -54,7 +54,7 @@ target_compile_definitions(samba_jni PRIVATE HAVE_CONFIG_H _GNU_SOURCE)
 # both prefixes to "." makes the id depend on content alone.
 # Verify: build the same commit at two different paths, then
 #   readelf -n <lib>.so | grep 'Build ID'   must match.
-target_compile_options(samba_jni PRIVATE -O2 -fvisibility=hidden
+target_compile_options(samba_jni PRIVATE -O2 -fvisibility=hidden -fno-exceptions
     -ffile-prefix-map=${CMAKE_SOURCE_DIR}=.
     -ffile-prefix-map=${CMAKE_BINARY_DIR}=.)
 
