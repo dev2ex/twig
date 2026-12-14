@@ -80,11 +80,10 @@
 
 | 文件 | 适合 |
 |---|---|
-| `Twig-<版本>-full.apk` | **拿不准就选它。** arm64-v8a + x86_64,带只读 RAR |
+| `Twig-<版本>-full.apk` | **拿不准就选它。** arm64-v8a + x86_64，支持只读 RAR 和 NFS |
 | `Twig-<版本>-libre.apk` | 想要彻底的自由软件，使用 unrar5j 只读访问 RAR |
 | `Twig-<版本>-full-arm64-v8a.apk` / `-x86_64.apk` | 只要单一架构、下载更小 |
 | `Twig-<版本>-full-armeabi-v7a.apk` | 32 位 ARM 设备——实验性,未在真机上测试 |
-| `Twig-<版本>-full-nfs-arm64-v8a.apk` | 64 位 ARM 设备，需要 NFS 支持 |
 
 全部用同一把密钥签名,可以互相覆盖安装。证书 SHA-256 为
 `196f633e942bf4f32f875b98c8ff181138256ba329a63364e3a39f154c1a5e62`。
@@ -225,7 +224,7 @@ Bouncy Castle 数据中有 1.16 MiB 来自 `picnic` 后量子签名算法的三�
 - **播放改进：** 一集播放完毕后，「继续观看」保留下一集入口，关闭自动播放时也有效。长按音轨／字幕按钮可静音或切换字幕。网络中断后自动重试；不支持的杜比视界 Profile 7 回退到 HDR10。
 - **网页搜索与网站：** 可配置搜索主页及查询模板，选择系统搜索应用，并按完整主机名共用指定书签的网页设置。网页链接可复制、分享或交给默认浏览器打开。
 - **远程 RAR：** 两个版本均可在支持高效随机读取的来源上按需读取压缩包，无需先下载整个文件。
-- **可选 NFS：** 专用 arm64 full 安装包支持 NFSv3/v4 浏览、写入与断点续传；常规 full/libre 安装包不包含 NFS。
+- **可选 NFS：** 专用 arm64 full 安装包首次支持 NFSv3/v4 浏览、写入与断点续传。
 
 ### 浏览
 
@@ -544,17 +543,10 @@ UDP 探测让另一台 Twig 扫一下就能把它存成连接。
 ./gradlew :app:assembleFullRelease -Planguages=zh   # 中文翻译 + 默认英文
 ```
 
-full 和 libre 默认均不包含 NFS。在应用构建命令后加上 `-PwithNfs=true`，
-即可包含 NFS 后端和连接编辑器：
+full 默认包含 NFS 后端和连接编辑器，libre 默认不包含。
+构建 full 时可用 `-PwithNfs=false` 关闭 NFS，构建 libre 时可用
+`-PwithNfs=true` 启用 NFS。APK 文件名沿用对应版本的命名。
 
-```bash
-./gradlew :app:assembleFullRelease -PwithNfs=true
-# 只构建 arm64 NFS APK（release.sh 使用此方式）：
-./gradlew :app:assembleFullRelease -PwithNfs=true -PabiSplit=true -Pabis=arm64-v8a
-```
-
-此类 APK 的文件名以 `-nfs.apk` 结尾，例如签名后的
-`app/build/outputs/apk/full/release/app-full-release-nfs.apk`。
 包名、版本和签名配置保持一致。不支持 NFS 的构建仍保留已保存的 NFS 连接及其配置备份，
 但隐藏 NFS 根节点和连接编辑器，换回支持 NFS 的构建即可使用。
 
@@ -581,9 +573,9 @@ full 和 libre 默认均不包含 NFS。在应用构建命令后加上 `-PwithNf
 构建实验性的 `armeabi-v7a` APK。R8 开启,libsmb2 与 zstd 的 JNI 入口按名 keep。
 
 准备发布时，在已提交且干净的工作区配置正式签名后，运行 `tools/release.sh`。脚本会
-构建并校验六种 APK（五种常规包，加一个支持 NFS 的 arm64-v8a full 包），在 `build/release/<版本>/` 生成安装包和双语发布说明，不打标签也不推送。
+构建并校验五种 APK（full 和 libre 通用包，以及三种按架构拆分的 full 包），在 `build/release/<版本>/` 生成安装包和双语发布说明，不打标签也不推送。
 `tools/release.sh --publish` 还会打标签、推送并创建 GitHub Release。
-重建尚无 NFS 编译选项的旧标签时，仍只生成原有的五种 APK。
+重建曾单独提供 NFS 安装包的标签时，仍会生成该安装包。
 
 ### 加一种新来源
 

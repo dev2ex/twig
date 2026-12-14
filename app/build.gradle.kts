@@ -1,5 +1,4 @@
 import java.util.Properties
-import com.android.build.gradle.internal.api.BaseVariantOutputImpl
 
 plugins {
     alias(libs.plugins.android.application)
@@ -54,8 +53,10 @@ require(buildAbis.isNotEmpty() && buildAbis.all { it in setOf("armeabi-v7a", "ar
     "abis must be a comma-separated list of armeabi-v7a, arm64-v8a or x86_64"
 }
 
-// Optional in both distributions; ordinary builds keep NFS out of the dependency graph.
-val withNfs = providers.gradleProperty("withNfs").map { it.toBooleanStrict() }.getOrElse(false)
+// Full ships NFS by default. The property overrides both distribution defaults.
+val nfsOverride = providers.gradleProperty("withNfs").map { it.toBooleanStrict() }.orNull
+val fullNfs = nfsOverride ?: true
+val libreNfs = nfsOverride ?: false
 
 // Optional translation filter, e.g. -Planguages=zh or -Planguages=en,ja.
 // Use Android resource qualifiers (pt-rBR, b+zh+Hant); unqualified resources
@@ -100,17 +101,10 @@ android {
         register("libre") { dimension = "distribution" }
     }
 
-    sourceSets.getByName("main") {
-        java.srcDir(if (withNfs) "src/withNfs/kotlin" else "src/withoutNfs/kotlin")
-        if (withNfs) res.srcDir("src/withNfs/res")
-    }
-
-    if (withNfs) {
-        applicationVariants.all {
-            outputs.all {
-                val output = this as BaseVariantOutputImpl
-                output.outputFileName = output.outputFileName.replace(".apk", "-nfs.apk")
-            }
+    listOf("full" to fullNfs, "libre" to libreNfs).forEach { (flavor, enabled) ->
+        sourceSets.getByName(flavor) {
+            java.srcDir(if (enabled) "src/withNfs/kotlin" else "src/withoutNfs/kotlin")
+            if (enabled) res.srcDir("src/withNfs/res")
         }
     }
 
@@ -240,7 +234,8 @@ dependencies {
     implementation(project(":fs-network"))
     implementation(libs.okhttp) // Already shipped by fs-network; website downloads share its TLS policy.
     implementation(project(":fs-smb"))
-    if (withNfs) implementation(project(":fs-nfs"))
+    if (fullNfs) "fullImplementation"(project(":fs-nfs"))
+    if (libreNfs) "libreImplementation"(project(":fs-nfs"))
     implementation(project(":fs-restic"))
     implementation(project(":fs-zstd"))
     implementation(project(":git-lite"))

@@ -30,8 +30,8 @@ read it when present. Keep one shared guide rather than per-agent copies.
 # Full includes RAR; libre is the F-Droid flavor. Release uses R8/resource shrinking.
 ./gradlew :app:assembleFullRelease
 
-# Optional NFS build (excluded from both flavors by default)
-./gradlew :app:assembleFullRelease -PwithNfs=true
+# Full includes NFS. Libre omits it by default.
+./gradlew :app:assembleFullRelease -PwithNfs=false  # Omit NFS
 
 # Always verify the actual APK version before installing
 "$ANDROID_HOME"/build-tools/36.1.0/aapt dump badging \

@@ -7,8 +7,7 @@ Additional permissions and notices are in
 Twig builds in two flavors. **`libre`** (published on F-Droid) is 100% free
 software. **`full`** additionally bundles `junrar` for read-only RAR support;
 that library is **not** free software, and §2.2 applies to `full` only. `libre` uses Apache-2.0 unrar5j for RAR. Other dependencies
-are common to both, except optional libnfs, included only
-when building with `-PwithNfs=true`.
+are common to both, except libnfs, which is included by default in full builds.
 
 This file inventories every third-party component Twig uses, as of
 **1.19.0-preview.4 (versionCode 332)**. Keep it in sync when dependencies change.
@@ -22,7 +21,7 @@ build has local changes to derive version metadata from its autotools files.
 
 | Component | Version | License | Location |
 |---|---|---|---|
-| **libnfs** (optional NFS builds) | 18.0.0 | **LGPL-2.1-or-later**; generated RPC protocol files BSD-2-Clause | `fs-nfs/src/main/cpp/libnfs/` |
+| **libnfs** (NFS-enabled builds) | 18.0.0 | **LGPL-2.1-or-later**; generated RPC protocol files BSD-2-Clause | `fs-nfs/src/main/cpp/libnfs/` |
 | **libsmb2** | 2.3.0 | **LGPL-2.1-or-later** | `fs-smb/src/main/cpp/libsmb2/` |
 | **Zstandard (zstd)** | 1.5.6 | **BSD-3-Clause** or GPL-2.0 (dual; Twig takes BSD-3-Clause) | `fs-zstd/src/main/cpp/zstd/` |
 | **Termux terminal JNI** (`termux.c`) | v0.118.0 | **GPL-3.0-only** | `app/src/main/cpp/termux/` |

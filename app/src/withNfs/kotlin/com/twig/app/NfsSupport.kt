@@ -6,7 +6,7 @@ import com.twig.core.FileSystem
 import com.twig.core.FsRegistry
 import com.twig.fs.nfs.NfsFileSystem
 
-/** Compiled only with -PwithNfs=true. */
+/** Compiled for NFS-enabled distributions. */
 internal object NfsSupport {
     const val enabled = true
 

@@ -14,8 +14,8 @@ All commands and code paths below are relative to the repository root.
 #      F-Droid build.
 ./gradlew :app:assembleFullRelease
 
-# Optional NFS build (full/libre both exclude NFS by default; APK suffix: -nfs.apk)
-./gradlew :app:assembleFullRelease -PwithNfs=true
+# Full includes NFS. Libre omits it by default.
+./gradlew :app:assembleFullRelease -PwithNfs=false  # Omit NFS
 
 # Verify the version with aapt (★ never trust the pipeline's exit code —
 # a failed build can still leave you installing the previous APK)

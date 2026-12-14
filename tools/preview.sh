@@ -70,7 +70,7 @@ for flavor in full libre; do
   cp "app/build/outputs/apk/$flavor/release/app-$flavor-release.apk" "$apk"
   APKS+=("$apk")
 done
-python3 tools/verify-apk.py --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" "${APKS[@]}"
+python3 tools/verify-apk.py --full-nfs --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" "${APKS[@]}"
 
 NOTES="$OUT/notes.md"
 if [ -n "$NOTES_SOURCE" ]; then

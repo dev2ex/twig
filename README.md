@@ -82,11 +82,10 @@ Signed APKs are attached to every [GitHub release](https://github.com/dev2ex/twi
 
 | File | Take it if |
 |---|---|
-| `Twig-<version>-full.apk` | **You are not sure.** arm64-v8a + x86_64, with read-only RAR |
+| `Twig-<version>-full.apk` | **You are not sure.** arm64-v8a + x86_64, with read-only RAR and NFS |
 | `Twig-<version>-libre.apk` | You want free software throughout, with read-only RAR via unrar5j |
 | `Twig-<version>-full-arm64-v8a.apk` / `-x86_64.apk` | You want a smaller download for one architecture |
 | `Twig-<version>-full-armeabi-v7a.apk` | You have a 32-bit ARM device — experimental, untested on hardware |
-| `Twig-<version>-full-nfs-arm64-v8a.apk` | You need NFS on a 64-bit ARM device |
 
 All of them are signed with the same key, so any one installs over any other. The
 certificate's SHA-256 is `196f633e942bf4f32f875b98c8ff181138256ba329a63364e3a39f154c1a5e62`.
@@ -251,7 +250,7 @@ The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / St
 - **Playback:** completed episodes retain the next episode in Continue Watching, even with auto-play off. Long-press audio/subtitle controls to mute or toggle subtitles. Network playback retries interruptions; unsupported Dolby Vision Profile 7 falls back to HDR10.
 - **Web search and websites:** configure a search homepage and query template, choose a system search handler, and optionally share a bookmark's page settings across its exact hostname. Website links offer copy, share and opening in the default browser.
 - **Remote RAR:** both builds read archive data on demand on sources with efficient random access, without downloading the whole archive.
-- **Optional NFS:** the dedicated arm64 full APK supports NFSv3/v4 browsing, writes and resumable transfers. Ordinary full/libre APKs exclude NFS.
+- **Optional NFS:** the dedicated arm64 full APK introduced NFSv3/v4 browsing, writes and resumable transfers.
 
 ### Browsing
 
@@ -689,17 +688,10 @@ Use JDK 21 and the Android SDK/NDK versions pinned in `app/build.gradle.kts`.
 ./gradlew :app:assembleFullRelease -Planguages=zh   # Chinese translations + default English
 ```
 
-NFS is excluded by default from both full and libre builds. Add `-PwithNfs=true`
-to any app build task to include the NFS backend and its connection editor:
+Full builds include the NFS backend and its connection editor by default.
+Libre builds omit NFS by default. Use `-PwithNfs=false` to omit it from full
+or `-PwithNfs=true` to include it in libre. APK filenames follow the flavor.
 
-```bash
-./gradlew :app:assembleFullRelease -PwithNfs=true
-# Only the arm64 NFS APK (used by release.sh):
-./gradlew :app:assembleFullRelease -PwithNfs=true -PabiSplit=true -Pabis=arm64-v8a
-```
-
-These APKs use an `-nfs.apk` filename suffix (for example,
-`app/build/outputs/apk/full/release/app-full-release-nfs.apk` when signed).
 The package name, version and signing configuration stay the same. Saved NFS
 connections remain in configuration backups when using a build without NFS,
 but their root and connection editor are hidden until NFS is enabled again.
@@ -729,8 +721,7 @@ built by default. The opt-in ABI split also builds experimental `armeabi-v7a` AP
 R8 is enabled, and JNI entry points for libsmb2 and zstd are kept by name.
 
 For a release rehearsal, run `tools/release.sh` from a clean, committed tree with
-release signing configured. It builds and verifies six APKs (the five standard
-builds plus full with NFS for arm64-v8a) and generates
+release signing configured. It builds and verifies five APKs (combined full and libre, plus three per-ABI full builds) and generates
 bilingual release notes under `build/release/<version>/`, without tagging or pushing.
 `tools/release.sh --publish` also tags, pushes and creates the GitHub release.
 Both modes build from a fresh detached git checkout, with Gradle build and
@@ -741,7 +732,7 @@ To rebuild an existing release, run `tools/release.sh --tag v1.16.0` (optionally
 with `--offline`). This uses the tag even if the current checkout has newer or
 uncommitted work. It keeps the original release files and writes the verified
 APKs, notes and source commit to `build/release/1.16.0/rebuild.<suffix>/`.
-Tags predating the optional NFS build retain their original five-APK set.
+Tags that shipped a separate NFS APK still produce it when rebuilt.
 The build checkout stays under `build/release-checkouts/` for inspection, including
 R8 mappings. Builds use this machine's `local.properties` and `keystore.properties`;
 use an absolute `storeFile` path in the latter. Tag rebuilds cannot publish or

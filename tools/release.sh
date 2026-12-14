@@ -2,7 +2,7 @@
 #
 # Tag the current commit and publish a GitHub release.
 #
-# Builds the standard APKs plus an arm64 NFS APK, checks every one, writes the
+# Builds the distribution APKs, checks every one, writes the
 # release notes from the changelog, and only then tags and publishes.
 #
 #   tools/release.sh              build, verify, show what would be published
@@ -129,8 +129,13 @@ printf 'tag=%s\ncommit=%s\ncheckout=%s\n' "$TAG" "$COMMIT" "$BUILD_ROOT" > "$OUT
 
 # Separate passes: AGP refuses to have both ndk.abiFilters and splits.abi set, so the
 # combined APK and the per-ABI ones cannot come out of one invocation.
+NFS_VERIFY=()
+if grep -q '^val fullNfs =' app/build.gradle.kts; then
+  NFS_VERIFY+=(--full-nfs)
+fi
+
 say "Building the combined APKs"
-JAVA_HOME="$JDK" ./gradlew clean :app:assembleFullRelease :app:assembleLibreRelease -PwithNfs=false "${GRADLE_ARGS[@]}"
+JAVA_HOME="$JDK" ./gradlew clean :app:assembleFullRelease :app:assembleLibreRelease "${GRADLE_ARGS[@]}"
 cp app/build/outputs/apk/full/release/app-full-release.apk   "$OUT/Twig-$VERSION_NAME-full.apk"
 cp app/build/outputs/apk/libre/release/app-libre-release.apk "$OUT/Twig-$VERSION_NAME-libre.apk"
 # Preserve the combined APK mappings before the split build's clean task.
@@ -141,14 +146,13 @@ for flavor in full libre; do
 done
 
 say "Building the per-ABI APKs"
-JAVA_HOME="$JDK" ./gradlew clean :app:assembleFullRelease -PabiSplit=true -PwithNfs=false "${GRADLE_ARGS[@]}"
+JAVA_HOME="$JDK" ./gradlew clean :app:assembleFullRelease -PabiSplit=true "${GRADLE_ARGS[@]}"
 for abi in arm64-v8a armeabi-v7a x86_64; do
   cp "app/build/outputs/apk/full/release/app-full-$abi-release.apk" \
      "$OUT/Twig-$VERSION_NAME-full-$abi.apk"
 done
 
-# Older release tags predate the optional backend; rebuilding them keeps their
-# original five-APK set. Inspect the checked-out source, not the calling tree.
+# Rebuild the extra APK for tags that shipped NFS as a separate download.
 NFS=
 if grep -q '^val withNfs =' app/build.gradle.kts; then
   say "Building the arm64 NFS APK"
@@ -164,7 +168,7 @@ fi
 
 say "Verifying"
 python3 "$ROOT/tools/verify-apk.py" \
-  --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
+  --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" "${NFS_VERIFY[@]}" \
   "$OUT"/*.apk
 
 # ---------------------------------------------------------------------- notes
@@ -176,6 +180,9 @@ mb()  { printf '%.2f MB' "$(echo "scale=4; $(stat -c %s "$OUT/$1") / 1048576" | 
 
 NFS_ROW=
 NFS_NOTE=
+if [ "${#NFS_VERIFY[@]}" -gt 0 ]; then
+  NFS_NOTE='All `full` downloads include NFS support.'
+fi
 if [ -n "$NFS" ]; then
   NFS_ROW="| \`$NFS\` | 64-bit ARM with optional NFS support | $(mb "$NFS") |"
   NFS_NOTE='The `full-nfs-arm64-v8a` download adds NFS support. The other downloads exclude NFS.'
@@ -203,7 +210,7 @@ cat >> "$NOTES" <<EOF
 | \`Twig-$VERSION_NAME-full-armeabi-v7a.apk\` | ⚠️ 32-bit ARM — experimental, untested on hardware | $(mb "Twig-$VERSION_NAME-full-armeabi-v7a.apk") |
 $NFS_ROW
 
-The \`full\` builds add read-only RAR through \`junrar\`, which is under the UnRAR licence and is not free software — see [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md). The flavours differ in RAR alone.
+The \`full\` builds add read-only RAR through \`junrar\`, which is under the UnRAR licence and is not free software — see [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md).
 
 $NFS_NOTE
 

@@ -1,11 +1,8 @@
-# Optional NFS backend
+# NFS backend
 
-App builds exclude this module by default. Use
-`./gradlew :app:assembleFullRelease -PwithNfs=true` (or the equivalent libre/debug
-task) to enable it. Enabled APK filenames end in `-nfs.apk`. The switch selects
-an app source directory and dependency, rather than changing the distribution
-flavors; full and libre still differ only in RAR. NFS JNI keep rules are supplied
-by this module, so ordinary builds have no dependency on its classes or native library.
+Full builds include this module by default. Libre builds omit it by default.
+Use `-PwithNfs=true` or `-PwithNfs=false` to override the defaults. NFS JNI keep
+rules are supplied by this module.
 
 Vendored libnfs: https://github.com/sahlberg/libnfs
 Commit: 2d368ade3e30c4782d54a63efc4d029c6fc75dff
