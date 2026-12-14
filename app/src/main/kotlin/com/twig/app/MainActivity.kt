@@ -1415,6 +1415,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             }
             true
         }
+        R.id.action_entry_menu_items -> {
+            com.twig.app.ui.EntryMenuItemsDialog.show(this)
+            true
+        }
         R.id.action_root_items -> {
             showRootItemsDialog(); true
         }

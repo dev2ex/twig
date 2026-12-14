@@ -1307,4 +1307,6 @@
     <string name="sqlite_add_row">Adicionar linha</string>
     <string name="sqlite_delete_row_confirm">Excluir esta linha do banco de dados?</string>
     <string name="index_instant_empty">Nenhum índice salvo</string>
+    <string name="settings_entry_menu">Menus de arquivos e pastas</string>
+    <string name="entry_menu_empty">Nenhuma opção de menu para exibir</string>
 </resources>

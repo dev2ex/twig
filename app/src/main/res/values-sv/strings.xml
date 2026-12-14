@@ -452,4 +452,7 @@
     <string name="info_permission_group">Grupp</string>
     <string name="info_permission_others">Övriga</string>
     <string name="viewer_markdown_soft_breaks">Behåll mjuka radbrytningar</string>
+    <string name="media_folders">Mappar</string>
+    <string name="settings_entry_menu">Fil- och mappmenyer</string>
+    <string name="entry_menu_empty">Inga menyalternativ att visa</string>
 </resources>

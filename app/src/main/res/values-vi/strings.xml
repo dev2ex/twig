@@ -1318,4 +1318,6 @@
     <string name="sqlite_add_row">Thêm hàng</string>
     <string name="sqlite_delete_row_confirm">Xóa hàng này khỏi cơ sở dữ liệu?</string>
     <string name="index_instant_empty">Không có chỉ mục đã lưu</string>
+    <string name="settings_entry_menu">Menu tệp và thư mục</string>
+    <string name="entry_menu_empty">Không có mục menu nào để hiển thị</string>
 </resources>

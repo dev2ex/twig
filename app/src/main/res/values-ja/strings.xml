@@ -1325,4 +1325,6 @@
     <string name="sqlite_add_row">行を追加</string>
     <string name="sqlite_delete_row_confirm">この行をデータベースから削除しますか？</string>
     <string name="index_instant_empty">保存済みのインデックスがありません</string>
+    <string name="settings_entry_menu">ファイルとフォルダーのメニュー</string>
+    <string name="entry_menu_empty">表示できるメニュー項目がありません</string>
 </resources>

@@ -141,6 +141,25 @@ object Prefs {
         edit.apply()
     }
 
+    private const val ENTRY_MENU_ITEM_ORDER = "entry_menu_item_order"
+    private const val HIDDEN_FILE_MENU_ITEMS = "hidden_file_menu_items"
+    private const val HIDDEN_FOLDER_MENU_ITEMS = "hidden_folder_menu_items"
+
+    fun hiddenEntryMenuItems(ctx: Context, folder: Boolean): Set<String> =
+        sp(ctx).getStringSet(if (folder) HIDDEN_FOLDER_MENU_ITEMS else HIDDEN_FILE_MENU_ITEMS, null).orEmpty()
+
+    fun entryMenuItemOrder(ctx: Context): List<String> =
+        sp(ctx).getString(ENTRY_MENU_ITEM_ORDER, null)?.split(',').orEmpty()
+
+    fun setEntryMenuItems(ctx: Context, order: List<String>, files: Set<String>, folders: Set<String>) {
+        val edit = sp(ctx).edit()
+        if (order.isEmpty()) edit.remove(ENTRY_MENU_ITEM_ORDER)
+        else edit.putString(ENTRY_MENU_ITEM_ORDER, order.joinToString(","))
+        edit.putStringSet(HIDDEN_FILE_MENU_ITEMS, files)
+            .putStringSet(HIDDEN_FOLDER_MENU_ITEMS, folders)
+            .apply()
+    }
+
     fun selectionPatterns(ctx: Context): List<String> {
         val raw = sp(ctx).getString(KEY_SELECTION_PATTERNS, null) ?: return emptyList()
         val patterns = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()

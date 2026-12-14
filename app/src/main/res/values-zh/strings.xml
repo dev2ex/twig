@@ -1359,4 +1359,6 @@
     <string name="sqlite_add_row">添加行</string>
     <string name="sqlite_delete_row_confirm">从数据库中删除此行？</string>
     <string name="index_instant_empty">没有已保存的索引</string>
+    <string name="settings_entry_menu">文件和文件夹菜单</string>
+    <string name="entry_menu_empty">没有可显示的菜单项</string>
 </resources>

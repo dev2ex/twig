@@ -1291,4 +1291,6 @@
     <string name="sqlite_add_row">Zeile hinzufügen</string>
     <string name="sqlite_delete_row_confirm">Diese Zeile aus der Datenbank löschen?</string>
     <string name="index_instant_empty">Keine gespeicherten Indizes</string>
+    <string name="settings_entry_menu">Datei- und Ordnermenüs</string>
+    <string name="entry_menu_empty">Keine Menüeinträge zum Anzeigen</string>
 </resources>

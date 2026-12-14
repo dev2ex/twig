@@ -74,6 +74,20 @@ requests the second page after metadata finishes loading, falling back to Basic
 for one-page cards. Quit is appended to the default action order and hidden by
 default; tapping uses the menu confirmation policy, while holding quits immediately.
 
+## File and folder menus
+
+The main menu and Settings open the same File and Folder dialog for single-entry
+long-press menus. Dragging a handle changes the order shared by both columns.
+Shared actions have independent visibility checkboxes. Actions that apply to just
+one entry type leave the other column blank. Both panes and regular treemap tiles
+use these choices. Availability depends on the entry and source capabilities.
+Specialized actions such as SQL queries, package management and storage grants
+keep their original slots when configurable actions move. Visibility is applied
+after ordering, so hidden items leave no gaps.
+All actions start visible in their built-in menu order. Reset restores the draft
+defaults, and OK saves the order and both columns to `twig_prefs` for configuration
+backups.
+
 ## Settings and recreation
 
 Settings: `SettingsActivity` (a hand-written standalone settings page: display / grid

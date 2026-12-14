@@ -1328,4 +1328,6 @@
     <string name="sqlite_add_row">新增資料列</string>
     <string name="sqlite_delete_row_confirm">要從資料庫刪除這筆資料嗎？</string>
     <string name="index_instant_empty">沒有已儲存的索引</string>
+    <string name="settings_entry_menu">檔案和資料夾選單</string>
+    <string name="entry_menu_empty">沒有可顯示的選單項目</string>
 </resources>

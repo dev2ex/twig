@@ -1316,4 +1316,6 @@
     <string name="sqlite_add_row">Satır ekle</string>
     <string name="sqlite_delete_row_confirm">Bu satır veritabanından silinsin mi?</string>
     <string name="index_instant_empty">Kaydedilmiş dizin yok</string>
+    <string name="settings_entry_menu">Dosya ve klasör menüleri</string>
+    <string name="entry_menu_empty">Gösterilecek menü öğesi yok</string>
 </resources>

@@ -1434,4 +1434,6 @@
     <string name="sqlite_add_row">Add row</string>
     <string name="sqlite_delete_row_confirm">Delete this row from the database?</string>
     <string name="index_instant_empty">No saved indexes</string>
+    <string name="settings_entry_menu">File and folder menus</string>
+    <string name="entry_menu_empty">No menu items to show</string>
 </resources>

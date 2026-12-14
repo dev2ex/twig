@@ -1291,4 +1291,6 @@
     <string name="info_permission_owner">Propriétaire</string>
     <string name="info_permission_group">Groupe</string>
     <string name="info_permission_others">Autres</string>
+    <string name="settings_entry_menu">Menus des fichiers et des dossiers</string>
+    <string name="entry_menu_empty">Aucun élément de menu à afficher</string>
 </resources>

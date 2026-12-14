@@ -1290,4 +1290,6 @@
     <string name="sqlite_add_row">Tambah baris</string>
     <string name="sqlite_delete_row_confirm">Hapus baris ini dari basis data?</string>
     <string name="index_instant_empty">Tidak ada indeks tersimpan</string>
+    <string name="settings_entry_menu">Menu file dan folder</string>
+    <string name="entry_menu_empty">Tidak ada item menu untuk ditampilkan</string>
 </resources>

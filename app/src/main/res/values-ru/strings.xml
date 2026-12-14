@@ -1361,4 +1361,6 @@
     <string name="sqlite_add_row">Добавить строку</string>
     <string name="sqlite_delete_row_confirm">Удалить эту строку из базы данных?</string>
     <string name="index_instant_empty">Нет сохранённых индексов</string>
+    <string name="settings_entry_menu">Меню файлов и папок</string>
+    <string name="entry_menu_empty">Нет пунктов меню для отображения</string>
 </resources>

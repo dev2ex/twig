@@ -305,6 +305,8 @@ class SettingsActivity : TwigActivity() {
             set = { Prefs.setBackAction(this, Prefs.BackAction.entries[it]) },
         )
 
+        addRow(getString(R.string.settings_entry_menu), null) { EntryMenuItemsDialog.show(this) }
+
         section(getString(R.string.action_view_mode))
         choiceRow(
             getString(R.string.action_view_mode),

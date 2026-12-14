@@ -49,6 +49,7 @@ import com.twig.app.PrivShell
 import com.twig.app.Privileged
 import com.twig.app.MainActivity
 import com.twig.app.OpenFiles
+import com.twig.app.EntryMenuItem
 import com.twig.app.Prefs
 import com.twig.app.R
 import com.twig.app.SafFileSystem
@@ -551,7 +552,7 @@ class PaneFragment : Fragment() {
     private fun addSelectionReview(actions: ArrayList<MenuAct>) {
         if (mapMode) return
         val count = checkedFiles().size
-        if (count > 0) actions.item(getString(R.string.title_selected_count, count), R.drawable.ic_sel_check) { showCheckedItems() }
+        if (count > 0) actions.entryItem(EntryMenuItem.SELECTION, getString(R.string.title_selected_count, count)) { showCheckedItems() }
     }
 
     private fun showCheckedItems() {
@@ -1508,14 +1509,14 @@ class PaneFragment : Fragment() {
 
     private fun showTreemapMenu(e: TreemapEntry) {
         val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.action_select), R.drawable.ic_sel_check) { toggleMapSelection(e) }
+        actions.entryItem(EntryMenuItem.SELECT) { toggleMapSelection(e) }
         actions += commonFileActions(e.file, includeDelete = false)
         // The tile menu's own Delete (with the size confirmation dialog) also has to check whether the source is mutable — the common
         // delete in commonFileActions has already checked it; this one is a separate path, missing the check leaves a delete entry on read-only sources.
         if (e.file.isMutable()) {
-            actions.item(getString(R.string.action_delete), R.drawable.ic_delete, DANGER) { confirmDeleteEntry(e) }
+            actions.entryItem(EntryMenuItem.DELETE, tint = DANGER) { confirmDeleteEntry(e) }
         }
-        showActionMenu(requireContext(), e.name, actions) {
+        showEntryMenu(e.file, e.name, actions) {
             noteSourceDirs(listOf(e.file))
         }
     }
@@ -3314,6 +3315,25 @@ class PaneFragment : Fragment() {
         host?.siblingOf(this)?.viewModel?.refreshTrash()
     }
 
+    private fun MutableList<MenuAct>.entryItem(
+        item: EntryMenuItem,
+        label: String = getString(item.label),
+        tint: Int = R.color.menu_icon,
+        run: () -> Unit,
+    ) {
+        add(MenuAct(label, item.icon, tint, entryItem = item, run = run))
+    }
+
+    private fun showEntryMenu(file: XFile, title: String, actions: List<MenuAct>, onSelected: (() -> Unit)? = null) {
+        val context = requireContext()
+        val visible = entryMenuActions(context, file.isDir, actions)
+        if (visible.isEmpty()) {
+            toast(getString(R.string.entry_menu_empty))
+        } else {
+            showActionMenu(context, title, visible, onSelected)
+        }
+    }
+
     private fun longClickFile(node: PaneViewModel.FileNode) {
         if (node.file.scheme == "trash") {
             val selected = adapter.selectedItems()
@@ -3323,9 +3343,9 @@ class PaneFragment : Fragment() {
         }
         if (node.file.isDir && node.file.scheme.startsWith("git")) {
             val actions = ArrayList<MenuAct>()
-            actions.item(getString(R.string.action_refresh), R.drawable.ic_refresh) { viewModel.refreshNode(node) }
-            actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSearch(node.file) }
-            showActionMenu(requireContext(), node.file.name, actions)
+            actions.entryItem(EntryMenuItem.REFRESH) { viewModel.refreshNode(node) }
+            actions.entryItem(EntryMenuItem.SEARCH) { promptSearch(node.file) }
+            showEntryMenu(node.file, node.file.name, actions)
             return
         }
         if (node.label != null) { rootNodeMenu(node); return } // Top-level storage nodes take the "non-mutable directory" path.
@@ -3339,14 +3359,14 @@ class PaneFragment : Fragment() {
         }
         // Tree-node-only items + the generic items shared with the treemap.
         val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.action_select), R.drawable.ic_sel_check) { adapter.toggleSelection(node) }
-        actions.item(getString(R.string.file_info), R.drawable.ic_info) { viewModel.toggleInfo(node) }
+        actions.entryItem(EntryMenuItem.SELECT) { adapter.toggleSelection(node) }
+        actions.entryItem(EntryMenuItem.INFO) { viewModel.toggleInfo(node) }
         if (node.expandable) {
-            actions.item(getString(R.string.action_refresh), R.drawable.ic_refresh) { viewModel.refreshNode(node) }
+            actions.entryItem(EntryMenuItem.REFRESH) { viewModel.refreshNode(node) }
         }
         if (viewModel.isSqlite(node.file, node.key)) {
             actions.item(getString(R.string.sqlite_sql_query), R.drawable.ic_terminal) { promptSqliteSql(node) }
-            actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSqliteSearch(node) }
+            actions.entryItem(EntryMenuItem.SEARCH) { promptSqliteSearch(node) }
         }
         if (OpenFiles.isInstallable(node.file)) {
             actions.item(getString(R.string.open_as_archive), R.drawable.ic_file_archive) {
@@ -3358,18 +3378,18 @@ class PaneFragment : Fragment() {
             // ★ Both "New" entries have to check writability: on read-only sources (media server / restic / archive / git view …) we currently
             // still expose the entry and a tap only errors out. Previously only "New text file" had the check.
             if (node.file.isWritableDir()) {
-                actions.item(getString(R.string.action_new_folder), R.drawable.ic_new_folder) {
+                actions.entryItem(EntryMenuItem.NEW_FOLDER) {
                     performNewFolder(node.file)
                 }
-                actions.item(getString(R.string.action_new_text), R.drawable.ic_file_doc) {
+                actions.entryItem(EntryMenuItem.NEW_TEXT) {
                     performNewTextFile(node.file)
                 }
             }
-            actions.item(getString(R.string.strip_map), R.drawable.ic_treemap) { enterTreemap(node.file) }
-            actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSearch(node.file) }
+            actions.entryItem(EntryMenuItem.TREEMAP) { enterTreemap(node.file) }
+            actions.entryItem(EntryMenuItem.SEARCH) { promptSearch(node.file) }
         }
         actions += commonFileActions(node.file, sourceNode = node)
-        showActionMenu(requireContext(), node.file.name, actions) {
+        showEntryMenu(node.file, node.file.name, actions) {
             noteSourceDirs(listOf(node.file))
         }
     }
@@ -3481,32 +3501,32 @@ class PaneFragment : Fragment() {
         addSelectionReview(actions)
         if (file.isDir) {
             if (com.twig.app.index.FileIndexes.supports(file)) {
-                actions.item(getString(R.string.index_generate), R.drawable.ic_refresh) { showGenerateIndex(requireActivity(), viewLifecycleOwner, file) }
+                actions.entryItem(EntryMenuItem.GENERATE_INDEX) { showGenerateIndex(requireActivity(), viewLifecycleOwner, file) }
                 viewModel.portableIndexFile(file)?.let { index ->
                     val label = if (index.lastModified > 0) getString(R.string.index_import_dated, Format.time(index.lastModified, requireContext()))
                         else getString(R.string.index_import)
-                    actions.item(label, R.drawable.ic_refresh) { showImportIndex(requireContext(), viewLifecycleOwner, file, index) }
+                    actions.entryItem(EntryMenuItem.IMPORT_INDEX, label) { showImportIndex(requireContext(), viewLifecycleOwner, file, index) }
                 }
             }
             if (file.scheme == "file" || viewModel.isConnScheme(file.scheme)) {
-                actions.item(getString(R.string.treemap_reveal), R.drawable.ic_pane_to_right) {
+                actions.entryItem(EntryMenuItem.REVEAL) {
                     revealInSibling(file)
                 }
             }
-            actions.item(getString(R.string.slideshow), R.drawable.ic_play) { startSlideshow(file) }
+            actions.entryItem(EntryMenuItem.SLIDESHOW) { startSlideshow(file) }
             if (file.scheme == "file" && com.twig.git.GitRepo.isRepo(java.io.File(file.path))) {
                 actions.item("Git", R.drawable.ic_git) { GitActivity.start(requireContext(), file.path) }
             }
             // Local directory: open a local shell at this working directory (system-provided mksh + toybox).
             if (includeShell && file.scheme == "file") {
-                actions.item(getString(R.string.terminal_here), R.drawable.ic_terminal) {
+                actions.entryItem(EntryMenuItem.TERMINAL) {
                     TerminalActivity.startLocal(requireContext(), file.path)
                 }
                 // When privileged access is on, **add a separate entry** instead of changing the existing one's behavior — silently
                 // swapping a plain shell for root lets the user think they're trying commands under the app's uid, when a single
                 // `rm` would be wiping the whole disk. The identity is in the menu text, so the user knows where they're going before tapping.
-                privTerminalLabel()?.let { (label, mode) ->
-                    actions.item(label, R.drawable.ic_terminal) {
+                privTerminalItem()?.let { (item, mode) ->
+                    actions.entryItem(item) {
                         TerminalActivity.startLocal(requireContext(), file.path, mode)
                     }
                 }
@@ -3518,18 +3538,18 @@ class PaneFragment : Fragment() {
                 // The shell needs the server's own path, which differs from the one on
                 // screen when the connection is rooted at a sub-directory (Connections.shellPath).
                 val shellDir = Connections.shellPath(file.scheme, file.path)
-                actions.item(getString(R.string.terminal_here), R.drawable.ic_terminal) {
+                actions.entryItem(EntryMenuItem.TERMINAL) {
                     TerminalActivity.start(requireContext(), file.scheme, file.name, shellDir)
                 }
                 viewModel.connOf(file.scheme)?.let { conn ->
-                    actions.item(getString(R.string.cmd_shortcut), R.drawable.ic_play) {
+                    actions.entryItem(EntryMenuItem.COMMAND) {
                         showCommandDialog(conn, file.scheme, shellDir, getString(R.string.cmd_title_dir, file.name))
                     }
                 }
             }
-            actions.item(getString(R.string.action_pin_shortcut), R.drawable.ic_shortcut) { pinFileShortcut(file) }
+            actions.entryItem(EntryMenuItem.SHORTCUT) { pinFileShortcut(file) }
             // WiFi sharing this directory: scope is passed straight through, no need to pick it in the main menu.
-            actions.item(getString(R.string.share_dir_menu), R.drawable.ic_share_wifi) {
+            actions.entryItem(EntryMenuItem.SHARE_FOLDER) {
                 (activity as? androidx.appcompat.app.AppCompatActivity)
                     ?.let { ShareDialogs.show(it, file) }
             }
@@ -3537,60 +3557,60 @@ class PaneFragment : Fragment() {
             // App entries have package-specific actions. The tree menu supplies archive browsing.
             actions.item(getString(R.string.apps_launch), R.drawable.ic_play) { launchApp(file) }
             actions.item(getString(R.string.apps_app_info), R.drawable.ic_info) { openAppInfo(file) }
-            actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFile(file) }
+            actions.entryItem(EntryMenuItem.SHARE_FILE) { shareFile(file) }
             if (!isSystemApp(file)) {
                 actions.item(getString(R.string.apps_uninstall), R.drawable.ic_delete, DANGER) {
                     uninstallApps(listOf(file))
                 }
             }
         } else {
-            actions.item(getString(R.string.open_with_external), R.drawable.ic_open_with) { openExternal(file) }
-            actions.item(getString(R.string.open_as), R.drawable.ic_tune) { showOpenAsMenu(file, sourceNode) }
-            actions.item(getString(R.string.action_pin_shortcut), R.drawable.ic_shortcut) { pinFileOpenShortcut(file) }
-            actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFile(file) }
+            actions.entryItem(EntryMenuItem.OPEN_WITH) { openExternal(file) }
+            actions.entryItem(EntryMenuItem.OPEN_AS) { showOpenAsMenu(file, sourceNode) }
+            actions.entryItem(EntryMenuItem.SHORTCUT) { pinFileOpenShortcut(file) }
+            actions.entryItem(EntryMenuItem.SHARE_FILE) { shareFile(file) }
         }
         if (includeFavorite) {
             viewModel.favoriteFrom(file)?.let { fav ->
-                actions.item(getString(R.string.action_add_favorite), R.drawable.ic_star) {
+                actions.entryItem(EntryMenuItem.FAVORITE) {
                     viewModel.addFavorite(fav); toast(getString(R.string.msg_added_favorite))
                 }
             }
         }
         if (file.isDir || Thumbs.canThumb(file)) {
-            actions.item(getString(R.string.action_refresh_thumb), R.drawable.ic_file_image) {
+            actions.entryItem(EntryMenuItem.REFRESH_THUMB) {
                 refreshThumb(listOf(file))
             }
         }
         // Just stash, don't touch the source — the favorite row set (includeEdit=false) is included too, so a favorite directory can be pasted elsewhere too.
-        actions.item(getString(R.string.action_clip_add), R.drawable.ic_clipboard) { addToClipboard(listOf(file)) }
+        actions.entryItem(EntryMenuItem.CLIPBOARD) { addToClipboard(listOf(file)) }
         // ★ Copy / pack are **pure read-source** and always allowed; move (the "delete source" step) / rename / delete require the source
         // to be mutable — media servers, restic, 7z/RAR, git view, "Apps" all have writable() == false. (App entries'
         // "delete" semantics is uninstall, already covered by the "Uninstall" entry above.)
         // Move has another rule: the document tree root can't be deleted (see [isMovableSource]), but copy is still allowed.
         if (includeCopy) {
-            actions.item(getString(R.string.strip_copy), R.drawable.ic_copy) {
+            actions.entryItem(EntryMenuItem.COPY) {
                 performCopy(listOf(file), move = false)
             }
             val archiveScheme = com.twig.fs.archive.Archives.schemeFor(file)
             if (file.isReadable && archiveScheme != null &&
                 runCatching { FsRegistry.of(archiveScheme) is com.twig.fs.archive.ArchiveFileSystem }.getOrDefault(false)) {
-                actions.item(getString(R.string.extract_to), R.drawable.ic_file_archive) { performExtract(file) }
+                actions.entryItem(EntryMenuItem.EXTRACT) { performExtract(file) }
             }
         }
         if (includeEdit) {
             val mutable = file.isMutable()
             if (file.isMovableSource()) {
-                actions.item(getString(R.string.strip_move), R.drawable.ic_move) {
+                actions.entryItem(EntryMenuItem.MOVE) {
                     performCopy(listOf(file), move = true)
                 }
             }
-            actions.item(getString(R.string.strip_compress), R.drawable.ic_compress) {
+            actions.entryItem(EntryMenuItem.COMPRESS) {
                 performCompressFromMenu(listOf(file), file)
             }
             if (mutable) {
-                actions.item(getString(R.string.strip_rename), R.drawable.ic_rename) { performRename(file) }
+                actions.entryItem(EntryMenuItem.RENAME) { performRename(file) }
                 if (includeDelete) {
-                    actions.item(getString(R.string.action_delete), R.drawable.ic_delete, DANGER) {
+                    actions.entryItem(EntryMenuItem.DELETE, tint = DANGER) {
                         performDelete(listOf(file))
                     }
                 }
@@ -3822,20 +3842,20 @@ class PaneFragment : Fragment() {
     ): ArrayList<MenuAct> {
         val actions = ArrayList<MenuAct>()
         if (adapter.hasChildren(node)) {
-            actions.item(getString(R.string.action_select_all), R.drawable.ic_sel_check) {
+            actions.entryItem(EntryMenuItem.SELECT_ALL) {
                 adapter.toggleChildrenSelection(node)
             }
         }
-        actions.item(getString(R.string.file_info), R.drawable.ic_info) { viewModel.toggleInfo(target) }
-        actions.item(getString(R.string.action_refresh), R.drawable.ic_refresh, run = refresh)
+        actions.entryItem(EntryMenuItem.INFO) { viewModel.toggleInfo(target) }
+        actions.entryItem(EntryMenuItem.REFRESH, run = refresh)
         if (target.isWritableDir()) {
-            actions.item(getString(R.string.action_new_folder), R.drawable.ic_new_folder) {
+            actions.entryItem(EntryMenuItem.NEW_FOLDER) {
                 performNewFolder(target)
             }
-            actions.item(getString(R.string.action_new_text), R.drawable.ic_file_doc) { performNewTextFile(target) }
+            actions.entryItem(EntryMenuItem.NEW_TEXT) { performNewTextFile(target) }
         }
-        actions.item(getString(R.string.strip_map), R.drawable.ic_treemap) { enterTreemap(target) }
-        actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSearch(target) }
+        actions.entryItem(EntryMenuItem.TREEMAP) { enterTreemap(target) }
+        actions.entryItem(EntryMenuItem.SEARCH) { promptSearch(target) }
         if (supportsGoto(target, viewModel.connOf(target.scheme))) {
             actions.item(getString(R.string.action_goto_path), R.drawable.ic_goto) {
                 promptGoto(node.key, target)
@@ -3864,7 +3884,7 @@ class PaneFragment : Fragment() {
                 host?.openSafPicker(uri)
             }
         }
-        showActionMenu(requireContext(), node.label ?: node.file.name, actions)
+        showEntryMenu(node.file, node.label ?: node.file.name, actions)
     }
 
     /**
@@ -3885,7 +3905,7 @@ class PaneFragment : Fragment() {
         actions.item(getString(R.string.action_remove_saf), R.drawable.ic_close, DANGER) {
             confirmRemoveSaf(node.file)
         }
-        showActionMenu(requireContext(), node.file.name, actions)
+        showEntryMenu(node.file, node.file.name, actions)
     }
 
     private fun confirmRemoveSaf(file: XFile) {
@@ -4332,15 +4352,15 @@ class PaneFragment : Fragment() {
      * [PrivShell.available] layer is because "file access can elevate" doesn't equal "a terminal can launch":
      * the Shizuku route also needs to fetch the rish dex from its APK.
      */
-    private fun privTerminalLabel(): Pair<String, Int>? {
+    private fun privTerminalItem(): Pair<EntryMenuItem, Int>? {
         val mode = Privileged.active
         if (mode == Privileged.OFF) return null
         if (!PrivShell.available(requireContext(), mode)) return null
-        val label = when (mode) {
-            Privileged.ROOT -> getString(R.string.terminal_here_root)
-            else -> getString(R.string.terminal_here_shizuku)
+        val item = when (mode) {
+            Privileged.ROOT -> EntryMenuItem.ROOT_TERMINAL
+            else -> EntryMenuItem.SHIZUKU_TERMINAL
         }
-        return label to mode
+        return item to mode
     }
 
     /**

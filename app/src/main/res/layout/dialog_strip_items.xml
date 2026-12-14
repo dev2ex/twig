@@ -16,12 +16,14 @@
         android:orientation="horizontal">
 
         <TextView
+            android:id="@+id/first_column"
             android:layout_width="72dp"
             android:layout_height="wrap_content"
             android:gravity="center"
             android:text="@string/strip_column_toolbar" />
 
         <TextView
+            android:id="@+id/second_column"
             android:layout_width="48dp"
             android:layout_height="wrap_content"
             android:gravity="center"

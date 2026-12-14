@@ -1,13 +1,10 @@
 package com.twig.app.ui
 
-import android.annotation.SuppressLint
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.ViewGroup
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.twig.app.RootItems
 import com.twig.app.Prefs
@@ -24,10 +21,7 @@ object RootItemsDialog {
         }
         val inflater = LayoutInflater.from(activity)
         val content = DialogRootItemsBinding.inflate(inflater)
-        val metrics = activity.resources.displayMetrics
-        val availableHeight = (activity.resources.configuration.screenHeightDp - 230).coerceAtLeast(96) * metrics.density
-        content.items.layoutParams.height = minOf(metrics.heightPixels * 0.55f, availableHeight).toInt()
-        content.items.layoutManager = LinearLayoutManager(activity)
+        content.items.layoutDialogItems()
         class Holder(val row: ItemRootVisibilityBinding) : RecyclerView.ViewHolder(row.root)
         lateinit var drag: ItemTouchHelper
         val adapter = object : RecyclerView.Adapter<Holder>() {
@@ -35,17 +29,13 @@ object RootItemsDialog {
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
                 Holder(ItemRootVisibilityBinding.inflate(inflater, parent, false))
 
-            @SuppressLint("ClickableViewAccessibility")
             override fun onBindViewHolder(holder: Holder, position: Int) {
                 val item = items[position]
                 val row = holder.row
                 row.root.tag = item.id
                 row.icon.setImageResource(item.icon)
                 row.label.setText(item.label)
-                row.dragHandle.setOnTouchListener { _, event ->
-                    if (event.actionMasked == MotionEvent.ACTION_DOWN) drag.startDrag(holder)
-                    false
-                }
+                row.dragHandle.bindDragHandle(drag, holder)
                 listOf(row.left, row.right).forEachIndexed { pane, checkbox ->
                     checkbox.setOnCheckedChangeListener(null)
                     checkbox.isChecked = checked[pane][item.id] == true
@@ -59,18 +49,7 @@ object RootItemsDialog {
             }
         }
         content.items.adapter = adapter
-        drag = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
-            override fun onMove(rv: RecyclerView, source: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
-                val from = source.bindingAdapterPosition
-                val to = target.bindingAdapterPosition
-                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
-                items.add(to, items.removeAt(from))
-                adapter.notifyItemMoved(from, to)
-                return true
-            }
-            override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) = Unit
-        })
-        drag.attachToRecyclerView(content.items)
+        drag = content.items.attachItemOrder(items)
         return AlertDialog.Builder(activity)
             .setTitle(R.string.action_root_items)
             .setView(content.root)

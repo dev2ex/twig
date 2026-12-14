@@ -1328,4 +1328,6 @@
     <string name="sqlite_add_row">إضافة صف</string>
     <string name="sqlite_delete_row_confirm">هل تريد حذف هذا الصف من قاعدة البيانات؟</string>
     <string name="index_instant_empty">لا توجد فهارس محفوظة</string>
+    <string name="settings_entry_menu">قوائم الملفات والمجلدات</string>
+    <string name="entry_menu_empty">لا توجد عناصر قائمة لعرضها</string>
 </resources>

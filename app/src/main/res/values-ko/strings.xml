@@ -1324,4 +1324,6 @@
     <string name="sqlite_add_row">행 추가</string>
     <string name="sqlite_delete_row_confirm">이 행을 데이터베이스에서 삭제하시겠습니까?</string>
     <string name="index_instant_empty">저장된 인덱스가 없습니다</string>
+    <string name="settings_entry_menu">파일 및 폴더 메뉴</string>
+    <string name="entry_menu_empty">표시할 메뉴 항목이 없습니다</string>
 </resources>
