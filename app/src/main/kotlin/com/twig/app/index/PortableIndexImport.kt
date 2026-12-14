@@ -20,7 +20,7 @@ internal class PortableIndexImport(private val db: SQLiteDatabase, input: File) 
 
     fun validate(checkCancelled: () -> Unit) {
         checkCancelled()
-        if (scalar("PRAGMA portable.application_id") != 1415006535L || scalar("PRAGMA portable.user_version") != FILE_INDEX_SCHEMA_VERSION.toLong())
+        if (scalar("PRAGMA portable.application_id") != PORTABLE_INDEX_APPLICATION_ID || scalar("PRAGMA portable.user_version") != FILE_INDEX_SCHEMA_VERSION.toLong())
             throw IndexImportException(R.string.index_import_invalid)
         rejectIf("""SELECT 3-COUNT(*) FROM portable.sqlite_master WHERE type='table'
             AND name IN ('index_directories','index_entries','index_records')""")

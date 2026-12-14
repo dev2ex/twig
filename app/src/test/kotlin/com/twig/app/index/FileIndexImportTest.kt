@@ -14,7 +14,7 @@ import com.twig.app.ui.FileSearchEvent
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.first
-import org.junit.Assume.assumeTrue
+import java.util.zip.GZIPInputStream
 import com.twig.core.FileSystem
 import com.twig.app.FsRegistryRule
 import com.twig.core.XFile
@@ -58,7 +58,7 @@ class FileIndexImportTest {
             }
         }
         editPortable {
-            it.execSQL("PRAGMA application_id=1415006535")
+            it.execSQL("PRAGMA application_id=$PORTABLE_INDEX_APPLICATION_ID")
             it.execSQL("ALTER TABLE index_directories ADD COLUMN portable_signature TEXT")
         }
     }
@@ -132,15 +132,29 @@ class FileIndexImportTest {
         verify()
     }
 
+    @Test fun portableEnumOrdinalsMatchTheWireFormat() {
+        assertEquals("FILE DIRECTORY SYMLINK SPECIAL UNSUPPORTED DIRECTORY_SYMLINK", IndexKind.entries.joinToString(" ") { it.name })
+        assertEquals("UNVISITED COMPLETE PARTIAL UNREADABLE", IndexListing.entries.joinToString(" ") { it.name })
+        assertEquals("UNVISITED COMPLETE INTERRUPTED FAILED", IndexScanState.entries.joinToString(" ") { it.name })
+        assertEquals("RUNNING COMPLETE CANCELLED FAILED LIMITED INTERRUPTED STORAGE_LIMIT", IndexAttempt.entries.joinToString(" ") { it.name })
+    }
+
     @Test fun realPortableDatabaseIsUsableByPropertiesAndSearch() = runBlocking {
         val inputPath = System.getenv("TWIG_PORTABLE_IMPORT_FIXTURE")
-        assumeTrue("Set TWIG_PORTABLE_IMPORT_FIXTURE to a completed server index", inputPath != null)
-        File(inputPath!!).copyTo(portable, overwrite = true)
+        if (inputPath == null) {
+            val data = checkNotNull(javaClass.getResourceAsStream("/twig-index.db.gz"))
+            GZIPInputStream(data).use { source ->
+                portable.outputStream().use { source.copyTo(it) }
+            }
+        } else {
+            File(inputPath).copyTo(portable, overwrite = true)
+        }
         val expectedBytes = SQLiteDatabase.openDatabase(portable.path,null,SQLiteDatabase.OPEN_READONLY).use { db ->
             db.rawQuery("SELECT total_bytes FROM index_directories WHERE path='/' AND scan_state=1",null).use {
                 check(it.moveToFirst()); it.getLong(0)
             }
         }
+        if (inputPath == null) assertEquals(18L, expectedBytes)
         val (root,input) = remote(rootPath="/")
         FileIndexes.runtime(context).importIndex(root,input,false) {}
         val initial = FileIndexes.candidate(context,root)!!.candidate
@@ -154,6 +168,11 @@ class FileIndexImportTest {
             assertTrue(FileIndexes.hasCompleteCoverage(context,root))
             val source = searchFiles(context,root,"*").first { it is FileSearchEvent.Source } as FileSearchEvent.Source
             assertNotNull(source.selection)
+            if (inputPath == null) {
+                val hits = searchFiles(context, root, "*电影*").toList().filterIsInstance<FileSearchEvent.Hit>()
+                assertEquals(listOf("/Series/电影_%'a.mkv"), hits.map { it.file.path })
+                assertEquals(11L, hits.single().file.size)
+            }
         }
     }
 

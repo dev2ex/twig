@@ -1,6 +1,4 @@
--- Shared Android schema v11; one optional server-only reuse hint column.
-PRAGMA user_version=11;
-PRAGMA application_id=1415006535;
+-- Shared Android schema with one optional server-only reuse hint column.
 CREATE TABLE index_directories (
             id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, parent_id INTEGER REFERENCES index_directories(id),
             target_id INTEGER REFERENCES index_directories(id),

@@ -164,9 +164,7 @@ pub(super) fn is_compatible(path: &Path) -> rusqlite::Result<bool> {
     // A writable, non-creating probe lets SQLite recover a hot rollback journal.
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     db.execute_batch("BEGIN IMMEDIATE")?;
-    let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    let format: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
-    if version != 11 || format != 1415006535 {
+    if !crate::has_portable_header(&db)? {
         return Ok(false);
     }
     db.prepare("SELECT portable_signature FROM index_directories LIMIT 0")?;

@@ -174,10 +174,12 @@ fn inspect(command: &str, options: &Options) -> Result<()> {
     let db = Connection::open_with_flags(&options.db, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| format!("Cannot open {}: {error}", options.db.display()))?;
     db.execute_batch("PRAGMA trusted_schema=OFF")?;
-    let format: i64 = db.query_row("PRAGMA application_id", [], |row| row.get(0))?;
-    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    if format != 1415006535 || version != 11 {
-        return Err("Expected a portable Twig index with schema version 11".into());
+    if !twig_index::has_portable_header(&db)? {
+        return Err(format!(
+            "Expected a portable Twig index with schema version {}",
+            twig_index::SCHEMA_VERSION
+        )
+        .into());
     }
     let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
     if interactive && (command == "browse" || (command == "du" && !options.summary)) {

@@ -13,6 +13,15 @@ mod excludes;
 use cache::{Child, Children, DirectCounts, Signature};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+pub const SCHEMA_VERSION: i64 = 11;
+pub const APPLICATION_ID: i64 = 1415006535;
+
+pub fn has_portable_header(db: &Connection) -> rusqlite::Result<bool> {
+    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let format: i64 = db.query_row("PRAGMA application_id", [], |row| row.get(0))?;
+    Ok(version == SCHEMA_VERSION && format == APPLICATION_ID)
+}
+
 const OUTPUT: &str = ".twigindex.db";
 const TEMP_PREFIX: &str = ".twig-index-";
 fn stored_path(key: &str) -> String {
@@ -259,7 +268,7 @@ fn insert(
     meta: &Metadata,
     run: i64,
 ) -> Result<()> {
-    // IndexKind ordinals are shared with Android schema v10.
+    // IndexKind ordinals are shared with Android FileIndexModel.kt.
     let kind = if meta.is_symlink() {
         2
     } else if meta.is_dir() {
@@ -590,6 +599,8 @@ fn generate_impl(
     if incremental {
         cache::snapshot(&tx)?;
     } else {
+        tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        tx.pragma_update(None, "application_id", APPLICATION_ID)?;
         tx.execute_batch(include_str!("schema.sql"))?;
     }
     tx.execute_batch("CREATE TEMP TABLE visited_directories (entry_key TEXT PRIMARY KEY)")?;

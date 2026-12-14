@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.io.File
 
+internal const val PORTABLE_INDEX_APPLICATION_ID = 1415006535L
 internal const val FILE_INDEX_SCHEMA_VERSION = 11
 
 /** Three persistent tables. Paths live only on directories; leaves reference stable directory IDs. */
