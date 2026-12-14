@@ -12,7 +12,7 @@ enum class EntryMenuItem(
     INFO(R.string.file_info, R.drawable.ic_info),
     REFRESH(R.string.action_refresh, R.drawable.ic_refresh),
     NEW_FOLDER(R.string.action_new_folder, R.drawable.ic_new_folder, inFileMenu = false),
-    NEW_TEXT(R.string.action_new_text, R.drawable.ic_file_doc, inFileMenu = false),
+    NEW_TEXT(R.string.action_new_text, R.drawable.ic_new_text, inFileMenu = false),
     TREEMAP(R.string.strip_map, R.drawable.ic_treemap, inFileMenu = false),
     SEARCH(R.string.action_search, R.drawable.ic_search),
     SELECTION(R.string.info_selected, R.drawable.ic_sel_check),

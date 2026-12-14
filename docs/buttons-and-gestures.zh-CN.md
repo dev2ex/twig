@@ -64,6 +64,7 @@ Twig 保留左、右两个面板。默认竖屏显示一个，横屏同时显示
 | <img src="img/buttons/ic_sort.svg" width="32" alt="排序"> 排序 | 打开排序设置，先显示默认设置。 | 打开排序设置，直接选中「所选目录」。 |
 | <img src="img/buttons/ic_refresh.svg" width="32" alt="刷新"> 刷新 | 重新读取目录列表。 | 刷新勾选项或当前项的缩略图；目录会处理其中的缩略图。不是清空全应用的缩略图缓存。 |
 | <img src="img/buttons/ic_new_folder.svg" width="32" alt="新建"> 新建 | 在当前目录新建文件夹。 | 在当前目录新建文本文件。 |
+| <img src="img/buttons/ic_new_text.svg" width="32" alt="新建文本文件"> 新建文本文件（默认隐藏） | 在当前目录新建文本文件并打开编辑。 | 在当前目录新建文件夹。 |
 | <img src="img/buttons/ic_copy.svg" width="32" alt="复制"> 复制 | 打开复制确认，可检查或重新选择目标目录。 | 对侧目标有效时直接开始复制，跳过初始确认；否则仍进入目标选择或确认。 |
 | <img src="img/buttons/ic_duplicate.svg" width="32" alt="创建副本"> 创建副本（默认隐藏） | 在各源文件所在目录创建编号副本，先预览并可编辑副本名称。 | 直接使用自动编号名称创建副本。 |
 | <img src="img/buttons/ic_move.svg" width="32" alt="移动"> 移动 | 打开移动确认，可检查或重新选择目标目录。 | 对侧目标有效时直接开始移动，跳过初始确认；否则仍进入目标选择或确认。 |

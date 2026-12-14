@@ -63,6 +63,9 @@ automatic placement counts GONE children.
 Share defaults to hidden. It uses the active pane's checked entries or current
 entry and is enabled only when the targets are all readable files. It opens the
 Android share sheet.
+New text file defaults to hidden. Tapping creates and opens a text file in the active
+pane’s current directory, and holding creates a folder. Both gestures use the same
+creation flows as New, with the tap and long-press actions reversed.
 Duplicate defaults to hidden; tapping confirms editable copy names, while holding
 copies selected entries immediately into their own parents with `_1`, `_2`, … suffixes.
 Holding Rename applies the same numbering as an immediate rename of the originals.
