@@ -116,6 +116,12 @@ them in `DATE_ADDED` order. Twig reads at most 500 of those candidates and accep
 access, absent provider, unsupported query) contributes nothing instead of failing the search. Rows are deduplicated
 by backend path. Each source publishes its results as soon as they are ready. A stored row replaces a media-library
 row for the same backend path, regardless of which source finished first.
+`InstantIndexSearchDialog` owns the dialog lifecycle and cancels pending opens
+and queries on dismissal. `InstantIndexFilterDialog` commits filters on confirmation.
+`InstantIndexSearch` runs each query with a filter snapshot, merges results on the
+caller dispatcher and forwards cancellation to SQLite. `InstantIndexSearchAdapter`
+binds result rows and releases thumbnails when recycling them.
+
 The Index browser and instant search prepare the same filename query once per request
 and reuse it for each library. Plain queries require every keyword in the name.
 Wildcards use the same matcher as ordinary search. SQLite applies the instant search

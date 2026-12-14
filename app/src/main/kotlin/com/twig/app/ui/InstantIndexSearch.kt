@@ -1,9 +1,21 @@
 package com.twig.app.ui
 
+import android.content.Context
 import android.os.CancellationSignal
 import com.twig.app.index.FileIndexRuntime
+import com.twig.app.index.FileIndexSource
+import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexLibrary
 import com.twig.core.XFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 internal const val INSTANT_INDEX_LIMIT = 50
 
@@ -89,4 +101,116 @@ internal fun mergeInstantIndexHits(
         if (existing == null || (existing.library == null && hit.library != null)) merged[key] = hit
     }
     return merged.values.sortedWith(instantIndexOrder)
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private val indexSearchDispatcher = Dispatchers.IO.limitedParallelism(4)
+
+internal data class InstantIndexSearchState(
+    // Null includes libraries added between searches.
+    var selectedSources: Set<FileIndexSource>? = null,
+    var includeDirectories: Boolean = true,
+    var includeFiles: Boolean = true,
+)
+
+internal data class InstantSearchPage(
+    val hits: List<InstantIndexHit> = emptyList(),
+    val matcher: InstantIndexMatcher? = null,
+    val searching: Boolean = true,
+    val failed: Boolean = false,
+    val failedSources: Set<FileIndexSource> = emptySet(),
+)
+
+private suspend fun searchLibrary(
+    runtime: FileIndexRuntime,
+    library: IndexLibrary,
+    matcher: InstantIndexMatcher,
+    filters: InstantIndexSearchState,
+): List<InstantIndexHit> = withContext(indexSearchDispatcher) {
+    val queryContext = coroutineContext
+    suspendCancellableCoroutine { continuation ->
+        val signal = CancellationSignal()
+        continuation.invokeOnCancellation { signal.cancel() }
+        continuation.resumeWith(runCatching {
+            searchInstantIndexLibrary(runtime, library, matcher, signal,
+                filters.includeDirectories, filters.includeFiles) { queryContext.ensureActive() }
+        })
+    }
+}
+
+private suspend fun searchMedia(context: Context, matcher: InstantIndexMatcher?) =
+    withContext(Dispatchers.IO) {
+        val queryContext = coroutineContext
+        MediaStoreSearch.search(context, matcher) { queryContext.ensureActive() }.map { file ->
+            val relevance = matcher?.relevance(file.name) ?: InstantIndexRelevance(true, 0, 0)
+            InstantIndexHit(null, file, relevance)
+        }
+    }
+
+/** Children publish on the caller's dispatcher. Cancelling the caller stops all sources. */
+internal suspend fun runInstantSearch(
+    context: Context,
+    text: String,
+    filters: InstantIndexSearchState,
+    onLibraries: (Map<FileIndexSource, String>) -> Unit,
+    onPage: (InstantSearchPage) -> Unit,
+) {
+    if (text.isNotEmpty()) delay(180)
+    val failedSources = mutableSetOf<FileIndexSource>()
+    var page = InstantSearchPage()
+    fun append(matches: List<InstantIndexHit>) {
+        if (matches.isEmpty()) return
+        val hits = if (text.isEmpty()) matches else mergeInstantIndexHits(page.hits, matches)
+        page = page.copy(hits = hits)
+        onPage(page)
+    }
+    try {
+        val matcher = if (text.isEmpty()) null else withContext(Dispatchers.Default) { InstantIndexMatcher(text) }
+        page = page.copy(matcher = matcher)
+        coroutineScope {
+            if (filters.includeFiles) launch {
+                val matches = try {
+                    searchMedia(context, matcher)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return@launch // MediaStore supplements the stored libraries.
+                }
+                append(matches)
+            }
+            val (runtime, libraries) = try {
+                withContext(Dispatchers.IO) {
+                    val runtime = FileIndexes.runtime(context)
+                    runtime to runtime.libraries()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                page = page.copy(failed = true)
+                return@coroutineScope
+            }
+            onLibraries(libraries.zip(indexLibraryLabels(context, libraries))
+                .associate { (library, label) -> library.source to label })
+            if (matcher == null || !(filters.includeDirectories || filters.includeFiles)) return@coroutineScope
+            for (library in libraries) {
+                if (filters.selectedSources?.contains(library.source) == false) continue
+                launch {
+                    val matches = try {
+                        searchLibrary(runtime, library, matcher, filters)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        failedSources.add(library.source)
+                        return@launch
+                    }
+                    append(matches)
+                }
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        page = page.copy(failed = true)
+    }
+    onPage(page.copy(searching = false, failedSources = failedSources))
 }
