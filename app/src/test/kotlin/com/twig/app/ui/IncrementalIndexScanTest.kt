@@ -21,7 +21,7 @@ import com.twig.app.index.IndexAttempt
 import com.twig.app.index.IndexScanState
 import com.twig.app.secure.Secrets
 import com.twig.core.FileSystem
-import com.twig.core.FsRegistry
+import com.twig.app.FsRegistryRule
 import com.twig.core.XFile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -46,6 +46,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
 class IncrementalIndexScanTest {
+    @get:org.junit.Rule val registry = FsRegistryRule()
     private lateinit var ctx: Context
     private lateinit var scheme: String
     private lateinit var fs: FileSystem
@@ -88,12 +89,11 @@ class IncrementalIndexScanTest {
                 return fake.list(dir).map(::metadata)
             }
         }
-        FsRegistry.register(fs)
+        registry.register(fs)
         Connections.ensure(ctx, connection)
     }
     @After fun cleanup() {
         FileIndexes.resetForTests(ctx)
-        FsRegistry.unregister(scheme)
         Secrets.reset(ctx)
     }
 

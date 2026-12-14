@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.first
 import org.junit.Assume.assumeTrue
 import com.twig.core.FileSystem
-import com.twig.core.FsRegistry
+import com.twig.app.FsRegistryRule
 import com.twig.core.XFile
 import org.junit.After
 import org.junit.Assert.*
@@ -31,12 +31,12 @@ import java.util.concurrent.CancellationException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
 class FileIndexImportTest {
+    @get:org.junit.Rule val registry = FsRegistryRule()
     private lateinit var context: Context
     private lateinit var repo: FileIndexRepository
     private lateinit var directory: File
     private lateinit var portable: File
     private var clock = 1000L
-    private val registered = ArrayList<String>()
     private fun dir(path: String) = IndexEntry(path,path,path.substringAfterLast('/').ifEmpty { "/" },IndexKind.DIRECTORY)
     private fun file(path: String, size: Long) = IndexEntry(path,path,path.substringAfterLast('/'),IndexKind.FILE,size,55L)
 
@@ -64,7 +64,7 @@ class FileIndexImportTest {
     }
     @After fun cleanup() {
         FileIndexes.resetForTests(context)
-        repo.close(); directory.deleteRecursively(); registered.forEach(FsRegistry::unregister); Secrets.reset(context)
+        repo.close(); directory.deleteRecursively(); Secrets.reset(context)
     }
     private fun editPortable(action: (SQLiteDatabase) -> Unit) = SQLiteDatabase.openDatabase(portable.path,null,SQLiteDatabase.OPEN_READWRITE).use(action)
     private fun count(sql: String) = repo.db.rawQuery(sql,null).use { it.moveToFirst(); it.getLong(0) }
@@ -93,7 +93,7 @@ class FileIndexImportTest {
             }
             override fun openInput(file: XFile): java.io.InputStream { onOpen(); return portable.inputStream() }
         }
-        FsRegistry.register(fs); registered += scheme; Connections.ensure(context,conn)
+        registry.register(fs); Connections.ensure(context,conn)
         val root = XFile(scheme,rootPath,true)
         return root to fs.list(root).first { it.path.endsWith(".twigindex.db") }
     }

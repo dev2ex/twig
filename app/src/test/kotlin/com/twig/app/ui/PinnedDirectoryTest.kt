@@ -2,7 +2,7 @@ package com.twig.app.ui
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
-import com.twig.core.FsRegistry
+import com.twig.app.FsRegistryRule
 import com.twig.core.XFile
 import com.twig.fs.archive.ZipFileSystem
 import com.twig.fs.local.LocalFileSystem
@@ -24,14 +24,15 @@ import java.util.zip.ZipOutputStream
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class PinnedDirectoryTest {
+    @get:org.junit.Rule val registry = FsRegistryRule()
     private val dispatcher = StandardTestDispatcher()
     private lateinit var vm: PaneViewModel
     private lateinit var root: File
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
         val app = ApplicationProvider.getApplicationContext<Application>()
-        FsRegistry.register(LocalFileSystem())
-        FsRegistry.register(ZipFileSystem())
+        registry.register(LocalFileSystem())
+        registry.register(ZipFileSystem())
         root = File(app.cacheDir, "pinned-test").apply { mkdirs() }
         File(root, "child.txt").writeText("test")
         vm = PaneViewModel(app).apply { io = dispatcher }

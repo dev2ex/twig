@@ -34,6 +34,7 @@ import java.util.zip.ZipOutputStream
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class StreamProviderArchiveTest {
+    @get:org.junit.Rule val registry = FsRegistryRule()
 
     private lateinit var app: Application
     private lateinit var provider: StreamProvider
@@ -45,7 +46,7 @@ class StreamProviderArchiveTest {
     @Before
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
-        FsRegistry.register(ZipFileSystem())
+        registry.register(ZipFileSystem())
         zip = File(app.cacheDir, "box.zip")
         ZipOutputStream(zip.outputStream()).use { z ->
             z.putNextEntry(ZipEntry("deflated.pdf")) // default method is DEFLATE

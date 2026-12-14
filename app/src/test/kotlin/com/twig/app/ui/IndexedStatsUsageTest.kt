@@ -9,7 +9,7 @@ import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexAttempt
 import com.twig.app.index.ScanExclusionSettings
 import com.twig.app.secure.Secrets
-import com.twig.core.FsRegistry
+import com.twig.app.FsRegistryRule
 import com.twig.core.ListingState
 import com.twig.core.XFile
 import kotlinx.coroutines.flow.toList
@@ -27,10 +27,10 @@ import java.util.concurrent.CancellationException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
 class IndexedStatsUsageTest {
+    @get:org.junit.Rule val registry = FsRegistryRule()
     private lateinit var ctx: Context
     private lateinit var fs: FakeFileSystem
     private lateinit var root: XFile
-    private val registered = ArrayList<String>()
     private var serial = 0
     private val files = mutableMapOf("/a" to "123", "/empty" to "", "/branch/x" to "12345", "/branch/deep/y" to "1234567")
     private val dirs = mutableMapOf("/" to listOf("a", "empty", "branch", "empty-dir"),
@@ -50,8 +50,7 @@ class IndexedStatsUsageTest {
         ConnectionStore.save(ctx, conn)
         val scheme = Connections.schemeOf(conn)
         fs = FakeFileSystem(scheme, dirs, files)
-        FsRegistry.register(fs)
-        registered += scheme
+        registry.register(fs)
         Connections.ensure(ctx, conn)
         root = fs.root()
     }
@@ -80,7 +79,6 @@ class IndexedStatsUsageTest {
 
     @After fun cleanup() {
         FileIndexes.resetForTests(ctx)
-        registered.forEach(FsRegistry::unregister)
         Secrets.reset(ctx)
     }
 
@@ -144,7 +142,7 @@ class IndexedStatsUsageTest {
             assertEquals(15L, directoryStats(ctx, root, forceLive = true).toList().last().bytes)
 
             val original = fs
-            FsRegistry.register(object : com.twig.core.FileSystem by original {
+            registry.register(object : com.twig.core.FileSystem by original {
                 override fun list(dir: XFile): List<XFile> = original.list(dir).map {
                     when (it.path) {
                         "/empty" -> it.copy(size = -1)
@@ -186,7 +184,7 @@ class IndexedStatsUsageTest {
         assertEquals(15L,stat.bytes)
         assertEquals(1, stat.indexes.size)
         val original=fs
-        FsRegistry.register(object : com.twig.core.FileSystem by original {
+        registry.register(object : com.twig.core.FileSystem by original {
             override fun list(dir: XFile): List<XFile> = error("Access revoked")
         })
         val failed=directoryStats(ctx,root).toList().last()
@@ -195,7 +193,7 @@ class IndexedStatsUsageTest {
 
     @Test fun skippedUnreadableDirectoriesAreReusedAcrossConsumersWithoutRetryingTheSubtree() = runBlocking {
         val original = fs
-        FsRegistry.register(object : com.twig.core.FileSystem by original {
+        registry.register(object : com.twig.core.FileSystem by original {
             override fun list(dir: XFile): List<XFile> {
                 if (dir.path == "/branch") throw com.twig.core.FsException("STATUS_OBJECT_NAME_INVALID")
                 return original.list(dir)
@@ -241,7 +239,7 @@ class IndexedStatsUsageTest {
 
     @Test fun unreadableStartingDirectoryReportsFailureForEveryConsumer() = runBlocking {
         val original = fs
-        FsRegistry.register(object : com.twig.core.FileSystem by original {
+        registry.register(object : com.twig.core.FileSystem by original {
             override fun list(dir: XFile): List<XFile> = throw com.twig.core.FsException("Access denied")
         })
         val stat = directoryStats(ctx, root, forceLive = true).toList().last()
