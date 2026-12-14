@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
+import com.twig.fs.archive.ZipFileSystem
 import com.twig.fs.local.LocalFileSystem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,6 +31,7 @@ class PinnedDirectoryTest {
         Dispatchers.setMain(dispatcher)
         val app = ApplicationProvider.getApplicationContext<Application>()
         FsRegistry.register(LocalFileSystem())
+        FsRegistry.register(ZipFileSystem())
         root = File(app.cacheDir, "pinned-test").apply { mkdirs() }
         File(root, "child.txt").writeText("test")
         vm = PaneViewModel(app).apply { io = dispatcher }
