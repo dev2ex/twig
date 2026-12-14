@@ -3189,7 +3189,7 @@ class PaneFragment : Fragment() {
             }
             if(node.file.isDir) {
                 actions.item(getString(R.string.strip_map),R.drawable.ic_treemap) { enterTreemap(node.file, library = node.indexLibrary) }
-                actions.item(getString(R.string.index_regenerate), R.drawable.ic_refresh) {
+                actions.item(getString(R.string.index_regenerate), EntryMenuItem.GENERATE_INDEX.icon) {
                     resolved { showGenerateIndex(requireActivity(), viewLifecycleOwner, it) }
                 }
                 actions.item(getString(R.string.slideshow),R.drawable.ic_play) { resolved { startSlideshow(it, node) } }
@@ -4116,7 +4116,9 @@ class PaneFragment : Fragment() {
                 includeShell = false,
             )
         } else if (!conn.isMediaServer()) {
-            if (conn.type in com.twig.app.index.FileIndexes.hierarchicalTypes) actions.item(getString(R.string.index_generate), R.drawable.ic_refresh) {
+            if (conn.type in com.twig.app.index.FileIndexes.hierarchicalTypes) actions.item(
+                getString(R.string.index_generate), EntryMenuItem.GENERATE_INDEX.icon,
+            ) {
                 viewLifecycleOwner.lifecycleScope.launch {
                     try {
                         val root = withContext(Dispatchers.IO) { FsRegistry.of(Connections.ensure(requireContext().applicationContext, conn)).root() }
