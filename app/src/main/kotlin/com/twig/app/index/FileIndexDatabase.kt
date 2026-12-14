@@ -87,12 +87,12 @@ internal class FileIndexDatabase(context: Context, file: File) : SQLiteOpenHelpe
 }
 
 /** Projections reconstruct transient API paths; they are separate from the inspection views. */
-internal fun directoryRowsSql(where: String = "1") = """SELECT d.path AS entry_key,d.path AS path,d.name,
+internal fun directoryRowsSql(where: String = "1", extraColumns: String = "") = """SELECT d.path AS entry_key,d.path AS path,d.name,
     CASE WHEN d.is_link=1 THEN ${IndexKind.DIRECTORY_SYMLINK.ordinal} ELSE ${IndexKind.DIRECTORY.ordinal} END AS kind,
     d.size_bytes,d.mtime_ms,p.path AS parent_key,
     c.listing_state,c.scan_state,c.listed_ms,c.interrupted,c.total_files,c.total_dirs,c.total_bytes,
     c.unknown_sizes,c.unsupported_entries,c.skipped_dirs,c.direct_leaves,c.direct_bytes,c.direct_dirs,
-    c.path AS content_path
+    c.path AS content_path$extraColumns
     FROM index_directories d LEFT JOIN index_directories p ON p.id=d.parent_id
     JOIN index_directories c ON c.id=COALESCE(d.target_id,d.id) WHERE d.present=1 AND ($where)""".trimIndent()
 internal fun entryRowsSql(where: String = "1", extraColumns: String = "", entriesFirst: Boolean = false) = """SELECT rtrim(d.path,'/') || '/' || e.name AS entry_key,
