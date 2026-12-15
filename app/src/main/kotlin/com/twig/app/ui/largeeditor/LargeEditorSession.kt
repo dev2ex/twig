@@ -287,6 +287,8 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     private lateinit var original: PreservedReader
     lateinit var document: ByteDocument
         private set
+    @Volatile var historyAvailability = false to false
+        private set
     var charset: Charset = Charsets.UTF_8
         private set
     var bom = 0
@@ -377,7 +379,14 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     fun <T> work(block: LargeEditorSession.() -> T): CompletableDeferred<T> {
         val result = CompletableDeferred<T>(viewModelScope.coroutineContext[Job])
         val sent = queue.trySend {
-            try { result.complete(block()) } catch (e: Throwable) { result.completeExceptionally(e) }
+            val outcome = runCatching { block() }
+            if (::document.isInitialized) {
+                val canUndo = document.canUndo
+                val canRedo = document.canRedo
+                if (historyAvailability.first != canUndo || historyAvailability.second != canRedo)
+                    historyAvailability = canUndo to canRedo
+            }
+            outcome.fold(result::complete, result::completeExceptionally)
         }
         if (sent.isFailure) result.completeExceptionally(IllegalStateException(message(R.string.large_editor_closed)))
         return result

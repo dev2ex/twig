@@ -129,6 +129,10 @@ open class LargeEditorActivity : TwigActivity() {
     private var encodingPreviewJob: Job? = null
     private var selectedCharset: Charset? = null
     private var busy = false
+        set(value) {
+            field = value
+            updateHistoryActions()
+        }
     private var pending = 0
     private var documentReplacementPending = false
     private var uiDirty = false
@@ -329,6 +333,7 @@ open class LargeEditorActivity : TwigActivity() {
             adjustSearchRange(start, end, TextCodec.encode(text, session.documentCharset)!!.size.toLong())
             invalidateSearch()
             pending++; uiDirty = true
+            updateHistoryActions()
             lifecycleScope.launch {
                 val result = try { Result.success(session.work { edit(start, end, text); document.size }.await()) }
                     catch (e: CancellationException) { throw e }
@@ -337,7 +342,7 @@ open class LargeEditorActivity : TwigActivity() {
                 result.fold(onSuccess = { fileSize = it; if (pending == 0) editor.documentSize = it
                     if (pending == 0) editor.textBudget = if (session.fullText) (com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES - it) / 2 else Long.MAX_VALUE
                     updateStatus(); updateSearchHighlights() }, onFailure = {
-                    editor.editable = false; error(it)
+                    editor.editable = false; updateHistoryActions(); error(it)
                 })
             }
         }
@@ -564,6 +569,8 @@ open class LargeEditorActivity : TwigActivity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private lateinit var actions: LinearLayout
     private lateinit var actionsToggle: ImageButton
+    private lateinit var undoAction: ImageButton
+    private lateinit var redoAction: ImageButton
     private var actionsOpen = true
 
     private fun updateActions() {
@@ -573,6 +580,18 @@ open class LargeEditorActivity : TwigActivity() {
         actions.visibility = if (available && actionsOpen) View.VISIBLE else View.GONE
         actionsToggle.rotation = if (actionsOpen) 0f else 180f
         actionsToggle.isSelected = actionsOpen
+        updateHistoryActions()
+    }
+
+    private fun updateHistoryActions() {
+        val (canUndo, canRedo) = session.historyAvailability
+        val available = !busy && editor.editable
+        fun update(button: ImageButton, enabled: Boolean) {
+            button.isEnabled = enabled
+            button.alpha = if (enabled) 1f else 0.4f
+        }
+        update(undoAction, available && (canUndo || pending > 0))
+        update(redoAction, available && canRedo && pending == 0)
     }
 
     private fun createActions(root: LinearLayout, body: FrameLayout) {
@@ -613,7 +632,7 @@ open class LargeEditorActivity : TwigActivity() {
             rightMargin = dp(24)
             bottomMargin = dp(24)
         })
-        fun key(icon: Int, label: Int, mirror: Boolean = false, flip: Boolean = false, click: () -> Unit) {
+        fun key(icon: Int, label: Int, mirror: Boolean = false, flip: Boolean = false, click: () -> Unit): ImageButton {
             val button = ImageButton(this).apply {
                 setBackgroundResource(ripple.resourceId)
                 setPadding(0, 0, 0, 0)
@@ -633,12 +652,14 @@ open class LargeEditorActivity : TwigActivity() {
                 }
             }
             actions.addView(button, LinearLayout.LayoutParams(0, -1, 1f))
+            return button
         }
         key(R.drawable.ic_editor_tab, R.string.editor_tab) {
             replaceRange(editor.selectedBytes ?: (editor.caretByte to editor.caretByte), "\t")
         }
-        key(R.drawable.ic_undo, R.string.large_editor_undo) { history(false) }
-        key(R.drawable.ic_undo, R.string.large_editor_redo, mirror = true) { history(true) }
+        undoAction = key(R.drawable.ic_undo, R.string.large_editor_undo) { history(false) }
+        redoAction = key(R.drawable.ic_undo, R.string.large_editor_redo, mirror = true) { history(true) }
+        updateHistoryActions()
         key(R.drawable.ic_clipboard, android.R.string.paste) { editor.action(android.R.id.paste) }
         key(R.drawable.ic_editor_copy, R.string.editor_copy_up) { lineAction(true, false) }
         key(R.drawable.ic_editor_copy, R.string.editor_copy_down, flip = true) { lineAction(true, true) }
@@ -1082,6 +1103,7 @@ open class LargeEditorActivity : TwigActivity() {
 
     private fun updateStatus() {
         if (!session.initialized) return
+        updateHistoryActions()
         val dirty = uiDirty || pending > 0
         val title = (if (dirty) "* " else "") + (intent.getStringExtra("name") ?: getString(R.string.large_editor_title))
         if (toolbar.title != title) toolbar.title = title

@@ -66,6 +66,12 @@ class LargeEditorActivityTest {
             it.contentDescription == activity.getString(label) && it is android.widget.ImageButton
         }
         val copy = key(R.string.editor_copy_down)
+        val undo = key(R.string.large_editor_undo)
+        val redo = key(R.string.large_editor_redo)
+        assertFalse(undo.isEnabled)
+        assertFalse(redo.isEnabled)
+        assertTrue(undo.alpha < 1f)
+        assertTrue(redo.alpha < 1f)
         assertTrue(copy.isShown)
         val toggle = key(R.string.editor_actions)
         toggle.performClick()
@@ -79,6 +85,8 @@ class LargeEditorActivityTest {
         await { activity.editor.windowText == "hello\nhello\n" }
         assertTrue(activity.editor.hasFocus())
         assertEquals(12L, activity.editor.caretByte)
+        assertTrue(undo.isEnabled)
+        assertFalse(redo.isEnabled)
         key(R.string.editor_tab).performClick()
         await { activity.editor.windowText == "hello\n\thello\n" }
         val move = key(R.string.editor_move_up)
@@ -88,13 +96,29 @@ class LargeEditorActivityTest {
         await { activity.editor.windowText == "\thello\nhello\n" }
         assertTrue(activity.editor.hasFocus())
         assertEquals(2L, activity.editor.caretByte)
-        key(R.string.large_editor_undo).performClick()
+        undo.performClick()
         await { activity.editor.windowText == "hello\n\thello\n" }
-        key(R.string.large_editor_redo).performClick()
+        assertTrue(redo.isEnabled)
+        redo.performClick()
         await { activity.editor.windowText == "\thello\nhello\n" }
+        assertFalse(redo.isEnabled)
         menu(R.string.large_editor_search)
         assertFalse(copy.isShown)
         assertFalse(toggle.isShown)
+    }
+
+    @Test fun `typing after undo clears redo in the quick actions`() {
+        val actions = views(activity.window.decorView as ViewGroup).filterIsInstance<android.widget.ImageButton>()
+        val undo = actions.single { it.contentDescription == activity.getString(R.string.large_editor_undo) }
+        val redo = actions.single { it.contentDescription == activity.getString(R.string.large_editor_redo) }
+        activity.editor.onCreateInputConnection(EditorInfo())!!.commitText("A", 1)
+        await { undo.isEnabled }
+        undo.performClick()
+        await { redo.isEnabled }
+        assertFalse(undo.isEnabled)
+        activity.editor.onCreateInputConnection(EditorInfo())!!.commitText("B", 1)
+        await { undo.isEnabled && !redo.isEnabled }
+        assertEquals("Bhello\n", activity.editor.windowText)
     }
 
     private fun replacementPreview(): AlertDialog {

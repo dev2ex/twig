@@ -18,6 +18,7 @@ Long-press an icon for its label. Tab and Paste replace the selection. Duplicate
 Move act on the logical line at the caret, including wrapped text. Each command
 commits one undo step and keeps the caret at the same column on the target line.
 Line operations rearrange snapshot pieces and keep the separator between swapped lines.
+The quick Undo and Redo buttons are dimmed and disabled when their history is empty.
 
 ## Document modes
 
