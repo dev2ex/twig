@@ -258,8 +258,17 @@ open class LargeEditorActivity : TwigActivity() {
             setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(); true }
         }
-        toolbar.menu.add(R.string.large_editor_undo).setOnMenuItemClickListener { history(false); true }
-        toolbar.menu.add(R.string.large_editor_redo).setOnMenuItemClickListener { history(true); true }
+        undoAction = toolbar.menu.add(R.string.large_editor_undo).apply {
+            setIcon(R.drawable.ic_undo)
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener { history(false); true }
+        }
+        redoAction = toolbar.menu.add(R.string.large_editor_redo).apply {
+            setIcon(R.drawable.ic_redo)
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener { history(true); true }
+        }
+        updateHistoryActions()
         toolbar.menu.add(R.string.large_editor_start).setOnMenuItemClickListener { load(0); true }
         toolbar.menu.add(R.string.large_editor_end).setOnMenuItemClickListener { loadEnd(); true }
         toolbar.menu.add(0, R.id.viewer_save_as, 0, R.string.save_as).setOnMenuItemClickListener {
@@ -349,7 +358,9 @@ open class LargeEditorActivity : TwigActivity() {
         editor.onSelectionMenu = { menu, finish -> populateSelectionActions(menu, finish) }
         editor.onDocumentAction = { action, range, value -> documentAction(action, range, value) }
         editor.onProblem = { error(it) }
-        editor.onTextReady = { highlight(); updateLineNumbers(); updateFollowingRows(); updateSearchHighlights() }
+        editor.onTextReady = { highlighted ->
+            highlight(highlighted); updateLineNumbers(); updateFollowingRows(); updateSearchHighlights()
+        }
         editor.onHighlightPolicyChanged = { highlight(); updateSearchHighlights() }
         editor.onRevealCaret = { caret -> load((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(0), caret) }
         editor.onWindowRequest = { at, generation ->
@@ -539,38 +550,71 @@ open class LargeEditorActivity : TwigActivity() {
     private fun documentAction(action: Int, range: Pair<Long, Long>, value: String?) {
         if (busy || !session.initialized) return
         if (action == android.R.id.copy || action == android.R.id.cut || action == R.id.web_search) {
-            run({ selectedText(range.first, range.second) }) { text ->
+            val wholeLine = range.first == range.second && action != R.id.web_search
+            run({
+                if (wholeLine) {
+                    clipboardLine(range.first, cut = action == android.R.id.cut)
+                } else range to selectedText(range.first, range.second)
+            }) { (clipboardRange, text) ->
                 if (action == R.id.web_search) com.twig.app.ui.WebSearch.open(this, text)
                 else try {
+                    val clip = android.content.ClipData.newPlainText(null, text)
+                    if (wholeLine) clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean(LargeTextView.CLIPBOARD_LINE, true)
+                    }
                     (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                        .setPrimaryClip(android.content.ClipData.newPlainText(null, text))
-                    if (action == android.R.id.cut) replaceRange(range, "")
+                        .setPrimaryClip(clip)
+                    if (action == android.R.id.cut && clipboardRange.first < clipboardRange.second) {
+                        replaceRange(clipboardRange, "", keepEditPosition = true)
+                    }
                 } catch (e: Exception) { error(e) }
             }
-        } else if (action == android.R.id.paste || action == LargeTextView.REPLACE_SELECTION) {
-            replaceRange(range, value.orEmpty())
+        } else if (action == android.R.id.paste || action == LargeTextView.PASTE_LINE || action == LargeTextView.REPLACE_SELECTION) {
+            replaceRange(range, value.orEmpty(), keepEditPosition = action != LargeTextView.REPLACE_SELECTION,
+                pasteLineAbove = action == LargeTextView.PASTE_LINE)
         }
     }
-    private fun replaceRange(range: Pair<Long, Long>, value: String, expectedRevision: Long? = null) {
+    private data class RangeEditOutcome(val window: TextWindow, val size: Long, val caret: Long,
+        val range: Pair<Long, Long>, val insertedBytes: Long)
+
+    private fun replaceRange(range: Pair<Long, Long>, value: String, expectedRevision: Long? = null,
+        keepEditPosition: Boolean = false, pasteLineAbove: Boolean = false) {
         if (busy || !editMode || !session.writable) return
+        if (keepEditPosition) editor.stopScrolling()
+        val start = editor.windowStart.takeIf { keepEditPosition }
         documentReplacementPending = true
         run({
             require(expectedRevision == null || document.revision == expectedRevision) { getString(R.string.editor_selection_changed) }
-            edit(range.first, range.second, value)
-            Triple(window((cursor - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong())), document.size, cursor)
-        }) { (window, size, caret) ->
+            val editRange = if (pasteLineAbove) {
+                val lineStart = horizontalLine(range.first).start
+                lineStart to lineStart
+            } else range
+            val insertion = if (pasteLineAbove && !value.endsWith('\n')) value + lineEnding else value
+            edit(editRange.first, editRange.second, insertion)
+            val insertedBytes = cursor - editRange.first
+            if (pasteLineAbove) cursor = range.first + insertedBytes
+            else if (keepEditPosition && '\n' in insertion) cursor = editRange.first
+            RangeEditOutcome(windowAfterEdit(cursor, start), document.size, cursor, editRange, insertedBytes)
+        }) { (window, size, caret, editRange, insertedBytes) ->
             documentReplacementPending = false
-            adjustSearchRange(range.first, range.second, caret - range.first)
+            adjustSearchRange(editRange.first, editRange.second, insertedBytes)
             invalidateSearch()
-            fileSize = size; uiDirty = session.document.dirty; show(window, caret)
+            fileSize = size; uiDirty = session.document.dirty
+            show(window, caret, preserveViewport = window.start == start, revealCaret = true)
         }
+    }
+
+    private fun LargeEditorSession.windowAfterEdit(caret: Long, start: Long?): TextWindow {
+        val retained = if (start != null && caret >= start && caret - start < TextWindow.WINDOW_BYTES) window(start) else null
+        return retained?.takeIf { caret < it.end || caret == document.size }
+            ?: window((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong()))
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private lateinit var actions: LinearLayout
     private lateinit var actionsToggle: ImageButton
-    private lateinit var undoAction: ImageButton
-    private lateinit var redoAction: ImageButton
+    private lateinit var undoAction: MenuItem
+    private lateinit var redoAction: MenuItem
     private var actionsOpen = true
 
     private fun updateActions() {
@@ -584,11 +628,14 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun updateHistoryActions() {
+        if (!::redoAction.isInitialized) return
         val (canUndo, canRedo) = session.historyAvailability
-        val available = !busy && editor.editable
-        fun update(button: ImageButton, enabled: Boolean) {
-            button.isEnabled = enabled
-            button.alpha = if (enabled) 1f else 0.4f
+        val visible = editMode && editor.editable && !previewMode && !readOnlyVisible
+        val available = visible && !busy
+        fun update(item: MenuItem, enabled: Boolean) {
+            item.icon?.mutate()?.alpha = if (enabled) 255 else 102
+            item.isEnabled = enabled
+            item.isVisible = visible
         }
         update(undoAction, available && (canUndo || pending > 0))
         update(redoAction, available && canRedo && pending == 0)
@@ -632,7 +679,7 @@ open class LargeEditorActivity : TwigActivity() {
             rightMargin = dp(24)
             bottomMargin = dp(24)
         })
-        fun key(icon: Int, label: Int, mirror: Boolean = false, flip: Boolean = false, click: () -> Unit): ImageButton {
+        fun key(icon: Int, label: Int, flip: Boolean = false, click: () -> Unit) {
             val button = ImageButton(this).apply {
                 setBackgroundResource(ripple.resourceId)
                 setPadding(0, 0, 0, 0)
@@ -643,7 +690,6 @@ open class LargeEditorActivity : TwigActivity() {
                 })
                 scaleType = ImageView.ScaleType.CENTER
                 setColorFilter(getColor(R.color.text_primary))
-                if (mirror) scaleX = -1f
                 if (flip) scaleY = -1f
                 contentDescription = getString(label)
                 androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
@@ -652,12 +698,10 @@ open class LargeEditorActivity : TwigActivity() {
                 }
             }
             actions.addView(button, LinearLayout.LayoutParams(0, -1, 1f))
-            return button
         }
         key(R.drawable.ic_editor_tab, R.string.editor_tab) { editor.insertTab() }
-        undoAction = key(R.drawable.ic_undo, R.string.large_editor_undo) { history(false) }
-        redoAction = key(R.drawable.ic_undo, R.string.large_editor_redo, mirror = true) { history(true) }
-        updateHistoryActions()
+        key(R.drawable.ic_copy, android.R.string.copy) { editor.action(android.R.id.copy) }
+        key(R.drawable.ic_cut, android.R.string.cut) { editor.action(android.R.id.cut) }
         key(R.drawable.ic_clipboard, android.R.string.paste) { editor.action(android.R.id.paste) }
         key(R.drawable.ic_editor_copy, R.string.editor_copy_up) { lineAction(true, false) }
         key(R.drawable.ic_editor_copy, R.string.editor_copy_down, flip = true) { lineAction(true, true) }
@@ -670,6 +714,7 @@ open class LargeEditorActivity : TwigActivity() {
 
     private fun lineAction(duplicate: Boolean, down: Boolean) {
         if (busy || !editor.finishComposition()) return
+        editor.stopScrolling()
         val at = editor.caretByte
         val start = editor.windowStart
         val name = intent.getStringExtra("name") ?: ""
@@ -677,9 +722,7 @@ open class LargeEditorActivity : TwigActivity() {
             val revision = document.revision
             val caret = editLine(at, duplicate, down)
             if (revision == document.revision) return@run null
-            val retained = window(start)
-            val window = if (caret in retained.start until retained.end || caret == retained.end && caret == document.size)
-                retained else window((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong()))
+            val window = windowAfterEdit(caret, start)
             // Publish text and colors together when lexical state is available within one worker turn.
             val tokens = try { highlight(window.start, window.text, name) }
                 catch (e: CancellationException) { throw e }
@@ -696,7 +739,8 @@ open class LargeEditorActivity : TwigActivity() {
             searchScope = SearchScope.FILE
             fileSize = outcome.size
             uiDirty = session.document.dirty
-            show(outcome.window, outcome.caret, initialHighlight = outcome.tokens)
+            show(outcome.window, outcome.caret, preserveViewport = outcome.window.start == start,
+                initialHighlight = outcome.tokens, revealCaret = true)
         }
     }
 
@@ -1027,12 +1071,14 @@ open class LargeEditorActivity : TwigActivity() {
             initialHighlight = initialHighlight, revealCaret = revealCaret)
         updateStatus(); syncScrollBar()
     }
-    private fun highlight() {
+    private fun highlight(alreadyHighlighted: TextWindow? = null) {
         highlightJob?.cancel()
         if (!session.initialized || readOnlyVisible) return
         val generation = editor.generation
         val windows = editor.highlightWindows.toMutableList()
         if (windows.isEmpty()) { editor.applyHighlight(generation, emptyList()); return }
+        windows.removeAll { it === alreadyHighlighted }
+        if (windows.isEmpty()) return
         val name = intent.getStringExtra("name") ?: ""
         highlightJob = lifecycleScope.launch {
             yield()
@@ -1206,9 +1252,7 @@ open class LargeEditorActivity : TwigActivity() {
             val changedFrom = (if (redo) document.redoChange() else document.undoChange()) ?: return@run null
             val caret = changedFrom.coerceIn(documentBom.toLong(), document.size)
             cursor = caret
-            val retained = if (caret >= start && caret - start < TextWindow.WINDOW_BYTES) window(start) else null
-            val restored = retained?.takeIf { caret < it.end || caret == document.size }
-                ?: window((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong()))
+            val restored = windowAfterEdit(caret, start)
             Triple(restored, document.size, caret)
         }) { outcome ->
             val (window, size, caret) = outcome ?: return@run
@@ -1354,9 +1398,9 @@ open class LargeEditorActivity : TwigActivity() {
         val available = session.sourceReady && !busy && !saveAs.isSaving
         for (i in 0 until toolbar.menu.size()) {
             val item = toolbar.menu.getItem(i)
+            if (item === undoAction || item === redoAction) continue
             item.isVisible = when (item.title) {
-                getString(R.string.viewer_save), getString(R.string.large_editor_replace),
-                getString(R.string.large_editor_undo), getString(R.string.large_editor_redo) -> editMode && !previewMode
+                getString(R.string.viewer_save), getString(R.string.large_editor_replace) -> editMode && !previewMode
                 getString(R.string.viewer_load_external_resources), getString(R.string.viewer_enable_javascript) -> previewMode
                 getString(R.string.viewer_wrap), getString(R.string.viewer_line_numbers), getString(R.string.viewer_theme),
                 getString(R.string.viewer_text_bigger), getString(R.string.viewer_text_smaller) -> !previewMode

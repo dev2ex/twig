@@ -18,8 +18,9 @@ Long-press an icon for its label. Tab and Paste replace the selection. Duplicate
 Move act on the logical line at the caret, including wrapped text. Each command
 commits one undo step and keeps the caret at the same column on the target line.
 Line operations rearrange snapshot pieces and keep the separator between swapped lines.
-The quick Undo and Redo buttons are dimmed and disabled when their history is empty.
-Undo and Redo move the caret to the start of the change and scroll as needed to reveal it.
+The toolbar's Undo and Redo buttons are dimmed and disabled when their history is empty.
+Multi-line pastes leave the caret at the insertion point. Paste, Cut, Undo, Redo, Duplicate
+and Move keep the current viewport when possible and scroll as needed to reveal the caret.
 
 ## Document modes
 
@@ -54,7 +55,8 @@ as the viewport shrinks, including at EOF; a manually scrolled-away caret retain
 Scrolling carries existing syntax colors across overlapping windows and retained row samples
 while the background lexer fills in newly loaded text. Unchanged color runs keep their spans
 and drawing caches. Line duplication and movement keep lexer checkpoints before the edit
-and publish the new window with its colors when one bounded worker turn can resolve them.
+and publish the new window with its colors when one bounded worker turn can resolve them,
+so the background pass can skip that window.
 Viewing and editing color each logical
 row's first 2,048 UTF-16 units and at most 256 runs within that prefix; only the excess
 stays plain. Clipping never splits a surrogate pair. Each new row gets its own budget,
@@ -85,7 +87,15 @@ selection. Handles can shrink or cross the endpoints.
 Edge dragging can load adjacent windows without losing the anchor. IME replacement of an
 external selection operates on its complete range, including composition commits.
 
-Small documents provide **Select all**; large documents do not. Copy/Cut strictly decode
+Small documents provide **Select all**; large documents do not. In edit mode,
+Copy and Cut are available from the quick action row and the Ctrl+C and Ctrl+X shortcuts.
+With no selection, they use the caret's logical line, including its line ending when present.
+Cutting a final line without a line ending removes the preceding separator, if present.
+Pasting a whole line copied or cut by Twig at a collapsed caret inserts it above the
+current logical line and keeps the caret in that line at the same column. If the copied
+line has no ending, Paste appends the destination document's line ending. With a selection,
+Paste replaces the selected text with the clipboard text.
+Copy/Cut strictly decode
 at most **256 KiB of UTF-8 clipboard text**. An oversized or failed copy preserves the
 clipboard, selection and document; Cut deletes only after clipboard publication succeeds.
 Large selections can still be deleted and undone without materializing them as strings.

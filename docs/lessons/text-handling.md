@@ -195,10 +195,21 @@
   editor)**: a late accurate line number adds gutter digits, narrows the wrapping layout and
   changes its pixel range. Preserving the old numeric scroll offset can then move a thumb away
   from EOF. Gutter growth retains the byte/pixel anchor, with an explicit EOF branch restoring
-  the new layout's maximum offset. Native API 28/34 tests cover the late update. Network
+  the new layout's maximum offset. The anchor stores row top minus scroll offset, so
+  subtract that displacement from the row's new top when restoring the scroll offset.
+  Native API 28/34 tests cover the late update. Network
   original counts come only from downloaded immutable pages; unknown prefixes remain unknown.
   Coalesce page notifications and keep one line lookup in flight per viewport generation,
   otherwise a whole-file cache fill during Save can enqueue thousands of obsolete lookups.
+
+- **Editor commands must retain the current window when it still covers the caret (2026-12-16)**.
+  Paste, cut and line commands rebuilt the display with reset scroll offsets, so an edit in
+  the visible area could jump to a different row. Reuse the current window start and its scroll
+  offsets, as undo and redo do, and reveal the caret only as needed. When a line edit already
+  produced syntax tokens for the installed window, exclude that window from the background
+  highlight request. Keep valid lexer checkpoints before the edit and recheck downstream
+  state when needed, since moving a line can change which later text is inside a comment or
+  string. Verify the top visible row and caret after edits in a scrolled document.
 
 - **Legacy byte offsets must come from original tokens (2026-11-12, experimental editor)**:
   GBK trail bytes can look like ASCII and GB18030's four-byte characters contain ASCII digits.

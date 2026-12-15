@@ -587,7 +587,7 @@ class LargeEditorScrollTest {
             draw(view)
             var windows = 0
             val previous = view.onTextReady
-            view.onTextReady = { windows++; previous?.invoke() }
+            view.onTextReady = { highlighted -> windows++; previous?.invoke(highlighted) }
             bar.onDrag!!.invoke(0.2f, false); bar.onDrag!!.invoke(0.8f, false)
             bar.onDrag!!.invoke(0.35f, false); bar.onDrag!!.invoke(1f, true)
             await { view.windowEnd == file.length() && view.scrollFraction == 1f }

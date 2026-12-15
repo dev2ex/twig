@@ -101,7 +101,11 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var inputRejected = false
     private var wordDocumentStart = 0L; private var wordDocumentEnd = 0L
     private var gestureAnchor = 0L
-    companion object { const val REPLACE_SELECTION = -100 }
+    companion object {
+        const val REPLACE_SELECTION = -100
+        const val PASTE_LINE = -101
+        const val CLIPBOARD_LINE = "com.twig.app.clipboard.LINE"
+    }
     private fun selectLocal(start: Int, end: Int = start) {
         globalSelection = null
         Selection.setSelection(text, start, end)
@@ -134,7 +138,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val deferredInput = ArrayList<() -> Boolean>()
     var onRevealCaret: ((Long) -> Unit)? = null
     var onWindowRequest: ((Long, Long) -> Unit)? = null
-    var onTextReady: (() -> Unit)? = null
+    var onTextReady: ((TextWindow?) -> Unit)? = null
     var onHighlightPolicyChanged: (() -> Unit)? = null
     var onViewportChanged: (() -> Unit)? = null
     var documentSize = 0L
@@ -308,7 +312,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         reveal = revealCaret
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(this)
         invalidate()
-        onTextReady?.invoke()
+        onTextReady?.invoke(window.takeIf { initialHighlight != null })
         val actions = deferredInput.toList(); deferredInput.clear()
         actions.forEach { it() }
     }
@@ -829,7 +833,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (fullRange != null) onDocumentAction?.invoke(REPLACE_SELECTION, fullRange, inserted)
             else onDelta?.invoke(before.byteAt(start), before.byteAt(oldEnd), inserted)
             page = updated; generation++; textChangedSinceFlush = false
-            onTextReady?.invoke()
+            onTextReady?.invoke(null)
             return true
         } catch (e: Exception) { onProblem?.invoke(e); return false }
     }
@@ -856,7 +860,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             page?.let { p ->
                 val l = ensureLayout()
                 offsetY = if (atEnd) maxOffsetY() else
-                    (l.getLineTop(l.getLineForOffset(p.indexAt(anchor.first))) + anchor.second).coerceIn(0f, maxOffsetY())
+                    (l.getLineTop(l.getLineForOffset(p.indexAt(anchor.first))) - anchor.second).coerceIn(0f, maxOffsetY())
             }
         }
         invalidate()
@@ -1656,8 +1660,6 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     internal fun action(id: Int): Boolean {
-        val retainedCaret = caretByte
-        if (id == android.R.id.selectAll || id == android.R.id.paste || id == android.R.id.cut) detachedCaret = null
         if ((id == android.R.id.cut || id == android.R.id.paste) && (!editable || !isEnabled)) return false
         val start = minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(0)
         val end = maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text)).coerceAtLeast(start)
@@ -1667,13 +1669,16 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 if (allowSelectAll) selectRange(bom.toLong(), documentSize)
                 return true
             }
-            val range = selectedBytes ?: (retainedCaret to retainedCaret)
-            val value = if (id == android.R.id.paste) {
-                val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val item = clip.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return true
-                try { clipboardText(item) } catch (e: Exception) { onProblem?.invoke(e); return true }
-            } else null
-            onDocumentAction?.invoke(id, range, value)
+            val caret = caretByte
+            val range = selectedBytes ?: (caret to caret)
+            if (id == android.R.id.paste) {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val clip = clipboard.primaryClip?.takeIf { it.itemCount > 0 } ?: return true
+                val value = try { clipboardText(clip.getItemAt(0)) }
+                    catch (e: Exception) { onProblem?.invoke(e); return true }
+                val line = range.first == range.second && clip.description.extras?.getBoolean(CLIPBOARD_LINE) == true
+                onDocumentAction?.invoke(if (line) PASTE_LINE else id, range, value)
+            } else onDocumentAction?.invoke(id, range, null)
             return true
         }
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

@@ -284,6 +284,27 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     fun selectedText(start: Long, end: Long): String =
         UnicodeDocument.selectedText(document.snapshot(), start, end, documentCharset)
 
+    fun clipboardLine(at: Long, cut: Boolean): Pair<Pair<Long, Long>, String> {
+        val line = horizontalLine(at)
+        val snapshot = document.snapshot()
+        val cr = "\r".toByteArray(documentCharset)
+        val width = cr.size
+        fun hasCr(position: Long): Boolean =
+            position >= documentBom && ByteArray(width).also { snapshot.readFully(position, it) }.contentEquals(cr)
+
+        var start = line.start
+        var end = line.end
+        if (end < snapshot.size) {
+            end += if (hasCr(end)) 2 * width else width
+        } else if (cut && start > documentBom) {
+            // An unterminated final line has only the preceding separator to remove.
+            start -= if (hasCr(start - 2L * width)) 2 * width else width
+        }
+        val text = UnicodeDocument.selectedText(snapshot, line.start, end, documentCharset)
+        checkDocumentSource()
+        return (start to end) to text
+    }
+
     private lateinit var original: PreservedReader
     lateinit var document: ByteDocument
         private set
@@ -652,7 +673,8 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     private var horizontalDocument: ByteDocument? = null
     private var horizontalRevision = -1L
     private var horizontalRange: com.twig.core.edit.TextLineRange? = null
-    fun horizontalLine(at: Long, active: () -> Boolean): com.twig.core.edit.TextLineRange {
+    fun horizontalLine(at: Long,
+        active: () -> Boolean = { viewModelScope.coroutineContext[Job]?.isActive == true }): com.twig.core.edit.TextLineRange {
         checkDocumentSource()
         val cached = horizontalRange
         if (horizontalDocument === document && horizontalRevision == document.revision && cached != null && at in cached.start..cached.end)

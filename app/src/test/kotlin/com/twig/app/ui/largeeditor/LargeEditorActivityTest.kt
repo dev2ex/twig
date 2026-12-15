@@ -56,26 +56,98 @@ class LargeEditorActivityTest {
         val view = group.getChildAt(n)
         listOf(view) + if (view is ViewGroup) views(view) else emptyList()
     }
+    private val toolbar get() = views(activity.window.decorView as ViewGroup)
+        .filterIsInstance<androidx.appcompat.widget.Toolbar>().single()
+    private fun menuItem(label: Int) = (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it) }
+        .single { it.title == activity.getString(label) }
     private fun menu(label: Int) {
-        val toolbar = views(activity.window.decorView as ViewGroup).filterIsInstance<androidx.appcompat.widget.Toolbar>().single()
-        val item = (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it) }.single { it.title == activity.getString(label) }
-        (toolbar.menu as androidx.appcompat.view.menu.MenuBuilder).performItemAction(item, 0)
+        (toolbar.menu as androidx.appcompat.view.menu.MenuBuilder).performItemAction(menuItem(label), 0)
     }
-    @Test fun quickActionsToggleAndFollowTheCopiedLine() {
-        fun key(label: Int) = views(activity.window.decorView as ViewGroup).single {
-            it.contentDescription == activity.getString(label) && it is android.widget.ImageButton
+    private fun toolbarButton(label: Int) = views(toolbar)
+        .filterIsInstance<androidx.appcompat.view.menu.ActionMenuItemView>()
+        .single { it.itemData == menuItem(label) }
+    private fun quickButton(label: Int) = views(activity.window.decorView as ViewGroup)
+        .filterIsInstance<android.widget.ImageButton>()
+        .single { it.contentDescription == activity.getString(label) }
+
+    @Test fun clipboardCommandsUseTheLogicalLineAtACollapsedCaret() {
+        val editor = activity.editor
+        val input = editor.onCreateInputConnection(EditorInfo())!!
+        val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
+        fun copied() = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+        val original = "first\r\n中😀\r\nlast"
+        editor.selectRange(0, editor.documentSize)
+        input.commitText(original, 1)
+        await { editor.isEnabled && editor.windowText == original }
+
+        val caret = "first\r\n中".length * 2L
+        editor.selectRange(caret, caret)
+        quickButton(android.R.string.copy).performClick()
+        await { editor.isEnabled && copied() == "中😀\r\n" }
+        assertEquals(caret, editor.caretByte)
+
+        assertTrue(input.performContextMenuAction(android.R.id.cut))
+        await { editor.isEnabled && editor.windowText == "first\r\nlast" }
+        assertEquals("中😀\r\n", copied())
+
+        editor.selectRange(editor.documentSize, editor.documentSize)
+        quickButton(android.R.string.cut).performClick()
+        await { editor.isEnabled && editor.windowText == "first" }
+        assertEquals("last", copied())
+        menu(R.string.large_editor_undo)
+        await { editor.isEnabled && editor.windowText == "first\r\nlast" }
+
+        editor.selectRange(2, 6)
+        quickButton(android.R.string.copy).performClick()
+        await { editor.isEnabled && copied() == "ir" }
+    }
+
+    @Test fun `whole line paste inserts above the caret and selection paste replaces text`() {
+        val editor = activity.editor
+        val original = "one\nlast"
+        editor.selectRange(0, editor.documentSize)
+        assertTrue(editor.onCreateInputConnection(EditorInfo())!!.commitText(original, 1))
+        await { editor.isEnabled && editor.windowText == original }
+        val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
+        fun copyAt(caret: Long, text: String) {
+            editor.selectRange(caret, caret)
+            quickButton(android.R.string.copy).performClick()
+            await { editor.isEnabled && clipboard.primaryClip?.getItemAt(0)?.text?.toString() == text }
         }
-        val copy = key(R.string.editor_copy_down)
-        val undo = key(R.string.large_editor_undo)
-        val redo = key(R.string.large_editor_redo)
+
+        copyAt(2, "one\n")
+        val caretInLast = "one\nla".length * 2L
+        editor.selectRange(caretInLast, caretInLast)
+        quickButton(android.R.string.paste).performClick()
+        await { editor.isEnabled && editor.windowText == "one\none\nlast" }
+        assertEquals(caretInLast + "one\n".length * 2L, editor.caretByte)
+
+        copyAt(editor.documentSize, "last")
+        editor.selectRange(2, 2)
+        quickButton(android.R.string.paste).performClick()
+        await { editor.isEnabled && editor.windowText == "last\none\none\nlast" }
+        assertEquals("last\n".length * 2L + 2L, editor.caretByte)
+
+        val startOfOne = "last\n".length * 2L
+        editor.selectRange(startOfOne, startOfOne + 6)
+        quickButton(android.R.string.paste).performClick()
+        await { editor.isEnabled && editor.windowText == "last\nlast\none\nlast" }
+    }
+
+    @Test fun quickActionsToggleAndFollowTheCopiedLine() {
+        val copy = quickButton(R.string.editor_copy_down)
+        val undo = toolbarButton(R.string.large_editor_undo)
+        val redo = toolbarButton(R.string.large_editor_redo)
         assertFalse(undo.isEnabled)
         assertFalse(redo.isEnabled)
-        assertTrue(undo.alpha < 1f)
-        assertTrue(redo.alpha < 1f)
+        assertTrue(menuItem(R.string.large_editor_undo).icon!!.alpha < 255)
+        assertTrue(menuItem(R.string.large_editor_redo).icon!!.alpha < 255)
         assertTrue(copy.isShown)
-        val toggle = key(R.string.editor_actions)
+        val toggle = quickButton(R.string.editor_actions)
         toggle.performClick()
         assertFalse(copy.isShown)
+        assertTrue(undo.isShown)
+        assertTrue(redo.isShown)
         assertTrue(toggle.isShown)
         toggle.performClick()
         assertTrue(copy.isShown)
@@ -87,9 +159,9 @@ class LargeEditorActivityTest {
         assertEquals(12L, activity.editor.caretByte)
         assertTrue(undo.isEnabled)
         assertFalse(redo.isEnabled)
-        key(R.string.editor_tab).performClick()
+        quickButton(R.string.editor_tab).performClick()
         await { activity.editor.windowText == "hello\n\thello\n" }
-        val move = key(R.string.editor_move_up)
+        val move = quickButton(R.string.editor_move_up)
         move.isFocusableInTouchMode = true
         assertTrue(move.requestFocus())
         move.performClick()
@@ -107,10 +179,9 @@ class LargeEditorActivityTest {
         assertFalse(toggle.isShown)
     }
 
-    @Test fun `typing after undo clears redo in the quick actions`() {
-        val actions = views(activity.window.decorView as ViewGroup).filterIsInstance<android.widget.ImageButton>()
-        val undo = actions.single { it.contentDescription == activity.getString(R.string.large_editor_undo) }
-        val redo = actions.single { it.contentDescription == activity.getString(R.string.large_editor_redo) }
+    @Test fun `typing after undo clears redo in the toolbar`() {
+        val undo = toolbarButton(R.string.large_editor_undo)
+        val redo = toolbarButton(R.string.large_editor_redo)
         activity.editor.onCreateInputConnection(EditorInfo())!!.commitText("A", 1)
         await { undo.isEnabled }
         undo.performClick()
@@ -123,11 +194,9 @@ class LargeEditorActivityTest {
 
     @Test fun `quick tab and history follow an edit without resetting the viewport`() {
         val editor = activity.editor
-        val actions = views(activity.window.decorView as ViewGroup).filterIsInstance<android.widget.ImageButton>()
-        fun key(label: Int) = actions.single { it.contentDescription == activity.getString(label) }
-        val tab = key(R.string.editor_tab)
-        val undo = key(R.string.large_editor_undo)
-        val redo = key(R.string.large_editor_redo)
+        val tab = quickButton(R.string.editor_tab)
+        val undo = toolbarButton(R.string.large_editor_undo)
+        val redo = toolbarButton(R.string.large_editor_redo)
         val rows = "row\n".repeat(80)
         editor.onCreateInputConnection(EditorInfo())!!.commitText(rows, 1)
         assertTrue(editor.finishComposition())
@@ -168,6 +237,56 @@ class LargeEditorActivityTest {
             editor.draw(canvas)
             assertTrue(editor.viewportByte > 0)
             assertEquals(caret, editor.caretByte)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test fun `clipboard and line actions keep the scrolled viewport`() {
+        val editor = activity.editor
+        val rows = "row\n".repeat(80)
+        editor.onCreateInputConnection(EditorInfo())!!.commitText(rows, 1)
+        assertTrue(editor.finishComposition())
+        editor.layout(0, 0, 480, 300)
+        val lineStart = 40 * "row\n".length * 2L
+        val caret = lineStart + 2
+        editor.revealSearchMatch(caret, caret)
+        editor.scrollViewport(0f, 90f)
+        editor.clearSearchHighlights()
+        editor.selectRange(caret, caret)
+        val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, "!\n"))
+        val bitmap = android.graphics.Bitmap.createBitmap(480, 300, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = android.graphics.Canvas(bitmap)
+            editor.draw(canvas)
+            val top = editor.viewportByte
+            assertTrue(top > 0)
+
+            quickButton(android.R.string.paste).performClick()
+            val index = (caret / 2).toInt()
+            await { editor.windowText == rows.substring(0, index) + "!\n" + rows.substring(index) + "hello\n" }
+            editor.draw(canvas)
+            assertEquals(top, editor.viewportByte)
+            assertEquals(caret, editor.caretByte)
+
+            quickButton(android.R.string.cut).performClick()
+            await { editor.windowText == "row\n".repeat(40) + "ow\n" + "row\n".repeat(39) + "hello\n" }
+            editor.draw(canvas)
+            assertEquals(top, editor.viewportByte)
+            assertEquals(lineStart, editor.caretByte)
+
+            quickButton(R.string.editor_copy_down).performClick()
+            await { editor.windowText == "row\n".repeat(40) + "ow\now\n" + "row\n".repeat(39) + "hello\n" }
+            editor.draw(canvas)
+            assertEquals(top, editor.viewportByte)
+            assertEquals(lineStart + 6, editor.caretByte)
+
+            quickButton(R.string.editor_move_down).performClick()
+            await { editor.windowText == "row\n".repeat(40) + "ow\nrow\now\n" + "row\n".repeat(38) + "hello\n" }
+            editor.draw(canvas)
+            assertEquals(top, editor.viewportByte)
+            assertEquals(lineStart + 14, editor.caretByte)
         } finally {
             bitmap.recycle()
         }
