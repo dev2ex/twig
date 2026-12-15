@@ -670,6 +670,7 @@ open class LargeEditorActivity : TwigActivity() {
                 }
             LineActionOutcome(window, document.size, caret, tokens)
         }) { outcome ->
+            editor.requestFocus()
             if (outcome == null) return@run
             invalidateSearch()
             searchRange = null

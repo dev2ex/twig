@@ -73,12 +73,21 @@ class LargeEditorActivityTest {
         assertTrue(toggle.isShown)
         toggle.performClick()
         assertTrue(copy.isShown)
+        copy.isFocusableInTouchMode = true
+        assertTrue(copy.requestFocus())
         copy.performClick()
         await { activity.editor.windowText == "hello\nhello\n" }
+        assertTrue(activity.editor.hasFocus())
+        assertEquals(12L, activity.editor.caretByte)
         key(R.string.editor_tab).performClick()
         await { activity.editor.windowText == "hello\n\thello\n" }
-        key(R.string.editor_move_up).performClick()
+        val move = key(R.string.editor_move_up)
+        move.isFocusableInTouchMode = true
+        assertTrue(move.requestFocus())
+        move.performClick()
         await { activity.editor.windowText == "\thello\nhello\n" }
+        assertTrue(activity.editor.hasFocus())
+        assertEquals(2L, activity.editor.caretByte)
         key(R.string.large_editor_undo).performClick()
         await { activity.editor.windowText == "hello\n\thello\n" }
         key(R.string.large_editor_redo).performClick()
