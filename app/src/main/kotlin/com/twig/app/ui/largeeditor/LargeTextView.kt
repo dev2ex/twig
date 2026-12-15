@@ -252,6 +252,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         compositionSelection = null
         if (!rolling) scroller.forceFinished(true)
         installing = true
+        extractedTextToken = null
         text.removeSpan(watcher)
         text = SpannableStringBuilder(window.text)
         text.setSpan(watcher, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
@@ -1481,22 +1482,44 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     override fun onCheckIsTextEditor() = editable
+    private var extractedTextToken: Int? = null
+
+    // IME offsets are local to this Editable, even when the window starts mid-document.
+    private fun extractImeText() = ExtractedText().apply {
+        text = this@LargeTextView.text.toString()
+        selectionStart = Selection.getSelectionStart(this@LargeTextView.text)
+        selectionEnd = Selection.getSelectionEnd(this@LargeTextView.text)
+        partialStartOffset = -1
+        partialEndOffset = -1
+    }
+
     private fun notifyIme(revealCaret: Boolean = true) {
-        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).updateSelection(this,
+        val ime = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        ime.updateSelection(this,
             Selection.getSelectionStart(text), Selection.getSelectionEnd(text),
             BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text))
+        extractedTextToken?.let { ime.updateExtractedText(this, it, extractImeText()) }
         if (revealCaret && detachedCaret == null) reveal = true
         invalidate()
     }
     override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
         if (!editable) return null
+        extractedTextToken = null
         info.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         info.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_ACTION_NONE
         info.initialSelStart = Selection.getSelectionStart(text)
         info.initialSelEnd = Selection.getSelectionEnd(text)
+        if (android.os.Build.VERSION.SDK_INT >= 30) info.setInitialSurroundingText(text.toString())
         val inputText = text
         return object : BaseInputConnection(this, true) {
             override fun getEditable(): Editable = text
+            override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? {
+                if (inputText !== text) return null
+                if (flags and InputConnection.GET_EXTRACTED_TEXT_MONITOR != 0) {
+                    extractedTextToken = request?.token
+                }
+                return extractImeText()
+            }
             override fun commitText(value: CharSequence?, newCursorPosition: Int): Boolean {
                 if (this@LargeTextView.editable && isEnabled && globalSelectionEnabled && compositionSelection == null &&
                     (hasExternalSelection() || (value?.length ?: 0) > TextWindow.WINDOW_BYTES)) {

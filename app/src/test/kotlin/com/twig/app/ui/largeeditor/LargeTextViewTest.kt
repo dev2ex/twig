@@ -30,6 +30,23 @@ class LargeTextViewTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun `IME can read the bounded text and selection before pasting`() = withView { view ->
+        view.documentSize = 900
+        view.show(TextWindow.fromText(400, "abc", Charsets.UTF_8), Charsets.UTF_8, 401)
+        val info = EditorInfo()
+        val input = view.onCreateInputConnection(info)!!
+        assertTrue(input.setSelection(1, 2))
+
+        val extracted = input.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)!!
+        assertEquals("abc", extracted.text.toString())
+        assertEquals(0, extracted.startOffset)
+        assertEquals(1, extracted.selectionStart)
+        assertEquals(2, extracted.selectionEnd)
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            assertEquals("a", info.getInitialTextBeforeCursor(5, 0).toString())
+        }
+    }
+
     @Config(sdk = [28, 34])
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun `edge keys load adjacent text and replay at the retained caret`() = withView { view ->
