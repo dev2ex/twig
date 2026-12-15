@@ -61,10 +61,11 @@ bitmap. Text, style, theme and layout changes invalidate them; selection and the
 remain separate live overlays. Unchanged input is not copied/flushed on every scroll,
 and single-line window rollover delays expensive hit testing until near a window edge.
 
-Selection endpoints live in document coordinates. Long press/double tap use whitespace and
-VS Code's default ASCII separators; underscores remain in identifiers. No extra Chinese
-punctuation or emoji classification is applied. Finger jitter preserves the original word;
-dragging beyond it extends the selection. Handles can shrink or cross the endpoints.
+Selection endpoints live in document coordinates. Long press groups consecutive ASCII letters,
+digits and underscores, and selects one grapheme anywhere else, including combined emoji.
+Double tap uses whitespace and VS Code's default ASCII separators and keeps underscores in
+identifiers. Finger jitter preserves the initial selection; dragging beyond it extends the
+selection. Handles can shrink or cross the endpoints.
 Edge dragging can load adjacent windows without losing the anchor. IME replacement of an
 external selection operates on its complete range, including composition commits.
 

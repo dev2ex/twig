@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.icu.text.BreakIterator
 import android.text.*
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
@@ -1096,7 +1097,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             postInvalidateOnAnimation(); return true
         }
         override fun onLongPress(e: MotionEvent) {
-            if (!selecting) beginWordSelection(e)
+            if (!selecting) beginWordSelection(e, asciiWords = true)
         }
         override fun onDoubleTap(e: MotionEvent) = true
         override fun onDoubleTapEvent(e: MotionEvent): Boolean {
@@ -1106,7 +1107,34 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
     })
 
-    private fun wordRange(value: CharSequence, at: Int): Pair<Int, Int> {
+    private fun wordRange(value: CharSequence, at: Int, asciiWords: Boolean): Pair<Int, Int> {
+        if (asciiWords) {
+            val boundaries = BreakIterator.getCharacterInstance()
+            boundaries.setText(value.toString())
+            var end = boundaries.following(at)
+            var start = boundaries.previous()
+
+            fun isAsciiWordCharacter(from: Int, to: Int): Boolean {
+                if (to != from + 1) return false
+                val ch = value[from]
+                return ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_'
+            }
+
+            if (isAsciiWordCharacter(start, end)) {
+                while (start > 0) {
+                    val previous = boundaries.preceding(start)
+                    if (!isAsciiWordCharacter(previous, start)) break
+                    start = previous
+                }
+                while (end < value.length) {
+                    val next = boundaries.following(end)
+                    if (!isAsciiWordCharacter(end, next)) break
+                    end = next
+                }
+            }
+            return start to end
+        }
+
         fun kind(index: Int): Int {
             val cp = Character.codePointAt(value, index)
             if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) return 0
@@ -1122,7 +1150,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         while (end < value.length && kind(end) == category) end = Character.offsetByCodePoints(value, end, 1)
         return start to end
     }
-    private fun beginFollowingWord(hit: FollowingHit, event: MotionEvent): Boolean {
+    private fun beginFollowingWord(hit: FollowingHit, event: MotionEvent, asciiWords: Boolean): Boolean {
         val window = hit.row.window
         if (!globalSelectionEnabled || window.text.isEmpty()) return false
         var at = hit.index.coerceAtMost(window.text.lastIndex).let {
@@ -1138,7 +1166,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             val x = event.x - textLeft + hit.sample.horizontal
             if (x > minOf(left, right) && x < maxOf(left, right)) at = previous
         }
-        val (start, end) = wordRange(window.text, at)
+        val (start, end) = wordRange(window.text, at, asciiWords)
         wordDocumentStart = window.byteAt(start); wordDocumentEnd = window.byteAt(end)
         selectDocument(wordDocumentStart, wordDocumentEnd)
         requestFocus(); selecting = true; handleGesture = false
@@ -1152,9 +1180,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     /** Code-editor word boundaries, shared by long press and double tap. */
-    private fun beginWordSelection(e: MotionEvent): Boolean {
+    private fun beginWordSelection(e: MotionEvent, asciiWords: Boolean = false): Boolean {
         if (!finishComposition() || text.isEmpty()) return false
-        followingHit(e.x, e.y)?.let { return beginFollowingWord(it, e) }
+        followingHit(e.x, e.y)?.let { return beginFollowingWord(it, e, asciiWords) }
         requestFocus(); detachedCaret = null
         var at = hit(e.x, e.y)
         // Caret hit testing rounds to the nearest boundary. Choose the preceding glyph
@@ -1178,7 +1206,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
         at = at.coerceAtMost(text.length - 1)
         if (at > 0 && Character.isLowSurrogate(text[at]) && Character.isHighSurrogate(text[at - 1])) at--
-        val (start, end) = wordRange(text, at)
+        val (start, end) = wordRange(text, at, asciiWords)
         anchor = start
         selectLocal( start, end)
         selecting = true; handleGesture = false; selectionPointer = e.getPointerId(0); dragIndex = end

@@ -105,12 +105,30 @@ class LargeTextSelectionTest {
         }
     }
 
-    @Test fun `long press and double tap preserve identifiers Chinese emoji and Unicode spaces`() {
-        for (token in listOf("中文整段，标点不额外处理。", "file_name123", "camelCase", "😀🚀中文", "中文÷￥符号")) {
+    @Test fun `long press groups ASCII word characters and selects other graphemes individually`() {
+        for (token in listOf("中文整段，标点不额外处理。", "file_name123", "camelCase",
+            "😀🚀中文", "😀👩🏽‍💻🚀", "😀🇨🇳🚀", "😀1️⃣🚀", "a𠀀\uDB40\uDD00文", "aé9", "ae\u03019", "a_9", "aβ9", "a９9")) {
             for (double in listOf(false, true)) withView("a "+token+"\tend") { view ->
-                val bytes = token.toByteArray().size.toLong()
-                view.selectVisibleRange(2, 2 + bytes)
-                val point = view.selectionHandles().single { it.start }.let { it.tipX + 1f to it.tipY }
+                val (prefix, expected) = when {
+                    double -> "" to token
+                    token.startsWith("中文") -> "中" to "文"
+                    token.startsWith("😀🚀") -> "😀" to "🚀"
+                    token.startsWith("😀") -> "😀" to token.removePrefix("😀").removeSuffix("🚀")
+                    token.startsWith("a𠀀") -> "a" to "𠀀\uDB40\uDD00"
+                    token == "a_9" -> "" to token
+                    token.startsWith("a") -> "a" to token.substring(1, token.lastIndex)
+                    else -> "" to token
+                }
+                val start = 2L + prefix.toByteArray().size
+                val end = start + expected.toByteArray().size
+                view.selectVisibleRange(start, end)
+                val point = if (prefix.isEmpty()) {
+                    view.selectionHandles().single { it.start }.let { it.tipX + 1f to it.tipY }
+                } else {
+                    val left = view.selectionHandles().single { it.start }
+                    val right = view.selectionHandles().single { !it.start }
+                    (left.tipX + (right.tipX - left.tipX) * 0.8f) to left.tipY
+                }
                 view.selectVisibleRange(0, 0); view.editable = false
                 if (double) doubleTap(view, point) else {
                     val down = SystemClock.uptimeMillis()
@@ -118,10 +136,10 @@ class LargeTextSelectionTest {
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout().toLong() + 100))
                     touch(view, MotionEvent.ACTION_UP, point.first, point.second - 1, down)
                 }
-                assertEquals(token, 2L to 2 + bytes, view.selectedBytes)
+                assertEquals(token, start to end, view.selectedBytes)
                 view.action(android.R.id.copy)
                 val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                assertEquals(token, clipboard.primaryClip!!.getItemAt(0).text.toString())
+                assertEquals(expected, clipboard.primaryClip!!.getItemAt(0).text.toString())
             }
         }
         for (token in listOf("e\u0301", "😀")) withView("a "+token+" b") { view ->
