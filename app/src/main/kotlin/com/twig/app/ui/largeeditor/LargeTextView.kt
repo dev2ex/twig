@@ -243,7 +243,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     fun show(window: TextWindow, encoding: Charset, cursor: Long = window.start, rolling: Boolean = false,
-        preserveViewport: Boolean = false) {
+        preserveViewport: Boolean = false, retainSyntax: Boolean = rolling,
+        initialHighlight: List<CodeHighlighter.Token>? = null) {
+        val syntax = if (retainSyntax) syntaxSources() else emptyList()
         val previousX = offsetX
         val previousY = offsetY
         removeCallbacks(flushTask)
@@ -280,12 +282,18 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         textChangedSinceFlush = false; textDrawing.clear()
         totalLineCount = null; horizontalRange = null; lineStartViewport = false; clearFollowingRows()
         firstLineNumber = if (window.start == bom.toLong()) 1L else null
-        firstStartsLine = window.start == bom.toLong(); numbersDirty = true
+        firstStartsLine = window.start == bom.toLong() || syntax.any { (old, _, startsLine) ->
+            old.start == window.start && startsLine ||
+                window.start > old.start && window.start <= old.end && old.text.getOrNull(old.indexAt(window.start) - 1) == '\n'
+        }
+        numbersDirty = true
         detachedCaret = cursor.takeIf { it !in window.start..window.end }
         selectLocal( window.indexAt(cursor))
         retained?.let { selectDocument(it.first, it.second) }
         if (rolling && selecting) anchor = window.indexAt(gestureAnchor)
         installing = false; offsetX = 0f; offsetY = 0f; layoutDirty = true; reveal = true
+        if (initialHighlight != null) applyHighlight(generation, initialHighlight)
+        else if (syntax.isNotEmpty()) reuseSyntax(window, text, windowHighlightPolicy(), syntax)
         if (preserveViewport) {
             ensureLayout()
             offsetX = if (wrap) 0f else previousX.coerceIn(0f, maxOffsetX())
@@ -411,7 +419,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     fun navigate(window: TextWindow, encoding: Charset, target: Long, caret: Long) {
         val selection = if (globalSelectionEnabled) selectedBytes else null
         val horizontal = offsetX
-        show(window, encoding, caret)
+        show(window, encoding, caret, retainSyntax = true)
         selection?.let { selectDocument(it.first, it.second) }
         val l = ensureLayout()
         val index = window.indexAt(target)
@@ -424,8 +432,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     internal fun navigateHorizontal(window: TextWindow, encoding: Charset, target: Long, caret: Long,
         range: com.twig.core.edit.TextLineRange, fraction: Float) {
         val retained = following?.takeIf { it.owner == range }
+        val syntax = if (retained != null) syntaxSources() else emptyList()
         navigate(window, encoding, target, caret)
-        if (retained != null) installFollowingRows(retained)
+        if (retained != null) installFollowingRows(retained, syntax)
         horizontalRange = range
         val l = ensureLayout()
         val index = window.indexAt(target)
@@ -535,43 +544,104 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                     partialStart = row.window.start > row.range.start).hasAllowedRows) add(row.window)
         }
     }
+    private data class SyntaxSource(val window: TextWindow, val text: Spanned, val startsLine: Boolean)
+
+    private fun syntaxSources(): List<SyntaxSource> {
+        if (composing || textChangedSinceFlush) return emptyList()
+        return buildList {
+            page?.let { add(SyntaxSource(it, text, firstStartsLine)) }
+            val data = following ?: return@buildList
+            data.prefix?.let { add(SyntaxSource(it, prefixLayout?.text as Spanned, true)) }
+            data.rows.forEachIndexed { index, row ->
+                add(SyntaxSource(row.window, followingLayouts[index].text as Spanned, row.window.start == row.range.start))
+            }
+        }
+    }
+
+    private fun reuseSyntax(window: TextWindow, target: SpannableStringBuilder, policy: WindowHighlightPolicy,
+        sources: List<SyntaxSource>) {
+        val projected = ArrayList<CodeHighlighter.Token>()
+        for ((old, source) in sources) {
+            val start = maxOf(old.start, window.start)
+            val end = minOf(old.end, window.end)
+            if (start >= end) continue
+            val from = old.indexAt(start)
+            val to = old.indexAt(end)
+            val destination = window.indexAt(start)
+            if (to - from != window.indexAt(end) - destination ||
+                !old.text.regionMatches(from, window.text, destination, to - from)) continue
+            for (span in source.getSpans(from, to, SyntaxColor::class.java)) {
+                val a = maxOf(from, source.getSpanStart(span))
+                val b = minOf(to, source.getSpanEnd(span))
+                if (a < b) projected.add(CodeHighlighter.Token(a - from + destination, b - from + destination, span.foregroundColor))
+            }
+        }
+        // The primary window and following samples can cover the same bytes.
+        var covered = 0
+        val unique = projected.sortedBy { it.start }.mapNotNull {
+            val start = maxOf(it.start, covered)
+            if (start >= it.end) null
+            else it.copy(start = start).also { covered = it.end }
+        }
+        replaceSyntax(target, policy.filter(unique))
+    }
+
+    private fun syntaxColor(target: Spanned, span: SyntaxColor) =
+        CodeHighlighter.Token(target.getSpanStart(span), target.getSpanEnd(span), span.foregroundColor)
+
+    private fun replaceSyntax(target: SpannableStringBuilder, colors: List<CodeHighlighter.Token>): Boolean {
+        val spans = target.getSpans(0, target.length, SyntaxColor::class.java)
+        val existing = spans.map { syntaxColor(target, it) }
+        if (existing == colors) return false
+        val missing = colors.toMutableSet()
+        var changed = false
+        spans.forEachIndexed { index, span ->
+            if (!missing.remove(existing[index])) {
+                target.removeSpan(span)
+                changed = true
+            }
+        }
+        for (color in missing) target.setSpan(SyntaxColor(color.kind), color.start, color.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return changed || missing.isNotEmpty()
+    }
+
     private fun enforceHighlightPolicy() {
         val spans = text.getSpans(0, text.length, SyntaxColor::class.java)
         if (spans.isEmpty()) return
-        val colors = spans.map { CodeHighlighter.Token(text.getSpanStart(it), text.getSpanEnd(it), it.foregroundColor) }
-        val safe = windowHighlightPolicy().filter(colors)
-        if (safe == colors) return
-        for (span in spans) text.removeSpan(span)
-        for (color in safe) text.setSpan(SyntaxColor(color.kind), color.start, color.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val colors = spans.map { syntaxColor(text, it) }.sortedBy { it.start }
+        if (replaceSyntax(text, windowHighlightPolicy().filter(colors))) textDrawing.clear()
     }
 
     internal fun applyHighlight(expectedGeneration: Long, tokens: List<CodeHighlighter.Token>, window: TextWindow? = null) {
         if (expectedGeneration != generation || composing || textChangedSinceFlush) return
         val target: SpannableStringBuilder
         val policy: WindowHighlightPolicy
-        if (window == null || window === page) { target = text; policy = windowHighlightPolicy() }
-        else if (window === following?.prefix) {
+        val drawing: TextDrawingCache
+        if (window == null || window === page) {
+            target = text
+            policy = windowHighlightPolicy()
+            drawing = textDrawing
+        } else if (window === following?.prefix) {
             target = prefixLayout?.text as? SpannableStringBuilder ?: return
             policy = WindowHighlightPolicy(target, partialStart = false)
-            prefixDrawing.clear()
+            drawing = prefixDrawing
         } else {
             val rows = following?.rows ?: return
             val index = rows.indexOfFirst { it.window === window }
             if (index < 0 || !isSupplementary(index)) return
             target = followingLayouts[index].text as SpannableStringBuilder
             policy = WindowHighlightPolicy(target, partialStart = window.start > rows[index].range.start)
-            followingDrawings[index].clear()
+            drawing = followingDrawings[index]
         }
-        val safeTokens = policy.filter(tokens)
-        for (span in target.getSpans(0, target.length, SyntaxColor::class.java)) target.removeSpan(span)
         val theme = CodeColorTheme.resolve(context)
-        for (token in safeTokens) {
-            val color = theme.colors.getOrNull(token.kind) ?: theme.colors[if (token.kind == 7) 0 else 1]
-            if (token.start >= 0 && token.end <= target.length && token.start < token.end)
-                target.setSpan(SyntaxColor(color), token.start, token.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val colors = policy.filter(tokens).map { token ->
+            token.copy(kind = theme.colors.getOrNull(token.kind) ?: theme.colors[if (token.kind == 7) 0 else 1], level = 0)
         }
-        // Color-only spans never change row geometry or IME composition.
-        invalidate()
+        if (replaceSyntax(target, colors)) {
+            // Color-only spans never change row geometry or IME composition.
+            drawing.clear()
+            invalidate()
+        }
     }
 
     private fun viewportAnchor(): Triple<Long, Float, Float> {
@@ -597,6 +667,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         val selection = if (globalSelectionEnabled && hasSelection) documentRange() else null
         val retainedHorizontalRange = horizontalRange?.takeIf { anchor.first in it.start..it.end }
         val retainedFollowing = following?.takeIf { anchor.first in it.owner.start..it.owner.end }
+        val syntax = if (retainedFollowing != null) syntaxSources() else emptyList()
         val oldX = offsetX
         val oldStart = windowStart
         val extraY = overscrollY
@@ -604,7 +675,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (selection != null) selectDocument(selection.first, selection.second)
         else if (caret !in window.start..window.end) detachedCaret = caret
         horizontalRange = retainedHorizontalRange
-        if (retainedFollowing != null) installFollowingRows(retainedFollowing)
+        if (retainedFollowing != null) installFollowingRows(retainedFollowing, syntax)
         val l = ensureLayout(); val index = window.indexAt(anchor.first)
         offsetY = (l.getLineTop(l.getLineForOffset(index)) - anchor.second + extraY).coerceIn(0f,
             maxOffsetY())
@@ -830,11 +901,17 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         invalidate(); onViewportChanged?.invoke()
         return true
     }
-    private fun installFollowingRows(rows: FollowingRows) {
+    private fun installFollowingRows(rows: FollowingRows, previous: List<SyntaxSource> = emptyList()) {
+        val syntax = syntaxSources() + previous
+        fun layout(window: TextWindow, partialStart: Boolean): StaticLayout {
+            val sample = SpannableStringBuilder(window.text)
+            if (syntax.isNotEmpty()) reuseSyntax(window, sample, WindowHighlightPolicy(sample, partialStart), syntax)
+            return buildTextLayout(sample, noWrapWidth, false)
+        }
         following = rows
-        prefixLayout = rows.prefix?.let { buildTextLayout(SpannableStringBuilder(it.text), noWrapWidth, false) }
+        prefixLayout = rows.prefix?.let { layout(it, partialStart = false) }
         prefixDrawing.clear()
-        followingLayouts = rows.rows.map { buildTextLayout(SpannableStringBuilder(it.window.text), noWrapWidth, false) }
+        followingLayouts = rows.rows.map { layout(it.window, partialStart = it.window.start > it.range.start) }
         followingDrawings = rows.rows.map { TextDrawingCache() }
         onHighlightPolicyChanged?.invoke()
     }

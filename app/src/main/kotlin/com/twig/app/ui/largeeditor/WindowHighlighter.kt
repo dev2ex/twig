@@ -39,7 +39,16 @@ internal object WindowLexer {
             val c = text[i]
             when (mode) {
                 1 -> { // Block comment, raw/triple string, XML comment or Markdown fenced code.
-                    if (text.startsWith(close, i) && (!lang.markdown || lineStart)) {
+                    if (!lang.markdown) {
+                        val closing = text.indexOf(close, i)
+                        if (closing in i until limit) {
+                            i = closing + close.length; mode = 0; skipKind = kind
+                            lineStart = false
+                        } else {
+                            i = limit
+                            lineStart = text[i - 1] == '\n'
+                        }
+                    } else if (lineStart && text.startsWith(close, i)) {
                         i += close.length; mode = 0; skipKind = kind
                         lineStart = false
                     } else { i++; lineStart = c == '\n' }
@@ -118,15 +127,23 @@ internal object WindowLexer {
  */
 internal class WindowHighlighter(private val charset: Charset, private val bom: Int) {
     private val checkpoints = TreeMap<Long, WindowLexer.State>().apply { put(bom.toLong(), WindowLexer.State()) }
+    private data class Highlighted(val start: Long, val text: String, val tokens: List<CodeHighlighter.Token>)
+    private var lastHighlight: Highlighted? = null
+    private var language: CodeHighlighter.Lang? = null
     private var revision = -1L
     fun invalidate(from: Long, newRevision: Long) {
         checkpoints.tailMap((from - 512).coerceAtLeast(bom.toLong()), true).clear()
         checkpoints[bom.toLong()] = WindowLexer.State()
+        lastHighlight = null
         revision = newRevision
     }
     fun step(source: ByteReader, currentRevision: Long, start: Long, text: String, name: String): List<CodeHighlighter.Token>? {
         val lang = CodeHighlighter.langFor(name) ?: return emptyList()
-        if (revision != currentRevision) invalidate(bom.toLong(), currentRevision)
+        if (revision != currentRevision || language !== lang) {
+            invalidate(bom.toLong(), currentRevision)
+            language = lang
+        }
+        lastHighlight?.let { if (it.start == start && it.text == text) return it.tokens }
         if (text.length > CodeHighlighter.MAX_HIGHLIGHT) return emptyList()
         val policy = WindowHighlightPolicy(text, partialStart = false)
         if (!policy.hasAllowedRows) return emptyList()
@@ -145,6 +162,8 @@ internal class WindowHighlighter(private val charset: Charset, private val bom: 
         checkpoints[at] = state
         while (checkpoints.size > 512) checkpoints.remove(checkNotNull(checkpoints.higherKey(bom.toLong())))
         if (at < start) return null
-        return WindowLexer.scan(text, lang, state, policy = policy).tokens
+        return WindowLexer.scan(text, lang, state, policy = policy).tokens.also {
+            lastHighlight = Highlighted(start, text, it)
+        }
     }
 }

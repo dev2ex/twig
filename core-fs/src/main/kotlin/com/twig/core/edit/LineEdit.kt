@@ -2,9 +2,11 @@ package com.twig.core.edit
 
 import java.nio.charset.Charset
 
+data class LineEditResult(val snapshot: ByteSnapshot, val caret: Long, val changedFrom: Long)
+
 /** Reuse document pieces so even a long logical line needs no decoded copy. */
 fun ByteSnapshot.editLine(at: Long, charset: Charset, bom: Int, ending: String,
-    duplicate: Boolean, down: Boolean): Pair<ByteSnapshot, Long>? {
+    duplicate: Boolean, down: Boolean): LineEditResult? {
     val width = TextEncoding.unitBytes(charset)
     fun line(position: Long) = TextLineRange.find(this, position, charset, bom)
     val current = line(at)
@@ -39,5 +41,5 @@ fun ByteSnapshot.editLine(at: Long, charset: Charset, bom: Int, ending: String,
     }
     val result = listOf(prefix, b, separator, a, suffix).reduce { left, right -> PieceNode.join(left, right) }
     val offset = if (down) (b?.size ?: 0L) + checkNotNull(separator).size else 0L
-    return ByteSnapshot(result) to first.start + offset + column
+    return LineEditResult(ByteSnapshot(result), first.start + offset + column, first.start)
 }

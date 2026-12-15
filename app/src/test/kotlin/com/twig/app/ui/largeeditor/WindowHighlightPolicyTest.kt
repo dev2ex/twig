@@ -68,6 +68,29 @@ class WindowHighlightPolicyTest {
         }
     }
 
+    @Test fun `scrolling preserves overlapping comment and code colors before the lexer returns`() {
+        val preceding = "before\n"
+        val overlap = "/* comment */\nval value = true\n"
+        withView(preceding + overlap) { view, _ ->
+            val tokens = listOf(Token(0, 13, 2), Token(14, 17, 0))
+            view.applyHighlight(view.generation, tokens.map { it.copy(
+                start = it.start + preceding.length, end = it.end + preceding.length) })
+
+            val next = TextWindow.fromText(preceding.length.toLong(), overlap + "val next = false", Charsets.UTF_8)
+            view.documentSize = next.end
+            view.navigate(next, Charsets.UTF_8, next.start, next.start)
+            view.editable = true
+            val text = (view.onCreateInputConnection(EditorInfo()) as BaseInputConnection).editable!!
+            val retained = colors(text)
+            assertEquals(tokens.map { it.start to it.end },
+                retained.map { text.getSpanStart(it) to text.getSpanEnd(it) })
+
+            view.applyHighlight(view.generation, tokens + Token(overlap.length, overlap.length + 3, 0), next)
+            assertEquals(3, colors(text).size)
+            assertTrue(retained.all { it in colors(text) })
+        }
+    }
+
     @Test fun `viewing and editing both retain the bounded long row prefix and short row colors`() {
         val source = "x".repeat(4096) + "\nval a=1"
         withView(source) { view, input ->

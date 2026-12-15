@@ -49,7 +49,11 @@ internal bytes. Full small-file decoding never creates a whole-file Android layo
 Wrapping, themes, text size, pinch zoom and line-number preferences are shared across modes.
 The keyboard resizes the editor viewport. A previously visible editing caret stays visible
 as the viewport shrinks, including at EOF; a manually scrolled-away caret retains its position.
-Highlighting runs in bounded background turns. Viewing and editing color each logical
+Scrolling carries existing syntax colors across overlapping windows and retained row samples
+while the background lexer fills in newly loaded text. Unchanged color runs keep their spans
+and drawing caches. Line duplication and movement keep lexer checkpoints before the edit
+and publish the new window with its colors when one bounded worker turn can resolve them.
+Viewing and editing color each logical
 row's first 2,048 UTF-16 units and at most 256 runs within that prefix; only the excess
 stays plain. Clipping never splits a surrogate pair. Each new row gets its own budget,
 so a long or dense row retains its prefix colors without disabling later short rows.

@@ -18,6 +18,7 @@ import com.twig.app.Prefs.ViewerLineNumbers
 import com.twig.app.R
 import com.twig.app.TextEncodingStore
 import com.twig.app.TextCodec
+import com.twig.app.ui.CodeHighlighter
 import com.twig.app.ui.EditorFileActions
 import com.twig.app.ui.SaveAsDialog
 import com.twig.app.ui.TextPreview
@@ -645,18 +646,37 @@ open class LargeEditorActivity : TwigActivity() {
         key(R.drawable.ic_editor_move, R.string.editor_move_down, flip = true) { lineAction(false, true) }
     }
 
+    private data class LineActionOutcome(val window: TextWindow, val size: Long, val caret: Long,
+        val tokens: List<CodeHighlighter.Token>?)
+
     private fun lineAction(duplicate: Boolean, down: Boolean) {
+        if (busy || !editor.finishComposition()) return
         val at = editor.caretByte
+        val start = editor.windowStart
+        val name = intent.getStringExtra("name") ?: ""
         run({
+            val revision = document.revision
             val caret = editLine(at, duplicate, down)
-            Triple(window((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong())), document.size, caret)
-        }) { (window, size, caret) ->
+            if (revision == document.revision) return@run null
+            val retained = window(start)
+            val window = if (caret in retained.start until retained.end || caret == retained.end && caret == document.size)
+                retained else window((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong()))
+            // Publish text and colors together when lexical state is available within one worker turn.
+            val tokens = try { highlight(window.start, window.text, name) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    android.util.Log.w("LargeEditor", "Line action highlighting failed", e)
+                    null
+                }
+            LineActionOutcome(window, document.size, caret, tokens)
+        }) { outcome ->
+            if (outcome == null) return@run
             invalidateSearch()
             searchRange = null
             searchScope = SearchScope.FILE
-            fileSize = size
+            fileSize = outcome.size
             uiDirty = session.document.dirty
-            show(window, caret)
+            show(outcome.window, outcome.caret, initialHighlight = outcome.tokens)
         }
     }
 
@@ -975,14 +995,15 @@ open class LargeEditorActivity : TwigActivity() {
         }
     }
 
-    private fun show(window: TextWindow, cursor: Long = window.start, preserveViewport: Boolean = false) {
+    private fun show(window: TextWindow, cursor: Long = window.start, preserveViewport: Boolean = false,
+        initialHighlight: List<CodeHighlighter.Token>? = null) {
         windowOffset = window.start
         editor.documentSize = fileSize; editor.bom = session.documentBom
         editor.lineEnding = session.lineEnding
         editor.allowSelectAll = session.fullText
         editor.reserveLineNumberWidth(session.lineNumberWidthHint)
         editor.textBudget = if (session.fullText) (com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES - fileSize) / 2 else Long.MAX_VALUE
-        editor.show(window, session.documentCharset, cursor, preserveViewport = preserveViewport)
+        editor.show(window, session.documentCharset, cursor, preserveViewport = preserveViewport, initialHighlight = initialHighlight)
         updateStatus(); syncScrollBar()
     }
     private fun highlight() {
@@ -993,7 +1014,7 @@ open class LargeEditorActivity : TwigActivity() {
         if (windows.isEmpty()) { editor.applyHighlight(generation, emptyList()); return }
         val name = intent.getStringExtra("name") ?: ""
         highlightJob = lifecycleScope.launch {
-            delay(80)
+            yield()
             try {
                 while (isActive && editor.generation == generation && windows.isNotEmpty()) {
                     val iterator = windows.iterator()
