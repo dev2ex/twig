@@ -23,6 +23,44 @@ import java.util.UUID
 @Config(sdk = [28, 34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LargeEditorScrollTest {
+    @Test fun `diagonal drags and flings keep the initial axis until the next gesture`() {
+        val view = LargeTextView(ApplicationProvider.getApplicationContext<android.content.Context>())
+        view.wrap = false
+        view.layout(0, 0, 360, 240)
+        val content = ("abcdefghij".repeat(40) + "\n").repeat(100)
+        view.documentSize = content.length.toLong()
+        view.show(com.twig.core.edit.TextWindow.fromText(0, content, Charsets.UTF_8), Charsets.UTF_8)
+        draw(view)
+
+        fun drag(horizontal: Boolean, afterMove: () -> Unit) {
+            val down = android.os.SystemClock.uptimeMillis()
+            fun touch(action: Int, x: Float, y: Float) {
+                val event = MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, x, y, 0)
+                try { view.onTouchEvent(event) } finally { event.recycle() }
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
+            }
+            touch(MotionEvent.ACTION_DOWN, 260f, 220f)
+            touch(MotionEvent.ACTION_MOVE, if (horizontal) 200f else 240f, if (horizontal) 200f else 160f)
+            // The second move favors the other axis.
+            touch(MotionEvent.ACTION_MOVE, if (horizontal) 180f else 140f, if (horizontal) 100f else 140f)
+            afterMove()
+            touch(MotionEvent.ACTION_UP, if (horizontal) 180f else 140f, if (horizontal) 100f else 140f)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))
+            view.computeScroll()
+        }
+        drag(horizontal = false) {
+            assertTrue(view.scrollFraction > 0f)
+            assertEquals(0f, view.horizontalScrollFraction, 0f)
+        }
+        assertEquals(0f, view.horizontalScrollFraction, 0f)
+        val vertical = view.scrollFraction
+        drag(horizontal = true) {
+            assertTrue(view.horizontalScrollFraction > 0f)
+            assertEquals(vertical, view.scrollFraction, 0f)
+        }
+        assertEquals(vertical, view.scrollFraction, 0f)
+    }
+
     @Test fun `keyboard height changes keep the EOF caret visible and preserve scrolled away views`() {
         val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
         try {

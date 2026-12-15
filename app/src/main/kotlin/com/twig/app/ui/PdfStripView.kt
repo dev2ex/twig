@@ -173,15 +173,10 @@ class PdfStripView @JvmOverloads constructor(
     private var selDirty = false
 
     private val scroller = OverScroller(context)
-    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val scrollAxis = ScrollAxisLock(ViewConfiguration.get(context).scaledTouchSlop)
 
     private val srcRect = Rect()
     private val dstRect = RectF()
-
-    // Axis lock: 0 undecided, 1 vertical only, 2 horizontal only.
-    private var lockAxis = 0
-    private var accX = 0f
-    private var accY = 0f
 
     private val tileReq = Runnable { requestHiRes() }
 
@@ -665,27 +660,20 @@ class PdfStripView @JvmOverloads constructor(
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-            // Axis lock, the same feel the text viewer gets for free from a ScrollView nested in
-            // a HorizontalScrollView: whichever direction the gesture commits to, it keeps.
-            // ★ Decided per gesture rather than disabling horizontal outright — once zoomed past
-            // the viewport the user still has to be able to pan across to reach the text.
-            if (lockAxis == 0) {
-                accX += abs(dx)
-                accY += abs(dy)
-                if (maxOf(accX, accY) > slop) lockAxis = if (accY >= accX) 1 else 2
+            when (scrollAxis.update(dx, dy)) {
+                ScrollAxisLock.Axis.VERTICAL -> {
+                    ty -= dy
+                    if (pageMode) crossPageIfPastEdge(dy)
+                }
+                ScrollAxisLock.Axis.HORIZONTAL -> tx -= dx
+                null -> return true
             }
-            when (lockAxis) {
-                1 -> ty -= dy
-                2 -> tx -= dx
-                else -> return true
-            }
-            if (pageMode && lockAxis == 1) crossPageIfPastEdge(dy)
             clampAndApply()
             return true
         }
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-            if (lockAxis == 2) {
+            if (scrollAxis.axis == ScrollAxisLock.Axis.HORIZONTAL) {
                 val rx = rangeX()
                 scroller.fling(
                     (-tx).roundToInt(), (-ty).roundToInt(), (-vx).roundToInt(), 0,
@@ -738,9 +726,7 @@ class PdfStripView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            lockAxis = 0
-            accX = 0f
-            accY = 0f
+            scrollAxis.reset()
             parent?.requestDisallowInterceptTouchEvent(true)
             // Grabbing a handle must be decided before anything else looks at the gesture,
             // otherwise the same drag both moves the boundary and scrolls the page.

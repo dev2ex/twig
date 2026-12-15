@@ -16,6 +16,7 @@ import android.util.AttributeSet
 import android.view.*
 import android.view.inputmethod.*
 import com.twig.core.edit.TextWindow
+import com.twig.app.ui.ScrollAxisLock
 import com.twig.app.R
 import com.twig.app.Prefs
 import com.twig.app.ui.CodeColorTheme
@@ -1147,8 +1148,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         return at
     }
 
+    private val scrollAxis = ScrollAxisLock(ViewConfiguration.get(context).scaledTouchSlop)
+
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: android.view.MotionEvent): Boolean { scroller.forceFinished(true); return true }
+        override fun onDown(e: MotionEvent): Boolean {
+            scrollAxis.reset()
+            scroller.forceFinished(true)
+            return true
+        }
         override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
             if (!finishComposition()) return false
             mode?.finish(); requestFocus()
@@ -1163,14 +1170,22 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 .showSoftInput(this@LargeTextView, InputMethodManager.SHOW_IMPLICIT)
             performClick(); return true
         }
-        override fun onScroll(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, dx: Float, dy: Float): Boolean {
-            scrollViewport(dx, dy)
-            invalidate(); return true
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+            val axis = if (wrap) ScrollAxisLock.Axis.VERTICAL else scrollAxis.update(dx, dy)
+            when (axis) {
+                ScrollAxisLock.Axis.VERTICAL -> scrollViewport(0f, dy)
+                ScrollAxisLock.Axis.HORIZONTAL -> scrollViewport(dx, 0f)
+                null -> Unit
+            }
+            return true
         }
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
             if (selecting) return false
+            val axis = if (wrap) ScrollAxisLock.Axis.VERTICAL else scrollAxis.axis ?: return false
+            val vx = if (axis == ScrollAxisLock.Axis.HORIZONTAL) -velocityX.toInt() else 0
+            val vy = if (axis == ScrollAxisLock.Axis.VERTICAL) -velocityY.toInt() else 0
             flingX = 0; flingY = 0
-            scroller.fling(0, 0, -velocityX.toInt(), -velocityY.toInt(), -10000000, 10000000, -10000000, 10000000)
+            scroller.fling(0, 0, vx, vy, -10000000, 10000000, -10000000, 10000000)
             postInvalidateOnAnimation(); return true
         }
         override fun onLongPress(e: MotionEvent) {
