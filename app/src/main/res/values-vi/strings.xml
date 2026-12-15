@@ -1260,6 +1260,12 @@
     <string name="large_editor_title">Trình sửa tệp lớn (thử nghiệm)</string>
     <string name="large_editor_undo">Hoàn tác</string>
     <string name="large_editor_redo">Làm lại</string>
+    <string name="editor_actions">Thao tác nhanh</string>
+    <string name="editor_tab">Chèn tab</string>
+    <string name="editor_copy_up">Nhân đôi dòng lên trên</string>
+    <string name="editor_copy_down">Nhân đôi dòng xuống dưới</string>
+    <string name="editor_move_up">Di chuyển dòng lên</string>
+    <string name="editor_move_down">Di chuyển dòng xuống</string>
     <string name="large_editor_start">Đầu tệp</string>
     <string name="large_editor_end">Cuối tệp</string>
     <string name="large_editor_replace">Lưu bằng tệp tạm</string>

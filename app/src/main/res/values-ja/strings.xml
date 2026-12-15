@@ -1267,6 +1267,12 @@
     <string name="large_editor_title">大容量ファイルエディター（試験版）</string>
     <string name="large_editor_undo">元に戻す</string>
     <string name="large_editor_redo">やり直す</string>
+    <string name="editor_actions">クイック操作</string>
+    <string name="editor_tab">タブを挿入</string>
+    <string name="editor_copy_up">行を上に複製</string>
+    <string name="editor_copy_down">行を下に複製</string>
+    <string name="editor_move_up">行を上に移動</string>
+    <string name="editor_move_down">行を下に移動</string>
     <string name="large_editor_start">ファイルの先頭</string>
     <string name="large_editor_end">ファイルの末尾</string>
     <string name="large_editor_replace">一時ファイルを使って保存</string>

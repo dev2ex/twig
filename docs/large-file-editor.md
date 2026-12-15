@@ -11,6 +11,14 @@ The toolbar shows the encoding below the file title; there is no bottom status b
 Native sources open with read-only handles; a write handle is acquired and checked only
 when an in-place save actually mutates the file. Editing itself writes scratch data.
 
+In edit mode, a floating chevron above the right side of the quick action row collapses it.
+The chevron stays in the editor viewport when the row is collapsed.
+The row starts expanded, retains its state across recreation and hides during search.
+Long-press an icon for its label. Tab and Paste replace the selection. Duplicate and
+Move act on the logical line at the caret, including wrapped text. Each command
+commits one undo step and keeps the caret at the same column on the target line.
+Line operations rearrange snapshot pieces and keep the separator between swapped lines.
+
 ## Document modes
 
 - **Sources up to 1 MiB, inclusive:** read and strictly decode the complete file, including

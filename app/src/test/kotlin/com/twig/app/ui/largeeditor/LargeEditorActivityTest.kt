@@ -61,6 +61,33 @@ class LargeEditorActivityTest {
         val item = (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it) }.single { it.title == activity.getString(label) }
         (toolbar.menu as androidx.appcompat.view.menu.MenuBuilder).performItemAction(item, 0)
     }
+    @Test fun quickActionsToggleAndFollowTheCopiedLine() {
+        fun key(label: Int) = views(activity.window.decorView as ViewGroup).single {
+            it.contentDescription == activity.getString(label) && it is android.widget.ImageButton
+        }
+        val copy = key(R.string.editor_copy_down)
+        assertTrue(copy.isShown)
+        val toggle = key(R.string.editor_actions)
+        toggle.performClick()
+        assertFalse(copy.isShown)
+        assertTrue(toggle.isShown)
+        toggle.performClick()
+        assertTrue(copy.isShown)
+        copy.performClick()
+        await { activity.editor.windowText == "hello\nhello\n" }
+        key(R.string.editor_tab).performClick()
+        await { activity.editor.windowText == "hello\n\thello\n" }
+        key(R.string.editor_move_up).performClick()
+        await { activity.editor.windowText == "\thello\nhello\n" }
+        key(R.string.large_editor_undo).performClick()
+        await { activity.editor.windowText == "hello\n\thello\n" }
+        key(R.string.large_editor_redo).performClick()
+        await { activity.editor.windowText == "\thello\nhello\n" }
+        menu(R.string.large_editor_search)
+        assertFalse(copy.isShown)
+        assertFalse(toggle.isShown)
+    }
+
     private fun replacementPreview(): AlertDialog {
         if (!activity.findField.isShown) menu(R.string.large_editor_search)
         activity.findField.setText("l"); activity.replaceField.setText("中文😀")

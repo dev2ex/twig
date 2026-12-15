@@ -1244,6 +1244,12 @@
     <string name="large_editor_title">Editor di file grandi (sperimentale)</string>
     <string name="large_editor_undo">Annulla</string>
     <string name="large_editor_redo">Ripristina</string>
+    <string name="editor_actions">Azioni rapide</string>
+    <string name="editor_tab">Inserisci tabulazione</string>
+    <string name="editor_copy_up">Duplica riga sopra</string>
+    <string name="editor_copy_down">Duplica riga sotto</string>
+    <string name="editor_move_up">Sposta riga su</string>
+    <string name="editor_move_down">Sposta riga giù</string>
     <string name="large_editor_start">Inizio del file</string>
     <string name="large_editor_end">Fine del file</string>
     <string name="large_editor_replace">Salva tramite un file temporaneo</string>

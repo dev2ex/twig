@@ -1303,6 +1303,12 @@
     <string name="large_editor_title">Редактор больших файлов (экспериментальный)</string>
     <string name="large_editor_undo">Отменить</string>
     <string name="large_editor_redo">Повторить</string>
+    <string name="editor_actions">Быстрые действия</string>
+    <string name="editor_tab">Вставить табуляцию</string>
+    <string name="editor_copy_up">Дублировать строку выше</string>
+    <string name="editor_copy_down">Дублировать строку ниже</string>
+    <string name="editor_move_up">Переместить строку вверх</string>
+    <string name="editor_move_down">Переместить строку вниз</string>
     <string name="large_editor_start">Начало файла</string>
     <string name="large_editor_end">Конец файла</string>
     <string name="large_editor_replace">Сохранить через временный файл</string>

@@ -1258,6 +1258,12 @@
     <string name="large_editor_title">Büyük dosya düzenleyicisi (deneysel)</string>
     <string name="large_editor_undo">Geri al</string>
     <string name="large_editor_redo">Yinele</string>
+    <string name="editor_actions">Hızlı işlemler</string>
+    <string name="editor_tab">Sekme ekle</string>
+    <string name="editor_copy_up">Satırı yukarı kopyala</string>
+    <string name="editor_copy_down">Satırı aşağı kopyala</string>
+    <string name="editor_move_up">Satırı yukarı taşı</string>
+    <string name="editor_move_down">Satırı aşağı taşı</string>
     <string name="large_editor_start">Dosyanın başı</string>
     <string name="large_editor_end">Dosyanın sonu</string>
     <string name="large_editor_replace">Geçici dosya kullanarak kaydet</string>

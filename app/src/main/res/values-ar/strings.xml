@@ -1270,6 +1270,12 @@
     <string name="large_editor_title">محرر الملفات الكبيرة (تجريبي)</string>
     <string name="large_editor_undo">تراجع</string>
     <string name="large_editor_redo">إعادة</string>
+    <string name="editor_actions">إجراءات سريعة</string>
+    <string name="editor_tab">إدراج جدولة</string>
+    <string name="editor_copy_up">تكرار السطر للأعلى</string>
+    <string name="editor_copy_down">تكرار السطر للأسفل</string>
+    <string name="editor_move_up">نقل السطر للأعلى</string>
+    <string name="editor_move_down">نقل السطر للأسفل</string>
     <string name="large_editor_start">بداية الملف</string>
     <string name="large_editor_end">نهاية الملف</string>
     <string name="large_editor_replace">الحفظ باستخدام ملف مؤقت</string>

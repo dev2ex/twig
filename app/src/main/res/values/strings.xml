@@ -1374,6 +1374,12 @@
     <string name="large_editor_title">Large-file editor (experimental)</string>
     <string name="large_editor_undo">Undo</string>
     <string name="large_editor_redo">Redo</string>
+    <string name="editor_actions">Quick actions</string>
+    <string name="editor_tab">Insert tab</string>
+    <string name="editor_copy_up">Duplicate line above</string>
+    <string name="editor_copy_down">Duplicate line below</string>
+    <string name="editor_move_up">Move line up</string>
+    <string name="editor_move_down">Move line down</string>
     <string name="large_editor_start">Start of file</string>
     <string name="large_editor_end">End of file</string>
     <string name="large_editor_replace">Save using a temporary file</string>

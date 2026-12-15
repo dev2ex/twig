@@ -792,6 +792,19 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         checkDocumentSource()
     }
 
+    fun editLine(at: Long, duplicate: Boolean, down: Boolean): Long {
+        check(writable && editFailure == null) { message(R.string.large_editor_edit_failed) }
+        val revision = document.revision
+        val (result, caret) = document.snapshot().editLine(at, documentCharset, documentBom,
+            lineEnding, duplicate, down) ?: return at
+        require(!fullText || result.size <= EditorLimits.FULL_TEXT_BYTES) { message(R.string.editor_text_limit) }
+        checkDocumentSource()
+        document.commitBatch(revision, result)
+        highlighter?.invalidate(0, document.revision)
+        cursor = caret
+        return caret
+    }
+
     fun edit(start: Long, end: Long, text: String) {
         check(writable && start >= documentBom && end >= start)
         check(editFailure == null) { message(R.string.large_editor_edit_failed) }

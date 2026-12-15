@@ -1300,6 +1300,12 @@
     <string name="large_editor_title">大文件编辑器（实验性）</string>
     <string name="large_editor_undo">撤销</string>
     <string name="large_editor_redo">重做</string>
+    <string name="editor_actions">快捷操作栏</string>
+    <string name="editor_tab">插入制表符</string>
+    <string name="editor_copy_up">向上复制行</string>
+    <string name="editor_copy_down">向下复制行</string>
+    <string name="editor_move_up">上移一行</string>
+    <string name="editor_move_down">下移一行</string>
     <string name="large_editor_start">文件开头</string>
     <string name="large_editor_end">文件末尾</string>
     <string name="large_editor_replace">通过临时文件保存</string>

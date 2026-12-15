@@ -1266,6 +1266,12 @@
     <string name="large_editor_title">대용량 파일 편집기 (실험적)</string>
     <string name="large_editor_undo">실행 취소</string>
     <string name="large_editor_redo">다시 실행</string>
+    <string name="editor_actions">빠른 작업</string>
+    <string name="editor_tab">탭 삽입</string>
+    <string name="editor_copy_up">위로 줄 복제</string>
+    <string name="editor_copy_down">아래로 줄 복제</string>
+    <string name="editor_move_up">위로 줄 이동</string>
+    <string name="editor_move_down">아래로 줄 이동</string>
     <string name="large_editor_start">파일 시작</string>
     <string name="large_editor_end">파일 끝</string>
     <string name="large_editor_replace">임시 파일을 사용하여 저장</string>

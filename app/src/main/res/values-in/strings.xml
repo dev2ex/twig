@@ -1232,6 +1232,12 @@
     <string name="large_editor_title">Editor berkas besar (eksperimental)</string>
     <string name="large_editor_undo">Urungkan</string>
     <string name="large_editor_redo">Ulangi</string>
+    <string name="editor_actions">Tindakan cepat</string>
+    <string name="editor_tab">Sisipkan tab</string>
+    <string name="editor_copy_up">Gandakan baris ke atas</string>
+    <string name="editor_copy_down">Gandakan baris ke bawah</string>
+    <string name="editor_move_up">Pindahkan baris ke atas</string>
+    <string name="editor_move_down">Pindahkan baris ke bawah</string>
     <string name="large_editor_start">Awal berkas</string>
     <string name="large_editor_end">Akhir berkas</string>
     <string name="large_editor_replace">Simpan menggunakan berkas sementara</string>

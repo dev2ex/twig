@@ -1253,6 +1253,12 @@
     <string name="large_editor_title">Editor de archivos grandes (experimental)</string>
     <string name="large_editor_undo">Deshacer</string>
     <string name="large_editor_redo">Rehacer</string>
+    <string name="editor_actions">Acciones rápidas</string>
+    <string name="editor_tab">Insertar tabulación</string>
+    <string name="editor_copy_up">Duplicar línea arriba</string>
+    <string name="editor_copy_down">Duplicar línea abajo</string>
+    <string name="editor_move_up">Subir línea</string>
+    <string name="editor_move_down">Bajar línea</string>
     <string name="large_editor_start">Inicio del archivo</string>
     <string name="large_editor_end">Final del archivo</string>
     <string name="large_editor_replace">Guardar mediante un archivo temporal</string>

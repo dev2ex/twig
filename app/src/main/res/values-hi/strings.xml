@@ -1266,6 +1266,12 @@
     <string name="large_editor_title">बड़ी फ़ाइल का संपादक (प्रायोगिक)</string>
     <string name="large_editor_undo">पूर्ववत करें</string>
     <string name="large_editor_redo">फिर से करें</string>
+    <string name="editor_actions">त्वरित कार्रवाइयाँ</string>
+    <string name="editor_tab">टैब डालें</string>
+    <string name="editor_copy_up">ऊपर पंक्ति की प्रतिलिपि बनाएँ</string>
+    <string name="editor_copy_down">नीचे पंक्ति की प्रतिलिपि बनाएँ</string>
+    <string name="editor_move_up">पंक्ति ऊपर ले जाएँ</string>
+    <string name="editor_move_down">पंक्ति नीचे ले जाएँ</string>
     <string name="large_editor_start">फ़ाइल की शुरुआत</string>
     <string name="large_editor_end">फ़ाइल का अंत</string>
     <string name="large_editor_replace">अस्थायी फ़ाइल का उपयोग करके सहेजें</string>

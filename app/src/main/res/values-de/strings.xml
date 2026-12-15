@@ -1233,6 +1233,12 @@
     <string name="large_editor_title">Editor für große Dateien (experimentell)</string>
     <string name="large_editor_undo">Rückgängig</string>
     <string name="large_editor_redo">Wiederholen</string>
+    <string name="editor_actions">Schnellaktionen</string>
+    <string name="editor_tab">Tabulator einfügen</string>
+    <string name="editor_copy_up">Zeile nach oben kopieren</string>
+    <string name="editor_copy_down">Zeile nach unten kopieren</string>
+    <string name="editor_move_up">Zeile nach oben verschieben</string>
+    <string name="editor_move_down">Zeile nach unten verschieben</string>
     <string name="large_editor_start">Dateianfang</string>
     <string name="large_editor_end">Dateiende</string>
     <string name="large_editor_replace">Über eine temporäre Datei speichern</string>

@@ -267,6 +267,12 @@
     <string name="viewer_discard_msg">Den här filen har osparade ändringar.</string>
     <string name="viewer_discard_ok">Kasta bort</string>
     <string name="viewer_save_as_utf8">Spara som UTF-8</string>
+    <string name="editor_actions">Snabbåtgärder</string>
+    <string name="editor_tab">Infoga tabb</string>
+    <string name="editor_copy_up">Duplicera rad ovanför</string>
+    <string name="editor_copy_down">Duplicera rad nedanför</string>
+    <string name="editor_move_up">Flytta rad uppåt</string>
+    <string name="editor_move_down">Flytta rad nedåt</string>
     <string name="share_confirm">Kopiera hit</string>
 
     <!-- Music player -->

@@ -1269,6 +1269,12 @@
     <string name="large_editor_title">大型檔案編輯器（實驗性）</string>
     <string name="large_editor_undo">復原</string>
     <string name="large_editor_redo">重做</string>
+    <string name="editor_actions">快捷操作列</string>
+    <string name="editor_tab">插入定位字元</string>
+    <string name="editor_copy_up">向上複製行</string>
+    <string name="editor_copy_down">向下複製行</string>
+    <string name="editor_move_up">上移一行</string>
+    <string name="editor_move_down">下移一行</string>
     <string name="large_editor_start">檔案開頭</string>
     <string name="large_editor_end">檔案結尾</string>
     <string name="large_editor_replace">使用暫存檔取代儲存</string>

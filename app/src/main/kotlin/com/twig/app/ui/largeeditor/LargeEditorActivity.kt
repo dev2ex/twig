@@ -224,6 +224,8 @@ open class LargeEditorActivity : TwigActivity() {
             }.also { it.web.id = R.id.webview; it.web.visibility = View.GONE; body.addView(it.web, FrameLayout.LayoutParams(-1, -1)) }
         }
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        actionsOpen = savedInstanceState?.getBoolean("actionsOpen", true) ?: true
+        createActions(root, body)
         setContentView(root)
         // Register the picker before STARTED, including after Activity recreation.
         saveAs
@@ -559,6 +561,105 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private lateinit var actions: LinearLayout
+    private lateinit var actionsToggle: ImageButton
+    private var actionsOpen = true
+
+    private fun updateActions() {
+        val available = editMode && editor.editable && !previewMode && !readOnlyVisible &&
+            searchPanel.visibility != View.VISIBLE
+        actionsToggle.visibility = if (available) View.VISIBLE else View.GONE
+        actions.visibility = if (available && actionsOpen) View.VISIBLE else View.GONE
+        actionsToggle.rotation = if (actionsOpen) 0f else 180f
+        actionsToggle.isSelected = actionsOpen
+    }
+
+    private fun createActions(root: LinearLayout, body: FrameLayout) {
+        val bar = android.util.TypedValue()
+        theme.resolveAttribute(R.attr.twigBar, bar, true)
+        val ripple = android.util.TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+        actions = LinearLayout(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(bar.data)
+        }
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(40)))
+        actionsToggle = ImageButton(this).apply {
+            visibility = View.GONE
+            background = android.graphics.drawable.InsetDrawable(
+                android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(android.graphics.Color.TRANSPARENT)
+                    val stroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        getColor(R.color.text_primary), 150
+                    )
+                    setStroke(dp(1).coerceAtLeast(1), stroke)
+                },
+                dp(8)
+            )
+            setPadding(0, 0, 0, 0)
+            setImageResource(R.drawable.ic_chevron_down)
+            setColorFilter(getColor(R.color.text_primary))
+            alpha = 0.55f
+            contentDescription = getString(R.string.editor_actions)
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener {
+                actionsOpen = !actionsOpen
+                updateActions()
+            }
+        }
+        body.addView(actionsToggle, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.RIGHT).apply {
+            rightMargin = dp(24)
+            bottomMargin = dp(24)
+        })
+        fun key(icon: Int, label: Int, mirror: Boolean = false, flip: Boolean = false, click: () -> Unit) {
+            val button = ImageButton(this).apply {
+                setBackgroundResource(ripple.resourceId)
+                setPadding(0, 0, 0, 0)
+                val drawable = checkNotNull(androidx.appcompat.content.res.AppCompatResources.getDrawable(context, icon))
+                setImageDrawable(android.graphics.drawable.LayerDrawable(arrayOf(drawable)).apply {
+                    setLayerSize(0, dp(18), dp(18))
+                    setLayerGravity(0, Gravity.CENTER)
+                })
+                scaleType = ImageView.ScaleType.CENTER
+                setColorFilter(getColor(R.color.text_primary))
+                if (mirror) scaleX = -1f
+                if (flip) scaleY = -1f
+                contentDescription = getString(label)
+                androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+                setOnClickListener {
+                    if (!busy && editor.editable && seekJob?.isActive != true && editor.finishComposition()) click()
+                }
+            }
+            actions.addView(button, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        key(R.drawable.ic_editor_tab, R.string.editor_tab) {
+            replaceRange(editor.selectedBytes ?: (editor.caretByte to editor.caretByte), "\t")
+        }
+        key(R.drawable.ic_undo, R.string.large_editor_undo) { history(false) }
+        key(R.drawable.ic_undo, R.string.large_editor_redo, mirror = true) { history(true) }
+        key(R.drawable.ic_clipboard, android.R.string.paste) { editor.action(android.R.id.paste) }
+        key(R.drawable.ic_editor_copy, R.string.editor_copy_up) { lineAction(true, false) }
+        key(R.drawable.ic_editor_copy, R.string.editor_copy_down, flip = true) { lineAction(true, true) }
+        key(R.drawable.ic_editor_move, R.string.editor_move_up) { lineAction(false, false) }
+        key(R.drawable.ic_editor_move, R.string.editor_move_down, flip = true) { lineAction(false, true) }
+    }
+
+    private fun lineAction(duplicate: Boolean, down: Boolean) {
+        val at = editor.caretByte
+        run({
+            val caret = editLine(at, duplicate, down)
+            Triple(window((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong())), document.size, caret)
+        }) { (window, size, caret) ->
+            invalidateSearch()
+            searchRange = null
+            searchScope = SearchScope.FILE
+            fileSize = size
+            uiDirty = session.document.dirty
+            show(window, caret)
+        }
+    }
+
     private fun createSearchPanel(root: LinearLayout) {
         searchPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; visibility = View.GONE
@@ -752,6 +853,7 @@ open class LargeEditorActivity : TwigActivity() {
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                 .showSoftInput(findField, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
         }
+        updateActions()
     }
     private fun search(backwards: Boolean, replaceCurrent: Boolean = false) {
         if (replaceCurrent && (!editMode || !session.writable || previewMode)) return
@@ -1215,6 +1317,7 @@ open class LargeEditorActivity : TwigActivity() {
                 else -> available && session.initialized && !readOnlyVisible
             }
         }
+        updateActions()
         editItem.isVisible = !editMode && (previewMode && isHtmlPreview || session.writable && !readOnlyVisible)
         if (previewMode && isHtmlPreview) editItem.isEnabled = !busy
         preview?.updateActions(previewMode)
@@ -1504,6 +1607,7 @@ open class LargeEditorActivity : TwigActivity() {
         outState.putString("document_session", session.identity)
         outState.putBoolean("pending_document_input", pending > 0 || documentReplacementPending)
         editor.selectedBytes?.let { outState.putLong("selection_start", it.first); outState.putLong("selection_end", it.second) }
+        outState.putBoolean("actionsOpen", actionsOpen)
         outState.putBoolean("editing", editMode)
         outState.putBoolean("rendered_preview", previewMode)
         outState.putLong("offset", editor.viewportByte); outState.putLong("caret", editor.caretByte)

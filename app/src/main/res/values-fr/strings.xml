@@ -1227,6 +1227,12 @@
     <string name="large_editor_title">Éditeur de gros fichiers (expérimental)</string>
     <string name="large_editor_undo">Annuler</string>
     <string name="large_editor_redo">Rétablir</string>
+    <string name="editor_actions">Actions rapides</string>
+    <string name="editor_tab">Insérer une tabulation</string>
+    <string name="editor_copy_up">Dupliquer la ligne au-dessus</string>
+    <string name="editor_copy_down">Dupliquer la ligne en dessous</string>
+    <string name="editor_move_up">Monter la ligne</string>
+    <string name="editor_move_down">Descendre la ligne</string>
     <string name="large_editor_start">Début du fichier</string>
     <string name="large_editor_end">Fin du fichier</string>
     <string name="large_editor_replace">Enregistrer via un fichier temporaire</string>
