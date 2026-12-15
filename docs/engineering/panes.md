@@ -60,8 +60,10 @@ bar the database is the last segment. Up from a SQLite table or result frames it
 database row. Up from that row frames its containing directory when available.
 Filesystem operations resume when a filesystem row is selected.
 `TreeIndentation` subtracts the shallowest visible depth from display indentation,
-with a shared 250 ms transition; partially visible rows retain their depth, and
-properties cards use their owner's depth. Grid cells retain their full width.
+with a shared 250 ms transition. It updates during normal scrolling. While the
+scrollbar is held, the offset stays fixed and updates on release. Partially visible rows
+retain their depth, and properties cards use their owner's depth. Grid cells
+retain their full width.
 `Prefs.autoTreeIndent` defaults on, has a settings-only toggle, participates in
 `uiSignature` and is backed up with `twig_prefs`. Actual node depths never change.
 Expanding a directory reuses its cached children immediately, then re-lists in the background
@@ -246,6 +248,11 @@ Files also support size and extension sorting. Extension sorting uses natural na
 within an extension.
 
 ## List and grid views
+
+Scrollable panes show a transient scrollbar while scrolling. Its square-cornered
+thumb sits flush against the right edge, has a 44dp minimum height, widens inward
+while held, and can be dragged to jump through the list or grid. Touches away
+from the thumb continue to reach the file rows.
 
 Grid view (independent of the thumbnail preference): the same RecyclerView switches to
 a `GridLayoutManager` and mixes spans — ordinary rows take a full span, file cells take

@@ -8,38 +8,30 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * A draggable fast scrollbar, used by lists with huge row counts (the hex viewer).
+ * A transient, draggable scrollbar. The caller supplies scroll progress and can
+ * supply the visible share of the content to grow the thumb above its 44dp minimum.
+ * Touches outside the visible thumb's hit area pass through to the content below.
  *
- * Why not use the built-in: RecyclerView's native scrollbar **cannot be dragged**
- * (it is only an indicator), and its `computeVerticalScrollRange()` returns an int —
- * a 1 GB file at 16 bytes/row is 67 million rows; multiplied by the row height it
- * overflows, and the thumb position becomes distorted. Here the thumb height is
- * **fixed** at [THUMB_DP]; the position is driven solely by the 0..1 fraction
- * supplied by the caller, completely independent of total row count, so even
- * enormous files remain draggable.
- *
- * Touch is only taken over when the **press lands on the thumb** ([onTouchEvent]
- * returns false for other hits), so events continue to dispatch to the underlying
- * RecyclerView — this 24dp strip on the right will not eat normal list scrolling.
- *
- * **The bar shows and hides itself.** It starts hidden, appears whenever [fraction]
- * moves, and fades out [HIDE_MS] after things go still — hosts never manage its
- * visibility, they only keep the fraction current. Only the thumb is drawn, no track: a
- * rail permanently down the edge of the screen is the one part of a transient indicator
- * that never earns its place. Set `isEnabled = false` when there is nothing to scroll and
- * it stays away entirely.
- *
- * ★ Hidden means untouchable, so the thumb can only be grabbed while it is up — during or
- * just after scrolling. That is how platform fast-scrollers behave, and it is the point: a
- * permanently grabbable strip along the edge would swallow gestures meant for the content.
+ * A change to [fraction] reveals the thumb; [poke] can also reveal it at the same
+ * position. It fades out after scrolling or dragging stops. Disable it when the
+ * content fits in the viewport.
  */
 class FastScrollBar @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
 
-    /** Drag callback: fraction 0..1, [ended] = true means the finger has lifted. */
+    /** Reports progress in 0..1 and whether the gesture has ended. */
     var onDrag: ((Float, Boolean) -> Unit)? = null
+
+    var onGrab: (() -> Unit)? = null
+
+    var visibleFraction = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     var dragging = false
         private set
@@ -50,12 +42,20 @@ class FastScrollBar @JvmOverloads constructor(
             val v = value.coerceIn(0f, 1f)
             if (v == field) return
             field = v
-            poke()
+            if (!dragging) poke()
             invalidate()
         }
 
     private val dp = resources.displayMetrics.density
-    private val thumbH = THUMB_DP * dp
+    private val thumbH: Float
+        get() {
+            val minimum = minOf(height.toFloat(), THUMB_DP * dp)
+            val maximum = maxOf(minimum, height - SLOP_DP * dp)
+            return (height * visibleFraction).coerceIn(minimum, maximum)
+        }
+    private var grabY = 0f
+    private var grabFraction = 0f
+    private var pointerId = MotionEvent.INVALID_POINTER_ID
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val hideRunnable = Runnable { fadeOut() }
@@ -78,15 +78,10 @@ class FastScrollBar @JvmOverloads constructor(
         animate().cancel()
         alpha = 1f
         visibility = VISIBLE
-        postDelayed(hideRunnable, HIDE_MS)
+        if (!dragging) postDelayed(hideRunnable, HIDE_MS)
     }
 
     private fun fadeOut() {
-        // Never disappear from under a finger that is holding the thumb.
-        if (dragging) {
-            postDelayed(hideRunnable, HIDE_MS)
-            return
-        }
         animate().alpha(0f).setDuration(FADE_MS)
             .withEndAction { visibility = INVISIBLE }
             .start()
@@ -95,6 +90,7 @@ class FastScrollBar @JvmOverloads constructor(
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
         if (!enabled) {
+            if (dragging) finishDrag()
             removeCallbacks(hideRunnable)
             animate().cancel()
             alpha = 0f
@@ -103,6 +99,8 @@ class FastScrollBar @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        if (dragging) finishDrag()
+        animate().cancel()
         super.onDetachedFromWindow()
         removeCallbacks(hideRunnable)
     }
@@ -112,44 +110,60 @@ class FastScrollBar @JvmOverloads constructor(
         // Thumb only, no track: the bar shows itself while you are moving and goes away after,
         // so a permanent rail down the edge would be the one part of it that never earned its
         // place on screen.
-        val cx = width / 2f
         val top = thumbTop()
-        val w = (if (dragging) 9 else 6) * dp
+        val w = minOf(width.toFloat(), (if (dragging) 9 else 6) * dp)
+        val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) 0f else width - w
         paint.color = if (dragging) THUMB_ACTIVE else THUMB_COLOR
-        canvas.drawRoundRect(cx - w / 2, top, cx + w / 2, top + thumbH, w / 2, w / 2, paint)
+        canvas.drawRect(left, top, left + w, top + thumbH, paint)
     }
 
-    private fun thumbTop(): Float = (height - thumbH).coerceAtLeast(0f) * fraction
+    private fun thumbTop(): Float = (height - thumbH) * fraction
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!isEnabled) return false
+        if (!isEnabled || alpha <= 0f) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // Don't take over unless the press lands on the thumb — let touches fall through to the list below for normal scrolling
                 val top = thumbTop()
                 if (event.y < top - SLOP_DP * dp || event.y > top + thumbH + SLOP_DP * dp) return false
+                grabY = event.y
+                grabFraction = fraction
+                pointerId = event.getPointerId(0)
                 dragging = true
-                removeCallbacks(hideRunnable)
+                poke()
                 parent?.requestDisallowInterceptTouchEvent(true)
                 invalidate()
+                onGrab?.invoke()
             }
-            MotionEvent.ACTION_MOVE -> if (dragging) update(event.y, false)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
-                update(event.y, true)
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                poke()
-                invalidate()
+            MotionEvent.ACTION_MOVE -> {
+                val index = event.findPointerIndex(pointerId)
+                if (index >= 0) update(event.getY(index))
             }
-            else -> return dragging
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(event.actionIndex) == pointerId) {
+                    update(event.getY(event.actionIndex))
+                    finishDrag()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> if (dragging) finishDrag()
         }
         return true
     }
 
-    private fun update(y: Float, ended: Boolean) {
+    private fun update(y: Float) {
         val range = height - thumbH
-        fraction = if (range <= 0f) 0f else (y - thumbH / 2) / range
-        onDrag?.invoke(fraction, ended)
+        val next = if (range <= 0f) 0f else (grabFraction + (y - grabY) / range).coerceIn(0f, 1f)
+        if (next == fraction) return
+        fraction = next
+        onDrag?.invoke(fraction, false)
+    }
+
+    private fun finishDrag() {
+        dragging = false
+        pointerId = MotionEvent.INVALID_POINTER_ID
+        parent?.requestDisallowInterceptTouchEvent(false)
+        onDrag?.invoke(fraction, true)
+        poke()
+        invalidate()
     }
 
     private companion object {

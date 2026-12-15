@@ -78,6 +78,8 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Date
 import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * A single pane: path bar + the whole tree. The action buttons live in MainActivity's side action
@@ -373,6 +375,7 @@ class PaneFragment : Fragment() {
         b.list.addItemDecoration(CurrentDirFrame(requireContext()))
 
         installGestures()
+        installFastScroll(glm)
         // Match the list checkbox's 36dp width minus its 8dp padding on each side.
         b.tvSelectionCount.compoundDrawablesRelative[2]?.let { check ->
             val size = (20 * resources.displayMetrics.density).toInt()
@@ -479,6 +482,75 @@ class PaneFragment : Fragment() {
             },
             onSwipe = { dx -> if (!viewModel.sortingItems) host?.onPaneSwipe(dx) },
         ))
+    }
+
+    private fun installFastScroll(layout: LinearLayoutManager) {
+        val list = b.list
+        val bar = b.fastScroll
+
+        var dragFraction = 0f
+        var dragRange = 1
+        var jumpPending = false
+
+        fun sync(reveal: Boolean = false) {
+            val up = list.canScrollVertically(-1)
+            val down = list.canScrollVertically(1)
+            bar.isEnabled = list.visibility == View.VISIBLE && (up || down)
+            if (!bar.isEnabled || bar.dragging) return
+            val range = list.computeVerticalScrollRange()
+            val extent = list.computeVerticalScrollExtent()
+            bar.visibleFraction = if (range > 0) extent.toFloat() / range else 0f
+            val scrollable = (range - extent).coerceAtLeast(1)
+            val fraction = when {
+                !up -> 0f
+                !down -> 1f
+                // Include partially scrolled rows so the thumb follows pixel movement.
+                else -> (list.computeVerticalScrollOffset().toFloat() / scrollable)
+                    .coerceIn(0.001f, 0.999f)
+            }
+            if (reveal && fraction == bar.fraction) bar.poke()
+            bar.fraction = fraction
+        }
+
+        bar.onGrab = {
+            treeIndentation?.setFastScrolling(true)
+            list.stopScroll()
+            host?.onPaneTouched(this)
+            pendingScrollToCurrent = false
+            dragFraction = bar.fraction
+            dragRange = (list.computeVerticalScrollRange() - list.computeVerticalScrollExtent()).coerceAtLeast(1)
+        }
+        bar.onDrag = { fraction, ended ->
+            if (ended) {
+                treeIndentation?.setFastScrolling(false)
+                if (bar.isEnabled) list.post { sync() }
+            } else if (bar.isEnabled && layout.itemCount > 0) {
+                val dy = ((fraction - dragFraction) * dragRange).roundToInt()
+                if (fraction > 0f && fraction < 1f && abs(dy) <= list.height && !jumpPending) {
+                    // Scroll from the current pixel offset, including within a partly visible row.
+                    list.scrollBy(0, dy)
+                    dragFraction += dy.toFloat() / dragRange
+                } else {
+                    val visible = layout.findLastVisibleItemPosition() - layout.findFirstVisibleItemPosition() + 1
+                    val lastStart = (layout.itemCount - visible).coerceAtLeast(1)
+                    val last = layout.itemCount - 1
+                    val position = if (fraction == 1f) last else (fraction * lastStart).roundToInt().coerceAtMost(last)
+                    layout.scrollToPositionWithOffset(position, 0)
+                    dragFraction = fraction
+                    jumpPending = true
+                }
+            }
+        }
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                sync(reveal = dy != 0)
+            }
+        })
+        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            jumpPending = false
+            sync()
+        }
+        sync()
     }
 
     fun refreshSortAndView() {
@@ -1260,6 +1332,7 @@ class PaneFragment : Fragment() {
         mapMode = true
         updateSelectionCount()
         b.list.visibility = View.GONE
+        b.fastScroll.isEnabled = false
         b.tvEmpty.visibility = View.GONE
         host?.onClipTargetChanged()
         b.mapPanel.visibility = View.VISIBLE

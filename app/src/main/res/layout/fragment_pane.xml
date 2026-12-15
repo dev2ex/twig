@@ -76,7 +76,13 @@
             android:id="@+id/list"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scrollbars="vertical" />
+            android:scrollbars="none" />
+
+        <com.twig.app.ui.FastScrollBar
+            android:id="@+id/fast_scroll"
+            android:layout_width="24dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end" />
 
         <TextView
             android:id="@+id/tv_empty"

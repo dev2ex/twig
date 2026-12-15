@@ -87,6 +87,28 @@ class TreeIndentationTest {
         }
     }
 
+    @Test fun `indentation follows list scrolling but waits for the scrollbar to be released`() {
+        fixture(listOf(node(0, 0)) + (1..40).map { node(it, 2) }) { list, adapter, indentation ->
+            settle(list, indentation)
+            val parentHeight = list.findViewHolderForAdapterPosition(0)!!.itemView.height
+            ReflectionHelpers.callInstanceMethod<Unit>(list, "setScrollState",
+                ReflectionHelpers.ClassParameter.from(Int::class.java, RecyclerView.SCROLL_STATE_DRAGGING))
+            list.scrollBy(0, parentHeight)
+            settle(list, indentation)
+            assertEquals(2f, adapter.indentOffset, 0f)
+            list.stopScroll()
+
+            indentation.setFastScrolling(true)
+            (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
+            layout(list)
+            settle(list, indentation)
+            assertEquals(2f, adapter.indentOffset, 0f)
+            indentation.setFastScrolling(false)
+            settle(list, indentation)
+            assertEquals(0f, adapter.indentOffset, 0f)
+        }
+    }
+
     @Test fun `transition has intermediate frames and can reverse without jumping`() {
         fixture((0..40).map { node(it, 3) }) { list, adapter, indentation ->
             indentation.onPreDraw()
