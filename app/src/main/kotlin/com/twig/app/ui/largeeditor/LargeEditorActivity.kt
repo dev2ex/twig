@@ -654,9 +654,7 @@ open class LargeEditorActivity : TwigActivity() {
             actions.addView(button, LinearLayout.LayoutParams(0, -1, 1f))
             return button
         }
-        key(R.drawable.ic_editor_tab, R.string.editor_tab) {
-            replaceRange(editor.selectedBytes ?: (editor.caretByte to editor.caretByte), "\t")
-        }
+        key(R.drawable.ic_editor_tab, R.string.editor_tab) { editor.insertTab() }
         undoAction = key(R.drawable.ic_undo, R.string.large_editor_undo) { history(false) }
         redoAction = key(R.drawable.ic_undo, R.string.large_editor_redo, mirror = true) { history(true) }
         updateHistoryActions()

@@ -121,6 +121,37 @@ class LargeEditorActivityTest {
         assertEquals("Bhello\n", activity.editor.windowText)
     }
 
+    @Test fun `quick tab keeps the scrolled viewport and restores editor focus`() {
+        val editor = activity.editor
+        val tab = views(activity.window.decorView as ViewGroup).filterIsInstance<android.widget.ImageButton>()
+            .single { it.contentDescription == activity.getString(R.string.editor_tab) }
+        val rows = "row\n".repeat(80)
+        editor.onCreateInputConnection(EditorInfo())!!.commitText(rows, 1)
+        assertTrue(editor.finishComposition())
+        editor.layout(0, 0, 480, 300)
+        val caret = 40 * "row\n".length * 2L
+        editor.revealSearchMatch(caret, caret)
+        editor.clearSearchHighlights()
+        editor.selectRange(caret, caret + 2)
+        val bitmap = android.graphics.Bitmap.createBitmap(480, 300, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = android.graphics.Canvas(bitmap)
+            editor.draw(canvas)
+            val top = editor.viewportByte
+            assertTrue(top > 0)
+            tab.isFocusableInTouchMode = true
+            assertTrue(tab.requestFocus())
+            tab.performClick()
+            await { editor.caretByte == caret + 2 && !editor.hasSelection }
+            editor.draw(canvas)
+            assertEquals(top, editor.viewportByte)
+            assertTrue(editor.hasFocus())
+            assertEquals("\tow\n", editor.windowText.substring((caret / 2).toInt(), (caret / 2).toInt() + 4))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     private fun replacementPreview(): AlertDialog {
         if (!activity.findField.isShown) menu(R.string.large_editor_search)
         activity.findField.setText("l"); activity.replaceField.setText("中文😀")

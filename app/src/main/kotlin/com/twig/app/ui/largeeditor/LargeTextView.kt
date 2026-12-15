@@ -1648,6 +1648,13 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             out.toString()
         } }
     }
+    internal fun insertTab() {
+        requestFocus()
+        stopScrolling()
+        val key = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB)
+        onKeyDown(key.keyCode, key)
+    }
+
     internal fun action(id: Int): Boolean {
         val retainedCaret = caretByte
         if (id == android.R.id.selectAll || id == android.R.id.paste || id == android.R.id.cut) detachedCaret = null
@@ -1810,6 +1817,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             val insert = when (keyCode) {
                 KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> ""
                 KeyEvent.KEYCODE_ENTER -> lineEnding
+                KeyEvent.KEYCODE_TAB -> "\t"
                 else -> event.unicodeChar.takeIf { it != 0 }?.let { String(Character.toChars(it)) }
             }
             if (insert != null) { onDocumentAction?.invoke(REPLACE_SELECTION, selectedBytes!!, insert); return true }
@@ -1855,10 +1863,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 val next = (line + if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1).coerceIn(0, l.lineCount - 1)
                 selectLocal( l.getOffsetForHorizontal(next, l.getPrimaryHorizontal(at)))
             }
-            KeyEvent.KEYCODE_ENTER -> {
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_TAB -> {
                 val start = minOf(at, Selection.getSelectionStart(text).coerceAtLeast(0))
                 val end = maxOf(at, Selection.getSelectionStart(text).coerceAtLeast(0))
-                text.replace(start, end, lineEnding); selectLocal( start + lineEnding.length)
+                val insert = if (keyCode == KeyEvent.KEYCODE_TAB) "\t" else lineEnding
+                text.replace(start, end, insert)
+                if (!inputRejected) selectLocal(start + insert.length)
             }
             else -> {
                 val cp = event.unicodeChar
