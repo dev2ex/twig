@@ -87,8 +87,9 @@
     video thumbnails degraded to "only the file header can be fed" (MKV/AVI essentially never
     produced an image), player seeking became "reopen the stream and skip", and archives had to be
     fully materialized first. SAF entries are local files after all, and the fd from
-    `openFileDescriptor` supports pread — copy the approach from `ShareSourceFileSystem` and turn
-    `randomAccessEfficient()` on.
+    `openFileDescriptor` supports pread for seekable documents. Keep `randomAccessEfficient()` on
+    and probe each descriptor before positional reads. Providers can return a pipe or socket in
+    read-only mode. Close that descriptor on `ESPIPE` and use the reopen-and-skip fallback.
   - Likewise `Thumbs.genPdf` only accepted `scheme == "file"`, so a SAF PDF was queued for
     generation every time only to return null, wasting a queue slot and eating the 60 s failure
     cooldown. PdfRenderer only needs an fd, which the provider can supply.
@@ -119,8 +120,9 @@
     name all read). The row's second line shows the decoded document id (`saf:primary:DCIM/Photos`)
     rather than the whole URI. ★ Decode it by hand, not with `URLDecoder`: that one turns `+`
     into a space (form encoding, see the S3 lesson) and a folder with a '+' in its name decodes
-    wrong. **restic repositories on SAF are still unsupported** — that needs the repo location
-    itself to be expressible as `saf`, which `Favorite` cannot say.
+    wrong. Restic repository browsing resolves children through SAF listings and retains their
+    document handles; saved restic favorites on SAF are still unsupported because `Favorite`
+    cannot express the repository location as `saf`.
   - **Saved comparisons take a SAF side too** (`compareSideOf` / `resolveCompareSide`, same day),
     and there the name has to survive one more hop: `CompareActivity.start` passes the two sides
     through an **Intent as scheme + path**, so `displayName` had to be added there as well

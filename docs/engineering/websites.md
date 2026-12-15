@@ -9,8 +9,9 @@ Update this reference in place when behavior changes.
 Websites: `WebsiteStore` persists per-site options in `twig_websites`; `WebsiteActivity`
 opens each bookmark in its own reusable document task using the shared WebView profile.
 `SearchEngine` stores the global search homepage and `{query}` URL template in
-`twig_prefs` (included in configuration backups). The website heading menu opens
-`WebSearch.configure`; text viewer/editor, PDF and terminal selection actions use
+`twig_prefs` (included in configuration backups). The Websites heading menu opens
+`WebSearch.configure` and offers Open URL, which shares the browser address dialog
+and opens a temporary website document. Text viewer/editor, PDF and terminal selection actions use
 the system `ACTION_WEB_SEARCH` chooser through `WebSearch`. Website and preview WebViews
 keep their native selection menus. The exported `WebSearchActivity` makes Twig an
 optional system search handler. In Main, long-press Search opens the instant index

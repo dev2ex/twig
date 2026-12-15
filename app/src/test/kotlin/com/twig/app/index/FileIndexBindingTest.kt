@@ -10,6 +10,7 @@ import com.twig.app.ui.ScanLimits
 import com.twig.app.ui.scanDirStat
 import com.twig.app.ui.scanSearch
 import com.twig.core.FileSystem
+import com.twig.app.FsRegistryRule
 import com.twig.core.FsRegistry
 import com.twig.core.ListingState
 import com.twig.core.XFile
@@ -34,6 +35,7 @@ import java.nio.file.Files
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34], shadows = [UnixOsShadow::class])
 class FileIndexBindingTest {
+    @get:org.junit.Rule val registry = FsRegistryRule()
     @get:Rule val temp = TemporaryFolder()
     private lateinit var context: Context
     private lateinit var volume: File
@@ -44,9 +46,7 @@ class FileIndexBindingTest {
     private var locked = false
     private var reportVolumes = true
     private var volumeChecks = 0
-    private var oldLocal: FileSystem? = null
     private var oldElevation: PrivilegedFs? = null
-    private val registered = ArrayList<String>()
     private var wrapperKey: ByteArray? = null
 
     @Before fun setup() {
@@ -60,7 +60,6 @@ class FileIndexBindingTest {
             override fun available() = true
         }
         Secrets.reset(context)
-        oldLocal = FsRegistry.unregister("file")
         oldElevation = LocalFileSystem.elevation
         LocalFileSystem.elevation = null
         volume = temp.newFolder("volume")
@@ -69,7 +68,7 @@ class FileIndexBindingTest {
         runtime = FileIndexRuntime(context,
             volumes = { volumeChecks++; if (reportVolumes) listOf(IndexVolume(volumeId, volume.path)) else emptyList() },
             permissions = { permission }, locked = { locked })
-        FsRegistry.register(LocalFileSystem())
+        registry.register(LocalFileSystem())
     }
 
     @After fun cleanup() {
@@ -78,9 +77,6 @@ class FileIndexBindingTest {
         Secrets.reset(context)
         Secrets.wrapper = Secrets.AndroidKeystore
         LocalFileSystem.elevation = oldElevation
-        FsRegistry.unregister("file")
-        oldLocal?.let(FsRegistry::register)
-        registered.forEach(FsRegistry::unregister)
     }
 
     private fun root() = XFile("file", selected.path, true)
@@ -94,8 +90,7 @@ class FileIndexBindingTest {
         ConnectionStore.save(context, conn)
         val scheme = Connections.schemeOf(conn)
         val fs = FakeFileSystem(scheme, mapOf("/" to listOf("data", "empty")), mapOf("/data" to "123", "/empty" to ""))
-        FsRegistry.register(fs)
-        registered += scheme
+        registry.register(fs)
         Connections.ensure(context, ConnectionStore.all(context).first { it.label() == conn.label() })
         return fs
     }
@@ -521,7 +516,7 @@ class FileIndexBindingTest {
         FileIndexes.resetForTests(context)
         assertFalse(oldFile.exists())
         Connections.ensure(context, changed)
-        FsRegistry.register(fs)
+        registry.register(fs)
         scanSearch(fs.root(), "", FileIndexes.observations(context, "search")).toList()
         val rebuilt = FileIndexes.runtime(context)
         rebuilt.openRead(fs.root())!!.use { assertEquals(3L, it.totals().knownBytes) }
@@ -610,7 +605,7 @@ class FileIndexBindingTest {
                 return remote.list(dir)
             }
         }
-        FsRegistry.register(gated)
+        registry.register(gated)
         assertNotNull(runtime.candidate(root))
         denied = true
         try { indexed(root); fail("Backend authorization must be checked before exposing names") }

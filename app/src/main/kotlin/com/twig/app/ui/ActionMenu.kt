@@ -10,6 +10,8 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import com.twig.app.EntryMenuItem
+import com.twig.app.Prefs
 import com.twig.app.R
 
 /**
@@ -29,6 +31,7 @@ class MenuAct(
     val label: String,
     @DrawableRes val icon: Int,
     @ColorRes val tint: Int = R.color.menu_icon,
+    val entryItem: EntryMenuItem? = null,
     val run: () -> Unit,
 ) {
     /** ArrayAdapter fills the label via toString(). */
@@ -46,7 +49,23 @@ fun MutableList<MenuAct>.item(
     @ColorRes tint: Int = R.color.menu_icon,
     run: () -> Unit,
 ) {
-    add(MenuAct(label, icon, tint, run))
+    add(MenuAct(label, icon, tint, run = run))
+}
+
+internal fun entryMenuActions(ctx: Context, folder: Boolean, actions: List<MenuAct>): List<MenuAct> {
+    val order = Prefs.entryMenuItemOrder(ctx)
+    val ordered = if (order.isEmpty()) {
+        actions
+    } else {
+        val positions = EntryMenuItem.ordered(order).withIndex().associate { it.value to it.index }
+        val configurable = actions.filter { it.entryItem != null }
+            .sortedBy { positions[it.entryItem] ?: Int.MAX_VALUE }
+            .iterator()
+        // Only configurable actions trade positions. Keep source-specific actions in their original slots.
+        actions.map { if (it.entryItem == null) it else configurable.next() }
+    }
+    val hidden = Prefs.hiddenEntryMenuItems(ctx, folder)
+    return ordered.filter { it.entryItem?.name?.let(hidden::contains) != true }
 }
 
 /** Pop up the menu; selecting an item runs its action immediately. */

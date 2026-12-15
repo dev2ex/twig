@@ -36,12 +36,24 @@ class TransferCheckpoint {
     data class Partial(val file: XFile, val name: String, val replacing: XFile? = null)
     data class Failure(val source: XFile, val directory: XFile, var targetName: String = source.name)
     var failure: Failure? = null
-    private val skipped = linkedSetOf<String>()
-    fun skip(failed: Failure) { skipped.add(locationKey(failed.source, failed.directory)) }
-    fun isSkipped(source: XFile, directory: XFile): Boolean = locationKey(source, directory) in skipped
+    private val skipped = mutableMapOf<String, MutableSet<String>>()
+    internal var skipFutureFailures = false
+        private set
+    var skippedCount = 0
+        private set
+
+    fun skip(failed: Failure, skipFuture: Boolean = false) {
+        if (skipFuture) skipFutureFailures = true
+        if (skipped.getOrPut(failed.source.toUri()) { mutableSetOf() }.add(failed.directory.toUri())) skippedCount++
+        partials.remove(key(failed.source, failed.directory))?.let { partial ->
+            runCatching { FsRegistry.of(partial.file).delete(partial.file) }
+        }
+    }
+    fun isSkipped(source: XFile, directory: XFile): Boolean =
+        skipped[source.toUri()]?.contains(directory.toUri()) == true
+
     /** Sequential entry identities are unique within their one transfer, even before parents exist. */
-    internal fun isSourceSkipped(source: XFile): Boolean = skipped.any { it.startsWith(source.toUri() + "\u0000") }
-    private fun locationKey(source: XFile, directory: XFile) = source.toUri() + "\u0000" + directory.toUri()
+    internal fun isSourceSkipped(source: XFile): Boolean = source.toUri() in skipped
 
     val metadataFailures = linkedSetOf<String>()
     val completed = linkedSetOf<String>()

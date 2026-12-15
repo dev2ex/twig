@@ -42,7 +42,7 @@
             android:contentDescription="@string/action_select" />
     </FrameLayout>
 
-    <TextView
+    <com.twig.app.ui.SearchFilenameView
         android:id="@+id/cell_name"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

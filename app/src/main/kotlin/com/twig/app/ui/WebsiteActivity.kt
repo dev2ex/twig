@@ -180,30 +180,6 @@ class WebsiteActivity : TwigActivity() {
         return WebsiteStore.all(this).firstOrNull { it.id == id }
     }
 
-    private fun openAddress() {
-        val input = android.widget.EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine()
-            setText(b.web.url ?: site.url)
-            selectAll()
-        }
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(R.string.website_open_url).setView(input)
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.dialog_ok, null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val address = WebsiteStore.normalizeUrl(input.text.toString())
-                if (address == null) input.error = getString(R.string.website_invalid_url)
-                else {
-                    startActivity(if (isSearchPage()) searchIntent(this, address) else browserIntent(this, address))
-                    dialog.dismiss()
-                }
-            }
-        }
-        dialog.show()
-    }
-
     @SuppressLint("SetJavaScriptEnabled")
     private fun initializeWebsite(savedInstanceState: Bundle?) {
         val requested = requestedWebsite()
@@ -298,7 +274,12 @@ class WebsiteActivity : TwigActivity() {
             true
         }
         if (isBrowserPage()) {
-            b.toolbar.menu.add(R.string.website_open_url).setOnMenuItemClickListener { openAddress(); true }
+            b.toolbar.menu.add(R.string.website_open_url).setOnMenuItemClickListener {
+                WebsiteDialogs.openAddress(this, b.web.url ?: site.url) { address ->
+                    startActivity(if (isSearchPage()) searchIntent(this, address) else browserIntent(this, address))
+                }
+                true
+            }
             b.toolbar.menu.add(R.string.website_add).setOnMenuItemClickListener {
                 val address = WebsiteStore.normalizeUrl(b.web.url ?: site.url) ?: site.url
                 WebsiteDialogs.add(this, pageLocalSite.copy(name = Uri.parse(address).host.orEmpty(), url = address))

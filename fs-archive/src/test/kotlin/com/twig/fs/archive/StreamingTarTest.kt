@@ -186,4 +186,28 @@ class StreamingTarTest {
         assertEquals("keep", File(dest, "blocked").readText())
         assertArrayEquals(byteArrayOf(2), File(dest, "healthy").readBytes())
     }
+
+    @Test fun skippingLaterFailuresKeepsExtractingHealthyEntries() {
+        val file = archive(entries = listOf(
+            "blocked/first" to byteArrayOf(1),
+            "occupied" to byteArrayOf(2),
+            "healthy" to byteArrayOf(3),
+        ))
+        val dest = tmp.newFolder("skip-later-failures")
+        File(dest, "blocked").writeText("keep")
+        File(dest, "occupied").mkdir()
+        val checkpoint = TransferCheckpoint()
+        fun extract() = CopyEngine.transferSequential(
+            StreamingTar.open(local.resolve(file.path)), local.resolve(dest.path), checkpoint = checkpoint,
+        )
+
+        assertThrows(FsException::class.java) { extract() }
+        checkpoint.skip(requireNotNull(checkpoint.failure), skipFuture = true)
+        extract()
+
+        assertEquals(2, checkpoint.skippedCount)
+        assertEquals("keep", File(dest, "blocked").readText())
+        assertTrue(File(dest, "occupied").isDirectory)
+        assertArrayEquals(byteArrayOf(3), File(dest, "healthy").readBytes())
+    }
 }

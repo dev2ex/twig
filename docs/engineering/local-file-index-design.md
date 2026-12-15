@@ -53,6 +53,15 @@ search behavior and do not create traversal indexes.
 
 ## Index management tree
 
+Each pane has its own `IndexBrowser`. It loads private sources and listings, sorts
+cached entries through the pane's ordinary sorter, and reads stored properties and
+search results. A reload supersedes outstanding listing reads. Every expansion still
+reports completion so the pane can retire its loading indicator. `PaneViewModel`
+owns expansion, focus, search attachments and navigation across the whole tree.
+`IndexBrowserMenu` handles stored-entry actions and resolves live connections only
+for operations that need them. The fragment supplies its ordinary search form,
+transfer, slideshow and usage actions.
+
 The configurable Index root catalogs app-private databases and saved hierarchical source
 labels without connecting to a backend or inspecting local volumes/mounts. Saved local
 access contexts appear as separate local libraries when several databases exist. Network
@@ -99,14 +108,29 @@ The action-strip Search follows the selected Index heading, source, directory or
 search-result heading. Stored-data search shares the filename, size and modification-date
 fields of ordinary search. The date filter and result rows use filesystem mtime.
 
-Long-press Search on the main screen or choose Search from Twig’s launcher
-long-press menu to query saved filenames as you type. Launchers that list Twig
+On the main screen, tap Search when the current target has no scoped search, or long-press
+Search from any target, to query saved filenames as you type. Search in Twig’s launcher
+long-press menu opens the same dialog. Launchers that list Twig
 Shortcut in their widget picker also offer a Search shortcut that opens the same
 dialog. The filter to the left of
 the input selects libraries and entry types. All libraries, files and folders are
-selected on first use. Twig keeps the query and filters in memory for the app process
-and selects the restored query text when reopening the dialog.
+selected on first use. Twig keeps the filters in memory for the app process. The dialog opens with
+an empty query and shows up to 50 files most recently added to the system media library when
+the Files filter is enabled. Clearing the query restores this list.
 Read up to four selected libraries at a time through the private stored-data gate.
+Instant search also queries the system media library (`MediaStore.Files`, external volume) with the same filename
+query and merges those rows with the stored ones, so files created after the last index run are still found. The
+media library contributes files only. The provider filters candidates by filename keywords before returning
+them in `DATE_ADDED` order. Twig reads at most 500 of those candidates and accepts up to 50 matches. It needs no additional permission beyond the storage access Twig already requires, and any failure (denied
+access, absent provider, unsupported query) contributes nothing instead of failing the search. Rows are deduplicated
+by backend path. Each source publishes its results as soon as they are ready. A stored row replaces a media-library
+row for the same backend path, regardless of which source finished first.
+`InstantIndexSearchDialog` owns the dialog lifecycle and cancels pending opens
+and queries on dismissal. `InstantIndexFilterDialog` commits filters on confirmation.
+`InstantIndexSearch` runs each query with a filter snapshot, merges results on the
+caller dispatcher and forwards cancellation to SQLite. `InstantIndexSearchAdapter`
+binds result rows and releases thumbnails when recycling them.
+
 The Index browser and instant search prepare the same filename query once per request
 and reuse it for each library. Plain queries require every keyword in the name.
 Wildcards use the same matcher as ordinary search. SQLite applies the instant search
@@ -130,7 +154,8 @@ the size when the index has no byte count. Open failures
 are shown independently of incremental search updates. A directory tap opens
 that directory through Recent locations' navigation. A file long press locates
 the file inside its live containing directory. Both gestures dismiss the search and
-navigate in the pane where search started.
+navigate in the pane where search started. Returning from an image opened by
+a file tap preserves the pane location.
 
 Index directories offer search, index deletion, usage, generation, slideshow, copy, compression
 and navigation. Navigation mounts the selected directory (or a file's containing directory)
@@ -199,7 +224,13 @@ Hierarchical source adapters preserve
 real filename components separately from optional display names. Opaque document routes
 stay on live traversal until an explicit identity adapter exists.
 
-There are no staging, version, state or tombstone tables and no stored SQL views.
+There are no staging, version, state or tombstone tables. New Android and portable
+databases expose two read-only inspection views. `index_files` shows the directory
+path, real filename, entry kind, byte size and UTC modification time. `index_folders`
+shows the stored directory rows with parent and target paths, readable listing and
+scan states, summary counts and exclusion flags. It includes absent rows and shows
+each alias row's own stored fields alongside its immediate target path. The views
+share the existing schema version and are installed during database creation.
 Short-lived in-memory counters identify writes and invalidate open readers after data
 changes. They do not retain old data or SQLite read transactions. Existing indexed
 views request a refresh when their reader becomes stale; they cannot read a mixture of
@@ -456,7 +487,10 @@ size/time bounds while retaining directories needed to reach matching descendant
 Twig's existing matcher preserves Unicode, case and wildcard behavior. Unknown metadata
 does not satisfy a bound. Results remain capped at 5,000, independently of the stored
 scan state. Search checks cancellation and access as it reads directories and entries;
-partial indexed output is cleared after a read failure. Index-tree offline search uses
+partial indexed output is cleared after a read failure. Scoped pane search streams
+indexed hits first, then checks their live parent listings once per directory in the
+background. It removes paths absent from a successful listing and retains hits when
+a parent listing fails. Verification leaves the saved index intact. Index-tree offline search uses
 SQL path ranges for directory and file rows, including scopes containing mount aliases.
 Both indexed search paths push safe literal fragments from the keywords into SQLite
 before decoding file rows. The same matcher still checks every result. The walker
@@ -626,6 +660,8 @@ measurements outside the repository. Optional
 pressure from long paths. When changing these environment inputs, run
 `:app:cleanTestFullDebugUnitTest :app:testFullDebugUnitTest --no-build-cache` to avoid
 reusing results from another configuration. Android interaction testing remains
-user-operated. `FileIndexImportTest` also accepts `TWIG_PORTABLE_IMPORT_FIXTURE` as the
+user-operated. `FileIndexImportTest` imports a compressed sample generated by the
+Rust CLI on API 24 and 34. Refresh it with `tools/twig-index/generate-import-fixture.sh`
+after generator format changes and rerun the test. The test also accepts `TWIG_PORTABLE_IMPORT_FIXTURE` as the
 path to a completed server-generated database for end-to-end import, properties and
 search checks; use a clean test task and disable the build cache when changing it.

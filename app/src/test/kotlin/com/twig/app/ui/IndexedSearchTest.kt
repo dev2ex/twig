@@ -11,7 +11,7 @@ import com.twig.app.index.IndexEntry
 import com.twig.app.index.IndexKind
 import com.twig.app.index.IndexFilter
 import com.twig.app.secure.Secrets
-import com.twig.core.FsRegistry
+import com.twig.app.FsRegistryRule
 import com.twig.core.XFile
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -28,6 +28,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
 class IndexedSearchTest {
+    @get:org.junit.Rule val registry = FsRegistryRule()
     private lateinit var context: Context
     private lateinit var root: XFile
     private lateinit var scheme: String
@@ -44,14 +45,13 @@ class IndexedSearchTest {
         val fs = FakeFileSystem(scheme, mapOf("/" to listOf("目录", "条目.TXT", "İmage_KK.txt", "100%_done.txt", "Ångström.TXT", "Straẞe.TXT"), "/目录" to listOf("条目2.txt")),
             mapOf("/条目.TXT" to "a", "/目录/条目2.txt" to "bb", "/İmage_KK.txt" to "c",
                 "/100%_done.txt" to "d", "/Ångström.TXT" to "e", "/Straẞe.TXT" to "f"))
-        FsRegistry.register(fs)
+        registry.register(fs)
         Connections.ensure(context, conn)
         root = fs.root()
     }
 
     @After fun cleanup() {
         FileIndexes.resetForTests(context)
-        FsRegistry.unregister(scheme)
         Secrets.reset(context)
     }
 
@@ -138,7 +138,7 @@ class IndexedSearchTest {
         FileIndexes.resetForTests(context)
     }
 
-    @Test fun aliasSearchKeepsLogicalPathsAndFiltersWithoutLiveTraversal() = runBlocking {
+    @Test fun aliasSearchVerifiesTheLogicalParent() = runBlocking {
         searchFiles(context, root, "条目").toList()
         val saved = FileIndexes.candidate(context, root)!!
         val repo = FileIndexes.runtime(context).repository(saved.source)
@@ -150,16 +150,33 @@ class IndexedSearchTest {
         }
         val fs = FakeFileSystem(scheme, mapOf("/" to listOf("actual", "view"), "/view" to listOf("item.txt")),
             mapOf("/view/item.txt" to "externally changed"))
-        FsRegistry.register(fs)
+        registry.register(fs)
         val view = XFile(scheme, "/view", true)
         for (pattern in listOf("*", "item", "txt em")) {
             fs.listed.clear()
             val events = searchFiles(context, view, pattern, filter = IndexFilter(maxBytes = 7)).toList()
             assertNotNull(source(events))
             assertEquals(setOf("/view/item.txt"), hits(events))
-            assertEquals(listOf("/view"), fs.listed)
+            assertEquals(listOf("/view", "/view"), fs.listed)
         }
         assertTrue(hits(searchFiles(context, view, "*", filter = IndexFilter(minBytes = 8)).toList()).isEmpty())
+    }
+
+    @Test fun indexedSearchRetractsOnlyHitsMissingFromSuccessfulListings() = runBlocking {
+        searchFiles(context, root, "条目", forceLive = true).toList()
+        val fs = FakeFileSystem(scheme, mapOf("/" to listOf("目录"), "/目录" to emptyList()),
+            failing = setOf("/目录"))
+        registry.register(fs)
+
+        val events = searchFiles(context, root, "条目").toList()
+
+        assertNotNull(source(events))
+        assertEquals(setOf("/条目.TXT", "/目录/条目2.txt"), hits(events))
+        val missing = FileSearchEvent.Missing(setOf("/条目.TXT"))
+        assertEquals(listOf(missing), events.filterIsInstance<FileSearchEvent.Missing>())
+        assertTrue(events.takeWhile { it != missing }.any { it is FileSearchEvent.Hit && it.file.path == "/条目.TXT" })
+        assertEquals(listOf("/", "/", "/目录"), fs.listed)
+        assertEquals(FileSearchEvent.Finished(false), events.last())
     }
 
     @Test fun wildcardIndexSearchStopsAtTheMatchingResultLimitAndReleasesItsReader() = runBlocking {

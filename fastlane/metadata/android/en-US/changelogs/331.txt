@@ -1,0 +1,1 @@
+Batch extraction can skip subsequent failed items. Exiting Twig removes it from Recents. Search drops deleted or confirmed missing files, and Back dismisses temporary archive rows. Refresh preserves scroll position and expanded Trash branches. File metadata has better contrast and uses Latin digits in Arabic. RTL Markdown code stays anchored during horizontal scrolling.

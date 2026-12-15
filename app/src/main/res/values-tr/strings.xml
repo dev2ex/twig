@@ -353,6 +353,7 @@
     <string name="compare_save_unsupported">Bu kaynak kaydedilemez (restic anlık görüntüleri ve arşivler sonradan yeniden açılamaz)</string>
     <string name="compare_open_failed">Taraflardan birine erişilemedi</string>
     <string name="open_as">Şu türde aç…</string>
+    <string name="open_as_archive">Arşiv olarak aç</string>
     <string name="open_type_hex">Onaltılık</string>
     <string name="open_type_audio">Ses</string>
     <string name="open_type_archive">Arşiv</string>
@@ -363,6 +364,7 @@
     <string name="viewer_theme">Renk şeması</string>
     <string name="viewer_theme_follow_app">Uygulamayı izle (Twig)</string>
     <string name="viewer_wrap">Satır kaydırma</string>
+    <string name="viewer_markdown_soft_breaks">Yumuşak satır sonlarını koru</string>
     <string name="viewer_line_numbers">Satır numaraları</string>
     <string name="viewer_load_external_resources">Dış kaynakları yükle</string>
     <string name="viewer_enable_javascript">JavaScript’i etkinleştir</string>
@@ -1124,6 +1126,12 @@
     <string name="info_link_target">Hedef</string>
     <string name="info_unavailable">Kullanılamıyor</string>
     <string name="info_permissions">İzinler</string>
+    <string name="info_edit_permissions">İzinleri düzenle</string>
+    <string name="info_edit_unix_id">%1$s kimliğini düzenle</string>
+    <string name="info_invalid_unix_id">0 ile %1$s arasında bir tam sayı girin.</string>
+    <string name="info_permission_owner">Sahip</string>
+    <string name="info_permission_group">Grup</string>
+    <string name="info_permission_others">Diğerleri</string>
     <string name="info_accessed">Son erişim</string>
     <string name="info_changed">Durum değişikliği</string>
     <string name="info_selinux_context">SELinux bağlamı</string>
@@ -1139,6 +1147,8 @@
     <string name="transfer_retry_detail">Yalnızca tamamlanmamış öğeleri yeniden dener. Tamamlanan dosyalar atlanır; destekleniyorsa kısmi dosyalara kaldığı yerden devam edilir.</string>
     <string name="transfer_failed_target">Hedef: %1$s</string>
     <string name="transfer_skip_failed">Bu öğeyi atla</string>
+    <string name="transfer_skip_future_failures">Sonraki hataları atla</string>
+    <string name="transfer_failed_items_skipped">Atlanan başarısız öğe sayısı: %1$d</string>
     <string name="dialog_reset">Sıfırla</string>
     <string name="settings_unix_permissions_octal">İzinleri sekizlik göster</string>
     <string name="settings_unix_permissions_octal_desc">Açık: 0755; kapalı: rwxr-xr-x. Yalnızca dosya listelerine uygulanır.</string>
@@ -1401,6 +1411,7 @@
     <string name="index_import_limit">Dizin depolama sınırını aşıyor.</string>
     <string name="index_title">Dizin</string>
     <string name="index_local_source">Yerel dosyalar</string>
+    <string name="index_media_store">Sistem medya kitaplığı</string>
     <string name="index_delete">Dizini sil</string>
     <string name="index_delete_exclude">Sonraki taramalarda hariç tut</string>
     <string name="index_go_to_directory">Üst klasöre git</string>
@@ -1412,4 +1423,6 @@
     <string name="sqlite_add_row">Satır ekle</string>
     <string name="sqlite_delete_row_confirm">Bu satır veritabanından silinsin mi?</string>
     <string name="index_instant_empty">Kaydedilmiş dizin yok</string>
+    <string name="settings_entry_menu">Dosya ve klasör menüleri</string>
+    <string name="entry_menu_empty">Gösterilecek menü öğesi yok</string>
 </resources>

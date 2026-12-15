@@ -141,7 +141,7 @@ class PrivateSpaceTest {
         assertEquals(own.path, pinned.file.path)
         assertTrue(pinned.key.startsWith(PaneViewModel.EXTERNAL_KEY_PREFIX))
         assertEquals("g:fav", vm.state.value.rows.drop(1).first { it.depth == 0 }.key)
-        assertTrue(vm.unmountPinnedDirectory())
+        assertTrue(vm.unmountPinnedEntry())
         assertFalse(vm.state.value.rows.any { it.key.startsWith(PaneViewModel.EXTERNAL_KEY_PREFIX) })
         assertFalse(Prefs.rootItemVisible(app, 0, "root"))
     }

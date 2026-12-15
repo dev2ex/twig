@@ -13,6 +13,8 @@ use std::{
 };
 use twig_index::{Progress, ProgressSnapshot};
 
+mod inspect;
+
 fn human_bytes(bytes: u64) -> String {
     let mut size = bytes as f64;
     for unit in ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"] {
@@ -70,10 +72,21 @@ fn write_failure_log(
 }
 
 fn main() -> ExitCode {
+    let mut args = env::args_os().skip(1).peekable();
+    let command = match args.peek().and_then(|arg| arg.to_str()) {
+        Some("query") => Some("query"),
+        Some("du") => Some("du"),
+        Some("browse") => Some("browse"),
+        _ => None,
+    };
+    if let Some(command) = command {
+        args.next();
+        return inspect::run(command, args);
+    }
     let mut directory = None;
     let mut positional = false;
     let mut full_scan = false;
-    for arg in env::args_os().skip(1) {
+    for arg in args {
         if !positional {
             if arg == "--" {
                 positional = true;
@@ -84,7 +97,7 @@ fn main() -> ExitCode {
                 continue;
             }
             if arg == "--help" || arg == "-h" {
-                println!("Usage: twig-index [--full] [DIRECTORY]\n\nRecursively index DIRECTORY (default: current directory).\nUpdate DIRECTORY/.twigindex.db in one transaction after a successful scan.\nInternal symlinks are ignored; other symlinks are never followed.\nInaccessible, missing and stale descendants are skipped with a warning.\nShow counts, size and current directory every 2 seconds on stderr.\nReuse unchanged directory listings and stored file metadata by default.\nRead .twigignore files for gitignore-style directory rules.\n\nOptions:\n  --full         Refresh all file metadata without reuse\n  -h, --help     Show help\n  -V, --version  Show version\n  --             Treat remaining arguments as a directory");
+                println!("Usage: twig-index [--full] [DIRECTORY]\n       twig-index <query|du|browse> --help\n\nRecursively index DIRECTORY (default: current directory).\nUpdate DIRECTORY/.twigindex.db in one transaction after a successful scan.\nInternal symlinks are ignored; other symlinks are never followed.\nInaccessible, missing and stale descendants are skipped with a warning.\nShow counts, size and current directory every 2 seconds on stderr.\nReuse unchanged directory listings and stored file metadata by default.\nRead .twigignore files for gitignore-style directory rules.\n\nOptions:\n  --full         Refresh all file metadata without reuse\n  -h, --help     Show help\n  -V, --version  Show version\n  --             Treat remaining arguments as a directory");
                 return ExitCode::SUCCESS;
             }
             if arg == "--version" || arg == "-V" {

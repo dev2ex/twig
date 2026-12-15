@@ -347,6 +347,7 @@
     <string name="compare_save_unsupported">Origem não pode ser salva (snapshots restic e arquivos compactados não podem ser reabertos depois)</string>
     <string name="compare_open_failed">Um dos lados está inacessível</string>
     <string name="open_as">Abrir como…</string>
+    <string name="open_as_archive">Abrir como arquivo compactado</string>
     <string name="open_type_hex">Hexadecimal</string>
     <string name="open_type_audio">Áudio</string>
     <string name="open_type_archive">Arquivo compactado</string>
@@ -357,6 +358,7 @@
     <string name="viewer_theme">Esquema de cores</string>
     <string name="viewer_theme_follow_app">Seguir o app (Twig)</string>
     <string name="viewer_wrap">Quebra de linha</string>
+    <string name="viewer_markdown_soft_breaks">Preservar quebras de linha suaves</string>
     <string name="viewer_line_numbers">Números de linha</string>
     <string name="viewer_load_external_resources">Carregar recursos externos</string>
     <string name="viewer_enable_javascript">Ativar JavaScript</string>
@@ -1115,6 +1117,12 @@
     <string name="info_link_target">Aponta para</string>
     <string name="info_unavailable">Indisponível</string>
     <string name="info_permissions">Permissões</string>
+    <string name="info_edit_permissions">Editar permissões</string>
+    <string name="info_edit_unix_id">Editar %1$s</string>
+    <string name="info_invalid_unix_id">Digite um número inteiro de 0 a %1$s.</string>
+    <string name="info_permission_owner">Proprietário</string>
+    <string name="info_permission_group">Grupo</string>
+    <string name="info_permission_others">Outros</string>
     <string name="info_accessed">Último acesso</string>
     <string name="info_changed">Alteração de estado</string>
     <string name="info_selinux_context">Contexto SELinux</string>
@@ -1130,6 +1138,8 @@
     <string name="transfer_retry_detail">Tenta novamente apenas os itens incompletos. Arquivos concluídos são ignorados; os parciais são retomados quando possível.</string>
     <string name="transfer_failed_target">Destino: %1$s</string>
     <string name="transfer_skip_failed">Ignorar este item</string>
+    <string name="transfer_skip_future_failures">Ignorar falhas posteriores</string>
+    <string name="transfer_failed_items_skipped">Itens com falha ignorados: %1$d</string>
     <string name="dialog_reset">Redefinir</string>
     <string name="settings_unix_permissions_octal">Mostrar permissões em octal</string>
     <string name="settings_unix_permissions_octal_desc">Ativado: 0755; desativado: rwxr-xr-x. Apenas nas listas de arquivos.</string>
@@ -1392,6 +1402,7 @@
     <string name="index_import_limit">O índice excede o limite de armazenamento.</string>
     <string name="index_title">Índice</string>
     <string name="index_local_source">Arquivos locais</string>
+    <string name="index_media_store">Biblioteca de mídia do sistema</string>
     <string name="index_delete">Excluir índice</string>
     <string name="index_delete_exclude">Ignorar em futuras verificações</string>
     <string name="index_go_to_directory">Ir para a pasta que contém</string>
@@ -1403,4 +1414,6 @@
     <string name="sqlite_add_row">Adicionar linha</string>
     <string name="sqlite_delete_row_confirm">Excluir esta linha do banco de dados?</string>
     <string name="index_instant_empty">Nenhum índice salvo</string>
+    <string name="settings_entry_menu">Menus de arquivos e pastas</string>
+    <string name="entry_menu_empty">Nenhuma opção de menu para exibir</string>
 </resources>

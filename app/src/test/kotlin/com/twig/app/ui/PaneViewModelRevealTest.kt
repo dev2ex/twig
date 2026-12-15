@@ -238,13 +238,13 @@ class PaneViewModelRevealTest {
         assertFalse(rowKeys().any { it.startsWith("x:") })
         assertNotNull(vm.state.value.error)
         assertFalse(vm.state.value.restoring)
-        assertFalse(vm.unmountPinnedDirectory())
+        assertFalse(vm.unmountPinnedEntry())
 
         FsRegistry.register(FakeFileSystem(scheme, mapOf("/data" to emptyList())))
         assertTrue(vm.revealHistory(entry))
         advanceUntilIdle()
         assertEquals(scheme, vm.state.value.currentDir?.scheme)
-        assertTrue(vm.unmountPinnedDirectory())
+        assertTrue(vm.unmountPinnedEntry())
         assertEquals(previous.currentKey, vm.state.value.currentKey)
         assertEquals(previous.currentDir, vm.state.value.currentDir)
     }
@@ -258,7 +258,7 @@ class PaneViewModelRevealTest {
         val previous = vm.state.value
 
         assertTrue(vm.revealHistory(HistoryEntry("dir", "/data", conn.label())))
-        assertTrue(vm.unmountPinnedDirectory())
+        assertTrue(vm.unmountPinnedEntry())
         advanceUntilIdle()
         assertEquals(previous.currentKey, vm.state.value.currentKey)
         assertEquals(previous.currentDir, vm.state.value.currentDir)

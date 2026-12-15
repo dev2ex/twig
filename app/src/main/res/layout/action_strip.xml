@@ -45,6 +45,12 @@
             <TextView style="@style/StripLabel" android:text="@string/strip_new_folder" />
         </LinearLayout>
 
+        <LinearLayout android:id="@+id/as_new_text" style="@style/StripItem" android:visibility="gone">
+            <ImageView style="@style/StripIcon" android:src="@drawable/ic_new_text"
+                android:contentDescription="@null" />
+            <TextView style="@style/StripLabel" android:text="@string/action_new_text" />
+        </LinearLayout>
+
         <LinearLayout android:id="@+id/as_copy" style="@style/StripItem">
             <ImageView android:id="@+id/as_copy_icon" style="@style/StripIcon" android:src="@drawable/ic_copy"
                 android:contentDescription="@null" />
@@ -67,6 +73,12 @@
             <ImageView style="@style/StripIcon" android:src="@drawable/ic_compress"
                 android:contentDescription="@null" />
             <TextView style="@style/StripLabel" android:text="@string/strip_compress" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/as_share_files" style="@style/StripItem" android:visibility="gone">
+            <ImageView style="@style/StripIcon" android:src="@drawable/ic_share"
+                android:contentDescription="@null" />
+            <TextView style="@style/StripLabel" android:text="@string/action_share" />
         </LinearLayout>
 
         <LinearLayout android:id="@+id/as_rename" style="@style/StripItem">

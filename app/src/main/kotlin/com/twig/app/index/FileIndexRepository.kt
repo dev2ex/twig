@@ -112,8 +112,10 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         val where = if (actual == null) records
             else "d.parent_id=(SELECT id FROM index_directories WHERE path=?)"
         val result = ArrayList<IndexBrowserEntry>()
-        val projection=directoryRowsSql("($where) AND d.rules_excluded=0").replace("c.path AS content_path", "c.path AS content_path," +
-            "(SELECT COALESCE(finished_ms,started_ms) FROM index_records WHERE directory_id=c.id) AS indexed_ms")
+        val projection = directoryRowsSql(
+            "($where) AND d.rules_excluded=0",
+            extraColumns = ", (SELECT COALESCE(finished_ms,started_ms) FROM index_records WHERE directory_id=c.id) AS indexed_ms",
+        )
         db.rawQuery(projection + " ORDER BY d.path", actual?.let { arrayOf(it) }).use { c ->
             while (c.moveToNext()) {
                 checkpoint()

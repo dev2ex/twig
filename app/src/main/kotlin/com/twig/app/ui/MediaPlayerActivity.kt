@@ -56,6 +56,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.twig.app.Connections
+import com.twig.app.HistoryEntry
+import com.twig.app.HistoryStore
+import com.twig.app.secure.Secrets
 import com.twig.app.PlaybackMark
 import com.twig.app.EpisodeSkip
 import com.twig.app.FileInfo
@@ -326,16 +329,15 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         b.controls.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> arrangePlaybackButtons() }
 
         if (isVideo) {
-            // Show the player before resolving a history entry. The surface may arrive while
-            // connection/stat is still in flight; keep it behind the same resume gate.
+            // Keep the surface behind the resume gate while resolving a history or index entry.
             resumeReady = false
             b.surface.holder.addCallback(this)
             watchRootSize()
             b.controls.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncSubtitleInset() }
-            if (intent.hasExtra(EXTRA_HISTORY_CONNECTION)) {
-                // Choices must not be saved against the temporary history descriptor.
+            if (intent.hasExtra(EXTRA_HISTORY_CONNECTION) || intent.hasExtra(EXTRA_INDEX_SOURCE)) {
+                // Choices must not be saved against the temporary file descriptor.
                 listOf(b.btnPlay, b.btnSubtitle, b.btnAudioTrack, b.btnScale).forEach { it.isEnabled = false }
-                loadRecentVideo()
+                loadPendingVideo()
             } else beginVideo()
         } else {
             loadMemo()
@@ -345,25 +347,38 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun loadRecentVideo() {
+    private fun loadPendingVideo() {
         val label = intent.getStringExtra(EXTRA_HISTORY_CONNECTION).orEmpty()
-        val path = file.path
+        val indexSource = intent.getStringExtra(EXTRA_INDEX_SOURCE)
+        val pending = file
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
+            val result = loadOpenTarget {
+                if (indexSource != null) {
+                    val resolved = resolveIndexedTarget(this@MediaPlayerActivity, pending, indexSource.ifEmpty { null })
+                    check(!resolved.isDir) { getString(R.string.err_read_failed, pending.path) }
+                    resolved
+                } else {
                     val scheme = if (label.isEmpty()) "file" else {
                         val conn = Connections.find(this@MediaPlayerActivity, label)
                             ?: error(getString(R.string.history_conn_missing))
                         Connections.ensure(this@MediaPlayerActivity, conn)
                     }
-                    val resolved = FsRegistry.of(scheme).stat(path)
+                    val resolved = FsRegistry.of(scheme).stat(pending.path)
                     require(resolved != null && !resolved.isDir) { getString(R.string.history_video_missing) }
                     resolved
                 }
             }
             if (isFinishing || isDestroyed) return@launch
+            if (indexSource != null && Secrets.locked(this@MediaPlayerActivity)) {
+                finish()
+                return@launch
+            }
             result.fold(onSuccess = {
                 file = it
+                if (indexSource != null) {
+                    val connection = Connections.ofScheme(file.scheme)?.label().orEmpty()
+                    HistoryStore.add(this@MediaPlayerActivity, HistoryEntry("dir", file.parentPath, connection))
+                }
                 b.toolbar.title = file.name
                 beginVideo()
             }, onFailure = {
@@ -2296,6 +2311,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         private const val EXTRA_AS_VIDEO = "asVideo"
         private const val EXTRA_FROM_START = "fromStart"
         private const val EXTRA_HISTORY_CONNECTION = "historyConnection"
+        private const val EXTRA_INDEX_SOURCE = "indexSource"
 
         /** [asVideo]: the user chose "View as video" — treat the file as video whatever its
          * extension says. An extension no extractor claims leaves the container to sniffing,
@@ -2316,6 +2332,13 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             val pending = XFile("file", mark.path, isDir = false, displayName = mark.name)
             context.startActivity(playerIntent(context, pending, asVideo = true, fromStart = fromStart).apply {
                 putExtra(EXTRA_HISTORY_CONNECTION, mark.connLabel)
+            })
+        }
+
+        internal fun startIndexed(context: Context, file: XFile, source: com.twig.app.index.FileIndexSource?) {
+            context.startActivity(playerIntent(context, file, asVideo = true, fromStart = false).apply {
+                // An empty source identifies a local system media-library result.
+                putExtra(EXTRA_INDEX_SOURCE, source?.id.orEmpty())
             })
         }
 

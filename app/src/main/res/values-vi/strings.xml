@@ -354,6 +354,7 @@
     <string name="compare_save_unsupported">Không lưu được nguồn này (ảnh chụp restic và tệp nén không thể mở lại sau)</string>
     <string name="compare_open_failed">Không truy cập được một trong hai bên</string>
     <string name="open_as">Mở dưới dạng…</string>
+    <string name="open_as_archive">Mở như tệp nén</string>
     <string name="open_type_hex">Hệ thập lục phân</string>
     <string name="open_type_audio">Âm thanh</string>
     <string name="open_type_archive">Tệp nén</string>
@@ -364,6 +365,7 @@
     <string name="viewer_theme">Bảng màu</string>
     <string name="viewer_theme_follow_app">Theo ứng dụng (Twig)</string>
     <string name="viewer_wrap">Ngắt dòng</string>
+    <string name="viewer_markdown_soft_breaks">Giữ ngắt dòng mềm</string>
     <string name="viewer_line_numbers">Số dòng</string>
     <string name="viewer_load_external_resources">Tải tài nguyên ngoài</string>
     <string name="viewer_enable_javascript">Bật JavaScript</string>
@@ -1126,6 +1128,12 @@
     <string name="info_link_target">Trỏ đến</string>
     <string name="info_unavailable">Không khả dụng</string>
     <string name="info_permissions">Quyền truy cập</string>
+    <string name="info_edit_permissions">Chỉnh sửa quyền</string>
+    <string name="info_edit_unix_id">Chỉnh sửa %1$s</string>
+    <string name="info_invalid_unix_id">Nhập số nguyên từ 0 đến %1$s.</string>
+    <string name="info_permission_owner">Chủ sở hữu</string>
+    <string name="info_permission_group">Nhóm</string>
+    <string name="info_permission_others">Người khác</string>
     <string name="info_accessed">Truy cập lần cuối</string>
     <string name="info_changed">Thay đổi trạng thái</string>
     <string name="info_selinux_context">Ngữ cảnh SELinux</string>
@@ -1141,6 +1149,8 @@
     <string name="transfer_retry_detail">Chỉ thử lại các mục chưa hoàn tất. Bỏ qua tệp đã hoàn tất; tiếp tục truyền tệp còn dở nếu được hỗ trợ.</string>
     <string name="transfer_failed_target">Đích: %1$s</string>
     <string name="transfer_skip_failed">Bỏ qua mục này</string>
+    <string name="transfer_skip_future_failures">Bỏ qua các lỗi tiếp theo</string>
+    <string name="transfer_failed_items_skipped">Đã bỏ qua %1$d mục bị lỗi</string>
     <string name="dialog_reset">Đặt lại</string>
     <string name="settings_unix_permissions_octal">Hiển thị quyền ở hệ bát phân</string>
     <string name="settings_unix_permissions_octal_desc">Bật: 0755; tắt: rwxr-xr-x. Chỉ áp dụng cho danh sách tệp.</string>
@@ -1403,6 +1413,7 @@
     <string name="index_import_limit">Chỉ mục vượt giới hạn lưu trữ.</string>
     <string name="index_title">Chỉ mục</string>
     <string name="index_local_source">Tệp cục bộ</string>
+    <string name="index_media_store">Thư viện phương tiện hệ thống</string>
     <string name="index_delete">Xóa chỉ mục</string>
     <string name="index_delete_exclude">Loại trừ khỏi các lần quét sau</string>
     <string name="index_go_to_directory">Đi đến thư mục chứa</string>
@@ -1414,4 +1425,6 @@
     <string name="sqlite_add_row">Thêm hàng</string>
     <string name="sqlite_delete_row_confirm">Xóa hàng này khỏi cơ sở dữ liệu?</string>
     <string name="index_instant_empty">Không có chỉ mục đã lưu</string>
+    <string name="settings_entry_menu">Menu tệp và thư mục</string>
+    <string name="entry_menu_empty">Không có mục menu nào để hiển thị</string>
 </resources>

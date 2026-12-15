@@ -147,6 +147,7 @@ object Transfers {
         plan0: CopyEngine.Plan?,
     ) {
         internal var checkpoint = com.twig.core.TransferCheckpoint()
+        internal var skipFutureFailures = false
         internal var skipOnStart: com.twig.core.TransferCheckpoint.Failure? = null
         @Volatile var plan: CopyEngine.Plan? = plan0
         @Volatile var fileName = ""
@@ -166,6 +167,8 @@ object Transfers {
         @Volatile internal var tick: (() -> Unit)? = null
 
         internal val completion = CompletableDeferred<Unit>()
+        // Written by the worker and read only after the session finishes.
+        internal val deletedFiles = mutableListOf<XFile>()
 
         val cancelled = AtomicBoolean(false)
 
@@ -337,13 +340,8 @@ object Transfers {
         }
 
         val result = runCatching {
-            s.skipOnStart?.let { failed ->
-                s.checkpoint.skip(failed)
-                val key = s.checkpoint.key(failed.source, failed.directory)
-                s.checkpoint.partials.remove(key)?.let { partial ->
-                    runCatching { FsRegistry.of(partial.file).delete(partial.file) }
-                }
-            }
+            s.skipOnStart?.let { s.checkpoint.skip(it, s.skipFutureFailures) }
+            s.checkpoint.failure = null
             val copyDestination = (s.work as? Work.Copy)?.let { work ->
                 val name = work.destinationFolder
                 if (name == null || s.cancelled.get()) work.dest else {
@@ -406,6 +404,8 @@ object Transfers {
                         val target = w.targets[index]
                         if (w.recycle && target.volume != null) store.move(target)
                         else FsRegistry.of(target.file).delete(target.file)
+                        s.deletedFiles += target.file
+                        if (target.original.path != target.file.path) s.deletedFiles += target.original
                     }
                 }
                 is Work.Purge -> {
@@ -473,10 +473,17 @@ object Transfers {
     }
 
     /** Retry state belongs only to the failed operation currently being shown. */
-    internal fun retrySession(previous: Session, skipFailed: Boolean = false): Session =
+    internal fun retrySession(
+        previous: Session,
+        skipFailed: Boolean = false,
+        skipFutureFailures: Boolean = false,
+    ): Session =
         Session(previous.work, previous.titleRes, previous.destLabel, previous.destIcon, null).apply {
             checkpoint = previous.checkpoint
-            if (skipFailed) skipOnStart = previous.checkpoint.failure
+            if (skipFailed) {
+                skipOnStart = previous.checkpoint.failure
+                this.skipFutureFailures = skipFutureFailures
+            }
         }
 
     internal fun discardPartials(s: Session) {
@@ -548,8 +555,15 @@ object Transfers {
                 s.refused > 0 -> ctx.getString(R.string.msg_done_refused, s.refused)
                 else -> ctx.getString(R.string.msg_done)
             }
-            val message = if (!cancelled && error == null && s.metadataFailures > 0)
-                baseMessage + "\n" + ctx.getString(R.string.msg_metadata_not_preserved, s.metadataFailures) else baseMessage
+            val skipped = s.checkpoint.skippedCount.takeIf { s.titleRes == R.string.progress_extract } ?: 0
+            val message = buildString {
+                append(baseMessage)
+                if (!cancelled && error == null) {
+                    if (skipped > 0) append("\n").append(ctx.getString(R.string.transfer_failed_items_skipped, skipped))
+                    if (s.metadataFailures > 0)
+                        append("\n").append(ctx.getString(R.string.msg_metadata_not_preserved, s.metadataFailures))
+                }
+            }
             OperationFeedback.finished(
                 ctx, ctx.getString(when {
                     s.isShare -> R.string.action_share
@@ -557,7 +571,7 @@ object Transfers {
                     error == null -> R.string.transfer_done
                     else -> R.string.transfer_failed
                 }),
-                message, if (s.isDelete || error != null) message else s.destLabel,
+                message, if (s.isDelete || error != null || skipped > 0) message else s.destLabel,
                 cancelled = cancelled, openIntent = MainActivity.transferIntent(ctx),
                 showToast = !s.isShare || (error != null && !cancelled),
                 allowVibration = s.preparedShare?.cacheOnly != true,

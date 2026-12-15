@@ -15,6 +15,7 @@ import com.twig.app.index.FileIndexes
 import com.twig.app.index.IndexAttempt
 import com.twig.app.index.ScanExclusionSettings
 import com.twig.app.secure.Secrets
+import com.twig.app.FsRegistryRule
 import com.twig.core.FsRegistry
 import com.twig.core.ListingState
 import com.twig.core.XFile
@@ -41,6 +42,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
 class IndexBrowserTest {
+    @get:org.junit.Rule val registry = FsRegistryRule()
     private lateinit var app: Application
     private lateinit var vm: PaneViewModel
     private lateinit var fs: FakeFileSystem
@@ -62,7 +64,7 @@ class IndexBrowserTest {
         ConnectionStore.save(app,conn)
         fs=FakeFileSystem(Connections.schemeOf(conn),mapOf("/" to listOf("a","b"),"/a" to listOf("song.mp3","large.bin"),"/b" to listOf("other.mp3")),
             mapOf("/a/song.mp3" to "abc","/a/large.bin" to "123456789","/b/other.mp3" to "12345"),writable=true)
-        FsRegistry.register(fs)
+        registry.register(fs)
         Connections.ensure(app,conn)
         for(path in listOf("/a","/b")) {
             val root=XFile(fs.scheme,path,true)
@@ -77,7 +79,6 @@ class IndexBrowserTest {
     @After fun cleanup() {
         vm.collapseAll()
         FileIndexes.resetForTests(app)
-        FsRegistry.unregister(fs.scheme)
         Dispatchers.resetMain()
         Secrets.reset(app)
     }
@@ -89,14 +90,14 @@ class IndexBrowserTest {
     @Test fun indexedFilesAndLinksUseLiveListingWhenStandaloneStatCannotReadThem() {
         val indexed = XFile(fs.scheme, "/a/link", isDir = false, size = -1, isSymbolicLink = true)
         val live = indexed.copy(isDir = true, size = 0)
-        FsRegistry.register(object : com.twig.core.FileSystem by fs {
+        registry.register(object : com.twig.core.FileSystem by fs {
             override fun stat(path: String): XFile? = null
             override fun list(dir: XFile): List<XFile> =
                 if (dir.path == "/a") listOf(live.copy(path = "/a/other"), live) else fs.list(dir)
         })
-        assertEquals(live, vm.resolveIndexedEntry(indexed))
-        assertEquals(live, vm.resolveIndexedEntry(indexed.copy(isSymbolicLink = false)))
-        assertNull(vm.resolveIndexedEntry(indexed.copy(path = "/a/missing")))
+        assertEquals(live, resolveIndexedEntry(indexed))
+        assertEquals(live, resolveIndexedEntry(indexed.copy(isSymbolicLink = false)))
+        assertNull(resolveIndexedEntry(indexed.copy(path = "/a/missing")))
     }
 
     @Test fun indexPropertiesStayBasicAndNeverAccessDisconnectedSource()=runTest(dispatcher) {
@@ -529,6 +530,40 @@ class IndexBrowserTest {
         assertTrue(result.indexBrowse)
         assertFalse(result.file.isMutable())
         assertEquals("/a/song.mp3",result.file.path)
+    }
+
+    @Test fun foregroundReloadDiscardsPendingListingAndAllowsRetry() = runTest(dispatcher) {
+        vm.toggle(group())
+        advanceUntilIdle()
+        fs.listed.clear()
+        vm.toggle(source())
+        assertTrue(source().loading)
+        vm.reloadIndexBrowser(clearBeforeRead = true)
+        advanceUntilIdle()
+        assertFalse(source().loading)
+        assertFalse(source().expanded)
+        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.indexEntry != null })
+
+        vm.toggle(source())
+        advanceUntilIdle()
+        assertTrue(source().expanded)
+        assertEquals(listOf("/a", "/b"), vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+            .filter { it.indexEntry != null }.map { it.file.path })
+        assertTrue(fs.listed.isEmpty())
+    }
+
+    @Test fun collapsingDuringReloadDoesNotReopenTheBranch() = runTest(dispatcher) {
+        vm.toggle(group())
+        advanceUntilIdle()
+        vm.toggle(source())
+        advanceUntilIdle()
+        vm.reloadIndexBrowser()
+        vm.collapseAll()
+        vm.reloadIndexBrowser(clearBeforeRead = true)
+        advanceUntilIdle()
+        assertFalse(group().expanded)
+        assertFalse(vm.state.value.restoring)
+        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.indexBrowse })
     }
 
     @Test fun refreshingIndexKeepsVisibleRowsSelectionAndSearchWhileWorkersRun()=runTest(dispatcher) {

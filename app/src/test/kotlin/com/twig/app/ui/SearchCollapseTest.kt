@@ -9,6 +9,7 @@ import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -73,6 +74,24 @@ class SearchCollapseTest {
     }
 
     private fun searchRows() = vm.state.value.rows.filterIsInstance<PaneViewModel.SearchNode>()
+
+    @Test
+    fun `deleting a directory removes its search hits and keeps unrelated results`() = runTest(dispatcher) {
+        val (_, root) = server("delete-search.test")
+        vm.revealPath(root)
+        advanceUntilIdle()
+        vm.startSearch(root, "*.txt", forceLive = true)
+        val complete = vm.state.first { state ->
+            state.rows.filterIsInstance<PaneViewModel.SearchNode>().singleOrNull()?.scanning == false
+        }
+        assertEquals(2, complete.rows.filterIsInstance<PaneViewModel.SearchNode>().single().matchedFiles)
+
+        vm.removeDeletedSearchResults(listOf(XFile(root.scheme, "/dir1", isDir = true)))
+        assertEquals(1, searchRows().single().matchedFiles)
+
+        vm.removeDeletedSearchResults(listOf(XFile(root.scheme, "/a.txt", isDir = false)))
+        assertEquals(0, searchRows().single().matchedFiles)
+    }
 
     @Test
     fun `collapsing the server row removes the search results with it`() = runTest(dispatcher) {

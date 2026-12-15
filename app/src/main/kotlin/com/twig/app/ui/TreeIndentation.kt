@@ -16,6 +16,7 @@ internal class TreeIndentation(
     private var animator: ValueAnimator? = null
     private var dirty = true
     private var wasEnabled = enabled()
+    private var fastScrolling = false
     private val scrollListener = object : RecyclerView.OnScrollListener() {
         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
             if (dy != 0) dirty = true
@@ -41,8 +42,21 @@ internal class TreeIndentation(
         if (list.isAttachedToWindow) onViewAttachedToWindow(list)
     }
 
+    fun setFastScrolling(active: Boolean) {
+        fastScrolling = active
+        if (!active) {
+            // Scrollbar jumps can change the visible rows without a pixel scroll delta.
+            dirty = true
+            list.postInvalidateOnAnimation()
+        } else if (animator?.isStarted == true) {
+            animator?.cancel()
+            target = -1
+            dirty = true
+        }
+    }
+
     override fun onPreDraw(): Boolean {
-        if (!list.isShown || list.isComputingLayout) return true
+        if (fastScrolling || !list.isShown || list.isComputingLayout) return true
         val isEnabled = enabled()
         if (isEnabled != wasEnabled) dirty = true
         wasEnabled = isEnabled

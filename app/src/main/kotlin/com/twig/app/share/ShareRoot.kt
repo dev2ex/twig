@@ -283,7 +283,7 @@ class ShareRoot(
      *
      * Drills down level by level; see the class comment for why.
      */
-    fun resolve(path: String): XFile? {
+    fun resolve(path: String, followLinks: Boolean = true): XFile? {
         val segs = segments(path) ?: return null
         val (fs, base, rest) = entry(segs) ?: return null
         var cur = runCatching { fs.resolve(base) }.getOrNull()?.copy(isDir = true) ?: return null
@@ -291,6 +291,7 @@ class ShareRoot(
             if (!cur.isDir) return null
             val child = runCatching { cache.list(fs, cur) }.getOrNull()
                 ?.firstOrNull { it.name == name } ?: return null
+            if (!followLinks && child.isSymbolicLink) return null
             cur = child
         }
         if (isPrivate(cur)) return null

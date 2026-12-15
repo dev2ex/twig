@@ -16,6 +16,10 @@ private val keywordSeparator = Regex("[\\s\\p{Z}]+")
 
 internal fun searchKeywords(pattern: String): List<String> = pattern.split(keywordSeparator).filter(String::isNotEmpty)
 
+internal fun searchNameTerms(pattern: String): List<String> =
+    if (pattern.any { it == '*' || it == '?' }) pattern.split('*', '?').filter(String::isNotEmpty)
+    else searchKeywords(pattern)
+
 /** Match a full-name glob or require every whitespace-separated keyword anywhere in the name. */
 fun matchesSearchPattern(name: String, pattern: String): Boolean = searchMatcher(pattern)(name)
 

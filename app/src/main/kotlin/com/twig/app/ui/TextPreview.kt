@@ -2,6 +2,7 @@ package com.twig.app.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.Menu
 import android.view.MenuItem
@@ -15,6 +16,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.twig.app.Connections
 import com.twig.app.OpenFiles
+import com.twig.app.Prefs
 import com.twig.app.R
 import com.twig.app.TwigActivity
 import com.twig.core.FsRegistry
@@ -42,6 +44,7 @@ internal class TextPreview(
     private val temporaryPreviewId by lazy { UUID.randomUUID().toString() }
     private val htmlPreviewPreferences by lazy { activity.getSharedPreferences("twig_html_preview", Context.MODE_PRIVATE) }
     private val temporaryHtmlPermissions = mutableSetOf<String>()
+    private var softBreaksMenuItem: MenuItem? = null
     private var javascriptMenuItem: MenuItem? = null
     private var externalResourcesMenuItem: MenuItem? = null
     private var previewScrollToRestore: Pair<Int, Int>? = null
@@ -54,6 +57,15 @@ internal class TextPreview(
     }
 
     fun addActions(menu: Menu) {
+        softBreaksMenuItem = menu.add(R.string.viewer_markdown_soft_breaks).apply {
+            isVisible = false
+            isCheckable = true
+            setOnMenuItemClickListener {
+                Prefs.setMarkdownSoftBreaks(activity, !Prefs.markdownSoftBreaks(activity))
+                reloadPreview()
+                true
+            }
+        }
         javascriptMenuItem = menu.add(R.string.viewer_enable_javascript).apply {
             isVisible = false
             isCheckable = true
@@ -85,6 +97,7 @@ internal class TextPreview(
 
     fun updateActions(visible: Boolean) {
         val html = htmlDocument != null
+        softBreaksMenuItem?.isVisible = visible && !html
         javascriptMenuItem?.isVisible = visible && html
         javascriptMenuItem?.isChecked = html && web.settings.javaScriptEnabled
         externalResourcesMenuItem?.isVisible = visible
@@ -95,7 +108,7 @@ internal class TextPreview(
     fun hide() {
         webFilePicker.cancel()
         previewDownloads.cancelRead()
-        if (htmlDocument != null) {
+        if (htmlDocument != null || web.settings.javaScriptEnabled) {
             web.settings.javaScriptEnabled = false
             web.settings.domStorageEnabled = false
             web.stopLoading()
@@ -126,6 +139,13 @@ internal class TextPreview(
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
         web.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedIcon(view: WebView, icon: Bitmap) {
+                val document = htmlDocument ?: return
+                if (view.visibility == View.VISIBLE && view.url?.substringBefore('#') == document.url) {
+                    Thumbs.recordHtmlFavicon(activity, document.file, icon)
+                }
+            }
+
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>,
                 params: FileChooserParams): Boolean {
                 if (activeScriptOrigin(view) != null) {
@@ -149,6 +169,9 @@ internal class TextPreview(
                 fun emptyResponse() = WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
                 val document = htmlDocument
                 val script = document?.script
+                if (script != null && !request.isForMainFrame &&
+                    request.url.toString().startsWith("data:image/", ignoreCase = true)
+                ) return null
                 if (isScriptHost(request.url.host) &&
                     (request.url.host != script?.host || request.url.scheme != "https")
                 ) return emptyResponse()
@@ -182,6 +205,7 @@ internal class TextPreview(
                         val mime = when (resource.extension.lowercase()) {
                             "js", "mjs" -> "text/javascript"
                             "css" -> "text/css"
+                            "ico" -> "image/x-icon"
                             else -> OpenFiles.mimeOf(resource.name).takeIf { it.startsWith("image/") }
                                 ?: return emptyResponse()
                         }
@@ -323,7 +347,13 @@ internal class TextPreview(
         lastMarkdown = text
         htmlDocument = null
         applyPreviewNetworkPermission(markdownExternalResources)
-        web.loadDataWithBaseURL(webviewBaseUrl(), MarkdownHtml.render(text), "text/html", "utf-8", null)
+        val preserveSoftBreaks = Prefs.markdownSoftBreaks(activity)
+        softBreaksMenuItem?.isChecked = preserveSoftBreaks
+        val markdown = MarkdownHtml.render(text, preserveSoftBreaks)
+        web.settings.domStorageEnabled = false
+        // Markdown's CSP permits only the generated table layout script.
+        web.settings.javaScriptEnabled = markdown.hasTableLayout
+        web.loadDataWithBaseURL(webviewBaseUrl(), markdown.html, "text/html", "utf-8", null)
     }
 
     /**

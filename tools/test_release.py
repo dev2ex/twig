@@ -134,6 +134,40 @@ with open(os.environ['EVENT_LOG'], 'a') as f:
         self.assertNotEqual(str(self.root), json.loads(self.events()[0])['cwd'])
         self.assertEqual('verify', self.events()[-1])
 
+    def test_full_nfs_uses_standard_artifacts_and_requires_nfs_verification(self):
+        path = self.root / 'app/build.gradle.kts'
+        path.write_text(path.read_text() + 'val fullNfs = true\n')
+        self.git('add', 'app/build.gradle.kts')
+        self.git('commit', '-qm', 'enable NFS by default in full')
+        self.git('tag', '-f', 'v1.16.0')
+        result = self.run_script('--offline')
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        out = self.root / 'build/release/1.16.0'
+        self.assertEqual(5, len(list(out.glob('*.apk'))))
+        self.assertIn('All `full` downloads include NFS support.', (out / 'notes.md').read_text())
+        builds = [json.loads(e) for e in self.events() if e.startswith('{')]
+        self.assertEqual(2, len(builds))
+        for build in builds:
+            self.assertFalse(any(arg.startswith('-PwithNfs=') for arg in build['args']))
+        verification = next(e.removeprefix('verify-apks:') for e in self.events()
+                            if e.startswith('verify-apks:'))
+        self.assertIn('--full-nfs', json.loads(verification))
+
+    def test_both_flavors_include_nfs_in_standard_artifacts(self):
+        path = self.root / 'app/build.gradle.kts'
+        path.write_text(path.read_text() + 'val nfsEnabled = true\n')
+        self.git('add', 'app/build.gradle.kts')
+        self.git('commit', '-qm', 'enable NFS in both flavors')
+        self.git('tag', '-f', 'v1.16.0')
+        result = self.run_script()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        out = self.root / 'build/release/1.16.0'
+        self.assertEqual(5, len(list(out.glob('*.apk'))))
+        self.assertNotIn('downloads include NFS', (out / 'notes.md').read_text())
+        verification = next(e.removeprefix('verify-apks:') for e in self.events()
+                            if e.startswith('verify-apks:'))
+        self.assertIn('--all-nfs', json.loads(verification))
+
     def enable_nfs(self):
         path = self.root / 'app/build.gradle.kts'
         path.write_text(path.read_text() + 'val withNfs = true\n')
@@ -153,7 +187,7 @@ with open(os.environ['EVENT_LOG'], 'a') as f:
         builds = [json.loads(e) for e in self.events() if e.startswith('{')]
         self.assertEqual(3, len(builds))
         for build in builds[:2]:
-            self.assertIn('-PwithNfs=false', build['args'])
+            self.assertFalse(any(arg.startswith('-PwithNfs=') for arg in build['args']))
         for flag in ('clean', '-PwithNfs=true', '-PabiSplit=true', '-Pabis=arm64-v8a', '--offline'):
             self.assertIn(flag, builds[2]['args'])
         self.assertGreaterEqual((out / 'notes.md').read_text().count(nfs), 2)

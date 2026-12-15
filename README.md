@@ -16,7 +16,7 @@ restic are all implemented from scratch.
 
 If you enjoy Twig or find it useful, consider giving it a ⭐ or sharing it.
 
-**Version 1.18.4** (versionCode 328) · minSdk 24 / targetSdk 34 / compileSdk 36 ·
+**Version 1.19.0** (versionCode 333) · minSdk 24 / targetSdk 34 / compileSdk 36 ·
 [GPL-3.0](LICENSE)
 
 [Download](#download) · [Buttons and Gestures](docs/buttons-and-gestures.md) · [Support](#support)
@@ -82,11 +82,10 @@ Signed APKs are attached to every [GitHub release](https://github.com/dev2ex/twi
 
 | File | Take it if |
 |---|---|
-| `Twig-<version>-full.apk` | **You are not sure.** arm64-v8a + x86_64, with read-only RAR |
-| `Twig-<version>-libre.apk` | You want free software throughout — no RAR, because `junrar` is not free software |
+| `Twig-<version>-full.apk` | **You are not sure.** arm64-v8a + x86_64, with read-only RAR via junrar |
+| `Twig-<version>-libre.apk` | You want free software throughout, with read-only RAR via unrar5j |
 | `Twig-<version>-full-arm64-v8a.apk` / `-x86_64.apk` | You want a smaller download for one architecture |
-| `Twig-<version>-full-armeabi-v7a.apk` | You have a 32-bit ARM device — experimental, untested on hardware |
-| `Twig-<version>-full-nfs-arm64-v8a.apk` | You need NFS on a 64-bit ARM device |
+| `Twig-<version>-full-armeabi-v7a.apk` | 32-bit ARM devices |
 
 All of them are signed with the same key, so any one installs over any other. The
 certificate's SHA-256 is `196f633e942bf4f32f875b98c8ff181138256ba329a63364e3a39f154c1a5e62`.
@@ -98,8 +97,8 @@ cannot update in the background — `-full\.apk$` for the default build, `-libre
 the free one.
 
 **[Get Twig on F-Droid](https://f-droid.org/packages/com.twig.app/)**: the `libre`
-build includes all features except RAR and uses the same signing key as the GitHub
-APKs, verified through reproducible builds. F-Droid automatically tracks stable
+build uses unrar5j for read-only RAR. It shares the GitHub
+APKs’ signing key and is verified through reproducible builds. F-Droid automatically tracks stable
 release tags; updates appear after its build and repository publication steps.
 
 ---
@@ -107,11 +106,11 @@ release tags; updates appear after its build and repository publication steps.
 ## Why Twig
 
 **One tree, every source.** Local storage, archives, FTP, SFTP, SMB, WebDAV,
-S3, restic repositories and Jellyfin/Emby libraries expand in place. Keep two
+S3, NFS, restic repositories and Jellyfin/Emby libraries expand in place. Keep two
 sources side by side: compress an SMB folder into a local zip, or copy a file
 from a remote archive straight to an FTP server.
 
-**Small and resource-conscious.** The 1.18.0 full build's arm64-v8a download measures 8.81 MiB,
+**Small and resource-conscious.** The 1.19.0 full build's arm64-v8a download measures 9.11 MiB,
 including the terminal, network backends and media player. Dependencies are added
 only after their APK cost is measured.
 
@@ -151,27 +150,27 @@ only after their APK cost is measured.
 
 ## Size
 
-Measured on the signed 1.18.0 release APKs (R8 + resource shrinking; MiB = 1,048,576 bytes):
+Measured on the signed 1.19.0 release APKs (R8 + resource shrinking; MiB = 1,048,576 bytes):
 
 | | Size |
 |---|---|
-| Full APK (`arm64-v8a` + `x86_64`) | 10.95 MiB |
-| Libre APK (`arm64-v8a` + `x86_64`) | 10.88 MiB |
-| **Full APK, `arm64-v8a` only** | **8.81 MiB** |
-| Full APK, `x86_64` only | 8.93 MiB |
-| Full APK, `armeabi-v7a` only (experimental) | 8.56 MiB |
-| Full APK with NFS, `arm64-v8a` only | 8.98 MiB |
+| Full APK (`arm64-v8a` + `x86_64`) | 11.12 MiB |
+| Libre APK (`arm64-v8a` + `x86_64`) | 11.09 MiB |
+| **Full APK, `arm64-v8a` only** | **9.11 MiB** |
+| Full APK, `x86_64` only | 9.23 MiB |
+| Full APK, `armeabi-v7a` only | 8.88 MiB |
 
 Where it goes (compressed entries inside the full `arm64-v8a` APK):
 
 | Component | Size |
 |---|---|
-| `classes*.dex` (all our code plus every JVM dependency) | 3.31 MiB |
+| `classes*.dex` (all our code plus every JVM dependency) | 3.60 MiB |
 | `libffmpegJNI.so` | 1.39 MiB |
 | Bouncy Castle data files | 1.18 MiB |
-| Resources (`resources.arsc` + `res`) | 2.04 MiB |
-| `libsamba_jni.so` (libsmb2) | 485 KiB |
-| `libtwigzstd` / `libtermux` / `libtwigpty` | 110 KiB |
+| Resources (`resources.arsc` + `res`) | 2.18 MiB |
+| `libsamba_jni.so` (libsmb2) | 181 KiB |
+| `libtwig_nfs.so` (libnfs) | 162 KiB |
+| `libtwigzstd` / `libtermux` / `libtwigpty` | 111 KiB |
 
 Of the Bouncy Castle data, 1.16 MiB is three lookup tables for the `picnic`
 post-quantum signature scheme (`lowmcL{1,3,5}.bin.properties`). Twig pulls in the
@@ -186,7 +185,7 @@ majority of the above.
 
 ## Architecture in one sentence
 
-Every source — local, archive, FTP, SFTP, SMB, WebDAV, S3, restic, Jellyfin —
+Every source — local, archive, FTP, SFTP, SMB, WebDAV, S3, NFS, restic, Jellyfin —
 implements
 the same `FileSystem` + `XFile` interface, and `CopyEngine` moves bytes between
 any two of them through `openInput()` / `openOutput()`.
@@ -215,18 +214,23 @@ and the app can be built in trimmed configurations by dropping modules.
 | **tar** | Read + **create** | Entries are contiguous, so they are read by slicing — a nested archive inside opens without being unpacked first |
 | **gz / xz / bz2 / zst** | Read-only | One stream, not an archive: mounted as a single entry, so `foo.tar.gz` opens to `foo.tar` and expands again — `.tgz`/`.txz`/`.tbz2`/`.tzst` included |
 | **zstd** | Read-only | Streaming decode through the same bundled libzstd that restic uses — no second copy of the library |
-| **RAR** | Read-only (RAR4 + RAR5) | junrar, in its own module — `full` builds only, the `libre` build has no RAR |
+| **RAR** | Read-only (RAR4 + RAR5) | junrar in `full`, unrar5j in `libre` (single-volume, excludes PPMd and some legacy RAR4 filters) |
 | **Encrypted archives** | Read zip/7z/rar, **create** AES-256 zip/7z | WinZip AES and legacy ZipCrypto written by hand |
 | **FTP** | Full read/write | Apache Commons Net |
 | **SFTP** | Full read/write | SSHJ (with full Bouncy Castle for X25519) |
 | **SMB / CIFS** | Full read/write | SMB2/3 via libsmb2 (NDK/JNI); opt-in SMB1 via jcifs-ng for legacy devices |
 | **WebDAV** | Full read/write | Hand-written PROPFIND/MKCOL/MOVE, no SDK |
 | **S3-compatible** | Full read/write | Hand-written SigV4 + REST — AWS S3, MinIO, R2, OSS, COS, B2 |
+| **NFSv3/v4** | Full read/write | libnfs with explicit export paths |
 | **restic** | Read-only, decrypted | Written from scratch; repo format v1 and v2 |
 | **Jellyfin / Emby** | Read-only virtual tree | Hand-written REST; one implementation covers both, no new dependencies |
 | **SAF document tree** | Read/write | System-level fallback without `MANAGE_EXTERNAL_STORAGE` |
 | **Privileged (root / Shizuku)** | Read/write | Not a separate source — a fallback for local paths ordinary APIs cannot reach |
 | **Installed apps** | Read-only virtual tree | PackageManager; a split app is packed into an XAPK on the fly, so copying one out keeps its `split_config.*` |
+
+- **Recent restic locations** restore directories inside snapshots, unlocking the repository when needed. The latest-snapshot alias follows the newest snapshot.
+
+- **Remote RAR:** both builds read archive data on demand on sources with efficient random access, without downloading the whole archive.
 
 Network sources connect on expand, support multiple servers (each gets a unique
 scheme), and persist their configuration. Archives can be created and extracted across sources.
@@ -240,23 +244,24 @@ parsing and decompression.
 
 The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / Standard / Store level across launches, even if cancelled. Store with tar.gz creates a plain `.tar`. Choose a destination in the opposite pane or save beside the sources. Password-protected 7z encrypts file names by default, with an option to leave them visible. ZIP file names remain visible.
 
-### New in 1.18
+### New in 1.19
 
-- **Keep branches open:** tap a folder icon to pin its branch while opening others; tap it again to collapse and unpin. Display settings can also allow multiple expanded branches without pinning.
-- **SQLite browsing:** expand databases into tables and read-only data grids. Search across tables, sort columns, filter values or comparisons, run read-only SQL, inspect BLOBs in hex and export selected columns to CSV. See [SQLite browsing](docs/sqlite-browser.md) for source and size limits.
-- **Path buttons:** tap the address bar to reveal ancestor buttons; tap a parent to show its direct children. Automatic tree indentation reclaims space as ancestors scroll away. Display settings can hide the toolbar or the single-pane address bar, or place the address bar below the file list.
-- **More storage roots:** internal and removable storage can be hidden or reordered; additional shared-profile storage roots appear beside primary storage when available.
-- **Recent restic locations** restore directories inside snapshots, unlocking the repository when needed. The latest-snapshot alias follows the newest snapshot.
-- **Animated images:** GIF and animated WebP play in the image viewer on Android 9+.
-- **Playback:** completed episodes retain the next episode in Continue Watching, even with auto-play off. Long-press audio/subtitle controls to mute or toggle subtitles. Network playback retries interruptions; unsupported Dolby Vision Profile 7 falls back to HDR10.
-- **Web search and websites:** configure a search homepage and query template, choose a system search handler, and optionally share a bookmark's page settings across its exact hostname. Website links offer copy, share and opening in the default browser.
-- **Remote RAR:** full builds read archive data on demand on sources with efficient random access, without downloading the whole archive.
-- **Optional NFS:** the dedicated arm64 full APK supports NFSv3/v4 browsing, writes and resumable transfers. Ordinary full/libre APKs exclude NFS.
+- **File indexes:** build or import indexes for offline browsing, instant search and space analysis. Use [twig-index](tools/twig-index/README.md) to generate portable indexes on a server.
+- **Instant search:** open it from a home-screen shortcut, find files across indexed libraries, and see recently added media.
+- **SQLite editing:** browse views, edit local table rows, and confirm SQL changes before applying them.
+- **File actions:** customize which file and folder menu items appear and in what order. Edit Unix permissions, UID and GID.
+- **Wi-Fi sharing:** drop folders to upload them and choose how to handle name conflicts.
+- **Other changes:** Git rows show added and deleted line counts, Markdown previews support more HTML tags and configurable soft breaks, and Swedish is available.
+- **RAR:** Libre now uses unrar5j for read-only RAR.
 
 ### Browsing
 
+- **Keep branches open:** tap a folder icon to pin its branch while opening others; tap it again to collapse and unpin. Display settings can also allow multiple expanded branches without pinning.
+- **Path buttons:** tap the address bar to reveal ancestor buttons; tap a parent to show its direct children. Automatic tree indentation reclaims space as ancestors scroll away. Display settings can hide the toolbar or the single-pane address bar, or place the address bar below the file list.
+- **More storage roots:** internal and removable storage can be hidden or reordered; additional shared-profile storage roots appear beside primary storage when available.
+- **SQLite:** browse tables and views in the tree, search and filter rows, inspect BLOBs and export CSV. Edit local table rows and confirm SQL changes before applying them. See [SQLite browsing](docs/sqlite-browser.md) for source and size limits.
 - **One complete tree.** Top-level nodes include internal storage, root, private space,
-  removable storage, trash, LAN (SMB), FTP, SSH, WebDAV, S3, media servers, document trees,
+  removable storage, trash, LAN (SMB), FTP, SSH, WebDAV, S3, NFS, media servers, document trees,
   favourites, websites and installed apps. Archives are expandable file nodes.
   Choose root-item visibility separately for each pane; private space is visible by default.
 - **Always expand in place, never "enter" a directory.** The current directory is
@@ -398,6 +403,8 @@ be selected because they cannot be reopened after a process restart.
 
 ### Websites and page customization
 
+- **Web search and websites:** configure a search homepage and query template, choose a system search handler, and optionally share a bookmark's page settings across its exact hostname. Website links offer copy, share and opening in the default browser.
+
 Keep a self-hosted dashboard, web music player or favourite site in Twig's **Websites**
 root, and tinker with the page to make it feel a little more like your own app.
 Each bookmark opens in its own
@@ -489,6 +496,7 @@ and recent-task previews; after unlocking, the site's **Prevent screenshots** se
 Every viewer reads through `FsRegistry`, so local, in-archive and remote files
 all work the same way.
 
+- **Animated images:** GIF and animated WebP play in the image viewer on Android 9+.
 - Text viewer with hand-written syntax highlighting, multiple themes, pinch-to-zoom and
   a Markdown preview mode. Text and Markdown support right-to-left text. Place
   text line numbers on either side or hide them.
@@ -526,6 +534,7 @@ all work the same way.
   videos on saved file-server connections. Resume, start over or locate their folder;
   removing an entry hides it without deleting its saved position. Opening or seeking
   must be followed by ten continuous seconds of playback before progress is updated.
+  Completed episodes keep the next episode available even with auto-play off.
 - **Playback preferences** remember manually selected audio/subtitle tracks and
   picture scaling for the next episode and when reopening a file
 - **Start videos with audio off** in Settings → Player disables audio tracks when opening
@@ -533,7 +542,9 @@ all work the same way.
   button; silent playback leaves other music playing.
 - **Playback controls** include swipe seeking, brightness/volume gestures and
   temporary speed-up while holding the screen; embedded and external subtitles
-  can be selected alongside audio tracks. Text subtitle size and color are configurable,
+  can be selected alongside audio tracks. Long-press the audio or subtitle button to
+  mute or toggle subtitles. Network playback retries interruptions, and unsupported
+  Dolby Vision Profile 7 falls back to HDR10. Text subtitle size and color are configurable,
   and video controls hide after ten seconds of inactivity. Loop the current video for
   the session or replay it after it ends.
 
@@ -683,23 +694,14 @@ Use JDK 21 and the Android SDK/NDK versions pinned in `app/build.gradle.kts`.
 ```bash
 ./gradlew :app:assembleFullDebug       # installable debug APK (with RAR)
 ./gradlew :app:assembleFullRelease     # R8-optimised release (with RAR)
-./gradlew :app:assembleLibreRelease    # F-Droid variant (no RAR, 100% FLOSS)
+./gradlew :app:assembleLibreRelease    # F-Droid variant (100% FLOSS)
 ./gradlew :app:bundleLibreRelease     # libre AAB for store upload
 ./gradlew :app:assembleFullRelease -PabiSplit=true  # three single-ABI APKs
 ./gradlew :app:assembleFullRelease -Planguages=zh   # Chinese translations + default English
 ```
 
-NFS is excluded by default from both full and libre builds. Add `-PwithNfs=true`
-to any app build task to include the NFS backend and its connection editor:
+NFS is enabled by default. Use `-PwithNfs=false` to omit the backend and its connection editor.
 
-```bash
-./gradlew :app:assembleFullRelease -PwithNfs=true
-# Only the arm64 NFS APK (used by release.sh):
-./gradlew :app:assembleFullRelease -PwithNfs=true -PabiSplit=true -Pabis=arm64-v8a
-```
-
-These APKs use an `-nfs.apk` filename suffix (for example,
-`app/build/outputs/apk/full/release/app-full-release-nfs.apk` when signed).
 The package name, version and signing configuration stay the same. Saved NFS
 connections remain in configuration backups when using a build without NFS,
 but their root and connection editor are hidden until NFS is enabled again.
@@ -725,12 +727,11 @@ Tests:
 ```
 
 Notes: build-tools are pinned to 36.1.0; only `arm64-v8a` and `x86_64` ABIs are
-built by default. The opt-in ABI split also builds experimental `armeabi-v7a` APKs.
+built by default. The opt-in ABI split also builds `armeabi-v7a` APKs.
 R8 is enabled, and JNI entry points for libsmb2 and zstd are kept by name.
 
 For a release rehearsal, run `tools/release.sh` from a clean, committed tree with
-release signing configured. It builds and verifies six APKs (the five standard
-builds plus full with NFS for arm64-v8a) and generates
+release signing configured. It builds and verifies five APKs (combined full and libre, plus three per-ABI full builds) and generates
 bilingual release notes under `build/release/<version>/`, without tagging or pushing.
 `tools/release.sh --publish` also tags, pushes and creates the GitHub release.
 Both modes build from a fresh detached git checkout, with Gradle build and
@@ -741,7 +742,7 @@ To rebuild an existing release, run `tools/release.sh --tag v1.16.0` (optionally
 with `--offline`). This uses the tag even if the current checkout has newer or
 uncommitted work. It keeps the original release files and writes the verified
 APKs, notes and source commit to `build/release/1.16.0/rebuild.<suffix>/`.
-Tags predating the optional NFS build retain their original five-APK set.
+Tags that shipped a separate NFS APK still produce it when rebuilt.
 The build checkout stays under `build/release-checkouts/` for inspection, including
 R8 mappings. Builds use this machine's `local.properties` and `keystore.properties`;
 use an absolute `storeFile` path in the latter. Tag rebuilds cannot publish or
@@ -958,5 +959,8 @@ Supported EVM networks: Ethereum, Base, Arbitrum and BNB Chain.
   terminal-only command shortcuts. Improve folder counts, trash, pickers, removable
   storage SAF access and localization; protect compression sources from temporary-output
   collisions.
+- **1.18** — Pinned branches, ancestor path buttons and automatic tree indentation.
+  In-tree SQLite browsing and queries, GIF and animated WebP playback on Android 9+,
+  on-demand remote RAR reads and initial NFS support.
 
 </details>

@@ -356,6 +356,7 @@
     <string name="compare_save_unsupported">यह स्रोत नहीं सहेज सकते (restic स्नैपशॉट और आर्काइव बाद में दोबारा नहीं खोल सकते)</string>
     <string name="compare_open_failed">किसी एक पक्ष तक पहुँच नहीं हो सकी</string>
     <string name="open_as">इस रूप में खोलें…</string>
+    <string name="open_as_archive">आर्काइव के रूप में खोलें</string>
     <string name="open_type_hex">हेक्स</string>
     <string name="open_type_audio">ऑडियो</string>
     <string name="open_type_archive">आर्काइव</string>
@@ -366,6 +367,7 @@
     <string name="viewer_theme">रंग योजना</string>
     <string name="viewer_theme_follow_app">ऐप के अनुसार (Twig)</string>
     <string name="viewer_wrap">पंक्ति लपेटें</string>
+    <string name="viewer_markdown_soft_breaks">सॉफ़्ट पंक्ति विराम बनाए रखें</string>
     <string name="viewer_line_numbers">पंक्ति नंबर</string>
     <string name="viewer_load_external_resources">बाहरी संसाधन लोड करें</string>
     <string name="viewer_enable_javascript">JavaScript चालू करें</string>
@@ -1132,6 +1134,12 @@
     <string name="info_link_target">लक्ष्य</string>
     <string name="info_unavailable">अनुपलब्ध</string>
     <string name="info_permissions">अनुमतियाँ</string>
+    <string name="info_edit_permissions">अनुमतियाँ संपादित करें</string>
+    <string name="info_edit_unix_id">%1$s संपादित करें</string>
+    <string name="info_invalid_unix_id">0 से %1$s तक की कोई पूर्ण संख्या दर्ज करें।</string>
+    <string name="info_permission_owner">स्वामी</string>
+    <string name="info_permission_group">समूह</string>
+    <string name="info_permission_others">अन्य</string>
     <string name="info_accessed">अंतिम पहुँच</string>
     <string name="info_changed">स्थिति परिवर्तन</string>
     <string name="info_selinux_context">SELinux संदर्भ</string>
@@ -1147,6 +1155,8 @@
     <string name="transfer_retry_detail">केवल अधूरे आइटम फिर से आज़माएँ। पूरे हो चुके फ़ाइल छोड़ दिए जाते हैं; समर्थन होने पर आंशिक फ़ाइलों का स्थानांतरण फिर शुरू होता है।</string>
     <string name="transfer_failed_target">लक्ष्य: %1$s</string>
     <string name="transfer_skip_failed">यह आइटम छोड़ें</string>
+    <string name="transfer_skip_future_failures">आगे की विफलताएँ छोड़ें</string>
+    <string name="transfer_failed_items_skipped">छोड़े गए विफल आइटम: %1$d</string>
     <string name="dialog_reset">रीसेट करें</string>
     <string name="settings_unix_permissions_octal">अनुमतियाँ अष्टाधारी में दिखाएँ</string>
     <string name="settings_unix_permissions_octal_desc">चालू: 0755; बंद: rwxr-xr-x। केवल फ़ाइल सूचियों पर लागू।</string>
@@ -1409,6 +1419,7 @@
     <string name="index_import_limit">अनुक्रमणिका संग्रहण सीमा से अधिक है।</string>
     <string name="index_title">अनुक्रमणिका</string>
     <string name="index_local_source">स्थानीय फ़ाइलें</string>
+    <string name="index_media_store">सिस्टम मीडिया लाइब्रेरी</string>
     <string name="index_delete">अनुक्रमणिका हटाएँ</string>
     <string name="index_delete_exclude">आगे की स्कैनिंग से बाहर रखें</string>
     <string name="index_go_to_directory">मूल फ़ोल्डर पर जाएँ</string>
@@ -1420,4 +1431,6 @@
     <string name="sqlite_add_row">पंक्ति जोड़ें</string>
     <string name="sqlite_delete_row_confirm">इस पंक्ति को डेटाबेस से हटाएँ?</string>
     <string name="index_instant_empty">कोई सहेजा गया इंडेक्स नहीं है</string>
+    <string name="settings_entry_menu">फ़ाइल और फ़ोल्डर मेनू</string>
+    <string name="entry_menu_empty">दिखाने के लिए कोई मेनू आइटम नहीं है</string>
 </resources>

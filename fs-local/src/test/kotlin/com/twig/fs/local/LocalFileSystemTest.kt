@@ -40,6 +40,30 @@ class LocalFileSystemTest {
     }
 
     @Test
+    fun renameChangesOnlyCapitalizationForFilesAndDirectories() {
+        val directory = File(tmp, "folder").apply { mkdir() }
+        val file = File(directory, "abc.txt").apply { writeText("contents") }
+
+        assertEquals("Abc.txt", fs.rename(x(file), "Abc.txt").name)
+        assertEquals(listOf("Abc.txt"), directory.list()?.toList())
+        assertEquals("Folder", fs.rename(x(directory), "Folder").name)
+        assertEquals(listOf("Folder"), tmp.list()?.toList())
+        assertEquals("contents", File(tmp, "Folder/Abc.txt").readText())
+    }
+
+    @Test
+    fun renameRefusesToOverwriteDistinctEntryWithDifferentCapitalization() {
+        val source = File(tmp, "abc").apply { writeText("source") }
+        val target = File(tmp, "Abc")
+        org.junit.Assume.assumeFalse("requires case-sensitive storage", target.exists())
+        target.writeText("target")
+
+        assertTrue(runCatching { fs.rename(x(source), target.name) }.exceptionOrNull() is FsException)
+        assertEquals("source", source.readText())
+        assertEquals("target", target.readText())
+    }
+
+    @Test
     fun symbolicLinkMetadataPreservesRawTargetsAndBrokenLinks() {
         val reader: (String) -> String? = { path ->
             runCatching { java.nio.file.Files.readSymbolicLink(File(path).toPath()).toString() }.getOrNull()

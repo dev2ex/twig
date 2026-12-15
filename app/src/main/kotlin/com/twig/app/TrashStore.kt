@@ -22,7 +22,7 @@ class TrashStore(
     },
     private val rename: (File, File) -> Boolean = TrashMoves::move,
 ) {
-    data class Target(val file: XFile, val volume: File?)
+    data class Target(val file: XFile, val volume: File?, val original: XFile = file)
     data class Entry(val volume: File, val directory: File, val original: String?, val deletedAt: Long) {
         val name: String get() = original?.let { File(it).name } ?: directory.name
     }
@@ -62,7 +62,7 @@ class TrashStore(
             }
             true
         }
-        if (!checkRecycle) return@synchronized topLevel.map { (_, entry) -> Target(entry, null) }
+        if (!checkRecycle) return@synchronized topLevel.map { (file, entry) -> Target(entry, null, file) }
 
         val roots = canonicalRoots().sortedByDescending { it.path.length }
         val directoryAccess = HashMap<Pair<File, File>, Boolean>()
@@ -75,7 +75,7 @@ class TrashStore(
                     root.canWrite() && parent.canWrite() &&
                         runCatching { Os.stat(parent.path).st_dev == Os.stat(root.path).st_dev }.getOrDefault(false)
                 } && exists(local)
-            Target(entry, root.takeIf { supported })
+            Target(entry, root.takeIf { supported }, file)
         }
     }
 

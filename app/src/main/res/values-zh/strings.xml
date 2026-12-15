@@ -361,6 +361,7 @@
     <string name="compare_save_unsupported">该来源无法保存(restic 快照与压缩包下次打不开)</string>
     <string name="compare_open_failed">两侧中有一侧连不上</string>
     <string name="open_as">打开为…</string>
+    <string name="open_as_archive">以压缩包方式打开</string>
     <string name="open_type_hex">十六进制</string>
     <string name="open_type_audio">音频</string>
     <string name="open_type_archive">压缩包</string>
@@ -371,6 +372,7 @@
     <string name="viewer_theme">配色</string>
     <string name="viewer_theme_follow_app">跟随应用（Twig）</string>
     <string name="viewer_wrap">自动换行</string>
+    <string name="viewer_markdown_soft_breaks">保留软换行</string>
     <string name="viewer_line_numbers">行号</string>
     <string name="viewer_load_external_resources">加载外部资源</string>
     <string name="viewer_enable_javascript">启用 JavaScript</string>
@@ -1149,6 +1151,8 @@
     <string name="transfer_retry_detail">仅重试未完成项。已完成文件会跳过，支持续传的文件从断点继续。</string>
     <string name="transfer_failed_target">目标地址：%1$s</string>
     <string name="transfer_skip_failed">跳过此项</string>
+    <string name="transfer_skip_future_failures">跳过后续失败项</string>
+    <string name="transfer_failed_items_skipped">已跳过 %1$d 个失败项</string>
     <string name="root_drag_to_reorder">拖动排序</string>
     <string name="root_reorder_hint">拖动把手调整两栏的根项目顺序。</string>
     <string name="conn_section_login">登录信息</string>
@@ -1170,6 +1174,12 @@
     <string name="info_link_target">指向</string>
     <string name="info_unavailable">无法获取</string>
     <string name="info_permissions">权限</string>
+    <string name="info_edit_permissions">编辑权限</string>
+    <string name="info_edit_unix_id">编辑 %1$s</string>
+    <string name="info_invalid_unix_id">请输入 0 到 %1$s 之间的整数。</string>
+    <string name="info_permission_owner">所有者</string>
+    <string name="info_permission_group">所属组</string>
+    <string name="info_permission_others">其他用户</string>
     <string name="info_accessed">访问时间</string>
     <string name="info_changed">状态变更时间</string>
     <string name="info_selinux_context">SELinux 上下文</string>
@@ -1443,6 +1453,7 @@
     <string name="index_import_limit">索引超过存储空间限制。</string>
     <string name="index_title">索引</string>
     <string name="index_local_source">本地文件</string>
+    <string name="index_media_store">系统媒体库</string>
     <string name="index_delete">删除索引</string>
     <string name="index_delete_exclude">从后续扫描中排除</string>
     <string name="index_go_to_directory">跳转到所在目录</string>
@@ -1454,4 +1465,6 @@
     <string name="sqlite_add_row">添加行</string>
     <string name="sqlite_delete_row_confirm">从数据库中删除此行？</string>
     <string name="index_instant_empty">没有已保存的索引</string>
+    <string name="settings_entry_menu">文件和文件夹菜单</string>
+    <string name="entry_menu_empty">没有可显示的菜单项</string>
 </resources>

@@ -12,7 +12,7 @@ object SearchEngine {
         Provider("DuckDuckGo", "https://start.duckduckgo.com/", "https://duckduckgo.com/?q={query}"),
         Provider("Google", "https://www.google.com/", "https://www.google.com/search?q={query}"),
         Provider("Bing", "https://www.bing.com/", "https://www.bing.com/search?q={query}"),
-        Provider("Baidu", "https://www.baidu.com/", "https://www.baidu.com/s?wd={query}"),
+        Provider("元宝", "https://so.qq.com/", "https://so.qq.com/isearch?query={query}"),
     )
     val default get() = presets.first()
 

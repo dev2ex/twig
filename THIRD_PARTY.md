@@ -6,12 +6,11 @@ Additional permissions and notices are in
 
 Twig builds in two flavors. **`libre`** (published on F-Droid) is 100% free
 software. **`full`** additionally bundles `junrar` for read-only RAR support;
-that library is **not** free software, and §2.2 applies to `full` only. Rows
-below are otherwise common to both, except optional libnfs, included only
-when building with `-PwithNfs=true`.
+that library is **not** free software, and §2.2 applies to `full` only. `libre` uses Apache-2.0 unrar5j for RAR. Other dependencies
+are common to both, including libnfs in the default builds.
 
 This file inventories every third-party component Twig uses, as of
-**1.18.4 (versionCode 328)**. Keep it in sync when dependencies change.
+**1.19.0 (versionCode 333)**. Keep it in sync when dependencies change.
 
 ---
 
@@ -22,7 +21,7 @@ build has local changes to derive version metadata from its autotools files.
 
 | Component | Version | License | Location |
 |---|---|---|---|
-| **libnfs** (optional NFS builds) | 18.0.0 | **LGPL-2.1-or-later**; generated RPC protocol files BSD-2-Clause | `fs-nfs/src/main/cpp/libnfs/` |
+| **libnfs** (NFS-enabled builds) | 18.0.0 | **LGPL-2.1-or-later**; generated RPC protocol files BSD-2-Clause | `fs-nfs/src/main/cpp/libnfs/` |
 | **libsmb2** | 2.3.0 | **LGPL-2.1-or-later** | `fs-smb/src/main/cpp/libsmb2/` |
 | **Zstandard (zstd)** | 1.5.6 | **BSD-3-Clause** or GPL-2.0 (dual; Twig takes BSD-3-Clause) | `fs-zstd/src/main/cpp/zstd/` |
 | **Termux terminal JNI** (`termux.c`) | v0.118.0 | **GPL-3.0-only** | `app/src/main/cpp/termux/` |
@@ -80,6 +79,9 @@ still comes from the AAR, so the two must be bumped together; see
 
 > **These three are the direct reason Twig is GPL-3.0.** A fork that removes them
 > could consider a more permissive license.
+
+The [vendored unrar5j source](fs-archive-unrar5j/vendor/unrar5j/) is Apache-2.0,
+based on 2.0.4-era upstream code, and used only in `libre`.
 
 ### 2.2 Non-free component — `full` flavor only
 
@@ -199,8 +201,8 @@ font license is involved.
 
 ## 5. Obtaining third-party source
 
-- libsmb2 and zstd: the complete source is in this repository.
-- Everything else is resolved from Maven Central, Google Maven or JitPack.
+- The vendored components in §1 and unrar5j in §2 are included in this repository.
+- External Gradle dependencies are resolved from Maven Central, Google Maven or JitPack.
   Coordinates and versions are in `gradle/libs.versions.toml` and each module's
   `build.gradle.kts`; source is available from those repositories or from each
   project's home page.

@@ -113,6 +113,39 @@ class HistoryPlayerLoadingTest {
         assertEquals(30_000L, ReflectionHelpers.getField<Long>(player, "resumeFrom"))
     }
 
+    @Test fun `indexed video opens the player before listing and resumes with live metadata`() {
+        val local = FsRegistry.of("file")
+        val live = video.copy(scheme = "file")
+        PlaybackStore.save(app, live, 45_000, 180_000)
+        FsRegistry.register(object : FileSystem by local {
+            override fun list(dir: XFile): List<XFile> {
+                statOnMain = Looper.myLooper() == Looper.getMainLooper()
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS)) { "Listing test timed out" }
+                return listOf(live)
+            }
+        })
+        try {
+            val indexed = live.copy(displayName = "Indexed.mp4", size = 0)
+            MediaPlayerActivity.startIndexed(host.get(), indexed, source = null)
+            val intent = shadowOf(host.get()).nextStartedActivity
+            assertEquals(1L, entered.count)
+            controller = Robolectric.buildActivity(MediaPlayerActivity::class.java, intent).create()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertFalse(statOnMain)
+            assertEquals("Indexed.mp4", player.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).title)
+            assertEquals(View.VISIBLE, player.findViewById<View>(R.id.loading).visibility)
+            assertFalse(ReflectionHelpers.getField<Boolean>(player, "resumeReady"))
+            release.countDown()
+            awaitUi { ReflectionHelpers.getField<Boolean>(player, "resumeReady") }
+            assertEquals(live, ReflectionHelpers.getField<XFile>(player, "file"))
+            assertEquals(45_000L, ReflectionHelpers.getField<Long>(player, "resumeFrom"))
+        } finally {
+            release.countDown()
+            FsRegistry.register(local)
+        }
+    }
+
     private fun pendingNext() {
         PlaybackStore.clear(app)
         PlaybackStore.completeEpisode(app, video.copy(path = "/videos/previous.mp4"), video)

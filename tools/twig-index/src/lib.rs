@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{named_params, params, Connection};
 use std::{
     error::Error,
     fs::{self, File, Metadata},
@@ -13,6 +13,15 @@ mod excludes;
 use cache::{Child, Children, DirectCounts, Signature};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+pub const SCHEMA_VERSION: i64 = 11;
+pub const APPLICATION_ID: i64 = 1415006535;
+
+pub fn has_portable_header(db: &Connection) -> rusqlite::Result<bool> {
+    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let format: i64 = db.query_row("PRAGMA application_id", [], |row| row.get(0))?;
+    Ok(version == SCHEMA_VERSION && format == APPLICATION_ID)
+}
+
 const OUTPUT: &str = ".twigindex.db";
 const TEMP_PREFIX: &str = ".twig-index-";
 fn stored_path(key: &str) -> String {
@@ -259,7 +268,7 @@ fn insert(
     meta: &Metadata,
     run: i64,
 ) -> Result<()> {
-    // IndexKind ordinals are shared with Android schema v10.
+    // IndexKind ordinals are shared with Android FileIndexModel.kt.
     let kind = if meta.is_symlink() {
         2
     } else if meta.is_dir() {
@@ -274,45 +283,37 @@ fn insert(
     } else {
         None
     };
-    insert_values(
-        db,
-        key,
-        parent,
-        name,
-        kind,
-        size,
-        meta.modified().ok().and_then(timestamp),
-        run,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn insert_values(
-    db: &Connection,
-    key: &str,
-    parent: Option<&str>,
-    name: &str,
-    kind: i64,
-    size: Option<i64>,
-    mtime: Option<i64>,
-    run: i64,
-) -> Result<()> {
+    let mtime = meta.modified().ok().and_then(timestamp);
     let path = stored_path(key);
     let parent = parent.map(stored_path);
     if kind == 1 {
         db.prepare_cached(
             "INSERT INTO index_directories(path,parent_id,name,size_bytes,mtime_ms,seen_run)
-            VALUES (?1,(SELECT id FROM index_directories WHERE path=?2),?3,?4,?5,?6)
+            VALUES (:path,(SELECT id FROM index_directories WHERE path=:parent),:name,:size,:mtime,:run)
             ON CONFLICT(path) DO UPDATE SET parent_id=excluded.parent_id,name=excluded.name,
                 size_bytes=excluded.size_bytes,mtime_ms=excluded.mtime_ms,present=1,seen_run=excluded.seen_run",
         )?
-        .execute(params![path, parent, name, size, mtime, run])?;
+        .execute(named_params! {
+            ":path": path,
+            ":parent": parent,
+            ":name": name,
+            ":size": size,
+            ":mtime": mtime,
+            ":run": run,
+        })?;
     } else {
         db.prepare_cached("INSERT INTO index_entries(directory_id,name,kind,size_bytes,mtime_ms,seen_run)
-            VALUES ((SELECT id FROM index_directories WHERE path=?1),?2,?3,?4,?5,?6)
+            VALUES ((SELECT id FROM index_directories WHERE path=:parent),:name,:kind,:size,:mtime,:run)
             ON CONFLICT(directory_id,name) DO UPDATE SET kind=excluded.kind,
                 size_bytes=excluded.size_bytes,mtime_ms=excluded.mtime_ms,seen_run=excluded.seen_run")?
-            .execute(params![parent,name,kind,size,mtime,run])?;
+        .execute(named_params! {
+            ":parent": parent,
+            ":name": name,
+            ":kind": kind,
+            ":size": size,
+            ":mtime": mtime,
+            ":run": run,
+        })?;
     }
     Ok(())
 }
@@ -325,30 +326,30 @@ fn finish_directory(
     fresh: bool,
 ) -> Result<()> {
     db.prepare_cached(
-        "UPDATE index_directories SET total_files=?3,total_dirs=?4,total_bytes=?5,
-         unsupported_entries=?6,direct_leaves=?7,direct_bytes=?8,direct_dirs=?9,
-         skipped_dirs=?10,scan_state=CASE WHEN ?11 THEN 2 ELSE 1 END,
-         listing_state=CASE WHEN ?12 THEN 2 ELSE 1 END,listed_ms=CASE WHEN ?15 THEN ?2 ELSE listed_ms END,
-         direct_files=?13,direct_unsupported=?14,interrupted=?11
-         WHERE path=?1",
+        "UPDATE index_directories SET total_files=:files,total_dirs=:directories,total_bytes=:bytes,
+         unsupported_entries=:unsupported,direct_leaves=:direct_leaves,direct_bytes=:direct_bytes,direct_dirs=:direct_directories,
+         skipped_dirs=:skipped,scan_state=CASE WHEN :interrupted THEN 2 ELSE 1 END,
+         listing_state=CASE WHEN :partial THEN 2 ELSE 1 END,listed_ms=CASE WHEN :fresh THEN :listed_ms ELSE listed_ms END,
+         direct_files=:direct_files,direct_unsupported=:direct_unsupported,interrupted=:interrupted
+         WHERE path=:path",
     )?
-    .execute(params![
-        stored_path(key),
-        now()?,
-        summary.files,
-        summary.directories,
-        summary.bytes,
-        summary.unsupported,
-        summary.direct_leaves,
-        summary.direct_bytes,
-        summary.direct_directories,
-        summary.skipped,
-        summary.interrupted,
-        partial,
-        summary.direct_files,
-        summary.direct_unsupported,
-        fresh
-    ])?;
+    .execute(named_params! {
+        ":path": stored_path(key),
+        ":listed_ms": now()?,
+        ":files": summary.files,
+        ":directories": summary.directories,
+        ":bytes": summary.bytes,
+        ":unsupported": summary.unsupported,
+        ":direct_leaves": summary.direct_leaves,
+        ":direct_bytes": summary.direct_bytes,
+        ":direct_directories": summary.direct_directories,
+        ":skipped": summary.skipped,
+        ":interrupted": summary.interrupted,
+        ":partial": partial,
+        ":direct_files": summary.direct_files,
+        ":direct_unsupported": summary.direct_unsupported,
+        ":fresh": fresh,
+    })?;
     Ok(())
 }
 
@@ -423,13 +424,32 @@ fn remove_tree(db: &Connection, key: &str, include_root: bool) -> Result<()> {
     Ok(())
 }
 
-fn begin_listing(db: &Connection, key: &str, reused: bool) -> Result<()> {
+// An omitted child must be reconsidered even if the parent stamp stays unchanged.
+fn omit_child(db: &Connection, frame: &mut Frame, key: &str, name: &str) -> Result<()> {
+    frame.cacheable = false;
+    frame.dirty = true;
+    if frame.incremental {
+        remove_tree(db, key, true)?;
+    }
+    // A fresh listing already cleared the old leaves and signature in begin_listing.
+    if frame.reused {
+        let parent = stored_path(&frame.key);
+        db.prepare_cached(
+            "DELETE FROM index_entries WHERE directory_id =
+            (SELECT id FROM index_directories WHERE path=?1) AND name=?2",
+        )?
+        .execute(params![parent, name])?;
+        db.prepare_cached("UPDATE index_directories SET portable_signature=NULL WHERE path=?1")?
+            .execute([parent])?;
+    }
+    Ok(())
+}
+
+fn begin_listing(db: &Connection, key: &str) -> Result<()> {
     let path = stored_path(key);
     db.prepare_cached("UPDATE index_directories SET portable_signature=NULL WHERE path=?1")?
         .execute([&path])?;
-    if !reused {
-        db.prepare_cached("DELETE FROM index_entries WHERE directory_id=(SELECT id FROM index_directories WHERE path=?1)")?.execute([path])?;
-    }
+    db.prepare_cached("DELETE FROM index_entries WHERE directory_id=(SELECT id FROM index_directories WHERE path=?1)")?.execute([path])?;
     Ok(())
 }
 
@@ -530,10 +550,33 @@ fn generate_impl(
     )?;
     let started = now()?;
     let output = root.join(OUTPUT);
-    // The probe connection is dropped before opening the writer, avoiding a held read lock.
-    let incremental = !full_scan
-        && fs::symlink_metadata(&output).is_ok_and(|meta| meta.is_file())
-        && cache::is_compatible(&output);
+    // Lock a stable object across probing, scanning and atomic replacement.
+    #[cfg(unix)]
+    let writer_lock = root_directory.try_clone()?;
+    #[cfg(not(unix))]
+    let writer_lock = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(root.join(".twig-index-writer.lock"))?;
+    writer_lock
+        .try_lock()
+        .map_err(|e| format!("Cannot lock {}: {e}", root.display()))?;
+    let incremental = match fs::symlink_metadata(&output) {
+        Ok(meta) if meta.is_file() => match cache::is_compatible(&output) {
+            Ok(compatible) => compatible && !full_scan,
+            Err(e)
+                if full_scan
+                    && e.sqlite_error_code() == Some(rusqlite::ErrorCode::NotADatabase) =>
+            {
+                false
+            }
+            Err(e) => return Err(e.into()),
+        },
+        Ok(_) => false,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+        Err(e) => return Err(e.into()),
+    };
     let temporary = if incremental {
         None
     } else {
@@ -556,6 +599,8 @@ fn generate_impl(
     if incremental {
         cache::snapshot(&tx)?;
     } else {
+        tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        tx.pragma_update(None, "application_id", APPLICATION_ID)?;
         tx.execute_batch(include_str!("schema.sql"))?;
     }
     tx.execute_batch("CREATE TEMP TABLE visited_directories (entry_key TEXT PRIMARY KEY)")?;
@@ -566,7 +611,7 @@ fn generate_impl(
     )?;
     insert(&tx, ".", None, "/", &meta, run)?;
     if incremental {
-        begin_listing(&tx, ".", false)?;
+        begin_listing(&tx, ".")?;
     }
     let root_frame = Frame {
         key: ".".into(),
@@ -689,17 +734,7 @@ fn scan_tree(
                     Ok(meta) => meta,
                     Err(error) if skippable(&error) => {
                         warn_skipped(progress, &path, &error);
-                        // A skipped entry does not interrupt the listing. Retry its
-                        // metadata next run even if this directory's stamp is unchanged.
-                        frame.cacheable = false;
-                        frame.dirty = true;
-                        db.prepare_cached(
-                            "UPDATE index_directories SET portable_signature=NULL WHERE path=?1",
-                        )?
-                        .execute([stored_path(&frame.key)])?;
-                        if incremental {
-                            remove_tree(db, &key, true)?;
-                        }
+                        omit_child(db, frame, &key, &name)?;
                         continue;
                     }
                     Err(error) => return Err(path_error(&path, error).into()),
@@ -712,12 +747,7 @@ fn scan_tree(
                 if meta.is_symlink()
                     && fs::canonicalize(&path).is_ok_and(|target| target.starts_with(root))
                 {
-                    if incremental {
-                        remove_tree(db, &key, true)?;
-                    }
-                    if cached.is_some() {
-                        frame.dirty = true;
-                    }
+                    omit_child(db, frame, &key, &name)?;
                     continue;
                 }
                 progress.record(
@@ -801,7 +831,7 @@ fn scan_tree(
                                 Summary::default()
                             };
                             if !reuse && incremental {
-                                begin_listing(db, &key, false)?;
+                                begin_listing(db, &key)?;
                             }
                             stack.push(Frame {
                                 key,
@@ -905,6 +935,34 @@ mod tests {
             0
         );
     }
+    #[cfg(unix)]
+    #[test]
+    fn links_follow_target_changes_outside_their_parent_listing() {
+        let root = fixture();
+        let target = root.path().join("top");
+        std::os::unix::fs::symlink("../top", root.path().join("media/link")).unwrap();
+        for (step, expected) in [0, 1, 0, 1].into_iter().enumerate() {
+            if expected == 1 {
+                fs::remove_file(&target).unwrap();
+            } else if step != 0 {
+                fs::write(&target, b"123").unwrap();
+            }
+            let report = scan(root.path(), false);
+            if step == 2 {
+                assert_eq!(report.reused_directories, 2);
+            }
+            let db = Connection::open(report.output).unwrap();
+            assert_eq!(
+                number(
+                    &db,
+                    "SELECT count(*) FROM index_entries WHERE name='link' AND kind=2"
+                ),
+                expected
+            );
+            check(&db);
+        }
+    }
+
     #[test]
     fn schema_direct_totals_and_stable_directory_ids() {
         let root = fixture();
@@ -1056,6 +1114,46 @@ mod tests {
         assert_eq!(fs::read(first.output).unwrap(), before);
         check(&db);
     }
+    #[cfg(unix)]
+    #[test]
+    fn skipped_cached_link_is_removed_and_retried() {
+        for errno in [
+            libc::EACCES,
+            libc::ENOENT,
+            #[cfg(target_os = "linux")]
+            libc::ESTALE,
+        ] {
+            let root = fixture();
+            let link = root.path().join("media/link");
+            std::os::unix::fs::symlink("../missing", &link).unwrap();
+            let count = |report: Report| {
+                number(
+                    &Connection::open(report.output).unwrap(),
+                    "SELECT COUNT(*) FROM index_entries WHERE name='link'",
+                )
+            };
+            assert_eq!(count(scan(root.path(), true)), 1);
+            let next = generate_impl(
+                root.path(),
+                &Progress::default(),
+                false,
+                Duration::ZERO,
+                |path, handle| {
+                    if path == link {
+                        Err(io::Error::from_raw_os_error(errno))
+                    } else {
+                        entry_metadata(path, handle)
+                    }
+                },
+            )
+            .unwrap();
+            assert_eq!(next.reused_directories, 2);
+            assert_eq!(next.skipped_errors, 1);
+            assert_eq!(count(next), 0);
+            assert_eq!(count(scan(root.path(), false)), 1);
+        }
+    }
+
     #[test]
     fn skipped_entry_errors_complete_the_record_but_retry_metadata() {
         for errno in [13, 2, 116] {

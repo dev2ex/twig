@@ -444,7 +444,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     override fun onBackPressed() {
         if (destinationSource() != null) { finishDestination(cancelled = true); return }
         if (activePane()?.handleBack() == true) return // inside a takeover view: go up a level / exit the takeover view
-        if (activePane()?.viewModel?.unmountPinnedDirectory() == true) return
+        if (activePane()?.viewModel?.unmountPinnedEntry() == true) return
         // Came here from a terminal session's "Locate current directory": take the temporary node
         // down, put the pane back the way it was, and return to the session — which is still
         // running in its own task, so this brings that task forward rather than starting anything.
@@ -622,6 +622,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         s.asSort.setOnLongClickListener { showSortDialog(selectedDirectory = true); true }
         s.asRefresh.setOnLongClickListener { activePane()?.actionRefreshThumbnails(); true }
         s.asNewFolder.setOnLongClickListener { activePane()?.actionNewTextFile(); true }
+        s.asNewText.setOnLongClickListener { activePane()?.actionNewFolder(); true }
         s.asPattern.setOnLongClickListener { activePane()?.actionPatternSelection(invert = true); true }
         s.asCopy.setOnLongClickListener { activePane()?.actionCopy(move = false, immediate = true); true }
         s.asDuplicate.setOnLongClickListener { activePane()?.actionDuplicate(immediate = true); true }
@@ -650,16 +651,22 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         s.asSort.setOnClickListener { showSortDialog() }
         s.asRefresh.setOnClickListener { activePane()?.actionRefresh() }
         s.asNewFolder.setOnClickListener { activePane()?.actionNewFolder() }
+        s.asNewText.setOnClickListener { activePane()?.actionNewTextFile() }
         s.asPattern.setOnClickListener { activePane()?.actionPatternSelection() }
         s.asCopy.setOnClickListener { activePane()?.actionCopy(move = false) }
         s.asDuplicate.setOnClickListener { activePane()?.actionDuplicate() }
+        s.asShareFiles.setOnClickListener { activePane()?.actionShareFiles() }
         s.asMove.setOnClickListener { activePane()?.actionCopy(move = true) }
         s.asCompress.setOnClickListener { activePane()?.actionCompress() }
         s.asRename.setOnClickListener { activePane()?.actionRename() }
         s.asDelete.setOnClickListener { activePane()?.actionDelete() }
         s.asCompare.setOnClickListener { startCompare() }
         s.asMap.setOnClickListener { activePane()?.actionTreemap() }
-        s.asSearch.setOnClickListener { activePane()?.actionSearch() }
+        s.asSearch.setOnClickListener {
+            activePane()?.takeIf { it.isReady() }?.let { pane ->
+                pane.actionSearch { openInstantSearch(pane) }
+            }
+        }
         s.asHistory.setOnClickListener { activePane()?.actionHistory() }
         // Shared scope defaults to the green-highlighted directory ([PaneViewModel.currentDir]),
         // the dialog no longer offers a separate directory picker — the entry point is
@@ -1078,16 +1085,17 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             (pane?.operationDirectory()?.isDir == true || checkedComparePair() != null)
         for (s in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) {
             setStripEnabled(s.asNewFolder, actions.create)
+            setStripEnabled(s.asNewText, actions.create)
             setStripEnabled(s.asPattern, actions.pattern && !choosing)
             setStripEnabled(s.asCopy, actions.copy && !choosing)
             setStripEnabled(s.asCompress, actions.copy && !choosing)
+            setStripEnabled(s.asShareFiles, actions.share && !choosing)
             setStripEnabled(s.asDuplicate, actions.rename && !choosing)
             setStripEnabled(s.asMove, actions.move && !choosing)
             setStripEnabled(s.asRename, actions.rename && !choosing)
             setStripEnabled(s.asDelete, actions.delete && !choosing)
             setStripEnabled(s.asCompare, compare && !choosing)
             setStripEnabled(s.asMap, actions.treemap && !choosing)
-            setStripEnabled(s.asSearch, actions.search)
             setStripEnabled(s.asInfo, actions.info)
         }
         syncToolbarEnabled()
@@ -1408,6 +1416,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 applyLayoutMode()
                 syncStripEnabled()
             }
+            true
+        }
+        R.id.action_entry_menu_items -> {
+            com.twig.app.ui.EntryMenuItemsDialog.show(this)
             true
         }
         R.id.action_root_items -> {

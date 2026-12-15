@@ -12,6 +12,7 @@ class TextViewerActivity : LargeEditorActivity() {
         fun start(context: Context, file: XFile, preview: Boolean = OpenFiles.isPreviewable(file), edit: Boolean = false, previewFormat: String? = null) {
             context.startActivity(Intent(context, TextViewerActivity::class.java)
                 .putExtra("scheme", file.scheme).putExtra("path", file.path).putExtra("name", file.name)
+                .putExtra("size", file.size).putExtra("modified", file.lastModified)
                 .putExtra("preview", preview || previewFormat != null).putExtra("previewFormat", previewFormat).putExtra("edit", edit))
         }
     }

@@ -370,7 +370,7 @@ object CodeHighlighter {
             setOf("true", "false", "null", "on", "off", "yes", "no"),
             lineComments = arrayOf("#", ";"), blockStart = null, typeHl = false,
         )
-        for (e in listOf("yml", "yaml", "toml", "ini", "conf", "cfg", "properties")) put(e, conf)
+        for (e in listOf("yml", "yaml", "toml", "ini", "conf", "cfg", "properties", "prop")) put(e, conf)
         val xml = Lang(emptySet(), xml = true)
         put("xml", xml); put("html", xml); put("htm", xml)
         val md = Lang(emptySet(), markdown = true)

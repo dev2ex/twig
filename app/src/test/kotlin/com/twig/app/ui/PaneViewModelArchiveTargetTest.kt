@@ -87,6 +87,17 @@ class PaneViewModelArchiveTargetTest {
     }
 
     @Test
+    fun `expanded external archive has a file source and a mounted directory`() = runTest(dispatcher) {
+        val source = XFile("file", archive.path, isDir = false, size = archive.length())
+        vm.mountExternal(source)
+        advanceUntilIdle()
+
+        assertTrue(nodeFor(archive.path).expanded)
+        assertEquals(ZipFileSystem.SCHEME, vm.currentDir?.scheme)
+        assertEquals(source, vm.currentReadSelection())
+    }
+
+    @Test
     fun `archive shortcut mounts a renamed archive at the top of the pane`() = runTest(dispatcher) {
         val renamed = File(ext, "shortcut.dat")
         assertTrue(archive.renameTo(renamed))

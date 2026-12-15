@@ -356,6 +356,7 @@
     <string name="compare_save_unsupported">لا يمكن حفظ هذا المصدر (لقطات restic والأرشيفات لا يمكن إعادة فتحها لاحقا)</string>
     <string name="compare_open_failed">تعذر الوصول إلى أحد الجانبين</string>
     <string name="open_as">فتح كـ…</string>
+    <string name="open_as_archive">فتح كأرشيف</string>
     <string name="open_type_hex">سداسي عشري</string>
     <string name="open_type_audio">الصوت</string>
     <string name="open_type_archive">أرشيف</string>
@@ -366,6 +367,7 @@
     <string name="viewer_theme">نظام الألوان</string>
     <string name="viewer_theme_follow_app">حسب التطبيق (Twig)</string>
     <string name="viewer_wrap">التفاف النص</string>
+    <string name="viewer_markdown_soft_breaks">احترام فواصل الأسطر اللينة</string>
     <string name="viewer_line_numbers">أرقام الأسطر</string>
     <string name="viewer_load_external_resources">تحميل الموارد الخارجية</string>
     <string name="viewer_enable_javascript">تفعيل JavaScript</string>
@@ -1136,6 +1138,12 @@
     <string name="info_link_target">يشير إلى</string>
     <string name="info_unavailable">غير متاح</string>
     <string name="info_permissions">الأذونات</string>
+    <string name="info_edit_permissions">تعديل الأذونات</string>
+    <string name="info_edit_unix_id">تعديل %1$s</string>
+    <string name="info_invalid_unix_id">أدخل عددًا صحيحًا من 0 إلى %1$s.</string>
+    <string name="info_permission_owner">المالك</string>
+    <string name="info_permission_group">المجموعة</string>
+    <string name="info_permission_others">الآخرون</string>
     <string name="info_accessed">آخر وصول</string>
     <string name="info_changed">تغيير الحالة</string>
     <string name="info_selinux_context">سياق SELinux</string>
@@ -1151,6 +1159,8 @@
     <string name="transfer_retry_detail">تُعاد محاولة العناصر غير المكتملة فقط. تُتخطى الملفات المكتملة ويُستأنف نقل الملفات الجزئية عند دعم ذلك.</string>
     <string name="transfer_failed_target">الوجهة: %1$s</string>
     <string name="transfer_skip_failed">تخطي هذا العنصر</string>
+    <string name="transfer_skip_future_failures">تخطّي حالات الفشل اللاحقة</string>
+    <string name="transfer_failed_items_skipped">العناصر التي فشل نقلها وتم تخطيها: %1$d</string>
     <string name="dialog_reset">إعادة ضبط</string>
     <string name="settings_unix_permissions_octal">عرض الأذونات بالنظام الثماني</string>
     <string name="settings_unix_permissions_octal_desc">عند التفعيل: 0755؛ عند الإيقاف: rwxr-xr-x. ينطبق على قوائم الملفات فقط.</string>
@@ -1413,6 +1423,7 @@
     <string name="index_import_limit">يتجاوز الفهرس حد التخزين.</string>
     <string name="index_title">الفهرس</string>
     <string name="index_local_source">الملفات المحلية</string>
+    <string name="index_media_store">مكتبة وسائط النظام</string>
     <string name="index_delete">حذف الفهرس</string>
     <string name="index_delete_exclude">استبعاد من عمليات الفحص المستقبلية</string>
     <string name="index_go_to_directory">الانتقال إلى المجلد الحاوي</string>
@@ -1424,4 +1435,6 @@
     <string name="sqlite_add_row">إضافة صف</string>
     <string name="sqlite_delete_row_confirm">هل تريد حذف هذا الصف من قاعدة البيانات؟</string>
     <string name="index_instant_empty">لا توجد فهارس محفوظة</string>
+    <string name="settings_entry_menu">قوائم الملفات والمجلدات</string>
+    <string name="entry_menu_empty">لا توجد عناصر قائمة لعرضها</string>
 </resources>

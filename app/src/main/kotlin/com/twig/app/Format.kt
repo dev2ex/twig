@@ -7,6 +7,7 @@ import java.math.MathContext
 import java.math.RoundingMode
 import java.text.DateFormat
 import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.util.Date
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -32,7 +33,9 @@ object Format {
             v /= 1024.0
             i++
         }
-        val format = sizeFormats.get() ?: DecimalFormat("0.##").also { sizeFormats.set(it) }
+        val format = sizeFormats.get() ?: DecimalFormat(
+            "0.##", DecimalFormatSymbols.getInstance().apply { zeroDigit = '0' },
+        ).also { sizeFormats.set(it) }
         // Keep all four integer digits just below the next unit boundary.
         val displayValue = if (v >= 1000 && v < 1024) v.toLong()
             else BigDecimal(v, sizePrecision)
@@ -82,7 +85,7 @@ object Format {
 
     private fun dateFormats(ctx: Context): DateFormats {
         // AppCompat's app language must not override the user's regional date order.
-        val locale = Resources.getSystem().configuration.locales[0]
+        val locale = regionalDateLocale(ctx)
         val mode = Prefs.dateFormat(ctx)
         val zone = TimeZone.getDefault()
         return dates.get()?.takeIf { it.locale == locale && it.mode == mode && it.zone == zone }
@@ -97,6 +100,15 @@ object Format {
                 SimpleDateFormat("HH:mm", locale).apply { timeZone = zone },
                 SimpleDateFormat("HH:mm:ss", locale).apply { timeZone = zone },
             ).also { dates.set(it) }
+    }
+
+    internal fun regionalDateLocale(ctx: Context? = null): Locale {
+        val region = Resources.getSystem().configuration.locales[0]
+        return if (region.language == "ar" || ctx?.resources?.configuration?.locales?.get(0)?.language == "ar") {
+            Locale.Builder().setLocale(region).setUnicodeLocaleKeyword("nu", "latn").build()
+        } else {
+            region
+        }
     }
 
     /** Each server / repository has a unique scheme = type + hash (see PaneViewModel.schemeForConn) */

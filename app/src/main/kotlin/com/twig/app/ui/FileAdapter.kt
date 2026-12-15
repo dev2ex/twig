@@ -105,6 +105,7 @@ class FileAdapter(
      * branch it opens survives the accordion.
      */
     private val onIconClick: ((PaneViewModel.Node) -> Unit)? = null,
+    private val onEditUnixField: (PaneViewModel.InfoNode, FileInfo.UnixField, Long) -> Unit = { _, _, _ -> },
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     var currentList: List<PaneViewModel.Node> = emptyList()
@@ -115,7 +116,11 @@ class FileAdapter(
     override fun getItemCount(): Int = currentList.size
     private fun getItem(position: Int) = currentList[position]
 
-    fun submitList(rows: List<PaneViewModel.Node>?, onCommitted: (() -> Unit)? = null) {
+    fun submitList(
+        rows: List<PaneViewModel.Node>?,
+        beforeCommit: (() -> Unit)? = null,
+        onCommitted: (() -> Unit)? = null,
+    ) {
         val previous = currentList
         val next = rows ?: emptyList()
         val generation = ++listGeneration
@@ -124,6 +129,7 @@ class FileAdapter(
             return
         }
         fun commit(dispatch: () -> Unit) {
+            beforeCommit?.invoke()
             currentList = next
             dispatch()
             reconcileSelection(next)
@@ -245,11 +251,17 @@ class FileAdapter(
     // Bulk selections retain a predictable fallback anchor.
     private val selected get() = selection.keys
     private fun selectionKey(node: PaneViewModel.FileNode): String = PaneViewModel.fileKey(node.file)
-    private var rangeAnchor: String? = null
+    private class RangeRow(val key: String, val searchGroupKey: String?) {
+        fun matches(node: PaneViewModel.Node): Boolean =
+            node is PaneViewModel.FileNode && node.key == key && node.searchGroupKey == searchGroupKey
+    }
+    private fun rangeRow(node: PaneViewModel.FileNode) = RangeRow(node.key, node.searchGroupKey)
+
+    private var rangeAnchor: RangeRow? = null
     private var rangeSelect = true
 
     private fun resetRangeAnchor() {
-        rangeAnchor = currentList.filterIsInstance<PaneViewModel.FileNode>().lastOrNull { selectionKey(it) in selected }?.key
+        rangeAnchor = currentList.filterIsInstance<PaneViewModel.FileNode>().lastOrNull { selectionKey(it) in selected }?.let(::rangeRow)
         rangeSelect = true
     }
     fun selectedItems(): List<XFile> {
@@ -384,36 +396,39 @@ class FileAdapter(
         val key = selectionKey(node)
         selection.files[key] = node.file
         if (!selected.add(key)) selected.remove(key)
-        rangeAnchor = node.key
+        rangeAnchor = rangeRow(node)
         rangeSelect = isSelected(node)
         refreshSelection()
         onSelectionChanged()
     }
 
-    /** Repeat the last check/uncheck action across displayed siblings, including both endpoints. */
+    /** Repeat the last check/uncheck action across displayed siblings or one search group, including both endpoints. */
     fun selectRangeTo(node: PaneViewModel.FileNode): Boolean {
         if (node.label != null || (selectFilesByRow && node.file.isDir)) return false
         val anchorKey = rangeAnchor ?: return false
         val rows = currentList
-        val start = rows.indexOfFirst { it.key == anchorKey }
-        val end = rows.indexOfFirst { it.key == node.key }
+        val start = rows.indexOfFirst(anchorKey::matches)
+        val endpoint = rangeRow(node)
+        val end = rows.indexOfFirst(endpoint::matches)
         val anchor = rows.getOrNull(start) as? PaneViewModel.FileNode ?: return false
-        if (end < 0 || anchor.depth != node.depth || anchor.file.scheme != node.file.scheme ||
-            anchor.file.parentPath != node.file.parentPath) return false
+        val searchGroupKey = node.searchGroupKey
+        fun inRangeGroup(row: PaneViewModel.FileNode): Boolean =
+            row.depth == node.depth && row.searchGroupKey == searchGroupKey &&
+                (searchGroupKey != null || (row.file.scheme == node.file.scheme &&
+                    row.file.parentPath == node.file.parentPath))
+        if (end < 0 || !inRangeGroup(anchor)) return false
         // Tree identity matters too: a directory can appear under multiple roots or favorites.
         fun treeParent(index: Int): String? = (index - 1 downTo 0)
             .firstOrNull { rows[it].depth < node.depth }?.let { rows[it].key }
-        if (treeParent(start) != treeParent(end)) return false
+        if (searchGroupKey == null && treeParent(start) != treeParent(end)) return false
         for (index in minOf(start, end)..maxOf(start, end)) {
             val sibling = rows[index] as? PaneViewModel.FileNode ?: continue
-            if (sibling.depth == node.depth && sibling.label == null &&
-                sibling.file.scheme == node.file.scheme && sibling.file.parentPath == node.file.parentPath &&
-                (!selectFilesByRow || !sibling.file.isDir)) {
+            if (inRangeGroup(sibling) && sibling.label == null && (!selectFilesByRow || !sibling.file.isDir)) {
                 if (rangeSelect) selected.add(selectionKey(sibling)) else selected.remove(selectionKey(sibling))
             }
         }
         // The endpoint becomes the next anchor, including for ranges selected upwards.
-        rangeAnchor = node.key
+        rangeAnchor = rangeRow(node)
         refreshSelection()
         onSelectionChanged()
         return true
@@ -431,7 +446,8 @@ class FileAdapter(
         files.forEach {
             if (selectionKey(it) in selected) selection.files[selectionKey(it)] = it.file
         }
-        if (currentList.none { it.key == rangeAnchor }) rangeAnchor = null
+        val anchor = rangeAnchor
+        if (anchor != null && files.none(anchor::matches)) rangeAnchor = null
         if (changed) onSelectionChanged()
     }
 
@@ -672,9 +688,12 @@ class FileAdapter(
             b.thumbBox.layoutParams = b.thumbBox.layoutParams.apply { height = edge }
             if (gridNames) {
                 b.cellName.visibility = View.VISIBLE
-                b.cellName.text = when (node) {
-                    is PaneViewModel.WebsiteNode -> node.site.name
-                    is PaneViewModel.FileNode -> rowName(ctx, node)
+                when (node) {
+                    is PaneViewModel.WebsiteNode -> {
+                        b.cellName.clearMatches()
+                        b.cellName.text = node.site.name
+                    }
+                    is PaneViewModel.FileNode -> b.cellName.bindName(rowName(ctx, node), node.searchTerms)
                     else -> return
                 }
                 b.cellName.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 0.5f)
@@ -852,7 +871,7 @@ class FileAdapter(
                 b.infoBody.text = when {
                     section.loading -> ctx.getString(R.string.info_loading)
                     rows.isEmpty() && section.appGroups.isEmpty() -> ctx.getString(R.string.info_failed)
-                    else -> renderRows(rows)
+                    else -> renderRows(rows, section.unixEdits) { field, value -> onEditUnixField(node, field, value) }
                 }
                 if (sectionIndex == 0 && !node.selection && DefaultApps.supports(node.file)) {
                     bindDefaultApp(node)
@@ -996,11 +1015,16 @@ class FileAdapter(
         }
 
         /** Field names are gray and values use the normal text color. */
-        private fun renderRows(rows: List<Pair<String, String>>): CharSequence {
+        private fun renderRows(
+            rows: List<Pair<String, String>>,
+            unixEdits: Map<FileInfo.UnixField, Long> = emptyMap(),
+            onEdit: (FileInfo.UnixField, Long) -> Unit = { _, _ -> },
+        ): CharSequence {
             val ctx = b.root.context
             val label = ContextCompat.getColor(ctx, R.color.text_secondary)
             val linkTarget = ctx.getString(R.string.info_link_target)
             val path = ctx.getString(R.string.info_path)
+            val fieldsByLabel = unixEdits.keys.associateBy { ctx.getString(it.label) }
             val copyable = setOf(ctx.getString(R.string.common_name), path, linkTarget)
             val sb = SpannableStringBuilder()
             rows.forEachIndexed { i, (k, v) ->
@@ -1032,12 +1056,17 @@ class FileAdapter(
                 val indent = kotlin.math.ceil(android.text.Layout.getDesiredWidth(sb, s, sb.length, b.infoBody.paint).toDouble()).toInt()
                 val canCopy = k in copyable && v.isNotEmpty() &&
                     (k != linkTarget || v != ctx.getString(R.string.info_unavailable))
-                val leadingCopy = rtlLocale && canCopy
+                val field = fieldsByLabel[k]
+                val icon = if (field != null) R.drawable.ic_edit else if (canCopy) R.drawable.ic_copy else null
+                val action = if (field != null) { { onEdit(field, unixEdits.getValue(field)) } } else { { copyValue(v) } }
+                val description = field?.let { UnixPropertyEditor.title(ctx, it) }
+                val leadingIcon = rtlLocale && icon != null
                 val hexValue = rtlLocale && !canCopy && plainHex.matches(v)
                 val fingerprint = rtlLocale && !canCopy && colonSeparatedHex.matches(v)
-                val isolate = leadingCopy || hexValue || fingerprint
+                val isolate = leadingIcon || hexValue || fingerprint
                 if (isolate) sb.append('\u2066')
-                if (leadingCopy) appendCopyIcon(sb, v, leading = true)
+                if (leadingIcon && icon != null)
+                    appendRowIcon(sb, v, icon, description, leading = true, action)
                 // Give long hexadecimal runs wrap points while keeping the label on the first line.
                 sb.append(when {
                     fingerprint -> v.replace(":", ":\u200B")
@@ -1045,7 +1074,7 @@ class FileAdapter(
                     else -> v
                 })
                 if (isolate) sb.append('\u2069')
-                else if (canCopy) appendCopyIcon(sb, v)
+                else if (icon != null) appendRowIcon(sb, v, icon, description, leading = false, action)
                 // Explicit value newlines need indentation on their first line too.
                 var start = rowStart
                 while (start < sb.length) {
@@ -1063,14 +1092,17 @@ class FileAdapter(
          * RTL rows place the icon before the value in its LTR isolate. LTR rows
          * attach it to the final grapheme so it cannot wrap onto a line by itself.
          */
-        private fun appendCopyIcon(sb: SpannableStringBuilder, value: String, leading: Boolean = false) {
+        private fun appendRowIcon(
+            sb: SpannableStringBuilder, value: String, iconRes: Int, description: String?, leading: Boolean,
+            action: () -> Unit,
+        ) {
             val ctx = b.root.context
-            val icon = ContextCompat.getDrawable(ctx, R.drawable.ic_copy)?.mutate() ?: return
+            val icon = ContextCompat.getDrawable(ctx, iconRes)?.mutate() ?: return
             val size = (b.infoBody.textSize * 1.15f).toInt()
             icon.setBounds(0, 0, size, size)
             icon.setTint(ContextCompat.getColor(ctx, R.color.primary))
-            val copy = object : ClickableSpan() {
-                override fun onClick(widget: View) = copyValue(value)
+            val click = object : ClickableSpan() {
+                override fun onClick(widget: View) = action()
                 override fun updateDrawState(ds: TextPaint) {
                     ds.isUnderlineText = false
                 }
@@ -1078,8 +1110,10 @@ class FileAdapter(
             if (leading) {
                 val start = sb.length
                 sb.append("\uFFFC\u00A0")
-                sb.setSpan(ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                sb.setSpan(copy, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val span = ImageSpan(icon, ImageSpan.ALIGN_BOTTOM)
+                if (Build.VERSION.SDK_INT >= 30 && description != null) span.setContentDescription(description)
+                sb.setSpan(span, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(click, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 return
             }
             val valueEnd = sb.length
@@ -1090,7 +1124,7 @@ class FileAdapter(
             val tail = value.takeLast(valueEnd - tailStart)
             sb.append("  \uFFFC")
             // Keep the final grapheme and icon in one replacement span, including during forced word breaks.
-            sb.setSpan(object : ImageSpan(icon, ImageSpan.ALIGN_BOTTOM) {
+            val span = object : ImageSpan(icon, ImageSpan.ALIGN_BOTTOM) {
                 private fun textWidth(paint: android.graphics.Paint) = paint.measureText(tail) + paint.measureText("  ")
                 override fun getSize(paint: android.graphics.Paint, text: CharSequence, start: Int, end: Int,
                     fm: android.graphics.Paint.FontMetricsInt?): Int =
@@ -1100,8 +1134,10 @@ class FileAdapter(
                     canvas.drawText(tail, x, y.toFloat(), paint)
                     super.draw(canvas, text, start, end, x + textWidth(paint), top, y, bottom, paint)
                 }
-            }, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(copy, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (Build.VERSION.SDK_INT >= 30 && description != null) span.setContentDescription("$tail, $description")
+            sb.setSpan(span, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(click, tailStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
         private fun copyValue(value: String) {
@@ -1170,6 +1206,7 @@ class FileAdapter(
 
             b.root.minimumHeight = (rowH * dpi).toInt()
             size(b.icon, iconDp, dpi)
+            b.name.clearMatches()
             b.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, nameSp)
             b.meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp)
             for (count in listOf(b.directoryCount, b.fileCount)) {
@@ -1563,7 +1600,7 @@ class FileAdapter(
             b.infoToggle.setOnLongClickListener { onInfoLongClick(node); true }
 
             b.infoToggle.visibility = View.VISIBLE
-            b.name.text = rowName(ctx, node)
+            b.name.bindName(rowName(ctx, node), node.searchTerms)
             if (file.scheme == com.twig.app.AppsFileSystem.SCHEME) bindApp(file)
             if (file.isSymbolicLink && !node.indexBrowse) LinkTargets.bind(b.sub, file)
             file.unixMode?.takeIf { node.depth > 0 && Prefs.unixPermissions(ctx) }?.let { mode ->
@@ -1618,7 +1655,9 @@ class FileAdapter(
                 node.indexBrowse -> {
                     b.icon.setImageResource(if (file.isDir)
                         FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder else FileIcons.baseIconRes(file))
-                    if (thumbs && Thumbs.canThumbIndexed(file)) {
+                    if (thumbs && Thumbs.isHtml(file)) {
+                        Thumbs.bind(b.icon, file, indexed = true)
+                    } else if (thumbs && Thumbs.canThumbIndexed(file)) {
                         if (!compact) iconVMargin(b.icon, dpi.toInt())
                         val previewSize = if (compact) 0 else (thumbDp * dpi).toInt()
                         Thumbs.bind(b.icon, file, previewSize, fixedSize = compact, indexed = true)
@@ -1662,7 +1701,9 @@ class FileAdapter(
                     FileIcons.bind(b.icon, file, onTyped(this, file), useSavedDefault = true)
                     // Tree-style thumbnail (rows not handled by grid): the icon slot becomes a larger thumbnail;
                     // add minimum top/bottom margin so that thumbnails on adjacent rows don't touch when filenames are short
-                    if (hasThumbnail) {
+                    if (thumbs && Thumbs.isHtml(file)) {
+                        Thumbs.bind(b.icon, file)
+                    } else if (hasThumbnail) {
                         if (!compact) {
                             size(b.icon, thumbDp, dpi)
                             iconVMargin(b.icon, dpi.toInt())
@@ -1671,8 +1712,8 @@ class FileAdapter(
                         // go through this branch instead of the directory branch above — without giving growPx,
                         // `maxH = maxOf(box.height, w)` crops 2:3 posters back to squares.
                         // Video / image thumbnails don't get this; the existing "crop if too tall" behaviour stands.
-                        val poster = if (!compact && Thumbs.hasCover(file)) (thumbDp * dpi).toInt() else 0
-                        Thumbs.bind(b.icon, file, poster, fixedSize = compact)
+                        val grow = if (!compact && Thumbs.hasCover(file)) (thumbDp * dpi).toInt() else 0
+                        Thumbs.bind(b.icon, file, grow, fixedSize = compact)
                     }
                 }
             }
@@ -1938,7 +1979,7 @@ class FileAdapter(
         private const val TYPE_SQLITE_DATA = 3
         private const val TYPE_SQLITE_INFO = 4
 
-        private const val IDLE_CHECK_ALPHA = 0.45f
+        private const val IDLE_CHECK_ALPHA = 0.6f
 
         /** Partial-refresh marker: only the selection state has changed, the rest of the row (especially icon / thumbnail) doesn't need rebinding. */
         private val PAYLOAD_SELECTION = Any()

@@ -14,7 +14,7 @@ close to shipping, at least once:
               feature does not get slower, it fails to load
   abis        a per-ABI split that quietly contains every ABI is not a split
   flavour     libre must not contain junrar (non-free); full must
-  nfs         an NFS-labelled APK must contain its JNI library for every ABI
+  nfs         NFS builds must contain their JNI library for every ABI
 
 Usage:  verify-apk.py --version-code 295 --version-name 1.10.0 APK [APK ...]
 Exit status is non-zero if any check fails.
@@ -91,7 +91,7 @@ def expected_abis(name: str) -> set[str] | None:
     return {"arm64-v8a", "x86_64"} if "-full." in name or "-libre." in name else None
 
 
-def check(path: str, want_code: str, want_name: str, want_dn: str) -> list[str]:
+def check(path: str, want_code: str, want_name: str, want_dn: str, full_nfs: bool = False, all_nfs: bool = False) -> list[str]:
     problems: list[str] = []
     name = os.path.basename(path)
 
@@ -130,7 +130,7 @@ def check(path: str, want_code: str, want_name: str, want_dn: str) -> list[str]:
     if want_abis is not None and abis != want_abis:
         problems.append(f"ABIs {sorted(abis)}, expected {sorted(want_abis)}")
 
-    if "-nfs" in name:
+    if all_nfs or "-nfs" in name or (full_nfs and "-full" in name):
         nfs_abis = {n.split("/")[1] for n in names if n.endswith("/libtwig_nfs.so")}
         if not abis or nfs_abis != abis:
             problems.append(f"NFS libraries for {sorted(nfs_abis)}, expected {sorted(abis)}")
@@ -139,6 +139,8 @@ def check(path: str, want_code: str, want_name: str, want_dn: str) -> list[str]:
             problems.append("NFS build has no native client class")
 
     junrar = zf.read("classes.dex").decode("latin1").count("junrar")
+    if full_nfs and "-libre" in name and any(n.endswith("/libtwig_nfs.so") for n in names):
+        problems.append("libre build contains the NFS JNI library")
     if "-libre" in name and junrar:
         problems.append(f"libre build references junrar {junrar}x — it must not")
     if "-full" in name and not junrar:
@@ -157,12 +159,15 @@ def main() -> int:
     ap.add_argument("--version-code", required=True)
     ap.add_argument("--version-name", required=True)
     ap.add_argument("--dn", default=os.environ.get("TWIG_SIGNER_DN", DEFAULT_DN))
+    nfs = ap.add_mutually_exclusive_group()
+    nfs.add_argument("--all-nfs", action="store_true", help="require NFS in every APK")
+    nfs.add_argument("--full-nfs", action="store_true", help="require NFS in full and exclude it from libre")
     ap.add_argument("apks", nargs="+")
     args = ap.parse_args()
 
     failed = 0
     for apk in args.apks:
-        if check(apk, args.version_code, args.version_name, args.dn):
+        if check(apk, args.version_code, args.version_name, args.dn, args.full_nfs, args.all_nfs):
             failed += 1
     if failed:
         print(f"\n{failed} of {len(args.apks)} APKs failed verification", file=sys.stderr)

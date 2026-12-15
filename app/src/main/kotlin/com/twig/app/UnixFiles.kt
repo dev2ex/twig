@@ -11,6 +11,9 @@ import com.twig.core.MetadataResult
 
 /** Android syscall hooks for the JVM local filesystem. No shell or xattr reads during listings. */
 internal object UnixFiles {
+    // All bits set is the sentinel for leaving a UID or GID unchanged.
+    const val MAX_OWNERSHIP_ID = 0xFFFFFFFEL
+
     fun stat(path: String): UnixMetadata? = try {
         metadata(Os.lstat(path))
     } catch (_: ErrnoException) { null }
@@ -32,6 +35,13 @@ internal object UnixFiles {
     fun hasReadWriteAccess(path: String): Boolean = try {
         Os.access(path, OsConstants.R_OK or OsConstants.W_OK)
     } catch (_: ErrnoException) { false }
+
+    fun isReadOnlyMount(path: String): Boolean = try {
+        Os.statvfs(path).f_flag and OsConstants.ST_RDONLY.toLong() != 0L
+    } catch (_: ErrnoException) {
+        // An elevated backend may still reach a path the app cannot inspect.
+        false
+    }
 
     fun metadata(st: StructStat) = UnixMetadata(
         st.st_mode, st.st_uid.toLong() and 0xFFFFFFFFL, st.st_gid.toLong() and 0xFFFFFFFFL,

@@ -21,7 +21,7 @@ import com.twig.app.index.IndexAttempt
 import com.twig.app.index.IndexScanState
 import com.twig.app.secure.Secrets
 import com.twig.core.FileSystem
-import com.twig.core.FsRegistry
+import com.twig.app.FsRegistryRule
 import com.twig.core.XFile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -46,6 +46,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
 class IncrementalIndexScanTest {
+    @get:org.junit.Rule val registry = FsRegistryRule()
     private lateinit var ctx: Context
     private lateinit var scheme: String
     private lateinit var fs: FileSystem
@@ -88,16 +89,15 @@ class IncrementalIndexScanTest {
                 return fake.list(dir).map(::metadata)
             }
         }
-        FsRegistry.register(fs)
+        registry.register(fs)
         Connections.ensure(ctx, connection)
     }
     @After fun cleanup() {
         FileIndexes.resetForTests(ctx)
-        FsRegistry.unregister(scheme)
         Secrets.reset(ctx)
     }
 
-    @Test fun wideIndexedSearchPreservesPathsWithoutListingDescendants() = runBlocking {
+    @Test fun wideIndexedSearchPreservesPathsAndChecksEachHitParentOnce() = runBlocking {
         dirs.clear(); files.clear()
         dirs["/"] = listOf("cached")
         val children = (0 until 600).map { "child$it" }
@@ -112,7 +112,8 @@ class IncrementalIndexScanTest {
         assertFalse(events.contains(FileSearchEvent.Failed))
         assertEquals(1201, hits(events).size)
         for (name in children) assertTrue("/cached/$name/saved.txt" in hits(events))
-        assertFalse(fake.listed.any { it.startsWith("/cached/") })
+        assertEquals(601, fake.listed.count { it == "/cached" || it.startsWith("/cached/") })
+        assertEquals((children.map { "/cached/$it" } + "/cached").toSet(), fake.listed.filter { it != "/" }.toSet())
     }
 
     @Test fun generationAlwaysRefreshesPreviouslyCompletedChildren() = runBlocking {
@@ -491,12 +492,12 @@ class IncrementalIndexScanTest {
         assertTrue("/child/old.txt" in hits(events))
         assertTrue(events.filterIsInstance<FileSearchEvent.Source>().all { it.selection==null })
     }
-    @Test fun searchReusesCompleteIndexesWithoutListingDescendants() = runBlocking {
+    @Test fun searchReusesCompleteIndexesAndVerifiesHitParents() = runBlocking {
         generate()
         fake.listed.clear()
         val events=search()
         assertEquals(setOf("/child","/child/old.txt","/root.txt"),hits(events))
-        assertFalse("/child" in fake.listed)
+        assertEquals(1, fake.listed.count { it == "/child" })
         assertTrue(events.filterIsInstance<FileSearchEvent.Source>().any { it.selection!=null })
     }
     @Test fun unindexedParentsRefreshCompleteChildIndexes() = runBlocking {

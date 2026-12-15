@@ -348,6 +348,7 @@
     <string name="compare_save_unsupported">Quelle nicht speicherbar (Restic-Snapshots und Archive lassen sich später nicht erneut öffnen)</string>
     <string name="compare_open_failed">Eine Seite nicht erreichbar</string>
     <string name="open_as">Öffnen als…</string>
+    <string name="open_as_archive">Als Archiv öffnen</string>
     <string name="open_type_hex">Hexadezimal</string>
     <string name="open_type_archive">Archiv</string>
     <string name="open_type_webpage">Webseite</string>
@@ -357,6 +358,7 @@
     <string name="viewer_theme">Farbschema</string>
     <string name="viewer_theme_follow_app">App-Design (Twig)</string>
     <string name="viewer_wrap">Zeilenumbruch</string>
+    <string name="viewer_markdown_soft_breaks">Weiche Zeilenumbrüche beibehalten</string>
     <string name="viewer_line_numbers">Zeilennummern</string>
     <string name="viewer_load_external_resources">Externe Ressourcen laden</string>
     <string name="viewer_enable_javascript">JavaScript aktivieren</string>
@@ -1102,6 +1104,12 @@
     <string name="info_link_target">Verweist auf</string>
     <string name="info_unavailable">Nicht verfügbar</string>
     <string name="info_permissions">Berechtigungen</string>
+    <string name="info_edit_permissions">Berechtigungen bearbeiten</string>
+    <string name="info_edit_unix_id">%1$s bearbeiten</string>
+    <string name="info_invalid_unix_id">Gib eine ganze Zahl von 0 bis %1$s ein.</string>
+    <string name="info_permission_owner">Eigentümer</string>
+    <string name="info_permission_group">Gruppe</string>
+    <string name="info_permission_others">Andere</string>
     <string name="info_accessed">Letzter Zugriff</string>
     <string name="info_changed">Statusänderung</string>
     <string name="info_selinux_context">SELinux-Kontext</string>
@@ -1117,6 +1125,8 @@
     <string name="transfer_retry_detail">Nur unfertige Elemente erneut versuchen. Fertige Dateien werden übersprungen; teilweise übertragene Dateien werden fortgesetzt, sofern unterstützt.</string>
     <string name="transfer_failed_target">Ziel: %1$s</string>
     <string name="transfer_skip_failed">Dieses Element überspringen</string>
+    <string name="transfer_skip_future_failures">Weitere Fehler überspringen</string>
+    <string name="transfer_failed_items_skipped">Übersprungene fehlgeschlagene Elemente: %1$d</string>
     <string name="dialog_reset">Zurücksetzen</string>
     <string name="settings_unix_permissions_octal">Berechtigungen oktal anzeigen</string>
     <string name="settings_unix_permissions_octal_desc">Ein: 0755; aus: rwxr-xr-x. Gilt nur für Dateilisten.</string>
@@ -1376,6 +1386,7 @@
     <string name="index_import_limit">Der Index überschreitet das Speicherlimit.</string>
     <string name="index_title">Index</string>
     <string name="index_local_source">Lokale Dateien</string>
+    <string name="index_media_store">System-Medienbibliothek</string>
     <string name="index_delete">Index löschen</string>
     <string name="index_delete_exclude">Von künftigen Scans ausschließen</string>
     <string name="index_go_to_directory">Zum übergeordneten Ordner</string>
@@ -1387,4 +1398,6 @@
     <string name="sqlite_add_row">Zeile hinzufügen</string>
     <string name="sqlite_delete_row_confirm">Diese Zeile aus der Datenbank löschen?</string>
     <string name="index_instant_empty">Keine gespeicherten Indizes</string>
+    <string name="settings_entry_menu">Datei- und Ordnermenüs</string>
+    <string name="entry_menu_empty">Keine Menüeinträge zum Anzeigen</string>
 </resources>

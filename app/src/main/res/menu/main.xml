@@ -33,6 +33,10 @@
         android:title="@string/settings_action_strip"
         app:showAsAction="never" />
     <item
+        android:id="@+id/action_entry_menu_items"
+        android:title="@string/settings_entry_menu"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_theme"
         android:title="@string/action_theme"
         app:showAsAction="never" />

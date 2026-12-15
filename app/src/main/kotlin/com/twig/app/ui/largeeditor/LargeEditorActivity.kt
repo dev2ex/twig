@@ -214,6 +214,7 @@ open class LargeEditorActivity : TwigActivity() {
         body.addView(horizontalScroll, FrameLayout.LayoutParams(-1, dp(24), Gravity.BOTTOM).apply { rightMargin = dp(24) })
         body.addView(fastScroll, FrameLayout.LayoutParams(dp(24), -1, Gravity.RIGHT))
         val initialFile = XFile(intent.getStringExtra("scheme") ?: "file", intent.getStringExtra("path").orEmpty(), false,
+            size = intent.getLongExtra("size", 0), lastModified = intent.getLongExtra("modified", 0),
             displayName = intent.getStringExtra("name"))
         val previewable = previewFormat != null || com.twig.app.OpenFiles.isPreviewable(initialFile)
         previewHome = intent.getBooleanExtra("preview", false) && previewable
@@ -1150,6 +1151,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun intentFile() = XFile(intent.getStringExtra("scheme") ?: "file", intent.getStringExtra("path")!!, false,
+        size = intent.getLongExtra("size", 0), lastModified = intent.getLongExtra("modified", 0),
         displayName = intent.getStringExtra("name"))
 
     private fun currentFile(): XFile = if (session.sourceReady) session.currentFile() else intentFile()
@@ -1322,8 +1324,10 @@ open class LargeEditorActivity : TwigActivity() {
 
     private fun reopenEncoding(charset: Charset?) {
         val reopen = {
-            startActivity(Intent(this, com.twig.app.ui.TextViewerActivity::class.java).putExtra("scheme", currentFile().scheme)
-                .putExtra("path", currentFile().path).putExtra("name", currentFile().name)
+            val file = currentFile()
+            startActivity(Intent(this, com.twig.app.ui.TextViewerActivity::class.java).putExtra("scheme", file.scheme)
+                .putExtra("path", file.path).putExtra("name", file.name)
+                .putExtra("size", file.size).putExtra("modified", file.lastModified)
                 .putExtra("charset", charset?.name()).putExtra("encoding_manual", true)
                 .putExtra("edit", editMode).putExtra("preview", previewHome).putExtra("previewFormat", previewFormat))
             finish()

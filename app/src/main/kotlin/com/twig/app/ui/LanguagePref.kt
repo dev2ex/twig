@@ -67,6 +67,7 @@ object LanguagePref {
         "ko" to R.string.language_ko,
         "pt-BR" to R.string.language_pt_br,
         "ru" to R.string.language_ru,
+        "sv" to R.string.language_sv,
         "tr" to R.string.language_tr,
         "vi" to R.string.language_vi,
         "zh" to R.string.language_zh,
@@ -107,6 +108,7 @@ object LanguagePref {
         val tag = choices[index].first
         AppCompatDelegate.setApplicationLocales(
             if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList()
+            else if (tag == "ar") LocaleListCompat.forLanguageTags("ar-u-nu-latn")
             else LocaleListCompat.forLanguageTags(tag),
         )
     }

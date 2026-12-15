@@ -344,6 +344,7 @@
     <string name="compare_save_unsupported">Sumber tidak dapat disimpan (snapshot restic dan arsip tidak dapat dibuka ulang nanti)</string>
     <string name="compare_open_failed">Salah satu sisi tidak dapat diakses</string>
     <string name="open_as">Buka sebagai…</string>
+    <string name="open_as_archive">Buka sebagai arsip</string>
     <string name="open_type_hex">Heksadesimal</string>
     <string name="open_type_archive">Arsip</string>
     <string name="open_type_webpage">Halaman web</string>
@@ -353,6 +354,7 @@
     <string name="viewer_theme">Skema warna</string>
     <string name="viewer_theme_follow_app">Ikuti aplikasi (Twig)</string>
     <string name="viewer_wrap">Bungkus teks</string>
+    <string name="viewer_markdown_soft_breaks">Pertahankan jeda baris lunak</string>
     <string name="viewer_line_numbers">Nomor baris</string>
     <string name="viewer_load_external_resources">Muat sumber daya eksternal</string>
     <string name="viewer_enable_javascript">Aktifkan JavaScript</string>
@@ -1102,6 +1104,12 @@
     <string name="info_link_target">Mengarah ke</string>
     <string name="info_unavailable">Tidak tersedia</string>
     <string name="info_permissions">Izin</string>
+    <string name="info_edit_permissions">Edit izin</string>
+    <string name="info_edit_unix_id">Edit %1$s</string>
+    <string name="info_invalid_unix_id">Masukkan bilangan bulat dari 0 hingga %1$s.</string>
+    <string name="info_permission_owner">Pemilik</string>
+    <string name="info_permission_group">Grup</string>
+    <string name="info_permission_others">Lainnya</string>
     <string name="info_accessed">Terakhir diakses</string>
     <string name="info_changed">Perubahan status</string>
     <string name="info_selinux_context">Konteks SELinux</string>
@@ -1117,6 +1125,8 @@
     <string name="transfer_retry_detail">Hanya mencoba ulang item yang belum selesai. File yang selesai dilewati; file parsial dilanjutkan jika didukung.</string>
     <string name="transfer_failed_target">Tujuan: %1$s</string>
     <string name="transfer_skip_failed">Lewati item ini</string>
+    <string name="transfer_skip_future_failures">Lewati kegagalan berikutnya</string>
+    <string name="transfer_failed_items_skipped">Item gagal yang dilewati: %1$d</string>
     <string name="dialog_reset">Atur ulang</string>
     <string name="settings_unix_permissions_octal">Tampilkan izin dalam oktal</string>
     <string name="settings_unix_permissions_octal_desc">Aktif: 0755; nonaktif: rwxr-xr-x. Hanya untuk daftar file.</string>
@@ -1375,6 +1385,7 @@
     <string name="index_import_limit">Indeks melebihi batas penyimpanan.</string>
     <string name="index_title">Indeks</string>
     <string name="index_local_source">Berkas lokal</string>
+    <string name="index_media_store">Pustaka media sistem</string>
     <string name="index_delete">Hapus indeks</string>
     <string name="index_delete_exclude">Kecualikan dari pemindaian berikutnya</string>
     <string name="index_go_to_directory">Buka folder induk</string>
@@ -1386,4 +1397,6 @@
     <string name="sqlite_add_row">Tambah baris</string>
     <string name="sqlite_delete_row_confirm">Hapus baris ini dari basis data?</string>
     <string name="index_instant_empty">Tidak ada indeks tersimpan</string>
+    <string name="settings_entry_menu">Menu file dan folder</string>
+    <string name="entry_menu_empty">Tidak ada item menu untuk ditampilkan</string>
 </resources>

@@ -179,7 +179,9 @@ object CopyEngine {
                         if (rootKey != null) checkpoint?.complete(rootKey)
                     }
                 } catch (t: Throwable) {
-                    checkpoint?.let { if (it.failure == null) it.failure = TransferCheckpoint.Failure(file, directory, parts.last()) }
+                    val failure = TransferCheckpoint.Failure(file, directory, parts.last())
+                    if (skipFailedEntry(task, failure, t)) continue
+                    checkpoint?.let { if (it.failure == null) it.failure = failure }
                     throw t
                 }
             }
@@ -300,7 +302,9 @@ object CopyEngine {
                     if (checkpoint != null && checkpoint.failure == null) {
                         val key = checkpoint.key(item, destDir)
                         val name = checkpoint.partials[key]?.name ?: checkpoint.outputs[key]?.name ?: item.name
-                        checkpoint.failure = TransferCheckpoint.Failure(item, destDir, name)
+                        val failure = TransferCheckpoint.Failure(item, destDir, name)
+                        if (skipFailedEntry(task, failure, t)) continue
+                        checkpoint.failure = failure
                     }
                     throw t
                 }
@@ -324,9 +328,20 @@ object CopyEngine {
         return try {
             copyEntry(src, destDir, task, attempt)
         } catch (t: Throwable) {
+            if (skipFailedEntry(task, attempt, t)) return false
             task.checkpoint?.let { if (it.failure == null) it.failure = attempt }
             throw t
         }
+    }
+
+    private fun skipFailedEntry(task: Task, failure: TransferCheckpoint.Failure, error: Throwable): Boolean {
+        val checkpoint = task.checkpoint ?: return false
+        if (!checkpoint.skipFutureFailures || task.cancelled.isCancelled() || task.aborted ||
+            error !is Exception || error is CopyCancelled || error is java.util.concurrent.CancellationException ||
+            error is InterruptedException) return false
+        checkpoint.skip(failure)
+        skipItem(failure.source, task)
+        return true
     }
 
     private fun skipItem(src: XFile, task: Task) {
@@ -657,20 +672,23 @@ object CopyEngine {
             task.listener?.onBytes(task.bytes, task.total)
         }
         // Starting a thread and allocating 3 MiB per tiny entry costs more than its IO.
+        val cancelled = Cancelled { task.cancelled.isCancelled() || task.aborted }
         val done = if (srcSize in 0..SMALL_FILE_SIZE) {
             val buffer = ByteArray(srcSize.coerceIn(8192, SMALL_FILE_SIZE).toInt())
             var complete = true
             while (true) {
-                if (task.cancelled.isCancelled() || task.aborted) { complete = false; break }
-                val n = try { input.read(buffer) } catch (t: Throwable) {
-                    throw t as? RuntimeException ?: FsException("Read failed: ${t.message}", t)
+                var readError: Throwable? = null
+                val n = readBlock(input, buffer, cancelled) { readError = it }
+                if (cancelled.isCancelled()) { complete = false; break }
+                if (n > 0) {
+                    output.write(buffer, 0, n)
+                    onChunk(n)
                 }
+                readError?.let { throw it as? RuntimeException ?: FsException("Read failed: ${it.message}", it) }
                 if (n < 0) break
-                output.write(buffer, 0, n)
-                onChunk(n)
             }
             complete
-        } else pipe(input, output, { task.cancelled.isCancelled() || task.aborted }, onChunk)
+        } else pipe(input, output, cancelled, onChunk)
         return if (done) fileCopied else -1
     }
 
@@ -696,6 +714,28 @@ object CopyEngine {
      */
     internal fun isSafeName(name: String): Boolean =
         name == "/" || (name.isNotEmpty() && name != ".." && '/' !in name && '\u0000' !in name)
+
+    /** Coalesce short reads from decoders and providers before paying for a destination write. */
+    private fun readBlock(
+        input: java.io.InputStream,
+        buffer: ByteArray,
+        cancelled: Cancelled,
+        onReadError: (Throwable) -> Unit,
+    ): Int {
+        var filled = 0
+        while (filled < buffer.size && !cancelled.isCancelled()) {
+            val count = try {
+                input.read(buffer, filled, buffer.size - filled)
+            } catch (t: Throwable) {
+                // Keep bytes already read so an owned partial can resume from them.
+                onReadError(t)
+                -1
+            }
+            if (count < 0) return if (filled == 0) -1 else filled
+            filled += count
+        }
+        return filled
+    }
 
     /**
      * Read / write pipeline: a background thread continuously reads from the
@@ -723,13 +763,10 @@ object CopyEngine {
             try {
                 while (true) {
                     val buf = pool.take()
-                    val n = try {
-                        input.read(buf, 0, buf.size)
-                    } catch (t: Throwable) {
-                        err.set(t); -1
-                    }
+                    val n = if (err.get() == null) readBlock(input, buf, cancelled, err::set) else -1
                     // Consumer exited (cancelled) and nothing is taking; let the offer time out and exit on its own
-                    if (!filled.offer(buf to n, 30, java.util.concurrent.TimeUnit.SECONDS)) return@Thread
+                    if (cancelled.isCancelled() ||
+                        !filled.offer(buf to n, 30, java.util.concurrent.TimeUnit.SECONDS)) return@Thread
                     if (n < 0) return@Thread
                 }
             } catch (ignored: InterruptedException) {
@@ -740,6 +777,7 @@ object CopyEngine {
             while (true) {
                 if (cancelled.isCancelled()) return false
                 val (buf, n) = filled.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                if (cancelled.isCancelled()) return false
                 if (n < 0) break
                 output.write(buf, 0, n)
                 pool.put(buf)
@@ -753,7 +791,7 @@ object CopyEngine {
     }
 
     /** Generate a non-conflicting rename: "name (1).ext", "name (2).ext" ... */
-    private fun freeName(taken: Set<String>, name: String): String {
+    fun freeName(taken: Set<String>, name: String): String {
         val dot = name.lastIndexOf('.')
         val base = if (dot > 0) name.substring(0, dot) else name
         val ext = if (dot > 0) name.substring(dot) else ""

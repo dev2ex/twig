@@ -35,7 +35,9 @@ import com.twig.app.R
 import com.twig.app.databinding.ActivityImageViewerBinding
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
@@ -78,6 +80,10 @@ class ImageViewerActivity : TwigActivity() {
     }
     private var currentFailed = false
     private var currentLoading = false           // the current image is loading (downloading)
+    private data class PendingPage(val previousIndex: Int, val direction: Int, val previousFailed: Boolean)
+    private var pendingPage: PendingPage? = null
+    private var showingFirstFrame = false
+    private val pageLoads = mutableMapOf<String, Deferred<PageResult?>>()
     private val prefetching = mutableSetOf<String>()
     private val unreadableImages = mutableSetOf<String>()
     private var scanDone = true                  // whether the slideshow's recursive scan has finished (always true in fixed-list mode)
@@ -159,13 +165,13 @@ class ImageViewerActivity : TwigActivity() {
         b.image.onTap = { toggleControls() }
         b.image.onLongPress = { showActions() }
         b.image.onPage = { dir, axis ->
-            if (!currentLoading) {
+            if (pendingPage != null || showingFirstFrame || !currentLoading) {
                 scheduleHide()
                 go(dir, axis)
             }
         }
         b.image.pagePreview = preview@{ dir ->
-            if (currentLoading || order.size < 2) return@preview null
+            if ((currentLoading && !showingFirstFrame) || order.size < 2) return@preview null
             val file = images[order[neighborPos(dir)]]
             cache.get(file.path)?.let { return@preview pagePreview(it.image) }
             if (!playing && file.path in unreadableImages) failedPagePreview() else null
@@ -308,17 +314,40 @@ class ImageViewerActivity : TwigActivity() {
     private fun neighborPos(delta: Int) = (pos + delta + order.size) % order.size
 
     private fun go(delta: Int, slideAxis: Boolean? = null) {
+        pendingPage?.let { pending ->
+            if (delta == -pending.direction) {
+                // Invalidate the pending result before resetting any running page animation.
+                ++loadToken
+                pendingPage = null
+                currentLoading = false
+                currentFailed = pending.previousFailed
+                pos = order.indexOf(pending.previousIndex)
+                b.image.resetPaging()
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    (animation?.drawable as? Animatable)?.start()
+                }
+                updateTitle()
+                updateSpinner()
+                if (playing) scheduleNext()
+            }
+            return
+        }
         if (order.size < 2) {
             if (playing) scheduleNext()
             return
         }
+        val previous = if (!playing && (!currentLoading || showingFirstFrame) && b.image.drawable != null) {
+            PendingPage(current, delta, currentFailed)
+        } else null
         pos = neighborPos(delta)
         handler.removeCallbacks(advance)
-        loadCurrent(delta, slideAxis)
+        loadCurrent(delta, slideAxis, previous)
     }
 
-    private fun loadCurrent(direction: Int = 0, slideAxis: Boolean? = null) {
+    private fun loadCurrent(direction: Int = 0, slideAxis: Boolean? = null, previous: PendingPage? = null) {
         val token = ++loadToken
+        pendingPage = null
+        showingFirstFrame = false
         currentFailed = false
         b.image.resetPaging()
         (animation?.drawable as? Animatable)?.stop()
@@ -346,6 +375,9 @@ class ImageViewerActivity : TwigActivity() {
             } else null
             val showResult = {
                 if (token == loadToken) {
+                    val preserveViewport = showingFirstFrame
+                    pendingPage = null
+                    showingFirstFrame = false
                     currentLoading = false
                     currentFailed = failed
                     updateSpinner()
@@ -356,8 +388,8 @@ class ImageViewerActivity : TwigActivity() {
                         failedSinceLastImage.clear()
                         when (result) {
                             PageResult.Failed -> showFailedPage(showPlaceholder = true)
-                            is PageResult.Animated -> showAnimation(result.image)
-                            is PageResult.Still -> show(result.image)
+                            is PageResult.Animated -> showAnimation(result.image, preserveViewport)
+                            is PageResult.Still -> if (shown !== result.image) show(result.image)
                         }
                         onCurrentReady()
                     }
@@ -381,15 +413,24 @@ class ImageViewerActivity : TwigActivity() {
             return
         }
         // After a committed drag, keep the incoming first frame visible while animation initializes.
-        if (cached != null && slideAxis == null && !playing) show(cached.image)
+        if (cached != null && slideAxis == null && !playing) {
+            showingFirstFrame = true
+            show(cached.image)
+        } else {
+            pendingPage = previous
+        }
         currentLoading = true; updateSpinner()
+        val load = loadPage(file, explicit, cached?.image)
         lifecycleScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) { decodePage(file, explicit, cached?.image) }
-            }.getOrNull()
+            val result = load.await()
             ensureActive()
             if (token != loadToken) return@launch // already switched to a different image
-            val page = result ?: PageResult.Failed
+            // Animation initialization can fail after a valid prefetched frame was displayed.
+            val page = when {
+                result != null && result != PageResult.Failed -> result
+                !playing && cached != null -> PageResult.Still(cached.image)
+                else -> PageResult.Failed
+            }
             if (explicit && !playing && page == PageResult.Failed && !isFinishing &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
                 OpenFiles.openWith(this@ImageViewerActivity, file, forceChooser = true, mime = "image/*")
@@ -399,9 +440,32 @@ class ImageViewerActivity : TwigActivity() {
             }
             if (page != PageResult.Failed) unreadableImages.remove(path)
             else if (result != null && !explicit) unreadableImages.add(path)
-            if (page is PageResult.Still) cache.put(path, CachedImage(page.image))
             display(page)
         }
+    }
+
+    private fun loadPage(file: XFile, explicit: Boolean, firstFrame: Decoded? = null): Deferred<PageResult?> {
+        val path = file.path
+        val load = pageLoads.getOrPut(path) {
+            lifecycleScope.async {
+                try {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) { decodePage(file, explicit, firstFrame) }
+                    }.getOrNull()
+                    ensureActive()
+                    // A canceled page turn can still warm the cache for the next swipe.
+                    if (result is PageResult.Still && images.any { it === file }) {
+                        cache.put(path, CachedImage(result.image))
+                    }
+                    result
+                } finally {
+                    pageLoads.remove(path)
+                    updateSpinner()
+                }
+            }
+        }
+        updateSpinner()
+        return load
     }
 
     private fun needsAnimationCheck(file: XFile, explicit: Boolean): Boolean =
@@ -469,7 +533,7 @@ class ImageViewerActivity : TwigActivity() {
         shown?.let { show(it) }
     }
 
-    private fun showAnimation(image: AnimatedImage) {
+    private fun showAnimation(image: AnimatedImage, preserveViewport: Boolean = false) {
         (animation?.drawable as? Animatable)?.stop()
         animation = image
         shown = null
@@ -478,7 +542,9 @@ class ImageViewerActivity : TwigActivity() {
         val extra = if (autoFit) screenFitRotation(drawable.intrinsicWidth, drawable.intrinsicHeight) else 0
         // Detach before wrapping: ImageView clears the old drawable's callback on replacement.
         b.image.setImageDrawable(null)
-        b.image.setAnimatedImage(if (extra == 0) drawable else RotatedImageDrawable(drawable), image.actual)
+        b.image.setAnimatedImage(
+            if (extra == 0) drawable else RotatedImageDrawable(drawable), image.actual, preserveViewport,
+        )
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) (drawable as? Animatable)?.start()
     }
 
@@ -501,23 +567,23 @@ class ImageViewerActivity : TwigActivity() {
             for (file in neighbors) {
                 if (token != loadToken) break
                 val path = file.path
-                if (cache.get(path) != null || path in unreadableImages || !prefetching.add(path)) continue
+                if (cache.get(path) != null || path in unreadableImages || path in pageLoads || !prefetching.add(path)) continue
                 updateSpinner()
                 try {
                     val checkAnimation = needsAnimationCheck(file, explicit)
-                    val result = runCatching {
+                    val result = if (!checkAnimation) {
+                        loadPage(file, explicit).await()
+                    } else runCatching {
                         withContext(Dispatchers.IO) {
                             val firstFrame = decodeImage(this@ImageViewerActivity, file)
-                            when {
-                                firstFrame != null -> PageResult.Still(firstFrame)
-                                checkAnimation -> decodePage(file, explicit)
-                                else -> PageResult.Failed
-                            }
+                            if (firstFrame != null) PageResult.Still(firstFrame) else decodePage(file, explicit)
                         }
                     }.getOrNull()
                     if (token == loadToken) {
                         when (result) {
-                            is PageResult.Still -> cache.put(path, CachedImage(result.image, previewOnly = checkAnimation))
+                            is PageResult.Still -> if (checkAnimation) {
+                                cache.put(path, CachedImage(result.image, previewOnly = true))
+                            }
                             PageResult.Failed -> if (!explicit) unreadableImages.add(path)
                             is PageResult.Animated, null -> Unit
                         }
@@ -531,7 +597,8 @@ class ImageViewerActivity : TwigActivity() {
     }
 
     private fun updateSpinner() {
-        b.loading.visibility = if (currentLoading || prefetching.isNotEmpty()) View.VISIBLE else View.GONE
+        b.loading.visibility =
+            if (currentLoading || pageLoads.isNotEmpty() || prefetching.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun scheduleNext() {

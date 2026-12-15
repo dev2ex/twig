@@ -60,6 +60,12 @@ included in configuration backups. Pickers use the shared order and visibility a
 filter to their supported actions. `StripGrid` resets GridLayout specs when moving
 existing views and assigns cells from visible order during measurement, since
 automatic placement counts GONE children.
+Share defaults to hidden. It uses the active pane's checked entries or current
+entry and is enabled only when the targets are all readable files. It opens the
+Android share sheet.
+New text file defaults to hidden. Tapping creates and opens a text file in the active
+pane’s current directory, and holding creates a folder. Both gestures use the same
+creation flows as New, with the tap and long-press actions reversed.
 Duplicate defaults to hidden; tapping confirms editable copy names, while holding
 copies selected entries immediately into their own parents with `_1`, `_2`, … suffixes.
 Holding Rename applies the same numbering as an immediate rename of the originals.
@@ -71,12 +77,31 @@ requests the second page after metadata finishes loading, falling back to Basic
 for one-page cards. Quit is appended to the default action order and hidden by
 default; tapping uses the menu confirmation policy, while holding quits immediately.
 
+## File and folder menus
+
+The main menu and Settings open the same File and Folder dialog for single-entry
+long-press menus. Dragging a handle changes the order shared by both columns.
+Shared actions have independent visibility checkboxes. Actions that apply to just
+one entry type leave the other column blank. Both panes and regular treemap tiles
+use these choices. Availability depends on the entry and source capabilities.
+Specialized actions such as SQL queries, index import, package management and storage grants
+keep their original slots when configurable actions move. Visibility is applied
+after ordering, so hidden items leave no gaps. The selected-items review action in a
+multi-selection menu follows the File or Folder visibility setting for the
+long-pressed item. The menu title shows the selected count.
+Menus start in their built-in order, with Select all / none, Select and the
+selected-items review hidden by default. Reset restores the draft defaults,
+and OK saves the order and both columns to `twig_prefs` for configuration backups.
+
 ## Settings and recreation
 
 Settings: `SettingsActivity` (a hand-written standalone settings page: display / grid
 view / thumbnails, no preference library). Date displays use the configured format through
 `Format`. The default follows the system region independently of the app language.
 Search date filters use the system region for editable dates and their labels.
+File sizes and row counts use digits 0–9. Arabic date displays and search date
+fields use 0–9 while retaining the system region's date order. The in-app Arabic
+language option requests Latin digits for numbers formatted by Android resources.
 `Prefs.toolbarAtBottom` defaults off;
 `ToolbarPlacement` moves the existing browser toolbar below content and matches
 navigation-bar tint to its background. Main and share-picker screens follow it;
@@ -89,6 +114,7 @@ until the tree top, then close the screen or confirm exit (two separate choices)
 Legacy `exit_on_back=true` maps to Exit;
 false/absent maps to Close until an explicit choice is saved. Back-triggered exits
 always require confirmation; explicit exit shortcuts ask only with active tasks.
+Both paths request removal of the current task from Android Recents when exiting.
 Music keeps its long-press Shuffle exit shortcut.
 Layout-affecting preferences (row height,
 grid, thumbnails) go through `Prefs.uiSignature` — `MainActivity.onResume` compares the

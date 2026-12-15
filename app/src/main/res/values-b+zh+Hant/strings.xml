@@ -358,6 +358,7 @@
     <string name="compare_save_unsupported">該來源無法儲存(restic 快照與壓縮包下次打不開)</string>
     <string name="compare_open_failed">兩側中有一側連不上</string>
     <string name="open_as">開啟為…</string>
+    <string name="open_as_archive">以壓縮包方式開啟</string>
     <string name="open_type_hex">十六進位</string>
     <string name="open_type_audio">音訊</string>
     <string name="open_type_archive">壓縮檔</string>
@@ -368,6 +369,7 @@
     <string name="viewer_theme">配色</string>
     <string name="viewer_theme_follow_app">跟隨應用（Twig）</string>
     <string name="viewer_wrap">自動換行</string>
+    <string name="viewer_markdown_soft_breaks">保留軟換行</string>
     <string name="viewer_line_numbers">行號</string>
     <string name="viewer_load_external_resources">載入外部資源</string>
     <string name="viewer_enable_javascript">啟用 JavaScript</string>
@@ -1135,6 +1137,12 @@
     <string name="info_link_target">指向</string>
     <string name="info_unavailable">無法取得</string>
     <string name="info_permissions">權限</string>
+    <string name="info_edit_permissions">編輯權限</string>
+    <string name="info_edit_unix_id">編輯 %1$s</string>
+    <string name="info_invalid_unix_id">請輸入 0 到 %1$s 的整數。</string>
+    <string name="info_permission_owner">擁有者</string>
+    <string name="info_permission_group">群組</string>
+    <string name="info_permission_others">其他使用者</string>
     <string name="info_accessed">存取時間</string>
     <string name="info_changed">狀態變更時間</string>
     <string name="info_selinux_context">SELinux 上下文</string>
@@ -1149,6 +1157,8 @@
     <string name="transfer_retry_detail">僅重試未完成的項目。已完成的檔案會略過；支援時續傳未完成的檔案。</string>
     <string name="transfer_failed_target">目標：%1$s</string>
     <string name="transfer_skip_failed">略過此項目</string>
+    <string name="transfer_skip_future_failures">跳過後續失敗項目</string>
+    <string name="transfer_failed_items_skipped">已跳過 %1$d 個失敗項目</string>
     <string name="dialog_reset">重設</string>
     <string name="settings_unix_permissions_octal">以八進位顯示權限</string>
     <string name="settings_unix_permissions_octal_desc">開啟顯示 0755，關閉顯示 rwxr-xr-x。僅影響檔案清單。</string>
@@ -1412,6 +1422,7 @@
     <string name="index_import_limit">索引超過儲存空間限制。</string>
     <string name="index_title">索引</string>
     <string name="index_local_source">本機檔案</string>
+    <string name="index_media_store">系統媒體庫</string>
     <string name="index_delete">刪除索引</string>
     <string name="index_delete_exclude">從後續掃描中排除</string>
     <string name="index_go_to_directory">跳至所在目錄</string>
@@ -1423,4 +1434,6 @@
     <string name="sqlite_add_row">新增資料列</string>
     <string name="sqlite_delete_row_confirm">要從資料庫刪除這筆資料嗎？</string>
     <string name="index_instant_empty">沒有已儲存的索引</string>
+    <string name="settings_entry_menu">檔案和資料夾選單</string>
+    <string name="entry_menu_empty">沒有可顯示的選單項目</string>
 </resources>

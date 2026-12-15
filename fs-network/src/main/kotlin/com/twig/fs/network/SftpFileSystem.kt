@@ -958,15 +958,18 @@ class SftpFileSystem(
         return XFile(scheme, path, false, isSymbolicLink = true, linkTarget = target)
     }
 
-    override fun applyMetadata(file: XFile, attributes: TransferAttributes): MetadataResult {
+    // SETSTAT sends UID and GID together, so independent edits must read and write the pair in order.
+    private val metadataLock = Any()
+
+    override fun applyMetadata(file: XFile, attributes: TransferAttributes): MetadataResult = synchronized(metadataLock) {
         if (attributes.mode == null && attributes.uid == null && attributes.gid == null && attributes.modified == null)
-            return MetadataResult(true)
+            return@synchronized MetadataResult(true)
         val sp = serverPath(file.path)
         val current = retry { it.lstat(sp) }
         val ownerChange = (attributes.uid != null && attributes.uid != (current.uid.toLong() and 0xFFFFFFFFL)) ||
             (attributes.gid != null && attributes.gid != (current.gid.toLong() and 0xFFFFFFFFL))
         // SFTP v3 SETSTAT follows symlinks; never use it to change the link's target.
-        if (current.type == FileMode.Type.SYMLINK) return MetadataResult(!ownerChange)
+        if (current.type == FileMode.Type.SYMLINK) return@synchronized MetadataResult(!ownerChange)
         fun set(owner: Boolean) {
             val builder = FileAttributes.Builder()
             if (owner) builder.withUIDGID(attributes.uid?.toInt() ?: current.uid, attributes.gid?.toInt() ?: current.gid)
@@ -988,7 +991,7 @@ class SftpFileSystem(
         if (ownerChange && attributes.mode != null && attributes.mode!! and 0xC00 != 0) {
             retry { it.setattr(sp, FileAttributes.Builder().withPermissions(attributes.mode!! and 0xFFF).build()) }
         }
-        return MetadataResult(complete, attributes.modified != null, attributes.modified?.let { it / 1000 * 1000 })
+        MetadataResult(complete, attributes.modified != null, attributes.modified?.let { it / 1000 * 1000 })
     }
 
     override fun setModifiedTime(file: XFile, time: Long): Boolean = runCatching {

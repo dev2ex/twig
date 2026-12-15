@@ -28,7 +28,11 @@ class LanguagePrefTest {
 
     @Test
     fun `selecting a regional language keeps its full tag and selected label`() {
-        for ((tag, label) in listOf("pt-BR" to "Português (Brasil) (Brazilian Portuguese)", "zh-Hant" to "繁體中文 (Traditional Chinese)")) {
+        for ((tag, label) in listOf(
+            "ar-u-nu-latn" to "العربية (Arabic)",
+            "pt-BR" to "Português (Brasil) (Brazilian Portuguese)",
+            "zh-Hant" to "繁體中文 (Traditional Chinese)",
+        )) {
             LanguagePref.apply(LanguagePref.labels(context).indexOf(label))
             assertEquals(tag, AppCompatDelegate.getApplicationLocales().toLanguageTags())
             assertEquals(label, LanguagePref.labels(context)[LanguagePref.current()])
@@ -43,6 +47,7 @@ class LanguagePrefTest {
             "zh-HK" to "繁體中文 (Traditional Chinese)", "zh-Hant-HK" to "繁體中文 (Traditional Chinese)",
             "zh-Hans-TW" to "简体中文 (Simplified Chinese)", "id-ID" to "Bahasa Indonesia (Indonesian)",
             "hi-IN" to "हिन्दी (Hindi)", "ar-EG" to "العربية (Arabic)", "ar-SA" to "العربية (Arabic)",
+            "sv-SE" to "Svenska (Swedish)",
             "tr-TR" to "Türkçe (Turkish)", "vi-VN" to "Tiếng Việt (Vietnamese)",
         )) {
             assertEquals(tag, label, LanguagePref.labels(context)[LanguagePref.indexOf(Locale.forLanguageTag(tag))])
@@ -57,7 +62,7 @@ class LanguagePrefTest {
         for ((tag, delete) in listOf(
             "de" to "Löschen", "es" to "Eliminar", "fr" to "Supprimer", "it" to "Elimina",
             "pt-BR" to "Excluir", "id" to "Hapus", "ja" to "削除", "ko" to "삭제",
-            "zh-Hant" to "刪除",
+            "zh-Hant" to "刪除", "sv" to "Radera",
             "hi" to "हटाएँ", "ar" to "حذف", "tr" to "Sil", "vi" to "Xóa",
         )) {
             val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }

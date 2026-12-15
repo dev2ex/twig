@@ -1,0 +1,5 @@
+- Wi-Fi sharing supports folder drag-and-drop and asks how to handle upload conflicts.
+- Open APKs, split APK bundles and installed apps as archives from the long-press menu.
+- Libre reads RAR with unrar5j, including on sources with efficient random access.
+- Fix restic repositories on SAF, zstd frames with unknown or large decoded sizes, Markdown code scrolling and range selection across search result folders.
+- Reduce APK size by removing zstd’s C++ runtime.

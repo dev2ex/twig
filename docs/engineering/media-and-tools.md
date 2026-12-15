@@ -9,6 +9,9 @@ Update this reference in place when behavior changes.
 Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 `MediaPlayerActivity` (ExoPlayer + ffmpeg software audio decoding).
 
+Android property files such as `build.prop` open in the built-in text viewer
+with configuration syntax highlighting and can be edited when writable.
+
 HTML opens in the built-in preview by default. WebView streams the full document
 directly from its filesystem backend. With automatic encoding, Twig samples up to
 8 KiB from that same stream. The pencil prepares the source view on demand,
@@ -31,6 +34,23 @@ use the shared Save as flow and Twig directory picker. HTTP(S) downloads use
 the Website transfer flow after external resource consent, without bookmark credentials
 or WebView cookies.
 
+Markdown preview displays soft line breaks as spaces by default, including within
+list items. The preview menu can preserve them as visible breaks across Markdown files.
+Explicit Markdown line breaks always render as breaks.
+Markdown preview renders common inline and block HTML tags with a limited set
+of formatting, link and image attributes. Markdown and HTML images are capped
+at the available content width and keep their aspect ratio when scaled down.
+Markdown tables size columns by their content, with each cell capped at the
+available viewport width after padding. After page load and when the viewport
+width changes, Twig tries narrower text columns and keeps widths that preserve
+the initial row heights. A layout budget bounds the measurements. Wide tables
+scroll horizontally. Images are capped at 240 CSS pixels or the available
+viewport width after padding, whichever is smaller. The Markdown content
+security policy authorizes only Twig's table layout script.
+Fenced code blocks scroll as a whole. Each line aligns to
+its reading edge across the full content width. The first strong character in
+the block determines which edge is visible on open, defaulting to the left.
+
 Images opened from the Index tree page through the displayed images in that directory;
 both ordinary and indexed search results page through their result images, including
 different directories. The pane retains the exact row keys and owner heading for viewer
@@ -44,6 +64,14 @@ Scoped index searches survive their owner rows being temporarily hidden during t
 reauthorization; only the final list prunes searches whose owners really disappeared.
 Missing results never fall back to revealing the real source path. Indexed usage maps
 also remain in map mode after viewing an image.
+
+Videos opened with the built-in player from pane index search or instant index
+search show the player and loading indicator immediately. The player resolves
+the current source and reads the live directory entry in the background before
+looking up resume progress. The player shares its background loading and failure
+handling with Continue Watching. Other index entries show a cancellable loading
+dialog before dispatch, including while detecting an unknown type or reading a
+playlist. Both search surfaces resolve live entries through the same source check.
 
 External and embedded text subtitles share an SDR text overlay above the video
 surface. For HDR decoder input, the overlay caps the largest sRGB channel at 128
@@ -65,6 +93,11 @@ moves the current and cached adjacent images together with a 12 dp gap. A short 
 returns to the current image unless released with a fling in the same direction.
 For an uncached adjacent image, a committed swipe keeps the current image visible
 with a loading indicator, then slides in the new image when decoding finishes.
+A reverse page swipe while the current image is still visible cancels the pending
+manual turn and preserves the visible image's zoom and pan. The pending load
+continues with the loading indicator visible and caches a successfully decoded
+still image without changing the displayed page. Still-image prefetch and
+foreground loading share an in-flight decode for the same path.
 If loading fails during manual browsing, the viewer stays on that page and shows
 a dark gray square fitted to the viewport. The square supports the same zoom, pan,
 and swipe transitions as other images. Once prefetch or foreground decoding
@@ -76,8 +109,11 @@ The image viewer plays GIF and animated WebP on Android 9+ using the platform de
 Android 7/8 and image comparison retain static frames. Animation decoders stay
 outside the bitmap cache. Neighbor prefetch caches a static first frame for
 animated formats so the incoming page follows the drag. Twig opens the animation
-decoder when the page is selected. Pause playback when leaving the foreground or
-switching images; never overlay static hi-res regions on live frames.
+decoder when the page is selected. During manual browsing, a displayed first
+frame can be paged away from while the decoder initializes. If the animation
+starts, it keeps the first frame's viewport. If initialization fails, keep the
+cached first frame when available. Pause playback when leaving the foreground
+or switching images; never overlay static hi-res regions on live frames.
 Rotation wraps the live drawable and forwards invalidations. Detach the previous
 drawable before wrapping it, so ImageView does not clear the new callback chain.
 
@@ -187,8 +223,14 @@ Where the directory itself comes from is its own problem, see
 ## Thumbnails and app icons
 
 Thumbnails: `Thumbs` (the engine). Two cache layers: an in-memory LruCache and a
-100 MB disk LRU under `cacheDir/thumbs`; the key is md5(name:size:mtime) and is
-**path-independent** (moving a file or remounting still hits, changing it invalidates).
+100 MB disk LRU under `cacheDir/thumbs`. Most file thumbnails use the path-independent
+key md5(name:size:mtime), so moving or remounting can reuse them.
+HTML thumbnails come from the WebView favicon callback when the user opens the
+page. WebView handles inline image URLs directly. The cache key includes source,
+path, size and modification time because relative icons can differ across directories. Rows read this cache without opening
+the HTML or fetching a favicon. A favicon replaces the ordinary file icon at the
+same size and keeps the file out of the thumbnail-only grid. The preview's
+permission controls remote icon loads.
 There used to be an optional "share a `.thumbnails` folder next to the file" layer;
 it was removed entirely on 2026-08-06. Network images are gated by a preference —
 when off, only the embedded EXIF thumbnail in the JPEG header is read; PDFs need a

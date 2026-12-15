@@ -60,8 +60,10 @@ bar the database is the last segment. Up from a SQLite table or result frames it
 database row. Up from that row frames its containing directory when available.
 Filesystem operations resume when a filesystem row is selected.
 `TreeIndentation` subtracts the shallowest visible depth from display indentation,
-with a shared 250 ms transition; partially visible rows retain their depth, and
-properties cards use their owner's depth. Grid cells retain their full width.
+with a shared 250 ms transition. It updates during normal scrolling. While the
+scrollbar is held, the offset stays fixed and updates on release. Partially visible rows
+retain their depth, and properties cards use their owner's depth. Grid cells
+retain their full width.
 `Prefs.autoTreeIndent` defaults on, has a settings-only toggle, participates in
 `uiSignature` and is backed up with `twig_prefs`. Actual node depths never change.
 Expanding a directory reuses its cached children immediately, then re-lists in the background
@@ -156,6 +158,16 @@ Android/data authorization indicators use IO-free path/root hints while renderin
 canonical identity and grant checks remain in the access layer. Streaming search starts
 its refresh interval after each rebuild so a slow rebuild cannot trigger a repaint
 for every subsequent hit.
+Completed deletions remove confirmed entries from pane search results, including
+descendants for backends with hierarchical paths. Pending hits from a running
+search use the same filter, and partial batches remove only successful targets.
+When a pane update displaces the first visible row, the next surviving visible
+row keeps its screen offset. If the viewport loses all its rows, the nearest
+surviving neighbor takes its place. Explicit navigation takes precedence.
+
+Long filenames in pane and instant index search results keep the earliest literal
+match in view. Nearby matches are retained as width permits, with an ellipsis at
+each omitted edge. The row still refers to the full filename.
 
 ## Directory counts
 
@@ -201,6 +213,9 @@ When a location is opened under a hidden source, the pane shows a temporary
 directory row with a loading indicator. The pane enables directory operations
 after the listing succeeds. Failure or Back restores the previous selection,
 and later navigation can supersede the pending listing.
+Instant search also opens archives without a visible tree row in a temporary
+top-level row. System Back dismisses the row and restores the previous tree and
+selection, just as for a temporary directory.
 
 Expanded favorites, services and document trees temporarily hide their children.
 Websites use list rows even in grid mode. Document-tree order uses full document URIs.
@@ -233,6 +248,11 @@ Files also support size and extension sorting. Extension sorting uses natural na
 within an extension.
 
 ## List and grid views
+
+Scrollable panes show a transient scrollbar while scrolling. Its square-cornered
+thumb sits flush against the right edge, has a 44dp minimum height, widens inward
+while held, and can be dragged to jump through the list or grid. Touches away
+from the thumb continue to reach the file rows.
 
 Grid view (independent of the thumbnail preference): the same RecyclerView switches to
 a `GridLayoutManager` and mixes spans — ordinary rows take a full span, file cells take
@@ -273,6 +293,15 @@ media track details are enumerated with media3's `MetadataRetriever`).
 In RTL locales, property labels start on the right, including rows with LTR values.
 Copy icons sit to the left of their values, with separate spans for text and icon.
 Hex digests read left to right and wrap at invisible boundaries within the value.
+The Unix tab offers an inline pencil, sized like the path copy icon, beside the
+permission value for eligible local and SFTP entries. Its dialog groups
+`r`, `w`, and `x` by owner, group, and others
+and shows the resulting octal mode. Saving preserves special mode bits, verifies
+the stored mode, and refreshes the property card and the parent listing.
+The UID and GID rows use the same pencil for independent numeric edits.
+Each dialog starts with the current ID and accepts values through 4294967294.
+The other ID is preserved. A successful save refreshes the displayed ownership
+and mode, including any special bits the filesystem clears during the change.
 **No-full-read rule**: anything requiring a full file read is not fetched automatically
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.

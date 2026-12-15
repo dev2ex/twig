@@ -362,6 +362,7 @@
     <string name="compare_save_unsupported">Этот источник нельзя сохранить (снимки и архивы restic нельзя будет открыть повторно)</string>
     <string name="compare_open_failed">Не удалось связаться с одной из двух сторон</string>
     <string name="open_as">Открыть как…</string>
+    <string name="open_as_archive">Открыть как архив</string>
     <string name="open_type_hex">Шестнадцатеричный вид</string>
     <string name="open_type_audio">Аудио</string>
     <string name="open_type_archive">Архив</string>
@@ -372,6 +373,7 @@
     <string name="viewer_theme">Цветовая схема</string>
     <string name="viewer_theme_follow_app">Как в приложении (Twig)</string>
     <string name="viewer_wrap">Перенос слов</string>
+    <string name="viewer_markdown_soft_breaks">Сохранять мягкие переносы строк</string>
     <string name="viewer_line_numbers">Номера строк</string>
     <string name="viewer_load_external_resources">Загрузить внешние ресурсы</string>
     <string name="viewer_enable_javascript">Включить JavaScript</string>
@@ -1169,6 +1171,12 @@
     <string name="info_link_target">Указывает на</string>
     <string name="info_unavailable">Недоступно</string>
     <string name="info_permissions">Права доступа</string>
+    <string name="info_edit_permissions">Изменить права доступа</string>
+    <string name="info_edit_unix_id">Изменить %1$s</string>
+    <string name="info_invalid_unix_id">Введите целое число от 0 до %1$s.</string>
+    <string name="info_permission_owner">Владелец</string>
+    <string name="info_permission_group">Группа</string>
+    <string name="info_permission_others">Остальные</string>
     <string name="info_accessed">Последний доступ</string>
     <string name="info_changed">Изменение состояния</string>
     <string name="info_selinux_context">Контекст SELinux</string>
@@ -1184,6 +1192,8 @@
     <string name="transfer_retry_detail">Повторяются только незавершённые операции. Готовые файлы пропускаются; частично записанные продолжаются, если это поддерживается.</string>
     <string name="transfer_failed_target">Назначение: %1$s</string>
     <string name="transfer_skip_failed">Пропустить этот элемент</string>
+    <string name="transfer_skip_future_failures">Пропускать последующие ошибки</string>
+    <string name="transfer_failed_items_skipped">Пропущено элементов с ошибками: %1$d</string>
     <string name="dialog_reset">Сбросить</string>
     <string name="settings_unix_permissions_octal">Права в восьмеричном виде</string>
     <string name="settings_unix_permissions_octal_desc">Включено: 0755; выключено: rwxr-xr-x. Только для списка файлов.</string>
@@ -1446,6 +1456,7 @@
     <string name="index_import_limit">Индекс превышает лимит хранилища.</string>
     <string name="index_title">Индекс</string>
     <string name="index_local_source">Локальные файлы</string>
+    <string name="index_media_store">Системная медиатека</string>
     <string name="index_delete">Удалить индекс</string>
     <string name="index_delete_exclude">Исключить из будущих сканирований</string>
     <string name="index_go_to_directory">Перейти в содержащую папку</string>
@@ -1457,4 +1468,6 @@
     <string name="sqlite_add_row">Добавить строку</string>
     <string name="sqlite_delete_row_confirm">Удалить эту строку из базы данных?</string>
     <string name="index_instant_empty">Нет сохранённых индексов</string>
+    <string name="settings_entry_menu">Меню файлов и папок</string>
+    <string name="entry_menu_empty">Нет пунктов меню для отображения</string>
 </resources>

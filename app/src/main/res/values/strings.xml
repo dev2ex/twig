@@ -173,6 +173,7 @@
     <string name="language_id" translatable="false">Bahasa Indonesia (Indonesian)</string>
     <string name="language_hi" translatable="false">हिन्दी (Hindi)</string>
     <string name="language_ar" translatable="false">العربية (Arabic)</string>
+    <string name="language_sv" translatable="false">Svenska (Swedish)</string>
     <string name="language_tr" translatable="false">Türkçe (Turkish)</string>
     <string name="language_vi" translatable="false">Tiếng Việt (Vietnamese)</string>
     <string name="action_settings">Settings</string>
@@ -384,6 +385,7 @@
     <string name="compare_save_unsupported">This source can\'t be saved (restic snapshots and archives can\'t be reopened later)</string>
     <string name="compare_open_failed">Couldn\'t reach one of the two sides</string>
     <string name="open_as">Open as…</string>
+    <string name="open_as_archive">Open as archive</string>
     <string name="open_type_hex">Hex</string>
     <string name="open_type_audio">Audio</string>
     <string name="open_type_archive">Archive</string>
@@ -396,6 +398,7 @@
     <string name="viewer_theme">Color scheme</string>
     <string name="viewer_theme_follow_app">Follow app (Twig)</string>
     <string name="viewer_wrap">Word wrap</string>
+    <string name="viewer_markdown_soft_breaks">Preserve soft line breaks</string>
     <string name="viewer_line_numbers">Line numbers</string>
     <string name="viewer_load_external_resources">Load external resources</string>
     <string name="viewer_enable_javascript">Enable JavaScript</string>
@@ -1218,6 +1221,8 @@
     <string name="transfer_retry_detail">Retry only unfinished items. Completed files are skipped; partial files resume when supported.</string>
     <string name="transfer_failed_target">Target: %1$s</string>
     <string name="transfer_skip_failed">Skip this item</string>
+    <string name="transfer_skip_future_failures">Skip later failures</string>
+    <string name="transfer_failed_items_skipped">Failed items skipped: %1$d</string>
     <string name="root_drag_to_reorder">Drag to reorder</string>
     <string name="root_reorder_hint">Drag the handles to reorder both panes.</string>
     <string name="conn_section_login">Sign-in</string>
@@ -1239,6 +1244,12 @@
     <string name="info_link_target">Points to</string>
     <string name="info_unavailable">Unavailable</string>
     <string name="info_permissions">Permissions</string>
+    <string name="info_edit_permissions">Edit permissions</string>
+    <string name="info_edit_unix_id">Edit %1$s</string>
+    <string name="info_invalid_unix_id">Enter a whole number from 0 to %1$s.</string>
+    <string name="info_permission_owner">Owner</string>
+    <string name="info_permission_group">Group</string>
+    <string name="info_permission_others">Others</string>
     <string name="info_uid">UID</string>
     <string name="info_gid">GID</string>
     <string name="info_accessed">Accessed</string>
@@ -1516,6 +1527,7 @@
     <string name="index_import_limit">The index exceeds the storage limit.</string>
     <string name="index_title">Index</string>
     <string name="index_local_source">Local files</string>
+    <string name="index_media_store">System media library</string>
     <string name="index_delete">Delete index</string>
     <string name="index_delete_exclude">Exclude from future scans</string>
     <string name="index_go_to_directory">Go to containing directory</string>
@@ -1527,4 +1539,6 @@
     <string name="sqlite_add_row">Add row</string>
     <string name="sqlite_delete_row_confirm">Delete this row from the database?</string>
     <string name="index_instant_empty">No saved indexes</string>
+    <string name="settings_entry_menu">File and folder menus</string>
+    <string name="entry_menu_empty">No menu items to show</string>
 </resources>

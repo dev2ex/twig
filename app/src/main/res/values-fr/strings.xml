@@ -349,6 +349,7 @@
     <string name="compare_save_unsupported">Source non enregistrable (instantanés restic et archives non réouvrables plus tard)</string>
     <string name="compare_open_failed">Un des côtés est inaccessible</string>
     <string name="open_as">Ouvrir en tant que…</string>
+    <string name="open_as_archive">Ouvrir comme archive</string>
     <string name="open_type_hex">Hexadécimal</string>
     <string name="open_type_webpage">Page web</string>
     <string name="open_type_any">Tout type (*/*)</string>
@@ -357,6 +358,7 @@
     <string name="viewer_theme">Palette de couleurs</string>
     <string name="viewer_theme_follow_app">Suivre l\'application (Twig)</string>
     <string name="viewer_wrap">Retour à la ligne</string>
+    <string name="viewer_markdown_soft_breaks">Conserver les sauts de ligne souples</string>
     <string name="viewer_line_numbers">Numéros de ligne</string>
     <string name="viewer_load_external_resources">Charger les ressources externes</string>
     <string name="viewer_enable_javascript">Activer JavaScript</string>
@@ -1116,6 +1118,8 @@
     <string name="transfer_retry_detail">Réessaie uniquement les éléments inachevés. Les fichiers terminés sont ignorés et les transferts partiels reprennent si possible.</string>
     <string name="transfer_failed_target">Destination : %1$s</string>
     <string name="transfer_skip_failed">Ignorer cet élément</string>
+    <string name="transfer_skip_future_failures">Ignorer les échecs suivants</string>
+    <string name="transfer_failed_items_skipped">Éléments en échec ignorés : %1$d</string>
     <string name="dialog_reset">Réinitialiser</string>
     <string name="settings_unix_permissions_octal">Afficher les permissions en octal</string>
     <string name="settings_unix_permissions_octal_desc">Activé : 0755 ; désactivé : rwxr-xr-x. Uniquement dans les listes de fichiers.</string>
@@ -1376,6 +1380,7 @@
     <string name="index_import_limit">L’index dépasse la limite de stockage.</string>
     <string name="index_title">Index</string>
     <string name="index_local_source">Fichiers locaux</string>
+    <string name="index_media_store">Médiathèque système</string>
     <string name="index_delete">Supprimer l’index</string>
     <string name="index_delete_exclude">Exclure des analyses ultérieures</string>
     <string name="index_go_to_directory">Aller au dossier contenant</string>
@@ -1387,4 +1392,12 @@
     <string name="sqlite_add_row">Ajouter une ligne</string>
     <string name="sqlite_delete_row_confirm">Supprimer cette ligne de la base de données ?</string>
     <string name="index_instant_empty">Aucun index enregistré</string>
+    <string name="info_edit_permissions">Modifier les permissions</string>
+    <string name="info_edit_unix_id">Modifier %1$s</string>
+    <string name="info_invalid_unix_id">Saisissez un nombre entier compris entre 0 et %1$s.</string>
+    <string name="info_permission_owner">Propriétaire</string>
+    <string name="info_permission_group">Groupe</string>
+    <string name="info_permission_others">Autres</string>
+    <string name="settings_entry_menu">Menus des fichiers et des dossiers</string>
+    <string name="entry_menu_empty">Aucun élément de menu à afficher</string>
 </resources>

@@ -148,7 +148,7 @@ pub(super) fn signature(meta: &Metadata) -> Option<Signature> {
         use std::os::unix::fs::MetadataExt;
         let (sec, nsec) = (meta.mtime(), meta.mtime_nsec()).max((meta.ctime(), meta.ctime_nsec()));
         Some(Signature {
-            fingerprint: format!("{}:{}:{sec}:{nsec}", meta.dev(), meta.ino()),
+            fingerprint: format!("v2:{}:{}:{sec}:{nsec}", meta.dev(), meta.ino()),
             changed_sec: sec,
             changed_nsec: nsec,
         })
@@ -160,28 +160,15 @@ pub(super) fn signature(meta: &Metadata) -> Option<Signature> {
     }
 }
 
-pub(super) fn is_compatible(path: &Path) -> bool {
-    let probe = || -> Result<bool> {
-        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        db.execute_batch("BEGIN")?;
-        let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        let format: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
-        if version != 11 || format != 1415006535 {
-            return Ok(false);
-        }
-        db.prepare("SELECT portable_signature FROM index_directories LIMIT 0")?;
-        Ok(true)
-    };
-    match probe() {
-        Ok(compatible) => compatible,
-        Err(error) => {
-            eprintln!(
-                "twig-index: cannot reuse {}: {error}; scanning live",
-                path.display()
-            );
-            false
-        }
+pub(super) fn is_compatible(path: &Path) -> rusqlite::Result<bool> {
+    // A writable, non-creating probe lets SQLite recover a hot rollback journal.
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    db.execute_batch("BEGIN IMMEDIATE")?;
+    if !crate::has_portable_header(&db)? {
+        return Ok(false);
     }
+    db.prepare("SELECT portable_signature FROM index_directories LIMIT 0")?;
+    Ok(true)
 }
 
 /// Freeze only directory/link reuse data before the writer mutates the main tables.

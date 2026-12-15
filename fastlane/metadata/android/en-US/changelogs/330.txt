@@ -1,0 +1,1 @@
+Web search replaces the Baidu preset with Tencent Yuanbao. The Search action falls back to instant search when indexed search is unavailable. Search results keep filename matches visible, and opening indexed results shows loading feedback immediately. The image viewer preserves paging and zoom while GIF or animated WebP starts, and keeps the cached first frame if playback fails.

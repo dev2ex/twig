@@ -1,0 +1,1 @@
+Build and import file indexes for offline browsing, instant search, and space analysis. Browse SQLite views and edit rows or run confirmed SQL changes on local databases. Add Swedish, a home-screen search shortcut, Git line counts, and optional file sharing in the action panel. Improve HTML previews, image paging, and archive transfers.

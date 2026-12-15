@@ -79,6 +79,27 @@ class RangeSelectionTest {
         assertEquals(listOf(first.file, directory.file, last.file), adapter.selectedItems())
     }
 
+    @Test fun `search range crosses directories within the same result group`() {
+        val adapter = adapter()
+        val first = node("/photos/a.jpg").copy(searchGroupKey = "search")
+        val folder = node("/other/folder", directory = true).copy(searchGroupKey = "search")
+        val child = node("/other/folder/child.jpg", depth = 2)
+        val sameDirectory = node("/photos/z.jpg").copy(searchGroupKey = "search")
+        val last = node("/other/z.jpg").copy(searchGroupKey = "search")
+        val ordinary = first.copy(searchGroupKey = null)
+        val otherSearch = node("/photos/result.jpg").copy(searchGroupKey = "other search")
+        adapter.submitList(listOf(ordinary, first, folder, child, sameDirectory, last, otherSearch))
+
+        adapter.toggleSelection(first)
+        assertFalse(adapter.selectRangeTo(child))
+        assertFalse(adapter.selectRangeTo(ordinary))
+        assertFalse(adapter.selectRangeTo(otherSearch))
+        assertTrue(adapter.selectRangeTo(sameDirectory))
+        assertEquals(listOf(first.file, folder.file, sameDirectory.file), adapter.selectedItems())
+        assertTrue(adapter.selectRangeTo(last))
+        assertEquals(listOf(first.file, folder.file, sameDirectory.file, last.file), adapter.selectedItems())
+    }
+
     @Test fun `empty and cleared selection cannot start a range and unchecked anchor removes a range`() {
         val adapter = adapter()
         val rows = (0..4).map { node("/photos/$it.jpg") }

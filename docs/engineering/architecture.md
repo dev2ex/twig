@@ -63,6 +63,13 @@ so its cost includes that transfer. SFTP stable sync requires its advertised fsy
 ## Unix metadata
 
 `UnixMetadataSource` (`core-fs/UnixMetadata.kt`) is a read-only capability for Unix properties.
+The permission editor uses the separate `UnixMetadataWrite` capability on native
+local and SFTP regular files and directories. Local eligibility requires app
+ownership or configured elevation. The filesystem may still reject a mode change.
+UID and GID edits use the same writer for SFTP and native local paths with active
+root access. The filesystem or server decides which ownership changes it accepts.
+SFTP sends both IDs in one SETSTAT request, so metadata writes serialize the
+read and update of the pair on each connection.
 Local storage uses an injected Android `lstat` reader, with root/Shizuku fallback only for
 failed reads. On API 27 and later, ordinary native entries reuse the millisecond
 modification time from lstat. A combined read/write access check handles fully
@@ -108,7 +115,8 @@ its listing size must still describe the followed stream for copy/resume checks.
 | `:core-fs` | Pure JVM: `XFile` / `FileSystem` / `FsRegistry` / `CopyEngine` |
 | `:fs-local` | `LocalFileSystem` (java.io.File) + `priv/` privileged fallback (`PrivilegedShell`, shared by root and Shizuku) |
 | `:fs-archive` | `ArchiveFileSystem` base + Zip (read/write, auto-detects GBK) / 7z (read-only) / tar (read-only, entries read by offset slicing) / gz·xz·bz2·zst (`SingleFileSystem`, one entry, stacks into tar.gz; zstd's decoder is injected by `:app` because this module is plain JVM); `ArchiveWriter` packing (zip/7z/tar.gz) across backends; encrypted archives (`ZipAes`/`ZipCrypto`/`ZipWriter`) |
-| `:fs-archive-rar` | `RarFileSystem` (RAR4 + RAR5, read-only). **A separate module purely for licensing** — junrar is non-free and only ships in the full flavor, see [docs/lessons/rar-and-fdroid.md](../lessons/rar-and-fdroid.md) |
+| `:fs-archive-rar` | Read-only RAR4 + RAR5 through junrar, full only |
+| `:fs-archive-unrar5j` | Read-only, single-volume RAR4 + RAR5 through unrar5j, libre only. Supports seekable remote sources, solid entries and encryption. RAR4 PPMd and some legacy filters are unsupported. |
 | `:fs-network` | `FtpFileSystem` / `SftpFileSystem` (SSHJ) / `WebDavFileSystem` (hand-written PROPFIND) / `S3FileSystem` (hand-written SigV4 + REST) / `JellyfinFileSystem` (Jellyfin + Emby, read-only virtual tree) |
 | `:fs-smb` | `SmbFileSystem` — libsmb2 via NDK/JNI, read/write |
 | `:fs-restic` | Read-only decrypting reader for restic repositories (pure Kotlin) |

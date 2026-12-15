@@ -1,5 +1,4 @@
 import java.util.Properties
-import com.android.build.gradle.internal.api.BaseVariantOutputImpl
 
 plugins {
     alias(libs.plugins.android.application)
@@ -54,8 +53,7 @@ require(buildAbis.isNotEmpty() && buildAbis.all { it in setOf("armeabi-v7a", "ar
     "abis must be a comma-separated list of armeabi-v7a, arm64-v8a or x86_64"
 }
 
-// Optional in both distributions; ordinary builds keep NFS out of the dependency graph.
-val withNfs = providers.gradleProperty("withNfs").map { it.toBooleanStrict() }.getOrElse(false)
+val nfsEnabled = providers.gradleProperty("withNfs").map { it.toBooleanStrict() }.getOrElse(true)
 
 // Optional translation filter, e.g. -Planguages=zh or -Planguages=en,ja.
 // Use Android resource qualifiers (pt-rBR, b+zh+Hant); unqualified resources
@@ -78,8 +76,8 @@ android {
         applicationId = "com.twig.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 328
-        versionName = "1.18.4"
+        versionCode = 333
+        versionName = "1.19.0"
         vectorDrawables.useSupportLibrary = true
         languages?.let { resourceConfigurations += it }
         // AGP rejects having both `ndk.abiFilters` and `splits.abi` set at once, so
@@ -93,28 +91,17 @@ android {
         externalNativeBuild { cmake { arguments("-DANDROID_STL=none") } }
     }
 
-    // Distribution channels: libre drops RAR (junrar is under the UnRAR
-    // license, non-free, F-Droid rejects it); full is the self-built / self-
-    // distributed complete build. **They differ in RAR alone** — don't sneak
-    // other differences into these two flavors.
-    // See AGENTS.md "RAR and F-Droid".
+    // Distribution channels use separate RAR backends so F-Droid can exclude junrar.
     flavorDimensions += "distribution"
     productFlavors {
         register("full") { dimension = "distribution"; isDefault = true }
         register("libre") { dimension = "distribution" }
     }
 
-    sourceSets.getByName("main") {
-        java.srcDir(if (withNfs) "src/withNfs/kotlin" else "src/withoutNfs/kotlin")
-        if (withNfs) res.srcDir("src/withNfs/res")
-    }
-
-    if (withNfs) {
-        applicationVariants.all {
-            outputs.all {
-                val output = this as BaseVariantOutputImpl
-                output.outputFileName = output.outputFileName.replace(".apk", "-nfs.apk")
-            }
+    listOf("full", "libre").forEach { flavor ->
+        sourceSets.getByName(flavor) {
+            java.srcDir(if (nfsEnabled) "src/withNfs/kotlin" else "src/withoutNfs/kotlin")
+            if (nfsEnabled) res.srcDir("src/withNfs/res")
         }
     }
 
@@ -239,11 +226,12 @@ dependencies {
     implementation(project(":core-fs"))
     implementation(project(":fs-local"))
     implementation(project(":fs-archive"))
-    "fullImplementation"(project(":fs-archive-rar")) // full only; see src/libre/.../RarSupport.kt for libre
+    "fullImplementation"(project(":fs-archive-rar"))
+    "libreImplementation"(project(":fs-archive-unrar5j"))
     implementation(project(":fs-network"))
     implementation(libs.okhttp) // Already shipped by fs-network; website downloads share its TLS policy.
     implementation(project(":fs-smb"))
-    if (withNfs) implementation(project(":fs-nfs"))
+    if (nfsEnabled) implementation(project(":fs-nfs"))
     implementation(project(":fs-restic"))
     implementation(project(":fs-zstd"))
     implementation(project(":git-lite"))

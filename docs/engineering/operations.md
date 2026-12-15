@@ -11,7 +11,11 @@ rather than visible adapter rows. Checks span directories and survive view
 recreation; folding clears checks for rows that disappear, while other visible branches
 retain theirs. Aliases share one check. The path-bar count and file context menus open a selection review
 with individual removal and Clear all, including when the path bar is hidden. Directory checkbox cycles and virtual select-all
-affect only their branch; range selection stays within displayed siblings.
+affect only their branch. The folder long-press menu offers Select all / none when
+the folder has displayed children. It toggles those direct children and follows
+the folder menu visibility setting. Range selection stays within displayed siblings
+or a single group of search results. Within a search group, ranges follow display
+order across directories.
 Copy to clipboard clears the source pane's checks. The clipboard bar is hidden while
 either pane has checked files and returns when all checks are cleared, retaining its contents.
 The refresh button in the action strip is the pane's reset: it re-reads the listings
@@ -46,6 +50,16 @@ destination files fail rather than being replaced by directories. Flat compressi
 rejects duplicate top-level names; archive writing rejects duplicate/conflicting entry
 paths in all formats, keeping an existing archive intact on failure. Destination
 selection still uses the opposite pane’s current directory, independently of its checks.
+
+In internal storage, single rename, new text file and new folder keep the name
+dialog open when the destination already exists. The warning appears below the
+input and clears when the user edits the name.
+
+Local rename supports changing only capitalization. When the destination resolves
+to the source spelling, the parent listing must confirm that there is only one
+matching entry. If a direct rename leaves the spelling unchanged, Twig renames
+through a temporary sibling and attempts to restore the original name if the
+final rename fails.
 
 ## File comparison
 
@@ -234,8 +248,10 @@ before reporting success. Retries replay the stream to find entries, skip comple
 writes and resume owned partials; they do not seek backward in compressed input.
 Extraction uses ordinary background copy work, including
 conflicts, cancellation, progress and retries. Archive-entry copies also benefit from
-the shared read batch. Small files (up to 64 KiB) copy on the transfer thread; larger
-streams retain the pipelined reader.
+the shared read batch. Selecting the archive row copies the original file even when
+the archive is expanded. The mounted root can still serve as the destination.
+Small files (up to 64 KiB) copy on the transfer thread; larger streams retain the
+pipelined reader. Both paths combine short reads before writing to the destination.
 
 Outgoing system sharing sends directly readable local files and known-size remote
 files up to 512 KiB directly. If a batch includes a larger or unknown-size nonlocal
@@ -263,6 +279,8 @@ Archive opening probes the header before falling back to the suffix and mounts s
 archives in the tree. SQLite follows the usual read-only tree path. External fallbacks
 use the selected category's MIME type on both the intent and its Twig stream URI.
 **Any type** immediately offers external apps with `*/*`.
+APK files, split APK bundles and installed app rows also offer **Open as archive**
+directly in their long-press menus to browse the package in the tree.
 
 File launcher shortcuts offer the built-in types plus **Default app** and **Other app**.
 Default app uses the app configured for the file extension when available, then falls
@@ -301,8 +319,9 @@ for background progress; cancellation stops between backend calls. `TrashFileSys
 expands in the pane. Child listings validate the payload directory once and reuse
 one no-follow stat per child for display metadata. The resident panes share a root
 probe on resume after volume discovery. A root probe rebuilds rows only when it
-changes what a pane displays. `TrashDialogs` restores or purges entries. No privileged, SAF or
-network fallback for recycling. See [trash safety](../lessons/trash.md).
+changes what a pane displays. `TrashDialogs` restores or purges entries and refreshes
+expanded trash directories while retaining surviving branches and the current directory.
+No privileged, SAF or network fallback for recycling. See [trash safety](../lessons/trash.md).
 
 ## Transfer retries
 
@@ -310,7 +329,10 @@ Transfer retries: failed copy/move/sync operations offer “Retry unfinished ite
 the failure dialog, along with the exact failing destination and “Skip this item”. Outside
 touches must not dismiss this dialog or discard its partial files. Skipping
 continues the remaining entries and keeps the skipped source (including its containing move
-directory); repeated failures identify the next entry independently. `TransferCheckpoint` belongs
+directory); repeated failures identify the next entry independently. During extraction, checking
+“Skip later failures” and choosing “Skip this item” also skips subsequent failed entries that can
+be skipped individually. Archive stream failures without an entry still stop the operation.
+Completion feedback reports the number of failed entries skipped. `TransferCheckpoint` belongs
 to that operation in memory only; there is no task history or persisted queue. Completed roots/files are skipped on retry; owned UUID
 `.twigpart` siblings retain partial bytes until retry, success, cancellation or dismissal.
 `ResumableWrite` is an explicit optional capability (local direct paths, FTP, SFTP, SMB1/2/3, NFSv3/v4);
