@@ -121,10 +121,13 @@ class LargeEditorActivityTest {
         assertEquals("Bhello\n", activity.editor.windowText)
     }
 
-    @Test fun `quick tab keeps the scrolled viewport and restores editor focus`() {
+    @Test fun `quick tab and history follow an edit without resetting the viewport`() {
         val editor = activity.editor
-        val tab = views(activity.window.decorView as ViewGroup).filterIsInstance<android.widget.ImageButton>()
-            .single { it.contentDescription == activity.getString(R.string.editor_tab) }
+        val actions = views(activity.window.decorView as ViewGroup).filterIsInstance<android.widget.ImageButton>()
+        fun key(label: Int) = actions.single { it.contentDescription == activity.getString(label) }
+        val tab = key(R.string.editor_tab)
+        val undo = key(R.string.large_editor_undo)
+        val redo = key(R.string.large_editor_redo)
         val rows = "row\n".repeat(80)
         editor.onCreateInputConnection(EditorInfo())!!.commitText(rows, 1)
         assertTrue(editor.finishComposition())
@@ -147,6 +150,24 @@ class LargeEditorActivityTest {
             assertEquals(top, editor.viewportByte)
             assertTrue(editor.hasFocus())
             assertEquals("\tow\n", editor.windowText.substring((caret / 2).toInt(), (caret / 2).toInt() + 4))
+
+            undo.isFocusableInTouchMode = true
+            assertTrue(undo.requestFocus())
+            undo.performClick()
+            await { redo.isEnabled && editor.windowText == rows + "hello\n" }
+            editor.draw(canvas)
+            assertEquals(top, editor.viewportByte)
+            assertEquals(caret, editor.caretByte)
+            assertTrue(editor.hasFocus())
+
+            editor.scrollViewport(0f, -100_000f)
+            editor.draw(canvas)
+            assertEquals(0L, editor.viewportByte)
+            redo.performClick()
+            await { !redo.isEnabled && editor.windowText[(caret / 2).toInt()] == '\t' }
+            editor.draw(canvas)
+            assertTrue(editor.viewportByte > 0)
+            assertEquals(caret, editor.caretByte)
         } finally {
             bitmap.recycle()
         }

@@ -808,7 +808,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             lineEnding, duplicate, down) ?: return at
         require(!fullText || result.size <= EditorLimits.FULL_TEXT_BYTES) { message(R.string.editor_text_limit) }
         checkDocumentSource()
-        document.commitBatch(revision, result)
+        document.commitBatch(revision, result, changedFrom)
         highlighter?.invalidate(changedFrom, document.revision)
         cursor = caret
         return caret
@@ -871,7 +871,8 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         checkDocumentSource()
         require(!fullText || prepared.result.snapshot.size <= EditorLimits.FULL_TEXT_BYTES) { message(R.string.editor_text_limit) }
         prepared.spool.seal()
-        if (document.commitBatch(prepared.revision, prepared.result.snapshot)) {
+        if (document.commitBatch(prepared.revision, prepared.result.snapshot,
+                prepared.result.previews.firstOrNull()?.start ?: 0L)) {
             resources.add(prepared.spool); batchSpools.add(prepared.spool)
             highlighter = null
         } else prepared.spool.close()

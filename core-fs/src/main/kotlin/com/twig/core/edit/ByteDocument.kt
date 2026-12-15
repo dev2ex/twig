@@ -182,8 +182,9 @@ class ByteDocument(source: ByteReader, private val additions: EditSpool, private
     init { require(source.size >= 0 && historyLimit >= 0) }
     private var root = PieceNode.leaf(Piece(source, 0, source.size))
     private var saved = root
-    private val undo = ArrayDeque<ByteSnapshot>()
-    private val redo = ArrayDeque<ByteSnapshot>()
+    private data class HistoryEntry(val snapshot: ByteSnapshot, val changedFrom: Long)
+    private val undo = ArrayDeque<HistoryEntry>()
+    private val redo = ArrayDeque<HistoryEntry>()
     var revision = 0L
         private set
     val size: Long get() = root?.size ?: 0
@@ -194,37 +195,47 @@ class ByteDocument(source: ByteReader, private val additions: EditSpool, private
     fun savedSnapshot() = ByteSnapshot(saved)
     fun retainedSources(): Set<ByteReader> = buildSet {
         addAll(snapshot().sources()); addAll(savedSnapshot().sources())
-        undo.forEach { addAll(it.sources()) }; redo.forEach { addAll(it.sources()) }
+        undo.forEach { addAll(it.snapshot.sources()) }; redo.forEach { addAll(it.snapshot.sources()) }
     }
     fun replace(start: Long, delete: Long, bytes: ByteArray) {
         require(start in 0..size && delete >= 0 && delete <= size - start)
         Math.addExact(size - delete, bytes.size.toLong())
         if (delete == 0L && bytes.isEmpty()) return
         val added = if (bytes.isEmpty()) null else PieceNode.leaf(Piece(additions, additions.append(bytes), bytes.size.toLong()))
-        if (historyLimit > 0) { undo.addLast(snapshot()); if (undo.size > historyLimit) undo.removeFirst() }
-        redo.clear()
+        rememberChange(start)
         val (before, remaining) = PieceNode.split(root, start)
         val (_, after) = PieceNode.split(remaining, delete)
         root = PieceNode.join(PieceNode.join(before, added), after)
         revision++
     }
     /** Publish a prepared batch only against the exact revision it was built from. */
-    fun commitBatch(expectedRevision: Long, snapshot: ByteSnapshot): Boolean {
+    fun commitBatch(expectedRevision: Long, snapshot: ByteSnapshot, changedFrom: Long = 0): Boolean {
         check(revision == expectedRevision) { "Document changed during replacement" }
         if (snapshot.root === root) return false
-        if (historyLimit > 0) { undo.addLast(snapshot()); if (undo.size > historyLimit) undo.removeFirst() }
-        redo.clear(); root = snapshot.root; revision++
+        rememberChange(changedFrom)
+        root = snapshot.root; revision++
         return true
     }
     fun batchBuilder(snapshot: ByteSnapshot = snapshot(), spool: EditSpool = additions, maxBytes: Long = Long.MAX_VALUE) = BatchBuilder(snapshot, spool, maxBytes)
 
-    fun undo(): Boolean {
-        if (undo.isEmpty()) return false
-        redo.addLast(snapshot()); root = undo.removeLast().root; revision++; return true
+    private fun rememberChange(changedFrom: Long) {
+        if (historyLimit > 0) {
+            undo.addLast(HistoryEntry(snapshot(), changedFrom))
+            if (undo.size > historyLimit) undo.removeFirst()
+        }
+        redo.clear()
     }
-    fun redo(): Boolean {
-        if (redo.isEmpty()) return false
-        undo.addLast(snapshot()); root = redo.removeLast().root; revision++; return true
+    fun undo(): Boolean = undoChange() != null
+    fun redo(): Boolean = redoChange() != null
+    fun undoChange(): Long? = restoreChange(undo, redo)
+    fun redoChange(): Long? = restoreChange(redo, undo)
+
+    private fun restoreChange(from: ArrayDeque<HistoryEntry>, to: ArrayDeque<HistoryEntry>): Long? {
+        val entry = from.pollLast() ?: return null
+        to.addLast(HistoryEntry(snapshot(), entry.changedFrom))
+        root = entry.snapshot.root
+        revision++
+        return entry.changedFrom
     }
     fun discardChanges() { root = saved; undo.clear(); redo.clear(); revision++ }
     fun markSaved(snapshot: ByteSnapshot) { saved = snapshot.root }

@@ -250,7 +250,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     fun show(window: TextWindow, encoding: Charset, cursor: Long = window.start, rolling: Boolean = false,
         preserveViewport: Boolean = false, retainSyntax: Boolean = rolling,
-        initialHighlight: List<CodeHighlighter.Token>? = null) {
+        initialHighlight: List<CodeHighlighter.Token>? = null, revealCaret: Boolean = !preserveViewport) {
         val syntax = if (retainSyntax) syntaxSources() else emptyList()
         val previousX = offsetX
         val previousY = offsetY
@@ -304,8 +304,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             ensureLayout()
             offsetX = if (wrap) 0f else previousX.coerceIn(0f, maxOffsetX())
             offsetY = previousY.coerceIn(0f, maxOffsetY())
-            reveal = false
         }
+        reveal = revealCaret
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(this)
         invalidate()
         onTextReady?.invoke()

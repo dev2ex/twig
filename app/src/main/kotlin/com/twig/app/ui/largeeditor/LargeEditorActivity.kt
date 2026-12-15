@@ -1016,14 +1016,15 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun show(window: TextWindow, cursor: Long = window.start, preserveViewport: Boolean = false,
-        initialHighlight: List<CodeHighlighter.Token>? = null) {
+        initialHighlight: List<CodeHighlighter.Token>? = null, revealCaret: Boolean = !preserveViewport) {
         windowOffset = window.start
         editor.documentSize = fileSize; editor.bom = session.documentBom
         editor.lineEnding = session.lineEnding
         editor.allowSelectAll = session.fullText
         editor.reserveLineNumberWidth(session.lineNumberWidthHint)
         editor.textBudget = if (session.fullText) (com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES - fileSize) / 2 else Long.MAX_VALUE
-        editor.show(window, session.documentCharset, cursor, preserveViewport = preserveViewport, initialHighlight = initialHighlight)
+        editor.show(window, session.documentCharset, cursor, preserveViewport = preserveViewport,
+            initialHighlight = initialHighlight, revealCaret = revealCaret)
         updateStatus(); syncScrollBar()
     }
     private fun highlight() {
@@ -1196,14 +1197,25 @@ open class LargeEditorActivity : TwigActivity() {
     private fun history(redo: Boolean) {
         if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized) return
         if (!editor.finishComposition()) return
+        editor.stopScrolling()
+        val start = editor.windowStart
         invalidateSearch(); searchRange = null
         searchScope = SearchScope.FILE
         updateScopeButton()
         run({
-            if (redo) document.redo() else document.undo()
-            val at = windowOffset.coerceAtMost(document.size)
-            Triple(window(at), document.size, document.dirty)
-        }) { (window, size, dirty) -> fileSize = size; uiDirty = dirty; show(window) }
+            val changedFrom = (if (redo) document.redoChange() else document.undoChange()) ?: return@run null
+            val caret = changedFrom.coerceIn(documentBom.toLong(), document.size)
+            cursor = caret
+            val retained = if (caret >= start && caret - start < TextWindow.WINDOW_BYTES) window(start) else null
+            val restored = retained?.takeIf { caret < it.end || caret == document.size }
+                ?: window((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong()))
+            Triple(restored, document.size, caret)
+        }) { outcome ->
+            val (window, size, caret) = outcome ?: return@run
+            fileSize = size; uiDirty = session.document.dirty
+            if (editor.editable && searchPanel.visibility != View.VISIBLE) editor.requestFocus()
+            show(window, caret, preserveViewport = window.start == start, revealCaret = true)
+        }
     }
     private fun save(replace: Boolean) {
         if (readOnlyVisible || busy || saveAs.isSaving || !session.writable) return

@@ -19,6 +19,7 @@ Move act on the logical line at the caret, including wrapped text. Each command
 commits one undo step and keeps the caret at the same column on the target line.
 Line operations rearrange snapshot pieces and keep the separator between swapped lines.
 The quick Undo and Redo buttons are dimmed and disabled when their history is empty.
+Undo and Redo move the caret to the start of the change and scroll as needed to reveal it.
 
 ## Document modes
 
