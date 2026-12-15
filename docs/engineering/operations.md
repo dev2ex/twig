@@ -51,6 +51,10 @@ rejects duplicate top-level names; archive writing rejects duplicate/conflicting
 paths in all formats, keeping an existing archive intact on failure. Destination
 selection still uses the opposite pane’s current directory, independently of its checks.
 
+In internal storage, single rename, new text file and new folder keep the name
+dialog open when the destination already exists. The warning appears below the
+input and clears when the user edits the name.
+
 Local rename supports changing only capitalization. When the destination resolves
 to the source spelling, the parent listing must confirm that there is only one
 matching entry. If a direct rename leaves the spelling unchanged, Twig renames

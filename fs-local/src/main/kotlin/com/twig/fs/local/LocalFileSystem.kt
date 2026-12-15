@@ -5,6 +5,7 @@ import com.twig.core.DirectNewFileWrite
 import com.twig.core.FileSystem
 import com.twig.core.FsRegistry
 import com.twig.core.FsException
+import com.twig.core.NameConflictException
 import com.twig.core.XFile
 import com.twig.core.UnixMetadata
 import com.twig.core.UnixMetadataSource
@@ -400,12 +401,12 @@ class LocalFileSystem(
         if (dst.exists() || readLink(dst.path) != null) {
             if (src.name == newName || !src.name.equals(newName, ignoreCase = true) ||
                 !renameCaseAlias(src, dst)
-            ) throw FsException("Target already exists: $newName")
+            ) throw NameConflictException(newName)
         } else if (!src.renameTo(dst)) {
             val privFs = fallback ?: throw FsException("Rename failed: ${file.path}")
             // dst.exists() above can be a false negative on a path we cannot stat,
             // so the privileged path re-checks before moving — never silently replace.
-            if (privFs.exists(dst.path)) throw FsException("Target already exists: $newName")
+            if (privFs.exists(dst.path)) throw NameConflictException(newName)
             if (!privFs.rename(src.path, dst.path)) throw FsException("Rename failed: ${file.path}")
             changed?.invoke(src.absolutePath)
             changed?.invoke(dst.absolutePath)

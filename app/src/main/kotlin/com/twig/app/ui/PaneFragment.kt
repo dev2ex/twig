@@ -22,6 +22,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -65,10 +66,12 @@ import com.twig.core.CopyEngine
 import com.twig.fs.archive.ArchiveWriter
 import com.twig.core.FsException
 import com.twig.core.FsRegistry
+import com.twig.core.NameConflictException
 import com.twig.core.SourceLayout
 import com.twig.core.XFile
 import com.twig.core.isMutable
 import com.twig.core.isWritableDir
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -2076,19 +2079,18 @@ class PaneFragment : Fragment() {
     private fun performNewFolder(dir: XFile) {
         if (!dir.isWritableDir()) return
         val input = EditText(requireContext()).apply { hint = getString(R.string.common_name) }
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.action_new_folder)
-            .setView(input)
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isEmpty()) return@setPositiveButton
-                runIo({ FsRegistry.of(dir).mkdir(dir, name) }) {
-                    viewModel.invalidate(dir); viewModel.refresh()
-                }
-            }
-            .create().showNameInput(input)
+        showFileNameDialog(R.string.action_new_folder, input, operation = { name ->
+            val fs = FsRegistry.of(dir)
+            if (dir.isLocalNameTaken(name)) throw NameConflictException(name)
+            fs.mkdir(dir, name)
+        }) {
+            viewModel.invalidate(dir)
+            viewModel.refresh()
+        }
     }
+
+    private fun XFile.isLocalNameTaken(name: String): Boolean =
+        scheme == "file" && FsRegistry.of(this).stat(java.io.File(path, name).path) != null
 
     /**
      * Create an empty text file inside [dir], then jump straight into editing — creating an empty file is itself useless,
@@ -2102,28 +2104,18 @@ class PaneFragment : Fragment() {
             hint = getString(R.string.common_name)
             setText(preset)
         }
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.action_new_text)
-            .setView(input)
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isEmpty()) return@setPositiveButton
-                var created: XFile? = null
-                runIo({
-                    val fs = FsRegistry.of(dir)
-                    // For most implementations createFile is just path concatenation, but SAF really does create a document,
-                    // so call it once and use the resulting target all the way down.
-                    val target = fs.createFile(dir, name)
-                    if (fs.exists(target)) throw FsException(getString(R.string.new_text_exists, name))
-                    fs.openOutput(target).use { } // Create 0-byte file.
-                    created = target
-                }) {
-                    viewModel.invalidate(dir); viewModel.refresh()
-                    created?.let { TextViewerActivity.start(requireContext(), it, edit = true) }
-                }
-            }
-            .create().showNameInput(input, selectStem = true)
+        showFileNameDialog(R.string.action_new_text, input, selectStem = true, operation = { name ->
+            val fs = FsRegistry.of(dir)
+            if (dir.isLocalNameTaken(name)) throw NameConflictException(name)
+            val target = fs.createFile(dir, name)
+            if (fs.exists(target)) throw NameConflictException(name)
+            fs.openOutput(target).use { }
+            target
+        }) { created ->
+            viewModel.invalidate(dir)
+            viewModel.refresh()
+            TextViewerActivity.start(requireContext(), created, edit = true)
+        }
     }
 
     /** Currently-checked files (for picker hosts to grab multi-selection results); empty when nothing is checked. */
@@ -2325,18 +2317,80 @@ class PaneFragment : Fragment() {
             toast(getString(R.string.apps_read_only)); return
         }
         val input = EditText(requireContext()).apply { setText(target.name) }
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.action_rename)
-            .setView(input)
+        showFileNameDialog(
+            R.string.action_rename, input, selectStem = !target.isDir, unchangedName = target.name,
+            operation = { FsRegistry.of(target).rename(target, it) },
+        ) {
+            adapter.clearSelection()
+            clearMapSelection()
+            viewModel.refresh()
+        }
+    }
+
+    private fun <T> showFileNameDialog(
+        title: Int,
+        input: EditText,
+        selectStem: Boolean = false,
+        unchangedName: String? = null,
+        operation: (String) -> T,
+        onSuccess: (T) -> Unit,
+    ) {
+        val ctx = requireContext()
+        val warning = TextView(ctx).apply {
+            isVisible = false
+            setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.menu_icon_danger))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            val inset = (24 * resources.displayMetrics.density).roundToInt()
+            setPaddingRelative(inset, 0, inset, 0)
+            addView(input)
+            addView(warning)
+        }
+        input.doAfterTextChanged { warning.isVisible = false }
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle(title)
+            .setView(content)
             .setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isEmpty() || name == target.name) return@setPositiveButton
-                runIo({ FsRegistry.of(target).rename(target, name) }) {
-                    adapter.clearSelection(); clearMapSelection(); viewModel.refresh()
-                }
+            .setPositiveButton(R.string.dialog_ok, null)
+            .create().showNameInput(input, selectStem)
+        val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        confirm.setOnClickListener {
+            val name = input.text.toString().trim()
+            if (name.isEmpty() || name == unchangedName) {
+                dialog.dismiss()
+                return@setOnClickListener
             }
-            .create().showNameInput(input, selectStem = !target.isDir)
+            confirm.isEnabled = false
+            cancel.isEnabled = false
+            input.isEnabled = false
+            dialog.setCancelable(false)
+            warning.isVisible = false
+            viewLifecycleOwner.lifecycleScope.launch {
+                val result = try {
+                    withContext(Dispatchers.IO) { operation(name) }
+                } catch (e: NameConflictException) {
+                    warning.text = getString(R.string.new_text_exists, name)
+                    warning.isVisible = true
+                    input.isEnabled = true
+                    confirm.isEnabled = true
+                    cancel.isEnabled = true
+                    dialog.setCancelable(true)
+                    return@launch
+                } catch (e: CancellationException) {
+                    dialog.dismiss()
+                    throw e
+                } catch (e: Exception) {
+                    dialog.dismiss()
+                    toast(e.message.orEmpty())
+                    return@launch
+                }
+                dialog.dismiss()
+                onSuccess(result)
+            }
+        }
     }
 
     fun actionDelete(skipTrashConfirmation: Boolean = false) {

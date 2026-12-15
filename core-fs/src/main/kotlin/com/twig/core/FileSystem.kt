@@ -233,6 +233,9 @@ interface FileSystem {
 /** Unified type for file system operation exceptions. */
 open class FsException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
+/** A file or directory already occupies the requested name. */
+class NameConflictException(name: String) : FsException("Target already exists: $name")
+
 /** Source supporting positional reads (used by the media player for random seek). */
 interface RandomSource : java.io.Closeable {
     /** Read at most [length] bytes from [position] into [buffer]; returns the byte count, or -1 at EOF. */
