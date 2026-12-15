@@ -250,14 +250,6 @@ open class LargeEditorActivity : TwigActivity() {
         }
         toolbar.menu.add(0, R.id.viewer_encoding, 0, R.string.settings_text_charsets).setOnMenuItemClickListener { pickEncoding(); true }
         toolbar.menu.add(R.string.large_editor_convert_utf8).setOnMenuItemClickListener { convertUtf8(); true }
-        toolbar.menu.add(0, R.id.viewer_save, 0, R.string.viewer_save).apply {
-            setIcon(R.drawable.ic_save); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            setOnMenuItemClickListener { save(false); true }
-        }
-        toolbar.menu.add(R.string.large_editor_search).apply {
-            setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            setOnMenuItemClickListener { toggleSearch(); true }
-        }
         undoAction = toolbar.menu.add(R.string.large_editor_undo).apply {
             setIcon(R.drawable.ic_undo)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
@@ -269,6 +261,14 @@ open class LargeEditorActivity : TwigActivity() {
             setOnMenuItemClickListener { history(true); true }
         }
         updateHistoryActions()
+        toolbar.menu.add(0, R.id.viewer_save, 0, R.string.viewer_save).apply {
+            setIcon(R.drawable.ic_save); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener { save(false); true }
+        }
+        toolbar.menu.add(R.string.large_editor_search).apply {
+            setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener { toggleSearch(); true }
+        }
         toolbar.menu.add(R.string.large_editor_start).setOnMenuItemClickListener { load(0); true }
         toolbar.menu.add(R.string.large_editor_end).setOnMenuItemClickListener { loadEnd(); true }
         toolbar.menu.add(0, R.id.viewer_save_as, 0, R.string.save_as).setOnMenuItemClickListener {
@@ -557,17 +557,23 @@ open class LargeEditorActivity : TwigActivity() {
                 } else range to selectedText(range.first, range.second)
             }) { (clipboardRange, text) ->
                 if (action == R.id.web_search) com.twig.app.ui.WebSearch.open(this, text)
-                else try {
-                    val clip = android.content.ClipData.newPlainText(null, text)
-                    if (wholeLine) clip.description.extras = android.os.PersistableBundle().apply {
-                        putBoolean(LargeTextView.CLIPBOARD_LINE, true)
+                else {
+                    try {
+                        val clip = android.content.ClipData.newPlainText(null, text)
+                        if (wholeLine) clip.description.extras = android.os.PersistableBundle().apply {
+                            putBoolean(LargeTextView.CLIPBOARD_LINE, true)
+                        }
+                        (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .setPrimaryClip(clip)
+                    } catch (e: Exception) {
+                        restoreEditorFocus()
+                        error(e)
+                        return@run
                     }
-                    (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                        .setPrimaryClip(clip)
                     if (action == android.R.id.cut && clipboardRange.first < clipboardRange.second) {
                         replaceRange(clipboardRange, "", keepEditPosition = true)
-                    }
-                } catch (e: Exception) { error(e) }
+                    } else restoreEditorFocus()
+                }
             }
         } else if (action == android.R.id.paste || action == LargeTextView.PASTE_LINE || action == LargeTextView.REPLACE_SELECTION) {
             replaceRange(range, value.orEmpty(), keepEditPosition = action != LargeTextView.REPLACE_SELECTION,
@@ -600,6 +606,7 @@ open class LargeEditorActivity : TwigActivity() {
             adjustSearchRange(editRange.first, editRange.second, insertedBytes)
             invalidateSearch()
             fileSize = size; uiDirty = session.document.dirty
+            if (keepEditPosition) restoreEditorFocus()
             show(window, caret, preserveViewport = window.start == start, revealCaret = true)
         }
     }
@@ -608,6 +615,10 @@ open class LargeEditorActivity : TwigActivity() {
         val retained = if (start != null && caret >= start && caret - start < TextWindow.WINDOW_BYTES) window(start) else null
         return retained?.takeIf { caret < it.end || caret == document.size }
             ?: window((caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong()))
+    }
+
+    private fun restoreEditorFocus() {
+        if (editor.editable && searchPanel.visibility != View.VISIBLE) editor.requestFocus()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -732,7 +743,7 @@ open class LargeEditorActivity : TwigActivity() {
                 }
             LineActionOutcome(window, document.size, caret, tokens)
         }) { outcome ->
-            editor.requestFocus()
+            restoreEditorFocus()
             if (outcome == null) return@run
             invalidateSearch()
             searchRange = null
@@ -1257,7 +1268,7 @@ open class LargeEditorActivity : TwigActivity() {
         }) { outcome ->
             val (window, size, caret) = outcome ?: return@run
             fileSize = size; uiDirty = session.document.dirty
-            if (editor.editable && searchPanel.visibility != View.VISIBLE) editor.requestFocus()
+            restoreEditorFocus()
             show(window, caret, preserveViewport = window.start == start, revealCaret = true)
         }
     }

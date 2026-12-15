@@ -70,6 +70,13 @@ class LargeEditorActivityTest {
         .filterIsInstance<android.widget.ImageButton>()
         .single { it.contentDescription == activity.getString(label) }
 
+    private fun clickFocusedQuickButton(label: Int) {
+        val button = quickButton(label)
+        button.isFocusableInTouchMode = true
+        assertTrue(button.requestFocus())
+        assertTrue(button.performClick())
+    }
+
     @Test fun clipboardCommandsUseTheLogicalLineAtACollapsedCaret() {
         val editor = activity.editor
         val input = editor.onCreateInputConnection(EditorInfo())!!
@@ -82,18 +89,20 @@ class LargeEditorActivityTest {
 
         val caret = "first\r\n中".length * 2L
         editor.selectRange(caret, caret)
-        quickButton(android.R.string.copy).performClick()
+        clickFocusedQuickButton(android.R.string.copy)
         await { editor.isEnabled && copied() == "中😀\r\n" }
         assertEquals(caret, editor.caretByte)
+        assertTrue(editor.hasFocus())
 
         assertTrue(input.performContextMenuAction(android.R.id.cut))
         await { editor.isEnabled && editor.windowText == "first\r\nlast" }
         assertEquals("中😀\r\n", copied())
 
         editor.selectRange(editor.documentSize, editor.documentSize)
-        quickButton(android.R.string.cut).performClick()
+        clickFocusedQuickButton(android.R.string.cut)
         await { editor.isEnabled && editor.windowText == "first" }
         assertEquals("last", copied())
+        assertTrue(editor.hasFocus())
         menu(R.string.large_editor_undo)
         await { editor.isEnabled && editor.windowText == "first\r\nlast" }
 
@@ -118,9 +127,10 @@ class LargeEditorActivityTest {
         copyAt(2, "one\n")
         val caretInLast = "one\nla".length * 2L
         editor.selectRange(caretInLast, caretInLast)
-        quickButton(android.R.string.paste).performClick()
+        clickFocusedQuickButton(android.R.string.paste)
         await { editor.isEnabled && editor.windowText == "one\none\nlast" }
         assertEquals(caretInLast + "one\n".length * 2L, editor.caretByte)
+        assertTrue(editor.hasFocus())
 
         copyAt(editor.documentSize, "last")
         editor.selectRange(2, 2)
