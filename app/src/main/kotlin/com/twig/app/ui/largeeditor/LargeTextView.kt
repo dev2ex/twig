@@ -11,6 +11,7 @@ import android.icu.text.BreakIterator
 import android.text.*
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
+import android.text.style.ReplacementSpan
 import android.widget.OverScroller
 import android.util.AttributeSet
 import android.view.*
@@ -45,6 +46,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var totalLineCount: Long? = null
     private var firstStartsLine = false
     private val decoration = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var whitespaceColor: Int
     private val path = Path()
     private var text = SpannableStringBuilder()
     private var page: TextWindow? = null
@@ -171,6 +173,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     fun applyTheme() {
         val theme = CodeColorTheme.resolve(context)
         paint.color = theme.fg; numberPaint.color = theme.fg; numberPaint.alpha = 145
+        whitespaceColor = theme.commentColor
         setBackgroundColor(theme.bg); textDrawing.clear(); clearFollowingRows(); invalidate()
     }
     fun changeTextSize(size: Float, persist: Boolean = true) {
@@ -212,6 +215,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private val watcher = object : TextWatcher, SpanWatcher {
         private fun styleChanged(what: Any) {
+            if (what is TabWidth) return // The layout builder manages tab spans.
             if (what is android.text.style.CharacterStyle || what is android.text.style.ParagraphStyle) {
                 textDrawing.clear()
                 if (what is android.text.style.MetricAffectingSpan || what is android.text.style.ParagraphStyle) layoutDirty = true
@@ -235,6 +239,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         isFocusableInTouchMode = true
         val theme = CodeColorTheme.resolve(context)
         paint.color = theme.fg
+        whitespaceColor = theme.commentColor
         setBackgroundColor(theme.bg)
         // The host overlays its scrollbar; keep ordinary content padding on both sides.
         setPadding(dp(6), dp(2), dp(6), dp(2))
@@ -970,8 +975,11 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             canvas.translate(textLeft - sample.horizontal, top)
             drawSearchHighlights(canvas, row.window, rowLayout, (offsetY - sample.top).toInt(), (offsetY + height - sample.top).toInt(), sample.horizontal)
             if (selected != null && selected.first < row.window.end && selected.second > row.window.start) {
-                path.reset(); rowLayout.getSelectionPath(row.window.indexAt(selected.first), row.window.indexAt(selected.second), path)
+                val start = row.window.indexAt(selected.first)
+                val end = row.window.indexAt(selected.second)
+                path.reset(); rowLayout.getSelectionPath(start, end, path)
                 decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)
+                drawSelectedWhitespace(canvas, rowLayout, start, end, 0, rowLayout.height, sample.horizontal)
             }
             sample.drawing.draw(canvas, rowLayout, 0, rowLayout.height)
             canvas.restore()
@@ -992,6 +1000,13 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private val noWrapWidth = 1_000_000
     private class RtlViewportMargin(width: Int) : LeadingMarginSpan.Standard(width)
+    private class TabWidth(val width: Int) : ReplacementSpan() {
+        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int,
+            fm: Paint.FontMetricsInt?): Int = width
+
+        override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float,
+            top: Int, y: Int, bottom: Int, paint: Paint) = Unit
+    }
 
     private fun Layout.horizontalLineWidth(line: Int): Float {
         val margin = (text as? Spanned)?.takeIf { getParagraphDirection(line) < 0 }
@@ -1001,6 +1016,24 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun buildTextLayout(content: SpannableStringBuilder, layoutWidth: Int, wrapped: Boolean): StaticLayout {
+        val firstTab = content.indexOf('\t')
+        val tabWidth = kotlin.math.round(paint.measureText("  ")).toInt()
+        val covered = if (firstTab >= 0) BooleanArray(content.length) else null
+        for (span in content.getSpans(0, content.length, TabWidth::class.java)) {
+            val index = content.getSpanStart(span)
+            if (covered != null && span.width == tabWidth && content.getSpanEnd(span) == index + 1 &&
+                content.getOrNull(index) == '\t' && !covered[index]) {
+                covered[index] = true
+            } else {
+                content.removeSpan(span)
+            }
+        }
+        if (covered != null) {
+            for (index in firstTab until content.length) {
+                if (content[index] == '\t' && !covered[index])
+                    content.setSpan(TabWidth(tabWidth), index, index + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
         // An unwrapped layout uses a wide canvas. Anchor RTL paragraphs to the visible
         // viewport, or to their own width when longer, so their glyphs remain scrollable.
         for (margin in content.getSpans(0, content.length, RtlViewportMargin::class.java)) content.removeSpan(margin)
@@ -1065,6 +1098,55 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         layoutDirty = true
         invalidate()
     }
+    private fun drawSelectedWhitespace(canvas: Canvas, layout: Layout, start: Int, end: Int,
+        top: Int, bottom: Int, horizontal: Float) {
+        val value = layout.text
+        val right = horizontal + textRight - textLeft
+        val markerSize = paint.textSize * 0.25f
+        val first = layout.getLineForVertical(top)
+        val last = layout.getLineForVertical(bottom)
+        decoration.color = whitespaceColor
+        decoration.strokeWidth = (markerSize * 0.25f).coerceAtLeast(1f)
+        for (line in first..last) {
+            val lineStart = layout.getLineStart(line)
+            val lineEnd = layout.getLineEnd(line)
+            var from = maxOf(start, lineStart)
+            var to = minOf(end, lineEnd)
+            if (from >= to) continue
+            // A visual slice is a contiguous range only on a unidirectional LTR row.
+            if (!wrap && layout.getParagraphDirection(line) > 0 &&
+                (lineStart until lineEnd).none { layout.isRtlCharAt(it) }) {
+                from = maxOf(from, layout.getOffsetForHorizontal(line, horizontal) - 1)
+                to = minOf(to, layout.getOffsetForHorizontal(line, right) + 1)
+            }
+            val y = (layout.getLineTop(line) + layout.getLineBottom(line)) * 0.5f
+            for (index in from until to) {
+                val char = value[index]
+                if (char != ' ' && char != '\t') continue
+                val x = endpointHorizontal(layout, index, true, value)
+                val next = if (layout.getLineForOffset(index + 1) == line) {
+                    endpointHorizontal(layout, index + 1, false, value)
+                } else {
+                    // The next caret belongs to the next visual line.
+                    x + (if (layout.isRtlCharAt(index)) -1 else 1) * paint.measureText(if (char == '\t') "  " else " ")
+                }
+                val center = (x + next) * 0.5f
+                if (center < horizontal - markerSize || center > right + markerSize) continue
+                if (char == ' ') {
+                    canvas.drawCircle(center, y, (markerSize * 0.28f).coerceAtLeast(1f), decoration)
+                } else {
+                    val half = minOf(markerSize, kotlin.math.abs(next - x) * 0.4f)
+                    val direction = if (next < x) -1 else 1
+                    val tip = center + half * direction
+                    val shoulder = tip - half * direction
+                    canvas.drawLine(center - half * direction, y, tip, y, decoration)
+                    canvas.drawLine(shoulder, y - half * 0.6f, tip, y, decoration)
+                    canvas.drawLine(shoulder, y + half * 0.6f, tip, y, decoration)
+                }
+            }
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val l = ensureLayout()
@@ -1096,8 +1178,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (lineStartViewport) canvas.clipRect(0, l.getLineBottom(0), l.width, l.height)
         page?.let { drawSearchHighlights(canvas, it, l, offsetY.toInt(), (offsetY + height - paddingTop - paddingBottom).toInt(), offsetX) }
         if (start != end) {
-            path.reset(); l.getSelectionPath(minOf(start, end), maxOf(start, end), path)
+            val from = minOf(start, end)
+            val to = maxOf(start, end)
+            path.reset(); l.getSelectionPath(from, to, path)
             decoration.color = 0x665A9EFF; canvas.drawPath(path, decoration)
+            drawSelectedWhitespace(canvas, l, from, to, offsetY.toInt(),
+                (offsetY + height - paddingTop - paddingBottom).toInt(), offsetX)
         }
         if (!wrap && horizontalExtent > (textRight - textLeft).coerceAtLeast(1) * 2) {
             textDrawing.draw(canvas, l, offsetY.toInt(), (offsetY + height - paddingTop - paddingBottom).toInt())

@@ -53,6 +53,32 @@ class LargeTextSelectionTest {
         view.selectVisibleRange(offset, offset + 1)
         return view.selectionHandles().single { it.start }.let { it.tipX to it.tipY }
     }
+
+    @Test fun `selected spaces and tabs have distinct marks`() = withView(" \t \t ") { view ->
+        val boundaries = (0L..4L).map { position(view, it).first }
+        view.selectVisibleRange(0, 2)
+        val rowBottom = view.selectionHandles().first().tipY.toInt()
+        val image = draw(view)
+        try {
+            fun markedColumns(index: Int) =
+                (kotlin.math.ceil(boundaries[index]).toInt() until boundaries[index + 1].toInt()).count { x ->
+                    val background = image.getPixel(x, view.paddingTop)
+                    (view.paddingTop + 1 until rowBottom - 1).any { y -> image.getPixel(x, y) != background }
+                }
+            val space = markedColumns(0)
+            assertEquals((boundaries[1] - boundaries[0]) * 2, boundaries[2] - boundaries[1], 1f)
+            assertEquals((boundaries[3] - boundaries[2]) * 2, boundaries[4] - boundaries[3], 1f)
+            assertTrue(space > 0)
+            assertTrue(markedColumns(1) > space)
+            assertEquals(0, markedColumns(2))
+            assertEquals(0, markedColumns(3))
+            view.action(android.R.id.copy)
+            val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            assertEquals(" \t", clipboard.primaryClip!!.getItemAt(0).text.toString())
+        } finally {
+            image.recycle()
+        }
+    }
     private fun drag(view: LargeTextView, handle: LargeTextView.SelectionHandle, target: Pair<Float, Float>, cancel: Boolean = false) {
         val down = SystemClock.uptimeMillis()
         assertTrue(touch(view, MotionEvent.ACTION_DOWN, handle.x, handle.y, down))

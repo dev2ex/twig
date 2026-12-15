@@ -47,7 +47,9 @@ object CodeHighlighter {
     data class Token(val start: Int, val end: Int, val kind: Int, val level: Int = 0)
 
     /** A fixed color scheme. [colors] are indexed by token type. */
-    class Theme(val name: String, val bg: Int, val fg: Int, val colors: IntArray)
+    class Theme(val name: String, val bg: Int, val fg: Int, val colors: IntArray) {
+        val commentColor: Int get() = colors[COMMENT]
+    }
 
     val THEMES = listOf(
         Theme(

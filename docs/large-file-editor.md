@@ -76,6 +76,8 @@ and single-line window rollover delays expensive hit testing until near a window
 
 Selection endpoints live in document coordinates. Long press groups consecutive ASCII letters,
 digits and underscores, and selects one grapheme anywhere else, including combined emoji.
+Tabs display at the width of two spaces. Selected ASCII spaces display dots and selected tabs
+display arrows in the theme's comment color.
 Double tap uses whitespace and VS Code's default ASCII separators and keeps underscores in
 identifiers. Finger jitter preserves the initial selection; dragging beyond it extends the
 selection. Handles can shrink or cross the endpoints.
