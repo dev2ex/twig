@@ -184,7 +184,8 @@ class PdfStripView @JvmOverloads constructor(
     private var selDirty = false
 
     private val scroller = OverScroller(context)
-    private val scrollAxis = ScrollAxisLock(ViewConfiguration.get(context).scaledTouchSlop)
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val scrollAxis = ScrollAxisLock(slop)
 
     private val srcRect = Rect()
     private val dstRect = RectF()
