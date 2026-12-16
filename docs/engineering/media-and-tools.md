@@ -16,6 +16,13 @@ On Android 15 and later, the built-in PDF viewer requests text and highlight
 annotations from the platform renderer for page previews, zoom tiles and
 content-width detection. Annotation coverage depends on the platform renderer.
 Older Android versions use the legacy page render API.
+On all supported versions, PdfBox-Android reads annotation dictionaries from the
+existing seekable descriptor on the PDF worker. Android Canvas draws square,
+circle, line and arrow, polygon, polyline, ink, squiggly and underline annotations
+from their geometry and style properties. Custom appearance streams and line
+captions are outside this overlay. The original PDF is read-only and the
+platform-rendered page stays visible if the overlay fails. Twig excludes
+PDFBox's bundled assets.
 
 HTML opens in the built-in preview by default. WebView streams the full document
 directly from its filesystem backend. With automatic encoding, Twig samples up to

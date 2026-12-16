@@ -1,4 +1,7 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
+import org.gradle.api.file.FileSystemOperations
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
@@ -222,6 +225,39 @@ android {
     }
 }
 
+abstract class StripPdfBoxAssets : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val input: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun stripPdfBoxAssets() {
+        files.sync {
+            from(input)
+            into(output)
+            // Twig only reads COS dictionaries from PDFBox. Canvas draws the annotations.
+            exclude("com/tom_roush/**")
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val stripAssets = tasks.register<StripPdfBoxAssets>(
+            "strip${variant.name.replaceFirstChar { it.uppercaseChar() }}PdfBoxAssets",
+        )
+        variant.artifacts.use(stripAssets)
+            .wiredWithDirectories(StripPdfBoxAssets::input, StripPdfBoxAssets::output)
+            .toTransform(SingleArtifact.ASSETS)
+    }
+}
+
 dependencies {
     implementation(project(":core-fs"))
     implementation(project(":fs-local"))
@@ -238,6 +274,10 @@ dependencies {
 
     // Static SVG rendering; shared by the viewer, image comparison and thumbnails.
     implementation("com.caverock:androidsvg-aar:1.4")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        exclude(group = "org.bouncycastle")
+    }
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
