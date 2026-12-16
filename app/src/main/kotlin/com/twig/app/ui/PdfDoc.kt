@@ -8,6 +8,7 @@ import android.graphics.Point
 import android.graphics.RectF
 import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.RenderParams
 import android.graphics.pdf.models.selection.SelectionBoundary
 import android.net.Uri
 import android.os.Build
@@ -140,12 +141,33 @@ class PdfDoc private constructor(
                     postTranslate(-left, -top)
                 }
                 renderer.openPage(index).use { p ->
-                    p.render(b, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    renderPage(p, b, m)
                 }
                 b.setHasAlpha(false)
                 b
             }.getOrNull()
             onDone(bmp)
+        }
+    }
+
+    private fun renderPage(page: PdfRenderer.Page, bitmap: Bitmap, matrix: Matrix) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            AnnotationRendering.render(page, bitmap, matrix)
+        } else {
+            page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    private object AnnotationRendering {
+        private val params = RenderParams.Builder(PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            .setRenderFlags(
+                RenderParams.FLAG_RENDER_TEXT_ANNOTATIONS or RenderParams.FLAG_RENDER_HIGHLIGHT_ANNOTATIONS,
+            )
+            .build()
+
+        fun render(page: PdfRenderer.Page, bitmap: Bitmap, matrix: Matrix) {
+            page.render(bitmap, null, matrix, params)
         }
     }
 
@@ -262,7 +284,7 @@ class PdfDoc private constructor(
             bmp.eraseColor(Color.WHITE)
             val m = Matrix().apply { setScale(w / pw[index], h / ph[index]) }
             renderer.openPage(index).use { p ->
-                p.render(bmp, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                renderPage(p, bmp, m)
             }
             val px = IntArray(w * h)
             bmp.getPixels(px, 0, w, 0, 0, w, h)

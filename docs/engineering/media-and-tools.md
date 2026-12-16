@@ -12,6 +12,11 @@ Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 Android property files such as `build.prop` open in the built-in text viewer
 with configuration syntax highlighting and can be edited when writable.
 
+On Android 15 and later, the built-in PDF viewer requests text and highlight
+annotations from the platform renderer for page previews, zoom tiles and
+content-width detection. Annotation coverage depends on the platform renderer.
+Older Android versions use the legacy page render API.
+
 HTML opens in the built-in preview by default. WebView streams the full document
 directly from its filesystem backend. With automatic encoding, Twig samples up to
 8 KiB from that same stream. The pencil prepares the source view on demand,
