@@ -8,8 +8,11 @@ import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.RectF
 import android.os.ParcelFileDescriptor
+import android.os.Build
+import android.text.Html
 import android.util.Log
 import com.tom_roush.pdfbox.cos.COSArray
 import com.tom_roush.pdfbox.cos.COSDictionary
@@ -20,12 +23,21 @@ import com.tom_roush.pdfbox.io.RandomAccessRead
 import com.tom_roush.pdfbox.io.ScratchFile
 import com.tom_roush.pdfbox.pdfparser.PDFParser
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
 import java.io.Closeable
 import java.io.EOFException
 import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import java.util.IdentityHashMap
+
+internal data class PdfComment(
+    val author: String?,
+    val text: String,
+    val replies: List<PdfComment> = emptyList(),
+    val anchor: PointF? = null,
+)
 
 /** Draw annotations outside the platform renderer's display flags on the same page tile. */
 internal class PdfAnnotations private constructor(private val document: PDDocument) : Closeable {
@@ -45,14 +57,7 @@ internal class PdfAnnotations private constructor(private val document: PDDocume
             val box = page.cropBox
             val canvas = Canvas(bitmap)
             canvas.concat(matrix)
-            when (page.rotation) {
-                90 -> canvas.translate(box.height, 0f)
-                180 -> canvas.translate(box.width, box.height)
-                270 -> canvas.translate(0f, box.width)
-            }
-            canvas.rotate(page.rotation.toFloat())
-            canvas.translate(-box.lowerLeftX, box.upperRightY)
-            canvas.scale(1f, -1f)
+            canvas.concat(pageTransform(page))
             canvas.clipRect(box.lowerLeftX, box.lowerLeftY, box.upperRightX, box.upperRightY)
             for (i in 0 until annotations.size()) {
                 try {
@@ -68,10 +73,192 @@ internal class PdfAnnotations private constructor(private val document: PDDocume
         }
     }
 
+    private fun pageTransform(page: PDPage): Matrix {
+        val box = page.cropBox
+        return Matrix().apply {
+            setScale(1f, -1f)
+            postTranslate(-box.lowerLeftX, box.upperRightY)
+            postRotate(page.rotation.toFloat())
+            when (page.rotation) {
+                90 -> postTranslate(box.height, 0f)
+                180 -> postTranslate(box.width, box.height)
+                270 -> postTranslate(0f, box.width)
+            }
+        }
+    }
+
+    fun comments(pageIndex: Int, tap: PointF? = null, slop: Float = 0f): List<PdfComment> {
+        val page = document.getPage(pageIndex)
+        val annotations = page.cosObject.array("Annots") ?: return emptyList()
+        val entries = IdentityHashMap<COSDictionary, PdfComment>()
+        val order = ArrayList<COSDictionary>()
+        for (i in 0 until annotations.size()) {
+            val annotation = annotations.getObject(i) as? COSDictionary ?: continue
+            val comment = readComment(annotation) ?: continue
+            if (entries.put(annotation, comment) == null) order.add(annotation)
+        }
+        if (entries.isEmpty()) return emptyList()
+        fun root(annotation: COSDictionary): COSDictionary {
+            var current = annotation
+            // Replies can be nested. Bound traversal even for circular references.
+            repeat(minOf(order.size, 64)) {
+                if (current.getNameAsString("RT") == "Group") return current
+                val parent = current.getDictionaryObject("IRT") as? COSDictionary ?: return current
+                if (parent !in entries) return current
+                current = parent
+            }
+            return annotation
+        }
+        val target = if (tap != null) {
+            val inverse = Matrix()
+            if (!pageTransform(page).invert(inverse)) return emptyList()
+            val point = floatArrayOf(tap.x, tap.y)
+            inverse.mapPoints(point)
+            order.asReversed()
+                .filter { hit(it, point[0], point[1], slop) }
+                .minWithOrNull(compareBy<COSDictionary> { !hit(it, point[0], point[1], minOf(slop, 1f)) }
+                    .thenBy { bounds(it)?.let { rect -> rect.width() * rect.height() } ?: Float.MAX_VALUE })
+                ?.let(::root) ?: return emptyList()
+        } else null
+        val groups = order.groupBy(::root)
+        val transform = pageTransform(page)
+        return groups.mapNotNull { (parent, thread) ->
+            if (target != null && parent !== target) return@mapNotNull null
+            entries.getValue(parent).copy(
+                replies = thread.filter { it !== parent }.map(entries::getValue),
+                anchor = commentAnchor(parent, transform),
+            )
+        }
+    }
+
+    private fun commentAnchor(annotation: COSDictionary, transform: Matrix): PointF? {
+        val type = annotation.getNameAsString(COSName.SUBTYPE)
+        // Sticky notes have an icon and free text already puts its content on the page.
+        if (type == "Text" || type == "FreeText") return null
+        if (type == "Line") {
+            val line = annotation.array("L")?.coordinates()
+            if (line?.size == 4) {
+                val end = floatArrayOf(line[2], line[3])
+                transform.mapPoints(end)
+                return PointF(end[0], end[1])
+            }
+        }
+        val quads = annotation.array("QuadPoints")?.coordinates()
+        val rect = if (quads != null && quads.size >= 8 && quads.size % 8 == 0) {
+            val last = quads.size - 8
+            RectF(quads[last], quads[last + 1], quads[last], quads[last + 1]).apply {
+                for (i in last + 2 until quads.size step 2) {
+                    left = minOf(left, quads[i])
+                    top = minOf(top, quads[i + 1])
+                    right = maxOf(right, quads[i])
+                    bottom = maxOf(bottom, quads[i + 1])
+                }
+            }
+        } else {
+            bounds(annotation) ?: return null
+        }
+        transform.mapRect(rect)
+        return PointF(rect.right, rect.centerY())
+    }
+
+    private fun readComment(annotation: COSDictionary): PdfComment? {
+        if (!visible(annotation)) return null
+        val type = annotation.getNameAsString(COSName.SUBTYPE)
+        if (type !in commentTypes) return null
+        val text = annotation.getString(COSName.CONTENTS)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: annotation.getString("RC")?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }
+                ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        return PdfComment(annotation.getString(COSName.T)?.trim()?.takeIf { it.isNotEmpty() }, text)
+    }
+
+    private fun bounds(annotation: COSDictionary): RectF? {
+        val rect = annotation.array("Rect")?.coordinates() ?: return null
+        if (rect.size != 4) return null
+        return RectF(minOf(rect[0], rect[2]), minOf(rect[1], rect[3]), maxOf(rect[0], rect[2]), maxOf(rect[1], rect[3]))
+    }
+
+    private fun hit(annotation: COSDictionary, x: Float, y: Float, slop: Float): Boolean {
+        val type = annotation.getNameAsString(COSName.SUBTYPE)
+        // A diagonal line's bounding rectangle can cover otherwise unrelated text.
+        if (type == "Line") {
+            val line = annotation.array("L")?.coordinates()
+            if (line?.size == 4) return nearStroke(line, x, y, slop)
+        }
+        if (type == "Ink") {
+            val lines = annotation.array("InkList")
+            if (lines != null) return (0 until lines.size()).any {
+                val points = (lines.getObject(it) as? COSArray)?.coordinates() ?: return@any false
+                nearStroke(points, x, y, slop)
+            }
+        }
+        if (type == "PolyLine" || type == "Polygon") {
+            val vertices = annotation.array("Vertices")?.coordinates()
+            if (vertices != null && vertices.size >= 4 && vertices.size % 2 == 0) {
+                if (type == "PolyLine") return nearStroke(vertices, x, y, slop)
+                var inside = false
+                var last = vertices.size - 2
+                for (i in vertices.indices step 2) {
+                    val ax = vertices[last]
+                    val ay = vertices[last + 1]
+                    val bx = vertices[i]
+                    val by = vertices[i + 1]
+                    if ((ay > y) != (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay)) inside = !inside
+                    last = i
+                }
+                return inside || nearStroke(vertices + vertices.copyOfRange(0, 2), x, y, slop)
+            }
+        }
+        val quads = annotation.array("QuadPoints")?.coordinates()
+        if (quads != null && quads.size >= 8) {
+            return (0..quads.size - 8 step 8).any { start ->
+                val xs = (start..start + 6 step 2).map { quads[it] }
+                val ys = (start + 1..start + 7 step 2).map { quads[it] }
+                x in xs.min() - slop..xs.max() + slop && y in ys.min() - slop..ys.max() + slop
+            }
+        }
+        val rect = bounds(annotation) ?: return false
+        if (type == "Circle") {
+            val rx = rect.width() / 2 + slop
+            val ry = rect.height() / 2 + slop
+            return rx > 0f && ry > 0f && hypot((x - rect.centerX()) / rx, (y - rect.centerY()) / ry) <= 1f
+        }
+        return x in rect.left - slop..rect.right + slop && y in rect.top - slop..rect.bottom + slop
+    }
+
+    private fun nearStroke(points: FloatArray, x: Float, y: Float, slop: Float): Boolean {
+        if (points.size == 2) return hypot(x - points[0], y - points[1]) <= slop
+        for (i in 0..points.size - 4 step 2) {
+            val dx = points[i + 2] - points[i]
+            val dy = points[i + 3] - points[i + 1]
+            val px = x - points[i]
+            val py = y - points[i + 1]
+            val length = dx * dx + dy * dy
+            val t = if (length > 0f) ((px * dx + py * dy) / length).coerceIn(0f, 1f) else 0f
+            if (hypot(px - t * dx, py - t * dy) <= slop) return true
+        }
+        return false
+    }
+
+    private fun visible(annotation: COSDictionary) = annotation.getInt(COSName.F, 0) and (2 or 32) == 0
+
     private fun drawAnnotation(canvas: Canvas, annotation: COSDictionary) {
         // Hidden and NoView suppress screen rendering.
-        if (annotation.getInt(COSName.F) and (2 or 32) != 0) return
+        if (!visible(annotation)) return
         val type = annotation.getNameAsString(COSName.SUBTYPE) ?: return
+        if (type == "Text" && Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            if (annotation.getDictionaryObject("IRT") != null || readComment(annotation) == null) return
+            val rect = bounds(annotation) ?: return
+            paint.pathEffect = null
+            paint.style = Paint.Style.FILL
+            paint.color = Color.rgb(255, 214, 88)
+            canvas.drawRoundRect(rect, 2f, 2f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.color = Color.DKGRAY
+            paint.strokeWidth = 1f
+            canvas.drawRoundRect(rect, 2f, 2f, paint)
+            return
+        }
         if (type !in supportedTypes) return
 
         val opacity = annotation.getFloat(COSName.CA, 1f).coerceIn(0f, 1f)
@@ -265,6 +452,7 @@ internal class PdfAnnotations private constructor(private val document: PDDocume
     companion object {
         private const val TAG = "twig-pdf-annotations"
         private val supportedTypes = setOf("Square", "Circle", "Line", "Polygon", "PolyLine", "Ink", "Squiggly", "Underline")
+        private val commentTypes = supportedTypes + setOf("Text", "FreeText", "Highlight", "StrikeOut", "Stamp", "Caret")
 
         private val arrowStyles = setOf("OpenArrow", "ClosedArrow", "ROpenArrow", "RClosedArrow")
 

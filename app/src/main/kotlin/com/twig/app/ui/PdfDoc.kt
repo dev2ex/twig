@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Point
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
@@ -162,6 +163,18 @@ class PdfDoc private constructor(
             page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
         }
         annotations.value?.render(page.index, bitmap, matrix)
+    }
+
+    internal fun comments(
+        page: Int,
+        tap: PointF? = null,
+        slop: Float = 0f,
+        onDone: (List<PdfComment>) -> Unit,
+    ) {
+        post {
+            val comments = runCatching { annotations.value?.comments(page, tap, slop) }.getOrNull()
+            onDone(comments.orEmpty())
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)

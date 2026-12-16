@@ -44,6 +44,8 @@ class PdfViewerActivity : TwigActivity() {
     private var modeItem: MenuItem? = null
     private var doc: PdfDoc? = null
     private var passwordDialog: AlertDialog? = null
+    private var commentDialog: AlertDialog? = null
+    private lateinit var commentItem: MenuItem
     private val passwordKey: String get() = "${file.scheme}:${file.path}"
     private var actionMode: ActionMode? = null
 
@@ -77,6 +79,16 @@ class PdfViewerActivity : TwigActivity() {
         b.toolbar.setNavigationOnClickListener { finish() }
         @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(name))
 
+        commentItem = b.toolbar.menu.add(R.string.action_view_mode).apply {
+            setIcon(R.drawable.ic_comment)
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            isVisible = false
+            setOnMenuItemClickListener {
+                showPageComments()
+                true
+            }
+        }
+
         // ★ Only offered where the platform can actually read the text. Below Android 15 there is
         // no text API at all, so the entry is absent rather than present-and-dead.
         if (PdfDoc.TEXT_SUPPORTED) {
@@ -99,11 +111,13 @@ class PdfViewerActivity : TwigActivity() {
                 true
             }
         }
-
         b.strip.pageMode = Prefs.pdfPageMode(this)
         b.strip.onTap = { toggleChrome() }
+        b.strip.onCommentTap = { showComment(it) }
+        b.strip.onCommentsChanged = { updateCommentAction() }
         b.fastscroll.onDrag = { f, _ -> b.strip.scrollToFraction(f) }
         b.strip.onViewport = {
+            updateCommentAction()
             pokeScrollChrome()
             // Keep the floating copy bar attached to the text as the page moves under it.
             actionMode?.invalidateContentRect()
@@ -115,6 +129,40 @@ class PdfViewerActivity : TwigActivity() {
             val saved = if (PdfDoc.PASSWORD_SUPPORTED) Prefs.pdfPassword(this, passwordKey) else null
             load(saved, fromSaved = saved != null)
         }
+    }
+
+    private fun updateCommentAction() {
+        val visible = b.strip.currentComments().isNotEmpty()
+        if (commentItem.isVisible != visible) commentItem.isVisible = visible
+    }
+
+    private fun showPageComments() {
+        val comments = b.strip.currentComments()
+        if (comments.isEmpty()) return
+        commentDialog?.dismiss()
+        commentDialog = AlertDialog.Builder(this)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setItems(comments.map { comment ->
+                val preview = comment.text.lineSequence().first().take(100)
+                listOfNotNull(comment.author, preview).joinToString("\n")
+            }.toTypedArray()) { _, index ->
+                showComment(comments[index], fromList = true)
+            }
+            .show()
+    }
+
+    private fun showComment(comment: PdfComment, fromList: Boolean = false) {
+        if (isFinishing || isDestroyed) return
+        val message = (listOf(comment) + comment.replies).joinToString("\n\n") {
+            listOfNotNull(it.author, it.text).joinToString("\n")
+        }
+        commentDialog?.dismiss()
+        commentDialog = AlertDialog.Builder(this)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (fromList) showPageComments()
+            }
+            .show()
     }
 
     private fun load(password: String? = null, remember: Boolean = false, fromSaved: Boolean = false) {
@@ -363,6 +411,7 @@ class PdfViewerActivity : TwigActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        commentDialog?.dismiss()
         passwordDialog?.dismiss()
         searchToken++
         actionMode?.finish()
