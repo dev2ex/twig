@@ -265,9 +265,17 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         compositionSelection = null
         if (!rolling) scroller.forceFinished(true)
         installing = true
-        extractedTextToken = null
+        // A same-window edit can keep the IME connection and its extracted-text monitor.
+        val reuseInput = preserveViewport && !rolling && page?.start == window.start && charset == encoding && !composing
         text.removeSpan(watcher)
-        text = SpannableStringBuilder(window.text)
+        if (reuseInput) {
+            text.filters = emptyArray()
+            text.clearSpans()
+            text.replace(0, text.length, window.text)
+        } else {
+            extractedTextToken = null
+            text = SpannableStringBuilder(window.text)
+        }
         text.setSpan(watcher, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         text.filters = arrayOf(InputFilter { source, start, end, dest, dstart, dend ->
             val delta = (end - start - (dend - dstart)).toLong()
@@ -310,7 +318,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             offsetY = previousY.coerceIn(0f, maxOffsetY())
         }
         reveal = revealCaret
-        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(this)
+        if (reuseInput) notifyIme(revealCaret = false)
+        else (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(this)
         invalidate()
         onTextReady?.invoke(window.takeIf { initialHighlight != null })
         val actions = deferredInput.toList(); deferredInput.clear()
@@ -1659,6 +1668,51 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             field = value
             onModifiersChanged?.invoke(value)
         }
+
+    internal fun insertSymbol(value: String): Boolean {
+        if (page == null || detachedCaret != null || hasExternalSelection()) return false
+        requestFocus()
+        stopScrolling()
+        mode?.finish()
+        val a = Selection.getSelectionStart(text)
+        val b = Selection.getSelectionEnd(text)
+        val start = minOf(a, b)
+        text.replace(start, maxOf(a, b), value)
+        if (!inputRejected) selectLocal(start + 1)
+        notifyIme()
+        flush()
+        return true
+    }
+
+    internal fun moveToLocalEdge(end: Boolean): Boolean {
+        val window = page ?: return false
+        val at = caretByte
+        if (at !in window.start..window.end) return false
+        val index = window.indexAt(at)
+        val target = if (quickModifiers and KeyEvent.META_CTRL_ON != 0) {
+            if (end) documentSize else bom.toLong()
+        } else if (end) {
+            val lf = text.indexOf('\n', index)
+            when {
+                lf < 0 -> documentSize
+                lf == 0 && window.start > bom -> return false
+                lf > 0 && text[lf - 1] == '\r' -> window.byteAt(lf - 1)
+                else -> window.byteAt(lf)
+            }
+        } else {
+            val lf = text.lastIndexOf('\n', index - 1)
+            if (lf < 0 && window.start > bom && !firstStartsLine) return false
+            window.byteAt(lf + 1)
+        }
+        if (target !in window.start..window.end) return false
+        requestFocus()
+        stopScrolling()
+        mode?.finish()
+        selectDocument(if (quickModifiers and KeyEvent.META_SHIFT_ON != 0) selectionAnchor else target, target)
+        notifyIme()
+        onViewportChanged?.invoke()
+        return true
+    }
 
     internal fun quickKey(code: Int) {
         requestFocus()

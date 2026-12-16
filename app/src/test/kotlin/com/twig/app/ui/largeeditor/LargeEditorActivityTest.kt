@@ -146,6 +146,7 @@ class LargeEditorActivityTest {
 
     @Test fun quickNavigationAndPairedSymbols() {
         val editor = activity.editor
+        val input = editor.onCreateInputConnection(EditorInfo())!!
         val pager = views(activity.window.decorView as ViewGroup)
             .filterIsInstance<androidx.viewpager2.widget.ViewPager2>().single()
         fun key(label: String) = buttons(pager).single { it.text.toString() == label }
@@ -176,6 +177,7 @@ class LargeEditorActivityTest {
         assertTrue(key("[").performLongClick())
         await { editor.isEnabled && editor.windowText == "h{[}ello\n" }
         assertEquals(6L, editor.caretByte)
+        assertEquals(editor.windowText, input.getExtractedText(null, 0)?.text?.toString())
     }
 
     @Test fun quickActionsToggleAndFollowTheCopiedLine() {
@@ -289,7 +291,8 @@ class LargeEditorActivityTest {
     @Test fun `clipboard and line actions keep the scrolled viewport`() {
         val editor = activity.editor
         val rows = "row\n".repeat(80)
-        editor.onCreateInputConnection(EditorInfo())!!.commitText(rows, 1)
+        val input = editor.onCreateInputConnection(EditorInfo())!!
+        input.commitText(rows, 1)
         assertTrue(editor.finishComposition())
         editor.layout(0, 0, 480, 300)
         val lineStart = 40 * "row\n".length * 2L
@@ -331,6 +334,7 @@ class LargeEditorActivityTest {
             editor.draw(canvas)
             assertEquals(top, editor.viewportByte)
             assertEquals(lineStart + 14, editor.caretByte)
+            assertEquals(editor.windowText, input.getExtractedText(null, 0)?.text?.toString())
         } finally {
             bitmap.recycle()
         }

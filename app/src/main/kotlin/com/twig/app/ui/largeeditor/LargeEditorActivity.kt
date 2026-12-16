@@ -122,6 +122,7 @@ open class LargeEditorActivity : TwigActivity() {
     private var seekPending: SeekRequest? = null
     private var horizontalSeekAnchor: Long? = null
     private lateinit var progress: ProgressBar
+    private val showProgress = Runnable { progress.visibility = View.VISIBLE }
     private var readOnlyVisible = false
     private lateinit var readOnlyPanel: LinearLayout
     internal lateinit var readOnlyText: TextView
@@ -204,7 +205,6 @@ open class LargeEditorActivity : TwigActivity() {
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true; visibility = View.GONE
         }
-        root.addView(progress, LinearLayout.LayoutParams(-1, dp(2)))
         editor = LargeTextView(this).apply {
             id = R.id.content; globalSelectionEnabled = true
             wrap = com.twig.app.Prefs.viewerWrap(this@LargeEditorActivity)
@@ -231,6 +231,7 @@ open class LargeEditorActivity : TwigActivity() {
                 if (previewMode) toolbar.subtitle = if (count == 0) "0" else "${active + 1}/$count"
             }.also { it.web.id = R.id.webview; it.web.visibility = View.GONE; body.addView(it.web, FrameLayout.LayoutParams(-1, -1)) }
         }
+        body.addView(progress, FrameLayout.LayoutParams(-1, dp(2), Gravity.TOP))
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         actionsOpen = savedInstanceState?.getBoolean("actionsOpen", true) ?: true
         createActions(root, body)
@@ -798,9 +799,10 @@ open class LargeEditorActivity : TwigActivity() {
                     else -> null
                 }
                 fun insert(pair: Boolean) {
+                    val value = if (pair) "$ch$close" else ch.toString()
+                    if (editor.insertSymbol(value)) return
                     val at = editor.caretByte
-                    replaceRange(editor.selectedBytes ?: (at to at),
-                        if (pair) "$ch$close" else ch.toString(), keepEditPosition = true, paired = pair)
+                    replaceRange(editor.selectedBytes ?: (at to at), value, keepEditPosition = true, paired = pair)
                 }
                 val button = label(ch.toString()) { insert(close != null) }
                 if (close != null) button.setOnLongClickListener {
@@ -824,6 +826,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun moveToEdge(end: Boolean) {
+        if (editor.moveToLocalEdge(end)) return
         val flags = editor.quickModifiers
         val anchor = editor.selectionAnchor
         val at = editor.caretByte
@@ -1178,12 +1181,13 @@ open class LargeEditorActivity : TwigActivity() {
         if (busy) return
         cancelSearchHighlights()
         busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; horizontalScroll.isEnabled = false
-        progress.visibility = View.VISIBLE
+        progress.postDelayed(showProgress, 150)
         lifecycleScope.launch {
             val result = try { Result.success(session.work(block).await()) }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { Result.failure(e) }
             busy = false; editor.isEnabled = true; syncScrollBar()
+            progress.removeCallbacks(showProgress)
             progress.visibility = View.GONE
             result.fold(onSuccess = done, onFailure = { documentReplacementPending = false; seekPending = null; error(it) })
             updateEncodingActions()
@@ -1821,6 +1825,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     override fun onDestroy() {
+        progress.removeCallbacks(showProgress)
         cancelSearchHighlights()
         conflictDialog?.dismiss()
         preview?.destroy()
