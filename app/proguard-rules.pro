@@ -20,6 +20,9 @@
 -dontwarn com.hierynomus.**
 -dontwarn net.schmizz.**
 
+# PdfBox-Android detects its optional JPEG 2000 codec at runtime.
+-dontwarn com.gemalto.jp2.**
+
 # OkHttp's optional platform classes
 -dontwarn okhttp3.internal.platform.**
 -dontwarn org.conscrypt.**

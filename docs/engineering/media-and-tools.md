@@ -12,6 +12,25 @@ Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 Android property files such as `build.prop` open in the built-in text viewer
 with configuration syntax highlighting and can be edited when writable.
 
+On Android 15 and later, the built-in PDF viewer requests text and highlight
+annotations from the platform renderer for page previews, zoom tiles and
+content-width detection. Annotation coverage depends on the platform renderer.
+Older Android versions use the legacy page render API.
+On all supported versions, PdfBox-Android reads annotation dictionaries from the
+existing seekable descriptor on the PDF worker. Android Canvas draws square,
+circle, line and arrow, polygon, polyline, ink, squiggly and underline annotations
+from their geometry and style properties. Custom appearance streams and line
+captions are outside this overlay. The original PDF is read-only and the
+platform-rendered page stays visible if the overlay fails. Twig excludes
+PDFBox's bundled assets.
+
+The PDF toolbar shows a comment button when the current page has comments.
+The button lists them. A small bubble marks the end of markup with attached
+comment text and keeps a fixed screen size during zoom. Tapping the bubble, markup, or
+note opens its thread. Replies follow the PDF's reply
+references and rich-text strings fall back to plain text. Comment hit testing
+shares the page transform used by the annotation overlay.
+
 HTML opens in the built-in preview by default. WebView streams the full document
 directly from its filesystem backend. With automatic encoding, Twig samples up to
 8 KiB from that same stream. The pencil prepares the source view on demand,

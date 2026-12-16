@@ -314,8 +314,9 @@ decode_dirents(struct smb2_context *smb2, struct smb2dir *dir,
                 ent->dirent.st.smb2_type = SMB2_TYPE_FILE;
                 if (fs.file_attributes & SMB2_FILE_ATTRIBUTE_DIRECTORY) {
                         ent->dirent.st.smb2_type = SMB2_TYPE_DIRECTORY;
-                }
-                if (fs.file_attributes & SMB2_FILE_ATTRIBUTE_REPARSE_POINT) {
+                } else if (fs.file_attributes & SMB2_FILE_ATTRIBUTE_REPARSE_POINT) {
+                        /* Directory reparse points (junctions, directory symlinks,
+                         * OneDrive placeholders) stay directories so they can be browsed. */
                         ent->dirent.st.smb2_type = SMB2_TYPE_LINK;
                 }
                 ent->dirent.st.smb2_nlink = 0;
@@ -1935,8 +1936,8 @@ fstat_cb_1(struct smb2_context *smb2, int status,
         st->smb2_type = SMB2_TYPE_FILE;
         if (fs->basic.file_attributes & SMB2_FILE_ATTRIBUTE_DIRECTORY) {
                 st->smb2_type = SMB2_TYPE_DIRECTORY;
-        }
-        if (fs->basic.file_attributes & SMB2_FILE_ATTRIBUTE_REPARSE_POINT) {
+        } else if (fs->basic.file_attributes & SMB2_FILE_ATTRIBUTE_REPARSE_POINT) {
+                /* Keep directory reparse points browsable as directories. */
                 st->smb2_type = SMB2_TYPE_LINK;
         }
         st->smb2_nlink      = fs->standard.number_of_links;
@@ -2044,8 +2045,8 @@ getinfo_cb_2(struct smb2_context *smb2, int status,
                 st->smb2_type = SMB2_TYPE_FILE;
                 if (fs->basic.file_attributes & SMB2_FILE_ATTRIBUTE_DIRECTORY) {
                         st->smb2_type = SMB2_TYPE_DIRECTORY;
-                }
-                if (fs->basic.file_attributes & SMB2_FILE_ATTRIBUTE_REPARSE_POINT) {
+                } else if (fs->basic.file_attributes & SMB2_FILE_ATTRIBUTE_REPARSE_POINT) {
+                        /* Keep directory reparse points browsable as directories. */
                         st->smb2_type = SMB2_TYPE_LINK;
                 }
                 st->smb2_nlink      = fs->standard.number_of_links;

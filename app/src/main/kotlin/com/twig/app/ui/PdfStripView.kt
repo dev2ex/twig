@@ -62,6 +62,17 @@ class PdfStripView @JvmOverloads constructor(
 
     /** Single tap — the activity uses it to toggle its chrome. */
     var onTap: (() -> Unit)? = null
+    internal var onCommentTap: ((PdfComment) -> Unit)? = null
+    internal var onCommentsChanged: (() -> Unit)? = null
+    private var tapGeneration = 0
+    private val commentsByPage = LruCache<Int, List<PdfComment>>(32)
+    private val commentsInFlight = HashSet<Int>()
+    private val commentRadius = 8f * resources.displayMetrics.density
+    private val commentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF285B9F.toInt() }
+    private val commentIcon = context.getDrawable(R.drawable.ic_comment)
+    private val commentPoint = PointF()
+
+    internal fun currentComments(): List<PdfComment> = commentsByPage.get(curPage).orEmpty()
 
     /**
      * The viewport moved — scrolled, flung or zoomed.
@@ -200,6 +211,8 @@ class PdfStripView @JvmOverloads constructor(
     private val maxScale get() = maxOf(actualScale, fitWidthScale) * 6f
 
     fun setDocument(d: PdfDoc) {
+        commentsByPage.evictAll()
+        commentsInFlight.clear()
         doc = d
         curPage = 0
         rebuildLayout(preserve = false)
@@ -622,6 +635,7 @@ class PdfStripView @JvmOverloads constructor(
 
     private val gesture = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
+            tapGeneration++
             scroller.forceFinished(true)
             return true
         }
@@ -629,7 +643,33 @@ class PdfStripView @JvmOverloads constructor(
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             // A tap dismisses a selection rather than toggling chrome — matching every text
             // surface on the platform, and it is the only way out that needs no aiming.
-            if (hasSelection()) clearSelection() else onTap?.invoke()
+            if (hasSelection()) {
+                clearSelection()
+                return true
+            }
+            val d = doc
+            val page = pageAt(e.x, e.y)
+            if (d == null || page == null || onCommentTap == null) {
+                onTap?.invoke()
+                return true
+            }
+            val marker = commentMarkerAt(page.first, e.x, e.y)
+            if (marker != null) {
+                onCommentTap?.invoke(marker)
+                return true
+            }
+            val generation = tapGeneration
+            val zoom = scale
+            val left = tx
+            val top = ty
+            d.comments(page.first, page.second, slop / zoom) { comments ->
+                post {
+                    if (d === doc && generation == tapGeneration && zoom == scale && left == tx && top == ty) {
+                        val comment = comments.firstOrNull()
+                        if (comment == null) onTap?.invoke() else onCommentTap?.invoke(comment)
+                    }
+                }
+            }
             return true
         }
 
@@ -774,6 +814,55 @@ class PdfStripView @JvmOverloads constructor(
 
     private fun pageLeft(i: Int) = (docW - pageWidth(i)) / 2f
 
+    private fun positionCommentMarker(anchor: PointF, left: Float, top: Float, right: Float, bottom: Float) {
+        val x = left + anchor.x * scale
+        val offset = commentRadius * 1.25f
+        val side = if (x + offset + commentRadius <= right) x + offset else x - offset
+        commentPoint.set(
+            side.coerceIn(left + commentRadius, right - commentRadius),
+            (top + anchor.y * scale).coerceIn(top + commentRadius, bottom - commentRadius),
+        )
+    }
+
+    private fun commentMarkerAt(page: Int, x: Float, y: Float): PdfComment? {
+        val left = pageLeft(page) * scale + tx
+        val top = tops[page] * scale + ty
+        val right = left + pageWidth(page) * scale
+        val bottom = top + pageHeight(page) * scale
+        if (right - left < commentRadius * 2 || bottom - top < commentRadius * 2) return null
+        var nearest: PdfComment? = null
+        var distance = (commentRadius + slop).let { it * it }
+        for (comment in commentsByPage.get(page).orEmpty()) {
+            val anchor = comment.anchor ?: continue
+            positionCommentMarker(anchor, left, top, right, bottom)
+            val dx = x - commentPoint.x
+            val dy = y - commentPoint.y
+            val squared = dx * dx + dy * dy
+            if (squared <= distance) {
+                distance = squared
+                nearest = comment
+            }
+        }
+        return nearest
+    }
+
+    private fun drawCommentMarkers(canvas: Canvas, page: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        if (right - left < commentRadius * 2 || bottom - top < commentRadius * 2) return
+        val iconHalf = commentRadius * 0.63f
+        for (comment in commentsByPage.get(page).orEmpty()) {
+            val anchor = comment.anchor ?: continue
+            positionCommentMarker(anchor, left, top, right, bottom)
+            val x = commentPoint.x
+            val y = commentPoint.y
+            canvas.drawCircle(x, y, commentRadius, commentPaint)
+            commentIcon?.setBounds(
+                (x - iconHalf).roundToInt(), (y - iconHalf).roundToInt(),
+                (x + iconHalf).roundToInt(), (y + iconHalf).roundToInt(),
+            )
+            commentIcon?.draw(canvas)
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         val d = doc ?: return
         if (tops.isEmpty()) return
@@ -807,6 +896,7 @@ class PdfStripView @JvmOverloads constructor(
                     canvas.drawBitmap(tile.bmp, srcRect, dstRect, paint)
                 }
             }
+            drawCommentMarkers(canvas, i, l, t, r, b)
             // Hits go on top of both bitmap layers — they are translucent, so they read as
             // highlighter over whatever the page turned out to be.
             if (selPage == i) {
@@ -835,6 +925,26 @@ class PdfStripView @JvmOverloads constructor(
             }
         }
         requestPreviews(range, d)
+        requestPageComments(range, d)
+    }
+
+    private fun requestPageComments(range: IntRange, d: PdfDoc) {
+        // Keep the queue and cache bounded even when a page strip contains very short pages.
+        val first = maxOf(range.first, curPage - 8)
+        val last = minOf(range.last, curPage + 8)
+        for (i in first..last) {
+            if (commentsInFlight.size >= 4) break
+            if (commentsByPage.get(i) != null || !commentsInFlight.add(i)) continue
+            d.comments(i) { comments ->
+                post {
+                    if (doc !== d) return@post
+                    commentsInFlight.remove(i)
+                    commentsByPage.put(i, comments)
+                    if (i == curPage) onCommentsChanged?.invoke()
+                    invalidate()
+                }
+            }
+        }
     }
 
     private fun requestPreviews(range: IntRange, d: PdfDoc) {
@@ -949,6 +1059,8 @@ class PdfStripView @JvmOverloads constructor(
         boxCache.clear()
         matches.clear()
         matchesByPage.clear()
+        commentsByPage.evictAll()
+        commentsInFlight.clear()
         doc?.close()
         doc = null
     }

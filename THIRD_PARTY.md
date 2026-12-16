@@ -132,6 +132,8 @@ The Classpath Exception on `desugar_jdk_libs` permits linking without the copyle
 | Component | Version | License | Used for |
 |---|---|---|---|
 | AndroidSVG (`com.caverock:androidsvg-aar`) | 1.4 | Apache-2.0 | Static SVG viewer, comparison and thumbnails |
+| PdfBox-Android | 2.0.27.0 | Apache-2.0 | PDF annotation dictionary parsing |
+| Bouncy Castle PKIX and utilities (`bcpkix-jdk18on`, `bcutil-jdk18on`) | 1.78.1 | Bouncy Castle License (MIT-style) | PDF public-key encryption support |
 | Kotlin stdlib | 1.9.24 | Apache-2.0 | — |
 | `kotlinx-coroutines-android` | 1.8.1 | Apache-2.0 | Coroutines |
 | AndroidX `core-ktx` | 1.13.1 | Apache-2.0 | — |

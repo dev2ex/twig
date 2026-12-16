@@ -5,9 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Point
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.RenderParams
 import android.graphics.pdf.models.selection.SelectionBoundary
 import android.net.Uri
 import android.os.Build
@@ -43,6 +45,9 @@ import java.util.concurrent.Executors
 class PdfDoc private constructor(
     private val pfd: ParcelFileDescriptor,
     private val renderer: PdfRenderer,
+    private val annotationFd: ParcelFileDescriptor?,
+    context: Context,
+    password: String?,
 ) {
     class PasswordRequired(cause: SecurityException) : Exception(cause)
 
@@ -55,6 +60,8 @@ class PdfDoc private constructor(
     @Volatile private var closed = false
 
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "pdf-render") }
+
+    private val annotations = lazy { annotationFd?.let { PdfAnnotations.open(context, it, password) } }
 
     init {
         // Measure page 0 up front and assume the whole document matches it, so the strip has a
@@ -140,12 +147,46 @@ class PdfDoc private constructor(
                     postTranslate(-left, -top)
                 }
                 renderer.openPage(index).use { p ->
-                    p.render(b, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    renderPage(p, b, m)
                 }
                 b.setHasAlpha(false)
                 b
             }.getOrNull()
             onDone(bmp)
+        }
+    }
+
+    private fun renderPage(page: PdfRenderer.Page, bitmap: Bitmap, matrix: Matrix) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            AnnotationRendering.render(page, bitmap, matrix)
+        } else {
+            page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        }
+        annotations.value?.render(page.index, bitmap, matrix)
+    }
+
+    internal fun comments(
+        page: Int,
+        tap: PointF? = null,
+        slop: Float = 0f,
+        onDone: (List<PdfComment>) -> Unit,
+    ) {
+        post {
+            val comments = runCatching { annotations.value?.comments(page, tap, slop) }.getOrNull()
+            onDone(comments.orEmpty())
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    private object AnnotationRendering {
+        private val params = RenderParams.Builder(PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            .setRenderFlags(
+                RenderParams.FLAG_RENDER_TEXT_ANNOTATIONS or RenderParams.FLAG_RENDER_HIGHLIGHT_ANNOTATIONS,
+            )
+            .build()
+
+        fun render(page: PdfRenderer.Page, bitmap: Bitmap, matrix: Matrix) {
+            page.render(bitmap, null, matrix, params)
         }
     }
 
@@ -262,7 +303,7 @@ class PdfDoc private constructor(
             bmp.eraseColor(Color.WHITE)
             val m = Matrix().apply { setScale(w / pw[index], h / ph[index]) }
             renderer.openPage(index).use { p ->
-                p.render(bmp, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                renderPage(p, bmp, m)
             }
             val px = IntArray(w * h)
             bmp.getPixels(px, 0, w, 0, 0, w, h)
@@ -335,6 +376,8 @@ class PdfDoc private constructor(
         // when the last one finished.
         runCatching {
             exec.execute {
+                if (annotations.isInitialized()) runCatching { annotations.value?.close() }
+                runCatching { annotationFd?.close() }
                 runCatching { renderer.close() }
                 runCatching { pfd.close() }
             }
@@ -391,11 +434,12 @@ class PdfDoc private constructor(
          * three silent `runCatching`s, and a PDF that would not open told nobody why.
          */
         fun open(ctx: Context, file: XFile, password: String? = null): PdfDoc? {
-            fromFd(fdOf(ctx, file), password)?.let { return it }
+            fromFd(ctx, fdOf(ctx, file), password)?.let { return it }
             val local = runCatching { OpenFiles.materialize(ctx, file) }
                 .onFailure { Log.w(TAG, "materialize failed: ${file.scheme}:${file.path}", it) }
                 .getOrNull() ?: return null
             return fromFd(
+                ctx,
                 runCatching {
                     ParcelFileDescriptor.open(local, ParcelFileDescriptor.MODE_READ_ONLY)
                 }.onFailure { Log.w(TAG, "cannot open the cached copy $local", it) }.getOrNull(),
@@ -424,28 +468,34 @@ class PdfDoc private constructor(
         }
 
         /** Hand [pfd] to PdfRenderer, closing it again on any failure — the fd is ours from here on. */
-        private fun fromFd(pfd: ParcelFileDescriptor?, password: String?): PdfDoc? {
+        private fun fromFd(ctx: Context, pfd: ParcelFileDescriptor?, password: String?): PdfDoc? {
             if (pfd == null) return null
+            // The platform renderer can detach its descriptor during construction.
+            val annotationFd = runCatching { pfd.dup() }.getOrNull()
             val renderer = try {
                 if (PASSWORD_SUPPORTED) PdfRenderer(pfd, LoadParams.Builder().apply {
                     if (password != null) setPassword(password)
                 }.build()) else PdfRenderer(pfd)
             } catch (e: SecurityException) {
                 // Copying the same bytes cannot fix encryption; preserve the reason for the UI.
+                runCatching { annotationFd?.close() }
                 runCatching { pfd.close() }
                 throw PasswordRequired(e)
             } catch (e: Exception) {
                 Log.w(TAG, "PdfRenderer rejected the fd", e)
+                runCatching { annotationFd?.close() }
                 runCatching { pfd.close() }
                 return null
             }
             if (renderer.pageCount <= 0) {
                 runCatching { renderer.close() }
+                runCatching { annotationFd?.close() }
                 runCatching { pfd.close() }
                 return null
             }
-            return runCatching { PdfDoc(pfd, renderer) }.getOrElse {
+            return runCatching { PdfDoc(pfd, renderer, annotationFd, ctx.applicationContext, password) }.getOrElse {
                 runCatching { renderer.close() }
+                runCatching { annotationFd?.close() }
                 runCatching { pfd.close() }
                 null
             }
