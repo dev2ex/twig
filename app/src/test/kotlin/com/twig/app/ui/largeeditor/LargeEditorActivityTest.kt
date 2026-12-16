@@ -144,6 +144,40 @@ class LargeEditorActivityTest {
         await { editor.isEnabled && editor.windowText == "last\nlast\none\nlast" }
     }
 
+    @Test fun quickNavigationAndPairedSymbols() {
+        val editor = activity.editor
+        val pager = views(activity.window.decorView as ViewGroup)
+            .filterIsInstance<androidx.viewpager2.widget.ViewPager2>().single()
+        fun key(label: String) = buttons(pager).single { it.text.toString() == label }
+        key("END").performClick()
+        await { editor.isEnabled && editor.caretByte == 10L }
+        key("SHIFT").performClick()
+        key("HOME").performClick()
+        await { editor.isEnabled && editor.selectedBytes == (0L to 10L) }
+        key("▶").performClick()
+        assertEquals(2L to 10L, editor.selectedBytes)
+        assertTrue(key("SHIFT").isSelected)
+        key("SHIFT").performClick()
+        key("CTRL").performClick()
+        key("END").performClick()
+        await { editor.isEnabled && editor.caretByte == 12L }
+        key("HOME").performClick()
+        await { editor.isEnabled && editor.caretByte == 0L }
+        assertTrue(key("CTRL").isSelected)
+        key("CTRL").performClick()
+        key("▶").performClick()
+        assertEquals(2L, editor.caretByte)
+        assertTrue(editor.selectedBytes == null)
+        pager.setCurrentItem(1, false)
+        await { buttons(pager).any { it.text == "{" } }
+        key("{").performClick()
+        await { editor.isEnabled && editor.windowText == "h{}ello\n" }
+        assertEquals(4L, editor.caretByte)
+        assertTrue(key("[").performLongClick())
+        await { editor.isEnabled && editor.windowText == "h{[}ello\n" }
+        assertEquals(6L, editor.caretByte)
+    }
+
     @Test fun quickActionsToggleAndFollowTheCopiedLine() {
         val copy = quickButton(R.string.editor_copy_down)
         val undo = toolbarButton(R.string.large_editor_undo)

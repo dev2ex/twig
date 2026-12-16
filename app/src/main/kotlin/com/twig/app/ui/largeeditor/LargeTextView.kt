@@ -1652,11 +1652,18 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             out.toString()
         } }
     }
-    internal fun insertTab() {
+    internal val selectionAnchor get() = if (hasSelection) documentRange().first else caretByte
+    internal var onModifiersChanged: ((Int) -> Unit)? = null
+    internal var quickModifiers = 0
+        set(value) {
+            field = value
+            onModifiersChanged?.invoke(value)
+        }
+
+    internal fun quickKey(code: Int) {
         requestFocus()
         stopScrolling()
-        val key = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB)
-        onKeyDown(key.keyCode, key)
+        onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
     }
 
     internal fun action(id: Int): Boolean {
@@ -1739,6 +1746,24 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 return extractImeText()
             }
             override fun commitText(value: CharSequence?, newCursorPosition: Int): Boolean {
+                if (quickModifiers != 0 && inputText === text && isEnabled && this@LargeTextView.editable) {
+                    val flags = quickModifiers
+                    val ch = value?.singleOrNull()
+                    if (flags and KeyEvent.META_CTRL_ON != 0) {
+                        when (ch?.lowercaseChar()) {
+                            'a' -> return action(android.R.id.selectAll)
+                            'c' -> return action(android.R.id.copy)
+                            'x' -> return action(android.R.id.cut)
+                            'v' -> return action(android.R.id.paste)
+                        }
+                    } else if (ch != null && flags and KeyEvent.META_SHIFT_ON != 0) {
+                        return commitInput(ch.uppercase(), newCursorPosition)
+                    }
+                }
+                return commitInput(value, newCursorPosition)
+            }
+
+            private fun commitInput(value: CharSequence?, newCursorPosition: Int): Boolean {
                 if (this@LargeTextView.editable && isEnabled && globalSelectionEnabled && compositionSelection == null &&
                     (hasExternalSelection() || (value?.length ?: 0) > TextWindow.WINDOW_BYTES)) {
                     if ((value?.length ?: 0).toLong() * 2 > com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES) {
@@ -1816,7 +1841,16 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!editable || (!isEnabled && deferredInput.isEmpty())) return super.onKeyDown(keyCode, event)
-        if (deferToCaret { onKeyDown(keyCode, event) }) return true
+        if (quickModifiers != 0 && !KeyEvent.isModifierKey(keyCode)) {
+            val flags = event.metaState or quickModifiers
+            return handleKey(keyCode, KeyEvent(event.downTime, event.eventTime, event.action, keyCode,
+                event.repeatCount, flags, event.deviceId, event.scanCode, event.flags, event.source))
+        }
+        return handleKey(keyCode, event)
+    }
+
+    private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (deferToCaret { handleKey(keyCode, event) }) return true
         var at = Selection.getSelectionEnd(text).coerceAtLeast(0)
         if (globalSelectionEnabled && hasExternalSelection() && !event.isCtrlPressed) {
             val insert = when (keyCode) {
@@ -1827,7 +1861,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             }
             if (insert != null) { onDocumentAction?.invoke(REPLACE_SELECTION, selectedBytes!!, insert); return true }
         }
-        if (event.isCtrlPressed) return when (keyCode) {
+        val arrow = keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
+        val anchor = if (arrow && event.isShiftPressed) selectionAnchor else null
+        if (event.isCtrlPressed && !arrow) return when (keyCode) {
             KeyEvent.KEYCODE_A -> action(android.R.id.selectAll)
             KeyEvent.KEYCODE_C -> action(android.R.id.copy)
             KeyEvent.KEYCODE_X -> action(android.R.id.cut)
@@ -1844,7 +1880,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             KeyEvent.KEYCODE_DPAD_DOWN -> if (ensureLayout().getLineForOffset(at) == ensureLayout().lineCount - 1) text.length - at + 1 else 0
             else -> 0
         }
-        if (deferAtBoundary(before, after) { onKeyDown(keyCode, event) }) return true
+        if (deferAtBoundary(before, after) { handleKey(keyCode, event) }) return true
+        fun moveCaret(index: Int) {
+            val window = page
+            if (anchor != null && window != null) selectDocument(anchor, window.byteAt(boundary(window, index)))
+            else selectLocal(index)
+        }
         globalSelection = null
         when (keyCode) {
             KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> {
@@ -1859,14 +1900,27 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 text.delete(start, end); selectLocal( start)
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && at > 0) at = Character.offsetByCodePoints(text, at, -1)
-                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && at < text.length) at = Character.offsetByCodePoints(text, at, 1)
-                selectLocal( at)
+                val left = keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                if (event.isCtrlPressed) {
+                    fun word(c: Char) = c.isLetterOrDigit() || c == '_'
+                    if (left) {
+                        while (at > 0 && !word(text[at - 1])) at--
+                        while (at > 0 && word(text[at - 1])) at--
+                    } else {
+                        while (at < text.length && word(text[at])) at++
+                        while (at < text.length && !word(text[at])) at++
+                    }
+                } else if (left && at > 0) at = Character.offsetByCodePoints(text, at, -1)
+                else if (!left && at < text.length) at = Character.offsetByCodePoints(text, at, 1)
+                if (at in 1 until text.length && text[at - 1] == '\r' && text[at] == '\n')
+                    at += if (left) -1 else 1
+                moveCaret(at)
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val l = ensureLayout(); val line = l.getLineForOffset(at)
                 val next = (line + if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1).coerceIn(0, l.lineCount - 1)
-                selectLocal( l.getOffsetForHorizontal(next, l.getPrimaryHorizontal(at)))
+                at = l.getOffsetForHorizontal(next, l.getPrimaryHorizontal(at))
+                moveCaret(at)
             }
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_TAB -> {
                 val start = minOf(at, Selection.getSelectionStart(text).coerceAtLeast(0))

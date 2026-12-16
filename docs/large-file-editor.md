@@ -11,10 +11,15 @@ The toolbar shows the encoding below the file title; there is no bottom status b
 Native sources open with read-only handles; a write handle is acquired and checked only
 when an in-place save actually mutates the file. Editing itself writes scratch data.
 
-In edit mode, a floating chevron above the right side of the quick action row collapses it.
-The chevron stays in the editor viewport when the row is collapsed.
-The row starts expanded, retains its state across recreation and hides during search.
-Long-press an icon for its label. Tab and Paste replace the selection. Duplicate and
+In edit mode, a floating chevron above the right side of the quick action bar collapses it.
+The chevron stays in the editor viewport when the bar is collapsed.
+The bar starts expanded, retains its state across recreation and hides during search.
+Swipe horizontally between two pages of eight keys per row. Home and End jump to
+logical line boundaries. Ctrl+Home/End reaches document boundaries and Shift extends
+a selection. Ctrl and Shift stay active until tapped again.
+Tap an opening parenthesis, brace, square bracket or either quote on the
+symbol page to insert a pair with the caret inside. Hold to insert only that character.
+Angle brackets insert individually. Long-press an action icon for its label. Tab and Paste replace the selection. Duplicate and
 Move act on the logical line at the caret, including wrapped text. Each command
 commits one undo step and keeps the caret at the same column on the target line.
 Line operations rearrange snapshot pieces and keep the separator between swapped lines.
@@ -88,7 +93,7 @@ Edge dragging can load adjacent windows without losing the anchor. IME replaceme
 external selection operates on its complete range, including composition commits.
 
 Small documents provide **Select all**; large documents do not. In edit mode,
-Copy and Cut are available from the quick action row and the Ctrl+C and Ctrl+X shortcuts.
+Copy and Cut are available from the quick action bar and the Ctrl+C and Ctrl+X shortcuts.
 With no selection, they use the caret's logical line, including its line ending when present.
 Cutting a final line without a line ending removes the preceding separator, if present.
 Pasting a whole line copied or cut by Twig at a collapsed caret inserts it above the

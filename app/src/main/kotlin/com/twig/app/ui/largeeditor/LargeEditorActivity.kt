@@ -2,6 +2,9 @@ package com.twig.app.ui.largeeditor
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import android.view.View
 import android.view.Gravity
 import android.view.MenuItem
@@ -584,7 +587,7 @@ open class LargeEditorActivity : TwigActivity() {
         val range: Pair<Long, Long>, val insertedBytes: Long)
 
     private fun replaceRange(range: Pair<Long, Long>, value: String, expectedRevision: Long? = null,
-        keepEditPosition: Boolean = false, pasteLineAbove: Boolean = false) {
+        keepEditPosition: Boolean = false, pasteLineAbove: Boolean = false, paired: Boolean = false) {
         if (busy || !editMode || !session.writable) return
         if (keepEditPosition) editor.stopScrolling()
         val start = editor.windowStart.takeIf { keepEditPosition }
@@ -598,7 +601,8 @@ open class LargeEditorActivity : TwigActivity() {
             val insertion = if (pasteLineAbove && !value.endsWith('\n')) value + lineEnding else value
             edit(editRange.first, editRange.second, insertion)
             val insertedBytes = cursor - editRange.first
-            if (pasteLineAbove) cursor = range.first + insertedBytes
+            if (paired) cursor = editRange.first + insertedBytes / 2
+            else if (pasteLineAbove) cursor = range.first + insertedBytes
             else if (keepEditPosition && '\n' in insertion) cursor = editRange.first
             RangeEditOutcome(windowAfterEdit(cursor, start), document.size, cursor, editRange, insertedBytes)
         }) { (window, size, caret, editRange, insertedBytes) ->
@@ -622,7 +626,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    private lateinit var actions: LinearLayout
+    private lateinit var actions: ViewPager2
     private lateinit var actionsToggle: ImageButton
     private lateinit var undoAction: MenuItem
     private lateinit var redoAction: MenuItem
@@ -657,11 +661,12 @@ open class LargeEditorActivity : TwigActivity() {
         theme.resolveAttribute(R.attr.twigBar, bar, true)
         val ripple = android.util.TypedValue()
         theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
-        actions = LinearLayout(this).apply {
+        actions = ViewPager2(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             visibility = View.GONE
             setBackgroundColor(bar.data)
         }
-        root.addView(actions, LinearLayout.LayoutParams(-1, dp(40)))
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(80)))
         actionsToggle = ImageButton(this).apply {
             visibility = View.GONE
             background = android.graphics.drawable.InsetDrawable(
@@ -690,13 +695,27 @@ open class LargeEditorActivity : TwigActivity() {
             rightMargin = dp(24)
             bottomMargin = dp(24)
         })
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val symbols = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun row(parent: LinearLayout) = LinearLayout(this).also {
+            parent.addView(it, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        var current = row(page)
+        fun ready() = !busy && editor.editable && seekJob?.isActive != true && editor.finishComposition()
+        fun add(button: View, click: () -> Unit) {
+            button.setBackgroundResource(ripple.resourceId)
+            button.setPadding(0, 0, 0, 0)
+            button.minimumWidth = 0
+            button.minimumHeight = 0
+            button.isFocusable = false
+            button.setOnClickListener { if (ready()) click() }
+            current.addView(button, LinearLayout.LayoutParams(0, -1, 1f))
+        }
         fun key(icon: Int, label: Int, flip: Boolean = false, click: () -> Unit) {
             val button = ImageButton(this).apply {
-                setBackgroundResource(ripple.resourceId)
-                setPadding(0, 0, 0, 0)
-                val drawable = checkNotNull(androidx.appcompat.content.res.AppCompatResources.getDrawable(context, icon))
-                setImageDrawable(android.graphics.drawable.LayerDrawable(arrayOf(drawable)).apply {
-                    setLayerSize(0, dp(18), dp(18))
+                val iconDrawable = checkNotNull(androidx.appcompat.content.res.AppCompatResources.getDrawable(context, icon))
+                setImageDrawable(android.graphics.drawable.LayerDrawable(arrayOf(iconDrawable)).apply {
+                    setLayerSize(0, dp(16), dp(16))
                     setLayerGravity(0, Gravity.CENTER)
                 })
                 scaleType = ImageView.ScaleType.CENTER
@@ -704,20 +723,122 @@ open class LargeEditorActivity : TwigActivity() {
                 if (flip) scaleY = -1f
                 contentDescription = getString(label)
                 androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
-                setOnClickListener {
-                    if (!busy && editor.editable && seekJob?.isActive != true && editor.finishComposition()) click()
-                }
             }
-            actions.addView(button, LinearLayout.LayoutParams(0, -1, 1f))
+            add(button, click)
         }
-        key(R.drawable.ic_editor_tab, R.string.editor_tab) { editor.insertTab() }
+        val navigationLabels = mutableListOf<Button>()
+        fun label(value: String, click: () -> Unit) = Button(this).apply {
+            text = value
+            isAllCaps = false
+            maxLines = 1
+            minWidth = 0
+            minHeight = 0
+            setTextColor(getColor(R.color.text_primary))
+            if (current.parent === page) {
+                textSize = 12f
+                navigationLabels += this
+            } else textSize = 17f
+            add(this, click)
+        }
+        page.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val first = navigationLabels.first()
+            val probe = android.text.TextPaint(first.paint).apply {
+                typeface = android.graphics.Typeface.create(first.typeface, android.graphics.Typeface.BOLD)
+            }
+            val size = com.twig.app.ui.TermKeyFit.textSize(
+                first.width, navigationLabels.map { it.text }, probe,
+                android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics),
+                dp(8).toFloat(), dp(2).toFloat()
+            )
+            for (button in navigationLabels) {
+                if (kotlin.math.abs(button.textSize - size) > 0.5f)
+                    button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+            }
+        }
+        val modifiers = mutableMapOf<Int, Button>()
+        fun toggle(mask: Int) {
+            editor.quickModifiers = editor.quickModifiers xor mask
+        }
+        editor.onModifiersChanged = { flags ->
+            modifiers.forEach { (mask, button) ->
+                val active = flags and mask != 0
+                button.isSelected = active
+                button.setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                button.setBackgroundColor(if (active) androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    getColor(R.color.text_primary), 45) else android.graphics.Color.TRANSPARENT)
+            }
+        }
+        fun command(code: Int) = editor.quickKey(code)
         key(R.drawable.ic_copy, android.R.string.copy) { editor.action(android.R.id.copy) }
         key(R.drawable.ic_cut, android.R.string.cut) { editor.action(android.R.id.cut) }
         key(R.drawable.ic_clipboard, android.R.string.paste) { editor.action(android.R.id.paste) }
         key(R.drawable.ic_editor_copy, R.string.editor_copy_up) { lineAction(true, false) }
-        key(R.drawable.ic_editor_copy, R.string.editor_copy_down, flip = true) { lineAction(true, true) }
+        label("HOME") { moveToEdge(false) }
+        label("▲") { command(KeyEvent.KEYCODE_DPAD_UP) }
+        label("END") { moveToEdge(true) }
         key(R.drawable.ic_editor_move, R.string.editor_move_up) { lineAction(false, false) }
+        current = row(page)
+        key(R.drawable.ic_editor_tab, R.string.editor_tab) { command(KeyEvent.KEYCODE_TAB) }
+        modifiers[KeyEvent.META_CTRL_ON] = label("CTRL") { toggle(KeyEvent.META_CTRL_ON) }
+        modifiers[KeyEvent.META_SHIFT_ON] = label("SHIFT") { toggle(KeyEvent.META_SHIFT_ON) }
+        key(R.drawable.ic_editor_copy, R.string.editor_copy_down, flip = true) { lineAction(true, true) }
+        label("◀") { command(KeyEvent.KEYCODE_DPAD_LEFT) }
+        label("▼") { command(KeyEvent.KEYCODE_DPAD_DOWN) }
+        label("▶") { command(KeyEvent.KEYCODE_DPAD_RIGHT) }
         key(R.drawable.ic_editor_move, R.string.editor_move_down, flip = true) { lineAction(false, true) }
+
+        for (keys in listOf("(){}[]<>", "'\"&|=/!;")) {
+            current = row(symbols)
+            for (ch in keys) {
+                val close = when (ch) {
+                    '(' -> ')'
+                    '{' -> '}'
+                    '[' -> ']'
+                    '\'', '"' -> ch
+                    else -> null
+                }
+                fun insert(pair: Boolean) {
+                    val at = editor.caretByte
+                    replaceRange(editor.selectedBytes ?: (at to at),
+                        if (pair) "$ch$close" else ch.toString(), keepEditPosition = true, paired = pair)
+                }
+                val button = label(ch.toString()) { insert(close != null) }
+                if (close != null) button.setOnLongClickListener {
+                    if (ready()) insert(false)
+                    true
+                }
+            }
+        }
+        val pages = listOf(page, symbols)
+        actions.offscreenPageLimit = 1
+        actions.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = pages.size
+            override fun getItemViewType(position: Int) = position
+            override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val view = pages[viewType]
+                view.layoutParams = RecyclerView.LayoutParams(-1, -1)
+                return object : RecyclerView.ViewHolder(view) {}
+            }
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
+        }
+    }
+
+    private fun moveToEdge(end: Boolean) {
+        val flags = editor.quickModifiers
+        val anchor = editor.selectionAnchor
+        val at = editor.caretByte
+        val start = editor.windowStart
+        editor.stopScrolling()
+        run({
+            val target = if (flags and KeyEvent.META_CTRL_ON != 0) {
+                if (end) document.size else documentBom.toLong()
+            } else horizontalLine(at).let { if (end) it.end else it.start }
+            windowAfterEdit(target, start) to target
+        }) { (window, target) ->
+            restoreEditorFocus()
+            show(window, target, preserveViewport = window.start == start, revealCaret = true)
+            if (flags and KeyEvent.META_SHIFT_ON != 0) editor.selectRange(anchor, target)
+        }
     }
 
     private data class LineActionOutcome(val window: TextWindow, val size: Long, val caret: Long,
