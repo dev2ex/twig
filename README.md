@@ -39,7 +39,7 @@ If you enjoy Twig or find it useful, consider giving it a ⭐ or sharing it.
 </details>
 
 <details>
-<summary><strong>The rest of the gallery</strong> — browsing, media servers, viewers, sharing, terminal</summary>
+<summary><strong>The rest of the gallery</strong> — browsing, media servers, viewers, SQLite, sharing, terminal</summary>
 
 **Browsing**
 
@@ -64,6 +64,12 @@ If you enjoy Twig or find it useful, consider giving it a ⭐ or sharing it.
 | Text viewer, hand-written highlighting | Hex viewer | Text compare with merge arrows | A saved comparison, synced from its row |
 |---|---|---|---|
 | ![](docs/img/screenshots/viewer-text.webp) | ![](docs/img/screenshots/viewer-hex.webp) | ![](docs/img/screenshots/compare-text.webp) | ![](docs/img/screenshots/compare-saved.webp) |
+
+**SQLite**
+
+| Browse tables in the file tree | Search across all tables | Edit a row |
+|---|---|---|
+| ![Browse tables in the file tree](docs/img/screenshots/sqlite-browse.png) | ![Search across all tables](docs/img/screenshots/sqlite-search.png) | ![Edit a row](docs/img/screenshots/sqlite-edit.png) |
 
 **Sharing, terminal and git**
 
