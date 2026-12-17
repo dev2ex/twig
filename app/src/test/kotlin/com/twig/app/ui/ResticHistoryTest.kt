@@ -236,6 +236,25 @@ class ResticHistoryTest {
         assertEquals(current, vm.state.value.currentDir)
     }
 
+    @Test fun `history does not expose backend exception details`() = runTest(dispatcher) {
+        val local = LocalFileSystem()
+        FsRegistry.register(object : FileSystem by local {
+            override val scheme = "file"
+            override fun list(dir: XFile): List<XFile> {
+                if (dir.path == File(repository, "snapshots").path) error("private backend detail")
+                return local.list(dir)
+            }
+        })
+        try {
+            var failure: String? = null
+            vm.revealHistory(entry(), "test123") { ok, error -> assertFalse(ok); failure = error }
+            advanceUntilIdle()
+            assertEquals(app.getString(R.string.info_failed), failure)
+        } finally {
+            FsRegistry.register(local)
+        }
+    }
+
     @Test fun `collapse abandons pending restore and deleted connections do not become local paths`() = runTest(dispatcher) {
         var called = false
         vm.revealHistory(entry(), "test123") { _, _ -> called = true }

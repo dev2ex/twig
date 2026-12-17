@@ -2319,7 +2319,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     onResult(true, null)
                 },
-                { rebuild(); onResult(false, it.message) },
+                {
+                    rebuild()
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    onResult(false, str(R.string.info_failed))
+                },
             )
         }
     }
@@ -3726,7 +3730,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 onFailure = {
                     forgetRestic(nodeKey)
                     rebuild()
-                    onResult(false, it.message)
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    onResult(false, getApplication<Application>().getString(R.string.restic_wrong_pw, str(R.string.info_failed)))
                 },
             )
         }
@@ -3967,7 +3972,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                             }
                             rebuild(); onResult(true, null)
                         },
-                        { rebuild(); if (mine) onResult(false, it.message) },
+                        {
+                            rebuild()
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            if (mine) onResult(false, if (node.fav.kind == "restic") str(R.string.info_failed) else it.message)
+                        },
                     )
                 }
             }
