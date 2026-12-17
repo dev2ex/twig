@@ -144,6 +144,34 @@ class LargeEditorActivityTest {
         await { editor.isEnabled && editor.windowText == "last\nlast\none\nlast" }
     }
 
+    @Test fun quickKeysFollowEditorColorsWithoutResettingModifiers() {
+        val pager = views(activity.window.decorView as ViewGroup)
+            .filterIsInstance<androidx.viewpager2.widget.ViewPager2>().single()
+        val shift = buttons(pager).single { it.text == "SHIFT" }
+        shift.performClick()
+        val saved = com.twig.app.Prefs.codeTheme(activity)
+        try {
+            val schemes = com.twig.app.ui.CodeHighlighter.THEMES
+            for (name in listOf("Monokai", "GitHub Light")) {
+                menu(R.string.viewer_theme)
+                val list = (ShadowDialog.getLatestDialog() as AlertDialog).listView
+                val index = schemes.indexOfFirst { it.name == name }
+                list.performItemClick(null, index + 1, index + 1L)
+                val colors = schemes[index]
+                assertEquals(androidx.core.graphics.ColorUtils.blendARGB(colors.bg, colors.fg, 0.10f),
+                    (pager.background as android.graphics.drawable.ColorDrawable).color)
+                assertTrue(shift.isSelected)
+                assertEquals(colors.fg, shift.currentTextColor)
+                pager.setCurrentItem(1, false)
+                await { buttons(pager).any { it.text == "{" } }
+                assertEquals(colors.fg, buttons(pager).single { it.text == "{" }.currentTextColor)
+                pager.setCurrentItem(0, false)
+            }
+        } finally {
+            com.twig.app.Prefs.setCodeTheme(activity, saved)
+        }
+    }
+
     @Test fun quickNavigationAndPairedSymbols() {
         val editor = activity.editor
         val input = editor.onCreateInputConnection(EditorInfo())!!

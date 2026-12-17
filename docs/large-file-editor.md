@@ -14,6 +14,7 @@ when an in-place save actually mutates the file. Editing itself writes scratch d
 In edit mode, a floating chevron above the right side of the quick action bar collapses it.
 The chevron stays in the editor viewport when the bar is collapsed.
 The bar starts expanded, retains its state across recreation and hides during search.
+The bar and its keys follow the selected editor color scheme.
 Swipe horizontally between two pages of eight keys per row. Home and End jump to
 logical line boundaries. Ctrl+Home/End reaches document boundaries and Shift extends
 a selection. Ctrl and Shift stay active until tapped again.

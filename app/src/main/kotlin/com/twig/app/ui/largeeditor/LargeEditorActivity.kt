@@ -1,6 +1,12 @@
 package com.twig.app.ui.largeeditor
 
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import androidx.core.graphics.ColorUtils
+import com.twig.app.ui.CodeColorTheme
+import com.twig.app.ui.NavBarTint
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.recyclerview.widget.RecyclerView
@@ -329,8 +335,8 @@ open class LargeEditorActivity : TwigActivity() {
             true
         }
         toolbar.menu.add(R.string.viewer_theme).setOnMenuItemClickListener {
-            com.twig.app.ui.CodeColorTheme.pick(this) {
-                editor.applyTheme(); highlight()
+            CodeColorTheme.pick(this) {
+                editor.applyTheme(); applyActionTheme(); highlight()
             }
             true
         }
@@ -633,11 +639,49 @@ open class LargeEditorActivity : TwigActivity() {
     private lateinit var redoAction: MenuItem
     private var actionsOpen = true
 
+    private val actionKeys = mutableListOf<View>()
+    private val toggleRing = GradientDrawable()
+    private var actionBarColor = 0
+    private var editorBackground = 0
+
+    private fun applyActionTheme() {
+        val colors = CodeColorTheme.resolve(this)
+        editorBackground = colors.bg
+        actionBarColor = ColorUtils.blendARGB(colors.bg, colors.fg, 0.10f)
+        actions.setBackgroundColor(actionBarColor)
+        actionsToggle.setColorFilter(colors.fg)
+        toggleRing.setStroke(dp(1).coerceAtLeast(1), ColorUtils.setAlphaComponent(colors.fg, 150))
+        val active = ColorUtils.blendARGB(colors.bg, colors.fg, 0.32f)
+        val fill = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+            intArrayOf(active, android.graphics.Color.TRANSPARENT)
+        )
+        val ripple = ColorStateList.valueOf(ColorUtils.setAlphaComponent(colors.fg, 45))
+        for (key in actionKeys) {
+            when (key) {
+                is ImageButton -> key.setColorFilter(colors.fg)
+                is Button -> key.setTextColor(colors.fg)
+            }
+            key.background = RippleDrawable(ripple, GradientDrawable().apply { color = fill },
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE))
+        }
+        updateNavigationColor()
+    }
+
+    private fun updateNavigationColor() {
+        when {
+            actions.visibility == View.VISIBLE -> NavBarTint.apply(this, actionBarColor)
+            previewMode || readOnlyVisible -> NavBarTint.surface(this)
+            else -> NavBarTint.apply(this, editorBackground)
+        }
+    }
+
     private fun updateActions() {
         val available = editMode && editor.editable && !previewMode && !readOnlyVisible &&
             searchPanel.visibility != View.VISIBLE
         actionsToggle.visibility = if (available) View.VISIBLE else View.GONE
         actions.visibility = if (available && actionsOpen) View.VISIBLE else View.GONE
+        updateNavigationColor()
         actionsToggle.rotation = if (actionsOpen) 0f else 180f
         actionsToggle.isSelected = actionsOpen
         updateHistoryActions()
@@ -658,32 +702,22 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun createActions(root: LinearLayout, body: FrameLayout) {
-        val bar = android.util.TypedValue()
-        theme.resolveAttribute(R.attr.twigBar, bar, true)
-        val ripple = android.util.TypedValue()
-        theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
         actions = ViewPager2(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             visibility = View.GONE
-            setBackgroundColor(bar.data)
         }
         root.addView(actions, LinearLayout.LayoutParams(-1, dp(80)))
         actionsToggle = ImageButton(this).apply {
             visibility = View.GONE
             background = android.graphics.drawable.InsetDrawable(
-                android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                toggleRing.apply {
+                    shape = GradientDrawable.OVAL
                     setColor(android.graphics.Color.TRANSPARENT)
-                    val stroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
-                        getColor(R.color.text_primary), 150
-                    )
-                    setStroke(dp(1).coerceAtLeast(1), stroke)
                 },
                 dp(8)
             )
             setPadding(0, 0, 0, 0)
             setImageResource(R.drawable.ic_chevron_down)
-            setColorFilter(getColor(R.color.text_primary))
             alpha = 0.55f
             contentDescription = getString(R.string.editor_actions)
             androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
@@ -704,7 +738,7 @@ open class LargeEditorActivity : TwigActivity() {
         var current = row(page)
         fun ready() = !busy && editor.editable && seekJob?.isActive != true && editor.finishComposition()
         fun add(button: View, click: () -> Unit) {
-            button.setBackgroundResource(ripple.resourceId)
+            actionKeys += button
             button.setPadding(0, 0, 0, 0)
             button.minimumWidth = 0
             button.minimumHeight = 0
@@ -720,7 +754,6 @@ open class LargeEditorActivity : TwigActivity() {
                     setLayerGravity(0, Gravity.CENTER)
                 })
                 scaleType = ImageView.ScaleType.CENTER
-                setColorFilter(getColor(R.color.text_primary))
                 if (flip) scaleY = -1f
                 contentDescription = getString(label)
                 androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
@@ -734,7 +767,6 @@ open class LargeEditorActivity : TwigActivity() {
             maxLines = 1
             minWidth = 0
             minHeight = 0
-            setTextColor(getColor(R.color.text_primary))
             if (current.parent === page) {
                 textSize = 12f
                 navigationLabels += this
@@ -765,8 +797,6 @@ open class LargeEditorActivity : TwigActivity() {
                 val active = flags and mask != 0
                 button.isSelected = active
                 button.setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                button.setBackgroundColor(if (active) androidx.core.graphics.ColorUtils.setAlphaComponent(
-                    getColor(R.color.text_primary), 45) else android.graphics.Color.TRANSPARENT)
             }
         }
         fun command(code: Int) = editor.quickKey(code)
@@ -811,6 +841,7 @@ open class LargeEditorActivity : TwigActivity() {
                 }
             }
         }
+        applyActionTheme()
         val pages = listOf(page, symbols)
         actions.offscreenPageLimit = 1
         actions.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
