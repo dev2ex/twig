@@ -16,7 +16,7 @@ restic are all implemented from scratch.
 
 If you enjoy Twig or find it useful, consider giving it a ⭐ or sharing it.
 
-**Version 1.19.0** (versionCode 333) · minSdk 24 / targetSdk 34 / compileSdk 36 ·
+**Version 1.19.1-preview.1** (versionCode 334) · minSdk 24 / targetSdk 34 / compileSdk 36 ·
 [GPL-3.0](LICENSE)
 
 [Download](#download) · [Buttons and Gestures](docs/buttons-and-gestures.md) · [Support](#support)
