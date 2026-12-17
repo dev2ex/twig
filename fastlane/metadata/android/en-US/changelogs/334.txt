@@ -1,0 +1,5 @@
+- Drag the pane scrollbar to jump through long lists and grids.
+- The PDF viewer renders shape, line, ink and text-markup annotations, and shows page comments with replies.
+- Rename, new text file and new folder dialogs in internal storage stay open with an inline warning when the name already exists.
+- Pattern actions and long-press inversion apply only to the current search results.
+- Fix SMB reparse-point directories being treated as files; update libre RAR to unrar5j 2.1.0.
