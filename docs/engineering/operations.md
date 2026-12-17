@@ -23,7 +23,9 @@ and drops the selection with them — the tree checks, the treemap tiles and the
 properties card that described them — so a refresh always leaves a clean state. Only
 the refreshed pane is reset; the other side keeps its checks.
 The main action panel's Pattern dialog uses the file search name matcher on visible
-direct children of the open directory. Every whitespace-separated keyword must
+direct children of the open directory. When a file search header is current,
+Pattern actions and long-press inversion apply only to its displayed results,
+including matches from subdirectories. Every whitespace-separated keyword must
 occur in the name, in any order. `*` or `?` switches to full-name wildcard matching
 and treats spaces literally. Both ignore case. Files and Folders
 are independent filters. Files is on by default. Select and Deselect update

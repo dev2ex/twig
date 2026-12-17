@@ -1613,7 +1613,7 @@ class PaneFragment : Fragment() {
     fun actionPatternSelection(invert: Boolean = false) {
         if (!isReady() || mapMode || host?.isChoosingDestination() == true) return
         val dir = operationDirectory() ?: return
-        val folder = viewModel.openDirectoryRow(adapter.currentList) ?: return
+        val folder = viewModel.patternSelectionRow(adapter.currentList) ?: return
         val ctx = requireContext()
         if (invert) {
             val types = Prefs.patternSelectionTypes(ctx)
@@ -1624,7 +1624,7 @@ class PaneFragment : Fragment() {
             if (!isReady() || mapMode || host?.isChoosingDestination() == true) return@show
             val current = operationDirectory() ?: return@show
             if (current.scheme != dir.scheme || current.path != dir.path) return@show
-            val target = viewModel.openDirectoryRow(adapter.currentList)?.takeIf { it.key == folder.key }
+            val target = viewModel.patternSelectionRow(adapter.currentList)?.takeIf { it.key == folder.key }
                 ?: return@show
             Prefs.setPatternSelectionTypes(ctx, types)
             val matchesName = pattern?.let(::searchMatcher)
@@ -2230,7 +2230,7 @@ class PaneFragment : Fragment() {
             rename = modify,
             delete = modify,
             treemap = mapMode || target?.let { it.isDir || com.twig.fs.archive.Archives.isArchive(it) } == true,
-            pattern = !mapMode && viewModel.openDirectoryRow() != null,
+            pattern = !mapMode && viewModel.patternSelectionRow() != null,
             info = if (mapMode) mapLibrary != null else transfer || viewModel.indexSearchTarget() != null,
         )
     }

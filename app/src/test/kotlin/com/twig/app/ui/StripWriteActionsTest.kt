@@ -1043,6 +1043,34 @@ class StripWriteActionsTest {
     }
 
     @Test
+    fun `pattern inversion on a search header only toggles its results`() {
+        val pane = pane0()
+        val adapter = adapterOf(pane)
+        val button = activity.findViewById<View>(R.id.strip_right).findViewById<View>(R.id.as_pattern)
+        val dir = java.io.File(activity.cacheDir, "pattern-search").apply { mkdirs() }
+        val hit = dir.resolve("hit.txt").apply { writeText("a") }
+        val nested = dir.resolve("sub").apply { mkdirs() }.resolve("hit.txt").apply { writeText("b") }
+        dir.resolve("other.txt").writeText("c")
+        val root = XFile("file", dir.path, true)
+        pane.mountPinnedDirectory(root, "Pattern search")
+        awaitCondition {
+            adapter.currentList.filterIsInstance<PaneViewModel.FileNode>().any { it.file.path == hit.path }
+        }
+        pane.viewModel.startSearch(root, "hit.txt", forceLive = true)
+        awaitCondition {
+            adapter.currentList.any { it is PaneViewModel.SearchNode && !it.scanning && it.matchedFiles == 2 }
+        }
+
+        button.performClick()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).performClick()
+        idle()
+        assertEquals(setOf(hit.path, nested.path), adapter.selectedItems().map { it.path }.toSet())
+        button.performLongClick()
+        assertTrue(adapter.selectedItems().isEmpty())
+    }
+
+    @Test
     fun `pattern strip selects deselects and inverts direct files with reusable history`() {
         val pane = pane0()
         val adapter = adapterOf(pane)

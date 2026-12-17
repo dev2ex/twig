@@ -1462,11 +1462,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     data class PathSegment(val key: String, val file: XFile, val label: String)
 
-    /** Find the open directory in the selected row's branch, including mounted roots. */
-    internal fun openDirectoryRow(rows: List<Node> = state.value.rows): Node? {
+    /** Use the current search group or the open directory in the selected branch. */
+    internal fun patternSelectionRow(rows: List<Node> = state.value.rows): Node? {
         val dir = currentDir ?: return null
         val index = rows.indexOfFirst { it.key == currentKey }
         if (index < 0) return null
+        if (rows[index] is SearchNode) return rows[index]
         var depth = rows[index].depth + 1
         for (i in index downTo 0) {
             val row = rows[i]
