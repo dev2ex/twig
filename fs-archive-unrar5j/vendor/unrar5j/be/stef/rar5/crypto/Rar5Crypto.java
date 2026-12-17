@@ -13,7 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified by Twig to use the shared Bouncy Castle PBKDF2 implementation on Android.
+// Cached verification key support added by dev2ex.
+// PBKDF2 through Bouncy Castle added by Twig for Android.
 package be.stef.rar5.crypto;
 
 import java.io.InputStream;
@@ -117,6 +118,16 @@ public final class Rar5Crypto {
      * Verifies password with optional debug output.
      */
     public static boolean verifyPassword(String password, Rar5ExtraCrypto crypto, boolean debug) throws Exception {
+        return verifyPassword(password, crypto, debug, null);
+    }
+
+    /** Verifies a stored password check using a previously derived check hash. */
+    public static boolean verifyPassword(Rar5ExtraCrypto crypto, byte[] checkHash) throws Exception {
+        return verifyPassword(null, crypto, false, checkHash);
+    }
+
+    private static boolean verifyPassword(String password, Rar5ExtraCrypto crypto, boolean debug,
+            byte[] checkHash) throws Exception {
         if (!crypto.hasPasswordCheck()) {
             if (debug) System.out.println("    No password check value stored");
             return true;
@@ -159,9 +170,7 @@ public final class Rar5Crypto {
         }
         
         // 2. Full PBKDF2 computation (base + 32 iterations)
-        int baseIterations = 1 << crypto.getKdfIterationExponent();
-        // Use the standard Java implementation directly (works fine here)
-        byte[] fullHash = pbkdf2Sha256(password, crypto.getSalt(), baseIterations + PSW_CHECK_OFFSET, KEY_SIZE);
+        byte[] fullHash = checkHash != null ? checkHash : derivePasswordCheckHash(password, crypto);
         
         if (debug) {
             System.out.println("    Full PBKDF2 output (32 bytes): " + bytesToHex(fullHash));
@@ -437,6 +446,28 @@ public final class Rar5Crypto {
     }
     
     
+    /** Derives the hash used by the stored password check. */
+    public static byte[] derivePasswordCheckHash(String password, Rar5ExtraCrypto crypto) throws Exception {
+        int iterations = (1 << crypto.getKdfIterationExponent()) + PSW_CHECK_OFFSET;
+        return pbkdf2Sha256(password, crypto.getSalt(), iterations, KEY_SIZE);
+    }
+
+    public static boolean verifyBlake2sp(byte[] digest, byte[] expected, String password, Rar5ExtraCrypto crypto) throws Exception {
+        byte[] hashKey = crypto != null && crypto.useMAC()
+            ? deriveCrcHashKeyN16_Standard(password, crypto) : null;
+        return verifyBlake2sp(digest, expected, hashKey);
+    }
+
+    /** Compares an ordinary or keyed BLAKE2sp digest using an optional cached MAC key. */
+    public static boolean verifyBlake2sp(byte[] digest, byte[] expected, byte[] hashKey) throws Exception {
+        if (hashKey != null) {
+            Mac hmac = Mac.getInstance("HmacSHA256");
+            hmac.init(new SecretKeySpec(hashKey, "HmacSHA256"));
+            digest = hmac.doFinal(digest);
+        }
+        return java.util.Arrays.equals(digest, expected);
+    }
+
     /**
      * Derives encryption and Hash keys from a password and crypto parameters.
      * Used for crypted files / clear headers. Thank's to Dmitry Glavatskikh (7-zip forum ;-) )

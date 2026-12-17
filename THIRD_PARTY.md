@@ -81,7 +81,7 @@ still comes from the AAR, so the two must be bumped together; see
 > could consider a more permissive license.
 
 The [vendored unrar5j source](fs-archive-unrar5j/vendor/unrar5j/) is Apache-2.0,
-based on 2.0.4-era upstream code, and used only in `libre`.
+pinned to upstream 2.1.0, and used only in `libre`.
 
 ### 2.2 Non-free component — `full` flavor only
 

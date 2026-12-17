@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified by the dev2ex fork to remove the unused Swing progress parameter.
 package be.stef.rar5.decompress;
 
 import java.io.IOException;
@@ -1241,7 +1240,13 @@ public class Rar5LZDecoder {
         inputStream = packedInputStream;
         outputStream = unpackedOutputStream;
 
-        processFile();
+        try {
+            processFile();
+        } finally {
+            reusableBitStream.setStream(null);
+            inputStream = null;
+            outputStream = null;
+        }
 
         if (isUnsupportedFilter) {
             throw new UnsupportedOperationException("Unsupported RAR5 filter type");
