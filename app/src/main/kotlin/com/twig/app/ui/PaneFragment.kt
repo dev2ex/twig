@@ -3994,7 +3994,9 @@ class PaneFragment : Fragment() {
         actions.item(getString(R.string.action_remove_favorite), R.drawable.ic_star, DANGER) {
             confirmRemoveFavorite(node.fav, label)
         }
-        showActionMenu(requireContext(), if (node.fav.kind == "restic") label else target?.name?.ifEmpty { null } ?: label, actions)
+        val title = if (node.fav.kind == "restic") label else target?.name?.ifEmpty { null } ?: label
+        val context = requireContext()
+        showActionMenu(context, title, entryMenuActions(context, folder = true, actions))
     }
 
     private fun showResticLocation(location: com.twig.app.ResticLocation) {
