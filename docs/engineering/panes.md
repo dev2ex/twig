@@ -158,6 +158,8 @@ Android/data authorization indicators use IO-free path/root hints while renderin
 canonical identity and grant checks remain in the access layer. Streaming search starts
 its refresh interval after each rebuild so a slow rebuild cannot trigger a repaint
 for every subsequent hit.
+Filename search results use the searched directory's effective sort and view settings,
+including folder-specific overrides, and update when those settings change.
 Completed deletions remove confirmed entries from pane search results, including
 descendants for backends with hierarchical paths. Pending hits from a running
 search use the same filter, and partial batches remove only successful targets.
