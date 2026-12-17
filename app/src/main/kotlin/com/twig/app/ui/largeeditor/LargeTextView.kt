@@ -286,13 +286,13 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             val capacityExceeded = addedUnits > textBudget
             if (capacityExceeded || dest.length.toLong() + delta > TextWindow.WINDOW_BYTES * 4) {
                 inputRejected = true
-                post { onProblem?.invoke(IllegalStateException(context.getString(if (capacityExceeded) R.string.editor_text_limit else R.string.large_editor_window_full))) }
+                post { onProblem?.invoke(IllegalStateException(context.getString(if (capacityExceeded) R.string.editor_text_limit else R.string.editor_window_full))) }
                 // Reject the entire operation, including replacement, instead of silently truncating a paste.
                 dest.subSequence(dstart, dend).toString()
             } else if (com.twig.core.edit.TextEncoding.legacy(encoding) &&
                 com.twig.app.TextCodec.encode(source.subSequence(start, end).toString(), encoding) == null) {
                 inputRejected = true
-                post { onProblem?.invoke(IllegalArgumentException(context.getString(R.string.large_editor_unmappable, encoding.name()))) }
+                post { onProblem?.invoke(IllegalArgumentException(context.getString(R.string.editor_unmappable, encoding.name()))) }
                 dest.subSequence(dstart, dend).toString()
             } else null
         })
@@ -1617,7 +1617,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 if (globalSelectionEnabled) menu.add(0, R.id.web_search, 10, R.string.web_search)
                 if (editable) { menu.add(0, android.R.id.cut, 1, android.R.string.cut); menu.add(0, android.R.id.paste, 2, android.R.string.paste) }
                 if (!globalSelectionEnabled || allowSelectAll) menu.add(0, android.R.id.selectAll, 3, if (windowStart <= bom && windowEnd >= documentSize)
-                    android.R.string.selectAll else R.string.large_editor_select_window)
+                    android.R.string.selectAll else R.string.editor_select_window)
                 onSelectionMenu?.invoke(menu) { mode.finish() }
                 return true
             }

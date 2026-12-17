@@ -75,11 +75,11 @@ internal class LocalEditTarget(val file: File, val writable: Boolean, private va
         writer?.let { return it }
         val expected = previousStamp
         val before = stamp()
-        check(expected == null || expected == before) { context.getString(R.string.large_editor_changed) }
+        check(expected == null || expected == before) { context.getString(R.string.editor_changed) }
         val opened = RandomAccessFile(file, "rw")
         try {
             check(identity(descriptorStat(opened.fd)) == identity(descriptorStat(handle.fd)) && stamp() == before) {
-                context.getString(R.string.large_editor_changed)
+                context.getString(R.string.editor_changed)
             }
         } catch (e: Throwable) { opened.close(); throw e }
         writer = opened
@@ -409,7 +409,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             }
             outcome.fold(result::complete, result::completeExceptionally)
         }
-        if (sent.isFailure) result.completeExceptionally(IllegalStateException(message(R.string.large_editor_closed)))
+        if (sent.isFailure) result.completeExceptionally(IllegalStateException(message(R.string.editor_closed)))
         return result
     }
 
@@ -471,7 +471,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         expectedStamp = target.stamp()
         if (openingVersion != null && openingVersion != expectedStamp) throw SourceChanged()
         val sample = ByteArray(minOf(target.size, if (binary) 0L else if (unified) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { (unknownSource ?: target).readFully(0, it) }
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        check(target.stamp() == expectedStamp) { message(R.string.editor_changed) }
         val add = EditSpool(scratch).also { resources.add(it) }
         val history = EditSpool(scratch).also { resources.add(it) }
         original = PreservedReader(unknownSource ?: target, history)
@@ -654,7 +654,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
                 java.io.FileOutputStream(temp).use { snapshot.copyTo(it); it.fd.sync() }
                 Os.chmod(temp.path, attributes.st_mode and 0xFFF)
                 if (externalVersion() != confirmedVersion) throw SourceChanged()
-                check(temp.renameTo(file)) { message(R.string.large_editor_replace_failed) }
+                check(temp.renameTo(file)) { message(R.string.editor_replace_failed) }
             } finally { temp.delete() }
         } else {
             val fs = FsRegistry.of(entry)
@@ -733,7 +733,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     }
 
     fun window(at: Long): TextWindow {
-        editFailure?.let { throw IllegalStateException(message(R.string.large_editor_edit_failed), it) }
+        editFailure?.let { throw IllegalStateException(message(R.string.editor_edit_failed), it) }
         checkDocumentSource()
         try {
             return TextWindow.load(document.snapshot(), at, documentCharset, documentBom, TextCodec::strict,
@@ -746,7 +746,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
 
     /** Preview always describes original bytes, since changing the encoding reopens the file. */
     fun inspectEncoding(preferred: Charset?): EncodingInspection {
-        check(sourceReady && target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        check(sourceReady && target.stamp() == expectedStamp) { message(R.string.editor_changed) }
         val sample = ByteArray(minOf(target.size, if (unified && target.size <= EditorLimits.SMALL_FILE_BYTES) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { target.readFully(0, it) }
         val decoded = TextCodec.decodeSample(sample, target.size > sample.size, preferred)
         val declared = preferred ?: TextCodec.bomOf(sample, 0, sample.size)?.second
@@ -759,7 +759,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             else -> null
         }
         val page = TextStreamReader(target, selected ?: Charsets.UTF_8, skip).next()
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        check(target.stamp() == expectedStamp) { message(R.string.editor_changed) }
         return EncodingInspection(selected, skip, issue, page)
     }
 
@@ -770,14 +770,14 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
 
     /** Sequential read-only pages retain decoder state, including ISO-2022 escape sequences. */
     fun readOnlyPage(restart: Boolean): Pair<Charset?, TextStreamReader.Page> {
-        check(sourceReady && target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        check(sourceReady && target.stamp() == expectedStamp) { message(R.string.editor_changed) }
         if (restart || readOnlyReader == null) {
             readOnlyCharset = if (encodingIssue == EncodingIssue.UNKNOWN) null else charset
             readOnlyReader = TextStreamReader(document.snapshot(), documentCharset, documentBom)
         }
         val page = readOnlyReader!!.next()
         if (page.invalidAt != null && readOnlyCharset != null) encodingIssue = EncodingIssue.INVALID
-        check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+        check(target.stamp() == expectedStamp) { message(R.string.editor_changed) }
         return readOnlyCharset to page
     }
 
@@ -818,13 +818,13 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
                 }
             }
         } catch (e: TextStreamReader.InvalidBytes) {
-            throw IllegalArgumentException(getApplication<Application>().getString(R.string.large_editor_invalid_at, e.offset), e)
+            throw IllegalArgumentException(getApplication<Application>().getString(R.string.editor_invalid_at, e.offset), e)
         }
         checkDocumentSource()
     }
 
     fun editLine(at: Long, duplicate: Boolean, down: Boolean): Long {
-        check(writable && editFailure == null) { message(R.string.large_editor_edit_failed) }
+        check(writable && editFailure == null) { message(R.string.editor_edit_failed) }
         val revision = document.revision
         val (result, caret, changedFrom) = document.snapshot().editLine(at, documentCharset, documentBom,
             lineEnding, duplicate, down) ?: return at
@@ -838,9 +838,9 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
 
     fun edit(start: Long, end: Long, text: String) {
         check(writable && start >= documentBom && end >= start)
-        check(editFailure == null) { message(R.string.large_editor_edit_failed) }
+        check(editFailure == null) { message(R.string.editor_edit_failed) }
         val bytes = TextCodec.encode(text, documentCharset) ?: error(getApplication<Application>()
-            .getString(R.string.large_editor_unmappable, charset.name()))
+            .getString(R.string.editor_unmappable, charset.name()))
         require(!fullText || document.size - (end - start) + bytes.size <= EditorLimits.FULL_TEXT_BYTES) {
             message(R.string.editor_text_limit)
         }
@@ -921,7 +921,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             .also { checkDocumentSource() }
     }
     fun replaceFound(found: FoundMatch) {
-        check(document.revision == found.revision) { message(R.string.large_editor_search_stale) }
+        check(document.revision == found.revision) { message(R.string.editor_search_stale) }
         edit(found.match.start, found.match.end, found.match.replacement)
     }
 
@@ -961,7 +961,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     fun saveOptimized(): SavePlan {
         check(writable)
         verifySource()
-        check(!failedInPlace) { message(R.string.large_editor_recover) }
+        check(!failedInPlace) { message(R.string.editor_recover) }
         val snapshot = outputSnapshot(); val plan = plan()
         if (prefersReplacement(plan)) {
             saveReplacement()
@@ -973,7 +973,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             if (remoteTarget != null) {
                 val result = remoteTarget.saveInPlace(original, snapshot, plan, expectedStamp, scratch)
                 expectedStamp = result.stamp
-                if (!result.stableStorage) saveWarning = message(R.string.large_editor_server_acknowledged)
+                if (!result.stableStorage) saveWarning = message(R.string.editor_server_acknowledged)
             } else expectedStamp = InPlaceSave.save(target, original, snapshot, plan, expectedStamp, scratch)
         } catch (e: InPlaceSave.PartialSave) {
             failedInPlace = true
@@ -1009,7 +1009,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             val fs = remoteTarget.fileSystem
             if (fs.atomicOverwrite() || (sourceParent ?: fs.parentOf(entry)) == null) {
                 remoteTarget.retainOriginal(expectedStamp)
-                check(target.stamp() == expectedStamp) { message(R.string.large_editor_changed) }
+                check(target.stamp() == expectedStamp) { message(R.string.editor_changed) }
                 try { fs.openOutput(entry, false).use { snapshot.copyTo(it) } }
                 catch (e: Exception) { failedInPlace = true; throw InPlaceSave.PartialSave(e) }
                 val next = RemoteEditFile(fs, entry, scratch, knownSize = snapshot.size, initialSource = snapshot, parent = sourceParent)
@@ -1035,7 +1035,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             verifySource()
             // Android's File.renameTo calls rename(2); both paths are siblings on the same filesystem.
             // Unlike FileSystem.rename, this explicitly replaces the existing target without deleting it first.
-            check(temp.renameTo(file)) { message(R.string.large_editor_replace_failed) }
+            check(temp.renameTo(file)) { message(R.string.editor_replace_failed) }
             replaced = true
             original.detach()
             val previous = target

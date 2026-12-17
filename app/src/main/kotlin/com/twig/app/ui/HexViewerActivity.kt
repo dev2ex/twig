@@ -152,7 +152,7 @@ class HexViewerActivity : TwigActivity() {
         if (pane.selection != null) { selection.clear(); return }
         if (b.searchBar.visibility == View.VISIBLE) { toggleSearch(false); return }
         if (busy || saveAs.isSaving) return
-        if (ready && session.document.dirty) AlertDialog.Builder(this@HexViewerActivity).setMessage(R.string.large_editor_discard)
+        if (ready && session.document.dirty) AlertDialog.Builder(this@HexViewerActivity).setMessage(R.string.editor_discard)
             .setPositiveButton(R.string.viewer_discard_ok) { _, _ -> finish() }
             .setNegativeButton(android.R.string.cancel, null).show()
         else finish()
@@ -177,17 +177,17 @@ class HexViewerActivity : TwigActivity() {
             isEnabled = false
             setOnMenuItemClickListener { goToAddress(); true }
         }
-        for ((title, end) in listOf(R.string.large_editor_start to false, R.string.large_editor_end to true)) {
+        for ((title, end) in listOf(R.string.editor_start to false, R.string.editor_end to true)) {
             boundaryMenuItems += b.toolbar.menu.add(title).apply {
                 isEnabled = false
                 setOnMenuItemClickListener { jumpToBoundary(end); true }
             }
         }
         action(R.string.hex_append) { editRange(pane.size, 0) }
-        action(R.string.large_editor_replace) { saveDocument(true) }
+        action(R.string.editor_replace) { saveDocument(true) }
         action(R.string.save_as) { offerCopy(false) }
-        action(R.string.large_editor_undo) { history(false) }
-        action(R.string.large_editor_redo) { history(true) }
+        action(R.string.editor_undo) { history(false) }
+        action(R.string.editor_redo) { history(true) }
         action(R.string.editor_backup) { offerCopy(true) }
         b.toolbar.menu.add(R.string.viewer_text_bigger).setOnMenuItemClickListener {
             applyTextSize(pane.textSp + 1f, persist = true); true
@@ -397,7 +397,7 @@ class HexViewerActivity : TwigActivity() {
         android.util.Log.w("HexEditor", "Hex editor operation failed", error)
         if (error is LargeEditorSession.SourceChanged && session.initialized) { showConflict(); return }
         if (!ready) { showFatal(error); return }
-        AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.large_editor_error).setMessage(error.message)
+        AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.editor_error).setMessage(error.message)
             .setPositiveButton(android.R.string.ok, null).show()
     }
     private fun showConflict() {
@@ -588,7 +588,7 @@ class HexViewerActivity : TwigActivity() {
 
     private fun syncSearchMode() {
         b.searchMode.setText(if (hexMode) R.string.hex_search_hex else R.string.hex_search_text)
-        b.hexReplaceValue.hint = getString(if (hexMode) R.string.hex_replace_value else R.string.large_editor_replacement)
+        b.hexReplaceValue.hint = getString(if (hexMode) R.string.hex_replace_value else R.string.editor_replacement)
         b.searchInput.hint = getString(
             if (hexMode) R.string.hex_search_hint_hex else R.string.hex_search_hint_text,
         )

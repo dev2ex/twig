@@ -61,7 +61,7 @@ class LargeLineNumbersTest {
                 .filterIsInstance<androidx.appcompat.widget.Toolbar>().single()
             fun requestScan(): androidx.appcompat.app.AlertDialog {
                 val item = (0 until toolbar.menu.size()).map { toolbar.menu.getItem(it) }
-                    .single { it.title == activity.getString(com.twig.app.R.string.large_editor_index_lines) }
+                    .single { it.title == activity.getString(com.twig.app.R.string.editor_index_lines) }
                 (toolbar.menu as androidx.appcompat.view.menu.MenuBuilder).performItemAction(item, 0)
                 return org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
             }

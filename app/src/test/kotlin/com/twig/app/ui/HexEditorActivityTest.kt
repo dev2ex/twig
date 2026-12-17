@@ -133,7 +133,7 @@ class HexEditorActivityTest {
         dialog.dismiss()
     }
     private fun openSearch(hex: Boolean = true) {
-        assertFalse((0 until menu.size()).map(menu::getItem).any { it.title == activity.getString(R.string.large_editor_search) })
+        assertFalse((0 until menu.size()).map(menu::getItem).any { it.title == activity.getString(R.string.editor_search) })
         click(R.string.action_search)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.search_bar).visibility)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.hex_replace_row).visibility)
@@ -148,7 +148,7 @@ class HexEditorActivityTest {
         assertEquals(4064L, model().document.size)
         assertEquals(4096L, source.length())
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.search_bar).visibility)
-        click(R.string.large_editor_undo)
+        click(R.string.editor_undo)
         await { !busy && model().document.size == 4096L }
         assertFalse(model().document.dirty)
     }
@@ -420,13 +420,13 @@ class HexEditorActivityTest {
         await { !busy && !model().document.dirty && !menu.findItem(R.id.viewer_save).isVisible }
         assertFalse(menu.findItem(R.id.viewer_save).isVisible)
         assertEquals(-1, source.readBytes()[0].toInt()); assertEquals(0, source.readBytes()[1].toInt())
-        click(R.string.large_editor_undo)
+        click(R.string.editor_undo)
         await { !busy && model().document.dirty }
         assertTrue(menu.findItem(R.id.viewer_save).isVisible)
         click(R.string.viewer_save)
         await { !busy && !model().document.dirty }
         assertEquals(0, source.readBytes()[0].toInt()); assertEquals(1, source.readBytes()[1].toInt())
-        click(R.string.large_editor_redo)
+        click(R.string.editor_redo)
         await { !busy && model().document.dirty }
         assertTrue(menu.findItem(R.id.viewer_save).isVisible)
     }
@@ -829,22 +829,22 @@ class HexEditorActivityTest {
         controller.recreate().visible()
         await { !busy && ReflectionHelpers.getField<Boolean>(activity, "ready") }
         checkMarks(mapOf(2 to HexEditDiff.MODIFIED, 4 to HexEditDiff.ADDED, 5 to HexEditDiff.ADDED))
-        click(R.string.large_editor_undo)
+        click(R.string.editor_undo)
         await { !busy && model().document.size == 4096L }
         checkMarks(mapOf(2 to HexEditDiff.MODIFIED))
-        click(R.string.large_editor_redo)
+        click(R.string.editor_redo)
         await { !busy && model().document.size == 4098L }
         checkMarks(mapOf(2 to HexEditDiff.MODIFIED, 4 to HexEditDiff.ADDED, 5 to HexEditDiff.ADDED))
-        click(R.string.large_editor_undo)
+        click(R.string.editor_undo)
         await { !busy && model().document.size == 4096L }
         click(R.string.viewer_save)
         await { !busy && !model().document.dirty }
         checkMarks(emptyMap())
         assertEquals(-2, source.readBytes()[2].toInt())
-        click(R.string.large_editor_undo)
+        click(R.string.editor_undo)
         await { !busy && model().document.dirty }
         checkMarks(mapOf(2 to HexEditDiff.MODIFIED))
-        click(R.string.large_editor_redo)
+        click(R.string.editor_redo)
         await { !busy && !model().document.dirty }
         edit("", "8", "1")
         checkMarks(emptyMap()) // Deletion does not insert historical rows or paint shifted bytes.

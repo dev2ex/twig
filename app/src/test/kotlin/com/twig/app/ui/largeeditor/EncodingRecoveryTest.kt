@@ -134,10 +134,10 @@ class EncodingRecoveryTest {
         val source = XFile("file", file.path, false)
         TextEncodingStore.put(app, source, Charset.forName("GBK"))
         val activity = open(file, manual = true)
-        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.large_editor_encoding_unknown)))
+        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.editor_encoding_unknown)))
         assertFalse(activity.editor.editable)
         assertFalse(menu(activity, R.string.viewer_save).isEnabled)
-        assertFalse(menu(activity, R.string.large_editor_convert_utf8).isEnabled)
+        assertFalse(menu(activity, R.string.editor_convert_utf8).isEnabled)
         assertTrue(menu(activity, R.string.save_as).isEnabled)
         assertNull(TextEncodingStore.get(app, source))
         val picker = pick(activity, "ISO-8859-1")
@@ -159,14 +159,14 @@ class EncodingRecoveryTest {
         val file = File(directory, "japanese.txt").apply { writeBytes(text.toByteArray(cs)) }
         val before = file.readBytes()
         val activity = open(file, cs.name(), manual = true)
-        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.large_editor_encoding_unsupported, cs.name())))
+        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.editor_encoding_unsupported, cs.name())))
         val first = activity.readOnlyText.text.toString()
         assertEquals(text.take(4096), first)
         activity.readOnlyNext.performClick()
         await { activity.readOnlyText.text.toString() != first }
         assertEquals(text.substring(4096, 8192), activity.readOnlyText.text.toString())
         assertEquals(cs, TextEncodingStore.get(app, XFile("file", file.path, false)))
-        click(activity, R.string.large_editor_convert_utf8)
+        click(activity, R.string.editor_convert_utf8)
         saveDestination(activity, "japanese.utf8.txt")
         var opened: Intent? = null
         await {
@@ -214,7 +214,7 @@ class EncodingRecoveryTest {
         assertNull(shadowOf(activity).nextStartedActivity)
         assertTrue(activity.editor.windowText.contains("X"))
         assertEquals("hello\n", file.readText())
-        click(activity, R.string.large_editor_convert_utf8)
+        click(activity, R.string.editor_convert_utf8)
         saveDestination(activity, "edited.utf8.txt")
         await { File(directory, "edited.utf8.txt").exists() && File(directory, "edited.utf8.txt").length() == 7L }
         assertEquals(activity.editor.windowText, File(directory, "edited.utf8.txt").readText())
@@ -227,9 +227,9 @@ class EncodingRecoveryTest {
         val activity = open(file, "UTF-8")
         activity.editor.onCreateInputConnection(EditorInfo())!!.commitText("X", 1)
         assertTrue(activity.editor.finishComposition())
-        click(activity, R.string.large_editor_end)
+        click(activity, R.string.editor_end)
         await { activity.readOnlyInfo.text.isNotEmpty() }
-        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.large_editor_encoding_invalid, "UTF-8")))
+        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.editor_encoding_invalid, "UTF-8")))
         assertFalse(activity.editor.editable)
         assertFalse(menu(activity, R.string.viewer_save).isEnabled)
         val session = ViewModelProvider(activity)[LargeEditorSession::class.java]
@@ -260,12 +260,12 @@ class EncodingRecoveryTest {
         }
         val original = file.readBytes()
         val activity = open(file, "UTF-8")
-        click(activity, R.string.large_editor_search)
+        click(activity, R.string.editor_search)
         activity.findField.setText("needle")
         views(activity.window.decorView).filterIsInstance<android.widget.Button>()
-            .single { it.contentDescription == activity.getString(R.string.large_editor_find_next) }.performClick()
+            .single { it.contentDescription == activity.getString(R.string.editor_find_next) }.performClick()
         await { activity.readOnlyInfo.text.isNotEmpty() }
-        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.large_editor_encoding_invalid, "UTF-8")))
+        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.editor_encoding_invalid, "UTF-8")))
         assertFalse(activity.editor.editable)
         assertTrue(activity.readOnlyNext.isEnabled)
         assertArrayEquals(original, file.readBytes())
@@ -299,8 +299,8 @@ class EncodingRecoveryTest {
         val before = "valid".toByteArray() + byteArrayOf(0xff.toByte()) + "tail".toByteArray()
         val file = File(directory, "invalid.txt").apply { writeBytes(before) }
         val activity = open(file, "UTF-8")
-        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.large_editor_encoding_invalid, "UTF-8")))
-        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.large_editor_invalid_at, 5L)))
+        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.editor_encoding_invalid, "UTF-8")))
+        assertTrue(activity.readOnlyInfo.text.contains(activity.getString(R.string.editor_invalid_at, 5L)))
         assertEquals("valid", activity.readOnlyText.text.toString())
         assertFalse(activity.readOnlyNext.isEnabled)
         click(activity, R.string.save_as)

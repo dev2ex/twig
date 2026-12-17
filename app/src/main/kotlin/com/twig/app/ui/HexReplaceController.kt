@@ -41,7 +41,7 @@ internal class HexReplaceController(
     private fun pattern(): ByteArray? = try {
         (if (hexMode()) HexEditorSession.parseBytes(find.text.toString())
             else find.text.toString().toByteArray(Charsets.UTF_8)).also {
-            require(it.isNotEmpty()) { activity.getString(if (hexMode()) R.string.hex_replace_find else R.string.large_editor_find) }
+            require(it.isNotEmpty()) { activity.getString(R.string.editor_search_empty) }
             find.error = null
         }
     } catch (e: IllegalArgumentException) { find.error = e.message; null }
@@ -56,7 +56,7 @@ internal class HexReplaceController(
         val fold = !hexMode()
         execute({ active, progress ->
             if (current != null) check(document.revision == current.revision) {
-                activity.getString(R.string.large_editor_search_stale)
+                activity.getString(R.string.editor_search_stale)
             }
             val start = current?.offset ?: 0L
             val end = current?.let { it.offset + pattern.size } ?: document.size
@@ -77,7 +77,7 @@ internal class HexReplaceController(
         if (running != null) return
         val active = AtomicBoolean(true)
         running = active; busy(true)
-        val progress = AlertDialog.Builder(activity).setMessage(activity.getString(R.string.large_editor_replace_progress, 0L, 0L))
+        val progress = AlertDialog.Builder(activity).setMessage(activity.getString(R.string.editor_replace_progress, 0L, 0L))
             .setNegativeButton(android.R.string.cancel, null).create()
         progress.setOnCancelListener { active.set(false) }
         progressDialog = progress; progress.show()
@@ -95,7 +95,7 @@ internal class HexReplaceController(
                             reportedAt = now
                             activity.runOnUiThread {
                                 if (!destroyed && active.get()) progress.setMessage(activity.getString(
-                                    R.string.large_editor_replace_progress, offset, count))
+                                    R.string.editor_replace_progress, offset, count))
                             }
                         }
                     }

@@ -193,7 +193,7 @@ open class LargeEditorActivity : TwigActivity() {
             id = R.id.toolbar
             setTitleTextAppearance(this@LargeEditorActivity, R.style.CompactToolbarTitle)
             setSubtitleTextAppearance(this@LargeEditorActivity, R.style.CompactToolbarSubtitle)
-            title = intent.getStringExtra("name") ?: getString(R.string.large_editor_title)
+            title = intent.getStringExtra("name") ?: getString(R.string.editor_title)
             val color = android.util.TypedValue()
             theme.resolveAttribute(R.attr.twigToolbar, color, true)
             setBackgroundColor(color.data)
@@ -217,9 +217,9 @@ open class LargeEditorActivity : TwigActivity() {
             lineNumberPosition = Prefs.viewerLineNumbers(this@LargeEditorActivity)
         }
         editMode = savedInstanceState?.getBoolean("editing") ?: intent.getBooleanExtra("edit", false)
-        fastScroll = FastScrollBar(this).apply { contentDescription = getString(R.string.large_editor_scroll) }
+        fastScroll = FastScrollBar(this).apply { contentDescription = getString(R.string.editor_scroll) }
         horizontalScroll = FastScrollBar(this).apply {
-            horizontal = true; isEnabled = false; contentDescription = getString(R.string.large_editor_scroll)
+            horizontal = true; isEnabled = false; contentDescription = getString(R.string.editor_scroll)
             onDrag = { fraction, _ -> seekTo(fraction, horizontal = true) }
         }
         val body = FrameLayout(this)
@@ -259,13 +259,13 @@ open class LargeEditorActivity : TwigActivity() {
             }
         }
         toolbar.menu.add(0, R.id.viewer_encoding, 0, R.string.settings_text_charsets).setOnMenuItemClickListener { pickEncoding(); true }
-        toolbar.menu.add(R.string.large_editor_convert_utf8).setOnMenuItemClickListener { convertUtf8(); true }
-        undoAction = toolbar.menu.add(R.string.large_editor_undo).apply {
+        toolbar.menu.add(R.string.editor_convert_utf8).setOnMenuItemClickListener { convertUtf8(); true }
+        undoAction = toolbar.menu.add(R.string.editor_undo).apply {
             setIcon(R.drawable.ic_undo)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { history(false); true }
         }
-        redoAction = toolbar.menu.add(R.string.large_editor_redo).apply {
+        redoAction = toolbar.menu.add(R.string.editor_redo).apply {
             setIcon(R.drawable.ic_redo)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { history(true); true }
@@ -275,22 +275,22 @@ open class LargeEditorActivity : TwigActivity() {
             setIcon(R.drawable.ic_save); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { save(false); true }
         }
-        toolbar.menu.add(R.string.large_editor_search).apply {
+        toolbar.menu.add(R.string.editor_search).apply {
             setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(); true }
         }
-        toolbar.menu.add(R.string.large_editor_start).setOnMenuItemClickListener { load(0); true }
-        toolbar.menu.add(R.string.large_editor_end).setOnMenuItemClickListener { loadEnd(); true }
+        toolbar.menu.add(R.string.editor_start).setOnMenuItemClickListener { load(0); true }
+        toolbar.menu.add(R.string.editor_end).setOnMenuItemClickListener { loadEnd(); true }
         toolbar.menu.add(0, R.id.viewer_save_as, 0, R.string.save_as).setOnMenuItemClickListener {
             offerSaveAs(); true
         }
         toolbar.menu.add(R.string.editor_backup).setOnMenuItemClickListener { offerBackup(); true }
-        toolbar.menu.add(R.string.large_editor_replace).setOnMenuItemClickListener { save(true); true }
-        val indexLines = toolbar.menu.add(R.string.large_editor_index_lines).setOnMenuItemClickListener {
+        toolbar.menu.add(R.string.editor_replace).setOnMenuItemClickListener { save(true); true }
+        val indexLines = toolbar.menu.add(R.string.editor_index_lines).setOnMenuItemClickListener {
             if (session.initialized) {
                 if (session.lineScanRunning.value) session.stopLineScan()
-                else if (session.remote) AlertDialog.Builder(this).setTitle(R.string.large_editor_index_lines)
-                    .setMessage(getString(R.string.large_editor_index_remote, Format.size(fileSize)))
+                else if (session.remote) AlertDialog.Builder(this).setTitle(R.string.editor_index_lines)
+                    .setMessage(getString(R.string.editor_index_remote, Format.size(fileSize)))
                     .setPositiveButton(android.R.string.ok) { _, _ -> session.startLineScan() }
                     .setNegativeButton(android.R.string.cancel, null).show()
                 else session.startLineScan()
@@ -299,7 +299,7 @@ open class LargeEditorActivity : TwigActivity() {
         }
         lifecycleScope.launch {
             session.lineScanRunning.collect { running ->
-                indexLines.setTitle(if (running) R.string.large_editor_index_cancel else R.string.large_editor_index_lines)
+                indexLines.setTitle(if (running) R.string.editor_index_cancel else R.string.editor_index_lines)
             }
         }
         lifecycleScope.launch {
@@ -941,7 +941,7 @@ open class LargeEditorActivity : TwigActivity() {
                 setOnClickListener { action() }; row.addView(this, LinearLayout.LayoutParams(dp(44), -1))
             }
         val top = row()
-        findField = field(R.string.large_editor_find)
+        findField = field(R.string.editor_find)
         val findInput = FrameLayout(this)
         findInput.addView(findField, FrameLayout.LayoutParams(-1, -1))
         val findOptions = LinearLayout(this)
@@ -951,15 +951,15 @@ open class LargeEditorActivity : TwigActivity() {
             findField.paddingEnd + findOptionWidth * 2, findField.paddingBottom)
         top.addView(findInput, LinearLayout.LayoutParams(0, -1, 1f))
         val bottom = row()
-        replaceField = field(R.string.large_editor_replacement)
+        replaceField = field(R.string.editor_replacement)
         bottom.addView(replaceField, LinearLayout.LayoutParams(0, -1, 1f))
-        modeButton = button(top, "Ab", R.string.large_editor_search_mode, flat = true) {
+        modeButton = button(top, "Ab", R.string.editor_search_mode, flat = true) {
             if (busy || !editor.finishComposition() || pending > 0) return@button
             PopupMenu(this, modeButton).apply {
-                for ((index, title) in listOf(R.string.large_editor_literal, R.string.large_editor_regex_lines,
-                    R.string.large_editor_regex_range).withIndex()) {
+                for ((index, title) in listOf(R.string.editor_literal, R.string.editor_regex_lines,
+                    R.string.editor_regex_range).withIndex()) {
                     val available = index != ReplaceMode.REGEX_RANGE.ordinal || regexRangeFits(activeSearchRange())
-                    menu.add(0, index, index, if (available) title else R.string.large_editor_regex_range_unavailable).apply {
+                    menu.add(0, index, index, if (available) title else R.string.editor_regex_range_unavailable).apply {
                         isEnabled = available
                     }.setOnMenuItemClickListener {
                         searchMode = ReplaceMode.entries[index]
@@ -970,16 +970,16 @@ open class LargeEditorActivity : TwigActivity() {
             }.show()
         }
         modeButton.setTextColor(getColor(R.color.accent))
-        button(top, "▲", R.string.large_editor_find_previous, flat = true) { search(true) }
-        button(top, "▼", R.string.large_editor_find_next, flat = true) { search(false) }
-        button(bottom, getString(R.string.large_editor_replace_one_label), R.string.large_editor_replace_one) {
+        button(top, "▲", R.string.editor_find_previous, flat = true) { search(true) }
+        button(top, "▼", R.string.editor_find_next, flat = true) { search(false) }
+        button(bottom, getString(R.string.editor_replace_one_label), R.string.editor_replace_one) {
             search(false, replaceCurrent = true)
         }.layoutParams = LinearLayout.LayoutParams(dp(72), -1)
-        button(bottom, getString(R.string.large_editor_replace_all), R.string.large_editor_replace_all) {
+        button(bottom, getString(R.string.editor_replace_all), R.string.editor_replace_all) {
             if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized ||
                 !editMode || !session.writable || previewMode || !editor.finishComposition()) return@button
             if (searchMode == ReplaceMode.LITERAL && findField.text.isEmpty()) {
-                findField.error = getString(R.string.large_editor_find)
+                findField.error = getString(R.string.editor_search_empty)
                 return@button
             }
             if (!validateSearchScope()) return@button
@@ -991,7 +991,7 @@ open class LargeEditorActivity : TwigActivity() {
             buttonDrawable = null
             minWidth = 0; minimumWidth = 0
             setPadding(0, 0, 0, 0)
-            contentDescription = getString(R.string.large_editor_find_in_selection)
+            contentDescription = getString(R.string.editor_find_in_selection)
             androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
             val icon = getDrawable(R.drawable.ic_find_in_selection)!!.mutate()
             val accent = android.util.TypedValue().also {
@@ -1026,7 +1026,7 @@ open class LargeEditorActivity : TwigActivity() {
             setPadding(0, 0, 0, 0)
             gravity = Gravity.CENTER
             text = "Aa"; textSize = 14f; typeface = modeButton.typeface
-            contentDescription = getString(R.string.large_editor_match_case)
+            contentDescription = getString(R.string.editor_match_case)
             androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
             val accent = android.util.TypedValue().also {
                 theme.resolveAttribute(android.R.attr.colorAccent, it, true)
@@ -1070,7 +1070,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
     private fun validateSearchScope(): Boolean {
         if (searchMode != ReplaceMode.REGEX_RANGE || regexRangeFits(activeSearchRange())) return true
-        findField.error = getString(R.string.large_editor_regex_range_limit)
+        findField.error = getString(R.string.editor_regex_range_limit)
         return false
     }
     private fun adjustSearchRange(start: Long, end: Long, inserted: Long) {
@@ -1137,10 +1137,10 @@ open class LargeEditorActivity : TwigActivity() {
                     val valid = old?.takeIf { it.revision == document.revision }
                     val originalSize = document.size
                     if (replaceCurrent) {
-                        check(valid != null) { getString(R.string.large_editor_search_stale) }
+                        check(valid != null) { getString(R.string.editor_search_stale) }
                         val refreshed = find(request, valid.match.start, false, runner, active::get)
                         check(refreshed?.match?.start == valid.match.start && refreshed.match.end == valid.match.end) {
-                            getString(R.string.large_editor_search_stale)
+                            getString(R.string.editor_search_stale)
                         }
                         check(active.get()) { "Search cancelled" }
                         replaceFound(refreshed!!)
@@ -1194,8 +1194,8 @@ open class LargeEditorActivity : TwigActivity() {
                     }
                     if (outcome.navigationError != null) {
                         if (active.get()) error(outcome.navigationError)
-                    } else if (outcome.hit == null) Toast.makeText(this@LargeEditorActivity, R.string.large_editor_not_found, Toast.LENGTH_SHORT).show()
-                    else if (outcome.wrapped) Toast.makeText(this@LargeEditorActivity, R.string.large_editor_search_wrapped, Toast.LENGTH_SHORT).show()
+                    } else if (outcome.hit == null) Toast.makeText(this@LargeEditorActivity, R.string.editor_not_found, Toast.LENGTH_SHORT).show()
+                    else if (outcome.wrapped) Toast.makeText(this@LargeEditorActivity, R.string.editor_search_wrapped, Toast.LENGTH_SHORT).show()
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (active.get()) error(e) }
@@ -1317,7 +1317,7 @@ open class LargeEditorActivity : TwigActivity() {
         if (!session.initialized) return
         updateHistoryActions()
         val dirty = uiDirty || pending > 0
-        val title = (if (dirty) "* " else "") + (intent.getStringExtra("name") ?: getString(R.string.large_editor_title))
+        val title = (if (dirty) "* " else "") + (intent.getStringExtra("name") ?: getString(R.string.editor_title))
         if (toolbar.title != title) toolbar.title = title
         val label = session.charset.name()
         if (toolbar.subtitle != label) toolbar.subtitle = label
@@ -1458,15 +1458,15 @@ open class LargeEditorActivity : TwigActivity() {
         cancelSearchHighlights()
         busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; horizontalScroll.isEnabled = false
         highlightJob?.cancel()
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.large_editor_replace_all)
-            .setMessage(getString(R.string.large_editor_replace_progress, 0L, 0L))
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.editor_replace_all)
+            .setMessage(getString(R.string.editor_replace_progress, 0L, 0L))
             .setNegativeButton(android.R.string.cancel) { _, _ -> active.set(false); regexProcess?.cancel() }
             .setOnCancelListener { active.set(false); regexProcess?.cancel() }.create()
         replacementDialog = dialog; dialog.show()
         lifecycleScope.launch {
             val ticker = launch {
                 while (isActive) {
-                    dialog.setMessage(getString(R.string.large_editor_replace_progress, bytes.get(), matches.get()))
+                    dialog.setMessage(getString(R.string.editor_replace_progress, bytes.get(), matches.get()))
                     delay(150)
                 }
             }
@@ -1481,14 +1481,14 @@ open class LargeEditorActivity : TwigActivity() {
                     session.work { discardReplacement() }.await()
                 } else {
                     val result = prepared.result
-                    val message = getString(R.string.large_editor_replace_summary, result.count) +
+                    val message = getString(R.string.editor_replace_summary, result.count) +
                         result.previews.joinToString(separator = "", prefix = "\n") {
                             "\n@${it.start}: ${it.before.replace("\r", "\\r").replace("\n", "\\n")} → ${it.after.replace("\r", "\\r").replace("\n", "\\n")}"
                         }
                     val preview = AlertDialog.Builder(this@LargeEditorActivity)
-                        .setTitle(R.string.large_editor_preview).setMessage(message)
+                        .setTitle(R.string.editor_preview).setMessage(message)
                         .setNegativeButton(android.R.string.cancel, null)
-                    if (result.count > 0) preview.setPositiveButton(R.string.large_editor_replace_all) { _, _ ->
+                    if (result.count > 0) preview.setPositiveButton(R.string.editor_replace_all) { _, _ ->
                         run({
                             val oldSize = document.size
                             applyReplacement(prepared)
@@ -1533,10 +1533,10 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun encodingMessage(issue: LargeEditorSession.EncodingIssue?, charset: Charset?): String = when (issue) {
-        LargeEditorSession.EncodingIssue.UNKNOWN -> getString(R.string.large_editor_encoding_unknown)
-        LargeEditorSession.EncodingIssue.UNSUPPORTED -> getString(R.string.large_editor_encoding_unsupported, charset?.name() ?: "")
-        LargeEditorSession.EncodingIssue.INVALID -> getString(R.string.large_editor_encoding_invalid, charset?.name() ?: "")
-        null -> getString(R.string.large_editor_encoding_ready, charset?.name() ?: "")
+        LargeEditorSession.EncodingIssue.UNKNOWN -> getString(R.string.editor_encoding_unknown)
+        LargeEditorSession.EncodingIssue.UNSUPPORTED -> getString(R.string.editor_encoding_unsupported, charset?.name() ?: "")
+        LargeEditorSession.EncodingIssue.INVALID -> getString(R.string.editor_encoding_invalid, charset?.name() ?: "")
+        null -> getString(R.string.editor_encoding_ready, charset?.name() ?: "")
     }
 
     private fun createReadOnlyPanel(body: FrameLayout) {
@@ -1551,9 +1551,9 @@ open class LargeEditorActivity : TwigActivity() {
             setOnClickListener { block() }; actions.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
         }
         action(R.string.settings_text_charsets) { pickEncoding() }
-        action(R.string.large_editor_start) { readOnlyPage(true) }
-        readOnlyNext = action(R.string.large_editor_preview_next) { readOnlyPage(false) }
-        readOnlyConvert = action(R.string.large_editor_convert_utf8) { convertUtf8() }
+        action(R.string.editor_start) { readOnlyPage(true) }
+        readOnlyNext = action(R.string.editor_preview_next) { readOnlyPage(false) }
+        readOnlyConvert = action(R.string.editor_convert_utf8) { convertUtf8() }
         readOnlyPanel.addView(actions)
         readOnlyText = TextView(this).apply { textSize = 14f; typeface = android.graphics.Typeface.MONOSPACE; setTextIsSelectable(true) }
         readOnlyPanel.addView(ScrollView(this).apply { addView(readOnlyText) }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -1567,7 +1567,7 @@ open class LargeEditorActivity : TwigActivity() {
             val item = toolbar.menu.getItem(i)
             if (item === undoAction || item === redoAction) continue
             item.isVisible = when (item.title) {
-                getString(R.string.viewer_save), getString(R.string.large_editor_replace) -> editMode && !previewMode
+                getString(R.string.viewer_save), getString(R.string.editor_replace) -> editMode && !previewMode
                 getString(R.string.viewer_load_external_resources), getString(R.string.viewer_enable_javascript) -> previewMode
                 getString(R.string.viewer_wrap), getString(R.string.viewer_line_numbers), getString(R.string.viewer_theme),
                 getString(R.string.viewer_text_bigger), getString(R.string.viewer_text_smaller) -> !previewMode
@@ -1577,8 +1577,8 @@ open class LargeEditorActivity : TwigActivity() {
                 getString(R.string.settings_text_charsets) -> available || previewMode && isHtmlPreview && !busy
                 getString(R.string.save_as) -> available
                 getString(R.string.viewer_load_external_resources), getString(R.string.viewer_enable_javascript),
-                getString(R.string.large_editor_search) -> previewMode || available && session.initialized && !readOnlyVisible
-                getString(R.string.large_editor_convert_utf8) -> available && session.encodingIssue != LargeEditorSession.EncodingIssue.UNKNOWN
+                getString(R.string.editor_search) -> previewMode || available && session.initialized && !readOnlyVisible
+                getString(R.string.editor_convert_utf8) -> available && session.encodingIssue != LargeEditorSession.EncodingIssue.UNKNOWN
                 else -> available && session.initialized && !readOnlyVisible
             }
         }
@@ -1609,8 +1609,8 @@ open class LargeEditorActivity : TwigActivity() {
             val (charset, page) = result
             fileSize = size
             readOnlyInfo.text = encodingMessage(session.encodingIssue, charset) + "\n" +
-                getString(R.string.large_editor_preview_position, Format.size(page.consumed), Format.size(size)) +
-                (page.invalidAt?.let { "\n" + getString(R.string.large_editor_invalid_at, it) } ?: "")
+                getString(R.string.editor_preview_position, Format.size(page.consumed), Format.size(size)) +
+                (page.invalidAt?.let { "\n" + getString(R.string.editor_invalid_at, it) } ?: "")
             readOnlyText.text = page.text
             (readOnlyText.parent as ScrollView).scrollTo(0, 0)
             readOnlyNext.isEnabled = !page.end && page.invalidAt == null
@@ -1665,13 +1665,13 @@ open class LargeEditorActivity : TwigActivity() {
                 try {
                     val result = session.work { inspectEncoding(charset) }.await()
                     inspected = result
-                    message.text = getString(R.string.large_editor_encoding_preview) + "\n" + encodingMessage(result.issue, result.charset) +
-                        (result.page.invalidAt?.let { "\n" + getString(R.string.large_editor_invalid_at, it) } ?: "")
+                    message.text = getString(R.string.editor_encoding_preview) + "\n" + encodingMessage(result.issue, result.charset) +
+                        (result.page.invalidAt?.let { "\n" + getString(R.string.editor_invalid_at, it) } ?: "")
                     sample.text = result.page.text
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
                         isEnabled = (result.charset != null || index == 0) &&
                             !(session.fullText && result.issue == LargeEditorSession.EncodingIssue.INVALID)
-                        setText(if (result.issue == null) R.string.large_editor_open_encoding else R.string.large_editor_readonly_preview)
+                        setText(if (result.issue == null) R.string.editor_open_encoding else R.string.editor_readonly_preview)
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { message.text = e.message }
@@ -1700,7 +1700,7 @@ open class LargeEditorActivity : TwigActivity() {
                 .putExtra("edit", editMode).putExtra("preview", previewHome).putExtra("previewFormat", previewFormat))
             finish()
         }
-        if (uiDirty || pending > 0) AlertDialog.Builder(this).setMessage(R.string.large_editor_discard)
+        if (uiDirty || pending > 0) AlertDialog.Builder(this).setMessage(R.string.editor_discard)
             .setPositiveButton(R.string.viewer_discard_ok) { _, _ -> reopen() }
             .setNegativeButton(android.R.string.cancel, null).show()
         else reopen()
@@ -1811,8 +1811,8 @@ open class LargeEditorActivity : TwigActivity() {
         if (t is IllegalArgumentException && t.message?.contains("clipboard limit") == true) {
             Toast.makeText(this, R.string.editor_clipboard_limit, Toast.LENGTH_LONG).show(); return
         }
-        AlertDialog.Builder(this).setTitle(R.string.large_editor_error)
-            .setMessage(if (t is LargeEditorSession.SourceChanged) getString(R.string.large_editor_changed) else t.message ?: t.javaClass.simpleName)
+        AlertDialog.Builder(this).setTitle(R.string.editor_error)
+            .setMessage(if (t is LargeEditorSession.SourceChanged) getString(R.string.editor_changed) else t.message ?: t.javaClass.simpleName)
             .setPositiveButton(android.R.string.ok, null).show()
     }
     @Suppress("DEPRECATION") override fun onBackPressed() = close()
@@ -1821,7 +1821,7 @@ open class LargeEditorActivity : TwigActivity() {
         if (busy || saveAs.isSaving) return
         if (!editor.finishComposition()) return
         if (uiDirty || pending > 0) {
-            AlertDialog.Builder(this).setMessage(R.string.large_editor_discard)
+            AlertDialog.Builder(this).setMessage(R.string.editor_discard)
                 .setPositiveButton(R.string.viewer_discard_ok) { _, _ ->
                     if (session.sourceConflict) { reloadSource(); return@setPositiveButton }
                     run({ document.discardChanges(); window(windowOffset.coerceAtMost(document.size)) }) { window ->

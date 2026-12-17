@@ -103,7 +103,7 @@ class LargeEditorActivityTest {
         await { editor.isEnabled && editor.windowText == "first" }
         assertEquals("last", copied())
         assertTrue(editor.hasFocus())
-        menu(R.string.large_editor_undo)
+        menu(R.string.editor_undo)
         await { editor.isEnabled && editor.windowText == "first\r\nlast" }
 
         editor.selectRange(2, 6)
@@ -210,12 +210,12 @@ class LargeEditorActivityTest {
 
     @Test fun quickActionsToggleAndFollowTheCopiedLine() {
         val copy = quickButton(R.string.editor_copy_down)
-        val undo = toolbarButton(R.string.large_editor_undo)
-        val redo = toolbarButton(R.string.large_editor_redo)
+        val undo = toolbarButton(R.string.editor_undo)
+        val redo = toolbarButton(R.string.editor_redo)
         assertFalse(undo.isEnabled)
         assertFalse(redo.isEnabled)
-        assertTrue(menuItem(R.string.large_editor_undo).icon!!.alpha < 255)
-        assertTrue(menuItem(R.string.large_editor_redo).icon!!.alpha < 255)
+        assertTrue(menuItem(R.string.editor_undo).icon!!.alpha < 255)
+        assertTrue(menuItem(R.string.editor_redo).icon!!.alpha < 255)
         assertTrue(copy.isShown)
         val toggle = quickButton(R.string.editor_actions)
         toggle.performClick()
@@ -248,14 +248,14 @@ class LargeEditorActivityTest {
         redo.performClick()
         await { activity.editor.windowText == "\thello\nhello\n" }
         assertFalse(redo.isEnabled)
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         assertFalse(copy.isShown)
         assertFalse(toggle.isShown)
     }
 
     @Test fun `typing after undo clears redo in the toolbar`() {
-        val undo = toolbarButton(R.string.large_editor_undo)
-        val redo = toolbarButton(R.string.large_editor_redo)
+        val undo = toolbarButton(R.string.editor_undo)
+        val redo = toolbarButton(R.string.editor_redo)
         activity.editor.onCreateInputConnection(EditorInfo())!!.commitText("A", 1)
         await { undo.isEnabled }
         undo.performClick()
@@ -269,8 +269,8 @@ class LargeEditorActivityTest {
     @Test fun `quick tab and history follow an edit without resetting the viewport`() {
         val editor = activity.editor
         val tab = quickButton(R.string.editor_tab)
-        val undo = toolbarButton(R.string.large_editor_undo)
-        val redo = toolbarButton(R.string.large_editor_redo)
+        val undo = toolbarButton(R.string.editor_undo)
+        val redo = toolbarButton(R.string.editor_redo)
         val rows = "row\n".repeat(80)
         editor.onCreateInputConnection(EditorInfo())!!.commitText(rows, 1)
         assertTrue(editor.finishComposition())
@@ -369,13 +369,13 @@ class LargeEditorActivityTest {
     }
 
     private fun replacementPreview(): AlertDialog {
-        if (!activity.findField.isShown) menu(R.string.large_editor_search)
+        if (!activity.findField.isShown) menu(R.string.editor_search)
         activity.findField.setText("l"); activity.replaceField.setText("中文😀")
-        searchButton(R.string.large_editor_replace_all)
+        searchButton(R.string.editor_replace_all)
         await {
             val latest = ShadowDialog.getLatestDialog()
             latest?.isShowing == true &&
-                (latest as? AlertDialog)?.getButton(DialogInterface.BUTTON_POSITIVE)?.text == activity.getString(R.string.large_editor_replace_all)
+                (latest as? AlertDialog)?.getButton(DialogInterface.BUTTON_POSITIVE)?.text == activity.getString(R.string.editor_replace_all)
         }
         return ShadowDialog.getLatestDialog() as AlertDialog
     }
@@ -385,9 +385,9 @@ class LargeEditorActivityTest {
         preview.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         await { activity.editor.windowText == "he中文😀中文😀o\n" }
         assertEquals("hello\n", file.readText())
-        menu(R.string.large_editor_undo)
+        menu(R.string.editor_undo)
         await { activity.editor.windowText == "hello\n" }
-        menu(R.string.large_editor_redo)
+        menu(R.string.editor_redo)
         await { activity.editor.windowText == "he中文😀中文😀o\n" }
     }
     @Test fun `dismissing replacement preview preserves document and selected scope`() {
@@ -406,7 +406,7 @@ class LargeEditorActivityTest {
     private fun searchButton(label: Int) = buttons(activity.window.decorView as ViewGroup)
         .single { it.contentDescription == activity.getString(label) }.performClick()
     private fun selectionToggle() = buttons(activity.window.decorView as ViewGroup)
-        .single { it.contentDescription == activity.getString(R.string.large_editor_find_in_selection) } as android.widget.CheckBox
+        .single { it.contentDescription == activity.getString(R.string.editor_find_in_selection) } as android.widget.CheckBox
     private fun selectionScope(enabled: Boolean) {
         val toggle = selectionToggle()
         if (enabled && toggle.isChecked && activity.editor.selectedBytes != null) toggle.performClick()
@@ -418,29 +418,29 @@ class LargeEditorActivityTest {
     }
 
     private fun caseToggle() = buttons(activity.window.decorView as ViewGroup)
-        .single { it.contentDescription == activity.getString(R.string.large_editor_match_case) } as android.widget.CheckBox
+        .single { it.contentDescription == activity.getString(R.string.editor_match_case) } as android.widget.CheckBox
 
     @Test fun `case toggle controls find single replacement and replace all`() {
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         assertTrue(caseToggle().isChecked)
         activity.findField.setText("L")
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.isEnabled }
         assertNull(activity.editor.currentSearchMatch)
         caseToggle().performClick()
         assertFalse(caseToggle().isChecked)
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         caseToggle().performClick()
         assertNull(activity.editor.currentSearchMatch)
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.isEnabled }
         assertNull(activity.editor.currentSearchMatch)
         caseToggle().performClick()
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         activity.replaceField.setText("L")
-        searchButton(R.string.large_editor_replace_one)
+        searchButton(R.string.editor_replace_one)
         await { activity.editor.windowText == "heLlo\n" && activity.editor.currentSearchMatch == (6L to 8L) }
         activity.replaceField.setText("X")
         confirmReplaceAll()
@@ -449,14 +449,14 @@ class LargeEditorActivityTest {
     }
 
     @Test fun `case toggle persists on rotation and back closes search without a close button`() {
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         caseToggle().performClick()
         activity.findField.setText("HELLO")
         controller.recreate()
         await { activity.findField.text.toString() == "HELLO" && activity.editor.isEnabled }
         assertFalse(caseToggle().isChecked)
         assertTrue(buttons(activity.window.decorView as ViewGroup).none { it.text == "×" })
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (0L to 10L) }
         activity.onBackPressed()
         assertFalse(activity.findField.isShown)
@@ -465,9 +465,9 @@ class LargeEditorActivityTest {
 
     @Test fun `toolbar has no duplicate replace all and scope can override selected text`() {
         val toolbar = views(activity.window.decorView as ViewGroup).filterIsInstance<androidx.appcompat.widget.Toolbar>().single()
-        assertTrue((0 until toolbar.menu.size()).none { toolbar.menu.getItem(it).title == activity.getString(R.string.large_editor_replace_all) })
+        assertTrue((0 until toolbar.menu.size()).none { toolbar.menu.getItem(it).title == activity.getString(R.string.editor_replace_all) })
         activity.editor.selectRange(4, 6)
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         selectionScope(false)
         val preview = replacementPreview()
         preview.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
@@ -476,44 +476,44 @@ class LargeEditorActivityTest {
 
     @Test fun `selection search stays bounded after find clears selection and rotation`() {
         activity.editor.selectRange(4, 6)
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         activity.findField.setText("l")
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         assertNull(activity.editor.selectedBytes)
         assertTrue(selectionToggle().isChecked)
         controller.recreate()
         await { activity.findField.text.toString() == "l" && activity.editor.isEnabled }
         assertTrue(selectionToggle().isChecked)
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         activity.replaceField.setText("x")
-        searchButton(R.string.large_editor_replace_all)
-        await { (ShadowDialog.getLatestDialog() as? AlertDialog)?.getButton(DialogInterface.BUTTON_POSITIVE)?.text == activity.getString(R.string.large_editor_replace_all) }
+        searchButton(R.string.editor_replace_all)
+        await { (ShadowDialog.getLatestDialog() as? AlertDialog)?.getButton(DialogInterface.BUTTON_POSITIVE)?.text == activity.getString(R.string.editor_replace_all) }
         (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         await { activity.editor.windowText == "hexlo\n" }
     }
 
     private fun confirmReplaceAll() {
-        searchButton(R.string.large_editor_replace_all)
+        searchButton(R.string.editor_replace_all)
         await {
             (ShadowDialog.getLatestDialog() as? AlertDialog)?.getButton(DialogInterface.BUTTON_POSITIVE)?.text ==
-                activity.getString(R.string.large_editor_replace_all)
+                activity.getString(R.string.editor_replace_all)
         }
         (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     }
 
     @Test fun `document cut before captured search range shifts bounds and clears old match`() {
         activity.editor.selectRange(4, 8)
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         activity.findField.setText("l")
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         activity.editor.onDocumentAction!!.invoke(android.R.id.cut, 0L to 4L, null)
         await { activity.editor.windowText == "llo\n" && activity.editor.isEnabled }
         assertNull(activity.editor.currentSearchMatch)
         assertTrue(selectionToggle().isChecked)
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (0L to 2L) }
         activity.replaceField.setText("x")
         confirmReplaceAll()
@@ -523,14 +523,14 @@ class LargeEditorActivityTest {
 
     @Test fun `document paste inside captured search range includes inserted text and original tail`() {
         activity.editor.selectRange(4, 8)
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         activity.findField.setText("l")
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         activity.editor.onDocumentAction!!.invoke(android.R.id.paste, 6L to 6L, "l")
         await { activity.editor.windowText == "helllo\n" && activity.editor.isEnabled }
         assertNull(activity.editor.currentSearchMatch)
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (8L to 10L) }
         activity.replaceField.setText("x")
         confirmReplaceAll()
@@ -544,9 +544,9 @@ class LargeEditorActivityTest {
         controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
         await { activity.editor.windowEnd > 0 && activity.editor.isEnabled }
         activity.editor.selectRange(0, 20004)
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         activity.findField.setText("l")
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (20000L to 20002L) }
         assertTrue(activity.editor.windowStart > 0)
         // Delete a selection that starts outside the loaded window and ends inside
@@ -561,16 +561,16 @@ class LargeEditorActivityTest {
 
     @Test fun `selection range grows with single replacement before replacing all`() {
         activity.editor.selectRange(4, 6)
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         activity.findField.setText("l")
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         activity.replaceField.setText("lll")
-        searchButton(R.string.large_editor_replace_one)
+        searchButton(R.string.editor_replace_one)
         await { activity.editor.windowText == "hellllo\n" && activity.editor.currentSearchMatch == (4L to 6L) }
         activity.replaceField.setText("x")
-        searchButton(R.string.large_editor_replace_all)
-        await { (ShadowDialog.getLatestDialog() as? AlertDialog)?.getButton(DialogInterface.BUTTON_POSITIVE)?.text == activity.getString(R.string.large_editor_replace_all) }
+        searchButton(R.string.editor_replace_all)
+        await { (ShadowDialog.getLatestDialog() as? AlertDialog)?.getButton(DialogInterface.BUTTON_POSITIVE)?.text == activity.getString(R.string.editor_replace_all) }
         (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         await { activity.editor.windowText == "hexxxlo\n" }
     }
@@ -582,11 +582,11 @@ class LargeEditorActivityTest {
         controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
         await { activity.editor.windowEnd > 0 && activity.editor.isEnabled }
         assertTrue(activity.editor.windowEnd < file.length() * 2)
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         assertFalse(selectionToggle().isChecked)
         assertFalse(selectionToggle().isEnabled)
         activity.findField.setText("TAIL")
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (20000L to 20008L) }
     }
 
@@ -598,14 +598,14 @@ class LargeEditorActivityTest {
         file.writeText("a".repeat(131073))
         controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
         await { activity.editor.windowEnd > 0 && activity.editor.isEnabled }
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         fun regexItem(): android.view.MenuItem {
-            searchButton(R.string.large_editor_search_mode)
+            searchButton(R.string.editor_search_mode)
             return org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.getItem(2)
         }
         val unavailable = regexItem()
         assertFalse(unavailable.isEnabled)
-        assertEquals(activity.getString(R.string.large_editor_regex_range_unavailable), unavailable.title)
+        assertEquals(activity.getString(R.string.editor_regex_range_unavailable), unavailable.title)
         org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().dismiss()
 
         // The exact limit is allowed; the next UTF-16 character is not.
@@ -631,14 +631,14 @@ class LargeEditorActivityTest {
         assertNull(activity.findField.error)
 
         // Other matching modes still allow the entire document.
-        searchButton(R.string.large_editor_search_mode)
+        searchButton(R.string.editor_search_mode)
         org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(0, 0)
         selectionScope(false)
     }
 
     @Test fun `cross line regex on a small file keeps the entire file scope`() {
-        menu(R.string.large_editor_search)
-        searchButton(R.string.large_editor_search_mode)
+        menu(R.string.editor_search)
+        searchButton(R.string.editor_search_mode)
         val popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
         assertTrue(popup.menu.getItem(2).isEnabled)
         popup.menu.performIdentifierAction(2, 0)
@@ -646,41 +646,41 @@ class LargeEditorActivityTest {
     }
 
     @Test fun `find directions wrap and replacing one match is undoable without saving`() {
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         activity.findField.setText("l")
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
         val searchGeneration = activity.editor.generation
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (6L to 8L) }
         assertEquals("Visible next hit must reuse the loaded window", searchGeneration, activity.editor.generation)
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
-        searchButton(R.string.large_editor_find_previous)
+        searchButton(R.string.editor_find_previous)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
         activity.replaceField.setText("中文😀")
         val generation = activity.editor.generation
-        searchButton(R.string.large_editor_replace_one)
+        searchButton(R.string.editor_replace_one)
         await { activity.editor.windowText == "he中文😀lo\n" }
         assertEquals("hello\n", file.readText())
         await { activity.editor.currentSearchMatch == (12L to 14L) }
         assertEquals("Replacement and next hit must install only one window", generation + 1, activity.editor.generation)
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
-        menu(R.string.large_editor_undo)
+        menu(R.string.editor_undo)
         await { activity.editor.windowText == "hello\n" }
     }
     @Test fun `replacement growing beyond loaded window still reveals the next hit`() {
-        menu(R.string.large_editor_search)
+        menu(R.string.editor_search)
         activity.findField.setText("l")
-        searchButton(R.string.large_editor_find_next)
+        searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         activity.replaceField.setText("x".repeat(9000))
-        searchButton(R.string.large_editor_replace_one)
+        searchButton(R.string.editor_replace_one)
         await { activity.editor.currentSearchMatch == (18004L to 18006L) }
         assertTrue(activity.editor.windowStart <= 18004L)
         assertTrue(activity.editor.windowEnd >= 18006L)
@@ -689,7 +689,7 @@ class LargeEditorActivityTest {
 
     @Test fun `search panel persists query on rotation`() {
         assertTrue(views(activity.window.decorView as ViewGroup).none { it is android.widget.SeekBar })
-        menu(R.string.large_editor_search); activity.findField.setText("hello"); activity.replaceField.setText("world")
+        menu(R.string.editor_search); activity.findField.setText("hello"); activity.replaceField.setText("world")
         controller.recreate()
         await { activity.findField.text.toString() == "hello" }
         assertEquals("world", activity.replaceField.text.toString())
@@ -700,7 +700,7 @@ class LargeEditorActivityTest {
     @Test fun `explicit replacement offers confirmation and cancel preserves original`() {
         val connection = activity.editor.onCreateInputConnection(EditorInfo())!!
         connection.setSelection(0, 0); connection.commitText("x", 1)
-        fun save() = menu(R.string.large_editor_replace)
+        fun save() = menu(R.string.editor_replace)
         save()
         await { ShadowDialog.getLatestDialog()?.isShowing == true }
         val first = ShadowDialog.getLatestDialog() as AlertDialog

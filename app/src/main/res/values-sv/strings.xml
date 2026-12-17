@@ -252,12 +252,6 @@
     <string name="viewer_load_external_resources">Ladda externa resurser</string>
     <string name="viewer_text_bigger">Större text</string>
     <string name="viewer_text_smaller">Mindre text</string>
-    <string name="hex_search_hint_text">Sök text</string>
-    <string name="hex_cmp_opening">Öppnar…</string>
-    <string name="hex_cmp_scanning">Jämför bytes… %1$d%%</string>
-    <string name="hex_cmp_scan_failed">Byte-jämförelsen misslyckades</string>
-    <string name="hex_cmp_count">%1$d skillnader</string>
-    <string name="hex_cmp_count_more">Över %1$d skillnader</string>
     <string name="viewer_edit">Redigera</string>
     <string name="viewer_save">Spara</string>
     <string name="viewer_saving">Sparar…</string>
@@ -267,12 +261,24 @@
     <string name="viewer_discard_msg">Den här filen har osparade ändringar.</string>
     <string name="viewer_discard_ok">Kasta bort</string>
     <string name="viewer_save_as_utf8">Spara som UTF-8</string>
+
+    <!-- Text editor -->
+    <string name="editor_search_empty">Ange söktext</string>
     <string name="editor_actions">Snabbåtgärder</string>
     <string name="editor_tab">Infoga tabb</string>
     <string name="editor_copy_up">Duplicera rad ovanför</string>
     <string name="editor_copy_down">Duplicera rad nedanför</string>
     <string name="editor_move_up">Flytta rad uppåt</string>
     <string name="editor_move_down">Flytta rad nedåt</string>
+
+    <!-- Hex editor -->
+    <string name="hex_search_hint_text">Sök text</string>
+    <string name="hex_cmp_opening">Öppnar…</string>
+    <string name="hex_cmp_scanning">Jämför bytes… %1$d%%</string>
+    <string name="hex_cmp_scan_failed">Byte-jämförelsen misslyckades</string>
+    <string name="hex_cmp_count">%1$d skillnader</string>
+    <string name="hex_cmp_count_more">Över %1$d skillnader</string>
+
     <string name="share_confirm">Kopiera hit</string>
 
     <!-- Music player -->

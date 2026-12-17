@@ -165,7 +165,7 @@ class TextViewerSaveAsTest {
         open("hello".toByteArray(), false)
         assertFalse(editor.editable)
         assertTrue(menu.performIdentifierAction(R.id.viewer_edit, 0)); assertTrue(editor.editable)
-        assertFalse((0 until menu.size()).any { menu.getItem(it).title == activity.getString(R.string.large_editor_title) })
+        assertFalse((0 until menu.size()).any { menu.getItem(it).title == activity.getString(R.string.editor_title) })
     }
     @Test fun `manual UTF16 without BOM is remembered and Auto clears the override`() {
         val bytes = "第一行\n第二行".toByteArray(Charsets.UTF_16LE)
@@ -257,7 +257,7 @@ class TextViewerSaveAsTest {
         editor.onKeyDown(android.view.KeyEvent.KEYCODE_DEL, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL))
         await { !busy && session.document.size == 0L }
         assertEquals(value, source.readText())
-        val undo = (0 until menu.size()).map { menu.getItem(it) }.single { it.title == activity.getString(R.string.large_editor_undo) }
+        val undo = (0 until menu.size()).map { menu.getItem(it) }.single { it.title == activity.getString(R.string.editor_undo) }
         menu.performItemAction(undo, 0)
         await { !busy && session.document.size == value.length * 2L }
         assertFalse(session.document.canUndo)
