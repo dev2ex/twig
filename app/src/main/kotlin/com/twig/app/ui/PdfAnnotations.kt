@@ -133,8 +133,11 @@ internal class PdfAnnotations private constructor(private val document: PDDocume
 
     private fun commentAnchor(annotation: COSDictionary, transform: Matrix): PointF? {
         val type = annotation.getNameAsString(COSName.SUBTYPE)
-        // Sticky notes have an icon and free text already puts its content on the page.
-        if (type == "Text" || type == "FreeText") return null
+        // A bubble after text markup can cover the next word on the same line.
+        when (type) {
+            "Square", "Circle", "Line", "Polygon", "PolyLine", "Ink", "Stamp" -> Unit
+            else -> return null
+        }
         if (type == "Line") {
             val line = annotation.array("L")?.coordinates()
             if (line?.size == 4) {
@@ -143,20 +146,7 @@ internal class PdfAnnotations private constructor(private val document: PDDocume
                 return PointF(end[0], end[1])
             }
         }
-        val quads = annotation.array("QuadPoints")?.coordinates()
-        val rect = if (quads != null && quads.size >= 8 && quads.size % 8 == 0) {
-            val last = quads.size - 8
-            RectF(quads[last], quads[last + 1], quads[last], quads[last + 1]).apply {
-                for (i in last + 2 until quads.size step 2) {
-                    left = minOf(left, quads[i])
-                    top = minOf(top, quads[i + 1])
-                    right = maxOf(right, quads[i])
-                    bottom = maxOf(bottom, quads[i + 1])
-                }
-            }
-        } else {
-            bounds(annotation) ?: return null
-        }
+        val rect = bounds(annotation) ?: return null
         transform.mapRect(rect)
         return PointF(rect.right, rect.centerY())
     }

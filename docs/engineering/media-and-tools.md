@@ -25,9 +25,9 @@ platform-rendered page stays visible if the overlay fails. Twig excludes
 PDFBox's bundled assets.
 
 The PDF toolbar shows a comment button when the current page has comments.
-The button lists them. A small bubble marks the end of markup with attached
-comment text and keeps a fixed screen size during zoom. Tapping the bubble, markup, or
-note opens its thread. Replies follow the PDF's reply
+The button lists them. A small bubble marks graphical annotations with attached
+comments and keeps a fixed screen size during zoom. Tapping a bubble, a text
+mark, or a note opens its thread. Replies follow the PDF's reply
 references and rich-text strings fall back to plain text. Comment hit testing
 shares the page transform used by the annotation overlay.
 
