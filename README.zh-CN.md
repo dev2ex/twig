@@ -37,7 +37,7 @@
 </details>
 
 <details>
-<summary><strong>其余截图</strong> —— 浏览、媒体服务器、查看器、共享、终端</summary>
+<summary><strong>其余截图</strong> —— 浏览、媒体服务器、查看器、SQLite、共享、终端</summary>
 
 **浏览**
 
@@ -62,6 +62,12 @@
 | 文本查看器,手写着色 | Hex 查看器 | 文本对比,逐块合并箭头 | 保存的对比,从那行直接同步 |
 |---|---|---|---|
 | ![](docs/img/screenshots/viewer-text.webp) | ![](docs/img/screenshots/viewer-hex.webp) | ![](docs/img/screenshots/compare-text.webp) | ![](docs/img/screenshots/compare-saved.webp) |
+
+**SQLite**
+
+| 在文件树中浏览数据表 | 跨表搜索 | 编辑记录 |
+|---|---|---|
+| ![在文件树中浏览数据表](docs/img/screenshots/sqlite-browse.png) | ![跨表搜索](docs/img/screenshots/sqlite-search.png) | ![编辑记录](docs/img/screenshots/sqlite-edit.png) |
 
 **共享、终端与 Git**
 

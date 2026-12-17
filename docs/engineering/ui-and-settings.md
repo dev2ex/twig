@@ -83,7 +83,9 @@ The main menu and Settings open the same File and Folder dialog for single-entry
 long-press menus. Dragging a handle changes the order shared by both columns.
 Shared actions have independent visibility checkboxes. Actions that apply to just
 one entry type leave the other column blank. Both panes and regular treemap tiles
-use these choices. Availability depends on the entry and source capabilities.
+use these choices. Favorite folder menus use the Folder column for directory
+actions and keep their own Rename and Remove favorite actions. Availability
+depends on the entry and source capabilities.
 Specialized actions such as SQL queries, index import, package management and storage grants
 keep their original slots when configurable actions move. Visibility is applied
 after ordering, so hidden items leave no gaps. The selected-items review action in a

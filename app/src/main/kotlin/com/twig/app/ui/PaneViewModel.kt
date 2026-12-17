@@ -973,6 +973,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (keepsServerOrder(key)) return list
+        return sortFiles(dir, list)
+    }
+
+    /** Sort [list] with [dir]'s effective sort and view settings; null uses the defaults. */
+    private fun sortFiles(dir: XFile?, list: List<XFile>): List<XFile> {
         val app = getApplication<Application>()
         val view = DirectoryViewStore.resolve(directoryViews, dir, parentOf = ::directoryViewParent)
         val spec = view.sort ?: sort
@@ -1004,7 +1009,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * "Continue Watching isn't updating"; playlists would just be shuffled.
      */
     private fun keepsServerOrder(key: String): Boolean {
-        val f = keyFile[key] ?: return false
+        return keepsServerOrder(keyFile[key])
+    }
+
+    private fun keepsServerOrder(f: XFile?): Boolean {
+        if (f == null) return false
         return runCatching {
             com.twig.fs.network.JellyfinFileSystem.keepsServerOrder(f.path) &&
                 Connections.ofScheme(f.scheme)?.isMediaServer() == true
@@ -4601,7 +4610,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 index = st.index, truncated = st.truncated, failed = st.failed, filter = st.filter,
                 sizeInput = st.sizeInput,
             )
-            val results = if (file.scheme == "index") sortList(file.path, st.results) else st.results
+            val results = when {
+                file.scheme == "index" -> sortList(file.path, st.results)
+                keepsServerOrder(file) -> st.results
+                else -> sortFiles(file, st.results)
+            }
             results.forEach { result ->
                 if (file.scheme == "index") {
                     val library = st.libraries[fileKey(result)]
