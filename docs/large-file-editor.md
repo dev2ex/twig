@@ -7,7 +7,10 @@ activates input. New files and explicit edit requests enter editing directly. Ma
 retain their WebView preview and source editing. HTML streams into WebView before the
 native editor opens its first window. HTML remembers JavaScript and external-resource
 choices per document; Markdown retains its session-only external-resource action.
-Preview keeps Edit and Search in the toolbar. Its overflow menu offers encoding, external
+Preview keeps Edit and Search in the toolbar. The toolbar slides with vertical
+drags and settles open or closed on release. Returning to the top restores it.
+During search, the search field and navigation buttons stay visible as the toolbar slides away.
+The overflow menu offers encoding, external
 resources and either Markdown soft breaks or HTML JavaScript. Source actions return when
 leaving preview.
 The toolbar shows the encoding below the file title; there is no bottom status bar.

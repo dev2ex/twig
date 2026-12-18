@@ -8,7 +8,10 @@ import androidx.core.graphics.ColorUtils
 import com.twig.app.ui.CodeColorTheme
 import com.twig.app.ui.NavBarTint
 import android.os.Bundle
+import android.animation.ValueAnimator
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import android.view.View
@@ -235,7 +238,12 @@ open class LargeEditorActivity : TwigActivity() {
         if (previewable) {
             preview = TextPreview(this, ::currentFile, saveAs) { active, count ->
                 if (previewMode) toolbar.subtitle = if (count == 0) "0" else "${active + 1}/$count"
-            }.also { it.web.id = R.id.webview; it.web.visibility = View.GONE; body.addView(it.web, FrameLayout.LayoutParams(-1, -1)) }
+            }.also {
+                it.web.id = R.id.webview
+                it.web.visibility = View.GONE
+                bindPreviewToolbar(it.web)
+                body.addView(it.web, FrameLayout.LayoutParams(-1, -1))
+            }
         }
         body.addView(progress, FrameLayout.LayoutParams(-1, dp(2), Gravity.TOP))
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -488,7 +496,83 @@ open class LargeEditorActivity : TwigActivity() {
             } catch (e: Exception) { session.pendingTextAction = null; error(e) }
         }
     }
+
+    private var toolbarAnimator: ValueAnimator? = null
+
+    private fun setToolbarOffset(offset: Int) {
+        val params = toolbar.layoutParams as LinearLayout.LayoutParams
+        if (params.topMargin == offset) return
+        // Move the toolbar and the top edge of the preview in the same layout pass.
+        params.topMargin = offset
+        toolbar.layoutParams = params
+    }
+
+    private fun settleToolbar(target: Int) {
+        toolbarAnimator?.cancel()
+        val current = (toolbar.layoutParams as LinearLayout.LayoutParams).topMargin
+        if (current == target) return
+        toolbarAnimator = ValueAnimator.ofInt(current, target).apply {
+            duration = 160
+            addUpdateListener { setToolbarOffset(it.animatedValue as Int) }
+            start()
+        }
+    }
+
+    private fun resetToolbar() {
+        toolbarAnimator?.cancel()
+        setToolbarOffset(0)
+    }
+
+    private fun bindPreviewToolbar(web: View) {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var lastY = 0f
+        var startX = 0f
+        var multiTouch = false
+        var dragging = false
+        web.setOnTouchListener { _, event ->
+            if (!previewMode) return@setOnTouchListener false
+            // Local coordinates and scrollY both change when the WebView resizes.
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastY = event.rawY
+                    startX = event.rawX
+                    multiTouch = false
+                    dragging = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (multiTouch || event.pointerCount != 1) return@setOnTouchListener false
+                    val dy = event.rawY - lastY
+                    if (!dragging) {
+                        if (kotlin.math.abs(dy) <= maxOf(slop.toFloat(), kotlin.math.abs(event.rawX - startX))) {
+                            return@setOnTouchListener false
+                        }
+                        toolbarAnimator?.cancel()
+                        dragging = true
+                    }
+                    lastY = event.rawY
+                    val offset = (toolbar.layoutParams as LinearLayout.LayoutParams).topMargin
+                    if (dy > 0 || web.canScrollVertically(1)) {
+                        setToolbarOffset((offset + dy.toInt()).coerceIn(-toolbar.height, 0))
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                    multiTouch = event.actionMasked == MotionEvent.ACTION_POINTER_DOWN
+                    if (dragging) {
+                        dragging = false
+                        val offset = (toolbar.layoutParams as LinearLayout.LayoutParams).topMargin
+                        settleToolbar(if (-offset * 2 >= toolbar.height && (web.scrollY > 0 || web.canScrollVertically(1))) -toolbar.height else 0)
+                    }
+                }
+            }
+            false
+        }
+        web.setOnScrollChangeListener { _, _, y, _, oldY ->
+            if (y <= 0 && oldY > 0 && !dragging) settleToolbar(0)
+        }
+    }
+
     private fun showSource() {
+        resetToolbar()
         previewMode = false
         preview?.hide()
         editor.visibility = if (readOnlyVisible) View.GONE else View.VISIBLE
@@ -1855,6 +1939,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     override fun onDestroy() {
+        toolbarAnimator?.cancel()
         progress.removeCallbacks(showProgress)
         cancelSearchHighlights()
         conflictDialog?.dismiss()
