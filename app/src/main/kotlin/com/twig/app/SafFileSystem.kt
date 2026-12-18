@@ -12,6 +12,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.webkit.MimeTypeMap
+import com.twig.app.share.ShareTreeLabels
 import com.twig.core.FileSystem
 import com.twig.core.FsException
 import com.twig.core.RandomOverwrite
@@ -350,7 +351,10 @@ class SafFileSystem(context: Context) : FileSystem, RandomOverwrite {
                 (if (perm.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
             if (flags == 0) return false
             return runCatching { resolver.releasePersistableUriPermission(perm.uri, flags) }
-                .onSuccess { AndroidDataAccess.instance?.refresh() }.isSuccess
+                .onSuccess {
+                    ShareTreeLabels.forget(ctx, perm.uri)
+                    AndroidDataAccess.instance?.refresh()
+                }.isSuccess
         }
 
         private val PROJECTION = arrayOf(

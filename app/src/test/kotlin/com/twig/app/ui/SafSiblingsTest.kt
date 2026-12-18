@@ -1,6 +1,16 @@
 package com.twig.app.ui
 
 import android.app.Application
+import android.content.Intent
+import android.provider.DocumentsContract
+import com.twig.app.ConnectionStore
+import com.twig.app.Connections
+import com.twig.app.SafFileSystem
+import com.twig.app.SavedConnection
+import com.twig.app.share.ShareDocuments
+import com.twig.app.share.ShareRoot
+import com.twig.app.share.ShareScope
+import com.twig.app.share.ShareTreeLabels
 import androidx.test.core.app.ApplicationProvider
 import com.twig.core.FileSystem
 import com.twig.core.FsRegistry
@@ -91,6 +101,45 @@ class SafSiblingsTest {
         advanceUntilIdle()
     }
 
+
+    @Test fun `Twig grants show history paths and follow alias changes without changing SAF identity`() = runTest(dispatcher) {
+        vm.lockRoot = null
+        val smb = SavedConnection("smb", "nas", share = "Public", name = "Studio")
+        val dav = SavedConnection("webdav", "https://example.org/dav")
+        fun grant(conn: SavedConnection, nested: Boolean): String {
+            ConnectionStore.save(app, conn)
+            val scheme = Connections.schemeOf(conn)
+            FsRegistry.register(FakeFileSystem(scheme, mapOf("/docs" to listOf("A+B"), "/docs/A+B" to emptyList())))
+            val scope = ShareScope.Dir(scheme, "/docs", "docs", conn.label())
+            val docs = ShareDocuments(ShareRoot(app, scope), scope, "docs")
+            val id = if (nested) docs.children(docs.resolve(docs.rootId)).single().id else docs.rootId
+            val tree = DocumentsContract.buildTreeDocumentUri("${app.packageName}.documents", id)
+            app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            assertTrue(ShareTreeLabels.remember(app, docs, tree))
+            docs.close()
+            FsRegistry.unregister(scheme)
+            return id
+        }
+        fun roots(): List<XFile> {
+            vm.expandGroup("saf")
+            return vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().map { it.file }.filter { it.scheme == "saf" }
+        }
+        val first = grant(smb, true)
+        val single = roots().single()
+        assertEquals("Twig · smb://Studio/docs/A+B", single.name)
+        ConnectionStore.save(app, smb.copy(name = "NAS"))
+        val second = grant(dav, false)
+        val files = roots().associateBy { DocumentsContract.getTreeDocumentId(android.net.Uri.parse(it.path)) }
+        assertEquals("Twig · smb://NAS/docs/A+B", files.getValue(first).name)
+        assertEquals(single.path, files.getValue(first).path)
+        assertEquals("saf", single.scheme)
+        assertEquals("Twig · webdav://example.org/dav/docs", files.getValue(second).name)
+        assertTrue(SafFileSystem.release(app, files.getValue(first)))
+        assertNull(ShareTreeLabels.get(app, first))
+        assertTrue(SafFileSystem.release(app, files.getValue(second)))
+        ConnectionStore.remove(app, smb)
+        ConnectionStore.remove(app, dav)
+    }
 
     @Test
     fun `images in the same directory can all be paged, not just the one opened`() = runTest(dispatcher) {

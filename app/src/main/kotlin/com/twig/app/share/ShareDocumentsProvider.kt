@@ -90,6 +90,8 @@ class ShareDocumentsProvider : DocumentsProvider() {
         if (!documentId.startsWith("$parentDocumentId/")) return false
         return try {
             access { docs ->
+                // A narrower share may still contain the child but exclude the granted tree.
+                docs.resolve(parentDocumentId)
                 docs.resolve(documentId)
                 docs.checkActive()
                 true

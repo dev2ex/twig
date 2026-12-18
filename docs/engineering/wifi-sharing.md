@@ -52,10 +52,15 @@ enables SAF writes.
 
 The system picker sees a root only while the session enables SAF. The provider requires
 MANAGE_DOCUMENTS or a system URI grant. It never starts a share or restores connections.
-The root ID distinguishes all sources from a particular directory. Descendant IDs chain
-hashes of backend identities and paths. Resolution walks actual listings under the current
-scope with elevation disabled. A persisted grant can work again when the same scope is
-shared, including new sources under an all-sources grant. Stopping unpublishes the root
+Each explicitly shared SAF directory has one device-local mapping from a hash of its
+connection identity and path to its scheme and path. All-sources mounts are derived
+from live sources. Browsing adds no mappings. Child IDs append relative backend path
+components (visible to clients), using hashes for opaque paths. The same file can
+have different IDs through different roots. A saved grant keeps its original ID
+when a parent or all sources are shared. Opaque third-party URIs have no derivable
+ancestors. Resolution walks published listings with elevation disabled and checks
+both the granted tree and the requested descendant against the current scope.
+An all-sources grant includes newly available sources. Stopping unpublishes the root
 and invalidates existing handles, even if the same scope is shared again. All files,
 including local ones, use proxy descriptors. Previously delivered bytes can remain in
 the client's cache.

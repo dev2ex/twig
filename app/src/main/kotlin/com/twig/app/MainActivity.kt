@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.twig.app.share.ShareTreeLabels
 import com.twig.app.databinding.ActionStripBinding
 import com.twig.app.databinding.ActivityMainBinding
 import com.twig.app.databinding.DialogFtpBinding
@@ -242,6 +243,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 }
                 AndroidDataAccess.instance?.refresh()
                 onSafGrantsChanged()
+                val docs = WebShare.session?.documents
+                if (docs != null && ShareTreeLabels.owns(this, uri)) lifecycleScope.launch {
+                    if (withContext(Dispatchers.IO) { ShareTreeLabels.remember(applicationContext, docs, uri) }) {
+                        refreshTrees()
+                    }
+                }
                 if (!fromVolume) activePane()?.viewModel?.expandGroup("saf")
             }
         }

@@ -23,9 +23,9 @@ internal class ShareDocuments(
     private val label: String,
     val readOnly: Boolean = true,
 ) {
-    data class Entry(val id: String, val name: String, val file: XFile?, val providerFlags: Int? = null)
+    data class Entry(val id: String, val name: String, val file: XFile?, val providerFlags: Int? = null, val mount: Boolean = false)
 
-    // IDs survive restarting the same scope. Never interpret a caller's ID as a backend path.
+    // Never interpret a caller's ID as a backend path.
     private fun key(scheme: String, path: String): String {
         val connection = Connections.ofScheme(scheme)
         val identity = listOf(scheme, connection?.label(), connection?.user, path).joinToString("\u0000")
@@ -33,34 +33,100 @@ internal class ShareDocuments(
         return Base64.encodeToString(hash, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
 
+    // Store only explicitly published directories. Browsing never adds mappings.
     val rootId = when (scope) {
         ShareScope.AllSources -> "all"
-        is ShareScope.Dir -> key(scope.scheme, scope.path)
+        is ShareScope.Dir -> key(scope.scheme, scope.path).also { id ->
+            root.sharePrefs.edit().putString("root.$id", scope.scheme + "\n" + scope.path).apply()
+        }
+    }
+
+    // Use backend path components, independent of localized or duplicate display names.
+    private fun segment(file: XFile): String {
+        val name = file.path.trimEnd('/').substringAfterLast('/')
+        if (!file.path.startsWith('/') || name.isEmpty() || name == "." || name == "..") {
+            return "~" + key(file.scheme, file.path)
+        }
+        return escape(name)
+    }
+
+    private fun escape(name: String) = if (name.startsWith('~')) "~$name" else name
+
+    private fun relative(base: String, path: String): String? {
+        if (base == path) return ""
+        val prefix = base.trimEnd('/') + "/"
+        if (!base.startsWith('/') || !path.startsWith(prefix)) return null
+        return path.removePrefix(prefix).split('/').joinToString("/", transform = ::escape)
     }
 
     fun resolve(id: String): Entry {
         checkActive()
-        val parts = id.split('/')
-        if (parts.first() != rootId) throw FileNotFoundException()
+        val anchor = id.substringBefore('/')
         val base = when (scope) {
-            ShareScope.AllSources -> null
+            ShareScope.AllSources -> Entry(rootId, label, null)
             is ShareScope.Dir -> {
                 if (key(scope.scheme, scope.path) != rootId) throw FileNotFoundException()
-                root.resolve("/", followLinks = false)?.takeIf(root::canPublishDocument) ?: throw FileNotFoundException()
+                val file = root.resolve("/", followLinks = false) ?: throw FileNotFoundException()
+                checkPublished(file)
+                Entry(rootId, label, file, mount = true)
             }
         }
-        var entry = Entry(rootId, label, base)
-        for (part in parts.drop(1)) {
-            if (part.isEmpty()) throw FileNotFoundException()
+        if (anchor == rootId) return walk(base, id)
+
+        // All-sources mounts need no stored mappings. Match the previous source against
+        // ancestors of the current directory without accessing anything above it.
+        if (anchor == "all" && scope is ShareScope.Dir && scope.path.startsWith('/')) {
+            val sourceId = id.substringAfter('/').substringBefore('/')
+            var path = scope.path
+            while (key(scope.scheme, path) != sourceId) {
+                if (path == "/") throw FileNotFoundException()
+                path = path.substringBeforeLast('/').ifEmpty { "/" }
+            }
+            val suffix = relative(path, scope.path) ?: throw FileNotFoundException()
+            return walk(base.copy(id = "all/$sourceId" + if (suffix.isEmpty()) "" else "/$suffix"), id)
+        }
+
+        // Rebase a saved grant onto the current share. Only walk actual, published children.
+        val saved = root.sharePrefs.getString("root.$anchor", null) ?: throw FileNotFoundException()
+        val scheme = saved.substringBefore('\n')
+        val path = saved.substringAfter('\n')
+        if (key(scheme, path) != anchor) throw FileNotFoundException()
+        val source = if (base.file != null) base else children(base).filter {
+            val f = requireNotNull(it.file)
+            f.scheme == scheme && relative(f.path, path) != null
+        }.maxByOrNull { it.file!!.path.length } ?: throw FileNotFoundException()
+        val file = requireNotNull(source.file)
+        if (file.scheme != scheme) throw FileNotFoundException()
+        checkPublished(file)
+        val suffix = relative(file.path, path)
+        if (suffix == null) {
+            // A grant picked below a former parent can still start inside the current share.
+            val prefix = relative(path, file.path) ?: throw FileNotFoundException()
+            return walk(source.copy(id = "$anchor/$prefix"), id)
+        }
+        val dir = if (suffix.isEmpty()) source else walk(source, "${source.id}/$suffix")
+        if (dir.file?.path != path || dir.file.scheme != scheme || !dir.file.isDir) throw FileNotFoundException()
+        return walk(dir.copy(id = anchor, mount = true), id)
+    }
+
+    private fun walk(base: Entry, id: String): Entry {
+        if (id == base.id) return base
+        if (!id.startsWith("${base.id}/")) throw FileNotFoundException()
+        var entry = base
+        for (part in id.substring(base.id.length + 1).split('/')) {
+            if (part.isEmpty() || part == "." || part == "..") throw FileNotFoundException()
             val nextId = "${entry.id}/$part"
             entry = children(entry).firstOrNull { it.id == nextId } ?: throw FileNotFoundException()
-            // A cached local row may have been replaced by a link since the last listing.
-            val f = entry.file!!
-            if (!root.canPublishDocument(f) || (f.scheme == "file" && File(f.path).canonicalFile != File(f.path).absoluteFile)) {
-                throw FileNotFoundException()
-            }
+            checkPublished(requireNotNull(entry.file))
         }
         return entry
+    }
+
+    // A cached local row may have been replaced by a link since the last listing.
+    private fun checkPublished(f: XFile) {
+        if (!root.canPublishDocument(f) || (f.scheme == "file" && File(f.path).canonicalFile != File(f.path).absoluteFile)) {
+            throw FileNotFoundException()
+        }
     }
 
     fun children(parent: Entry, includeFlags: Boolean = false): Sequence<Entry> {
@@ -68,7 +134,7 @@ internal class ShareDocuments(
         if (dir == null) return root.sources().asSequence().mapNotNull { source ->
             val f = XFile(source.scheme, source.basePath, isDir = true)
             if (!root.canPublishDocument(f)) return@mapNotNull null
-            Entry("${parent.id}/${key(f.scheme, f.path)}", source.label, f)
+            Entry("all/${key(f.scheme, f.path)}", source.label, f, mount = true)
         }
         if (!dir.isDir) throw FileNotFoundException()
         val saf = if (includeFlags && !readOnly) FsRegistry.of(dir) as? SafFileSystem else null
@@ -76,7 +142,7 @@ internal class ShareDocuments(
         val children = saf?.listWithFlags(dir, flags) ?: root.list(dir)
         return children.asSequence().filter {
             !it.isSymbolicLink && it.name.isNotEmpty() && it.name != "." && it.name != ".." && '/' !in it.name
-        }.map { Entry("${parent.id}/${key(it.scheme, it.path)}", it.name, it, flags?.get(it.path)) }
+        }.map { Entry("${parent.id}/${segment(it)}", it.name, it, flags?.get(it.path)) }
     }
 
     @Volatile private var closed = false
@@ -87,9 +153,6 @@ internal class ShareDocuments(
         if (closed) throw FileNotFoundException()
     }
 
-    private fun isMount(id: String) = id == rootId ||
-        (scope === ShareScope.AllSources && id.substringBeforeLast('/') == rootId)
-
     fun canCreate(): Boolean = !readOnly && when (scope) {
         ShareScope.AllSources -> root.sources().any { root.writable(XFile(it.scheme, it.basePath, true)) }
         is ShareScope.Dir -> flags(resolve(rootId)) and Document.FLAG_DIR_SUPPORTS_CREATE != 0
@@ -99,7 +162,7 @@ internal class ShareDocuments(
         val file = entry.file ?: return 0
         if (readOnly || !root.writable(file) || !file.isWritable) return 0
         var allowed = if (file.isDir) Document.FLAG_DIR_SUPPORTS_CREATE else Document.FLAG_SUPPORTS_WRITE
-        if (!isMount(entry.id) && file.isMovableSource() && !root.protectsPrivateData(file)) {
+        if (!entry.mount && file.isMovableSource() && !root.protectsPrivateData(file)) {
             allowed = allowed or Document.FLAG_SUPPORTS_RENAME or Document.FLAG_SUPPORTS_DELETE
         }
         val fs = FsRegistry.of(file)
@@ -149,7 +212,7 @@ internal class ShareDocuments(
             }
             target
         }
-        "$parentId/${key(created.scheme, created.path)}"
+        "$parentId/${segment(created)}"
     }
 
     private fun checkIdle(id: String, file: XFile) = synchronized(handles) {
@@ -166,7 +229,7 @@ internal class ShareDocuments(
         checkIdle(id, file)
         nameAvailable(parent(id), name, source = file)
         val result = FsRegistry.of(file).rename(file, name)
-        "${id.substringBeforeLast('/')}/${key(result.scheme, result.path)}"
+        "${id.substringBeforeLast('/')}/${segment(result)}"
     }
 
     fun delete(id: String) = mutate {

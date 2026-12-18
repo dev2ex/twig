@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.twig.app.share.ShareTreeLabels
 import com.twig.app.sqlite.SqliteSession
 import com.twig.app.ShareSourceFileSystem
 import com.twig.app.AndroidDataAccess
@@ -4742,7 +4743,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Authorized document trees, one row each. New grants follow the saved order.
      *
-     * Row names come in two flavors: **third-party app providers use the app name**
+     * Twig grants display a history-style location. Other app providers use the app name
      * (see [SafFileSystem.providerApp] — their document id is a real path, with a
      * last-segment like "home" that's neither recognizable nor nice-looking); the
      * rest (external storage / downloads — system providers) use the document id's last segment.
@@ -4751,15 +4752,23 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun safRoots(): List<XFile> {
         val app = getApplication<Application>()
+        val connections by lazy { ConnectionStore.all(app).associateBy { it.label() } }
         val roots = app.contentResolver.persistedUriPermissions.mapNotNull { perm ->
             runCatching {
                 val docId = DocumentsContract.getTreeDocumentId(perm.uri)
                 val docUri = DocumentsContract.buildDocumentUriUsingTree(perm.uri, docId)
-                // The document id can be "primary:DCIM" or a real path; last-segment cut on both separators.
-                val tail = docId.substringAfterLast('/').substringAfterLast(':').ifEmpty { docId }
+                val own = ShareTreeLabels.owns(app, perm.uri)
+                val tail = if (own) {
+                    val label = app.getString(R.string.app_name)
+                    ShareTreeLabels.get(app, docId)?.let {
+                        "$label · " + com.twig.app.formatLocationPath(it.connLabel, it.path,
+                            if (it.connLabel.isEmpty()) null else connections[it.connLabel])
+                    } ?: label
+                } else docId.substringAfterLast('/').substringAfterLast(':').ifEmpty { docId }
                 val file = XFile("saf", docUri.toString(), isDir = true, displayName = tail,
                     canRead = perm.isReadPermission, canWrite = perm.isWritePermission)
-                Triple(file, SafFileSystem.providerApp(app, file)?.label, tail)
+                val provider = if (own) null else SafFileSystem.providerApp(app, file)?.label
+                Triple(file, provider, tail)
             }.getOrNull()
         }
         val order = Prefs.documentTreeOrder(app).withIndex().associate { it.value to it.index }

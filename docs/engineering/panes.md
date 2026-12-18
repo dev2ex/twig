@@ -222,6 +222,10 @@ selection, just as for a temporary directory.
 Expanded favorites, services and document trees temporarily hide their children.
 Websites use list rows even in grid mode. Document-tree order uses full document URIs.
 New grants appear after ordered trees, and revoked grants are skipped.
+Twig grants show `Twig · ` followed by the recent-location path, including current
+connection aliases. When the user grants a tree, Twig records its connection label
+and path locally for display after sharing stops. Releasing the grant clears them.
+The original SAF URI still controls identity, ordering and navigation.
 Dropping an item saves its order for both panes. A tap outside the drag handles or
 Back restores normal expansion. Scrolling leaves sorting active.
 `SortDialog` provides separate sorting and view dialogs, each with defaults or overrides

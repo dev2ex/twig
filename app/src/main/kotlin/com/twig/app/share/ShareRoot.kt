@@ -108,6 +108,8 @@ class ShareRoot(
         }
     }
 
+    internal val sharePrefs get() = ctx.getSharedPreferences(ShareStore.FILE, Context.MODE_PRIVATE)
+
     /** The virtual root of "all sources" mode: every other URL path maps to a real [XFile]. */
     fun isVirtualRoot(path: String): Boolean =
         scope is ShareScope.AllSources && segments(path)?.isEmpty() == true

@@ -103,8 +103,59 @@ class ShareDocumentsTest {
         assertThrows(FileNotFoundException::class.java) { reader.read(0, 1, bytes) }
         assertEquals(6L, next.open(id).size())
         WebShare.stop(app)
-        start(cfg.copy(scope = scope.copy(path = File(dir, "a").path)))
-        assertThrows(FileNotFoundException::class.java) { provider.queryDocument(id, null) }
+        val narrow = start(cfg.copy(scope = scope.copy(path = File(dir, "a").path)))
+        assertEquals(narrow.resolve(narrow.rootId).file?.path, narrow.resolve(a).file?.path)
+        assertFalse(provider.isChildDocument(docs.rootId, id))
+        assertTrue(provider.isChildDocument(a, id))
+        assertThrows(FileNotFoundException::class.java) { provider.queryDocument(docs.rootId, null) }
+    }
+
+    @Test fun `a subtree grant survives broader shares without granting siblings`() {
+        val a = start(cfg.copy(scope = scope.copy(path = File(dir, "a").path))).rootId
+        val id = child(a, "data.txt")
+        WebShare.stop(app)
+        assertEquals(43, a.length)
+        assertEquals("$a/data.txt", id)
+        val prefs = app.getSharedPreferences(ShareStore.FILE, 0)
+        assertEquals(1, prefs.all.keys.count { it.startsWith("root.") })
+        val parent = start()
+        assertEquals(parent.resolve(child(parent.rootId, "a")).file?.path, parent.resolve(a).file?.path)
+        val sibling = child(parent.rootId, "ab")
+        assertFalse(provider.isChildDocument(a, sibling))
+        assertFalse(provider.isChildDocument(a, parent.rootId))
+        assertEquals(6L, parent.open(id).size())
+        WebShare.stop(app)
+        val all = start(cfg.copy(scope = ShareScope.AllSources))
+        assertEquals(id, child(a, "data.txt"))
+        assertTrue(provider.isChildDocument(a, id))
+        assertFalse(provider.isChildDocument(a, sibling))
+        assertEquals(6L, all.open(id).size())
+        assertEquals(2, prefs.all.keys.count { it.startsWith("root.") })
+        assertThrows(FileNotFoundException::class.java) { all.resolve("$a/../ab") }
+        assertThrows(FileNotFoundException::class.java) { all.resolve("unknown/data.txt") }
+        WebShare.stop(app)
+        start(cfg.copy(scope = scope.copy(path = File(dir, "ab").path)))
+        assertThrows(FileNotFoundException::class.java) { provider.queryDocument(a, null) }
+        assertFalse(provider.isChildDocument(a, id))
+    }
+
+    @Test fun `a nested all sources grant stays usable when only that subtree is shared`() {
+        val folder = File(dir, "~a + 文").apply { mkdir() }
+        File(folder, "test.txt").writeText("test")
+        val all = start(cfg.copy(scope = ShareScope.AllSources))
+        val root = all.children(all.resolve("all")).first { it.file?.path == "/" }
+        val tree = folder.path.split('/').filter { it.isNotEmpty() }.fold(root.id, ::child)
+        val id = child(tree, "test.txt")
+        WebShare.stop(app)
+        val narrow = start(cfg.copy(scope = scope.copy(path = folder.path)))
+        assertTrue(provider.isChildDocument(tree, id))
+        assertFalse(provider.isChildDocument("all", id))
+        assertFalse(provider.isChildDocument(root.id, id))
+        assertEquals(4L, narrow.open(id).size())
+        WebShare.stop(app)
+        val parent = start()
+        assertEquals(4L, parent.open(id).size())
+        assertEquals(folder.path, parent.resolve(narrow.rootId).file?.path)
     }
 
     @Test fun `all sources exposes local storage and SAF stays read only with writable LAN`() {
@@ -306,7 +357,16 @@ class ShareDocumentsTest {
         FsRegistry.register(dav)
         server.start()
         try {
+            val subtree = start(cfg.copy(scope = ShareScope.Dir(dav.scheme, "/a", "DAV")))
+            val saved = child(subtree.rootId, "data.txt")
+            WebShare.stop(app)
+            val all = start(cfg.copy(scope = ShareScope.AllSources))
+            assertEquals(saved, child(subtree.rootId, "data.txt"))
+            assertEquals(0, all.flags(all.resolve(saved)))
+            WebShare.stop(app)
             val docs = start(cfg.copy(scope = ShareScope.Dir(dav.scheme, "/", "DAV"), safReadOnly = false))
+            assertEquals(saved, child(subtree.rootId, "data.txt"))
+            assertTrue(provider.isChildDocument(subtree.rootId, saved))
             val folder = provider.createDocument(docs.rootId, Document.MIME_TYPE_DIR, "test")
             val id = provider.createDocument(folder, "text/plain", "data.txt")
             val target = File(dir, "test/data.txt")
