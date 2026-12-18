@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.system.ErrnoException
@@ -12,6 +14,8 @@ import android.system.OsConstants
 import android.webkit.MimeTypeMap
 import com.twig.core.FileSystem
 import com.twig.core.FsException
+import com.twig.core.RandomOverwrite
+import com.twig.core.RandomOverwriteHandle
 import com.twig.core.RandomSource
 import com.twig.core.XFile
 import com.twig.core.isMutable
@@ -31,7 +35,7 @@ import java.io.OutputStream
  * Writes reuse [createFile] (createDocument first to get the URI, then openOutput) —
  * exactly the use case the core layer's createFile abstraction was built for.
  */
-class SafFileSystem(context: Context) : FileSystem {
+class SafFileSystem(context: Context) : FileSystem, RandomOverwrite {
 
     private val ctx = context.applicationContext
     private val resolver = ctx.contentResolver
@@ -148,6 +152,61 @@ class SafFileSystem(context: Context) : FileSystem {
                 runCatching { fis.close() }
                 runCatching { pfd.close() }
             }
+        }
+    }
+
+    private fun descriptorFlags(pfd: ParcelFileDescriptor): Int? {
+        if (Build.VERSION.SDK_INT >= 30) return Os.fcntlInt(pfd.fileDescriptor, OsConstants.F_GETFL, 0)
+        // F_GETFL only became public in API 30. Do not risk pwrite appending on an
+        // older system where the descriptor's actual flags cannot be established.
+        return runCatching {
+            java.io.File("/proc/self/fdinfo/${pfd.fd}").useLines { lines ->
+                lines.firstOrNull { it.startsWith("flags:") }?.substringAfter(':')?.trim()?.toIntOrNull(8)
+            }
+        }.getOrNull()
+    }
+
+    /** A writable grant alone does not imply a seekable, non-appending descriptor.
+     * Proxy descriptors may support pwrite without supporting ftruncate. Never probe
+     * with a write, and keep every size-changing save on the replacement path.
+     */
+    override fun openOverwrite(file: XFile): RandomOverwriteHandle? {
+        if (!supportsEditing(file)) throw FsException(s(R.string.err_write_failed, file.name))
+        val pfd = try {
+            resolver.openFileDescriptor(Uri.parse(file.path), "rw")
+        } catch (_: java.io.FileNotFoundException) {
+            null // A stream-only provider can reject rw but accept w.
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } ?: return null
+        val fd = pfd.fileDescriptor
+        var accepted = false
+        try {
+            val flags = descriptorFlags(pfd) ?: return null
+            if (flags and OsConstants.O_ACCMODE != OsConstants.O_RDWR ||
+                flags and OsConstants.O_APPEND != 0 || !OsConstants.S_ISREG(Os.fstat(fd).st_mode)) return null
+            Os.lseek(fd, 0, OsConstants.SEEK_CUR)
+            accepted = true
+        } catch (e: ErrnoException) {
+            if (e.errno == OsConstants.ESPIPE || e.errno == OsConstants.EOPNOTSUPP) return null
+            throw e.rethrowAsIOException()
+        } finally {
+            if (!accepted) pfd.close()
+        }
+        return object : RandomOverwriteHandle {
+            override fun length() = Os.fstat(fd).st_size
+            override fun writeAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+                Os.pwrite(fd, buffer, offset, length, position)
+            override fun sync(): Boolean = try {
+                Os.fsync(fd)
+                true
+            } catch (e: ErrnoException) {
+                if (e.errno != OsConstants.EOPNOTSUPP) throw e.rethrowAsIOException()
+                false
+            }
+            override fun close() = pfd.close()
         }
     }
 

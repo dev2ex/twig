@@ -1,6 +1,13 @@
 package com.twig.app.ui.largeeditor
 
 import android.app.Application
+import android.os.ParcelFileDescriptor
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import java.io.FileDescriptor
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.twig.core.*
@@ -421,6 +428,11 @@ class UnifiedEditorSessionTest {
     }
     private class Documents(private val file: File) : android.content.ContentProvider() {
         var flags = android.provider.DocumentsContract.Document.FLAG_SUPPORTS_WRITE
+        val modes = mutableListOf<String>()
+        override fun openFile(uri: android.net.Uri, mode: String): ParcelFileDescriptor {
+            modes.add(mode)
+            return org.robolectric.shadow.api.Shadow.newInstanceOf(ParcelFileDescriptor::class.java)
+        }
         override fun onCreate() = true
         override fun query(uri: android.net.Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?) =
             android.database.MatrixCursor(projection!!).apply {
@@ -439,6 +451,96 @@ class UnifiedEditorSessionTest {
         override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, args: Array<out String>?) = error("unused")
         override fun delete(uri: android.net.Uri, selection: String?, args: Array<out String>?) = error("unused")
     }
+    @Implements(ParcelFileDescriptor::class)
+    class TestDescriptor {
+        @Implementation fun getFileDescriptor() = SafOs.disk.fd
+        @Implementation fun close() { SafOs.closes++ }
+    }
+
+    @Implements(Os::class)
+    @Suppress("UNUSED_PARAMETER")
+    class SafOs {
+        companion object {
+            lateinit var disk: java.io.RandomAccessFile
+            lateinit var path: String
+            var seekable = true
+            var failSync = false
+            var closes = 0
+            val writes = mutableListOf<Pair<Long, Int>>()
+            @Implementation @JvmStatic fun fcntlInt(fd: FileDescriptor, cmd: Int, arg: Int) = OsConstants.O_RDWR
+            @Implementation @JvmStatic fun fstat(fd: FileDescriptor) = com.twig.app.TrashOsShadow.stat(path)
+            @Implementation @JvmStatic fun lseek(fd: FileDescriptor, offset: Long, whence: Int): Long {
+                if (!seekable) throw ErrnoException("seek", OsConstants.ESPIPE)
+                return 0
+            }
+            @Implementation @JvmStatic fun pwrite(fd: FileDescriptor, b: ByteArray, start: Int, count: Int, at: Long): Int {
+                writes += at to count
+                disk.seek(at)
+                disk.write(b, start, count)
+                return count
+            }
+            @Implementation @JvmStatic fun fsync(fd: FileDescriptor) {
+                if (failSync) throw ErrnoException("fsync", OsConstants.EIO)
+                disk.fd.sync()
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], shadows = [SafOs::class, TestDescriptor::class])
+    fun `SAF saves a byte at its offset and never replays an uncertain write`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        file.writeText("original")
+        val provider = Documents(file).apply {
+            attachInfo(app, android.content.pm.ProviderInfo().apply { authority = "unified.documents"; grantUriPermissions = true; exported = true })
+        }
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("unified.documents", provider)
+        val tree = android.provider.DocumentsContract.buildTreeDocumentUri("unified.documents", "root:")
+        val uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, "root:text")
+        app.contentResolver.takePersistableUriPermission(tree,
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val resolver = org.robolectric.Shadows.shadowOf(app.contentResolver)
+        resolver.registerInputStreamSupplier(uri) { file.inputStream() }
+        var replacements = 0
+        resolver.registerOutputStreamSupplier(uri) { replacements++; file.outputStream() }
+        FsRegistry.register(com.twig.app.SafFileSystem(app))
+        SafOs.path = file.path
+        java.io.RandomAccessFile(file, "rw").use { disk ->
+            SafOs.disk = disk
+            work {
+                openUnified(XFile("saf", uri.toString(), false), Charsets.UTF_8)
+                edit(4, 6, "X")
+                assertFalse(prefersReplacement(plan()))
+                saveOptimized()
+                assertEquals("orXginal", file.readText())
+                assertEquals(listOf(2L to 1), SafOs.writes)
+                assertEquals(listOf("rw"), provider.modes)
+                assertEquals(0, replacements)
+                assertEquals(1, SafOs.closes)
+                document.undo()
+                saveOptimized()
+                assertEquals("original", file.readText())
+                edit(0, 2, "")
+                assertTrue(prefersReplacement(plan()))
+                saveOptimized()
+                assertEquals("riginal", file.readText())
+                assertEquals(1, replacements)
+                SafOs.seekable = false
+                edit(2, 4, "Z")
+                saveOptimized()
+                assertEquals("rZginal", file.readText())
+                assertEquals(2, replacements)
+                SafOs.seekable = true
+                SafOs.failSync = true
+                edit(4, 6, "Y")
+                assertThrows(InPlaceSave.PartialSave::class.java) { saveOptimized() }
+                assertTrue(failedInPlace)
+                assertEquals(2, replacements)
+                assertEquals(4, SafOs.closes)
+            }
+        }
+    }
+
     @Test fun `SAF editing uses the original document URI and requires content write permission`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         file.writeText("original")

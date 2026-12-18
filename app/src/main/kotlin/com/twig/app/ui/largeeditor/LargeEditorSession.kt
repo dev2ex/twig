@@ -975,6 +975,11 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
                 expectedStamp = result.stamp
                 if (!result.stableStorage) saveWarning = message(R.string.editor_server_acknowledged)
             } else expectedStamp = InPlaceSave.save(target, original, snapshot, plan, expectedStamp, scratch)
+        } catch (e: RemoteEditFile.OverwriteUnavailable) {
+            // Large and binary documents need the usual whole-file confirmation.
+            if (!fullText) throw e
+            saveReplacement()
+            return plan
         } catch (e: InPlaceSave.PartialSave) {
             failedInPlace = true
             expectedStamp = runCatching { target.stamp() }.getOrDefault("unavailable")

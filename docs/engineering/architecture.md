@@ -60,6 +60,12 @@ reconnect/replay mutations; the editor stages changes and retains affected origi
 pages before writing. A remote replacement also downloads missing original pages for undo,
 so its cost includes that transfer. SFTP stable sync requires its advertised fsync extension.
 
+`RandomOverwrite` allows a filesystem to offer a positioned writer for a particular file
+without promising resize. SAF opens a non-truncating descriptor only for a selected
+equal-length save. A null handle means the provider cannot do this before any mutation.
+Only that outcome allows switching to replacement. A failed write, sync or close follows
+the existing partial-save path.
+
 ## Unix metadata
 
 `UnixMetadataSource` (`core-fs/UnixMetadata.kt`) is a read-only capability for Unix properties.

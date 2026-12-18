@@ -20,7 +20,7 @@ internal object EditorFileActions {
         val replacementOnly = forceReplacement || cheaper || session.failedInPlace
         val large = plan.writeBytes > 16L * 1024 * 1024 || plan.destructiveBytes > 16L * 1024 * 1024
         if (!replacementOnly && !large) { perform(false); return }
-        val message = if (session.selectiveRemote) context.getString(R.string.editor_remote_selective_save,
+        val message = if (!replacementOnly && session.selectiveRemote) context.getString(R.string.editor_remote_selective_save,
             Format.size(plan.writeBytes), Format.size(plan.newSize))
         else if (session.remote) context.getString(R.string.editor_remote_save, Format.size(plan.newSize))
         else context.getString(R.string.editor_save_choice, Format.size(plan.writeBytes),

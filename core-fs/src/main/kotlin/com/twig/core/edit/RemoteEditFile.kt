@@ -4,7 +4,9 @@ import com.twig.core.FileSystem
 import com.twig.core.FsException
 import com.twig.core.XFile
 import com.twig.core.RandomSource
+import com.twig.core.RandomOverwrite
 import com.twig.core.RandomWrite
+import com.twig.core.RandomWriteHandle
 import java.io.File
 import java.util.UUID
 
@@ -73,12 +75,18 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
     override fun truncate(length: Long): Unit = error("Remote truncation is unsupported")
     override fun sync(): Unit = error("Remote sync is unsupported")
 
-    val supportsSelectiveSave: Boolean get() = writable && fs is RandomWrite
+    val supportsSelectiveSave: Boolean get() = writable && (fs is RandomWrite || fs is RandomOverwrite)
+    private fun supports(plan: SavePlan) =
+        supportsSelectiveSave && (fs is RandomWrite || plan.oldSize == plan.newSize)
+
+    /** Only raised when opening an optional overwrite handle failed before any write. */
+    class OverwriteUnavailable(val plan: SavePlan) : java.io.IOException("Positioned overwrite unavailable")
+
     private fun destructiveRanges(plan: SavePlan): List<WriteRange> = plan.ranges +
         if (plan.newSize < plan.oldSize) listOf(WriteRange(plan.newSize, plan.oldSize - plan.newSize)) else emptyList()
     fun retainedBytesNeeded(plan: SavePlan): Long = cache.bytesToRetain(destructiveRanges(plan))
     fun prefersReplacement(plan: SavePlan): Boolean {
-        if (!supportsSelectiveSave) return true
+        if (!supports(plan)) return true
         if (plan.kind == SaveKind.UNCHANGED) return false
         val retained = retainedBytesNeeded(plan)
         val complete = cache.bytesToRetain(listOf(WriteRange(0, cache.size)))
@@ -94,15 +102,16 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
 
     fun saveInPlace(original: PreservedReader, snapshot: ByteSnapshot, plan: SavePlan,
         expectedStamp: String, scratch: File, active: () -> Boolean = { true }): SelectiveResult {
-        check(supportsSelectiveSave && !uncertain)
+        check(supports(plan) && !uncertain)
         check(stamp() == expectedStamp) { "File changed outside the editor" }
         cache.retain(destructiveRanges(plan), active)
         check(stamp() == expectedStamp) { "File changed outside the editor" }
         if (!active()) throw java.io.InterruptedIOException("Save cancelled before mutation")
         // All future mutations go through this preparation too. The original reader remains
         // immutable without duplicating cached pages into the local in-place history spool.
+        val writer = if (fs is RandomWrite) fs.openRandomWrite(file)
+            else (fs as RandomOverwrite).openOverwrite(file) ?: throw OverwriteUnavailable(plan)
         original.detach()
-        val writer = (fs as RandomWrite).openRandomWrite(file)
         var stable = false
         var mutating = false
         var closed = false
@@ -114,7 +123,7 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
                 mutating = true
                 return writer.writeAt(position, bytes, offset, length)
             }
-            override fun truncate(length: Long) { mutating = true; writer.truncate(length) }
+            override fun truncate(length: Long) { mutating = true; (writer as RandomWriteHandle).truncate(length) }
             override fun sync() { stable = writer.sync() }
             override fun close() { if (!closed) { closed = true; writer.close() } }
         }

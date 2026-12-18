@@ -196,9 +196,16 @@ replacement when staging plus retained-old-data IO would cost more. Small-docume
 the chosen strategy directly; large/destructive operations retain the existing choice dialog.
 Native replacement uses a synced sibling and rename. SFTP, SMB and optional NFS use selective
 writes only through their declared capabilities; other network backends replace complete files.
-SAF checks content-write permission, retains its opaque URI and uses provider writes when a
-parent cannot be obtained. Such writes are not atomic; failure retains editor content and
-reports an uncertain/partial save. Non-seekable SAF descriptors fall back to stream reads.
+SAF checks the write grant and content-write flag. For a cost-effective patch with unchanged
+encoded length, the editor requests `rw` on the original URI and checks for a seekable
+regular descriptor with read/write access and no append flag. It writes changed ranges
+with pwrite and syncs before closing. A proxy descriptor can support these operations
+without supporting truncate, so size changes still use replacement. When positioned
+access is unavailable before writing, small text files use the normal replacement path.
+Large text and hex edits retain the whole-file confirmation. Without a parent, replacement
+streams to the original URI. Provider writes are non-atomic. A mutation failure retains
+editor content and reports an uncertain/partial save without replaying the write.
+Non-seekable SAF descriptors fall back to stream reads.
 
 Save as adopts the returned destination and parent, including changing opaque identities, while
 retaining Unicode undo and selection. Subsequent saves update that destination. Source-change

@@ -9,11 +9,21 @@ interface RandomWrite {
     fun openRandomWrite(file: XFile): RandomWriteHandle
 }
 
-interface RandomWriteHandle : Closeable {
+/** A provider may support positioned overwrites only for some documents, without resize.
+ * Return null only before any mutation, when the caller can still use stream replacement.
+ */
+interface RandomOverwrite {
+    fun openOverwrite(file: XFile): RandomOverwriteHandle?
+}
+
+interface RandomWriteHandle : RandomOverwriteHandle {
+    fun truncate(length: Long)
+}
+
+interface RandomOverwriteHandle : Closeable {
     fun length(): Long
     /** A positive short write is permitted; zero progress and errors must be reported. */
     fun writeAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int
-    fun truncate(length: Long)
     /** All writes acknowledged; true additionally means the server accepted a stable-storage flush.
      * False is useful for base SFTP, which has no mandatory fsync operation.
      */

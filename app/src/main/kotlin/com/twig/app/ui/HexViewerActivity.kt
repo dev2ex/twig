@@ -395,6 +395,10 @@ class HexViewerActivity : TwigActivity() {
     }
     private fun operationError(error: Throwable) {
         android.util.Log.w("HexEditor", "Hex editor operation failed", error)
+        if (error is com.twig.core.edit.RemoteEditFile.OverwriteUnavailable) {
+            EditorFileActions.save(this, session, error.plan, forceReplacement = true, cheaper = true, perform = ::performSave)
+            return
+        }
         if (error is LargeEditorSession.SourceChanged && session.initialized) { showConflict(); return }
         if (!ready) { showFatal(error); return }
         AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.editor_error).setMessage(error.message)

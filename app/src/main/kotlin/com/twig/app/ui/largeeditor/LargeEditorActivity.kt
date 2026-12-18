@@ -1827,6 +1827,10 @@ open class LargeEditorActivity : TwigActivity() {
     }
     private fun error(t: Throwable) {
         android.util.Log.w("LargeEditor", "Text editor operation failed", t)
+        if (t is com.twig.core.edit.RemoteEditFile.OverwriteUnavailable) {
+            EditorFileActions.save(this, session, t.plan, forceReplacement = true, cheaper = true, perform = ::performSave)
+            return
+        }
         if (t is LargeEditorSession.SourceChanged && session.initialized) { sourceConflictDialog(); return }
         if (t is LargeEditorSession.UnmappableOutput) {
             val saveCopy = convertingSaveAs; convertingSaveAs = false
