@@ -1568,10 +1568,9 @@ open class LargeEditorActivity : TwigActivity() {
             if (item === undoAction || item === redoAction) continue
             item.isVisible = when (item.title) {
                 getString(R.string.viewer_save), getString(R.string.editor_replace) -> editMode && !previewMode
-                getString(R.string.viewer_load_external_resources), getString(R.string.viewer_enable_javascript) -> previewMode
-                getString(R.string.viewer_wrap), getString(R.string.viewer_line_numbers), getString(R.string.viewer_theme),
-                getString(R.string.viewer_text_bigger), getString(R.string.viewer_text_smaller) -> !previewMode
-                else -> true
+                getString(R.string.settings_text_charsets), getString(R.string.editor_search) -> true
+                // Edit and format-specific preview actions are updated below.
+                else -> !previewMode
             }
             item.isEnabled = when (item.title) {
                 getString(R.string.settings_text_charsets) -> available || previewMode && isHtmlPreview && !busy

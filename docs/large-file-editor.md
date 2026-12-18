@@ -7,6 +7,9 @@ activates input. New files and explicit edit requests enter editing directly. Ma
 retain their WebView preview and source editing. HTML streams into WebView before the
 native editor opens its first window. HTML remembers JavaScript and external-resource
 choices per document; Markdown retains its session-only external-resource action.
+Preview keeps Edit and Search in the toolbar. Its overflow menu offers encoding, external
+resources and either Markdown soft breaks or HTML JavaScript. Source actions return when
+leaving preview.
 The toolbar shows the encoding below the file title; there is no bottom status bar.
 Native sources open with read-only handles; a write handle is acquired and checked only
 when an in-place save actually mutates the file. Editing itself writes scratch data.
