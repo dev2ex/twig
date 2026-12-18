@@ -34,9 +34,7 @@ internal fun PaneFragment.showIndexMenu(
         actions.item(getString(R.string.index_search_all), R.drawable.ic_search, run = search)
     } else if (node.file.isDir) {
         actions.entryItem(EntryMenuItem.SEARCH, run = search)
-        if (!node.indexRecords) {
-            actions.item(getString(R.string.index_delete), R.drawable.ic_delete, DANGER) { confirmDeleteIndex(node) }
-        }
+        actions.item(getString(R.string.index_delete), R.drawable.ic_delete, DANGER) { confirmDeleteIndex(node) }
     }
     if (node != null) {
         fun resolved(action: suspend (XFile) -> Unit) {
@@ -82,7 +80,7 @@ internal fun PaneFragment.showIndexMenu(
 private fun PaneFragment.confirmDeleteIndex(node: FileNode) {
     var exclude = false
     val dialog = AlertDialog.Builder(requireContext()).setTitle(R.string.index_delete)
-    if (ScanExclusionSettings.canExcludeFromParent(node.file)) {
+    if (!node.indexRecords && ScanExclusionSettings.canExcludeFromParent(node.file)) {
         dialog.setMultiChoiceItems(arrayOf(getString(R.string.index_delete_exclude)), booleanArrayOf(false)) { _, _, checked ->
             exclude = checked
         }

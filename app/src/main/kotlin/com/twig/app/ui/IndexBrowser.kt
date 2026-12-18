@@ -211,12 +211,16 @@ internal class IndexBrowser(
     }
 
     fun delete(node: FileNode, exclude: Boolean, finished: () -> Unit) {
-        if (!node.indexBrowse || node.indexRecords || !node.file.isDir) return
+        if (!node.indexBrowse || !node.file.isDir) return
         val library = node.indexLibrary ?: return
         epoch++
         scope.launch {
             try {
-                withContext(io()) { FileIndexes.runtime(app).deleteStored(node.file, exclude, library) }
+                withContext(io()) {
+                    val runtime = FileIndexes.runtime(app)
+                    if (node.indexRecords) runtime.deleteLibrary(library)
+                    else runtime.deleteStored(node.file, exclude, library)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

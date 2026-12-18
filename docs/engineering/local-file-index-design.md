@@ -166,6 +166,10 @@ the index resolves fresh backend metadata so the real directory regains its own 
 Same-session reloads replace listings atomically, retaining visible rows, selection and
 search attachments while workers run; superseded reloads are cancelled. Foreground
 re-entry still checks private-library access before showing cached rows.
+The Delete index action on a library directly under the Index root asks for confirmation
+before removing its private database and SQLite sidecars once active readers and writers
+release it. It leaves the source
+connection, indexed files and scan rules intact.
 Delete index is available on indexed directories below the source headings. It stops
 overlapping writers, deletes the canonical scope's stored records and observations,
 detaches aliases and recounts affected summaries. The confirmation dialog offers an
