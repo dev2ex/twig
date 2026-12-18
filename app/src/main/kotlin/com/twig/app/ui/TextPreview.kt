@@ -31,6 +31,7 @@ internal class TextPreview(
     private val activity: TwigActivity,
     private val currentFile: () -> XFile,
     saveAs: SaveAsDialog,
+    private val onReload: () -> Unit,
     private val onFind: (Int, Int) -> Unit,
 ) {
     val web = WebView(activity).apply { isSaveEnabled = false }
@@ -238,7 +239,7 @@ internal class TextPreview(
                 return true
             }
         }
-        // Hit counter for preview-mode search (see runPreviewSearch). Only the final callback of a
+        // Hit counter for native preview search. Only the final callback of a
         // pass carries the real total — the interim ones stream partial counts as the page is walked.
         web.setFindListener { active, count, done ->
             if (done) onFind(active, count)
@@ -252,9 +253,46 @@ internal class TextPreview(
         return origin.takeIf { view.url?.startsWith("$origin/") == true }
     }
 
+    val supportsMatchCase: Boolean
+        get() = htmlDocument == null || web.settings.javaScriptEnabled
+
+    private var searchGeneration = 0
+    private var searchScriptEnabled = false
+
+    fun clearSearch(matchCase: Boolean) {
+        searchGeneration++
+        if (!matchCase) {
+            web.clearMatches()
+            return
+        }
+        if (web.settings.javaScriptEnabled) {
+            web.evaluateJavascript("window.getSelection().removeAllRanges()", null)
+        }
+        if (searchScriptEnabled) {
+            web.settings.javaScriptEnabled = false
+            searchScriptEnabled = false
+        }
+    }
+
+    fun findExact(query: String, backwards: Boolean, result: (Boolean) -> Unit) {
+        if (!supportsMatchCase) return
+        // Only generated Markdown can opt into script execution for search. Its CSP
+        // blocks document scripts except the nonce-protected table layout code.
+        if (htmlDocument == null && !web.settings.javaScriptEnabled) {
+            web.settings.javaScriptEnabled = true
+            searchScriptEnabled = true
+        }
+        val generation = ++searchGeneration
+        val literal = org.json.JSONObject.quote(query)
+        web.evaluateJavascript("window.find($literal, true, $backwards, true)") {
+            if (generation == searchGeneration) result(it == "true")
+        }
+    }
+
     private fun reloadPreview() {
         previewScrollToRestore = web.scrollX to web.scrollY
         if (htmlDocument != null) renderHtml(previewCharset) else renderMarkdown(lastMarkdown)
+        onReload()
     }
 
     private fun scriptPreview(file: XFile): ScriptPreview {
@@ -352,6 +390,7 @@ internal class TextPreview(
         val markdown = MarkdownHtml.render(text, preserveSoftBreaks)
         web.settings.domStorageEnabled = false
         // Markdown's CSP permits only the generated table layout script.
+        searchScriptEnabled = false
         web.settings.javaScriptEnabled = markdown.hasTableLayout
         web.loadDataWithBaseURL(webviewBaseUrl(), markdown.html, "text/html", "utf-8", null)
     }

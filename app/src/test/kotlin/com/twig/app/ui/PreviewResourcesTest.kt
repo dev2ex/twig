@@ -397,6 +397,52 @@ class PreviewResourcesTest {
         assertNull(PreviewDownloads.decodeData("data:,%GG"))
     }
 
+    private fun searchControl(name: String): View =
+        org.robolectric.util.ReflectionHelpers.getField(activity, name)
+
+    @Test
+    fun `Markdown search hides source options and quotes exact searches in both directions`() {
+        val menu = activity.findViewById<Toolbar>(R.id.toolbar).menu as MenuBuilder
+        assertTrue(menu.performItemAction(menuItem(R.string.editor_search), 0))
+        assertEquals(View.GONE, searchControl("scopeButton").visibility)
+        assertEquals(View.GONE, searchControl("modeButton").visibility)
+        val matchCase = searchControl("caseButton") as android.widget.CheckBox
+        assertTrue(matchCase.isShown)
+        assertFalse(matchCase.isChecked)
+        val query = "Test\"')"
+        activity.findField.setText(query)
+        matchCase.performClick()
+        assertEquals("window.find(${org.json.JSONObject.quote(query)}, true, false, true)",
+            shadowOf(web).lastEvaluatedJavascript)
+        val previous = (activity.window.decorView as ViewGroup).descendants.first {
+            it.contentDescription == activity.getString(R.string.editor_find_previous)
+        }
+        previous.performClick()
+        assertTrue(shadowOf(web).lastEvaluatedJavascript.endsWith(", true, true, true)"))
+        activity.findField.setText("")
+        assertFalse(web.settings.javaScriptEnabled)
+        showPreview(false)
+        assertEquals(View.VISIBLE, searchControl("scopeButton").visibility)
+        assertEquals(View.VISIBLE, searchControl("modeButton").visibility)
+        assertTrue(matchCase.isChecked)
+    }
+
+    @Test
+    fun `HTML search respects script permission even before opening the source`() {
+        open(temp.newFile("find.html"))
+        val matchCase = searchControl("caseButton") as android.widget.CheckBox
+        assertEquals(View.GONE, matchCase.visibility)
+        toggleJavascript()
+        assertEquals(View.VISIBLE, matchCase.visibility)
+        activity.findField.setText("Hello")
+        matchCase.performClick()
+        assertTrue(shadowOf(web).lastEvaluatedJavascript.contains("window.find"))
+        toggleJavascript()
+        assertEquals(View.GONE, matchCase.visibility)
+        assertFalse(matchCase.isChecked)
+        assertFalse(web.settings.javaScriptEnabled)
+    }
+
     @Test
     fun `Markdown without tables keeps JavaScript and DOM storage disabled`() {
         showPreview(true)

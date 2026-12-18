@@ -10,8 +10,13 @@ choices per document; Markdown retains its session-only external-resource action
 Preview keeps Edit and Search in the toolbar. The toolbar slides with vertical
 drags and settles open or closed on release. Returning to the top restores it.
 During search, the search field and navigation buttons stay visible as the toolbar slides away.
-The overflow menu offers encoding, external
-resources and either Markdown soft breaks or HTML JavaScript. Source actions return when
+Preview searches rendered text literally and hides regex, selection scope and replacement.
+The default WebView search ignores case and reports the match count. Aa switches to
+case-sensitive navigation with a single selected match and no total. This option
+is independent of source search. Markdown enables script evaluation for exact search
+under its generated CSP. HTML offers Aa only when the file already allows JavaScript.
+The overflow menu offers encoding, external resources and either Markdown soft breaks
+or HTML JavaScript. Source actions return when
 leaving preview.
 The toolbar shows the encoding below the file title; there is no bottom status bar.
 Native sources open with read-only handles; a write handle is acquired and checked only

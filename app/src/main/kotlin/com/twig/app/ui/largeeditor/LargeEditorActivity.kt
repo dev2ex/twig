@@ -158,6 +158,7 @@ open class LargeEditorActivity : TwigActivity() {
     private val isHtmlPreview: Boolean
         get() = (previewFormat ?: currentFile().extension) in listOf("html", "htm", "xhtml")
     private var previewQuery = ""
+    private var previewMatchCase = false
     private var convertingSaveAs = false
 
     private var windowOffset = 0L
@@ -236,8 +237,11 @@ open class LargeEditorActivity : TwigActivity() {
         val previewable = previewFormat != null || com.twig.app.OpenFiles.isPreviewable(initialFile)
         previewHome = intent.getBooleanExtra("preview", false) && previewable
         if (previewable) {
-            preview = TextPreview(this, ::currentFile, saveAs) { active, count ->
-                if (previewMode) toolbar.subtitle = if (count == 0) "0" else "${active + 1}/$count"
+            preview = TextPreview(this, ::currentFile, saveAs, onReload = {
+                clearPreviewSearch()
+                updateSearchOptions()
+            }) { active, count ->
+                if (previewMode && !previewMatchCase && previewQuery.isNotEmpty()) toolbar.subtitle = if (count == 0) "0" else "${active + 1}/$count"
             }.also {
                 it.web.id = R.id.webview
                 it.web.visibility = View.GONE
@@ -453,7 +457,8 @@ open class LargeEditorActivity : TwigActivity() {
         if (savedInstanceState != null) {
             findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
             searchMatchCase = savedInstanceState.getBoolean("searchMatchCase", true)
-            caseButton.isChecked = searchMatchCase
+            previewMatchCase = savedInstanceState.getBoolean("previewMatchCase")
+            updateSearchOptions()
             searchMode = ReplaceMode.entries[savedInstanceState.getInt("searchMode", 0).coerceIn(0, 2)]
             modeButton.text = when (searchMode) { ReplaceMode.LITERAL -> "Ab"; ReplaceMode.REGEX_LINES -> ".*"; else -> "↵.*" }
             searchScope = SearchScope.entries.firstOrNull { it.name == savedInstanceState.getString("searchScope") } ?: SearchScope.FILE
@@ -572,6 +577,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun showSource() {
+        clearPreviewSearch()
         resetToolbar()
         previewMode = false
         preview?.hide()
@@ -1031,8 +1037,6 @@ open class LargeEditorActivity : TwigActivity() {
         val findOptions = LinearLayout(this)
         val findOptionWidth = dp(36)
         findInput.addView(findOptions, FrameLayout.LayoutParams(-2, -1, Gravity.END))
-        findField.setPaddingRelative(findField.paddingStart, findField.paddingTop,
-            findField.paddingEnd + findOptionWidth * 2, findField.paddingBottom)
         top.addView(findInput, LinearLayout.LayoutParams(0, -1, 1f))
         val bottom = row()
         replaceField = field(R.string.editor_replacement)
@@ -1121,6 +1125,12 @@ open class LargeEditorActivity : TwigActivity() {
             setBackgroundResource(R.drawable.search_selection_toggle_bg)
             isChecked = searchMatchCase
             setOnClickListener {
+                if (previewMode) {
+                    clearPreviewSearch()
+                    previewMatchCase = isChecked
+                    if (findField.text.isNotEmpty()) search(false)
+                    return@setOnClickListener
+                }
                 if (busy || !session.initialized || !editor.finishComposition() || pending > 0) {
                     isChecked = searchMatchCase; return@setOnClickListener
                 }
@@ -1137,6 +1147,25 @@ open class LargeEditorActivity : TwigActivity() {
             searchActive?.set(false); searchProcess?.cancel()
         }
     }
+    private fun updateSearchOptions() {
+        val sourceVisibility = if (previewMode) View.GONE else View.VISIBLE
+        modeButton.visibility = sourceVisibility
+        scopeButton.visibility = sourceVisibility
+        val canMatchCase = !previewMode || preview?.supportsMatchCase == true
+        if (!canMatchCase) previewMatchCase = false
+        caseButton.visibility = if (canMatchCase) View.VISIBLE else View.GONE
+        caseButton.isChecked = if (previewMode) previewMatchCase else searchMatchCase
+        val buttons = listOf(scopeButton, caseButton).sumOf { if (it.visibility == View.VISIBLE) it.layoutParams.width else 0 }
+        findField.setPaddingRelative(dp(8), findField.paddingTop, dp(8) + buttons, findField.paddingBottom)
+    }
+
+    private fun clearPreviewSearch() {
+        if (previewQuery.isEmpty()) return
+        previewQuery = ""
+        preview?.clearSearch(previewMatchCase)
+        toolbar.subtitle = null
+    }
+
     private fun updateScopeButton() {
         scopeButton.isChecked = searchScope == SearchScope.SELECTION
         val enabled = scopeButton.isChecked || (::editor.isInitialized && editor.selectedBytes != null)
@@ -1166,6 +1195,7 @@ open class LargeEditorActivity : TwigActivity() {
         }
     }
     private fun invalidateSearch() {
+        if (previewMode) clearPreviewSearch()
         findField.error = null
         searchVersion++; found = null
         cancelSearchHighlights(); editor.clearSearchHighlights()
@@ -1193,8 +1223,15 @@ open class LargeEditorActivity : TwigActivity() {
         if (replaceCurrent && (!editMode || !session.writable || previewMode)) return
         if (previewMode) {
             val query = findField.text.toString()
-            if (query != previewQuery) { previewQuery = query; preview?.web?.findAllAsync(query) }
-            else if (query.isNotEmpty()) preview?.web?.findNext(!backwards)
+            if (query.isEmpty()) return
+            val fresh = previewQuery != query
+            previewQuery = query
+            if (previewMatchCase) {
+                preview?.findExact(query, backwards) { matched ->
+                    toolbar.subtitle = if (matched) null else "0"
+                }
+            } else if (fresh) preview?.web?.findAllAsync(query)
+            else preview?.web?.findNext(!backwards)
             return
         }
         if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized || !editor.finishComposition()) return
@@ -1645,6 +1682,7 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun updateEncodingActions() {
+        updateSearchOptions()
         (replaceField.parent as View).visibility = if (editMode && !previewMode) View.VISIBLE else View.GONE
         val available = session.sourceReady && !busy && !saveAs.isSaving
         for (i in 0 until toolbar.menu.size()) {
@@ -1963,6 +2001,7 @@ open class LargeEditorActivity : TwigActivity() {
         outState.putLong("offset", editor.viewportByte); outState.putLong("caret", editor.caretByte)
         outState.putString("find", findField.text.toString()); outState.putString("replacement", replaceField.text.toString())
         outState.putBoolean("searchMatchCase", searchMatchCase)
+        outState.putBoolean("previewMatchCase", previewMatchCase)
         outState.putString("searchScope", searchScope.name)
         outState.putInt("searchMode", searchMode.ordinal); outState.putBoolean("searchOpen", searchPanel.visibility == View.VISIBLE)
         searchRange?.let { outState.putLong("searchStart", it.first); outState.putLong("searchEnd", it.second) }
