@@ -71,7 +71,8 @@ object ShareDialogs {
             b.boxRunning.visibility = View.VISIBLE
             b.boxForm.visibility = View.GONE
             val urls = running.urls()
-            b.tvAddress.text = urls.firstOrNull() ?: running.primaryUrl()
+            val saf = ctx.getString(R.string.share_saf)
+            b.tvAddress.text = if (running.cfg.lan) urls.firstOrNull() ?: running.primaryUrl() else saf
             if (urls.size > 1) {
                 b.tvAddressMore.visibility = View.VISIBLE
                 b.tvAddressMore.text = ctx.getString(
@@ -88,8 +89,11 @@ object ShareDialogs {
                     R.string.share_auth_off
                 },
             )
-            b.tvStatus.text = ctx.getString(R.string.share_status, running.scopeLabel, mode, auth)
-            if (!com.twig.app.share.Net.onWifi()) {
+            b.tvStatus.text = if (running.cfg.lan) {
+                ctx.getString(R.string.share_status, running.scopeLabel, mode, auth) +
+                    if (running.cfg.saf) "\n$saf" else ""
+            } else running.scopeLabel
+            if (running.cfg.lan && !com.twig.app.share.Net.onWifi()) {
                 b.tvWarn.visibility = View.VISIBLE
                 b.tvWarn.text = ctx.getString(R.string.share_no_wifi)
             }
@@ -103,6 +107,9 @@ object ShareDialogs {
             b.etPass.setText(saved.password)
             b.etName.setText(saved.deviceName)
             b.swReadonly.isChecked = saved.readOnly
+            b.cbSaf.visibility = if (Build.VERSION.SDK_INT >= 26) View.VISIBLE else View.GONE
+            b.cbSaf.isChecked = Build.VERSION.SDK_INT >= 26 && saved.saf
+            b.cbLan.isChecked = saved.lan
 
             if (dirScope == null) {
                 b.rbDir.visibility = View.GONE
@@ -141,6 +148,17 @@ object ShareDialogs {
 
         title.closeDialogOnClick(dialog)
         dialog.setOnShowListener {
+            if (running == null) {
+                fun updateOutputs() {
+                    b.boxLan.visibility = if (b.cbLan.isChecked) View.VISIBLE else View.GONE
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = b.cbLan.isChecked || b.cbSaf.isChecked
+                }
+                b.cbLan.setOnCheckedChangeListener { _, _ -> updateOutputs() }
+                b.cbSaf.setOnCheckedChangeListener { _, _ -> updateOutputs() }
+                updateOutputs()
+            } else if (!running.cfg.lan) {
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).visibility = View.GONE
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (running != null) {
                     WebShare.stop(ctx)
@@ -193,7 +211,7 @@ object ShareDialogs {
         saved: ShareConfig,
         dirScope: ShareScope.Dir?,
     ): ShareConfig? {
-        val port = b.etPort.text.toString().trim().toIntOrNull()
+        val port = if (b.cbLan.isChecked) b.etPort.text.toString().trim().toIntOrNull() else saved.port
         if (port == null || port < 1024 || port > 65535) {
             // Below 1024 is privileged; a non-root app process cannot bind there. Rather
             // than letting the bind fail and report an opaque "Permission denied", say so
@@ -204,6 +222,8 @@ object ShareDialogs {
         val scope = if (b.rbDir.isChecked && dirScope != null) dirScope else ShareScope.AllSources
         return saved.copy(
             scope = scope,
+            lan = b.cbLan.isChecked,
+            saf = b.cbSaf.isChecked,
             readOnly = b.swReadonly.isChecked,
             port = port,
             user = b.etUser.text.toString().trim(),
@@ -237,7 +257,7 @@ object ShareDialogs {
             }
             result.onSuccess {
                 // Re-open: this shows the "Sharing" face, with the address right at the top.
-                if (background) Toast.makeText(act, act.getString(R.string.share_notif_title, WebShare.session?.primaryUrl().orEmpty()), Toast.LENGTH_SHORT).show()
+                if (background) Toast.makeText(act, WebShare.session?.title(act).orEmpty(), Toast.LENGTH_SHORT).show()
                 else show(act, dir)
             }.onFailure {
                 AlertDialog.Builder(act)

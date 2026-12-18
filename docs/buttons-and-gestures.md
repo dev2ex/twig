@@ -77,7 +77,7 @@ The strip scrolls and normally has one column in portrait and two in landscape. 
 | <img src="img/buttons/ic_search.svg" width="32" alt="Search"> Search | Search names recursively in the highlighted or current directory. Match every space-separated keyword in any order, or use a wildcard pattern such as `*.jpg`. SQLite and media-server search use their own rules. On the main screen, a tap opens instant search when the current target has no scoped search. | In the main screen, search saved indexes as you type, merged with the system media library and deduplicated by path. The filter selects which indexes to search, and the globe sends the query to the configured search engine. In file pickers, open the search-engine homepage. |
 | Pattern | Choose Files, Folders or both, then match direct children by keyword or by a wildcard pattern such as `*.jpg`. The history icon recalls one of the last 20 patterns. Invert selection flips all checks for the chosen types without requiring a pattern. | Invert checks on direct children of the last used types. |
 | <img src="img/buttons/ic_history.svg" width="32" alt="Recent"> Recent | Open recent locations. | Open the Continue watching tab directly. |
-| <img src="img/buttons/ic_share_wifi.svg" width="32" alt="Sharing off"> <img src="img/buttons/ic_share_wifi_on.svg" width="32" alt="Sharing on"> Share | Open Wi-Fi sharing configuration or the active share's status and address. | Start in the background with saved options, preferring the current directory, and show a toast; stop sharing if it is already running. The solid icon indicates an active share. |
+| <img src="img/buttons/ic_share_wifi.svg" width="32" alt="Sharing off"> <img src="img/buttons/ic_share_wifi_on.svg" width="32" alt="Sharing on"> Share | Choose on-device or LAN sharing, or view the active share. | Start in the background with saved options, preferring the current directory, and show a toast; stop sharing if it is already running. The solid icon indicates an active share. |
 | <img src="img/buttons/ic_exit.svg" width="32" alt="Exit"> Exit (hidden by default) | Request exit, asking first if tasks are active. | **Exit directly and stop tasks, without confirmation.** |
 
 Copy, move and compression show progress and support cancellation. Skipping the initial confirmation does not suppress name conflicts, invalid-destination checks or runtime errors.
@@ -169,9 +169,13 @@ Confirm that deletion uses the recycle bin, then restore through the tree's recy
 
 Select the directory, long-press Sort and enable custom sorting under Selected directory. Leave recursion off to affect only this directory, or enable it for descendants to inherit. Configure list/grid separately through Menu → View.
 
+### Read files from another app on this device
+
+On Android 8 or later, tap Share, select **On-device apps (SAF, read-only)** and clear **Local network** for local access only. Start sharing, then select Twig in the other app’s system file picker. A saved folder grant can work again when you share the same scope. A grant to all sources also covers sources added later.
+
 ### Exchange files with a computer
 
-Tap Share in the directory you want to share, review read-only and authentication options, then start. Enter the displayed address in a computer browser or connect with a WebDAV client. Long-press Share to stop or restart; restart reuses saved options and prefers the current directory.
+Tap Share in the directory you want to share, enable Local network, review read-only and authentication options, then start. Enter the displayed address in a computer browser or connect with a WebDAV client. Long-press Share to stop or restart; restart reuses saved options and prefers the current directory.
 
 ## Terminal
 

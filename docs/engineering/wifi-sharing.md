@@ -1,4 +1,4 @@
-# WiFi sharing service
+# Sharing service
 
 Shared rules and the task index are in [AGENTS.md](../../AGENTS.md).
 Read the matching [lessons](../lessons/) before changing this area.
@@ -6,8 +6,8 @@ Update this reference in place when behavior changes.
 
 ## Service architecture and protocol behavior
 
-**WiFi sharing** (`com.twig.app.share`, 0.96.0): Twig's only "others connect to Twig"
-path. `HttpServer` (HTTP/1.1 on a bare ServerSocket: request parsing, Basic auth,
+**Sharing** (`com.twig.app.share`) offers two independent outputs in one explicit
+foreground session. The LAN output uses `HttpServer` (HTTP/1.1 on a bare ServerSocket: request parsing, Basic auth,
 Range, keep-alive, chunked request bodies, 100-continue) + `ShareHandler`
 (GET/POST for browsers, PROPFIND/PUT/MKCOL/MOVE/COPY/LOCK for WebDAV clients) +
 `WebUi` (self-contained HTML/CSS/JS with streaming `Multipart` upload) + `ShareRoot`
@@ -42,6 +42,23 @@ A few settled decisions:
 - **No START_STICKY**: if the process really was killed, the sockets and threads are
   gone, and the system restarting the service would only produce an empty shell with
   `session == null`. Dying with the process is more honest.
+
+## On-device sharing through SAF
+
+On Android 8+ users can enable the read-only DocumentsProvider alongside HTTP/WebDAV
+or alone. SAF alone opens no LAN socket, starts no discovery beacon and holds no Wi-Fi lock.
+The saved output choices also apply to the long-press shortcut. LAN write access never
+enables SAF writes.
+
+The system picker sees a root only while the session enables SAF. The provider requires
+MANAGE_DOCUMENTS or a system URI grant. It never starts a share or restores connections.
+The root ID distinguishes all sources from a particular directory. Descendant IDs chain
+hashes of backend identities and paths. Resolution walks actual listings under the current
+scope with elevation disabled. A persisted grant can work again when the same scope is
+shared, including new sources under an all-sources grant. Stopping unpublishes the root
+and invalidates existing readers, even if the same scope is shared again. All files,
+including local ones, use proxy descriptors. Previously delivered bytes can remain in
+the client's cache.
 
 ## Browser uploads
 

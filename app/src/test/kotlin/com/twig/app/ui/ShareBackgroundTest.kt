@@ -26,6 +26,30 @@ import java.net.ServerSocket
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ShareBackgroundTest {
+    @Test fun `SAF only hides network controls and requires an output`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = Robolectric.buildActivity(TrashUiTest.Host::class.java).setup()
+        try {
+            ShareStore.save(app, ShareConfig(ShareScope.AllSources, lan = false, saf = true))
+            ShareDialogs.show(host.get())
+            val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            shadowOf(Looper.getMainLooper()).idle()
+            val start = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            val network = dialog.findViewById<android.view.View>(R.id.box_lan)!!
+            assertEquals(android.view.View.GONE, network.visibility)
+            assertTrue(start.isEnabled)
+            dialog.findViewById<android.widget.CheckBox>(R.id.cb_saf)!!.performClick()
+            assertFalse(start.isEnabled)
+            dialog.findViewById<android.widget.CheckBox>(R.id.cb_lan)!!.performClick()
+            assertEquals(android.view.View.VISIBLE, network.visibility)
+            assertTrue(start.isEnabled)
+            dialog.dismiss()
+        } finally {
+            app.getSharedPreferences(ShareStore.FILE, 0).edit().clear().commit()
+            host.pause().stop().destroy()
+        }
+    }
+
     @Test fun `background shortcut starts stops and restarts sharing with saved options and toasts`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val host = Robolectric.buildActivity(TrashUiTest.Host::class.java).setup()

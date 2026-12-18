@@ -339,6 +339,11 @@ class ShareRoot(
     /** Drop the whole cache (for changes that may touch several places, e.g. both ends of a MOVE). */
     fun invalidateAll() = cache.clear()
 
+    /** Prevent a shared tree from resolving back through our own provider. */
+    internal fun canPublishDocument(file: XFile): Boolean =
+        !file.isSymbolicLink && !isPrivate(file) &&
+            !file.path.startsWith("content://${ctx.packageName}.documents/")
+
     // ---- internals ----
 
     /**

@@ -705,9 +705,11 @@
     <string name="git_read_only">Visualização Git somente leitura</string>
     <string name="git_file_deleted">(arquivo excluído)</string>
     <string name="dialog_close">Fechar</string>
-    <string name="share_title">Compartilhar por Wi-Fi</string>
-    <string name="share_dir_menu">Compartilhar via Wi-Fi</string>
-    <string name="share_channel">Compartilhar por Wi-Fi</string>
+    <string name="share_saf">Apps do dispositivo (SAF, somente leitura)</string>
+    <string name="share_lan">Rede local (HTTP / WebDAV)</string>
+    <string name="share_title">Compartilhar</string>
+    <string name="share_dir_menu">Compartilhar</string>
+    <string name="share_channel">Compartilhar</string>
     <string name="share_scope">O que compartilhar</string>
     <string name="share_scope_all">Todas as origens</string>
     <string name="share_scope_dir">Esta pasta</string>

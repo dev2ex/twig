@@ -724,9 +724,11 @@
     <string name="git_read_only">Git 檢視只讀</string>
     <string name="git_file_deleted">(檔案已刪除)</string>
     <string name="dialog_close">關閉</string>
-    <string name="share_title">WiFi 共享</string>
-    <string name="share_dir_menu">用 WiFi 共享</string>
-    <string name="share_channel">WiFi 共享</string>
+    <string name="share_saf">本機應用程式（SAF，唯讀）</string>
+    <string name="share_lan">區域網路 (HTTP / WebDAV)</string>
+    <string name="share_title">共享</string>
+    <string name="share_dir_menu">共享</string>
+    <string name="share_channel">共享</string>
     <string name="share_scope">共享範圍</string>
     <string name="share_scope_all">所有來源</string>
     <string name="share_scope_dir">指定目錄</string>

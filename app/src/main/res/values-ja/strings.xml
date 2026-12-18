@@ -721,9 +721,11 @@
     <string name="git_read_only">Git表示は読み取り専用です</string>
     <string name="git_file_deleted">（ファイル削除済み）</string>
     <string name="dialog_close">閉じる</string>
-    <string name="share_title">Wi-Fi共有</string>
-    <string name="share_dir_menu">Wi-Fi経由で共有</string>
-    <string name="share_channel">Wi-Fi共有</string>
+    <string name="share_saf">端末内のアプリ（SAF、読み取り専用）</string>
+    <string name="share_lan">ローカルネットワーク (HTTP / WebDAV)</string>
+    <string name="share_title">共有</string>
+    <string name="share_dir_menu">共有</string>
+    <string name="share_channel">共有</string>
     <string name="share_scope">共有する範囲</string>
     <string name="share_scope_all">すべてのソース</string>
     <string name="share_scope_dir">このフォルダー</string>

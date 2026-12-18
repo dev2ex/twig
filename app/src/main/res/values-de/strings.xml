@@ -696,9 +696,11 @@
     <string name="git_read_only">Git-Ansicht ist schreibgeschützt</string>
     <string name="git_file_deleted">(Datei gelöscht)</string>
     <string name="dialog_close">Schließen</string>
-    <string name="share_title">WLAN-Freigabe</string>
-    <string name="share_dir_menu">Über WLAN teilen</string>
-    <string name="share_channel">WLAN-Freigabe</string>
+    <string name="share_saf">Apps auf diesem Gerät (SAF, nur Lesen)</string>
+    <string name="share_lan">Lokales Netzwerk (HTTP / WebDAV)</string>
+    <string name="share_title">Teilen</string>
+    <string name="share_dir_menu">Teilen</string>
+    <string name="share_channel">Teilen</string>
     <string name="share_scope">Freigabeumfang</string>
     <string name="share_scope_all">Alle Quellen</string>
     <string name="share_scope_dir">Dieser Ordner</string>

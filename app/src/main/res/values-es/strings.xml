@@ -708,9 +708,11 @@
     <string name="git_read_only">Vista Git de solo lectura</string>
     <string name="git_file_deleted">(archivo eliminado)</string>
     <string name="dialog_close">Cerrar</string>
-    <string name="share_title">Compartir por Wi-Fi</string>
-    <string name="share_dir_menu">Compartir por Wi-Fi</string>
-    <string name="share_channel">Compartir por Wi-Fi</string>
+    <string name="share_saf">Aplicaciones del dispositivo (SAF, solo lectura)</string>
+    <string name="share_lan">Red local (HTTP / WebDAV)</string>
+    <string name="share_title">Compartir</string>
+    <string name="share_dir_menu">Compartir</string>
+    <string name="share_channel">Compartir</string>
     <string name="share_scope">Qué compartir</string>
     <string name="share_scope_all">Todos los orígenes</string>
     <string name="share_scope_dir">Esta carpeta</string>

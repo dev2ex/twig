@@ -77,6 +77,24 @@ class AllSourcesTest {
      * archive / RAR archive / Share.
      */
     @Test
+    fun `SAF walks real entries even when display names differ from paths`() {
+        register(FakeTreeFs())
+        val docs = ShareDocuments(root(), ShareScope.AllSources, "All")
+        val source = docs.children(docs.resolve(docs.rootId)).single { it.file?.scheme == FakeTreeFs.SCHEME }
+        val directory = docs.children(source).single()
+        val entry = docs.children(directory).single()
+        assertEquals("微信 8.0.1.apk", entry.name)
+        assertEquals("/user/com.tencent.mm", docs.resolve(entry.id).file?.path)
+        val reader = docs.open(entry.id)
+        try {
+            assertEquals(4, reader.read(1230, 8, ByteArray(8)))
+        } finally {
+            reader.release()
+            docs.close()
+        }
+    }
+
+    @Test
     fun `a source with no browsable root is not listed`() {
         register(NoRootFs("zipish", "Archive"))
         register(NoRootFs("shareish", "Share"))

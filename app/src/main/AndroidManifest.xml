@@ -496,6 +496,17 @@
             </intent-filter>
         </activity>
 
+        <provider
+            android:name=".share.ShareDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <!-- "Open with another app": streaming expose any source as a content://
              URI, accessed via a grant -->
         <provider

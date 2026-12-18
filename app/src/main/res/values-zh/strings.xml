@@ -749,9 +749,11 @@
 
     <!-- WiFi sharing (built-in HTTP + WebDAV server) -->
     <string name="dialog_close">关闭</string>
-    <string name="share_title">WiFi 共享</string>
-    <string name="share_dir_menu">用 WiFi 共享</string>
-    <string name="share_channel">WiFi 共享</string>
+    <string name="share_saf">本机应用（SAF，只读）</string>
+    <string name="share_lan">局域网 (HTTP / WebDAV)</string>
+    <string name="share_title">共享</string>
+    <string name="share_dir_menu">共享</string>
+    <string name="share_channel">共享</string>
     <string name="share_scope">共享范围</string>
     <string name="share_scope_all">所有来源</string>
     <string name="share_scope_dir">指定目录</string>

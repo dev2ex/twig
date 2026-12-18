@@ -702,9 +702,11 @@
     <string name="git_read_only">Vista Git di sola lettura</string>
     <string name="git_file_deleted">(file eliminato)</string>
     <string name="dialog_close">Chiudi</string>
-    <string name="share_title">Condivisione Wi-Fi</string>
-    <string name="share_dir_menu">Condividi via Wi-Fi</string>
-    <string name="share_channel">Condivisione Wi-Fi</string>
+    <string name="share_saf">App sul dispositivo (SAF, sola lettura)</string>
+    <string name="share_lan">Rete locale (HTTP / WebDAV)</string>
+    <string name="share_title">Condividi</string>
+    <string name="share_dir_menu">Condividi</string>
+    <string name="share_channel">Condividi</string>
     <string name="share_scope">Cosa condividere</string>
     <string name="share_scope_all">Tutte le origini</string>
     <string name="share_scope_dir">Questa cartella</string>

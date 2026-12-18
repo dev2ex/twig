@@ -781,9 +781,11 @@
 
     <!-- WiFi sharing (built-in HTTP + WebDAV server) -->
     <string name="dialog_close">Close</string>
-    <string name="share_title">Wi-Fi sharing</string>
-    <string name="share_dir_menu">Share over Wi-Fi</string>
-    <string name="share_channel">Wi-Fi sharing</string>
+    <string name="share_saf">On-device apps (SAF, read-only)</string>
+    <string name="share_lan">Local network (HTTP / WebDAV)</string>
+    <string name="share_title">Share</string>
+    <string name="share_dir_menu">Share</string>
+    <string name="share_channel">Share</string>
     <string name="share_scope">What to share</string>
     <string name="share_scope_all">All sources</string>
     <string name="share_scope_dir">This folder</string>

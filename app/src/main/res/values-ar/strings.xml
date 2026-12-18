@@ -721,9 +721,11 @@
     <string name="git_read_only">عرض Git للقراءة فقط</string>
     <string name="git_file_deleted">(ملف محذوف)</string>
     <string name="dialog_close">إغلاق</string>
-    <string name="share_title">مشاركة Wi-Fi</string>
-    <string name="share_dir_menu">مشاركة عبر Wi-Fi</string>
-    <string name="share_channel">مشاركة Wi-Fi</string>
+    <string name="share_saf">تطبيقات الجهاز (SAF، للقراءة فقط)</string>
+    <string name="share_lan">الشبكة المحلية (HTTP / WebDAV)</string>
+    <string name="share_title">مشاركة</string>
+    <string name="share_dir_menu">مشاركة</string>
+    <string name="share_channel">مشاركة</string>
     <string name="share_scope">ما تريد مشاركته</string>
     <string name="share_scope_all">كل المصادر</string>
     <string name="share_scope_dir">هذا المجلد</string>

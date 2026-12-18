@@ -31,14 +31,20 @@ import kotlinx.coroutines.flow.asStateFlow
 object WebShare {
 
     /** A running share session; null = none. */
-    class Session(
+    class Session internal constructor(
         val cfg: ShareConfig,
         val scopeLabel: String,
-        internal val server: HttpServer,
-        internal val beacon: Discovery.Beacon,
+        internal val server: HttpServer?,
+        internal val beacon: Discovery.Beacon?,
+        internal val documents: ShareDocuments?,
     ) {
         /** Addresses the user can type into their computer, with the WiFi interface first (see [Net.addresses]). */
-        fun urls(): List<String> = Net.addresses().map { "http://$it:${cfg.port}" }
+        fun urls(): List<String> = if (cfg.lan) Net.addresses().map { "http://$it:${cfg.port}" } else emptyList()
+
+        fun title(ctx: Context): String = listOfNotNull(
+            if (cfg.lan) ctx.getString(R.string.share_notif_title, primaryUrl()) else null,
+            if (cfg.saf) ctx.getString(R.string.share_saf) else null,
+        ).joinToString(" · ")
 
         fun primaryUrl(): String = urls().firstOrNull() ?: "http://0.0.0.0:${cfg.port}"
     }
@@ -64,23 +70,26 @@ object WebShare {
     @Synchronized
     fun start(ctx: Context, cfg: ShareConfig, scopeLabel: String) {
         if (session != null) throw IllegalStateException("already running")
+        require(cfg.lan || cfg.saf)
+        require(!cfg.saf || Build.VERSION.SDK_INT >= 26)
         val app = ctx.applicationContext
         val root = ShareRoot(app, cfg.scope)
         root.ensureReady()
 
-        val auth = if (cfg.needsAuth) HttpServer.BasicAuth(cfg.authUser, cfg.password) else null
-        val server = HttpServer(cfg.port, auth, ShareHandler(app, cfg, root)) { active ->
-            if (active) acquireWake(app) else releaseWake()
-        }
-        server.start() // a failed bind throws right here
-
-        val beacon = Discovery.Beacon(cfg, scopeLabel)
-        beacon.start()
-
-        session = Session(cfg, scopeLabel, server, beacon)
-        acquireWifi(app)
+        val documents = if (cfg.saf) ShareDocuments(root, cfg.scope, scopeLabel) else null
+        val server = if (cfg.lan) {
+            val auth = if (cfg.needsAuth) HttpServer.BasicAuth(cfg.authUser, cfg.password) else null
+            HttpServer(cfg.port, auth, ShareHandler(app, cfg, root)) { active ->
+                if (active) acquireWake(app) else releaseWake()
+            }.also { it.start() }
+        } else null
+        val beacon = if (cfg.lan) Discovery.Beacon(cfg, scopeLabel) else null
+        session = Session(cfg, scopeLabel, server, beacon, documents)
         try {
+            beacon?.start()
+            if (cfg.lan) acquireWifi(app)
             ShareService.start(app)
+            if (cfg.saf) ShareDocumentsProvider.notifyRoots(app)
         } catch (e: Exception) {
             stop(app) // if the foreground service cannot start, roll back the whole thing; never leave a bare service running with no notification to back it
             throw e
@@ -92,8 +101,10 @@ object WebShare {
     fun stop(ctx: Context) {
         val s = session ?: return
         session = null
-        runCatching { s.beacon.stop() }
-        runCatching { s.server.stop() }
+        s.documents?.close()
+        if (s.cfg.saf) ShareDocumentsProvider.notifyRoots(ctx)
+        runCatching { s.beacon?.stop() }
+        runCatching { s.server?.stop() }
         releaseWake()
         releaseWifi()
         runCatching { ctx.applicationContext.stopService(Intent(ctx.applicationContext, ShareService::class.java)) }
@@ -213,10 +224,10 @@ class ShareService : Service() {
 
     private fun notification(s: WebShare.Session): Notification {
         val mode = getString(
-            if (s.cfg.readOnly) R.string.share_mode_readonly else R.string.share_mode_writable,
+            if (!s.cfg.lan || s.cfg.readOnly) R.string.share_mode_readonly else R.string.share_mode_writable,
         )
         return baseBuilder()
-            .setContentTitle(getString(R.string.share_notif_title, s.primaryUrl()))
+            .setContentTitle(s.title(this))
             .setContentText(getString(R.string.share_notif_text, s.scopeLabel, mode))
             .setSmallIcon(R.drawable.ic_share_wifi)
             .setOngoing(true)

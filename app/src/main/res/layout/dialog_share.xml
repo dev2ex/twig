@@ -107,52 +107,73 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/sw_readonly"
+            <CheckBox
+                android:id="@+id/cb_saf"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:checked="true"
-                android:text="@string/share_readonly" />
+                android:text="@string/share_saf" />
 
-            <TextView
+            <CheckBox
+                android:id="@+id/cb_lan"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp"
-                android:text="@string/share_readonly_desc"
-                android:textSize="12sp" />
+                android:text="@string/share_lan" />
 
-            <EditText
-                android:id="@+id/et_name"
+            <LinearLayout
+                android:id="@+id/box_lan"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="@string/share_device_name"
-                android:importantForAutofill="no"
-                android:inputType="text" />
+                android:orientation="vertical"
+                android:paddingStart="32dp"
+                android:paddingEnd="0dp">
 
-            <EditText
-                android:id="@+id/et_port"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/share_port"
-                android:importantForAutofill="no"
-                android:inputType="number" />
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/sw_readonly"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:checked="true"
+                    android:text="@string/share_readonly" />
 
-            <EditText
-                android:id="@+id/et_user"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/share_user"
-                android:importantForAutofill="no"
-                android:inputType="text" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:text="@string/share_readonly_desc"
+                    android:textSize="12sp" />
 
-            <EditText
-                android:id="@+id/et_pass"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/share_password"
-                android:importantForAutofill="no"
-                android:inputType="textPassword" />
+                <EditText
+                    android:id="@+id/et_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/share_device_name"
+                    android:importantForAutofill="no"
+                    android:inputType="text" />
+
+                <EditText
+                    android:id="@+id/et_port"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/share_port"
+                    android:importantForAutofill="no"
+                    android:inputType="number" />
+
+                <EditText
+                    android:id="@+id/et_user"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/share_user"
+                    android:importantForAutofill="no"
+                    android:inputType="text" />
+
+                <EditText
+                    android:id="@+id/et_pass"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/share_password"
+                    android:importantForAutofill="no"
+                    android:inputType="textPassword" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
