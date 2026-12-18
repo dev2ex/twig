@@ -75,7 +75,10 @@ class SafFileSystem(context: Context) : FileSystem {
         }
     }.getOrNull()
 
-    override fun list(dir: XFile): List<XFile> {
+    override fun list(dir: XFile): List<XFile> = listWithFlags(dir, null)
+
+    /** Forward provider capabilities without one extra query for each child. */
+    internal fun listWithFlags(dir: XFile, flags: MutableMap<String, Int>?): List<XFile> {
         val dirUri = Uri.parse(dir.path)
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
             dirUri, DocumentsContract.getDocumentId(dirUri),
@@ -88,11 +91,14 @@ class SafFileSystem(context: Context) : FileSystem {
             val mimeIdx = c.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
             val sizeIdx = c.getColumnIndexOrThrow(Document.COLUMN_SIZE)
             val lmIdx = c.getColumnIndexOrThrow(Document.COLUMN_LAST_MODIFIED)
+            val flagsIdx = c.getColumnIndex(Document.COLUMN_FLAGS)
             while (c.moveToNext()) {
                 val cid = c.getString(idIdx)
                 val mime = c.getString(mimeIdx)
                 val isDir = mime == Document.MIME_TYPE_DIR
                 val childUri = DocumentsContract.buildDocumentUriUsingTree(dirUri, cid)
+                val bits = if (flagsIdx < 0) -1 else c.getInt(flagsIdx)
+                flags?.put(childUri.toString(), if (write && flagsIdx >= 0) bits else 0)
                 out.add(
                     XFile(
                         scheme = SCHEME,
@@ -101,7 +107,7 @@ class SafFileSystem(context: Context) : FileSystem {
                         size = if (isDir) 0L else c.getLong(sizeIdx),
                         lastModified = c.getLong(lmIdx),
                         displayName = c.getString(nameIdx),
-                        canWrite = write && writableFlags(c.getColumnIndex(Document.COLUMN_FLAGS).let { if (it < 0) -1 else c.getInt(it) }),
+                        canWrite = write && writableFlags(bits),
                     ),
                 )
             }
@@ -191,12 +197,16 @@ class SafFileSystem(context: Context) : FileSystem {
         }
 
     /** Content editing needs SUPPORTS_WRITE, not merely rename/delete capability. */
-    internal fun supportsEditing(file: XFile): Boolean = !file.isDir && runCatching {
+    internal fun supportsEditing(file: XFile): Boolean =
+        !file.isDir && documentFlags(file) and Document.FLAG_SUPPORTS_WRITE != 0
+
+    internal fun documentFlags(file: XFile): Int = runCatching {
         val uri = Uri.parse(file.path)
-        writableGrant(uri) && resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {
-            it.moveToFirst() && it.getInt(0) and Document.FLAG_SUPPORTS_WRITE != 0
-        } == true
-    }.getOrDefault(false)
+        if (!writableGrant(uri)) return 0
+        resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        } ?: 0
+    }.getOrDefault(0)
 
     private fun writableGrant(uri: Uri): Boolean = resolver.persistedUriPermissions.any { permission ->
         permission.isWritePermission && permission.uri.authority == uri.authority && runCatching {

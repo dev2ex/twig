@@ -169,9 +169,11 @@ Confirm that deletion uses the recycle bin, then restore through the tree's recy
 
 Select the directory, long-press Sort and enable custom sorting under Selected directory. Leave recursion off to affect only this directory, or enable it for descendants to inherit. Configure list/grid separately through Menu → View.
 
-### Read files from another app on this device
+### Use files from another app on this device
 
-On Android 8 or later, tap Share, select **On-device apps (SAF, read-only)** and clear **Local network** for local access only. Start sharing, then select Twig in the other app’s system file picker. A saved folder grant can work again when you share the same scope. A grant to all sources also covers sources added later.
+On Android 8 or later, tap Share, select **On-device apps (SAF)** and clear **Local network** for local access only. Start sharing, then select Twig in the other app’s system file picker. A saved folder grant can work again when you share the same scope. A grant to all sources also covers sources added later.
+
+Leave **Read-only** on to prevent changes. Turn it off under **On-device apps** to let authorized apps create, edit, rename and delete files on writable sources. The network setting is independent. Apps that edit parts of a file in place need local storage, SMB, SFTP or NFS. WebDAV, FTP and S3 accept whole-file replacements. Finish saving and close files before stopping sharing.
 
 ### Exchange files with a computer
 

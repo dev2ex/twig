@@ -721,7 +721,7 @@
     <string name="git_read_only">Git 화면은 읽기 전용입니다</string>
     <string name="git_file_deleted">(파일 삭제됨)</string>
     <string name="dialog_close">닫기</string>
-    <string name="share_saf">기기 내 앱 (SAF, 읽기 전용)</string>
+    <string name="share_saf">기기 내 앱 (SAF)</string>
     <string name="share_lan">로컬 네트워크 (HTTP / WebDAV)</string>
     <string name="share_title">공유</string>
     <string name="share_dir_menu">공유</string>

@@ -21,7 +21,7 @@ entry point sits next to the file tree and the location was already chosen befor
 dialog opened. The configuration dialog has a close icon. While sharing is active,
 the status dialog uses a down chevron to dismiss it while sharing continues.
 A few settled decisions:
-- **Read-only by default**; every write method's check funnels through
+- **Read-only by default**. Each output has its own switch. LAN write checks run through
   `ShareHandler.requireWrite` in one place, not scattered across handlers.
 - **In "all backends" mode top-level segments are stable source addresses**, such as
   `WebDAV-NAS` and `External-SDCARD`. Connection collisions use deterministic suffixes;
@@ -45,7 +45,7 @@ A few settled decisions:
 
 ## On-device sharing through SAF
 
-On Android 8+ users can enable the read-only DocumentsProvider alongside HTTP/WebDAV
+On Android 8+ users can enable the DocumentsProvider alongside HTTP/WebDAV
 or alone. SAF alone opens no LAN socket, starts no discovery beacon and holds no Wi-Fi lock.
 The saved output choices also apply to the long-press shortcut. LAN write access never
 enables SAF writes.
@@ -56,9 +56,30 @@ The root ID distinguishes all sources from a particular directory. Descendant ID
 hashes of backend identities and paths. Resolution walks actual listings under the current
 scope with elevation disabled. A persisted grant can work again when the same scope is
 shared, including new sources under an all-sources grant. Stopping unpublishes the root
-and invalidates existing readers, even if the same scope is shared again. All files,
+and invalidates existing handles, even if the same scope is shared again. All files,
 including local ones, use proxy descriptors. Previously delivered bytes can remain in
 the client's cache.
+
+SAF defaults to read-only. Writable sessions check document flags again at mutation
+time, reject invalid names and collisions, and protect the shared directory and source
+mounts from rename or deletion. Both outputs use the same directory cache. Local and
+remote proxy operations run without elevation, including callbacks on the I/O thread.
+
+- Local files and `RandomWrite` sources (SMB, SFTP and NFS) support positioned writes.
+  Truncating modes wait for descriptor creation. Short writes advance by the acknowledged
+  count. A failed write disables further mutations on that handle. These edits are in
+  place and cannot be rolled back by stopping the share. A backend without a stable
+  flush operation reports unsupported fsync.
+- Other writable sources accept sequential replacement with `w` or `wt`. Twig stages
+  the new bytes on local disk and publishes on fsync or release. A further write after
+  fsync requires another whole-file upload. WebDAV and FTP need sibling upload and
+  rename permissions. Twig rechecks size and modification time before replacing the
+  target, but concurrent changes with the same metadata can go undetected. S3 publishes
+  via server-side copy. Nested SAF writes retain the original URI and depend on the
+  underlying provider's overwrite behavior.
+- Release cannot report a failed upload back to the calling app. Twig shows a save
+  error for a failed close. Stopping the share discards pending unflushed replacements.
+  Clients should flush and close files before stopping sharing.
 
 ## Browser uploads
 

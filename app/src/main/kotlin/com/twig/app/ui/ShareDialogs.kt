@@ -71,7 +71,7 @@ object ShareDialogs {
             b.boxRunning.visibility = View.VISIBLE
             b.boxForm.visibility = View.GONE
             val urls = running.urls()
-            val saf = ctx.getString(R.string.share_saf)
+            val saf = running.safLabel(ctx)
             b.tvAddress.text = if (running.cfg.lan) urls.firstOrNull() ?: running.primaryUrl() else saf
             if (urls.size > 1) {
                 b.tvAddressMore.visibility = View.VISIBLE
@@ -107,6 +107,7 @@ object ShareDialogs {
             b.etPass.setText(saved.password)
             b.etName.setText(saved.deviceName)
             b.swReadonly.isChecked = saved.readOnly
+            b.swSafReadonly.isChecked = saved.safReadOnly
             b.cbSaf.visibility = if (Build.VERSION.SDK_INT >= 26) View.VISIBLE else View.GONE
             b.cbSaf.isChecked = Build.VERSION.SDK_INT >= 26 && saved.saf
             b.cbLan.isChecked = saved.lan
@@ -150,6 +151,7 @@ object ShareDialogs {
         dialog.setOnShowListener {
             if (running == null) {
                 fun updateOutputs() {
+                    b.boxSaf.visibility = if (b.cbSaf.isChecked) View.VISIBLE else View.GONE
                     b.boxLan.visibility = if (b.cbLan.isChecked) View.VISIBLE else View.GONE
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = b.cbLan.isChecked || b.cbSaf.isChecked
                 }
@@ -224,6 +226,7 @@ object ShareDialogs {
             scope = scope,
             lan = b.cbLan.isChecked,
             saf = b.cbSaf.isChecked,
+            safReadOnly = b.swSafReadonly.isChecked,
             readOnly = b.swReadonly.isChecked,
             port = port,
             user = b.etUser.text.toString().trim(),

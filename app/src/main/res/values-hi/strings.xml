@@ -721,7 +721,7 @@
     <string name="git_read_only">Git दृश्य केवल पढ़ने योग्य है</string>
     <string name="git_file_deleted">(फ़ाइल हटाई गई)</string>
     <string name="dialog_close">बंद करें</string>
-    <string name="share_saf">इस डिवाइस के ऐप्लिकेशन (SAF, केवल पढ़ने के लिए)</string>
+    <string name="share_saf">इस डिवाइस के ऐप्लिकेशन (SAF)</string>
     <string name="share_lan">स्थानीय नेटवर्क (HTTP / WebDAV)</string>
     <string name="share_title">साझा करें</string>
     <string name="share_dir_menu">साझा करें</string>

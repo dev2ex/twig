@@ -74,12 +74,13 @@ class BackupTest {
 
     @Test
     fun `SAF only sharing stays off the LAN after restore`() {
-        ShareStore.save(ctx, ShareStore.load(ctx).copy(lan = false, saf = true))
+        ShareStore.save(ctx, ShareStore.load(ctx).copy(lan = false, saf = true, safReadOnly = false))
         val raw = export(null)
         freshDevice()
         Backup.import(ctx, raw, null)
         assertFalse(ShareStore.load(ctx).lan)
         assertTrue(ShareStore.load(ctx).saf)
+        assertFalse(ShareStore.load(ctx).safReadOnly)
     }
 
     @Test

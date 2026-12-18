@@ -694,7 +694,7 @@
     <string name="git_read_only">Tampilan Git hanya baca</string>
     <string name="git_file_deleted">(file dihapus)</string>
     <string name="dialog_close">Tutup</string>
-    <string name="share_saf">Aplikasi di perangkat (SAF, hanya baca)</string>
+    <string name="share_saf">Aplikasi di perangkat (SAF)</string>
     <string name="share_lan">Jaringan lokal (HTTP / WebDAV)</string>
     <string name="share_title">Bagikan</string>
     <string name="share_dir_menu">Bagikan</string>

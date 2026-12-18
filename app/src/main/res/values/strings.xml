@@ -781,7 +781,7 @@
 
     <!-- WiFi sharing (built-in HTTP + WebDAV server) -->
     <string name="dialog_close">Close</string>
-    <string name="share_saf">On-device apps (SAF, read-only)</string>
+    <string name="share_saf">On-device apps (SAF)</string>
     <string name="share_lan">Local network (HTTP / WebDAV)</string>
     <string name="share_title">Share</string>
     <string name="share_dir_menu">Share</string>

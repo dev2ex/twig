@@ -699,7 +699,7 @@
     <string name="git_read_only">Vue Git en lecture seule</string>
     <string name="git_file_deleted">(fichier supprimé)</string>
     <string name="dialog_close">Fermer</string>
-    <string name="share_saf">Applications de cet appareil (SAF, lecture seule)</string>
+    <string name="share_saf">Applications de cet appareil (SAF)</string>
     <string name="share_lan">Réseau local (HTTP / WebDAV)</string>
     <string name="share_title">Partager</string>
     <string name="share_dir_menu">Partager</string>

@@ -466,7 +466,7 @@
     <string name="media_folders">Mappar</string>
     <string name="settings_entry_menu">Fil- och mappmenyer</string>
     <string name="entry_menu_empty">Inga menyalternativ att visa</string>
-    <string name="share_saf">Appar på enheten (SAF, skrivskyddat)</string>
+    <string name="share_saf">Appar på enheten (SAF)</string>
     <string name="share_lan">Lokalt nätverk (HTTP / WebDAV)</string>
     <string name="share_title">Dela</string>
     <string name="share_dir_menu">Dela</string>

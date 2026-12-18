@@ -37,8 +37,12 @@ class ShareBackgroundTest {
             val start = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
             val network = dialog.findViewById<android.view.View>(R.id.box_lan)!!
             assertEquals(android.view.View.GONE, network.visibility)
+            val saf = dialog.findViewById<android.view.View>(R.id.box_saf)!!
+            assertEquals(android.view.View.VISIBLE, saf.visibility)
+            assertTrue(dialog.findViewById<android.widget.CompoundButton>(R.id.sw_saf_readonly)!!.isChecked)
             assertTrue(start.isEnabled)
             dialog.findViewById<android.widget.CheckBox>(R.id.cb_saf)!!.performClick()
+            assertEquals(android.view.View.GONE, saf.visibility)
             assertFalse(start.isEnabled)
             dialog.findViewById<android.widget.CheckBox>(R.id.cb_lan)!!.performClick()
             assertEquals(android.view.View.VISIBLE, network.visibility)

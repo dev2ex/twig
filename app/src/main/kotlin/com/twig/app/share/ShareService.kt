@@ -41,9 +41,14 @@ object WebShare {
         /** Addresses the user can type into their computer, with the WiFi interface first (see [Net.addresses]). */
         fun urls(): List<String> = if (cfg.lan) Net.addresses().map { "http://$it:${cfg.port}" } else emptyList()
 
+        fun safLabel(ctx: Context): String {
+            val mode = if (cfg.safReadOnly) R.string.share_mode_readonly else R.string.share_mode_writable
+            return ctx.getString(R.string.share_saf) + " · " + ctx.getString(mode)
+        }
+
         fun title(ctx: Context): String = listOfNotNull(
             if (cfg.lan) ctx.getString(R.string.share_notif_title, primaryUrl()) else null,
-            if (cfg.saf) ctx.getString(R.string.share_saf) else null,
+            if (cfg.saf) safLabel(ctx) else null,
         ).joinToString(" · ")
 
         fun primaryUrl(): String = urls().firstOrNull() ?: "http://0.0.0.0:${cfg.port}"
@@ -76,7 +81,7 @@ object WebShare {
         val root = ShareRoot(app, cfg.scope)
         root.ensureReady()
 
-        val documents = if (cfg.saf) ShareDocuments(root, cfg.scope, scopeLabel) else null
+        val documents = if (cfg.saf) ShareDocuments(root, cfg.scope, scopeLabel, cfg.safReadOnly) else null
         val server = if (cfg.lan) {
             val auth = if (cfg.needsAuth) HttpServer.BasicAuth(cfg.authUser, cfg.password) else null
             HttpServer(cfg.port, auth, ShareHandler(app, cfg, root)) { active ->
@@ -224,11 +229,11 @@ class ShareService : Service() {
 
     private fun notification(s: WebShare.Session): Notification {
         val mode = getString(
-            if (!s.cfg.lan || s.cfg.readOnly) R.string.share_mode_readonly else R.string.share_mode_writable,
+            if (s.cfg.readOnly) R.string.share_mode_readonly else R.string.share_mode_writable,
         )
         return baseBuilder()
             .setContentTitle(s.title(this))
-            .setContentText(getString(R.string.share_notif_text, s.scopeLabel, mode))
+            .setContentText(if (s.cfg.lan) getString(R.string.share_notif_text, s.scopeLabel, mode) else s.scopeLabel)
             .setSmallIcon(R.drawable.ic_share_wifi)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

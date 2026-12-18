@@ -750,7 +750,7 @@
 
     <!-- WiFi sharing (built-in HTTP + WebDAV server) -->
     <string name="dialog_close">Закрыть</string>
-    <string name="share_saf">Приложения на устройстве (SAF, только чтение)</string>
+    <string name="share_saf">Приложения на устройстве (SAF)</string>
     <string name="share_lan">Локальная сеть (HTTP / WebDAV)</string>
     <string name="share_title">Поделиться</string>
     <string name="share_dir_menu">Поделиться</string>

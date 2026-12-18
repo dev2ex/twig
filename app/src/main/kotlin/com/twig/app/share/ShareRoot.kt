@@ -344,6 +344,20 @@ class ShareRoot(
         !file.isSymbolicLink && !isPrivate(file) &&
             !file.path.startsWith("content://${ctx.packageName}.documents/")
 
+    /** Never let a recursive operation reach private app storage through an ancestor. */
+    internal fun protectsPrivateData(file: XFile): Boolean {
+        if (file.scheme != LOCAL || !file.isDir) return false
+        val prefix = File(file.path).canonicalPath.trimEnd('/') + "/"
+        return privateDirs.any { it.startsWith(prefix) }
+    }
+
+    internal fun saveFailed(name: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(ctx, ctx.getString(R.string.viewer_save_failed, name),
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     // ---- internals ----
 
     /**

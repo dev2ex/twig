@@ -24,12 +24,14 @@ class ShareDocumentsProvider : DocumentsProvider() {
         val rows = MatrixCursor(projection ?: ROOT_COLUMNS)
         val session = WebShare.session ?: return rows
         val docs = session.documents ?: return rows
+        val create = runCatching { access { it === docs && it.canCreate() } }.getOrDefault(false)
+        val flags = Root.FLAG_SUPPORTS_IS_CHILD or (if (create) Root.FLAG_SUPPORTS_CREATE else 0)
         rows.newRow()
             .add(Root.COLUMN_ROOT_ID, docs.rootId)
             .add(Root.COLUMN_DOCUMENT_ID, docs.rootId)
             .add(Root.COLUMN_TITLE, context!!.getString(R.string.app_name))
             .add(Root.COLUMN_SUMMARY, session.scopeLabel)
-            .add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_IS_CHILD)
+            .add(Root.COLUMN_FLAGS, flags)
             .add(Root.COLUMN_ICON, R.drawable.ic_launcher)
         return rows
     }
@@ -48,28 +50,38 @@ class ShareDocumentsProvider : DocumentsProvider() {
     }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?) = access { docs ->
-        MatrixCursor(projection ?: COLUMNS).apply {
-            append(docs.resolve(documentId))
+        documentRows(projection) {
+            append(docs, docs.resolve(documentId))
             docs.checkActive()
         }
     }
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?) =
         access { docs ->
-            MatrixCursor(projection ?: COLUMNS).apply {
-                docs.children(docs.resolve(parentDocumentId)).forEach { append(it) }
+            documentRows(projection) {
+                docs.children(docs.resolve(parentDocumentId), includeFlags = true).forEach { append(docs, it) }
                 docs.checkActive()
             }
         }
 
-    private fun MatrixCursor.append(entry: ShareDocuments.Entry) {
+    private fun documentRows(projection: Array<out String>?, fill: MatrixCursor.() -> Unit): MatrixCursor {
+        val cursor = MatrixCursor(projection ?: COLUMNS)
+        return try {
+            cursor.apply(fill)
+        } catch (e: Exception) {
+            cursor.close()
+            throw e
+        }
+    }
+
+    private fun MatrixCursor.append(docs: ShareDocuments, entry: ShareDocuments.Entry) {
         val file = entry.file
         val dir = file == null || file.isDir
         newRow()
             .add(Document.COLUMN_DOCUMENT_ID, entry.id)
             .add(Document.COLUMN_DISPLAY_NAME, entry.name)
             .add(Document.COLUMN_MIME_TYPE, if (dir) Document.MIME_TYPE_DIR else OpenFiles.mimeOf(entry.name))
-            .add(Document.COLUMN_FLAGS, 0)
+            .add(Document.COLUMN_FLAGS, docs.flags(entry))
             .add(Document.COLUMN_SIZE, file?.size?.takeIf { !dir && it >= 0 })
             .add(Document.COLUMN_LAST_MODIFIED, file?.lastModified?.takeIf { it > 0 })
     }
@@ -87,33 +99,58 @@ class ShareDocumentsProvider : DocumentsProvider() {
         }
     }
 
+    override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String) =
+        access { it.create(parentDocumentId, displayName, mimeType == Document.MIME_TYPE_DIR) }
+
+    override fun renameDocument(documentId: String, displayName: String) =
+        access { it.rename(documentId, displayName) }
+
+    override fun deleteDocument(documentId: String) = access { it.delete(documentId) }
+
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
-        if (mode != "r" || android.os.Build.VERSION.SDK_INT < 26) throw FileNotFoundException()
+        if (android.os.Build.VERSION.SDK_INT < 26) throw FileNotFoundException()
+        val accessMode = when (mode) {
+            "r" -> ParcelFileDescriptor.MODE_READ_ONLY
+            "w", "wt", "wa" -> ParcelFileDescriptor.MODE_WRITE_ONLY
+            "rw", "rwt" -> ParcelFileDescriptor.MODE_READ_WRITE
+            else -> throw FileNotFoundException()
+        }
         signal?.throwIfCanceled()
         return access { docs ->
-            val reader = docs.open(documentId)
+            val handle = docs.open(documentId, mode)
+            var proxy: ParcelFileDescriptor? = null
             try {
-                context!!.getSystemService(StorageManager::class.java)!!.openProxyFileDescriptor(
-                    ParcelFileDescriptor.MODE_READ_ONLY, Callback(reader), ShareDocuments.io,
+                proxy = context!!.getSystemService(StorageManager::class.java)!!.openProxyFileDescriptor(
+                    accessMode, Callback(handle), ShareDocuments.io,
                 )
+                signal?.throwIfCanceled()
+                handle.activate()
+                proxy
             } catch (e: Exception) {
-                reader.release()
+                handle.release(commit = false)
+                proxy?.close()
                 throw e
             }
         }
     }
 
     @android.annotation.TargetApi(26)
-    private class Callback(private val reader: ShareDocuments.Reader) : ProxyFileDescriptorCallback() {
-        private fun <T> request(block: () -> T): T = try {
+    private class Callback(private val handle: ShareDocuments.Handle) : ProxyFileDescriptorCallback() {
+        private fun <T> request(operation: String, block: () -> T): T = try {
             LocalFileSystem.withoutElevation(block)
         } catch (_: Exception) {
-            throw ErrnoException("read", OsConstants.EIO)
+            throw ErrnoException(operation, OsConstants.EIO)
         }
 
-        override fun onGetSize() = request { reader.size() }
-        override fun onRead(offset: Long, size: Int, data: ByteArray) = request { reader.read(offset, size, data) }
-        override fun onRelease() = LocalFileSystem.withoutElevation { reader.release() }
+        override fun onGetSize() = request("size") { handle.size() }
+        override fun onRead(offset: Long, size: Int, data: ByteArray) =
+            request("read") { handle.read(offset, size, data) }
+        override fun onWrite(offset: Long, size: Int, data: ByteArray) =
+            request("write") { handle.write(offset, size, data) }
+        override fun onFsync() {
+            if (!request("fsync") { handle.sync() }) throw ErrnoException("fsync", OsConstants.EOPNOTSUPP)
+        }
+        override fun onRelease() = LocalFileSystem.withoutElevation { handle.release() }
     }
 
     companion object {

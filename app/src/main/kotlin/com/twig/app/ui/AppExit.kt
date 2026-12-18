@@ -42,7 +42,7 @@ object AppExit {
         if (terms > 0) out += ctx.resources.getQuantityString(R.plurals.exit_running_term, terms, terms)
         WebShare.session?.let { session ->
             if (session.cfg.lan) out += ctx.getString(R.string.exit_running_share)
-            if (session.cfg.saf) out += ctx.getString(R.string.share_saf)
+            if (session.cfg.saf) out += session.safLabel(ctx)
         }
         if (Transfers.active != null) out += ctx.getString(R.string.exit_running_transfer)
         if (IndexScanService.active != null) out += ctx.getString(R.string.index_generate)

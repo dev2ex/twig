@@ -705,7 +705,7 @@
     <string name="git_read_only">Visualização Git somente leitura</string>
     <string name="git_file_deleted">(arquivo excluído)</string>
     <string name="dialog_close">Fechar</string>
-    <string name="share_saf">Apps do dispositivo (SAF, somente leitura)</string>
+    <string name="share_saf">Apps do dispositivo (SAF)</string>
     <string name="share_lan">Rede local (HTTP / WebDAV)</string>
     <string name="share_title">Compartilhar</string>
     <string name="share_dir_menu">Compartilhar</string>

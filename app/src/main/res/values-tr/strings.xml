@@ -1427,7 +1427,7 @@
     <string name="index_instant_empty">Kaydedilmiş dizin yok</string>
     <string name="settings_entry_menu">Dosya ve klasör menüleri</string>
     <string name="entry_menu_empty">Gösterilecek menü öğesi yok</string>
-    <string name="share_saf">Cihazdaki uygulamalar (SAF, salt okunur)</string>
+    <string name="share_saf">Cihazdaki uygulamalar (SAF)</string>
     <string name="share_lan">Yerel ağ (HTTP / WebDAV)</string>
     <string name="share_title">Paylaş</string>
     <string name="share_dir_menu">Paylaş</string>

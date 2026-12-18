@@ -749,7 +749,7 @@
 
     <!-- WiFi sharing (built-in HTTP + WebDAV server) -->
     <string name="dialog_close">关闭</string>
-    <string name="share_saf">本机应用（SAF，只读）</string>
+    <string name="share_saf">本机应用（SAF）</string>
     <string name="share_lan">局域网 (HTTP / WebDAV)</string>
     <string name="share_title">共享</string>
     <string name="share_dir_menu">共享</string>

@@ -696,7 +696,7 @@
     <string name="git_read_only">Git-Ansicht ist schreibgeschützt</string>
     <string name="git_file_deleted">(Datei gelöscht)</string>
     <string name="dialog_close">Schließen</string>
-    <string name="share_saf">Apps auf diesem Gerät (SAF, nur Lesen)</string>
+    <string name="share_saf">Apps auf diesem Gerät (SAF)</string>
     <string name="share_lan">Lokales Netzwerk (HTTP / WebDAV)</string>
     <string name="share_title">Teilen</string>
     <string name="share_dir_menu">Teilen</string>
