@@ -217,7 +217,7 @@ class PrivilegedFs(val shell: PrivilegedShell) {
         return LocalScanPolicy(identities, fixed + identities.exclusions(path, ::readableDirectories) + identities.storageExclusions(path))
     }
 
-    /** Only known entry-local failures are skippable; command/protocol failures stay partial. */
+    /** Identify a failed entry by its path. Error text varies across providers and tools. */
     private fun skippedEntryPath(line: String): String? {
         val diagnostic = when {
             line.startsWith("find: ") -> line.substring(6)
@@ -225,14 +225,16 @@ class PrivilegedFs(val shell: PrivilegedShell) {
             else -> return null
         }
         val separator = diagnostic.lastIndexOf(": ")
-        if (separator <= 0 || diagnostic.substring(separator + 2) !in setOf(
-                "Permission denied", "Operation not permitted", "No such file or directory",
-                "Stale file handle", "Not a directory")) return null
+        if (separator <= 0 || diagnostic.substring(separator + 2).isBlank()) return null
         var path = diagnostic.substring(0, separator)
         if ((path.startsWith("'") && path.endsWith("'")) || (path.startsWith("‘") && path.endsWith("’"))) {
             path = path.substring(1, path.length - 1)
         }
-        return path.takeIf { it.startsWith('/') }
+        return path.takeIf {
+            it.startsWith('/') && (it == "/" || it.split('/').drop(1).none { part ->
+                part.isEmpty() || part == "." || part == ".."
+            })
+        }
     }
 
     private fun walkByListing(
@@ -296,7 +298,7 @@ class PrivilegedFs(val shell: PrivilegedShell) {
         require(paths.size <= 128)
         if (!supportsFindPrintf()) return paths.associateWith { path ->
             var partial = false
-            val entries = list(path) { partial = true }
+            val entries = listEntries(path, { partial = true }, skipUnavailable = true)
             com.twig.fs.local.ScanDirectoryListing(entries.orEmpty(),
                 if (entries == null) ListingState.UNREADABLE else if (partial) ListingState.PARTIAL else ListingState.COMPLETE)
         }

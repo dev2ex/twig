@@ -3358,7 +3358,7 @@ class PaneFragment : Fragment() {
         host?.siblingOf(this)?.viewModel?.refreshTrash()
     }
 
-    private fun MutableList<MenuAct>.entryItem(
+    internal fun MutableList<MenuAct>.entryItem(
         item: EntryMenuItem,
         label: String = getString(item.label),
         tint: Int = R.color.menu_icon,
@@ -3367,7 +3367,7 @@ class PaneFragment : Fragment() {
         add(MenuAct(label, item.icon, tint, entryItem = item, run = run))
     }
 
-    private fun showEntryMenu(file: XFile, title: String, actions: List<MenuAct>, onSelected: (() -> Unit)? = null) {
+    internal fun showEntryMenu(file: XFile, title: String, actions: List<MenuAct>, onSelected: (() -> Unit)? = null) {
         val context = requireContext()
         val visible = entryMenuActions(context, file.isDir, actions)
         if (visible.isEmpty()) {
@@ -3443,32 +3443,30 @@ class PaneFragment : Fragment() {
         val file = node.file
         val actions = ArrayList<MenuAct>()
         if (file.path == "/") {
-            if (adapter.hasChildren(node)) {
-                actions.item(getString(R.string.action_select_all), R.drawable.ic_sel_check) { adapter.toggleChildrenSelection(node) }
-            }
-            actions.item(getString(R.string.action_refresh_thumb), R.drawable.ic_file_image) { refreshThumb(listOf(file)) }
+            addSelectAllChildren(actions, node)
+            actions.entryItem(EntryMenuItem.REFRESH_THUMB) { refreshThumb(listOf(file)) }
             return actions
         }
-        actions.item(getString(R.string.file_info), R.drawable.ic_info) { viewModel.toggleInfo(node) }
-        actions.item(getString(R.string.action_select), R.drawable.ic_sel_check) { adapter.toggleSelection(node) }
+        actions.entryItem(EntryMenuItem.INFO) { viewModel.toggleInfo(node) }
+        actions.entryItem(EntryMenuItem.SELECT) { adapter.toggleSelection(node) }
         if (!file.isReadable) return actions // A deleted symlink can be inspected/restored, never followed.
         if (file.isDir || Thumbs.canThumb(file)) {
-            actions.item(getString(R.string.action_refresh_thumb), R.drawable.ic_file_image) {
+            actions.entryItem(EntryMenuItem.REFRESH_THUMB) {
                 refreshThumb(listOf(file))
             }
         }
         if (file.isDir) {
-            actions.item(getString(R.string.action_refresh), R.drawable.ic_refresh) { viewModel.refreshNode(node) }
-            actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSearch(file) }
-            actions.item(getString(R.string.strip_map), R.drawable.ic_treemap) { enterTreemap(file) }
+            actions.entryItem(EntryMenuItem.REFRESH) { viewModel.refreshNode(node) }
+            actions.entryItem(EntryMenuItem.SEARCH) { promptSearch(file) }
+            actions.entryItem(EntryMenuItem.TREEMAP) { enterTreemap(file) }
         } else {
-            actions.item(getString(R.string.open_with_external), R.drawable.ic_open_with) { openExternal(file) }
-            actions.item(getString(R.string.open_as), R.drawable.ic_tune) { showOpenAsMenu(file) }
-            actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFile(file) }
+            actions.entryItem(EntryMenuItem.OPEN_WITH) { openExternal(file) }
+            actions.entryItem(EntryMenuItem.OPEN_AS) { showOpenAsMenu(file) }
+            actions.entryItem(EntryMenuItem.SHARE_FILE) { shareFile(file) }
         }
-        actions.item(getString(R.string.action_clip_add), R.drawable.ic_clipboard) { addToClipboard(listOf(file)) }
-        actions.item(getString(R.string.strip_copy), R.drawable.ic_copy) { performCopy(listOf(file), move = false) }
-        actions.item(getString(R.string.strip_compress), R.drawable.ic_compress) { performCompressFromMenu(listOf(file), file) }
+        actions.entryItem(EntryMenuItem.CLIPBOARD) { addToClipboard(listOf(file)) }
+        actions.entryItem(EntryMenuItem.COPY) { performCopy(listOf(file), move = false) }
+        actions.entryItem(EntryMenuItem.COMPRESS) { performCompressFromMenu(listOf(file), file) }
         return actions
     }
 
@@ -3491,30 +3489,30 @@ class PaneFragment : Fragment() {
                     .purgeSelected(targets)
             }
         }
-        actions.item(getString(R.string.file_info), R.drawable.ic_info) {
+        actions.entryItem(EntryMenuItem.INFO) {
             val infoAnchor = adapter.currentList.filterIsInstance<PaneViewModel.FileNode>().firstOrNull { adapter.isSelected(it) }
             pendingSelectionInfoScroll = true
             viewModel.toggleSelectionInfo(targets, infoAnchor?.key)
         }
         if (canShareFiles(targets)) {
-            actions.item(getString(R.string.action_share), R.drawable.ic_share) { shareFiles(targets) }
+            actions.entryItem(EntryMenuItem.SHARE_FILE) { shareFiles(targets) }
         }
         if (targets.all { it.isReadable } && targets.any { it.isDir || Thumbs.canThumb(it) }) {
-            actions.item(getString(R.string.action_refresh_thumb), R.drawable.ic_file_image) {
+            actions.entryItem(EntryMenuItem.REFRESH_THUMB) {
                 refreshThumb(targets)
             }
         }
-        if (targets.all { it.isReadable }) actions.item(getString(R.string.action_clip_add), R.drawable.ic_clipboard) { addToClipboard(targets) }
+        if (targets.all { it.isReadable }) actions.entryItem(EntryMenuItem.CLIPBOARD) { addToClipboard(targets) }
         // Same as commonFileActions: copy / compress are pure read-source and always allowed; move / delete require *every* source to be mutable.
         val mutable = targets.all { it.isMutable() }
-        if (targets.all { it.isReadable }) actions.item(getString(R.string.strip_copy), R.drawable.ic_copy) { performCopy(targets, move = false) }
+        if (targets.all { it.isReadable }) actions.entryItem(EntryMenuItem.COPY) { performCopy(targets, move = false) }
         if (targets.all { it.isMovableSource() }) {
-            actions.item(getString(R.string.strip_move), R.drawable.ic_move) { performCopy(targets, move = true) }
+            actions.entryItem(EntryMenuItem.MOVE) { performCopy(targets, move = true) }
         }
-        if (targets.all { it.isReadable }) actions.item(getString(R.string.strip_compress), R.drawable.ic_compress) { performCompressFromMenu(targets, anchor) }
+        if (targets.all { it.isReadable }) actions.entryItem(EntryMenuItem.COMPRESS) { performCompressFromMenu(targets, anchor) }
         if (mutable) {
             actions.item(getString(R.string.batch_rename), R.drawable.ic_rename) { performBatchRename(targets) }
-            actions.item(getString(R.string.action_delete), R.drawable.ic_delete, DANGER) { performDelete(targets) }
+            actions.entryItem(EntryMenuItem.DELETE, tint = DANGER) { performDelete(targets) }
         }
         showEntryMenu(anchor, getString(R.string.title_selected_count, targets.size), actions) {
             noteSourceDirs(targets)
@@ -4164,9 +4162,7 @@ class PaneFragment : Fragment() {
                 includeShell = false,
             )
         } else if (!conn.isMediaServer()) {
-            if (conn.type in com.twig.app.index.FileIndexes.hierarchicalTypes) actions.item(
-                getString(R.string.index_generate), EntryMenuItem.GENERATE_INDEX.icon,
-            ) {
+            if (conn.type in com.twig.app.index.FileIndexes.hierarchicalTypes) actions.entryItem(EntryMenuItem.GENERATE_INDEX) {
                 viewLifecycleOwner.lifecycleScope.launch {
                     try {
                         val root = withContext(Dispatchers.IO) { FsRegistry.of(Connections.ensure(requireContext().applicationContext, conn)).root() }
@@ -4194,7 +4190,8 @@ class PaneFragment : Fragment() {
                 showCommandDialog(conn, null, "", getString(R.string.cmd_title_server, conn.shortLabel()))
             }
         }
-        showActionMenu(requireContext(), conn.displayLabel(), actions)
+        val context = requireContext()
+        showActionMenu(context, conn.displayLabel(), entryMenuActions(context, folder = true, actions))
     }
 
     // ---- Remote command / command shortcut ----

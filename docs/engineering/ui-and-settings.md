@@ -79,18 +79,21 @@ default; tapping uses the menu confirmation policy, while holding quits immediat
 
 ## File and folder menus
 
-The main menu and Settings open the same File and Folder dialog for single-entry
-long-press menus. Dragging a handle changes the order shared by both columns.
+The main menu and Settings open the same File and Folder dialog for
+long-press menu settings. Dragging a handle changes the order shared by both columns.
 Shared actions have independent visibility checkboxes. Actions that apply to just
 one entry type leave the other column blank. Both panes and regular treemap tiles
-use these choices. Favorite folder menus use the Folder column for directory
-actions and keep their own Rename and Remove favorite actions. Availability
-depends on the entry and source capabilities.
+use these choices. Favorite folder and saved service menus use the Folder column
+for directory actions. Management actions such as Rename favorite and Edit
+service keep their built-in positions. Availability depends on the entry and
+source capabilities.
 Specialized actions such as SQL queries, index import, package management and storage grants
 keep their original slots when configurable actions move. Visibility is applied
-after ordering, so hidden items leave no gaps. The selected-items review action in a
-multi-selection menu follows the File or Folder visibility setting for the
-long-pressed item. The menu title shows the selected count.
+after ordering, so hidden items leave no gaps. Shared actions in Trash and index
+browser menus follow the File or Folder column for the entry. For multi-selection,
+the long-pressed item determines which column applies, and the menu title shows
+the selected count. Restore, permanent deletion, index removal and batch rename
+keep their built-in positions.
 Menus start in their built-in order, with Select all / none, Select and the
 selected-items review hidden by default. Reset restores the draft defaults,
 and OK saves the order and both columns to `twig_prefs` for configuration backups.

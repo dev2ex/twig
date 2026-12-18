@@ -166,6 +166,10 @@ the index resolves fresh backend metadata so the real directory regains its own 
 Same-session reloads replace listings atomically, retaining visible rows, selection and
 search attachments while workers run; superseded reloads are cancelled. Foreground
 re-entry still checks private-library access before showing cached rows.
+The Delete index action on a library directly under the Index root asks for confirmation
+before removing its private database and SQLite sidecars once active readers and writers
+release it. It leaves the source
+connection, indexed files and scan rules intact.
 Delete index is available on indexed directories below the source headings. It stops
 overlapping writers, deletes the canonical scope's stored records and observations,
 detaches aliases and recounts affected summaries. The confirmation dialog offers an
@@ -288,11 +292,11 @@ Child symlinks are recorded without following them; an explicitly selected start
 alias such as `/sdcard` remains traversable. Local privileged listing outcomes are only
 confirmed after the command succeeds. Result and entry limits remain interruptions.
 Depth limits interrupt live recursive scans, while explicit generation excludes deeper branches.
-Privileged recursive scans also accept a normal `find` exit of 1 when every diagnostic
-identifies an entry-local permission denial, disappeared entry, stale handle or
-non-directory path. Known unreadable directories are skipped; readable siblings remain
-complete and reusable. Unknown diagnostics, malformed records, abnormal exits and
-unfinished diagnostic streams remain incomplete. This scan policy does not weaken
+Privileged recursive scans accept exit code 1 when every diagnostic identifies
+a failed entry inside the scan scope. The error message can vary by provider.
+Skip the affected entries and retain readable siblings. A failed selected root,
+unattributed or out-of-scope errors, malformed records, abnormal exits and unfinished
+diagnostic streams prevent complete coverage. This scan policy does not weaken
 ordinary directory listing or copy/move error handling.
 Whole-system scans starting at `/` exclude shared internal storage, USB and SD volumes
 by default. The local `/` rule text covers standard storage paths such as `/data/media`,

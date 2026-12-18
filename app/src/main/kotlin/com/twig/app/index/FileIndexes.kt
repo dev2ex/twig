@@ -432,6 +432,18 @@ internal class FileIndexRuntime(
             { authorizeCondition(!locked() && source !in revoked) })
     }
 
+    internal fun deleteLibrary(source: FileIndexSource) {
+        authorizeCondition(!locked())
+        if (!revoke(source)) return
+        try {
+            remove(source) { ConnectionStore.indexRemoved(context, source) }
+        } catch (e: Exception) {
+            revoked.remove(source)
+            retryRemoval(source)
+            throw e
+        }
+    }
+
     internal fun deleteStored(root: XFile, exclude: Boolean, source: FileIndexSource? = storedSource(root)) {
         if (source == null) return
         val repository = storedRepository(source) ?: return

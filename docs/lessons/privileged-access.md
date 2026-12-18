@@ -217,9 +217,12 @@
   Regression tests: `a write that cannot land fails on close`,
   `a read that cannot happen fails instead of looking empty` (both fail on the old code).
   Recursive scans may classify exit 1 as expected skipped entries only after all stderr
-  diagnostics are consumed and every line names an in-scope permission/disappearance
-  failure. Inspect every line, not the bounded error-message tail: an early I/O error
-  followed by many permission denials must still leave incomplete coverage. Keep this
+  diagnostics are consumed and every line identifies a failed entry in scope.
+  A disconnected FUSE child under `/mnt/appfuse` caused 39 directories in one batch
+  to lose coverage because the error text was unfamiliar. Validate the reported
+  path independently of the error wording. Inspect every line, including those
+  outside the bounded error-message tail. An early command error followed by many
+  permission denials must still leave incomplete coverage. Keep this
   exception local to scanning; ordinary listing and content streams retain strict errors.
   A whole-system `/` scan must also prune `/proc`, `/sys` and `/dev` after emitting
   their directory entries: `/proc` alone exceeded 1.2 million entries on the test device,

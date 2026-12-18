@@ -262,10 +262,32 @@ class TreeWalkObservationTest {
         }
     }
 
-    @Test fun privilegedUnknownErrorsCannotHideBehindManyExpectedErrors() {
+    @Test fun disconnectedMountDoesNotMakeTheWholeBatchPartial() {
+        val paths = listOf("/mnt/appfuse", "/system/bin", "/other/disconnected")
+        val errors = listOf("find: '/mnt/appfuse/10329_9126': Transport endpoint is not connected",
+            "find: '/other/disconnected': Transport endpoint is not connected",
+            "find: /system/bin/bad: Input/output error",
+            "stat: cannot stat '/system/bin/other': Unknown provider error")
+        syntheticScan("-rw-r--r--|3|1700000000|/system/bin/tool\\0", errors, 1) { privileged ->
+            val listings = privileged.scanListings(paths) { false }
+            assertEquals(ListingState.COMPLETE, listings.getValue("/mnt/appfuse").state)
+            assertEquals(ListingState.COMPLETE, listings.getValue("/system/bin").state)
+            assertEquals("tool", listings.getValue("/system/bin").entries.single().name)
+            assertEquals(ListingState.UNREADABLE, listings.getValue("/other/disconnected").state)
+        }
+        for (unexpected in listOf("find: write error: Input/output error",
+            "find: /system/bin/../escape: Input/output error", "find: /system/bin/bad: ",
+            "find: /mnt/appfuse-other: Transport endpoint is not connected")) {
+            syntheticScan("", errors + unexpected, 1) { privileged ->
+                assertEquals(ListingState.PARTIAL, privileged.scanListings(paths) { false }.getValue("/system/bin").state)
+            }
+        }
+    }
+
+    @Test fun privilegedCommandErrorsCannotHideBehindManyEntryErrors() {
         val root = temp.newFolder("error-root")
         val records = "-rw-r--r--|3|1700000000|$root/data\\0"
-        val errors = listOf("find: $root/bad: Input/output error") +
+        val errors = listOf("find: write error: Input/output error") +
             List(100) { "find: $root/gone$it: No such file or directory" }
         syntheticWalk(root, records, errors, 1) { result, observation ->
             assertTrue(result.failedListings)
@@ -310,6 +332,7 @@ class TreeWalkObservationTest {
             val result = fs.walk(root.path, 64, { false }, observation, false) { }
             assertFalse(result.failedListings)
             assertEquals(ListingState.COMPLETE, observation.listings[root.path])
+            assertEquals(ListingState.COMPLETE, fs.scanListings(listOf(root.path)) { false }.getValue(root.path).state)
             var incomplete = false
             assertEquals(1, fs.list(root.path) { incomplete = true }!!.size)
             assertTrue("Ordinary listings must still report omitted entries to callers", incomplete)
@@ -347,16 +370,20 @@ class TreeWalkObservationTest {
     private fun syntheticWalk(root: File, records: String, errors: List<String>, code: Int,
         verify: (com.twig.core.TreeWalkResult, Observed) -> Unit,
     ) {
+        syntheticScan(records, errors, code) { privileged ->
+            val observation = Observed()
+            verify(privileged.walk(root.path, 64, { false }, observation, false) { }, observation)
+        }
+    }
+
+    private fun syntheticScan(records: String, errors: List<String>, code: Int, verify: (PrivilegedFs) -> Unit) {
         val script = "printf '%b' ${PrivilegedShell.quote(records)}\n" +
             errors.joinToString("\n") { "printf '%s\\n' ${PrivilegedShell.quote(it)} >&2" } + "\nexit $code"
         val launcher = PrivilegedLauncher { command ->
             JvmPrivilegedProcess(if (command == null) ProcessBuilder("/bin/sh").start()
                 else ProcessBuilder("/bin/sh", "-c", script).start())
         }
-        PrivilegedShell(launcher).use { shell ->
-            val observation = Observed()
-            verify(PrivilegedFs(shell).walk(root.path, 64, { false }, observation, false) { }, observation)
-        }
+        PrivilegedShell(launcher).use { shell -> verify(PrivilegedFs(shell)) }
     }
 
 }
