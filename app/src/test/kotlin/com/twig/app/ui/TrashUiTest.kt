@@ -8,6 +8,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.core.app.ApplicationProvider
+import com.twig.app.EntryMenuItem
 import com.twig.app.R
 import com.twig.app.Prefs
 import com.twig.app.TrashFileSystem
@@ -455,6 +456,22 @@ class TrashUiTest {
                 R.string.strip_copy, R.string.strip_compress).forEach { assertTrue(app.getString(it) in dirLabels) }
             assertFalse(app.getString(R.string.open_with_external) in dirLabels)
             dirMenu.dismiss()
+
+            Prefs.setEntryMenuItems(
+                app,
+                order = listOf(EntryMenuItem.COMPRESS.name, EntryMenuItem.INFO.name),
+                files = EntryMenuItem.hiddenByDefault(folder = false),
+                folders = EntryMenuItem.hiddenByDefault(folder = true) + EntryMenuItem.COPY.name,
+            )
+            longClick.invoke(fragment, dirNode)
+            val configuredMenu = dialogAfter(dirMenu)
+            val menuAdapter = configuredMenu.listView.adapter
+            val configuredLabels = (0 until menuAdapter.count).map { menuAdapter.getItem(it).toString() }
+            assertFalse(app.getString(R.string.strip_copy) in configuredLabels)
+            assertEquals(app.getString(R.string.strip_compress), configuredLabels[1])
+            assertEquals(app.getString(R.string.trash_restore), configuredLabels.first())
+            assertEquals(app.getString(R.string.trash_delete_permanently), configuredLabels.last())
+            configuredMenu.dismiss()
         } finally { host.pause().stop().destroy(); folder.deleteRecursively() }
     }
 

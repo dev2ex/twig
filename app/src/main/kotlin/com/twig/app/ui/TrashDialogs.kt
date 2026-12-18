@@ -8,6 +8,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import com.twig.app.EntryMenuItem
 import com.twig.app.R
 import com.twig.app.TrashFileSystem
 import com.twig.app.secure.Secrets
@@ -36,10 +37,12 @@ class TrashDialogs(private val ctx: Context, private val owner: LifecycleOwner, 
         if (file.path == "/") {
             val actions = ArrayList<MenuAct>()
             actions += extraActions
-            actions.item(ctx.getString(R.string.action_refresh), R.drawable.ic_refresh) { changed() }
+            val refresh = EntryMenuItem.REFRESH
+            actions.add(MenuAct(ctx.getString(refresh.label), refresh.icon, entryItem = refresh) { changed() })
             actions.item(ctx.getString(R.string.trash_empty), R.drawable.ic_delete, DANGER) { confirmEmpty() }
+            val visible = entryMenuActions(ctx, folder = true, actions)
             AlertDialog.Builder(ctx).setTitle(R.string.trash_title)
-                .setAdapter(menuAdapter(ctx, actions)) { _, which -> actions[which].run() }.show().track()
+                .setAdapter(menuAdapter(ctx, visible)) { _, which -> visible[which].run() }.show().track()
         } else {
             owner.lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) { runCatching { fs.item(file) } }
@@ -57,8 +60,9 @@ class TrashDialogs(private val ctx: Context, private val owner: LifecycleOwner, 
                             }
                             .show().track()
                     }
+                    val visible = entryMenuActions(ctx, file.isDir, actions)
                     AlertDialog.Builder(ctx).setTitle(file.name)
-                        .setAdapter(menuAdapter(ctx, actions)) { _, which -> actions[which].run() }.show().track()
+                        .setAdapter(menuAdapter(ctx, visible)) { _, which -> visible[which].run() }.show().track()
                 }, onFailure = ::error)
             }
         }

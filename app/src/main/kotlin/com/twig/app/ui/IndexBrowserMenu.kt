@@ -27,13 +27,14 @@ internal fun PaneFragment.showIndexMenu(
     compress: (XFile) -> Unit,
 ) {
     val actions = ArrayList<MenuAct>()
-    actions.item(getString(R.string.file_info), R.drawable.ic_info) {
+    actions.entryItem(EntryMenuItem.INFO) {
         if (inMap) showIndexInfo(node) else viewModel.toggleIndexInfo(node)
     }
-    if (node == null || node.file.isDir) {
-        val title = if (node == null) R.string.index_search_all else R.string.action_search
-        actions.item(getString(title), R.drawable.ic_search, run = search)
-        if (node != null && !node.indexRecords) {
+    if (node == null) {
+        actions.item(getString(R.string.index_search_all), R.drawable.ic_search, run = search)
+    } else if (node.file.isDir) {
+        actions.entryItem(EntryMenuItem.SEARCH, run = search)
+        if (!node.indexRecords) {
             actions.item(getString(R.string.index_delete), R.drawable.ic_delete, DANGER) { confirmDeleteIndex(node) }
         }
     }
@@ -51,14 +52,14 @@ internal fun PaneFragment.showIndexMenu(
             }
         }
         if (node.file.isDir) {
-            actions.item(getString(R.string.strip_map), R.drawable.ic_treemap) { usage(node) }
-            actions.item(getString(R.string.index_regenerate), EntryMenuItem.GENERATE_INDEX.icon) {
+            actions.entryItem(EntryMenuItem.TREEMAP) { usage(node) }
+            actions.entryItem(EntryMenuItem.GENERATE_INDEX, getString(R.string.index_regenerate)) {
                 resolved { showGenerateIndex(requireActivity(), viewLifecycleOwner, it) }
             }
-            actions.item(getString(R.string.slideshow), R.drawable.ic_play) { resolved { slideshow(it, node) } }
+            actions.entryItem(EntryMenuItem.SLIDESHOW) { resolved { slideshow(it, node) } }
         }
-        actions.item(getString(R.string.strip_copy), R.drawable.ic_copy) { resolved { copy(it) } }
-        actions.item(getString(R.string.strip_compress), R.drawable.ic_compress) { resolved { compress(it) } }
+        actions.entryItem(EntryMenuItem.COPY) { resolved { copy(it) } }
+        actions.entryItem(EntryMenuItem.COMPRESS) { resolved { compress(it) } }
         actions.item(getString(R.string.index_go_to_directory), R.drawable.ic_pane_to_right) {
             resolved { file ->
                 val sibling = host?.siblingOf(this) ?: return@resolved
@@ -71,7 +72,11 @@ internal fun PaneFragment.showIndexMenu(
             }
         }
     }
-    showActionMenu(requireContext(), node?.label ?: node?.file?.name ?: getString(R.string.index_title), actions)
+    if (node == null) {
+        showActionMenu(requireContext(), getString(R.string.index_title), actions)
+    } else {
+        showEntryMenu(node.file, node.label ?: node.file.name, actions)
+    }
 }
 
 private fun PaneFragment.confirmDeleteIndex(node: FileNode) {
