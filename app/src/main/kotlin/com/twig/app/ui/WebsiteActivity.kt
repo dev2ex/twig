@@ -59,6 +59,7 @@ import java.io.ByteArrayInputStream
 /** Shares WebView's persistent website data across tree entries and launcher shortcuts. */
 class WebsiteActivity : TwigActivity() {
     private lateinit var b: ActivityWebsiteBinding
+    private val slidingToolbar by lazy { SlidingToolbar(b.toolbar) }
     private lateinit var site: Website
     private lateinit var localSite: Website
     private lateinit var pageLocalSite: Website
@@ -214,7 +215,8 @@ class WebsiteActivity : TwigActivity() {
         toolbarVisibleOverride = savedInstanceState?.takeIf { it.containsKey("toolbar_visible_override") }
             ?.getBoolean("toolbar_visible_override")
         b.web.onDoubleTapToolbar = {
-            toolbarVisibleOverride = b.toolbar.visibility != View.VISIBLE
+            toolbarVisibleOverride = slidingToolbar.collapsed || b.toolbar.visibility != View.VISIBLE
+            slidingToolbar.reset()
             applyWebsiteOptions()
         }
         immersiveFullscreen = savedInstanceState?.getBoolean("immersive_fullscreen", pageSite.openFullscreen)
@@ -366,6 +368,7 @@ class WebsiteActivity : TwigActivity() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 mediaPermissions.cancel()
                 locationPermissions.cancel()
+                slidingToolbar.reset()
                 pendingMainUrl = url
                 // History and POST loads can reach here without an override callback.
                 // Changing their UA mid-load would restart the request.
@@ -716,6 +719,8 @@ class WebsiteActivity : TwigActivity() {
         b.toolbar.title = site.name
         syncTaskDescription()
         b.toolbar.visibility = if (toolbarVisibleOverride ?: !(pageSite.fullscreen || immersiveFullscreen)) View.VISIBLE else View.GONE
+        if (b.toolbar.visibility != View.VISIBLE) slidingToolbar.reset()
+        b.web.slidingToolbar = slidingToolbar.takeIf { b.toolbar.visibility == View.VISIBLE }
         b.web.doubleTapToolbar = pageSite.doubleTapToolbar
         b.web.pullToRefresh = pageSite.pullToRefresh
         b.web.lockScrollAxis = pageSite.lockScrollAxis
@@ -953,6 +958,7 @@ class WebsiteActivity : TwigActivity() {
     }
 
     override fun onDestroy() {
+        slidingToolbar.reset()
         mediaPermissions.cancel()
         locationPermissions.cancel()
         WebsiteStore.preferences(this).unregisterOnSharedPreferenceChangeListener(globalSettingsListener)

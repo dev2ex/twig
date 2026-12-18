@@ -18,10 +18,11 @@ class WebsiteGesturesTest {
         val delivered = mutableListOf<Touch>()
         var atTop = true
         var innerAtTop = true
+        var innerCanScrollDown = false
         var deferProbe = false
         val probes = mutableListOf<(Boolean) -> Unit>()
-        override fun requestPageTop(x: Float, y: Float, result: (Boolean) -> Unit) {
-            if (deferProbe) probes += result else result(innerAtTop)
+        override fun requestPageScroll(x: Float, y: Float, result: (Boolean, Boolean) -> Unit) {
+            if (deferProbe) probes += { result(it, innerCanScrollDown) } else result(innerAtTop, innerCanScrollDown)
         }
         override fun canScrollVertically(direction: Int) = direction < 0 && !atTop
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -217,6 +218,48 @@ class WebsiteGesturesTest {
             web.send(if (mode == 1) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, 25f, endY)
             assertEquals("mode $mode", 0, refreshes)
         }
+    }
+
+    private fun RecordingWebView.attachToolbar(): SlidingToolbar {
+        val bar = android.view.View(context).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(1000, 100)
+            layout(0, 0, 1000, 100)
+        }
+        return SlidingToolbar(bar).also { slidingToolbar = it }
+    }
+
+    @Test fun `toolbar follows nested scrolling without taking the page gesture or refreshing`() {
+        val web = web().apply { innerCanScrollDown = true; pullToRefresh = true }
+        val toolbar = web.attachToolbar()
+        web.onRefresh = { fail("Scrolled content should not refresh") }
+        web.send(MotionEvent.ACTION_DOWN, 100f, 500f)
+        web.send(MotionEvent.ACTION_MOVE, 100f, 350f)
+        assertTrue(toolbar.collapsed)
+        web.send(MotionEvent.ACTION_UP, 100f, 350f)
+        web.innerAtTop = false
+        web.send(MotionEvent.ACTION_DOWN, 100f, 350f)
+        web.send(MotionEvent.ACTION_MOVE, 100f, 800f)
+        assertFalse(toolbar.collapsed)
+        web.send(MotionEvent.ACTION_UP, 100f, 800f)
+        assertFalse(web.delivered.any { it.action == MotionEvent.ACTION_CANCEL })
+    }
+
+    @Test fun `short pages horizontal swipes and pinch gestures leave toolbar open`() {
+        val web = web()
+        val toolbar = web.attachToolbar()
+        web.send(MotionEvent.ACTION_DOWN, 100f, 500f)
+        web.send(MotionEvent.ACTION_MOVE, 100f, 300f)
+        web.send(MotionEvent.ACTION_UP, 100f, 300f)
+        assertFalse(toolbar.collapsed)
+        web.innerCanScrollDown = true
+        web.send(MotionEvent.ACTION_DOWN, 100f, 500f)
+        web.send(MotionEvent.ACTION_MOVE, 700f, 300f)
+        web.send(MotionEvent.ACTION_UP, 700f, 300f)
+        assertFalse(toolbar.collapsed)
+        web.send(MotionEvent.ACTION_DOWN, 100f, 500f)
+        web.twoPointers(MotionEvent.ACTION_POINTER_DOWN, 100f, 500f)
+        web.twoPointers(MotionEvent.ACTION_MOVE, 100f, 300f)
+        assertFalse(toolbar.collapsed)
     }
 
     @Test fun `a scrolling div below a fixed header must be at top when the gesture starts`() {

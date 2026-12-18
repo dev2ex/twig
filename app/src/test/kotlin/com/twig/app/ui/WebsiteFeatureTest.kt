@@ -167,6 +167,7 @@ class WebsiteFeatureTest {
             override fun canScrollVertically(direction: Int) = false
             override fun onTouchEvent(event: android.view.MotionEvent) = true
         }.apply {
+            settings.javaScriptEnabled = true
             pullToRefresh = true
             onRefresh = { reload() }
             // The mock WebView provider also skips setFrame during layout.
@@ -181,14 +182,15 @@ class WebsiteFeatureTest {
         assertTrue(web.pullToRefresh)
         assertEquals(1000, web.width)
         assertEquals(1600, web.height)
-        for (reply in listOf("false", "null", "true")) {
+        val atTop = """{"top":true,"down":true}"""
+        for (reply in listOf("""{"top":false,"down":true}""", "null", atTop)) {
             touch(android.view.MotionEvent.ACTION_DOWN, 100f)
             val callback = shadowOf(web).lastEvaluatedJavascriptCallback
             assertNotNull("Touch must query the page scroll containers", callback)
             callback.onReceiveValue(reply)
             touch(android.view.MotionEvent.ACTION_MOVE, 700f)
             touch(android.view.MotionEvent.ACTION_UP, 700f)
-            assertEquals(if (reply == "true") 1 else 0, shadowOf(web).reloadInvocations)
+            assertEquals(if (reply == atTop) 1 else 0, shadowOf(web).reloadInvocations)
         }
         web.destroy()
         controller.pause().stop().destroy()

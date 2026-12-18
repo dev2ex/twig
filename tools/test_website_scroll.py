@@ -37,15 +37,21 @@ def main():
             page.set_content(html)
             page.wait_for_load_state("networkidle")
 
-        def check(expected, description, fractions=(0.5, 0.5)):
+        def check(expected, description, fractions=(0.5, 0.5), down=None):
             nonlocal checks
             actual = page.evaluate(f"args => ({PROBE})(...args)", list(fractions))
+            if down is not None:
+                assert actual["down"] == down, f"{description}: expected down={down}, got {actual}"
+            actual = bool(actual and actual["top"])
             assert actual == expected, f"{description}: expected {expected}, got {actual}"
             checks += 1
             print(f"PASS: {description}")
 
         load(BASE)
-        check(True, "fixed header with scroll area at top")
+        check(True, "fixed header with scroll area at top", down=True)
+        check(True, "fixed header itself does not scroll", (0.5, 0.02), down=False)
+        page.locator("#pane").evaluate("e => e.scrollTop = e.scrollHeight")
+        check(False, "nested area at bottom", down=False)
         page.locator("#pane").evaluate("e => e.scrollTop = 700")
         assert page.evaluate("document.scrollingElement.scrollTop") == 0
         check(False, "inner area midway while WebView document stays at zero")
@@ -71,7 +77,7 @@ def main():
         check(False, "deeply nested scrolling child blocks refresh", (0.5, 0.25))
 
         load('<meta name="viewport" content="width=device-width"><div style="height:10000px">Document</div>')
-        check(True, "ordinary document at top")
+        check(True, "ordinary document at top", down=True)
         page.evaluate("scrollTo(0, 500)")
         check(False, "ordinary document midway")
 

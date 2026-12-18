@@ -24,6 +24,12 @@ open class WebsiteWebView @JvmOverloads constructor(ctx: Context, attrs: Attribu
     private var lastTapY = 0f
     private var toolbarTap = false
     private val doubleTapSlop = ViewConfiguration.get(ctx).scaledDoubleTapSlop
+    internal var slidingToolbar: SlidingToolbar? = null
+    private var startRawY = 0f
+    private var lastRawY = 0f
+    private var canHide = false
+    private var draggingToolbar = false
+    private var reachedTop = false
     var pullToRefresh = false
     var lockScrollAxis = false
     var onPullProgress: (Float) -> Unit = {}
@@ -85,6 +91,11 @@ open class WebsiteWebView @JvmOverloads constructor(ctx: Context, attrs: Attribu
             MotionEvent.ACTION_DOWN -> {
                 startX = event.x
                 startY = event.y
+                startRawY = event.rawY
+                lastRawY = startRawY
+                canHide = canScrollVertically(1)
+                draggingToolbar = false
+                reachedTop = false
                 axis = 0
                 multiTouch = false
                 canPull = pullToRefresh && !canScrollVertically(-1)
@@ -92,9 +103,13 @@ open class WebsiteWebView @JvmOverloads constructor(ctx: Context, attrs: Attribu
                 pulling = false
                 pullDistance = 0f
                 val serial = ++gestureSerial
-                if (canPull) requestPageTop(startX, startY) { top ->
-                    // A late answer must not steal an ongoing scroll or a newer gesture.
-                    if (serial == gestureSerial && axis == 0 && canPull) pageAtTop = top
+                if (canPull || slidingToolbar != null && !canHide) {
+                    requestPageScroll(startX, startY) { top, down ->
+                        if (serial != gestureSerial) return@requestPageScroll
+                        // A late answer may allow sliding but must never capture a scroll for refresh.
+                        if (axis == 0 && canPull) pageAtTop = top
+                        canHide = canHide || down
+                    }
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> gestureSerial++
@@ -110,7 +125,8 @@ open class WebsiteWebView @JvmOverloads constructor(ctx: Context, attrs: Attribu
             }
         }
         val dx = event.x - startX
-        val dy = event.y - startY
+        // Local coordinates move with the toolbar. Refresh distance must stay finger-relative.
+        val dy = event.rawY - startRawY
         if (!multiTouch && (event.actionMasked == MotionEvent.ACTION_MOVE ||
                 event.actionMasked == MotionEvent.ACTION_UP)) {
             if (axis == 0 && max(abs(dx), abs(dy)) > slop) {
@@ -123,11 +139,24 @@ open class WebsiteWebView @JvmOverloads constructor(ctx: Context, attrs: Attribu
                 super.dispatchTouchEvent(cancel)
                 cancel.recycle()
                 pulling = true
+                slidingToolbar?.show()
             }
             if (pulling && !multiTouch) {
                 pullDistance = max(0f, dy - slop)
                 onPullProgress((pullDistance / refreshDistance).coerceIn(0f, 1f))
             }
+        }
+        if (event.actionMasked == MotionEvent.ACTION_MOVE && axis == 2 && !multiTouch && !pulling) {
+            slidingToolbar?.let {
+                draggingToolbar = true
+                it.drag(event.rawY - lastRawY, canHide)
+                lastRawY = event.rawY
+            }
+        }
+        if (draggingToolbar && (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)) {
+            draggingToolbar = false
+            slidingToolbar?.release(!reachedTop)
         }
         if (pulling) {
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -190,13 +219,22 @@ open class WebsiteWebView @JvmOverloads constructor(ctx: Context, attrs: Attribu
         return true
     }
 
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        reachedTop = t <= 0 && oldt > 0
+        if (reachedTop && !draggingToolbar) slidingToolbar?.show()
+    }
+
     /** WebView's own scroll offset misses fixed-header layouts with scrolling divs. */
-    protected open fun requestPageTop(x: Float, y: Float, result: (Boolean) -> Unit) {
-        if (width <= 0 || height <= 0) {
-            result(false)
+    protected open fun requestPageScroll(x: Float, y: Float, result: (Boolean, Boolean) -> Unit) {
+        if (!settings.javaScriptEnabled || width <= 0 || height <= 0) {
+            result(false, false)
             return
         }
-        evaluateJavascript("($pageTopProbe)(${x / width}, ${y / height})") { value -> result(value == "true") }
+        evaluateJavascript("($pageTopProbe)(${x / width}, ${y / height})") { value ->
+            val position = runCatching { org.json.JSONObject(value) }.getOrNull()
+            result(position?.optBoolean("top") == true, position?.optBoolean("down") == true)
+        }
     }
 
 }

@@ -34,7 +34,7 @@ internal class TextPreview(
     private val onReload: () -> Unit,
     private val onFind: (Int, Int) -> Unit,
 ) {
-    val web = WebView(activity).apply { isSaveEnabled = false }
+    val web = WebsiteWebView(activity).apply { isSaveEnabled = false }
     private val webFilePicker = WebViewFilePicker(activity)
     private val previewDownloads = PreviewDownloads(activity, saveAs)
     private var lastMarkdown = ""

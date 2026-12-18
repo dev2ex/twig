@@ -9,6 +9,9 @@ native editor opens its first window. HTML remembers JavaScript and external-res
 choices per document; Markdown retains its session-only external-resource action.
 Preview keeps Edit and Search in the toolbar. The toolbar slides with vertical
 drags and settles open or closed on release. Returning to the top restores it.
+Previews share WebsiteWebView's gesture handling and nested scroll probe without
+enabling pull-to-refresh or double-tap shortcuts. With JavaScript disabled, only
+native WebView scroll bounds are available. The probe never enables scripts.
 During search, the search field and navigation buttons stay visible as the toolbar slides away.
 Preview searches rendered text literally and hides regex, selection scope and replacement.
 The default WebView search ignores case and reports the match count. Aa switches to

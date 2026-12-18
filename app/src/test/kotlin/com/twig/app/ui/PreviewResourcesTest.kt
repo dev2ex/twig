@@ -444,6 +444,21 @@ class PreviewResourcesTest {
     }
 
     @Test
+    fun `preview uses website scroll handling without website shortcuts or refresh`() {
+        fun checkToolbar() {
+            val preview = web as WebsiteWebView
+            assertNotNull(preview.slidingToolbar)
+            assertFalse(preview.pullToRefresh)
+            assertFalse(preview.doubleTapToolbar)
+            assertFalse(preview.lockScrollAxis)
+            assertFalse(preview.settings.javaScriptEnabled)
+        }
+        checkToolbar()
+        open(temp.newFile("nested.html"))
+        checkToolbar()
+    }
+
+    @Test
     fun `Markdown without tables keeps JavaScript and DOM storage disabled`() {
         showPreview(true)
         assertFalse(web.settings.javaScriptEnabled)

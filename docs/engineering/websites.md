@@ -19,6 +19,14 @@ search dialog. The globe beside its input opens this web entry explicitly with t
 current query. Both pickers open the configured homepage directly on long press.
 `SearchStripItem` retains the gesture while scoped search is disabled, and scrolling
 cancels the pending long press.
+A visible website toolbar slides with vertical drags and settles on release, like
+the Markdown and HTML preview toolbar. Search stays visible. Fullscreen and manual
+hiding take precedence. Navigation resets the slide offset. WebsiteWebView measures
+finger travel in screen coordinates so a moving toolbar cannot change refresh distance.
+When native scroll bounds are insufficient, a single probe at touch-down checks
+the touched scrollable ancestors, including open shadow roots and same-origin frames.
+Only a confirmed top position before axis lock permits pull-to-refresh. A late result
+may enable collapsing the toolbar during that gesture but cannot trigger refresh.
 After the app lock gate, `WebSearchActivity` uses the configured template
 and its own `.search` task affinity so system `NEW_TASK` requests cannot bring
 MainActivity forward instead of returning to the calling website, viewer or external app.

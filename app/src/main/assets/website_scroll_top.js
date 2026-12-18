@@ -4,11 +4,16 @@
     const x = (viewport ? viewport.offsetLeft : 0) + fractionX * (viewport ? viewport.width : innerWidth);
     const y = (viewport ? viewport.offsetTop : 0) + fractionY * (viewport ? viewport.height : innerHeight);
 
-    function atTop(win, x, y, depth) {
+    let top = true;
+    let down = false;
+    function inspect(win, x, y, depth) {
         try {
             if (depth > 8) return false;
             const doc = win.document;
-            if (doc.scrollingElement && Math.abs(doc.scrollingElement.scrollTop) > 0.5) return false;
+            const root = doc.scrollingElement;
+            if (root && Math.abs(root.scrollTop) > 0.5) top = false;
+            if (root && root.scrollHeight > root.clientHeight + root.scrollTop + 1 &&
+                    !['hidden', 'clip'].includes(win.getComputedStyle(root).overflowY)) down = true;
             let node = doc.elementFromPoint(x, y);
             if (!node) return false;
             // An open shadow root can contain the actual scroller behind its host.
@@ -24,13 +29,15 @@
                 if (!rect.width || !rect.height) return false;
                 const childX = (x - rect.left) * node.offsetWidth / rect.width - node.clientLeft;
                 const childY = (y - rect.top) * node.offsetHeight / rect.height - node.clientTop;
-                if (!atTop(node.contentWindow, childX, childY, depth + 1)) return false;
+                if (!inspect(node.contentWindow, childX, childY, depth + 1)) return false;
             }
             for (let current = node; current;) {
-                if (current.nodeType === 1 && current.scrollHeight > current.clientHeight + 1 &&
-                        Math.abs(current.scrollTop) > 0.5) {
+                if (current.nodeType === 1 && current.scrollHeight > current.clientHeight + 1) {
                     const overflow = win.getComputedStyle(current).overflowY;
-                    if (overflow !== 'visible' && overflow !== 'clip') return false;
+                    if (overflow !== 'visible' && overflow !== 'clip' && Math.abs(current.scrollTop) > 0.5)
+                        top = false;
+                    if (['auto', 'scroll', 'overlay'].includes(overflow) &&
+                            current.scrollTop + current.clientHeight + 1 < current.scrollHeight) down = true;
                 }
                 current = current.assignedSlot || current.parentElement ||
                     (current.getRootNode && current.getRootNode().host);
@@ -41,5 +48,5 @@
             return false;
         }
     }
-    return atTop(window, x, y, 0);
+    return inspect(window, x, y, 0) ? {top, down} : null;
 })
