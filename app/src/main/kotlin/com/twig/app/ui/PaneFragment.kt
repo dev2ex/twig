@@ -3009,7 +3009,7 @@ class PaneFragment : Fragment() {
             if (ok) {
                 if (save) Prefs.setResticPassword(requireContext(), node.repoDir.path, password)
             } else {
-                toast(getString(R.string.restic_wrong_pw, err ?: ""))
+                toast(err ?: getString(R.string.info_failed))
             }
         }
     }
@@ -4139,7 +4139,7 @@ class PaneFragment : Fragment() {
                     if (ok) {
                         if (save.isChecked) Prefs.setResticPassword(ctx, repoPath, text)
                     } else {
-                        toast(getString(R.string.restic_wrong_pw, err ?: ""))
+                        toast(err ?: getString(R.string.info_failed))
                     }
                 }
             }

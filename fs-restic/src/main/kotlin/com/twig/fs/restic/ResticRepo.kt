@@ -12,7 +12,8 @@ import java.util.Locale
 /**
  * Repository-local document handles. SAF document ids are opaque, so a child cannot be
  * built by appending a name to its parent. Successful listings are reused for this
- * repository; a miss is not cached.
+ * repository; a miss is not cached. Pack lookups retry a successful listing that omitted
+ * the requested entry.
  */
 internal class RepositoryPaths(private val fs: FileSystem) {
     private val entries = HashMap<Pair<String, String>, XFile>()
@@ -20,6 +21,23 @@ internal class RepositoryPaths(private val fs: FileSystem) {
     @Synchronized
     fun child(parent: XFile, name: String, isDir: Boolean): XFile {
         if (parent.scheme != "saf") return XFile(parent.scheme, "${parent.path}/$name", isDir)
+        return findChild(parent, name, isDir)
+            ?: throw FsException("restic: required repository entry missing")
+    }
+
+    /** Retry only a successful SAF listing that did not contain this pack component. */
+    fun packChild(parent: XFile, name: String, isDir: Boolean): XFile {
+        if (parent.scheme != "saf") return child(parent, name, isDir)
+        for (delay in longArrayOf(250, 500, 1000, 2000)) {
+            findChild(parent, name, isDir)?.let { return it }
+            Thread.sleep(delay)
+        }
+        return findChild(parent, name, isDir)
+            ?: throw FsException("restic: required repository entry missing")
+    }
+
+    @Synchronized
+    private fun findChild(parent: XFile, name: String, isDir: Boolean): XFile? {
         val key = parent.path to name
         entries[key]?.takeIf { it.isDir == isDir }?.let { return it }
         var found: XFile? = null
@@ -31,7 +49,6 @@ internal class RepositoryPaths(private val fs: FileSystem) {
             if (cached == null || cached.isDir == entry.isDir) entries[entryKey] = entry
         }
         return found?.also { entries[key] = it }
-            ?: throw FsException("restic: required repository entry missing")
     }
 }
 
@@ -211,9 +228,9 @@ class ResticRepo private constructor(
     /** Read a blob: locate the pack, read the range, decrypt, decompress if needed. */
     private fun readBlob(id: String): ByteArray {
         val loc = index[id] ?: throw FsException("restic: index is missing blob $id")
-        val data = paths.child(repoDir, "data", true)
-        val prefix = paths.child(data, loc.pack.take(2), true)
-        val packFile = paths.child(prefix, loc.pack, false)
+        val data = paths.packChild(repoDir, "data", true)
+        val prefix = paths.packChild(data, loc.pack.take(2), true)
+        val packFile = paths.packChild(prefix, loc.pack, false)
         val raw = readRange(packFile, loc.offset, loc.length)
         val plain = ResticCrypto.decrypt(masterKey, raw)
         return if (loc.uncompressed >= 0) zstd.decompress(plain, loc.uncompressed) else plain
@@ -327,7 +344,7 @@ class ResticRepo private constructor(
                 names["keys"]?.isDir == true
         }
 
-        /** Open a repository with the password; wrong password (the decrypted JSON cannot be parsed) throws [FsException]. */
+        /** Open a repository with a password; unreadable or invalid config throws [FsException]. */
         fun open(
             fs: FileSystem,
             repoDir: XFile,
@@ -338,18 +355,27 @@ class ResticRepo private constructor(
             val paths = RepositoryPaths(fs)
             val master = deriveMasterKey(fs, repoDir, password, paths)
             val repo = ResticRepo(fs, repoDir, master, zstd, cache, paths)
-            // Validate: decrypting config means the password is correct
-            val cfg = repo.decryptFile(repo.readWhole(paths.child(repoDir, "config", false)))
-            runCatching { JSONObject(String(cfg, Charsets.UTF_8)).getInt("version") }
-                .getOrElse { throw FsException("restic: wrong password or corrupt repository") }
+            // This validates the config shape; without a MAC it does not prove the password is correct.
+            try {
+                val raw = repo.readWhole(paths.child(repoDir, "config", false))
+                val cfg = repo.decryptFile(raw)
+                JSONObject(String(cfg, Charsets.UTF_8)).getInt("version")
+            } catch (e: Exception) {
+                rethrowCancellation(e)
+                throw FsException("restic: cannot read repository config")
+            }
             // ★ Do **not** touch the index here: that is the entire reason [index]'s `by lazy`
             //   exists (see its comment). When 7f73d1d changed the index to lazy loading it forgot
             //   to delete the original synchronous call here, so lazy loading never took effect,
             //   and because it called a private method whose result was thrown away, the index was
             //   in fact read **twice in full** — once here, once when the first readBlob triggered
-            //   the lazy load. Password correctness was already verified above by decrypting config,
+            //   the lazy load. Config decryption above already checks the repository shape,
             //   so reading the index is not needed to confirm it.
             return repo
+        }
+
+        private fun rethrowCancellation(e: Exception) {
+            if (e is InterruptedException || e is java.util.concurrent.CancellationException) throw e
         }
 
         private fun deriveMasterKey(
@@ -362,22 +388,28 @@ class ResticRepo private constructor(
             val keyList = try {
                 fs.list(keysDir)
             } catch (e: Exception) {
-                throw FsException("restic: cannot read keys directory @ ${keysDir.toUri()}: ${e.message}", e)
+                rethrowCancellation(e)
+                throw FsException("restic: cannot read keys directory: ${e.message}", e)
             }
             val keyFile = keyList.firstOrNull { !it.isDir }
-                ?: throw FsException("restic: no key file in keys directory @ ${keysDir.toUri()}")
+                ?: throw FsException("restic: no key file in keys directory")
             val kj = JSONObject(String(fs.openInput(keyFile).use { it.readBytes() }, Charsets.UTF_8))
             val salt = ResticCrypto.base64(kj.getString("salt"))
+            val data = ResticCrypto.base64(kj.getString("data")).also { require(it.size >= 32) }
             val derived = ResticCrypto.deriveKey(
-                password.toByteArray(Charsets.UTF_8), salt,
-                kj.getInt("N"), kj.getInt("r"), kj.getInt("p"),
+                password.toByteArray(Charsets.UTF_8),
+                salt,
+                kj.getInt("N"),
+                kj.getInt("r"),
+                kj.getInt("p"),
             )
-            val userKey = derived.copyOfRange(0, 32)
-            val data = ResticCrypto.base64(kj.getString("data"))
-            val masterJson = runCatching {
-                JSONObject(String(ResticCrypto.decrypt(userKey, data), Charsets.UTF_8))
-            }.getOrElse { throw FsException("restic: wrong password") }
-            return ResticCrypto.base64(masterJson.getString("encrypt"))
+            val json = try {
+                JSONObject(String(ResticCrypto.decrypt(derived.copyOfRange(0, 32), data), Charsets.UTF_8))
+            } catch (e: Exception) {
+                rethrowCancellation(e)
+                throw FsException("restic: wrong password")
+            }
+            return ResticCrypto.base64(json.getString("encrypt")).also { require(it.size == 32) }
         }
 
         /**
