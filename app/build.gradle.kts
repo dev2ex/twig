@@ -78,7 +78,7 @@ android {
     defaultConfig {
         applicationId = "com.twig.app"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 335
         versionName = "1.19.1-preview.2"
         vectorDrawables.useSupportLibrary = true

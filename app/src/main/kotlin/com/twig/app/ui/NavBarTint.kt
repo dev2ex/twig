@@ -11,10 +11,7 @@ import com.twig.app.R
  * "transparent" — the system default pure-black navigation bar is a jarring black strip at the
  * bottom in the light theme, and even in the dark theme it's a shade off from the list background.
  *
- * Not actually making it transparent — that requires `setDecorFitsSystemWindows(false)` plus
- * handling insets in the layout ourselves; the entire page layout would need to change (the music
- * player page already does this, which is why it doesn't go through here). This just tints the
- * bar the same color.
+ * API 35+ draws the navigation strip in TwigActivity. Older versions use the window color.
  *
  * ★ **A light tint is not allowed on API < 26**: `SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR`, which
  * darkens the navigation bar icons, only exists from API 26. On older systems the icons are
@@ -33,7 +30,8 @@ object NavBarTint {
     fun apply(a: Activity, color: Int) {
         val light = MusicTint.isLight(color)
         if (light && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        a.window.navigationBarColor = color
+        if (Build.VERSION.SDK_INT >= 35 && a is com.twig.app.TwigActivity) a.navigationTint = color
+        else a.window.navigationBarColor = color
         WindowCompat.getInsetsController(a.window, a.window.decorView)
             .isAppearanceLightNavigationBars = light
     }

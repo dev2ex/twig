@@ -58,6 +58,7 @@ import java.io.ByteArrayInputStream
 
 /** Shares WebView's persistent website data across tree entries and launcher shortcuts. */
 class WebsiteActivity : TwigActivity() {
+    override val insetMode = InsetMode.FULLSCREEN_TOGGLE
     private lateinit var b: ActivityWebsiteBinding
     private val slidingToolbar by lazy { SlidingToolbar(b.toolbar) }
     private lateinit var site: Website
@@ -311,7 +312,7 @@ class WebsiteActivity : TwigActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(b.root) { view, insets ->
             val hideStatus = immersiveFullscreen || pageSite.hideStatusBar
             val hideNavigation = immersiveFullscreen || pageSite.hideNavigationBar
-            if (hideStatus || hideNavigation) {
+            if (hideStatus || hideNavigation || android.os.Build.VERSION.SDK_INT >= 35) {
                 val types = WindowInsetsCompat.Type.ime() or
                     (if (hideStatus) 0 else WindowInsetsCompat.Type.statusBars()) or
                     (if (hideNavigation) 0 else WindowInsetsCompat.Type.navigationBars()) or
@@ -762,7 +763,7 @@ class WebsiteActivity : TwigActivity() {
         val hideStatus = pageFullscreen || immersiveFullscreen || pageSite.hideStatusBar
         val hideNavigation = pageFullscreen || immersiveFullscreen || pageSite.hideNavigationBar
         if (pageFullscreen) NavBarTint.apply(this, Color.BLACK) else NavBarTint.surface(this)
-        WindowCompat.setDecorFitsSystemWindows(window, !hideStatus && !hideNavigation)
+        WindowCompat.setDecorFitsSystemWindows(window, !hideStatus && !hideNavigation && android.os.Build.VERSION.SDK_INT < 35)
         if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = if (hideStatus)
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES

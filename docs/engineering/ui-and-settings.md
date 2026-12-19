@@ -146,15 +146,18 @@ in `twig_prefs` and participate in configuration backups. They do not change lay
 `uiSignature`. See the [local index reference](local-file-index-design.md#generation-and-directory-exclusion-configuration)
 for precedence, snapshot boundaries and traversal behavior.
 
-## Navigation bar tint
+## System bars and Back
 
-**Navigation bar tinted to match the page** (`ui/NavBarTint`, 2026-08-21): the default
-solid black navigation bar is a jarring black strip at the bottom in the light theme,
-and even in the dark theme it is a shade off from the list background. Tinting it the
-same color makes it look transparent. **We do not make it truly transparent** — that
-requires `setDecorFitsSystemWindows(false)` and handling insets in layout ourselves
-(the music player page already does exactly that, which is why it does not use this).
-Two things matter:
+Twig targets API 36. On API 35+ `TwigActivity` paints the visible status bar
+with the themed toolbar color and derives icon contrast from that same color.
+`NavBarTint` updates the navigation strip even after a theme or layout change.
+Older Android versions use window colors. Transparent relays skip both strips.
+
+Ordinary screens reserve system bars, display cutouts and the IME once on the
+content frame. Screens with independent fullscreen controls receive the original
+insets and apply their own padding. Immersive viewers and cover-art screens
+manage the entire window themselves. Use the AndroidX Back dispatcher for
+screen-specific actions so system gestures reach the same logic as buttons.
 
 - **Take the actual background of the bottom-most layer, not `@color/bg`**: the file
   pane (`fragment_pane`) and both sides of directory compare use `@color/surface`,

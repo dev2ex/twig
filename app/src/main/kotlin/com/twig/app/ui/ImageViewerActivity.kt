@@ -62,6 +62,7 @@ import kotlin.math.roundToInt
  *   blowing past the binder 1MB single-transaction limit (TransactionTooLargeException).
  */
 class ImageViewerActivity : TwigActivity() {
+    override val insetMode = InsetMode.MEDIA
 
     private lateinit var b: ActivityImageViewerBinding
 

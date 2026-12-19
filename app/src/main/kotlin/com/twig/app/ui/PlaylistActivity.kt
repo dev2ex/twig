@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 /** Playlist page: lists tracks (number / cover / title / artist / duration); tap a row to play; overflow menu for management. */
 @UnstableApi
 class PlaylistActivity : TwigActivity() {
+    override val insetMode = InsetMode.MEDIA
 
     private lateinit var b: ActivityPlaylistBinding
     private lateinit var playlistId: String
@@ -237,14 +238,14 @@ class PlaylistActivity : TwigActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(b.content) { _, insets ->
-            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            b.content.setPadding(0, bars.top, 0, 0)
+            val bars = StatusBarFullscreen.contentInsets(insets, fullscreen = false)
+            b.content.setPadding(bars.left, bars.top, bars.right, 0)
             b.list.setPadding(0, 0, 0, bars.bottom)
             insets
         }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(b.drawerContent) { v, insets ->
-            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            v.setPadding(0, bars.top, 0, bars.bottom)
+            val bars = StatusBarFullscreen.contentInsets(insets, fullscreen = false)
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
     }

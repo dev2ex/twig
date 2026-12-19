@@ -60,9 +60,9 @@
          the notification requires runtime permission, denying it doesn't affect playback) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- Silent remote command execution (CmdService): a command may run for
-         minutes, the process must not be reaped -->
+    <!-- Transfers and local index generation. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- Terminal sessions: not a data sync, not media — an interactive session the user is holding open.
          "specialUse" is the type that says so, and unlike dataSync it carries no runtime budget, so a
          session left open all afternoon is not stopped out from under the user. -->
@@ -129,6 +129,7 @@
          is a base-config permitting cleartext — the same thing as this attribute, spelled
          somewhere the scanner looks less closely. -->
     <application
+        android:enableOnBackInvokedCallback="true"
         android:name=".TwigApp"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
@@ -442,7 +443,10 @@
         <service
             android:name=".ui.CmdService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Execute a user-requested local or SSH command with an ongoing notification until it exits" />
+        </service>
 
         <!-- Terminal sessions: open sessions outlive their Activity, and a cached
              process is a frozen process — without this, an SSH connection's keepalive
@@ -476,7 +480,7 @@
         <service
             android:name=".share.ShareService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="connectedDevice" />
 
         <!-- File picker: when another app sends GET_CONTENT, Twig shows up in
              the list (result is a StreamProvider content:// with a temporary

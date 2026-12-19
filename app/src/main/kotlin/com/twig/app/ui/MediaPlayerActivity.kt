@@ -20,6 +20,9 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.graphics.Insets
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -93,6 +96,7 @@ import kotlinx.coroutines.withContext
  */
 @UnstableApi
 class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
+    override val insetMode get() = if (isVideo) InsetMode.MEDIA else InsetMode.CONTENT
 
     private lateinit var b: ActivityMediaPlayerBinding
     private lateinit var file: XFile
@@ -271,6 +275,16 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             "audio/*" -> false
             "video/*" -> true
             else -> intent.getBooleanExtra(EXTRA_AS_VIDEO, false) || OpenFiles.isVideo(file)
+        }
+
+        if (isVideo && Build.VERSION.SDK_INT >= 35) {
+            ViewCompat.setOnApplyWindowInsetsListener(b.root) { root, insets ->
+                val cutout = if (com.twig.app.Prefs.fillCutout(this)) Insets.NONE
+                    else insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                root.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+                resizeSurface()
+                WindowInsetsCompat.CONSUMED
+            }
         }
 
         manualLoopOverride = savedInstanceState?.takeIf { it.containsKey("loop_video") }?.getBoolean("loop_video")
@@ -1811,8 +1825,9 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
 
     private fun resizeSurface() {
         if (videoW == 0 || videoH == 0) return
-        val vw = b.root.width.toFloat(); val vh = b.root.height.toFloat()
-        if (vw == 0f) return
+        val vw = (b.root.width - b.root.paddingLeft - b.root.paddingRight).toFloat()
+        val vh = (b.root.height - b.root.paddingTop - b.root.paddingBottom).toFloat()
+        if (vw <= 0 || vh <= 0) return
         val (w, h) = when (scaleMode) {
             SCALE_CROP -> { // preserve aspect ratio to fill the screen, crop the excess (centered, FrameLayout clipping)
                 val s = maxOf(vw / videoW, vh / videoH)

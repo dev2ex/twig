@@ -188,6 +188,7 @@ open class LargeEditorActivity : TwigActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerBackHandler { close() }
         session = ViewModelProvider(this)[LargeEditorSession::class.java]
         val restoreDocument = savedInstanceState?.getString("document_session") == session.identity
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1866,7 +1867,6 @@ open class LargeEditorActivity : TwigActivity() {
             .setMessage(if (t is LargeEditorSession.SourceChanged) getString(R.string.editor_changed) else t.message ?: t.javaClass.simpleName)
             .setPositiveButton(android.R.string.ok, null).show()
     }
-    @Suppress("DEPRECATION") override fun onBackPressed() = close()
     private fun close() {
         if (searchPanel.visibility == View.VISIBLE) { toggleSearch(); return }
         if (busy || saveAs.isSaving) return

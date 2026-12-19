@@ -34,6 +34,7 @@ import com.twig.core.isWritableDir
  * editable filename and follows the same transfer and conflict handling.
  */
 class ShareTargetActivity : TwigActivity(), PaneFragment.Host {
+    override val insetMode = InsetMode.FULLSCREEN_TOGGLE
 
     private data class IncomingItem(val uri: Uri, val name: String, val size: Long)
 

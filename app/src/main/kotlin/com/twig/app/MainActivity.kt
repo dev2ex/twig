@@ -61,6 +61,7 @@ import kotlinx.coroutines.withContext
  * - Landscape: two panes side-by-side, action strip in the middle, touch determines the active pane.
  */
 class MainActivity : TwigActivity(), PaneFragment.Host {
+    override val insetMode = InsetMode.FULLSCREEN_TOGGLE
 
     private lateinit var b: ActivityMainBinding
     private val toolbarSource by lazy {
@@ -279,6 +280,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerBackHandler { handleBack() }
         safFromVolume = savedInstanceState?.getBoolean("safFromVolume") ?: false
         if (Prefs.rememberLocation(this)) activeIndex = Prefs.activePane(this)
         b = ActivityMainBinding.inflate(layoutInflater)
@@ -447,8 +449,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         activePane()?.reveal(target, focus)
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    private fun handleBack() {
         if (destinationSource() != null) { finishDestination(cancelled = true); return }
         if (activePane()?.handleBack() == true) return // inside a takeover view: go up a level / exit the takeover view
         if (activePane()?.viewModel?.unmountPinnedEntry() == true) return
@@ -480,7 +481,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             }
             Prefs.BackAction.CLOSE -> Unit
         }
-        @Suppress("DEPRECATION") super.onBackPressed()
+        onBackPressedDispatcher.onBackPressed()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

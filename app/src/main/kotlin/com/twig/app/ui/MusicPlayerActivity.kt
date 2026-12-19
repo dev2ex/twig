@@ -41,6 +41,7 @@ import java.util.concurrent.Executors
 /** Main music player UI (UI shell; state all in [MusicEngine]/[MusicService]; onDestroy does not release the player). */
 @UnstableApi
 class MusicPlayerActivity : TwigActivity() {
+    override val insetMode = InsetMode.MEDIA
     companion object {
         const val EXTRA_AUTO_PLAY = "auto_play"
     }

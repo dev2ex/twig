@@ -72,6 +72,21 @@ class TextViewerSaveAsTest {
         await { session.sourceReady && !busy }
         editor.layout(0, 0, 720, 320)
     }
+    @Test fun `system back protects edits and leaves clean edit mode first`() {
+        open("original".toByteArray())
+        replace("changed")
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertFalse(activity.isFinishing)
+        assertEquals(activity.getString(R.string.editor_discard),
+            latest().findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString())
+        latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        await { !busy && !editor.editable }
+        assertEquals("original", source.readText())
+        assertFalse(activity.isFinishing)
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertTrue(activity.isFinishing)
+    }
+
     private fun replace(value: String) {
         editor.action(android.R.id.selectAll)
         assertTrue(editor.onCreateInputConnection(EditorInfo())!!.commitText(value, 1))

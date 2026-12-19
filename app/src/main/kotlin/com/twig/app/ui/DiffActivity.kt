@@ -161,6 +161,7 @@ class DiffActivity : TwigActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerBackHandler { handleBack() }
         b = ActivityDiffBinding.inflate(layoutInflater)
         setContentView(b.root)
 
@@ -169,7 +170,7 @@ class DiffActivity : TwigActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: path
         fileTitle = title
         b.toolbar.title = title
-        b.toolbar.setNavigationOnClickListener { onBackPressed() }
+        b.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
         @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(title))
         stacked = Prefs.diffStacked(this)
         itemStack = b.toolbar.menu.add(getString(R.string.diff_layout_stack)).apply {
@@ -459,8 +460,7 @@ class DiffActivity : TwigActivity() {
         }
     }
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun onBackPressed() {
+    private fun handleBack() {
         if (saving) return // A save is in progress; do not let the Activity escape
         if (!dirtyLeft && !dirtyRight) return finish()
         AlertDialog.Builder(this)

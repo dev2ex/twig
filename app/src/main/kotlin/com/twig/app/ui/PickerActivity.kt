@@ -46,6 +46,7 @@ import com.twig.core.XFile
  * then confirm"; multiple results go into ClipData as per the convention.
  */
 open class PickerActivity : TwigActivity(), PaneFragment.Host {
+    override val insetMode = InsetMode.FULLSCREEN_TOGGLE
 
     protected lateinit var b: ActivityPickerBinding
     private lateinit var browser: PickerBrowser
@@ -90,6 +91,7 @@ open class PickerActivity : TwigActivity(), PaneFragment.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerBackHandler { handleBack() }
         sharePickerId = savedInstanceState?.getString("sharePickerId") ?: sharePickerId
         allowMultiple = intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
         returnPath = intent.getBooleanExtra(EXTRA_RETURN_PATH, false)
@@ -265,8 +267,7 @@ open class PickerActivity : TwigActivity(), PaneFragment.Host {
         finish()
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    private fun handleBack() {
         // The panel consumes the back key first (exit occupancy image / go up); if it doesn't, that's cancellation
         if (pane()?.handleBack() != true) cancel()
     }

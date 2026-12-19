@@ -216,6 +216,7 @@ object TermManager {
  * Activity lives in its own task stack, so users can swap back and forth with the file manager without losing the session.
  */
 class TerminalActivity : TwigActivity() {
+    override val insetMode = InsetMode.FULLSCREEN_TOGGLE
 
     private lateinit var b: ActivityTerminalBinding
     private lateinit var fullscreenLayout: StatusBarFullscreen

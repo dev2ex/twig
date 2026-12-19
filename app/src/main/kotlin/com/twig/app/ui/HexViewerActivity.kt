@@ -83,6 +83,7 @@ class HexViewerActivity : TwigActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerBackHandler { handleBack() }
         b = ActivityHexViewerBinding.inflate(layoutInflater)
         setContentView(b.root)
 
@@ -145,8 +146,6 @@ class HexViewerActivity : TwigActivity() {
         super.onDestroy()
     }
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun onBackPressed() = handleBack()
 
     private fun handleBack() {
         if (pane.selection != null) { selection.clear(); return }
