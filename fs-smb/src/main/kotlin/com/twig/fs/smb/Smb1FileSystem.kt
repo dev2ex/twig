@@ -2,6 +2,8 @@ package com.twig.fs.smb
 
 import com.twig.core.FileSystem
 import com.twig.core.FsException
+import com.twig.core.NameConflictException
+import com.twig.core.renameWithCaseFallback
 import com.twig.core.RandomSource
 import com.twig.core.XFile
 import jcifs.CIFSContext
@@ -11,6 +13,8 @@ import jcifs.context.BaseContext
 import jcifs.smb.NtlmPasswordAuthenticator
 import jcifs.smb.NtlmPasswordAuthenticator.AuthenticationType
 import jcifs.smb.SmbFile
+import jcifs.smb.SmbException
+import jcifs.smb.NtStatus
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.io.InputStream
@@ -122,18 +126,24 @@ class Smb1FileSystem(private val config: SmbConfig, override val scheme: String 
         resource(file).use { it.delete() }
     }
 
-    override fun rename(file: XFile, newName: String): XFile {
-        requireEntry(file)
-        checkName(newName)
-        val target = file.copy(path = join(file.parentPath, newName))
-        resource(file).use { source ->
-            resource(target).use { dest ->
-                if (dest.exists()) throw FsException("Already exists: $newName")
-                source.renameTo(dest, false)
+    override fun rename(file: XFile, newName: String): XFile =
+        renameWithCaseFallback(file, newName) { source, name ->
+            requireEntry(source)
+            checkName(name)
+            val target = source.copy(path = join(source.parentPath, name))
+            try {
+                resource(source).use { src ->
+                    resource(target).use { dest ->
+                        if (dest.exists()) throw NameConflictException(name)
+                        src.renameTo(dest, false)
+                    }
+                }
+            } catch (failure: SmbException) {
+                if (failure.ntStatus == NtStatus.NT_STATUS_OBJECT_NAME_COLLISION) throw NameConflictException(name)
+                throw failure
             }
+            target
         }
-        return target
-    }
 
     override fun randomAccessEfficient() = true
     override fun openRandom(file: XFile): RandomSource {

@@ -22,6 +22,8 @@ import org.apache.sshd.sftp.SftpModuleProperties
 import org.apache.sshd.sftp.server.SftpSubsystemFactory
 import org.apache.sshd.sftp.server.SftpErrorStatusDataHandler
 import org.apache.sshd.sftp.server.SftpSubsystemEnvironment
+import org.apache.sshd.sftp.server.SftpFileSystemAccessor
+import org.apache.sshd.sftp.server.SftpSubsystemProxy
 import net.schmizz.sshj.sftp.Response
 import net.schmizz.sshj.sftp.SFTPException
 import org.junit.After
@@ -50,7 +52,9 @@ class SftpFileSystemTest {
     @Volatile private var dropAfterMove = false
     @Volatile private var rejectCrossDirectoryMove = false
     @Volatile private var blankServerErrors = false
+    @Volatile private var caseInsensitiveRename = false
     private val sessions = AtomicInteger()
+    private val caseRenameFailures = AtomicInteger()
     private val directoryReads = AtomicInteger()
     private val fileReads = AtomicInteger()
 
@@ -66,6 +70,17 @@ class SftpFileSystemTest {
             passwordAuthenticator = PasswordAuthenticator { u, p, _ -> u == "u" && p == "p" }
             subsystemFactories = listOf(
                 SftpSubsystemFactory().apply {
+                    fileSystemAccessor = object : SftpFileSystemAccessor {
+                        override fun resolveLocalFilePath(
+                            subsystem: SftpSubsystemProxy, rootDir: Path, remotePath: String,
+                        ): Path {
+                            val path = super.resolveLocalFilePath(subsystem, rootDir, remotePath)
+                            val original = path.resolveSibling("abc")
+                            return if (caseInsensitiveRename && path.fileName?.toString() == "Abc" &&
+                                !Files.exists(path) && Files.exists(original)
+                            ) original else path
+                        }
+                    }
                     errorStatusDataHandler = object : SftpErrorStatusDataHandler {
                         override fun resolveErrorMessage(
                             environment: SftpSubsystemEnvironment, id: Int, thrown: Throwable,
@@ -84,6 +99,10 @@ class SftpFileSystemTest {
                             directoryReads.incrementAndGet()
                         }
                         override fun moving(session: ServerSession, srcPath: Path, dstPath: Path, opts: Collection<CopyOption>) {
+                            if (caseInsensitiveRename && srcPath == dstPath) {
+                                caseRenameFailures.incrementAndGet()
+                                throw FileSystemException(srcPath.toString(), dstPath.toString(), "Failure")
+                            }
                             if (rejectCrossDirectoryMove && srcPath.parent != dstPath.parent) {
                                 throw FileSystemException(srcPath.toString(), dstPath.toString(), "Cross-device link")
                             }
@@ -117,6 +136,17 @@ class SftpFileSystemTest {
         fs = SftpFileSystem(SftpConfig("localhost", server.port, "u", "p"))
         FsRegistry.register(LocalFileSystem())
         FsRegistry.register(fs)
+    }
+
+    @Test
+    fun caseOnlyRenameRetriesWhenV3ReportsGenericFailureForAnAlias() {
+        caseInsensitiveRename = true
+        File(home, "abc").writeText("contents")
+
+        assertEquals("/Abc", fs.rename(XFile(fs.scheme, "/abc", false), "Abc").path)
+        assertEquals(1, caseRenameFailures.get())
+        assertEquals(listOf("Abc"), home.list()?.toList())
+        assertEquals("contents", File(home, "Abc").readText())
     }
 
     @After
