@@ -70,6 +70,8 @@ necessarily to the original file encoding.
 The View owns only a bounded `Editable`/`StaticLayout`, normally decoded from 16 KiB of
 internal bytes. Full small-file decoding never creates a whole-file Android layout.
 Wrapping, themes, text size, pinch zoom and line-number preferences are shared across modes.
+The focused editing caret alternates between visible and hidden every 500 ms.
+Typing and moving the caret restart the cycle with the caret visible.
 The keyboard resizes the editor viewport. A previously visible editing caret stays visible
 as the viewport shrinks, including at EOF; a manually scrolled-away caret retains its position.
 Scrolling carries existing syntax colors across overlapping windows and retained row samples

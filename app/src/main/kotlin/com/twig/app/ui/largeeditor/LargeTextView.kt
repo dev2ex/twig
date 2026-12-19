@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import android.icu.text.BreakIterator
+import android.os.SystemClock
 import android.text.*
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
@@ -55,6 +56,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var caretLayout: Layout? = null
     private var caretIndex = -1
     private var caretX = 0f
+    private var caretBlinkStart = SystemClock.uptimeMillis()
+    private val redrawCaret = Runnable { invalidate() }
     private var textChangedSinceFlush = false
     private var layout: StaticLayout? = null
     private var layoutDirty = true
@@ -102,6 +105,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var wordDocumentStart = 0L; private var wordDocumentEnd = 0L
     private var gestureAnchor = 0L
     companion object {
+        private const val CARET_BLINK_MS = 500L
         const val REPLACE_SELECTION = -100
         const val PASTE_LINE = -101
         const val CLIPBOARD_LINE = "com.twig.app.clipboard.LINE"
@@ -156,7 +160,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (field == value) return
             field = value
             enforceHighlightPolicy()
-            invalidate(); onHighlightPolicyChanged?.invoke()
+            resetCaretBlink(); onHighlightPolicyChanged?.invoke()
         }
     var lineNumberPosition = Prefs.ViewerLineNumbers.LEFT
         set(value) {
@@ -234,7 +238,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         override fun afterTextChanged(s: Editable?) {
             textChangedSinceFlush = true; textDrawing.clear(); horizontalRange = null; clearFollowingRows()
             layoutDirty = true; numbersDirty = true; reveal = true
-            enforceHighlightPolicy(); invalidate()
+            enforceHighlightPolicy(); resetCaretBlink()
             if (!installing) { removeCallbacks(flushTask); post(flushTask) }
         }
     }
@@ -1201,11 +1205,16 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (!wrap && horizontalExtent > (textRight - textLeft).coerceAtLeast(1) * 2) {
             textDrawing.draw(canvas, l, offsetY.toInt(), (offsetY + height - paddingTop - paddingBottom).toInt())
         } else l.draw(canvas)
-        if (start == end && !hasSelection && editable && hasFocus() && detachedCaret == null) {
-            val line = l.getLineForOffset(end)
-            val x = caretHorizontal(l, end)
-            decoration.color = paint.color; decoration.strokeWidth = dp(2).toFloat().coerceAtLeast(1f)
-            canvas.drawLine(x, l.getLineTop(line).toFloat(), x, l.getLineBottom(line).toFloat(), decoration)
+        removeCallbacks(redrawCaret)
+        if (page != null && start == end && !hasSelection && editable && hasFocus() && detachedCaret == null) {
+            val elapsed = SystemClock.uptimeMillis() - caretBlinkStart
+            if (hasWindowFocus() && isShown) postDelayed(redrawCaret, CARET_BLINK_MS - elapsed % CARET_BLINK_MS)
+            if (!hasWindowFocus() || elapsed / CARET_BLINK_MS % 2 == 0L) {
+                val line = l.getLineForOffset(end)
+                val x = caretHorizontal(l, end)
+                decoration.color = paint.color; decoration.strokeWidth = dp(2).toFloat().coerceAtLeast(1f)
+                canvas.drawLine(x, l.getLineTop(line).toFloat(), x, l.getLineBottom(line).toFloat(), decoration)
+            }
         }
         canvas.restore()
         canvas.restore()
@@ -1603,7 +1612,24 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         removeCallbacks(selectionScroll); selectionScrollPosted = false
         parent?.requestDisallowInterceptTouchEvent(false)
     }
+    private fun resetCaretBlink() {
+        removeCallbacks(redrawCaret)
+        caretBlinkStart = SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(focused, direction, previouslyFocusedRect)
+        resetCaretBlink()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        resetCaretBlink()
+    }
+
     override fun onDetachedFromWindow() {
+        removeCallbacks(redrawCaret)
         endSelectionGesture(); mode?.finish(); removeCallbacks(flushTask); textDrawing.clear()
         super.onDetachedFromWindow()
     }
@@ -1779,7 +1805,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text))
         extractedTextToken?.let { ime.updateExtractedText(this, it, extractImeText()) }
         if (revealCaret && detachedCaret == null) reveal = true
-        invalidate()
+        resetCaretBlink()
     }
     override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
         if (!editable) return null

@@ -30,6 +30,43 @@ class LargeTextViewTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Config(sdk = [28, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun `focused caret blinks and moving it restarts the visible phase`() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val view = LargeTextView(controller.get())
+            controller.get().setContentView(view)
+            controller.visible().windowFocusChanged(true)
+            view.lineNumbers = false
+            view.setPadding(12, 12, 12, 12)
+            view.layout(0, 0, 200, 100)
+            view.editable = true
+            assertTrue(view.requestFocus())
+            assertTrue(view.hasWindowFocus())
+            val window = TextWindow.fromText(0, "   ", Charsets.UTF_8)
+            view.documentSize = window.end
+            view.show(window, Charsets.UTF_8)
+            view.selectRange(0, 0)
+            fun snapshot() = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+            val looper = shadowOf(Looper.getMainLooper())
+            val shown = snapshot()
+            looper.idleFor(java.time.Duration.ofMillis(500))
+            val hidden = snapshot()
+            assertFalse(shown.sameAs(hidden))
+            looper.idleFor(java.time.Duration.ofMillis(500))
+            assertTrue(shown.sameAs(snapshot()))
+            looper.idleFor(java.time.Duration.ofMillis(500))
+            assertTrue(hidden.sameAs(snapshot()))
+            view.selectRange(1, 1)
+            val moved = snapshot()
+            assertFalse(hidden.sameAs(moved))
+            assertFalse(shown.sameAs(moved))
+            view.editable = false
+            assertTrue(hidden.sameAs(snapshot()))
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun `IME can read the bounded text and selection before pasting`() = withView { view ->
         view.documentSize = 900
         view.show(TextWindow.fromText(400, "abc", Charsets.UTF_8), Charsets.UTF_8, 401)
