@@ -99,7 +99,9 @@ bitmap. Text, style, theme and layout changes invalidate them; selection and the
 remain separate live overlays. Unchanged input is not copied/flushed on every scroll,
 and single-line window rollover delays expensive hit testing until near a window edge.
 
-Selection endpoints live in document coordinates. Long press groups consecutive ASCII letters,
+Selection endpoints live in document coordinates. In edit mode, tapping with Shift active
+extends from the caret or the fixed endpoint of an existing selection. Both the quick
+action bar and a hardware keyboard can supply Shift. Long press groups consecutive ASCII letters,
 digits and underscores, and selects one grapheme anywhere else, including combined emoji.
 Tabs display at the width of two spaces. Selected ASCII spaces display dots and selected tabs
 display arrows in the theme's comment color.

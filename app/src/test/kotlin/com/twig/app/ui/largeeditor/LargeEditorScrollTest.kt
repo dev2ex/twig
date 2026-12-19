@@ -23,6 +23,37 @@ import java.util.UUID
 @Config(sdk = [28, 34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LargeEditorScrollTest {
+    @Test fun `shift taps extend from a fixed byte anchor across windows`() {
+        val view = LargeTextView(ApplicationProvider.getApplicationContext<android.content.Context>())
+        view.editable = true
+        view.layout(0, 0, 360, 240)
+        val window = com.twig.core.edit.TextWindow.fromText(100, "中文abcdef", Charsets.UTF_8)
+        view.documentSize = 200
+        view.show(window, Charsets.UTF_8, 106)
+        draw(view)
+
+        fun tap(x: Float, metaState: Int = 0) {
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, now, action, x, 5f, metaState)
+                try { view.onTouchEvent(event) } finally { event.recycle() }
+            }
+        }
+
+        view.quickModifiers = android.view.KeyEvent.META_SHIFT_ON
+        tap(320f)
+        assertEquals(106L to window.end, view.selectedBytes)
+        view.quickModifiers = 0
+        tap(0f, android.view.KeyEvent.META_SHIFT_LEFT_ON)
+        assertEquals(100L to 106L, view.selectedBytes)
+        view.selectRange(50, 106)
+        tap(320f, android.view.KeyEvent.META_SHIFT_ON)
+        assertEquals(50L to window.end, view.selectedBytes)
+        tap(0f)
+        assertNull(view.selectedBytes)
+        assertEquals(100L, view.caretByte)
+    }
+
     @Test fun `diagonal drags and flings keep the initial axis until the next gesture`() {
         val view = LargeTextView(ApplicationProvider.getApplicationContext<android.content.Context>())
         view.wrap = false

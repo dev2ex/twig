@@ -1258,7 +1258,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private val scrollAxis = ScrollAxisLock(ViewConfiguration.get(context).scaledTouchSlop)
 
-    private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+    private var shiftAtTouchDown = false
+    private fun shiftHeld(event: MotionEvent) =
+        editable && KeyEvent.metaStateHasModifiers(
+            (quickModifiers or event.metaState) and KeyEvent.META_SHIFT_MASK, KeyEvent.META_SHIFT_ON)
+
+    private val gestureListener = object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
             scrollAxis.reset()
             scroller.forceFinished(true)
@@ -1266,10 +1271,17 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
         override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
             if (!finishComposition()) return false
+            val extend = shiftAtTouchDown || shiftHeld(e)
+            val fixed = selectionAnchor
             mode?.finish(); requestFocus()
             detachedCaret = null
             val extra = followingHit(e.x, e.y)
-            if (extra != null) {
+            val window = page
+            if (extend && window != null) {
+                val target = extra?.let { it.row.window.byteAt(it.index) } ?: window.byteAt(hit(e.x, e.y))
+                selectDocument(fixed, target)
+                if (hasSelection) showActions()
+            } else if (extra != null) {
                 val at = extra.row.window.byteAt(extra.index)
                 selectDocument(at, at); onRevealCaret?.invoke(at)
             } else selectLocal(hit(e.x, e.y))
@@ -1297,7 +1309,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             postInvalidateOnAnimation(); return true
         }
         override fun onLongPress(e: MotionEvent) {
-            if (!selecting) beginWordSelection(e, asciiWords = true)
+            if (!selecting && !shiftAtTouchDown) beginWordSelection(e, asciiWords = true)
         }
         override fun onDoubleTap(e: MotionEvent) = true
         override fun onDoubleTapEvent(e: MotionEvent): Boolean {
@@ -1305,7 +1317,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (e.actionMasked == MotionEvent.ACTION_DOWN) return beginWordSelection(e)
             return true
         }
-    })
+    }
+    private val gestures = GestureDetector(context, gestureListener)
 
     private fun wordRange(value: CharSequence, at: Int, asciiWords: Boolean): Pair<Int, Int> {
         if (asciiWords) {
@@ -1474,7 +1487,9 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             gestures.onTouchEvent(cancel); cancel.recycle(); return true
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val handle = selectionHandles().minByOrNull { (it.x - event.x) * (it.x - event.x) + (it.y - event.y) * (it.y - event.y) }
+            shiftAtTouchDown = shiftHeld(event)
+            gestures.setOnDoubleTapListener(gestureListener.takeUnless { shiftAtTouchDown })
+            val handle = selectionHandles().takeUnless { shiftAtTouchDown }?.minByOrNull { (it.x - event.x) * (it.x - event.x) + (it.y - event.y) * (it.y - event.y) }
                 ?.takeIf { kotlin.math.abs(it.x - event.x) <= dp(24) && kotlin.math.abs(it.y - event.y) <= dp(24) }
             if (handle != null && finishComposition()) {
                 requestFocus(); stopScrolling(); detachedCaret = null
