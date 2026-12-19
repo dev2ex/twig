@@ -211,7 +211,8 @@ Save as adopts the returned destination and parent, including changing opaque id
 retaining Unicode undo and selection. Subsequent saves update that destination. Source-change
 checks and partial-save recovery remain in force; mutations are never automatically replayed.
 Unicode viewing, search and edits use the decoded snapshot without rechecking the original;
-overwriting the source still checks it. Local metadata is checked every two seconds while
+overwriting the source still checks it. Initial local opening retries once with a fresh descriptor
+if the file changes during sampling. Local metadata is checked every two seconds while
 foregrounded; remote metadata is checked on resume and source-dependent operations. A clean
 conflict reloads the source near the previous viewport. Pending composition is committed before
 checking whether reload would discard edits.
@@ -221,9 +222,10 @@ Unicode content can always be exported. Lazy documents allow complete export/exp
 only when every referenced original range is still retained (including stable old local descriptors,
 validated remote pages or an explicit backup); deleted ranges need not be retained. Missing pages
 are never fetched from a changed source. Explicit overwrite builds standalone output, pins consent
-to the external version and checks again before replacement. Native replacement uses a sibling
-and rename; remote replacement retains its existing two-rename/uncertain-outcome behavior; SAF
-providers without replacement support can still report partial writes.
+to the external version and checks again before replacement. Native replacement syncs a sibling
+file before rename and updates the committed file's modification time after rename. Remote replacement keeps the
+existing two-rename protocol and uncertain-outcome handling. SAF providers without replacement
+support can still report partial writes.
 
 The conflict dialog also exports a `.twig-recovery.zip`: a versioned manifest with source ranges,
 missing-base markers, encoding metadata and actual retained/inserted byte payloads. It is not a

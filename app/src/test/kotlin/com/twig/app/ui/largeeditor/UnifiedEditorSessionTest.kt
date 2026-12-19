@@ -117,6 +117,27 @@ class UnifiedEditorSessionTest {
             assertArrayEquals(bom + "abcdEfghij".toByteArray(), file.readBytes())
         }
     }
+    @Test fun `local replacement updates the timestamp and reopens with saved content`() {
+        file.writeText("before")
+        assertTrue(file.setLastModified(1_600_000_000_000L))
+        val previousModified = file.lastModified()
+        work {
+            openUnified(XFile("file", file.path, false), Charsets.UTF_8)
+            edit(0, document.size, "saved")
+            saveReplacement()
+        }
+        assertTrue(file.lastModified() > previousModified)
+        val next = LargeEditorSession(ApplicationProvider.getApplicationContext())
+        store.put("reopened", next)
+        runBlocking {
+            next.work {
+                openUnified(XFile("file", file.path, false), Charsets.UTF_8)
+                assertEquals("saved", window(0).text)
+                assertFalse(document.dirty)
+            }.await()
+        }
+    }
+
     @Test fun `one MiB is inclusive and edited small documents retain their mode until reopen`() {
         open("a".repeat(EditorLimits.SMALL_FILE_BYTES.toInt()))
         assertTrue(session.fullText)

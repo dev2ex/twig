@@ -458,20 +458,22 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
 
     fun open(entry: XFile, preferred: Charset?) {
         if (sourceReady) { encodingIssue?.let { throw EncodingProblem(it) }; return }
-        if (entry.scheme == "file") {
-            val file = File(entry.path).canonicalFile
-            target = if (file.isFile && file.canRead()) LocalEditTarget(file, file.canWrite(), getApplication())
-                else RemoteEditFile(FsRegistry.of(entry), entry, scratch)
-            resources.add(target)
+        val localFile = if (entry.scheme == "file") File(entry.path).canonicalFile else null
+        val sampleLimit = if (binary) 0L else if (unified) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L
+        val sample = if (localFile != null && localFile.isFile && localFile.canRead()) {
+            val writable = localFile.canWrite()
+            try {
+                readOpeningSample(LocalEditTarget(localFile, writable, getApplication()), sampleLimit)
+            } catch (_: SourceChanged) {
+                // Reopen once before publishing a document when a local file changes during sampling.
+                readOpeningSample(LocalEditTarget(localFile, writable, getApplication()), sampleLimit)
+            }
         } else {
-            target = RemoteEditFile(FsRegistry.of(entry), entry, scratch, prefetched, knownSourceSize, unknownSource).also { resources.add(it) }
+            readOpeningSample(RemoteEditFile(FsRegistry.of(entry), entry, scratch, prefetched,
+                knownSourceSize, unknownSource), sampleLimit)
         }
         sourceEntry = entry; sourceSize = target.size
         firstTarget = target
-        expectedStamp = target.stamp()
-        if (openingVersion != null && openingVersion != expectedStamp) throw SourceChanged()
-        val sample = ByteArray(minOf(target.size, if (binary) 0L else if (unified) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L).toInt()).also { (unknownSource ?: target).readFully(0, it) }
-        check(target.stamp() == expectedStamp) { message(R.string.editor_changed) }
         val add = EditSpool(scratch).also { resources.add(it) }
         val history = EditSpool(scratch).also { resources.add(it) }
         original = PreservedReader(unknownSource ?: target, history)
@@ -519,6 +521,28 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         (target as? RemoteEditFile)?.checkpoint()
         cursor = documentBom.toLong(); initialized = true
         if (!remote) startLineScan()
+    }
+
+    private fun readOpeningSample(opened: EditTarget, limit: Long): ByteArray {
+        try {
+            val stamp = opened.stamp()
+            if (openingVersion != null && openingVersion != stamp) throw SourceChanged()
+            val sample = ByteArray(minOf(opened.size, limit).toInt())
+            try {
+                (unknownSource ?: opened).readFully(0, sample)
+            } catch (e: java.io.EOFException) {
+                if (opened is LocalEditTarget && opened.stamp() != stamp) throw SourceChanged()
+                throw e
+            }
+            if (opened.stamp() != stamp) throw SourceChanged()
+            target = opened
+            expectedStamp = stamp
+            resources.add(opened)
+            return sample
+        } catch (e: Throwable) {
+            try { opened.close() } catch (close: Throwable) { e.addSuppressed(close) }
+            throw e
+        }
     }
 
     class SourceChanged : IllegalStateException("File changed outside the editor")
@@ -651,10 +675,9 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             val attributes = Os.stat(file.path)
             val temp = File.createTempFile(".${file.name.take(40)}-", ".twigpart", file.parentFile)
             try {
-                java.io.FileOutputStream(temp).use { snapshot.copyTo(it); it.fd.sync() }
-                Os.chmod(temp.path, attributes.st_mode and 0xFFF)
+                writeLocalReplacement(temp, snapshot, attributes.st_mode)
                 if (externalVersion() != confirmedVersion) throw SourceChanged()
-                check(temp.renameTo(file)) { message(R.string.editor_replace_failed) }
+                commitLocalReplacement(temp, file)
             } finally { temp.delete() }
         } else {
             val fs = FsRegistry.of(entry)
@@ -991,6 +1014,31 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         return plan
     }
 
+    private fun writeLocalReplacement(temp: File, snapshot: ByteSnapshot, mode: Int) {
+        java.io.FileOutputStream(temp).use { out ->
+            snapshot.copyTo(out)
+            Os.chmod(temp.path, mode and 0xFFF)
+            out.fd.sync()
+        }
+    }
+
+    private fun commitLocalReplacement(temp: File, file: File) {
+        val staged = Os.stat(temp.path)
+        // Rename replaces the directory entry atomically and preserves open old descriptors.
+        check(temp.renameTo(file)) { message(R.string.editor_replace_failed) }
+        try {
+            // Shared storage can carry the destination's old mtime over the rename.
+            val committed = Os.stat(file.path)
+            if (committed.st_dev == staged.st_dev && committed.st_ino == staged.st_ino &&
+                !file.setLastModified(System.currentTimeMillis())) {
+                android.util.Log.w("LargeEditor", "Replacement saved but its modification time could not be updated")
+            }
+        } catch (e: Exception) {
+            // The rename already committed. A metadata failure must not report a failed save.
+            android.util.Log.w("LargeEditor", "Could not update the replacement modification time", e)
+        }
+    }
+
     /** Atomic rename on native storage; no delete-then-rename and no fallback to direct overwrite. */
     fun saveReplacement() {
         try { saveReplacementChecked() }
@@ -1035,12 +1083,9 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         val temp = File.createTempFile(".${file.name.take(40)}-", ".twigpart", file.parentFile)
         var replaced = false
         try {
-            java.io.FileOutputStream(temp).use { out -> snapshot.copyTo(out); out.fd.sync() }
-            Os.chmod(temp.path, attributes.st_mode and 0xFFF)
+            writeLocalReplacement(temp, snapshot, attributes.st_mode)
             verifySource()
-            // Android's File.renameTo calls rename(2); both paths are siblings on the same filesystem.
-            // Unlike FileSystem.rename, this explicitly replaces the existing target without deleting it first.
-            check(temp.renameTo(file)) { message(R.string.editor_replace_failed) }
+            commitLocalReplacement(temp, file)
             replaced = true
             original.detach()
             val previous = target
