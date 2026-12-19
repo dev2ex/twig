@@ -4,6 +4,8 @@ import com.twig.core.FileSystem
 import com.twig.core.DirectoryCountSource
 import com.twig.core.ChildCounts
 import com.twig.core.FsException
+import com.twig.core.NameConflictException
+import com.twig.core.renameWithCaseFallback
 import com.twig.core.RandomSource
 import com.twig.core.ServerSideCopy
 import com.twig.core.UnixMetadata
@@ -894,13 +896,38 @@ class SftpFileSystem(
         }
     }
 
-    override fun rename(file: XFile, newName: String): XFile {
-        val to = join(file.parentPath, newName)
-        val from = serverPath(file.path)
-        val dest = serverPath(to)
-        mutate({ it.rename(from, dest) }, { !entryExists(it, from) && entryExists(it, dest) })
-        return file.copy(path = to)
-    }
+    override fun rename(file: XFile, newName: String): XFile =
+        renameWithCaseFallback(file, newName) { source, name ->
+            val to = join(source.parentPath, name)
+            val from = serverPath(source.path)
+            val dest = serverPath(to)
+            try {
+                mutate({ it.rename(from, dest) }, { !entryExists(it, from) && entryExists(it, dest) })
+            } catch (failure: SFTPException) {
+                if (failure.statusCode == Response.StatusCode.FILE_ALREADY_EXISTS) throw NameConflictException(name)
+                // Some SFTP v3 servers report a case collision as generic FAILURE.
+                if (failure.statusCode == Response.StatusCode.FAILURE &&
+                    source.name != name && source.name.equals(name, ignoreCase = true)
+                ) {
+                    val caseAlias = try {
+                        retry { client ->
+                            val original = entryAttributes(client, from)
+                            val destination = entryAttributes(client, dest)
+                            original != null && destination?.sameMoveEntry(original) == true &&
+                                client.ls(serverPath(source.parentPath)).singleOrNull {
+                                    it.name.equals(name, ignoreCase = true)
+                                }?.name == source.name
+                        }
+                    } catch (probe: Exception) {
+                        failure.addSuppressed(probe)
+                        false
+                    }
+                    if (caseAlias) throw NameConflictException(name)
+                }
+                throw failure
+            }
+            source.copy(path = to)
+        }
 
     override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
         if (src.scheme != scheme || destDir.scheme != scheme) return false

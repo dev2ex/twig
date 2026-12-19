@@ -1,0 +1,3 @@
+- Search results follow the searched folder’s sort settings.
+- Delete index libraries from index management.
+- Fix menu settings in additional views, privileged scans, remote case-only renames, PDF comment placement, and restic access through SAF.

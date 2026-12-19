@@ -426,6 +426,78 @@ class WebDavFileSystemTest {
         assertTrue(req.getHeader("Destination")!!.endsWith("/dav/new.txt"))
     }
 
+    private fun renameListing(vararg names: String) = MockResponse().setResponseCode(207).setBody(
+        names.joinToString("", """<d:multistatus xmlns:d="DAV:">""", "</d:multistatus>") {
+            "<d:response><d:href>/dav/$it</d:href></d:response>"
+        },
+    )
+
+    @Test
+    fun caseOnlyRenameRetriesThroughATemporarySibling() {
+        server.enqueue(MockResponse().setResponseCode(412))
+        server.enqueue(MockResponse().setResponseCode(201))
+        server.enqueue(MockResponse().setResponseCode(201))
+
+        assertEquals("/Abc", fs.rename(XFile("dav", "/abc", false), "Abc").path)
+        assertEquals("MOVE", server.takeRequest().method)
+        val stage = server.takeRequest()
+        val finish = server.takeRequest()
+        val temporary = stage.getHeader("Destination")!!
+        assertTrue(temporary.startsWith(server.url("/dav/twig-").toString()))
+        assertEquals(temporary.substringAfter(server.url("/").toString()), finish.path!!.removePrefix("/"))
+        assertEquals(server.url("/dav/Abc").toString(), finish.getHeader("Destination"))
+        assertEquals("F", stage.getHeader("Overwrite"))
+        assertEquals("F", finish.getHeader("Overwrite"))
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun caseOnlyRenamePreservesDistinctDestination() {
+        server.enqueue(MockResponse().setResponseCode(412))
+        server.enqueue(MockResponse().setResponseCode(201))
+        server.enqueue(MockResponse().setResponseCode(412))
+        server.enqueue(MockResponse().setResponseCode(201))
+
+        val error = runCatching { fs.rename(XFile("dav", "/abc", false), "Abc") }.exceptionOrNull()
+
+        assertEquals("Target already exists: Abc", error?.message)
+        assertEquals(4, server.requestCount)
+        val requests = List(4) { server.takeRequest() }
+        assertTrue(requests.all { it.method == "MOVE" && it.getHeader("Overwrite") == "F" })
+        assertEquals(requests[2].path, requests[3].path)
+        assertEquals(server.url("/dav/abc").toString(), requests[3].getHeader("Destination"))
+    }
+
+    @Test
+    fun caseOnlyRenameRestoresOriginalNameWhenFinalMoveFails() {
+        var temporary = ""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val destination = request.getHeader("Destination")?.substringAfterLast('/')
+                return when {
+                    request.method == "PROPFIND" -> renameListing(temporary.ifEmpty { "abc" })
+                    destination == "Abc" && temporary.isEmpty() -> MockResponse().setResponseCode(412)
+                    destination == "Abc" -> MockResponse().setResponseCode(403)
+                    destination == "abc" -> MockResponse().setResponseCode(201)
+                    else -> {
+                        temporary = checkNotNull(destination)
+                        MockResponse().setResponseCode(201)
+                    }
+                }
+            }
+        }
+
+        val error = assertThrows(FsException::class.java) { fs.rename(XFile("dav", "/abc", false), "Abc") }
+
+        assertEquals("MOVE failed: HTTP 403", error.message)
+        assertEquals(5, server.requestCount)
+        repeat(4) { server.takeRequest() }
+        val rollback = server.takeRequest()
+        assertEquals("/dav/$temporary", rollback.path)
+        assertEquals(server.url("/dav/abc").toString(), rollback.getHeader("Destination"))
+        assertEquals("F", rollback.getHeader("Overwrite"))
+    }
+
     /** stat is a `Depth: 0` PROPFIND, and the entry it describes is the file itself (not filtered out as "self"). */
     @Test
     fun statUsesDepthZeroAndKeepsTheEntry() {

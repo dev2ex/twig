@@ -2,6 +2,7 @@ package com.twig.fs.smb
 
 import com.twig.core.FileSystem
 import com.twig.core.FsException
+import com.twig.core.renameWithCaseFallback
 import com.twig.core.ServerSideCopy
 import com.twig.core.XFile
 import java.io.InputStream
@@ -130,14 +131,15 @@ class SmbFileSystem(
         }
     }
 
-    override fun rename(file: XFile, newName: String): XFile {
-        val to = join(file.parentPath, newName)
-        val from = locOf(file.path) ?: throw FsException("Cannot rename the share list")
-        val dest = locOf(to) ?: throw FsException("Cannot rename to the share list")
-        if (from.path.isEmpty() || dest.path.isEmpty()) throw FsException("Cannot rename a share")
-        client(from.share).rename(from.path, dest.path)
-        return file.copy(path = to)
-    }
+    override fun rename(file: XFile, newName: String): XFile =
+        renameWithCaseFallback(file, newName) { source, name ->
+            val to = join(source.parentPath, name)
+            val from = locOf(source.path) ?: throw FsException("Cannot rename the share list")
+            val dest = locOf(to) ?: throw FsException("Cannot rename to the share list")
+            if (from.path.isEmpty() || dest.path.isEmpty()) throw FsException("Cannot rename a share")
+            client(from.share).rename(from.path, dest.path, name)
+            source.copy(path = to)
+        }
 
     override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
         if (src.scheme != scheme || destDir.scheme != scheme) return false

@@ -3,6 +3,8 @@ package com.twig.fs.network
 import com.twig.core.DeferredUpload
 import com.twig.core.FileSystem
 import com.twig.core.FsException
+import com.twig.core.NameConflictException
+import com.twig.core.renameWithCaseFallback
 import com.twig.core.RandomSource
 import com.twig.core.ServerSideCopy
 import com.twig.core.StorageSpace
@@ -275,11 +277,12 @@ class WebDavFileSystem(
         }
     }
 
-    override fun rename(file: XFile, newName: String): XFile {
-        val to = join(file.parentPath, newName)
-        requestMove(file, to, newName, allowUnsupported = false)
-        return file.copy(path = to)
-    }
+    override fun rename(file: XFile, newName: String): XFile =
+        renameWithCaseFallback(file, newName) { source, name ->
+            val to = join(source.parentPath, name)
+            requestMove(source, to, name, allowUnsupported = false)
+            source.copy(path = to)
+        }
 
     override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
         if (src.scheme != scheme || destDir.scheme != scheme) return false
@@ -299,7 +302,7 @@ class WebDavFileSystem(
             val code = it.code
             logRequest("MOVE", code, started)
             when {
-                code == 412 -> throw FsException("Target already exists: $newName")
+                code == 412 -> throw NameConflictException(newName)
                 code in 200..299 && code != 207 -> true
                 allowUnsupported && (code == 405 || code == 501) -> false
                 else -> throw FsException("MOVE failed: HTTP $code")

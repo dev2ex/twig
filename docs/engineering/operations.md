@@ -361,6 +361,16 @@ The current-file bar is indeterminate for unknown file sizes, while waiting for
 WebDAV `COPY` or SSH `cp`, and during WebDAV PUT from its upload buffer.
 Measurable phases and subsequent files switch back to byte progress.
 
+WebDAV, SMB1, SMB2/3 and SFTP share the fallback for case-only rename. An explicit
+name collision triggers a retry through a unique sibling with overwrite disabled.
+WebDAV uses HTTP 412, SMB uses its name collision status, and SFTP uses
+`FILE_ALREADY_EXISTS`. For generic SFTP v3 `FAILURE`, matching path metadata and
+the actual source spelling in the parent listing must support a case collision.
+If the final
+destination still conflicts, Twig attempts to restore the original name before
+reporting the conflict. For other final failures, Twig checks the parent listing
+to determine whether the move completed or the temporary entry needs recovery.
+
 SMB2/3 moves within one share use a non-overwriting server rename when the target
 name is free. File copies within the share use SMB COPYCHUNK against the owned
 staging file, reporting confirmed bytes per batch and checking cancellation between

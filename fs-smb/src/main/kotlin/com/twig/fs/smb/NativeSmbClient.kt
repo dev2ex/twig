@@ -1,6 +1,7 @@
 package com.twig.fs.smb
 
 import com.twig.core.FsException
+import com.twig.core.NameConflictException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.Callable
@@ -342,7 +343,13 @@ class NativeSmbClient : AutoCloseable {
 
     fun mkdir(path: String) = call("SMB mkdir ($path)") { nativeMkdir(handle, path) }
     fun delete(path: String, isDir: Boolean) = call("SMB delete ($path)") { nativeDelete(handle, path, isDir) }
-    fun rename(from: String, to: String) = call("SMB rename ($from -> $to)") { nativeRename(handle, from, to) }
+    fun rename(from: String, to: String, newName: String) = exec {
+        ensureConnected()
+        // A lost reply can mean the rename already landed.
+        val result = nativeRename(handle, from, to)
+        if (result == -EEXIST) throw NameConflictException(newName)
+        if (result < 0) throw FsException("SMB rename ($from -> $to) failed ($result): ${errText()}")
+    }
 
     fun move(from: String, to: String): Boolean = exec {
         ensureConnected()
@@ -456,6 +463,7 @@ class NativeSmbClient : AutoCloseable {
 
     companion object {
         // Mirrors enum twig_smb_result in smb_copy.h.
+        private const val EEXIST = 17 // Android errno.h
         private const val SMB_SUCCESS = 0
         private const val SMB_DECLINED = 1
         private const val SMB_CONNECTION_LOST = 2
