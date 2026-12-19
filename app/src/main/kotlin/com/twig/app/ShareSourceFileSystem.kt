@@ -1,8 +1,15 @@
 package com.twig.app
 
 import android.content.ContentResolver
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Process
+import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
+import android.system.Os
+import android.system.OsConstants
 import android.util.Base64
 import com.twig.core.FileSystem
 import com.twig.core.FsException
@@ -12,7 +19,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Read-only source: wraps shared text or a `content://` URI handed to us by another app as an
+ * Wraps shared text or a `content://` URI handed to us by another app as an
  * [XFile]. Two entry points share it:
  *  - Share ("Copy to…", [ui.ShareTargetActivity]): handed to [com.twig.core.CopyEngine]
  *    to copy anywhere
@@ -21,7 +28,8 @@ import java.io.OutputStream
  *
  * No new copy/view logic — just one new source, following the project's
  * "new source = new FileSystem" architecture. Entries are always leaf files
- * (no directory support); write methods are never called and throw on the off chance.
+ * (no directory support). Content can be replaced through the original URI when
+ * Android grants write access and the provider supports it.
  */
 class ShareSourceFileSystem(context: android.content.Context) : FileSystem {
 
@@ -34,13 +42,13 @@ class ShareSourceFileSystem(context: android.content.Context) : FileSystem {
 
     /** [uri] stored in path; [name]/[size] come from OpenableColumns metadata queried by the caller. */
     fun wrap(uri: Uri, name: String, size: Long): XFile =
-        XFile(SCHEME, uri.toString(), isDir = false, size = size, displayName = name)
+        XFile(SCHEME, uri.toString(), isDir = false, size = size, displayName = name, canWrite = false)
 
     /** Self-contained source: retries and background copies need no Activity or temporary file. */
     fun wrapText(text: String, name: String): XFile {
         val bytes = text.toByteArray(Charsets.UTF_8)
         return XFile(SCHEME, TEXT_PREFIX + Base64.encodeToString(bytes, Base64.NO_WRAP),
-            isDir = false, size = bytes.size.toLong(), displayName = name)
+            isDir = false, size = bytes.size.toLong(), displayName = name, canWrite = false)
     }
 
     /** Queries OpenableColumns itself to wrap an entry; if the query misses, name
@@ -48,6 +56,8 @@ class ShareSourceFileSystem(context: android.content.Context) : FileSystem {
     fun wrap(uri: Uri): XFile {
         var name: String? = null
         var size = -1L
+        var modified = 0L
+        var canWrite = hasWriteGrant(uri)
         runCatching {
             resolver.query(uri, null, null, null, null)?.use { c ->
                 if (c.moveToFirst()) {
@@ -55,22 +65,37 @@ class ShareSourceFileSystem(context: android.content.Context) : FileSystem {
                     if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
                     val si = c.getColumnIndex(OpenableColumns.SIZE)
                     if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                    val mi = c.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
+                    if (mi >= 0 && !c.isNull(mi)) modified = c.getLong(mi)
+                    val flags = c.getColumnIndex(Document.COLUMN_FLAGS)
+                    if (flags >= 0) canWrite = canWrite && (c.getInt(flags) and Document.FLAG_SUPPORTS_WRITE != 0)
                 }
             }
         }
-        if (size < 0) size = runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }
-            .getOrNull()?.takeIf { it >= 0 } ?: 0L
-        return wrap(uri, name ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty().ifEmpty { "file" }, size)
+        if (size < 0 || (canWrite && modified == 0L)) runCatching {
+            resolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                if (size < 0) size = descriptor.statSize
+                if (canWrite && modified == 0L) {
+                    val stat = Os.fstat(descriptor.fileDescriptor)
+                    if (OsConstants.S_ISREG(stat.st_mode)) {
+                        modified = stat.st_mtime * 1000
+                        if (Build.VERSION.SDK_INT >= 27) modified += stat.st_mtim.tv_nsec / 1_000_000
+                    }
+                }
+            }
+        }
+        return wrap(uri, name ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty().ifEmpty { "file" }, size.coerceAtLeast(0))
+            .copy(canWrite = canWrite, lastModified = modified)
     }
 
     override fun root(): XFile = throw FsException(s(R.string.err_share_no_root))
-    override fun resolve(path: String): XFile = XFile(SCHEME, path, isDir = false)
+    override fun resolve(path: String): XFile = XFile(SCHEME, path, isDir = false, canWrite = false)
     // Shared items have no enumerable parent. Query the item itself, not list(parent).
     override fun stat(path: String): XFile =
         if (path.startsWith(TEXT_PREFIX)) {
             val size = Base64.decode(path.removePrefix(TEXT_PREFIX), Base64.DEFAULT).size.toLong()
             XFile(SCHEME, path, isDir = false, size = size, canWrite = false)
-        } else wrap(Uri.parse(path)).copy(canWrite = false)
+        } else wrap(Uri.parse(path))
 
     override fun list(dir: XFile): List<XFile> = emptyList()
 
@@ -109,10 +134,15 @@ class ShareSourceFileSystem(context: android.content.Context) : FileSystem {
     /** True random access when an fd is available (local disk); falls back to the base class reopen-and-skip when not — caller's responsibility. */
     override fun randomAccessEfficient(): Boolean = true
 
-    override fun writable(): Boolean = false
+    internal fun hasWriteGrant(uri: Uri): Boolean = uri.scheme == ContentResolver.SCHEME_CONTENT &&
+        ctx.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) ==
+        PackageManager.PERMISSION_GRANTED
 
-    override fun openOutput(file: XFile, append: Boolean): OutputStream =
-        throw FsException(s(R.string.err_share_read_only))
+    override fun openOutput(file: XFile, append: Boolean): OutputStream {
+        if (append || !stat(file.path).canWrite) throw FsException(s(R.string.err_share_read_only))
+        return resolver.openOutputStream(Uri.parse(file.path), "wt")
+            ?: throw FsException(s(R.string.err_write_failed, file.name))
+    }
 
     override fun mkdir(parent: XFile, name: String): XFile = throw FsException(s(R.string.err_share_read_only))
     override fun delete(file: XFile) = throw FsException(s(R.string.err_share_read_only))

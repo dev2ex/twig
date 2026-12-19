@@ -19,11 +19,8 @@ import java.io.File
  *
  * Displays no UI itself (transparent theme) and finishes immediately after dispatch.
  *
- * ★ The target viewer must start in **the task stack of this Activity** (no
- * FLAG_ACTIVITY_NEW_TASK): the temporary read grant on a content:// URI follows
- * the receiving task stack, so after this Activity finishes, as long as the same
- * stack still has our UI, the grant is still valid; once it lands in a new stack
- * the viewer may SecurityException on the first read.
+ * Keep the target in the receiving task. Text viewers also forward the received URI
+ * grants so finishing the relay or replacing the viewer does not revoke access.
  */
 class ViewIntentActivity : TwigActivity() {
 

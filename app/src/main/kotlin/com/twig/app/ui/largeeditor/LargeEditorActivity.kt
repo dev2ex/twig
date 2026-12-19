@@ -517,7 +517,13 @@ open class LargeEditorActivity : TwigActivity() {
     private fun enterEdit() {
         if (session.sourceConflict) { sourceConflictDialog(); return }
         showSource()
-        editMode = true; editor.editable = session.writable; updateEncodingActions()
+        editMode = true; editor.editable = true; updateEncodingActions()
+        if (session.externalContent) {
+            editor.requestFocus()
+            val ime = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ime.restartInput(editor)
+            ime.showSoftInput(editor, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
     }
 
     private fun showPreview() {
@@ -1616,7 +1622,8 @@ open class LargeEditorActivity : TwigActivity() {
             val item = toolbar.menu.getItem(i)
             if (item === undoAction || item === redoAction) continue
             item.isVisible = when (item.title) {
-                getString(R.string.viewer_save), getString(R.string.editor_replace) -> editMode && !previewMode
+                getString(R.string.viewer_save) -> editMode && !previewMode
+                getString(R.string.editor_replace) -> editMode && !previewMode && !session.externalContent
                 getString(R.string.settings_text_charsets), getString(R.string.editor_search) -> true
                 // Edit and format-specific preview actions are updated below.
                 else -> !previewMode
@@ -1741,9 +1748,7 @@ open class LargeEditorActivity : TwigActivity() {
     private fun reopenEncoding(charset: Charset?) {
         val reopen = {
             val file = currentFile()
-            startActivity(Intent(this, com.twig.app.ui.TextViewerActivity::class.java).putExtra("scheme", file.scheme)
-                .putExtra("path", file.path).putExtra("name", file.name)
-                .putExtra("size", file.size).putExtra("modified", file.lastModified)
+            startActivity(com.twig.app.ui.TextViewerActivity.fileIntent(this, file)
                 .putExtra("charset", charset?.name()).putExtra("encoding_manual", true)
                 .putExtra("edit", editMode).putExtra("preview", previewHome).putExtra("previewFormat", previewFormat))
             finish()
@@ -1773,8 +1778,7 @@ open class LargeEditorActivity : TwigActivity() {
     private var conflictPromptPending = false
     private fun reloadSource() {
         val file = currentFile()
-        startActivity(Intent(this, com.twig.app.ui.TextViewerActivity::class.java)
-            .putExtra("scheme", file.scheme).putExtra("path", file.path).putExtra("name", file.name)
+        startActivity(com.twig.app.ui.TextViewerActivity.fileIntent(this, file)
             .putExtra("charset", selectedCharset?.name()).putExtra("encoding_manual", true)
             .putExtra("edit", editMode).putExtra("preview", previewHome).putExtra("previewFormat", previewFormat).putExtra("reload_offset", windowOffset))
         finish()

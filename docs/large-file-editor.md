@@ -24,6 +24,12 @@ leaving preview.
 The toolbar shows the encoding below the file title; there is no bottom status bar.
 Native sources open with read-only handles; a write handle is acquired and checked only
 when an in-place save actually mutates the file. Editing itself writes scratch data.
+Third-party apps open text with Android's View action. For content URIs, Twig forwards
+the received URI grants to each editor instance and checks the provider's write flag
+when supplied. Tap Edit to focus the editor and open the keyboard for writable text.
+Save writes the complete
+result back through the same URI, so interruption can leave the original incomplete.
+A read-only grant opens the viewer.
 
 In edit mode, a floating chevron above the right side of the quick action bar collapses it.
 The chevron stays in the editor viewport when the bar is collapsed.
@@ -413,6 +419,12 @@ in each sample; these isolate drawing rather than full editor frames. Historical
    to a provider with changing document IDs. Subsequent Save must target the adopted document.
 9. Exercise overwrite/append/truncate/tail rewrite, external modification and failed saves on
    supported backends. Accepted edits must remain available; never silently retry an uncertain write.
+10. In edit mode, pause after typing and watch the caret blink. Tap with the quick Shift key
+    active or hardware Shift held to extend from the previous caret. Tap on the other side
+    of the anchor while Shift is active, then tap without Shift to clear the range.
+11. Open a disposable text file from another app with a write grant. Replace its contents
+    with shorter text, save and reopen it in the original app to check the whole file.
+    Open it again with only a read grant and verify that the source stays read-only.
 
 Use `tools/large-editor-fixtures.py` and `tools/large-editor-encoding-fixtures.py` for fixtures.
 Phone UI checks are user-operated under `AGENTS.local.md`.

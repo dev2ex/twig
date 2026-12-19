@@ -3,14 +3,18 @@ package com.twig.app
 import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
 import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract.Document
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.ui.HexEditorSession
+import com.twig.app.ui.TextViewerActivity
 import com.twig.app.ui.largeeditor.LargeEditorSession
 import com.twig.core.FsRegistry
 import kotlinx.coroutines.runBlocking
@@ -26,23 +30,41 @@ import java.io.File
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [24], application = Application::class)
+@Config(sdk = [24], application = ShareEditorSourceTest.GrantApplication::class)
 class ShareEditorSourceTest {
+    class GrantApplication : Application() {
+        var readableUri: Uri? = null
+        var writableUri: Uri? = null
+        override fun checkUriPermission(uri: Uri, pid: Int, uid: Int, modeFlags: Int): Int {
+            val allowedUri = when (modeFlags) {
+                Intent.FLAG_GRANT_READ_URI_PERMISSION -> readableUri
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION -> writableUri
+                else -> null
+            }
+            return if (uri == allowedUri) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+        }
+    }
+
     class SourceProvider : ContentProvider() {
         lateinit var file: File
         var unknownSize = false
+        var documentFlags = Document.FLAG_SUPPORTS_WRITE
+        var writeOpens = 0
         override fun onCreate() = true
         override fun getType(uri: Uri) = "text/plain"
         override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?) =
-            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
-                addRow(arrayOf("external.txt", if (unknownSize) null else file.length()))
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, Document.COLUMN_FLAGS)).apply {
+                addRow(arrayOf("external.txt", if (unknownSize) null else file.length(), documentFlags))
             }
-        override fun openFile(uri: Uri, mode: String) = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            if (mode != "r") writeOpens++
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
+        }
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
         override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
         override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
     }
-    private val app: Application get() = ApplicationProvider.getApplicationContext()
+    private val app: GrantApplication get() = ApplicationProvider.getApplicationContext()
     private val store = ViewModelStore()
     private lateinit var file: File
     private lateinit var fs: ShareSourceFileSystem
@@ -62,6 +84,22 @@ class ShareEditorSourceTest {
         runBlocking { session.work(block).await() }
     private fun textSession() = LargeEditorSession(app).also { store.put("text", it) }
 
+    @Test fun `text viewer forwards only the original URI grants when launched or reopened`() {
+        val entry = fs.wrap(uri, "external.txt", 0)
+        app.readableUri = uri
+        val readOnly = TextViewerActivity.fileIntent(app, entry)
+        assertEquals(uri, readOnly.data)
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, readOnly.flags)
+
+        app.writableUri = uri
+        val writable = TextViewerActivity.fileIntent(app, entry)
+        assertEquals(uri, writable.data)
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, writable.flags)
+
+        val other = TextViewerActivity.fileIntent(app, fs.wrap(uri.buildUpon().appendPath("other").build(), "other.txt", 0))
+        assertEquals(0, other.flags)
+    }
+
     @Test fun `external content opens as fully decoded small text without a parent listing`() {
         file.writeText("hello 中文\n")
         val entry = fs.wrap(uri)
@@ -76,6 +114,45 @@ class ShareEditorSourceTest {
             assertTrue(window(0).text.contains("hello 中文"))
             verifySource()
         }
+    }
+
+    @Test fun `writable external text saves back to the URI and truncates the old tail`() {
+        file.writeText("Original text with a long tail")
+        app.writableUri = uri
+        val session = textSession()
+        work(session) {
+            openUnified(fs.wrap(uri), Charsets.UTF_8)
+            assertTrue(writable)
+            edit(documentBom.toLong(), document.size, "新内容")
+            assertEquals(0, provider.writeOpens)
+            saveOptimized()
+            assertEquals("新内容", file.readText())
+            edit(document.size, document.size, " and a longer second save")
+            saveOptimized()
+            assertEquals("新内容 and a longer second save", file.readText())
+            assertEquals(uri.toString(), currentFile().path)
+            assertEquals(2, provider.writeOpens)
+            assertFalse(document.dirty)
+        }
+    }
+
+    @Test fun `revoked writes and provider read only flags prevent saving`() {
+        file.writeText("original")
+        app.writableUri = uri
+        work(textSession()) {
+            openUnified(fs.wrap(uri), Charsets.UTF_8)
+            edit(document.size, document.size, " edited")
+            app.writableUri = null
+            assertFalse(writable)
+            assertTrue(runCatching { saveOptimized() }.isFailure)
+            assertEquals(0, provider.writeOpens)
+        }
+        app.writableUri = uri
+        provider.documentFlags = Document.FLAG_SUPPORTS_DELETE
+        assertFalse(fs.stat(uri.toString()).canWrite)
+        assertTrue(runCatching { fs.openOutput(fs.wrap(uri), false) }.isFailure)
+        assertEquals("original", file.readText())
+        assertEquals(0, provider.writeOpens)
     }
 
     @Test fun `large external text stays chunked and reaches the original tail`() {

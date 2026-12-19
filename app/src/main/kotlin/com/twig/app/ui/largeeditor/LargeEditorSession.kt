@@ -2,10 +2,12 @@ package com.twig.app.ui.largeeditor
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.system.Os
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.twig.app.R
+import com.twig.app.ShareSourceFileSystem
 import com.twig.app.TextCodec
 import com.twig.core.edit.*
 import com.twig.core.FsRegistry
@@ -335,9 +337,14 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     private var readOnlyCharset: Charset? = null
     val writable: Boolean get() = initialized && encodingIssue == null && when (val t = target) {
         is LocalEditTarget -> t.writable
-        is RemoteEditFile -> t.writable && ((t.fileSystem as? com.twig.app.SafFileSystem)?.supportsEditing(t.file) != false)
+        is RemoteEditFile -> t.writable && when (val fs = t.fileSystem) {
+            is com.twig.app.SafFileSystem -> fs.supportsEditing(t.file)
+            is ShareSourceFileSystem -> !binary && fs.hasWriteGrant(Uri.parse(t.file.path))
+            else -> true
+        }
         else -> false
     }
+    val externalContent: Boolean get() = initialized && (target as? RemoteEditFile)?.fileSystem is ShareSourceFileSystem
     val remote: Boolean get() = initialized && target is RemoteEditFile
     val selectiveRemote: Boolean get() = (target as? RemoteEditFile)?.supportsSelectiveSave == true
     var saveWarning: String? = null

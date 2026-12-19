@@ -14,6 +14,9 @@ import com.twig.core.edit.readFully
 internal object EditorFileActions {
     fun save(context: Context, session: LargeEditorSession, plan: SavePlan,
         forceReplacement: Boolean, cheaper: Boolean, perform: (Boolean) -> Unit) {
+        if (session.externalContent) {
+            perform(true); return
+        }
         if (session.fullText && !forceReplacement && !session.failedInPlace) {
             perform(cheaper); return
         }
