@@ -326,9 +326,9 @@ class PaneFragment : Fragment() {
                 if (viewModel.state.value.currentKey != node.key) viewModel.highlightNode(node)
             },
             onSqlitePage = { node, offset -> viewModel.sqlitePage(node, offset) },
-            onSqliteFilter = { node, column -> showSqliteFilter(node, column) },
+            onSqliteFilter = { node, column -> sqlite.showSqliteFilter(node, column) },
             onSqliteSort = { node, column -> viewModel.sqliteSort(node, column) },
-            onSqliteCell = { node, row, column -> showSqliteCell(node, row, column) },
+            onSqliteCell = { node, row, column -> sqlite.showSqliteCell(node, row, column) },
         )
         // One GridLayoutManager handles both: ordinary rows take a full row, thumbnail grid cells take 1 column;
         // the column count follows the pane's own width (dual-pane / portrait-vs-landscape widths differ) and is
@@ -1651,14 +1651,14 @@ class PaneFragment : Fragment() {
         }
         viewModel.sqliteSearchTarget()?.let { database ->
             val query = viewModel.state.value.rows.filterIsInstance<SqliteSearchNode>()
-                .firstOrNull { it.owner == database.key }?.query ?: lastSqliteQuery
+                .firstOrNull { it.owner == database.key }?.query ?: sqlite.lastSqliteQuery
             val selected = viewModel.state.value.let { state -> state.rows.firstOrNull { it.key == state.currentKey } }
             val table = when (selected) {
                 is SqliteNode -> selected.state.table.name.takeIf { selected.state.execution == null }
                 is SqliteSearchNode -> selected.table
                 else -> null
             }
-            promptSqliteSearch(database, query, table)
+            sqlite.promptSqliteSearch(database, query, table)
             return
         }
         val t = viewModel.currentSelection() ?: operationDirectory()
@@ -1821,147 +1821,6 @@ class PaneFragment : Fragment() {
             picker?.dismiss()
             load?.cancel()
         }
-    }
-
-    private fun promptSqliteSql(node: PaneViewModel.FileNode, initial: String? = null, table: String? = null) {
-        val history = com.twig.app.sqlite.SqliteQueryHistory(requireContext())
-        val input = EditText(requireContext()).apply {
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            typeface = android.graphics.Typeface.MONOSPACE
-            minLines = 1
-            maxLines = 12
-            textSize = 13f
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            setText(initial ?: table?.let { "SELECT * FROM ${com.twig.app.sqlite.SqliteSession.quote(it)} LIMIT 100" }
-                ?: history.recent(node.file).firstOrNull().orEmpty())
-        }
-        val dialog = AlertDialog.Builder(requireContext()).setTitle(R.string.sqlite_sql_query).setView(input)
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .setNeutralButton(R.string.history_title, null)
-            .setPositiveButton(R.string.sqlite_sql_run, null).create()
-        val stopHighlight = SqliteHighlight.edit(input, viewLifecycleOwner.lifecycleScope)
-        dialog.setOnDismissListener { stopHighlight() }
-        dialog.showNameInput(input)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val sql = input.text.toString().trim()
-            val statement = try {
-                com.twig.app.sqlite.SqliteSql.statement(requireContext(), sql, allowWrites = true)
-            } catch (e: IllegalArgumentException) {
-                input.error = e.message
-                return@setOnClickListener
-            }
-            if (statement.writes) {
-                if (!com.twig.app.sqlite.SqliteSession.supportsSqlWrites(node.file)) {
-                    input.error = getString(R.string.sqlite_sql_write_local)
-                    return@setOnClickListener
-                }
-                AlertDialog.Builder(requireContext())
-                    .setMessage(getString(R.string.sqlite_sql_write_confirm, node.file.name))
-                    .setNegativeButton(R.string.dialog_cancel, null)
-                    .setPositiveButton(R.string.sqlite_sql_run) { _, _ ->
-                        val execute = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                        val cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-                        val historyButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
-                        input.error = null
-                        input.isEnabled = false
-                        execute.setText(R.string.viewer_saving)
-                        listOf(execute, cancel, historyButton).forEach { it.isEnabled = false }
-                        dialog.setCancelable(false)
-                        history.remember(node.file, sql)
-                        viewLifecycleOwner.lifecycleScope.launch {
-                            try {
-                                val affected = viewModel.executeSqliteWrite(node, statement.sql)
-                                if (input.isAttachedToWindow && isAdded) {
-                                    dialog.dismiss()
-                                    toast(getString(R.string.sqlite_sql_changes, affected))
-                                }
-                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                if (input.isAttachedToWindow && isAdded) {
-                                    input.error = getString(R.string.viewer_save_failed, e.message.orEmpty())
-                                }
-                            } finally {
-                                input.isEnabled = true
-                                execute.setText(R.string.sqlite_sql_run)
-                                listOf(execute, cancel, historyButton).forEach { it.isEnabled = true }
-                                dialog.setCancelable(true)
-                            }
-                        }
-                    }
-                    .show()
-            } else {
-                history.remember(node.file, sql)
-                pendingSqliteQueryScroll = node.key
-                viewModel.startSqliteSql(node, sql)
-                dialog.dismiss()
-            }
-        }
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            val recent = history.recent(node.file)
-            if (recent.isEmpty()) toast(getString(R.string.history_empty))
-            else AlertDialog.Builder(requireContext()).setTitle(R.string.sqlite_sql_query)
-                .setItems(recent.map { SqliteHighlight.text(requireContext(), it) }.toTypedArray()) { _, index -> input.setText(recent[index]); input.setSelection(input.length()) }
-                .setNeutralButton(R.string.history_clear) { _, _ -> history.clear(node.file) }
-                .setNegativeButton(R.string.dialog_cancel, null).show()
-        }
-    }
-
-    private fun sqliteQueryMenu(node: SqliteQueryNode) {
-        val source = adapter.currentList.filterIsInstance<PaneViewModel.FileNode>().firstOrNull { it.key == node.owner } ?: return
-        val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.sqlite_sql_edit), R.drawable.ic_edit) { promptSqliteSql(source, node.sql) }
-        actions.item(getString(R.string.sqlite_sql_rerun), R.drawable.ic_refresh) { viewModel.startSqliteSql(source, node.sql) }
-        node.state?.let { state ->
-            actions.item(getString(R.string.sqlite_export_csv), R.drawable.ic_save) {
-                exportSqliteCsv(SqliteDataNode(node.owner, node.depth + 1, state))
-            }
-        }
-        actions.item(getString(if (node.running) R.string.dialog_cancel else R.string.dialog_close), R.drawable.ic_close) {
-            viewModel.closeSqliteQuery(node)
-        }
-        showActionMenu(requireContext(), getString(R.string.sqlite_sql_result), actions)
-    }
-
-    private var lastSqliteQuery = ""
-
-    private fun promptSqliteSearch(node: PaneViewModel.FileNode, initial: String = lastSqliteQuery, table: String? = null) {
-        val input = EditText(requireContext()).apply {
-            hint = getString(R.string.sqlite_search_hint)
-            setText(initial)
-            setSelection(text.length)
-        }
-        AlertDialog.Builder(requireContext())
-            .setTitle(listOfNotNull(getString(R.string.action_search), table).joinToString(" · "))
-            .setView(input)
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                val query = input.text.toString().trim()
-                if (query.isNotEmpty()) {
-                    lastSqliteQuery = query
-                    viewModel.startSqliteSearch(node, query, table)
-                }
-            }.show()
-    }
-
-    private fun sqliteSearchMenu(node: SqliteSearchNode) {
-        val source = adapter.currentList.filterIsInstance<PaneViewModel.FileNode>().firstOrNull { it.key == node.owner } ?: return
-        val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.action_search), R.drawable.ic_search) { promptSqliteSearch(source, node.query, node.table) }
-        if (node.table != null) {
-            val table = adapter.currentList.filterIsInstance<SqliteTableNode>()
-                .firstOrNull { it.owner == node.owner && it.state.table.name == node.table }
-            if (table != null) actions.item(getString(R.string.sqlite_export_csv), R.drawable.ic_save) {
-                val state = adapter.currentList.filterIsInstance<SqliteDataNode>()
-                    .firstOrNull { it.owner == node.owner && it.state.query == node.query && it.state.table.name == node.table }?.state
-                    ?: table.state.copy(query = node.query, sort = null)
-                exportSqliteCsv(table.copy(state = state))
-            }
-        }
-        actions.item(getString(R.string.action_refresh), R.drawable.ic_refresh) { viewModel.startSqliteSearch(source, node.query, node.table) }
-        actions.item(getString(R.string.dialog_close), R.drawable.ic_close) { viewModel.closeSqliteSearch(node) }
-        showActionMenu(requireContext(), getString(R.string.search_result_title, node.matches), actions)
     }
 
     private fun editCurrentPath(): Boolean {
@@ -3016,134 +2875,12 @@ class PaneFragment : Fragment() {
 
     // ---- Long-press context menu ----
 
-    private var sqliteFilterJob: kotlinx.coroutines.Job? = null
-
-    private fun showSqliteFilter(node: SqliteDataNode, column: Int) {
-        val spec = node.state.table.visibleColumns.getOrNull(column) ?: return
-        if (spec.type.contains("BLOB", ignoreCase = true)) return
-        val actions = ArrayList<MenuAct>()
-        actions.item(getString(R.string.sqlite_filter_values), R.drawable.ic_filter) { showSqliteFilterValues(node, column) }
-        actions.item(getString(R.string.sqlite_filter_keyword), R.drawable.ic_search) { promptSqliteFilter(node, column, keyword = true) }
-        actions.item(getString(R.string.sqlite_filter_custom), R.drawable.ic_edit) { promptSqliteFilter(node, column, keyword = false) }
-        if (node.state.filters.any { it.column == spec.name }) {
-            actions.item(getString(R.string.sqlite_filter_clear), R.drawable.ic_close) { viewModel.sqliteFilter(node, column, emptyList()) }
-        }
-        showActionMenu(requireContext(), getString(R.string.sqlite_filter_title, spec.name), actions)
+    private val sqlite = PaneSqliteActions(this, { adapter.currentList }, { pendingSqliteQueryScroll = it }) {
+        sqliteBlobPicker.launch(it)
     }
-
-    private fun promptSqliteFilter(node: SqliteDataNode, column: Int, keyword: Boolean) {
-        val spec = node.state.table.visibleColumns.getOrNull(column) ?: return
-        val current = node.state.filters.firstOrNull { it.column == spec.name }?.condition
-        val input = EditText(requireContext()).apply {
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setSingleLine()
-            hint = if (keyword) getString(R.string.sqlite_filter_keyword) else ">= 18 / LIKE '%abc%' / IS NULL"
-            setText(if (keyword) current?.keyword.orEmpty() else current?.expression.orEmpty())
-            setSelection(text.length)
-        }
-        val content = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            val padding = (24 * resources.displayMetrics.density).toInt()
-            setPadding(padding, 0, padding, 0)
-            addView(TextView(context).apply { setText(if (keyword) R.string.sqlite_filter_keyword_hint else R.string.sqlite_filter_custom_hint) })
-            addView(input)
-        }
-        val builder = AlertDialog.Builder(requireContext())
-            .setTitle(getString(R.string.sqlite_filter_title, spec.name))
-            .setView(content)
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.dialog_ok, null)
-        if (!keyword) builder.setNeutralButton(R.string.sqlite_filter_operator, null)
-        val dialog = builder.create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val raw = input.text.toString()
-                val condition = if (raw.isBlank()) null else if (keyword)
-                    com.twig.app.sqlite.SqliteCondition.keyword(raw) else com.twig.app.sqlite.SqliteCondition.parse(raw)
-                if (raw.isNotBlank() && condition == null) {
-                    input.error = getString(R.string.sqlite_filter_invalid)
-                } else {
-                    viewModel.sqliteFilter(node, column, emptyList(), condition)
-                    dialog.dismiss()
-                }
-            }
-            if (!keyword) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val operators = com.twig.app.sqlite.SqliteOperator.entries
-                AlertDialog.Builder(requireContext())
-                    .setTitle(R.string.sqlite_filter_operator)
-                    .setItems(operators.map { it.sql }.toTypedArray()) { _, index ->
-                        val operator = operators[index]
-                        val parsed = com.twig.app.sqlite.SqliteCondition.parse(input.text.toString())
-                        val operand = parsed?.expression?.removePrefix(parsed.operator.sql)?.trim().orEmpty()
-                        input.setText(operator.sql + if (operator.unary) "" else " $operand")
-                        input.setSelection(input.text.length)
-                        input.error = null
-                    }.show()
-            }
-        }
-        input.requestFocus()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        dialog.show()
-    }
-
-    private fun showSqliteFilterValues(node: SqliteDataNode, column: Int) {
-        val spec = node.state.table.visibleColumns.getOrNull(column) ?: return
-        if (spec.type.contains("BLOB", ignoreCase = true)) return
-        sqliteFilterJob?.cancel()
-        val loading = AlertDialog.Builder(requireContext())
-            .setTitle(getString(R.string.sqlite_filter_title, spec.name))
-            .setMessage(R.string.sqlite_loading)
-            .setNegativeButton(R.string.dialog_cancel, null).create()
-        loading.setOnDismissListener { sqliteFilterJob?.cancel() }
-        loading.show()
-        sqliteFilterJob = viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val options = viewModel.sqliteFilterOptions(node, column) ?: return@launch
-                val selected = node.state.filters.firstOrNull { it.column == spec.name }?.values.orEmpty()
-                // Retain selected values that have fallen out of the top ten after another filter changed.
-                val values = (options.map { it.value } + selected).distinct()
-                val labels = values.map { value ->
-                    val text = when {
-                        value.kind == 'n' -> "NULL"
-                        value.kind == 't' && value.text.isEmpty() -> getString(R.string.sqlite_filter_empty_text)
-                        else -> value.text.replace('\n', ' ').replace('\r', ' ').take(160) +
-                            if (value.text.length > 160) "…" else ""
-                    }
-                    text + (options.firstOrNull { it.value == value }?.let { " · ${it.count}" } ?: "") +
-                        if (value.truncated) " " + getString(R.string.sqlite_filter_oversized) else ""
-                }
-                val list = android.widget.ListView(requireContext()).apply {
-                    choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
-                    adapter = object : ArrayAdapter<String>(context,
-                        android.R.layout.simple_list_item_multiple_choice, labels) {
-                        override fun areAllItemsEnabled() = values.none { it.truncated }
-                        override fun isEnabled(position: Int) = !values[position].truncated
-                    }
-                    values.forEachIndexed { index, value -> setItemChecked(index, value in selected) }
-                }
-                val builder = AlertDialog.Builder(requireContext())
-                    .setTitle(getString(R.string.sqlite_filter_title, spec.name))
-                    .setNegativeButton(R.string.dialog_cancel, null)
-                    .setNeutralButton(R.string.sqlite_filter_clear) { _, _ -> viewModel.sqliteFilter(node, column, emptyList()) }
-                    .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                        viewModel.sqliteFilter(node, column, values.filterIndexed { index, _ -> list.isItemChecked(index) })
-                    }
-                if (values.isEmpty()) builder.setMessage(R.string.sqlite_no_rows) else builder.setView(list)
-                loading.setOnDismissListener(null)
-                loading.dismiss()
-                builder.show()
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { toast(e.message?.takeIf { message -> message.isNotBlank() } ?: getString(R.string.sqlite_read_failed)) }
-            finally { loading.setOnDismissListener(null); loading.dismiss() }
-        }
-    }
-
-    private var sqliteCellJob: kotlinx.coroutines.Job? = null
-    private var sqliteRowDrawer: SqliteRowDrawer? = null
-    private var sqliteBlobSelection: ((XFile) -> Unit)? = null
-    private val sqliteBlobPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val selected = sqliteBlobSelection
-        sqliteBlobSelection = null
+    private val sqliteBlobPicker: androidx.activity.result.ActivityResultLauncher<Intent> = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val selected = sqlite.sqliteBlobSelection
+        sqlite.sqliteBlobSelection = null
         if (result.resultCode != Activity.RESULT_OK || selected == null) return@registerForActivityResult
         val data = result.data ?: return@registerForActivityResult
         val scheme = data.getStringExtra(PickerActivity.EXTRA_PICKED_SCHEME) ?: return@registerForActivityResult
@@ -3151,129 +2888,25 @@ class PaneFragment : Fragment() {
         selected(XFile(scheme, path, false, displayName = data.getStringExtra(PickerActivity.EXTRA_PICKED_NAME)))
     }
 
-    private val saveAsDialog = SaveAsDialog(this)
-
-    private fun exportSqliteCsv(node: SqliteNode) {
-        val columns = node.state.table.visibleColumns.map { it.name }
-        val selected = BooleanArray(columns.size) { true }
-        val dialog = AlertDialog.Builder(requireContext())
-            .setTitle(R.string.sqlite_export_columns)
-            .setMultiChoiceItems(columns.toTypedArray(), selected) { alert, _, _ ->
-                (alert as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = selected.any { it }
-            }
-            .setNeutralButton(R.string.action_select_all, null)
-            .setNegativeButton(R.string.dialog_cancel, null)
-            .setPositiveButton(R.string.sqlite_export_csv) { _, _ ->
-                val names = columns.filterIndexed { index, _ -> selected[index] }.toSet()
-                val writer = viewModel.sqliteCsvWriter(node, names) ?: return@setPositiveButton
-                val name = if (node.state.execution == null) node.state.table.name else getString(R.string.sqlite_sql_result)
-                saveAsDialog.offerStream(name.take(100) + ".csv", write = writer) {
-                    viewModel.refreshOnResume()
-                    host?.siblingOf(this@PaneFragment)?.viewModel?.refreshOnResume()
-                }
-            }.create()
-        dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = selected.any { it }
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            val checked = !selected.all { it }
-            selected.indices.forEach { index ->
-                selected[index] = checked
-                dialog.listView.setItemChecked(index, checked)
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = checked
-        }
-    }
-
-    private fun showSqliteCell(node: SqliteDataNode, row: Int, column: Int) {
-        sqliteCellJob?.cancel()
-        sqliteCellJob = viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val draft = try {
-                    viewModel.sqliteRowEditor(node, row)
-                } catch (_: android.database.sqlite.SQLiteBlobTooBigException) {
-                    null
-                }
-                if (draft != null) {
-                    openSqliteRowDrawer(node, column, draft)
-                    return@launch
-                }
-                openSqliteCellDetails(node, row, column)
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { toast(e.message?.takeIf { it.isNotBlank() } ?: getString(R.string.sqlite_read_failed)) }
-        }
-    }
-
-    private fun showNewSqliteRow(node: SqliteNode, column: Int = 0) {
-        sqliteCellJob?.cancel()
-        sqliteCellJob = viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val draft = viewModel.sqliteNewRowEditor(node) ?: return@launch
-                openSqliteRowDrawer(node, column, draft)
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { toast(e.message?.takeIf { it.isNotBlank() } ?: getString(R.string.sqlite_read_failed)) }
-        }
-    }
-
-    private fun openSqliteRowDrawer(node: SqliteNode, column: Int, draft: SqliteRowDraft) {
-        sqliteRowDrawer?.dismiss()
-        sqliteRowDrawer = SqliteRowDrawer(requireActivity(), viewLifecycleOwner, viewLifecycleOwner.lifecycleScope,
-            node.state.table, column, draft,
-            pickFile = { selected ->
-                sqliteBlobSelection = selected
-                try {
-                    sqliteBlobPicker.launch(PickerActivity.pathIntentAny(
-                        requireContext(), getString(R.string.sqlite_blob_select_file)))
-                } catch (e: Exception) {
-                    sqliteBlobSelection = null
-                    throw e
-                }
-            },
-            openBlob = { title, bytes ->
-                showSqliteBlob(title, bytes.size.toLong()) { offset, count ->
-                    val start = offset.toInt()
-                    bytes.copyOfRange(start, start + count)
-                }
-            })
-    }
-
-    private suspend fun openSqliteCellDetails(node: SqliteDataNode, row: Int, column: Int) {
-        val value = viewModel.sqliteCell(node, row, column) ?: return
-        val title = node.state.table.visibleColumns[column].name
-        if (value.kind == 'b') {
-            val reader = viewModel.sqliteBlobReader(node, row, column, value.length) ?: return
-            showSqliteBlob(title, value.length, reader)
-        } else SqliteCellDialog.show(requireContext(), title, value)
-    }
-
-    private fun showSqliteBlob(title: String, size: Long, reader: suspend (Long, Int) -> ByteArray) {
-        SqliteBlobDialog.show(requireContext(), title, size, viewLifecycleOwner.lifecycleScope,
-            onSave = {
-                saveAsDialog.offer(title.take(60) + ".bin", size, reader) {
-                    viewModel.refreshOnResume()
-                    host?.siblingOf(this@PaneFragment)?.viewModel?.refreshOnResume()
-                }
-            }, read = reader)
-    }
-
     private fun onLongClick(node: PaneViewModel.Node) {
         when (node) {
-            is SqliteQueryNode -> sqliteQueryMenu(node)
-            is SqliteSearchNode -> sqliteSearchMenu(node)
+            is SqliteQueryNode -> sqlite.sqliteQueryMenu(node)
+            is SqliteSearchNode -> sqlite.sqliteSearchMenu(node)
             is SqliteTableNode -> {
                 val actions = ArrayList<MenuAct>()
                 if (viewModel.canInsertSqliteRow(node)) {
-                    actions.item(getString(R.string.sqlite_add_row), R.drawable.ic_add) { showNewSqliteRow(node) }
+                    actions.item(getString(R.string.sqlite_add_row), R.drawable.ic_add) { sqlite.showNewSqliteRow(node) }
                 }
                 actions.item(getString(R.string.sqlite_sql_query), R.drawable.ic_terminal) {
                     val source = adapter.currentList.filterIsInstance<PaneViewModel.FileNode>()
                         .firstOrNull { it.key == node.owner } ?: return@item
-                    promptSqliteSql(source, table = node.state.table.name)
+                    sqlite.promptSqliteSql(source, table = node.state.table.name)
                 }
-                actions.item(getString(R.string.sqlite_export_csv), R.drawable.ic_save) { exportSqliteCsv(node) }
+                actions.item(getString(R.string.sqlite_export_csv), R.drawable.ic_save) { sqlite.exportSqliteCsv(node) }
                 actions.item(getString(R.string.action_search), R.drawable.ic_search) {
                     val source = adapter.currentList.filterIsInstance<PaneViewModel.FileNode>()
                         .firstOrNull { it.key == node.owner } ?: return@item
-                    promptSqliteSearch(source, node.state.query ?: lastSqliteQuery, node.state.table.name)
+                    sqlite.promptSqliteSearch(source, node.state.query ?: sqlite.lastSqliteQuery, node.state.table.name)
                 }
                 actions.item(getString(R.string.file_info), R.drawable.ic_info) {
                     viewModel.sqliteCommand(node, SqliteCommand.PROPERTIES)
@@ -3409,8 +3042,8 @@ class PaneFragment : Fragment() {
             actions.entryItem(EntryMenuItem.REFRESH) { viewModel.refreshNode(node) }
         }
         if (viewModel.isSqlite(node.file, node.key)) {
-            actions.item(getString(R.string.sqlite_sql_query), R.drawable.ic_terminal) { promptSqliteSql(node) }
-            actions.entryItem(EntryMenuItem.SEARCH) { promptSqliteSearch(node) }
+            actions.item(getString(R.string.sqlite_sql_query), R.drawable.ic_terminal) { sqlite.promptSqliteSql(node) }
+            actions.entryItem(EntryMenuItem.SEARCH) { sqlite.promptSqliteSearch(node) }
         }
         if (OpenFiles.isInstallable(node.file)) {
             actions.item(getString(R.string.open_as_archive), R.drawable.ic_file_archive) {
@@ -4492,12 +4125,9 @@ class PaneFragment : Fragment() {
         mapTarget = null
         mapStack.clear()
         mapSelected.clear()
-        sqliteBlobSelection = null
-        sqliteRowDrawer?.dismiss()
-        sqliteRowDrawer = null
+        sqlite.destroyView()
         renderedPath = null
         pathSegmentTouch = null
-        saveAsDialog.destroy()
         treeIndentation?.dispose()
         treeIndentation = null
         com.twig.app.WebsiteStore.preferences(requireContext()).unregisterOnSharedPreferenceChangeListener(websiteListener)
