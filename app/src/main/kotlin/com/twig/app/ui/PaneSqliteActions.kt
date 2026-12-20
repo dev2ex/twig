@@ -1,11 +1,12 @@
 package com.twig.app.ui
 
-import android.content.Intent
+import android.app.Activity
 import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.twig.app.R
@@ -18,7 +19,6 @@ internal class PaneSqliteActions(
     private val pane: PaneFragment,
     private val rows: () -> List<PaneViewModel.Node>,
     private val scrollToQuery: (String) -> Unit,
-    private val pickBlob: (Intent) -> Unit,
 ) {
     fun promptSqliteSql(node: PaneViewModel.FileNode, initial: String? = null, table: String? = null) {
         val history = com.twig.app.sqlite.SqliteQueryHistory(pane.requireContext())
@@ -286,7 +286,17 @@ internal class PaneSqliteActions(
 
     private var sqliteCellJob: kotlinx.coroutines.Job? = null
     private var sqliteRowDrawer: SqliteRowDrawer? = null
-    var sqliteBlobSelection: ((XFile) -> Unit)? = null
+    private var sqliteBlobSelection: ((XFile) -> Unit)? = null
+    private val sqliteBlobPicker = pane.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val selected = sqliteBlobSelection
+        sqliteBlobSelection = null
+        if (result.resultCode != Activity.RESULT_OK || selected == null) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        val scheme = data.getStringExtra(PickerActivity.EXTRA_PICKED_SCHEME) ?: return@registerForActivityResult
+        val path = data.getStringExtra(PickerActivity.EXTRA_PICKED_PATH) ?: return@registerForActivityResult
+        selected(XFile(scheme, path, false, displayName = data.getStringExtra(PickerActivity.EXTRA_PICKED_NAME)))
+    }
+
     private val saveAsDialog = SaveAsDialog(pane)
 
     fun exportSqliteCsv(node: SqliteNode) {
@@ -357,7 +367,7 @@ internal class PaneSqliteActions(
             pickFile = { selected ->
                 sqliteBlobSelection = selected
                 try {
-                    pickBlob(PickerActivity.pathIntentAny(
+                    sqliteBlobPicker.launch(PickerActivity.pathIntentAny(
                         pane.requireContext(), pane.getString(R.string.sqlite_blob_select_file)))
                 } catch (e: Exception) {
                     sqliteBlobSelection = null

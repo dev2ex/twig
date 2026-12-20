@@ -95,9 +95,7 @@ class StripWriteActionsTest {
             condition = com.twig.app.sqlite.SqliteCondition.parse("= 'abc'"))))
         fun latest() = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
         fun menu(state: SqliteTableState): List<MenuAct> {
-            ReflectionHelpers.callInstanceMethod<Unit>(pane0(), "showSqliteFilter",
-                ReflectionHelpers.ClassParameter.from(SqliteDataNode::class.java, SqliteDataNode("db", 1, state)),
-                ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType!!, 0))
+            pane0().sqlite.showSqliteFilter(SqliteDataNode("db", 1, state), 0)
             val dialog = latest()
             return (0 until dialog.listView.adapter.count).map { dialog.listView.adapter.getItem(it) as MenuAct }
                 .also { dialog.dismiss() }
@@ -139,8 +137,7 @@ class StripWriteActionsTest {
         val table = com.twig.app.sqlite.SqliteTable("entries", "", columns,
             com.twig.app.sqlite.SqliteIdentity(null, emptyList()))
         val node: SqliteNode = SqliteTableNode("db", 1, SqliteTableState(table))
-        ReflectionHelpers.callInstanceMethod<Unit>(pane0(), "exportSqliteCsv",
-            ReflectionHelpers.ClassParameter.from(SqliteNode::class.java, node))
+        pane0().sqlite.exportSqliteCsv(node)
         val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
         idle()
         dialog.listView.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
@@ -206,8 +203,7 @@ class StripWriteActionsTest {
         databaseMenu.dismiss()
         val history = com.twig.app.sqlite.SqliteQueryHistory(activity)
         history.remember(database.file, "SELECT 42")
-        pane.javaClass.getDeclaredMethod("promptSqliteSql", PaneViewModel.FileNode::class.java, String::class.java, String::class.java)
-            .apply { isAccessible = true }.invoke(pane, database, null, null)
+        pane.sqlite.promptSqliteSql(database)
         val recentEditor = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
         fun findInput(view: View): android.widget.EditText? = when (view) {
             is android.widget.EditText -> view
@@ -510,10 +506,10 @@ class StripWriteActionsTest {
             assertStrip(id, false)
         }
 
-        ReflectionHelpers.setField(pane, "mapMode", true)
+        ReflectionHelpers.setField(pane.treemap, "mapMode", true)
         activity.onClipTargetChanged()
         assertStrip(R.id.as_map, true) // The same button exits the map, even without a directory target.
-        ReflectionHelpers.setField(pane, "mapMode", false)
+        ReflectionHelpers.setField(pane.treemap, "mapMode", false)
         activity.onClipTargetChanged()
         assertStrip(R.id.as_map, false)
 

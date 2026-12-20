@@ -370,8 +370,7 @@ class TrashUiTest {
                     waitFor { host.right.viewModel.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.name == original.name } }
                 }
                 val previous = ShadowDialog.getLatestDialog()
-                org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(host.left, "longClickFile",
-                    org.robolectric.util.ReflectionHelpers.ClassParameter.from(PaneViewModel.FileNode::class.java, trashRoot(host.left)!!))
+                host.left.fileMenu.longClickFile(trashRoot(host.left)!!)
                 val menu = dialogAfter(previous)
                 val index = (0 until menu.listView.adapter.count).single {
                     menu.listView.adapter.getItem(it).toString() == app.getString(R.string.trash_empty)
@@ -432,9 +431,8 @@ class TrashUiTest {
             vm.toggle(rootNode)
             waitFor { vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.name == original.name } }
             val fileNode = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.file.name == original.name }
-            val longClick = PaneFragment::class.java.getDeclaredMethod("longClickFile", PaneViewModel.FileNode::class.java).apply { isAccessible = true }
             val previous = ShadowDialog.getLatestDialog()
-            longClick.invoke(fragment, fileNode)
+            fragment.fileMenu.longClickFile(fileNode)
             val menu = dialogAfter(previous)
             val labels = (0 until menu.listView.adapter.count).map { menu.listView.adapter.getItem(it).toString() }
             listOf(R.string.trash_restore, R.string.file_info, R.string.strip_copy, R.string.strip_compress,
@@ -449,7 +447,7 @@ class TrashUiTest {
             val info = vm.state.value.rows.filterIsInstance<PaneViewModel.InfoNode>().single()
             assertEquals(original.path, info.details!!.sections.first().rows.toMap()[app.getString(R.string.trash_original_path)])
             val dirNode = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().single { it.file.name == folder.name }
-            longClick.invoke(fragment, dirNode)
+            fragment.fileMenu.longClickFile(dirNode)
             val dirMenu = dialogAfter(menu)
             val dirLabels = (0 until dirMenu.listView.adapter.count).map { dirMenu.listView.adapter.getItem(it).toString() }
             listOf(R.string.file_info, R.string.action_refresh, R.string.action_search, R.string.strip_map,
@@ -463,7 +461,7 @@ class TrashUiTest {
                 files = EntryMenuItem.hiddenByDefault(folder = false),
                 folders = EntryMenuItem.hiddenByDefault(folder = true) + EntryMenuItem.COPY.name,
             )
-            longClick.invoke(fragment, dirNode)
+            fragment.fileMenu.longClickFile(dirNode)
             val configuredMenu = dialogAfter(dirMenu)
             val menuAdapter = configuredMenu.listView.adapter
             val configuredLabels = (0 until menuAdapter.count).map { menuAdapter.getItem(it).toString() }

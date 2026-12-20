@@ -17,7 +17,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.twig.app.MainActivity
 import com.twig.app.Prefs
 import com.twig.app.R
-import com.twig.app.index.IndexFilter
 import com.twig.core.XFile
 import com.twig.core.FsRegistry
 import com.twig.core.isWritableDir
@@ -203,13 +202,7 @@ class IndexSearchUiTest {
     @Test fun searchRangeFieldsRestoreIndependentEditableBounds() {
         Prefs.setDateFormat(activity, 2)
         val filter = searchFilters(minBytes = 1024, to = LocalDate.of(2026, 10, 12))
-        ReflectionHelpers.callInstanceMethod<Unit>(
-            pane, "promptSearch",
-            ReflectionHelpers.ClassParameter.from(XFile::class.java, XFile("file", "/", true)),
-            ReflectionHelpers.ClassParameter.from(String::class.java, "*.jpg"),
-            ReflectionHelpers.ClassParameter.from(IndexFilter::class.java, filter),
-            ReflectionHelpers.ClassParameter.from(Pair::class.java, "1.00K" to ""),
-        )
+        pane.promptSearch(XFile("file", "/", true), "*.jpg", filter, "1.00K" to "")
         val search = ShadowDialog.getLatestDialog() as AlertDialog
         try {
             val views = (search.window!!.decorView as ViewGroup).descendants.toList()

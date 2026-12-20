@@ -43,9 +43,32 @@ list in Main and both pickers, independently of toolbar placement and path-bar h
 Its settings row follows single-pane path-bar hiding; it participates in `uiSignature`
 and configuration backups.
 
+## Pane responsibilities
+
+`PaneViewModel` owns expansion, navigation, row identity and state publication.
+`PaneProperties` and `PaneSearch` own their jobs and caches. The tree chooses which
+occurrence gets attached rows, then reports the remaining owners after each rebuild.
+An index reload can temporarily hide a search owner without cancelling its search.
+`PaneArchive` resolves archive hosts and cached copies. The view model still decides
+whether an asynchronous expansion may land. `PaneMedia` builds viewer lists and
+tracks, and `PaneHistory` maps persistent locations to history entries.
+
+`PaneFragment` connects the current view, adapter and host to the pane actions.
+`PaneFileMenu` and `PaneSourceMenu` build menus. File opening and viewer return
+state live in `PaneFileOpener`. File changes, transfers and archive dialogs live in
+`PaneFileActions`, `PaneTransfer` and `PaneArchiveActions`. The two transfer paths
+share the destination draft and session UI. Destroying a view detaches that UI
+while the session continues.
+
+`PaneSearchDialog` collects filters for live and indexed searches.
+`PaneSqliteActions` owns SQL, filter, export and row editor interactions.
+`PaneCommandDialog` handles command setup and script picking.
+Register activity results in a stable order during
+fragment construction, including launchers owned by its action objects.
+
 ## Tree navigation and protected branches
 
-`PaneViewModel` owns the navigation stack and tree expansion; `FileAdapter` renders rows.
+`FileAdapter` renders the visible rows.
 Tapping the path bar reveals horizontally scrollable path buttons; its source icon toggles
 the compact display; clicking a tree node also restores it. Buttons have square corners,
 fill the bar height, omit slash separators and prefer display aliases. Only the selected
@@ -264,7 +287,7 @@ Grid view (independent of the thumbnail preference): the same RecyclerView switc
 a `GridLayoutManager` and mixes spans — ordinary rows take a full span, file cells take
 one column, and the column count adapts to the pane width / 96dp. Directories and
 expandable items (archives) always take a full row, and tree expansion logic is
-unchanged. Group sorting lives in `PaneViewModel.sortList` and applies when the
+unchanged. Group sorting lives in `PaneDirectoryViews.sortFiles` and applies when the
 thumbnail master switch is on or grid view is on, except in List · Compact:
 the folder group follows the chosen position, and files are grouped as
 expandable archives (in the "All files" grid), files with thumbnail support, then
@@ -324,10 +347,10 @@ even when the file row opens in a saved external app.
 
 Space map (SpaceSniffer-style treemap): `TreemapView` (hand-written squarified layout;
 pinch zoom is a geometric transform and the font size stays fixed, so zooming in simply
-reveals more labels) + `TreemapScanner`, **embedded inside PaneFragment** (mapMode
-replaces the tree in place, it is not a new screen). The back key is routed through
+reveals more labels) + `TreemapScanner`. `PaneTreemap` manages scans, navigation and
+tile selection while the map replaces the tree in place. The back key is routed through
 `MainActivity.onBackPressed → activePane().handleBack()` (up one level / exit); the
-block menu and the tree's long-press menu share `commonFileActions`; "Select" on the map
+block menu and the tree's long-press menu share `PaneFileMenu.commonFileActions`. "Select" on the map
 stores its multi-selection in `mapSelected`, and the sidebar's copy/move/delete prefer
 it via `selectionOrCurrent()`; "Show on the other side" is
 `PaneViewModel.revealPath`, expanding level by level (local and connected server

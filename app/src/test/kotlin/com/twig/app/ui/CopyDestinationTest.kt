@@ -44,11 +44,7 @@ class CopyDestinationTest {
     private fun dialog() = confirmation().requireDialog() as AlertDialog
     private fun open(move: Boolean = false, movable: Boolean = true, immediate: Boolean = false,
                      files: List<XFile> = listOf(entry(source)), sourceSide: Int = 0) {
-        ReflectionHelpers.callInstanceMethod<Void>(pane(sourceSide), "performCopy",
-            ReflectionHelpers.ClassParameter.from(List::class.java, files),
-            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, move),
-            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, movable),
-            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, immediate))
+        pane(sourceSide).transfer.performCopy(files, move, movable, immediate)
         pane(sourceSide).childFragmentManager.executePendingTransactions()
         idle()
     }
@@ -81,10 +77,7 @@ class CopyDestinationTest {
 
     private fun openCompression(files: List<XFile> = listOf(entry(source)), immediate: Boolean = false,
                                 allowMove: Boolean = true) {
-        ReflectionHelpers.callInstanceMethod<Void>(pane(), "performCompress",
-            ReflectionHelpers.ClassParameter.from(List::class.java, files),
-            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, allowMove),
-            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, immediate))
+        pane().archiveActions.performCompress(files, allowMove, immediate)
         pane().childFragmentManager.executePendingTransactions()
         idle()
     }
@@ -311,10 +304,7 @@ class CopyDestinationTest {
         })
         try {
             val file = entry(archive)
-            ReflectionHelpers.callInstanceMethod<Void>(pane(), "performExtract",
-                ReflectionHelpers.ClassParameter.from(XFile::class.java, file),
-                ReflectionHelpers.ClassParameter.from(XFile::class.java, file),
-                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+            pane().archiveActions.performExtract(file)
             idle()
             assertTrue(entered.await(5, TimeUnit.SECONDS))
             val loading = org.robolectric.shadows.ShadowDialog.getLatestDialog() as AlertDialog
