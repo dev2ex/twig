@@ -86,6 +86,11 @@ in the task references below.
 ## Conventions
 
 - **Size first**: avoid heavyweight dependencies; measure APK impact before adding one.
+- **Code organization**: group code by responsibility and keep tightly coupled
+  state transitions together. Extend existing components when the feature fits.
+  Extract a component when it owns distinct state, a lifecycle or substantial
+  self-contained logic. Avoid splitting files to meet a line count, adding layers
+  of forwarding methods or widening visibility just to move code between files.
 - **Filesystem APIs**: `resolve()` navigates and may return an optimistic stub;
   `stat()` reads real metadata; `exists()` tests existence. For many entries in one
   directory, list once. Match paths rather than display names. Never interpret a
