@@ -69,6 +69,9 @@ uses `tools/verify-apk.py` before publishing. Stable releases use `tools/release
 
 ## Build environment
 
+- API 36 releases use Gradle 8.13, Android Gradle Plugin 8.13.2 with its bundled
+  R8 8.13.19, and Kotlin 2.3.21. Use JDK 17 for release builds.
+
 - Install JDK 21 for `:app` JVM tests. Gradle selects it for the test worker so
   Robolectric can run Android 16 (API 36). App compilation still targets Java 17.
   The first test run for an SDK needs network access to download its Android jar.

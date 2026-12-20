@@ -117,9 +117,9 @@ class FileIndexScaleTest {
             val repo = store.open(source)
             repo.db.transaction {
                 repo.db.execSQL("""INSERT INTO index_directories(id,path,name,present,listing_state,scan_state,direct_dirs,total_dirs,total_files,total_bytes)
-                    VALUES(1,'/','/',1,1,1,2,?, ?, ?)""", arrayOf(directories+2, directories, directories*10L))
+                    VALUES(1,'/','/',1,1,1,2,?, ?, ?)""", arrayOf<Number>(directories+2, directories, directories*10L))
                 repo.db.execSQL("""INSERT INTO index_directories(id,path,name,parent_id,present,listing_state,scan_state,direct_dirs,total_dirs,total_files,total_bytes)
-                    VALUES(2,'/tree','tree',1,1,1,1,?,?,?,?)""", arrayOf(directories,directories,directories,directories*10L))
+                    VALUES(2,'/tree','tree',1,1,1,1,?,?,?,?)""", arrayOf<Number>(directories,directories,directories,directories*10L))
                 repo.db.execSQL("""WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<?)
                     INSERT INTO index_directories(id,path,name,parent_id,present,listing_state,scan_state,direct_files,direct_bytes,total_files,total_bytes)
                     SELECT x+2,'/tree/d-'||x,'d-'||x,2,1,1,1,1,10,1,10 FROM n""", arrayOf(directories))

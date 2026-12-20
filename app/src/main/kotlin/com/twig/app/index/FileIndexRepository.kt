@@ -75,7 +75,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                     arrayOf(IndexAttempt.RUNNING.ordinal.toString())).use { c -> buildList { while(c.moveToNext()) add(c.getLong(0)) } }
                 for (directoryId in interrupted) db.execSQL("UPDATE index_directories SET interrupted=1 WHERE id=?", arrayOf(directoryId))
                 db.execSQL("UPDATE index_records SET state=?,finished_ms=? WHERE state=?",
-                    arrayOf(IndexAttempt.INTERRUPTED.ordinal, now(), IndexAttempt.RUNNING.ordinal))
+                    arrayOf<Number>(IndexAttempt.INTERRUPTED.ordinal, now(), IndexAttempt.RUNNING.ordinal))
                 val unfinished = db.rawQuery("SELECT id FROM index_directories WHERE refresh_run IS NOT NULL", null).use {
                     buildList { while (it.moveToNext()) add(it.getLong(0)) }
                 }
@@ -269,7 +269,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                     portable.copy(root, rootId, ++nextRun, validate)
                     // Imported task success must describe the imported root's actual coverage,
                     // even when a server record incorrectly claims a complete attempt.
-                    db.execSQL("UPDATE index_records SET state=? WHERE directory_id=?", arrayOf(sourceState.ordinal, rootId))
+                    db.execSQL("UPDATE index_records SET state=? WHERE directory_id=?", arrayOf<Number>(sourceState.ordinal, rootId))
                     ids.clear()
                     recomputeAffected(listOf(rootId))
                     if (!withinBudget()) throw IndexImportException(com.twig.app.R.string.index_import_limit)
@@ -402,7 +402,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                     SELECT parent_id FROM index_directories WHERE id=? AND parent_id IS NOT NULL
                     UNION SELECT d.parent_id FROM index_directories d JOIN ancestors a ON d.id=a.id WHERE d.parent_id IS NOT NULL
                     ) UPDATE index_directories SET scan_state=? WHERE id IN (SELECT id FROM ancestors)""",
-                    arrayOf(rootId, IndexScanState.INTERRUPTED.ordinal))
+                    arrayOf<Number>(rootId, IndexScanState.INTERRUPTED.ordinal))
             }
             writers[writer.jobId] = writer
             trackScope(writer, root.key)
@@ -442,7 +442,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         require(directoryId !in writer.completedDirectories) { "Directory already listed" }
         if (writer.openDirectories.add(directoryId)) db.execSQL(
             "UPDATE index_directories SET refresh_run=?,listing_state=?,interrupted=1 WHERE id=?",
-            arrayOf(writer.jobId, IndexListing.PARTIAL.ordinal, directoryId))
+            arrayOf<Number>(writer.jobId, IndexListing.PARTIAL.ordinal, directoryId))
         return directoryId
     }
     internal fun observe(writer: FileIndexWriter, entries: List<Pair<String, IndexEntry>>) {
@@ -490,8 +490,8 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         for (child in subtree) {
             db.delete("index_entries", "directory_id=?", arrayOf(child.toString()))
             db.execSQL("UPDATE index_directories SET present=0,refresh_run=NULL,scan_state=?,listing_state=? WHERE id=?",
-                arrayOf(IndexScanState.UNVISITED.ordinal, IndexListing.UNVISITED.ordinal, child))
-            db.execSQL("UPDATE index_records SET state=?,finished_ms=? WHERE directory_id=?", arrayOf(IndexAttempt.INTERRUPTED.ordinal, now(), child))
+                arrayOf<Number>(IndexScanState.UNVISITED.ordinal, IndexListing.UNVISITED.ordinal, child))
+            db.execSQL("UPDATE index_records SET state=?,finished_ms=? WHERE directory_id=?", arrayOf<Number>(IndexAttempt.INTERRUPTED.ordinal, now(), child))
         }
         return true
     }
@@ -511,7 +511,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 for (child in excluded) pruneUnrecordedExcluded(writer, child)
             }
             db.execSQL("UPDATE index_directories SET refresh_run=NULL,listing_state=?,listed_ms=?,interrupted=? WHERE id=?",
-                arrayOf(listing.ordinal, time, if (listing == IndexListing.PARTIAL) 1 else 0, directoryId))
+                arrayOf<Number>(listing.ordinal, time, if (listing == IndexListing.PARTIAL) 1 else 0, directoryId))
             writer.openDirectories.remove(directoryId); writer.completedDirectories.add(directoryId)
             recompute(directoryId)
         }
@@ -571,7 +571,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             val rootId = id(writer.rootKey) ?: error("Scan root unavailable")
             for (directoryId in writer.openDirectories) {
                 db.execSQL("UPDATE index_directories SET refresh_run=NULL,listing_state=?,interrupted=1 WHERE id=? AND refresh_run=?",
-                    arrayOf(IndexListing.PARTIAL.ordinal, directoryId, writer.jobId))
+                    arrayOf<Number>(IndexListing.PARTIAL.ordinal, directoryId, writer.jobId))
             }
             if (writer.retainCompletedRoot) for (directoryId in writer.observedDirectories) if (directoryId !in writer.completedDirectories) {
                 // Old complete rows are not evidence that this traversal visited a queued child.
@@ -592,7 +592,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 else -> IndexAttempt.LIMITED
             }
             db.execSQL("UPDATE index_records SET state=?,finished_ms=? WHERE directory_id=? AND run_id=?",
-                arrayOf(result.ordinal, now(), rootId, writer.jobId))
+                arrayOf<Number>(result.ordinal, now(), rootId, writer.jobId))
             if (result == IndexAttempt.COMPLETE) removeRebuiltSubtaskRecords(writer.rootKey, writer)
         }
         removeWriter(writer)
@@ -883,7 +883,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
         write {
             db.delete("index_entries", null, null)
             db.execSQL("UPDATE index_directories SET present=0,refresh_run=NULL,scan_state=?", arrayOf(IndexScanState.UNVISITED.ordinal))
-            db.execSQL("UPDATE index_records SET state=?,finished_ms=?", arrayOf(IndexAttempt.CANCELLED.ordinal, now()))
+            db.execSQL("UPDATE index_records SET state=?,finished_ms=?", arrayOf<Number>(IndexAttempt.CANCELLED.ordinal, now()))
         }
     }
     internal fun retire(onIdle: () -> Unit) = lock.withLock {

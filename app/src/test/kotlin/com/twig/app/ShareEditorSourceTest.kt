@@ -54,7 +54,7 @@ class ShareEditorSourceTest {
         override fun getType(uri: Uri) = "text/plain"
         override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?) =
             MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, Document.COLUMN_FLAGS)).apply {
-                addRow(arrayOf("external.txt", if (unknownSize) null else file.length(), documentFlags))
+                addRow(arrayOf<Any?>("external.txt", if (unknownSize) null else file.length(), documentFlags))
             }
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
             if (mode != "r") writeOpens++

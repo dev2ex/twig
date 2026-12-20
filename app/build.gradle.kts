@@ -69,6 +69,10 @@ val languages = providers.gradleProperty("languages").orNull?.let { value ->
     }
 }
 
+kotlin {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}
+
 android {
     namespace = "com.twig.app"
     compileSdk = 36
@@ -180,10 +184,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true // required by the jellyfin ffmpeg decoder
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     // ★ AGP puts a "Dependency metadata" blob in the APK signing block by default —

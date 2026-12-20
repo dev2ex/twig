@@ -523,7 +523,7 @@ class AndroidDataAccessTest {
                             Document.COLUMN_FLAGS -> Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_DELETE or
                                 Document.FLAG_SUPPORTS_RENAME or if (f.isDirectory) Document.FLAG_DIR_SUPPORTS_CREATE else 0
                             else -> null
-                        } }.toTypedArray())
+                        } }.toTypedArray<Any?>())
                 }
             }
         }
