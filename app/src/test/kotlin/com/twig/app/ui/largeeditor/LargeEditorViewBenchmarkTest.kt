@@ -128,7 +128,7 @@ class LargeEditorViewBenchmarkTest {
                                     root = if (method == "native-window" || method == "unified-native")
                                         LargeTextView(activity).apply {
                                             this.wrap = wrap; documentSize = content.size
-                                            globalSelectionEnabled = method == "unified-native"; allowSelectAll = full
+                                            globalSelectionEnabled = method == "unified-native"
                                             if (unified) reserveLineNumberWidth(1L + sampleBytes.count { it == 10.toByte() })
                                             show(page, encoding)
                                         }

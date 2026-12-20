@@ -46,6 +46,8 @@ class LargeEditorSessionTest {
     @Test fun `local line scanning survives edits save undo and redo without rebuilding original counts`() {
         file.writeText("row\r\n".repeat(40000))
         work { open(file.path, Charsets.UTF_8) }
+        assertFalse(session.lineScanRunning.value)
+        session.startLineScan()
         awaitIndexing()
         assertEquals(40001L, work { lineLocation(document.size).number })
         work { edit(0, 0, "中\n"); saveOptimized() }
@@ -81,6 +83,8 @@ class LargeEditorSessionTest {
             assertFalse(session.lineScanRunning.value)
             assertNull(work { lineLocation(document.size).number })
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(com.twig.core.edit.LineIndex.Jump.NeedsScan,
+                work { jumpToLine(150000, false) { true } })
             assertEquals(65536L, downloaded.get())
             work { window(document.size - 8192) }
             assertNull(work { lineLocation(document.size).number })

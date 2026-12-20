@@ -312,8 +312,31 @@ class LargeTextSelectionTest {
         }
     }
 
+    @Test fun `Ctrl Shift Home keeps a remote anchor beyond the visible window`() = withView("local text") { view ->
+        view.globalSelectionEnabled = true
+        val anchor = 5L shl 30
+        view.documentSize = anchor + 10
+        view.selectRange(anchor, 4)
+        val flags = android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_SHIFT_ON
+        assertTrue(view.moveToLocalEdge(false, flags))
+        assertEquals(0L to anchor, view.selectedBytes)
+        assertEquals(anchor, view.selectionAnchor)
+        assertEquals(0L, view.caretByte)
+    }
+
+    @Test fun `select all spans a multi gigabyte document without selecting the BOM`() = withView("local text") { view ->
+        view.globalSelectionEnabled = true
+        view.documentSize = 10L shl 30
+        view.bom = 3
+        view.onDocumentAction = { _, _, _ -> fail("Unexpected edit") }
+        assertTrue(view.action(android.R.id.selectAll))
+        assertEquals(3L to view.documentSize, view.selectedBytes)
+        assertEquals(3L, view.selectionAnchor)
+        draw(view).recycle()
+    }
+
     @Test fun `document selection survives window navigation and IME replacement uses the complete range`() = withView("local text") { view ->
-        view.globalSelectionEnabled = true; view.allowSelectAll = true; view.documentSize = 50000
+        view.globalSelectionEnabled = true; view.documentSize = 50000
         val operations = ArrayList<Triple<Int, Pair<Long, Long>, String?>>()
         view.onDocumentAction = { id, range, text -> operations.add(Triple(id, range, text)) }
         view.show(TextWindow.fromText(1000, "middle text", Charsets.UTF_8), Charsets.UTF_8)

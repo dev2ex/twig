@@ -1306,6 +1306,9 @@
     <string name="editor_not_found">找不到符合項目</string>
     <string name="editor_search_wrapped">搜尋已從另一端繼續。</string>
     <string name="editor_replace_one_label">取代</string>
+    <string name="editor_go_line">跳至行</string>
+    <string name="editor_jump_remote">定位此行可能需要讀取整個遠端檔案，是否繼續？</string>
+    <string name="editor_last_line">最後一行 %1$d</string>
     <string name="editor_index_lines">建立行號索引</string>
     <string name="editor_index_cancel">停止索引</string>
     <string name="editor_index_remote">要讀取整個遠端檔案（%1$s）以建立準確行號嗎？</string>

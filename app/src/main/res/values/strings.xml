@@ -1411,6 +1411,9 @@
     <string name="editor_not_found">No match found</string>
     <string name="editor_search_wrapped">Search wrapped to the other end</string>
     <string name="editor_replace_one_label">Replace</string>
+    <string name="editor_go_line">Go to line</string>
+    <string name="editor_jump_remote">Finding this line may read the entire remote file. Continue?</string>
+    <string name="editor_last_line">Last line %1$d</string>
     <string name="editor_index_lines">Build line index</string>
     <string name="editor_index_cancel">Stop indexing</string>
     <string name="editor_index_remote">Read the entire remote file (%1$s) to build accurate line numbers?</string>

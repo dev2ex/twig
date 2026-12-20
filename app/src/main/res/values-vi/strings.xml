@@ -1434,4 +1434,7 @@
     <string name="share_title">Chia sẻ</string>
     <string name="share_dir_menu">Chia sẻ</string>
     <string name="share_channel">Chia sẻ</string>
+    <string name="editor_go_line">Đi tới dòng</string>
+    <string name="editor_jump_remote">Có thể cần đọc toàn bộ tệp từ xa. Tiếp tục?</string>
+    <string name="editor_last_line">Dòng cuối %1$d</string>
 </resources>

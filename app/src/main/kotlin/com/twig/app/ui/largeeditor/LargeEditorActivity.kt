@@ -41,6 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import com.twig.core.edit.SaveKind
 import com.twig.core.edit.TextWindow
+import com.twig.core.edit.LineIndex.Jump
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -290,6 +291,11 @@ open class LargeEditorActivity : TwigActivity() {
             setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(); true }
         }
+        editor.onGoToLine = { promptLine(it) }
+        toolbar.menu.add(R.string.editor_go_line).setOnMenuItemClickListener {
+            promptLine(editor.quickModifiers and KeyEvent.META_SHIFT_ON != 0)
+            true
+        }
         toolbar.menu.add(R.string.editor_start).setOnMenuItemClickListener { load(0); true }
         toolbar.menu.add(R.string.editor_end).setOnMenuItemClickListener { loadEnd(); true }
         toolbar.menu.add(0, R.id.viewer_save_as, 0, R.string.save_as).setOnMenuItemClickListener {
@@ -358,7 +364,7 @@ open class LargeEditorActivity : TwigActivity() {
         }
         preview?.addActions(toolbar.menu)
         fastScroll.onDrag = { fraction, _ -> seekTo(fraction) }
-        editor.onViewportChanged = { syncScrollBar(); updateFollowingRows(); updateSearchHighlights(); updateScopeButton() }
+        editor.onViewportChanged = { updateSelectionSize(); syncScrollBar(); updateFollowingRows(); updateSearchHighlights(); updateScopeButton() }
         editor.onDelta = { start, end, text ->
             adjustSearchRange(start, end, TextCodec.encode(text, session.documentCharset)!!.size.toLong())
             invalidateSearch()
@@ -879,9 +885,90 @@ open class LargeEditorActivity : TwigActivity() {
         }
     }
 
-    private fun moveToEdge(end: Boolean) {
-        if (editor.moveToLocalEdge(end)) return
-        val flags = editor.quickModifiers
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && ::editor.isInitialized && session.initialized &&
+            !previewMode && !readOnlyVisible && !busy && searchPanel.visibility != View.VISIBLE) {
+            val flags = event.metaState or editor.quickModifiers
+            if (flags and KeyEvent.META_CTRL_ON != 0) when (event.keyCode) {
+                KeyEvent.KEYCODE_G -> { promptLine(flags and KeyEvent.META_SHIFT_ON != 0); return true }
+                KeyEvent.KEYCODE_A -> return editor.action(android.R.id.selectAll)
+                KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END -> {
+                    if (editor.finishComposition()) moveToEdge(event.keyCode == KeyEvent.KEYCODE_MOVE_END, flags)
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun promptLine(extend: Boolean) {
+        if (busy || previewMode || readOnlyVisible || !session.initialized || seekJob?.isActive == true ||
+            !editor.finishComposition()) return
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine()
+            hint = session.totalLineCount?.let { "1–$it" } ?: "1…"
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.editor_go_line).setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, null).show()
+        val ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        ok.isEnabled = false
+        input.doAfterTextChanged { ok.isEnabled = (it.toString().toLongOrNull() ?: 0) > 0 }
+        input.setOnEditorActionListener { _, _, _ -> if (ok.isEnabled) ok.performClick(); true }
+        ok.setOnClickListener {
+            dialog.dismiss()
+            jump(input.text.toString().toLong(), if (extend) editor.selectionAnchor else null,
+                !session.remote || session.fullText || session.lineScanRunning.value)
+        }
+        input.requestFocus()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+    }
+
+    private fun jump(line: Long, anchor: Long?, allowScan: Boolean) {
+        if (busy) return
+        editor.stopScrolling()
+        navigationVersion++
+        val active = AtomicBoolean(true)
+        val reached = AtomicLong(1)
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.editor_go_line).setMessage("")
+            .setNegativeButton(android.R.string.cancel) { _, _ -> active.set(false) }
+            .setOnCancelListener { active.set(false) }.create()
+        val monitor = lifecycleScope.launch {
+            try {
+                delay(250)
+                if (active.get()) dialog.show()
+                while (active.get()) {
+                    dialog.setMessage("${reached.get()} / $line")
+                    delay(150)
+                }
+            } finally {
+                dialog.dismiss()
+            }
+        }
+        run({
+            val result = jumpToLine(line, allowScan) { reached.set(it); active.get() && monitor.isActive }
+            result to if (result is Jump.Found && active.get()) windowAfterEdit(result.offset, null) else null
+        }, cleanup = { monitor.cancel() }) { (result, page) ->
+            if (!active.get()) return@run
+            if (page != null && result is Jump.Found) {
+                restoreEditorFocus()
+                show(page, result.offset)
+                if (anchor != null) editor.selectRange(anchor, result.offset)
+                editor.markJump()
+            } else when (result) {
+                Jump.NeedsScan -> AlertDialog.Builder(this).setTitle(R.string.editor_go_line)
+                    .setMessage(R.string.editor_jump_remote)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> jump(line, anchor, true) }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+                is Jump.PastEnd -> Toast.makeText(this, getString(R.string.editor_last_line, result.total), Toast.LENGTH_LONG).show()
+                else -> Unit
+            }
+        }
+    }
+
+    private fun moveToEdge(end: Boolean, flags: Int = editor.quickModifiers) {
+        if (editor.moveToLocalEdge(end, flags)) return
         val anchor = editor.selectionAnchor
         val at = editor.caretByte
         val start = editor.windowStart
@@ -1262,7 +1349,7 @@ open class LargeEditorActivity : TwigActivity() {
     private data class SearchOutcome(val hit: LargeEditorSession.FoundMatch?, val window: TextWindow?, val size: Long,
         val dirty: Boolean, val wrapped: Boolean, val delta: Long, val navigationError: Exception?)
 
-    private fun <T> run(block: LargeEditorSession.() -> T, done: (T) -> Unit) {
+    private fun <T> run(block: LargeEditorSession.() -> T, cleanup: () -> Unit = {}, done: (T) -> Unit) {
         if (busy) return
         cancelSearchHighlights()
         busy = true; editor.isEnabled = false; fastScroll.isEnabled = false; horizontalScroll.isEnabled = false
@@ -1274,6 +1361,7 @@ open class LargeEditorActivity : TwigActivity() {
             busy = false; editor.isEnabled = true; syncScrollBar()
             progress.removeCallbacks(showProgress)
             progress.visibility = View.GONE
+            cleanup()
             result.fold(onSuccess = done, onFailure = { documentReplacementPending = false; seekPending = null; error(it) })
             updateEncodingActions()
             resumeSeek()
@@ -1285,7 +1373,6 @@ open class LargeEditorActivity : TwigActivity() {
         windowOffset = window.start
         editor.documentSize = fileSize; editor.bom = session.documentBom
         editor.lineEnding = session.lineEnding
-        editor.allowSelectAll = session.fullText
         editor.reserveLineNumberWidth(session.lineNumberWidthHint)
         editor.textBudget = if (session.fullText) (com.twig.core.edit.EditorLimits.FULL_TEXT_BYTES - fileSize) / 2 else Long.MAX_VALUE
         editor.show(window, session.documentCharset, cursor, preserveViewport = preserveViewport,
@@ -1373,7 +1460,18 @@ open class LargeEditorActivity : TwigActivity() {
         val dirty = uiDirty || pending > 0
         val title = (if (dirty) "* " else "") + (intent.getStringExtra("name") ?: getString(R.string.editor_title))
         if (toolbar.title != title) toolbar.title = title
-        val label = session.charset.name()
+        updateSelectionSize(force = true)
+    }
+
+    private var selectionLength = 0L
+    private fun updateSelectionSize(force: Boolean = false) {
+        if (!session.initialized) return
+        val length = editor.selectedBytes?.let { (a, b) -> b - a } ?: 0L
+        if (!force && length == selectionLength) return
+        selectionLength = length
+        val label = session.charset.name() + (length.takeIf { it > 0 }?.let {
+            " · " + if (session.fullText) "${it / 2} UTF-16" else Format.size(it)
+        } ?: "")
         if (toolbar.subtitle != label) toolbar.subtitle = label
     }
     private fun syncScrollBar() {

@@ -1307,6 +1307,9 @@
     <string name="editor_not_found">لم يُعثر على تطابق</string>
     <string name="editor_search_wrapped">استؤنف البحث من الطرف الآخر</string>
     <string name="editor_replace_one_label">استبدال</string>
+    <string name="editor_go_line">انتقال إلى سطر</string>
+    <string name="editor_jump_remote">قد يتطلب تحديد هذا السطر قراءة الملف البعيد بالكامل. هل تريد المتابعة؟</string>
+    <string name="editor_last_line">السطر الأخير %1$d</string>
     <string name="editor_index_lines">إنشاء فهرس الأسطر</string>
     <string name="editor_index_cancel">إيقاف الفهرسة</string>
     <string name="editor_index_remote">قراءة الملف البعيد بالكامل (%1$s) لحساب أرقام الأسطر بدقة؟</string>

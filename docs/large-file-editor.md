@@ -117,7 +117,12 @@ selection. Handles can shrink or cross the endpoints.
 Edge dragging can load adjacent windows without losing the anchor. IME replacement of an
 external selection operates on its complete range, including composition commits.
 
-Small documents provide **Select all**; large documents do not. In edit mode,
+**Select all** (Ctrl+A) selects the document after the BOM across all windows.
+The toolbar shows the selection length in source bytes for large files or UTF-16
+code units for small documents. Ctrl+Shift+Home/End extends to either boundary.
+**Go to line** (Ctrl+G) uses one-based logical lines, including a final empty line
+after LF. With Shift active (Ctrl+Shift+G), the original anchor stays fixed and
+the selection ends at the target line start. In edit mode,
 Copy and Cut are available from the quick action bar and the Ctrl+C and Ctrl+X shortcuts.
 With no selection, they use the caret's logical line, including its line ending when present.
 Cutting a final line without a line ending removes the preceding separator, if present.
@@ -161,7 +166,11 @@ rows that fit vertically do not acquire a vertical scrollbar when horizontal win
 Vertical byte progress uses the top visual line’s start, independently of the horizontal offset.
 Both scrollbars fade when idle and yield to selection
 handles. Horizontal dragging preserves the caret and can request an adjacent byte window.
-Remote line numbers use downloaded pages only. Explicit full indexing requires confirmation;
+Large files build their line index on demand. A jump skips known blocks and counts
+missing blocks through the requested line on the session worker. Cancelling retains
+completed blocks and leaves the viewport unchanged. Build line index still scans
+the whole source explicitly. Remote jumps require confirmation before scanning
+unknown original blocks. Remote full indexing also requires confirmation;
 small Unicode documents can index their already resident baseline without further network IO.
 The gutter starts at the digits needed for the complete small document, or the first 1 MiB
 of a larger source (downloaded once on opening). Later line counts may widen it; navigation,

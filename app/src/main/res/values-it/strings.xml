@@ -1281,6 +1281,9 @@
     <string name="editor_not_found">Nessuna corrispondenza</string>
     <string name="editor_search_wrapped">La ricerca è ripresa dall’altra estremità</string>
     <string name="editor_replace_one_label">Sostituisci</string>
+    <string name="editor_go_line">Vai alla riga</string>
+    <string name="editor_jump_remote">Potrebbe essere necessario leggere tutto il file remoto. Continuare?</string>
+    <string name="editor_last_line">Ultima riga %1$d</string>
     <string name="editor_index_lines">Crea indice delle righe</string>
     <string name="editor_index_cancel">Interrompi l’indicizzazione</string>
     <string name="editor_index_remote">Leggere l’intero file remoto (%1$s) per calcolare numeri di riga precisi?</string>

@@ -1264,6 +1264,9 @@
     <string name="editor_not_found">Aucune correspondance</string>
     <string name="editor_search_wrapped">La recherche a repris à l’autre extrémité</string>
     <string name="editor_replace_one_label">Remplacer</string>
+    <string name="editor_go_line">Aller à la ligne</string>
+    <string name="editor_jump_remote">Il faudra peut-être lire tout le fichier distant. Continuer ?</string>
+    <string name="editor_last_line">Dernière ligne %1$d</string>
     <string name="editor_index_lines">Créer l’index des lignes</string>
     <string name="editor_index_cancel">Arrêter l’indexation</string>
     <string name="editor_index_remote">Lire le fichier distant entier (%1$s) pour calculer des numéros de ligne exacts ?</string>

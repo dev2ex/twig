@@ -86,6 +86,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var wordDragStarted = false
     private var selectionScrollPosted = false
     private var reveal = false
+    private var centerJump = false
+    private var jumpUntil = 0L
+    fun markJump() {
+        centerJump = true
+        jumpUntil = android.os.SystemClock.uptimeMillis() + 850
+        invalidate()
+        postInvalidateDelayed(860)
+    }
     private var mode: ActionMode? = null
     private class SyntaxColor(color: Int) : ForegroundColorSpan(color)
     private val scroller = OverScroller(context)
@@ -93,7 +101,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var overscrollY = 0f
     private var detachedCaret: Long? = null
     var globalSelectionEnabled = false
-    var allowSelectAll = false
+    var onGoToLine: ((Boolean) -> Unit)? = null
     var textBudget: Long = Long.MAX_VALUE
     var onSelectionMenu: ((Menu, () -> Unit) -> Unit)? = null
     var onDocumentAction: ((Int, Pair<Long, Long>, String?) -> Unit)? = null
@@ -1177,6 +1185,10 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (!wrap) lineStartViewport = line > 0 && windowStart > bom && !firstStartsLine
             val top = l.getLineTop(line).toFloat(); val bottom = l.getLineBottom(line).toFloat()
             val available = (height - paddingTop - paddingBottom).coerceAtLeast(1)
+            if (centerJump) {
+                offsetY = ((top + bottom - available) / 2).coerceIn(0f, (l.height - available).coerceAtLeast(0).toFloat())
+                centerJump = false
+            }
             if (top < offsetY) offsetY = top
             if (bottom > offsetY + available) offsetY = (bottom - available).coerceAtLeast(0f)
             if (!wrap) {
@@ -1192,6 +1204,11 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             canvas.translate(textLeft - offsetX, paddingTop - offsetY)
         }
         canvas.save()
+        if (android.os.SystemClock.uptimeMillis() < jumpUntil) {
+            val row = l.getLineForOffset(end)
+            canvas.drawRect(offsetX, l.getLineTop(row).toFloat(), offsetX + width, l.getLineBottom(row).toFloat(),
+                android.graphics.Paint().apply { color = 0x3577AFFF })
+        }
         if (lineStartViewport) canvas.clipRect(0, l.getLineBottom(0), l.width, l.height)
         page?.let { drawSearchHighlights(canvas, it, l, offsetY.toInt(), (offsetY + height - paddingTop - paddingBottom).toInt(), offsetX) }
         if (start != end) {
@@ -1657,7 +1674,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 menu.add(0, android.R.id.copy, 0, android.R.string.copy)
                 if (globalSelectionEnabled) menu.add(0, R.id.web_search, 10, R.string.web_search)
                 if (editable) { menu.add(0, android.R.id.cut, 1, android.R.string.cut); menu.add(0, android.R.id.paste, 2, android.R.string.paste) }
-                if (!globalSelectionEnabled || allowSelectAll) menu.add(0, android.R.id.selectAll, 3, if (windowStart <= bom && windowEnd >= documentSize)
+                menu.add(0, android.R.id.selectAll, 3, if (globalSelectionEnabled || windowStart <= bom && windowEnd >= documentSize)
                     android.R.string.selectAll else R.string.editor_select_window)
                 onSelectionMenu?.invoke(menu) { mode.finish() }
                 return true
@@ -1725,12 +1742,12 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         return true
     }
 
-    internal fun moveToLocalEdge(end: Boolean): Boolean {
+    internal fun moveToLocalEdge(end: Boolean, flags: Int): Boolean {
         val window = page ?: return false
         val at = caretByte
         if (at !in window.start..window.end) return false
         val index = window.indexAt(at)
-        val target = if (quickModifiers and KeyEvent.META_CTRL_ON != 0) {
+        val target = if (flags and KeyEvent.META_CTRL_ON != 0) {
             if (end) documentSize else bom.toLong()
         } else if (end) {
             val lf = text.indexOf('\n', index)
@@ -1749,7 +1766,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         requestFocus()
         stopScrolling()
         mode?.finish()
-        selectDocument(if (quickModifiers and KeyEvent.META_SHIFT_ON != 0) selectionAnchor else target, target)
+        selectDocument(if (flags and KeyEvent.META_SHIFT_ON != 0) selectionAnchor else target, target)
         notifyIme()
         onViewportChanged?.invoke()
         return true
@@ -1768,7 +1785,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (globalSelectionEnabled && onDocumentAction != null) {
             if (!finishComposition()) return false
             if (id == android.R.id.selectAll) {
-                if (allowSelectAll) selectRange(bom.toLong(), documentSize)
+                selectRange(bom.toLong(), documentSize)
+                mode?.invalidateContentRect()
                 return true
             }
             val caret = caretByte
@@ -1846,6 +1864,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                     val ch = value?.singleOrNull()
                     if (flags and KeyEvent.META_CTRL_ON != 0) {
                         when (ch?.lowercaseChar()) {
+                            'g' -> { onGoToLine?.invoke(flags and KeyEvent.META_SHIFT_ON != 0); return true }
                             'a' -> return action(android.R.id.selectAll)
                             'c' -> return action(android.R.id.copy)
                             'x' -> return action(android.R.id.cut)

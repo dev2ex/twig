@@ -1304,6 +1304,9 @@
     <string name="editor_not_found">一致する箇所がありません</string>
     <string name="editor_search_wrapped">検索が反対側の端に折り返されました</string>
     <string name="editor_replace_one_label">置換</string>
+    <string name="editor_go_line">指定行に移動</string>
+    <string name="editor_jump_remote">リモートファイル全体の読み込みが必要になる場合があります。続行しますか？</string>
+    <string name="editor_last_line">最終行 %1$d</string>
     <string name="editor_index_lines">行インデックスを作成</string>
     <string name="editor_index_cancel">インデックス作成を停止</string>
     <string name="editor_index_remote">正確な行番号を作成するため、リモートファイル全体（%1$s）を読み込みますか？</string>

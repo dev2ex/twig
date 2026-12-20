@@ -1270,6 +1270,9 @@
     <string name="editor_not_found">Keine Treffer</string>
     <string name="editor_search_wrapped">Die Suche wurde am anderen Ende fortgesetzt.</string>
     <string name="editor_replace_one_label">Ersetzen</string>
+    <string name="editor_go_line">Gehe zu Zeile</string>
+    <string name="editor_jump_remote">Die Suche kann die gesamte entfernte Datei lesen. Fortfahren?</string>
+    <string name="editor_last_line">Letzte Zeile %1$d</string>
     <string name="editor_index_lines">Zeilenindex erstellen</string>
     <string name="editor_index_cancel">Indexierung stoppen</string>
     <string name="editor_index_remote">Gesamte Remote-Datei (%1$s) lesen, um genaue Zeilennummern zu erstellen?</string>

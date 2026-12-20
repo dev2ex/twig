@@ -1303,6 +1303,9 @@
     <string name="editor_not_found">일치하는 항목 없음</string>
     <string name="editor_search_wrapped">검색이 반대쪽 끝으로 넘어갔습니다</string>
     <string name="editor_replace_one_label">바꾸기</string>
+    <string name="editor_go_line">줄로 이동</string>
+    <string name="editor_jump_remote">원격 파일 전체를 읽어야 할 수도 있습니다. 계속할까요?</string>
+    <string name="editor_last_line">마지막 줄 %1$d</string>
     <string name="editor_index_lines">줄 인덱스 생성</string>
     <string name="editor_index_cancel">인덱싱 중지</string>
     <string name="editor_index_remote">정확한 줄 번호를 만들기 위해 원격 파일 전체(%1$s)를 읽을까요?</string>

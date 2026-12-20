@@ -191,4 +191,36 @@ class LineIndexTest {
             println("LINE_INDEX head_edit_original_bytes=$bytes cached_query_bytes=$cached full_rescan_bytes=${source.readBytes}")
         }
     }
+
+    @Test fun `jump skips indexed blocks and stops at the target`() {
+        val n = LineIndex.BLOCK_BYTES
+        val source = Reader(ByteArray(n * 5) { 10 })
+        EditSpool(temp.root).use { spool ->
+            val doc = ByteDocument(source, spool)
+            val index = LineIndex(Charsets.UTF_8, source)
+            val target = 3L * n + 2
+            assertEquals(LineIndex.Jump.NeedsScan, index.lineStart(doc.snapshot(), 0, target, false))
+            assertEquals(LineIndex.Jump.Cancelled, index.lineStart(doc.snapshot(), 0, target) { it <= n })
+            assertEquals(n.toLong(), source.readBytes)
+            assertEquals(LineIndex.Jump.Found(target - 1), index.lineStart(doc.snapshot(), 0, target))
+            assertEquals(4L * n, source.readBytes)
+            assertEquals(LineIndex.Jump.Found(target - 1), index.lineStart(doc.snapshot(), 0, target, false))
+            assertEquals(5L * n, source.readBytes)
+        }
+    }
+
+    @Test fun `jump respects BOM edits CRLF and trailing empty line`() {
+        for (charset in listOf(Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            val source = Reader("\uFEFF中\r\nb\n".toByteArray(charset))
+            EditSpool(temp.root).use { spool ->
+                val doc = ByteDocument(source, spool)
+                val index = LineIndex(charset, source)
+                doc.replace(2, 0, "x\n".toByteArray(charset))
+                listOf(2L, 6L, 12L, 16L).forEachIndexed { i, offset ->
+                    assertEquals(LineIndex.Jump.Found(offset), index.lineStart(doc.snapshot(), 2, i + 1L))
+                }
+                assertEquals(LineIndex.Jump.PastEnd(4), index.lineStart(doc.snapshot(), 2, Long.MAX_VALUE))
+            }
+        }
+    }
 }

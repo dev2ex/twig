@@ -1286,6 +1286,9 @@
     <string name="editor_not_found">Nenhuma correspondência encontrada</string>
     <string name="editor_search_wrapped">A pesquisa voltou ao outro extremo</string>
     <string name="editor_replace_one_label">Substituir</string>
+    <string name="editor_go_line">Ir para a linha</string>
+    <string name="editor_jump_remote">Pode ser necessário ler todo o arquivo remoto. Continuar?</string>
+    <string name="editor_last_line">Última linha %1$d</string>
     <string name="editor_index_lines">Criar índice de linhas</string>
     <string name="editor_index_cancel">Parar a indexação</string>
     <string name="editor_index_remote">Ler todo o arquivo remoto (%1$s) para calcular números de linha exatos?</string>

@@ -376,7 +376,14 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         return location.copy(pending = location.pending || last.pending || total.pending)
     }
 
-    /** Local indexing is automatic; remote indexing requires an explicit UI request. */
+    fun jumpToLine(line: Long, allowScan: Boolean, proceed: (Long) -> Boolean): LineIndex.Jump {
+        checkDocumentSource()
+        val result = lineIndex.lineStart(document.snapshot(), documentBom, line, allowScan, proceed)
+        checkDocumentSource()
+        lineChanges.update { it + 1 }
+        return result
+    }
+
     fun startLineScan() {
         if (!initialized || binary || fullText || lineScanJob?.isActive == true) return
         val version = ++lineScanVersion
@@ -527,7 +534,6 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         }
         (target as? RemoteEditFile)?.checkpoint()
         cursor = documentBom.toLong(); initialized = true
-        if (!remote) startLineScan()
     }
 
     private fun readOpeningSample(opened: EditTarget, limit: Long): ByteArray {

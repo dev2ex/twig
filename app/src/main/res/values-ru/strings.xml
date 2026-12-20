@@ -1340,6 +1340,9 @@
     <string name="editor_not_found">Совпадений не найдено</string>
     <string name="editor_search_wrapped">Поиск продолжен с другого конца</string>
     <string name="editor_replace_one_label">Заменить</string>
+    <string name="editor_go_line">Перейти к строке</string>
+    <string name="editor_jump_remote">Может потребоваться чтение всего удалённого файла. Продолжить?</string>
+    <string name="editor_last_line">Последняя строка %1$d</string>
     <string name="editor_index_lines">Построить индекс строк</string>
     <string name="editor_index_cancel">Остановить индексацию</string>
     <string name="editor_index_remote">Прочитать весь удалённый файл (%1$s) для точной нумерации строк?</string>

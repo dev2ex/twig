@@ -471,4 +471,7 @@
     <string name="share_title">Dela</string>
     <string name="share_dir_menu">Dela</string>
     <string name="share_channel">Dela</string>
+    <string name="editor_go_line">Gå till rad</string>
+    <string name="editor_jump_remote">Hela fjärrfilen kan behöva läsas. Fortsätta?</string>
+    <string name="editor_last_line">Sista raden %1$d</string>
 </resources>

@@ -1432,4 +1432,7 @@
     <string name="share_title">Paylaş</string>
     <string name="share_dir_menu">Paylaş</string>
     <string name="share_channel">Paylaş</string>
+    <string name="editor_go_line">Satıra git</string>
+    <string name="editor_jump_remote">Uzak dosyanın tamamının okunması gerekebilir. Devam edilsin mi?</string>
+    <string name="editor_last_line">Son satır %1$d</string>
 </resources>

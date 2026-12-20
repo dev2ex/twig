@@ -1290,6 +1290,9 @@
     <string name="editor_not_found">No se encontraron coincidencias</string>
     <string name="editor_search_wrapped">La búsqueda ha vuelto al otro extremo</string>
     <string name="editor_replace_one_label">Reemplazar</string>
+    <string name="editor_go_line">Ir a la línea</string>
+    <string name="editor_jump_remote">Puede que sea necesario leer todo el archivo remoto. ¿Continuar?</string>
+    <string name="editor_last_line">Última línea %1$d</string>
     <string name="editor_index_lines">Crear índice de líneas</string>
     <string name="editor_index_cancel">Detener la indexación</string>
     <string name="editor_index_remote">¿Leer todo el archivo remoto (%1$s) para calcular números de línea exactos?</string>

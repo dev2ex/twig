@@ -1303,6 +1303,9 @@
     <string name="editor_not_found">कोई मिलान नहीं मिला</string>
     <string name="editor_search_wrapped">खोज दूसरे सिरे से जारी हुई</string>
     <string name="editor_replace_one_label">बदलें</string>
+    <string name="editor_go_line">पंक्ति पर जाएँ</string>
+    <string name="editor_jump_remote">इस पंक्ति को खोजने के लिए पूरी रिमोट फ़ाइल पढ़नी पड़ सकती है। जारी रखें?</string>
+    <string name="editor_last_line">अंतिम पंक्ति %1$d</string>
     <string name="editor_index_lines">पंक्ति इंडेक्स बनाएँ</string>
     <string name="editor_index_cancel">इंडेक्सिंग रोकें</string>
     <string name="editor_index_remote">सटीक पंक्ति संख्याएँ बनाने के लिए पूरी दूरस्थ फ़ाइल (%1$s) पढ़ें?</string>

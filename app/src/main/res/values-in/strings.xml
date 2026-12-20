@@ -1269,6 +1269,9 @@
     <string name="editor_not_found">Tidak ada kecocokan</string>
     <string name="editor_search_wrapped">Pencarian kembali ke ujung lain</string>
     <string name="editor_replace_one_label">Ganti</string>
+    <string name="editor_go_line">Ke baris</string>
+    <string name="editor_jump_remote">Pencarian baris ini mungkin perlu membaca seluruh file jarak jauh. Lanjutkan?</string>
+    <string name="editor_last_line">Baris terakhir %1$d</string>
     <string name="editor_index_lines">Buat indeks baris</string>
     <string name="editor_index_cancel">Hentikan pengindeksan</string>
     <string name="editor_index_remote">Baca seluruh berkas jarak jauh (%1$s) untuk nomor baris akurat?</string>

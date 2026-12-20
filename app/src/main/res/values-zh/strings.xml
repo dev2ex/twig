@@ -1337,6 +1337,9 @@
     <string name="editor_not_found">未找到匹配</string>
     <string name="editor_search_wrapped">已从另一端继续查找</string>
     <string name="editor_replace_one_label">替换</string>
+    <string name="editor_go_line">跳转到行</string>
+    <string name="editor_jump_remote">定位此行可能需要读取整个远程文件，是否继续？</string>
+    <string name="editor_last_line">最后一行 %1$d</string>
     <string name="editor_index_lines">建立行号索引</string>
     <string name="editor_index_cancel">停止索引</string>
     <string name="editor_index_remote">将读取整个远程文件（%1$s）以建立准确行号，是否继续？</string>

@@ -146,6 +146,70 @@ class LineIndex(private val charset: Charset, private val original: ByteReader) 
         }
         return Location(lines?.plus(1), begins, budget.pending)
     }
+    sealed interface Jump {
+        data class Found(val offset: Long) : Jump
+        data class PastEnd(val total: Long) : Jump
+        object NeedsScan : Jump
+        object Cancelled : Jump
+    }
+
+    /** Skip indexed runs, reading only missing blocks and the block containing the target LF. */
+    fun lineStart(snapshot: ByteSnapshot, bom: Int, line: Long, allowScan: Boolean = true,
+                  proceed: (Long) -> Boolean = { true }): Jump {
+        require(line > 0)
+        if (line == 1L) return Jump.Found(bom.toLong())
+        var number = 1L
+        var position = 0L
+        val buffer = ByteArray(BLOCK_BYTES)
+        for (piece in snapshot.pieces()) {
+            val source = piece.source
+            val blocks = sources.getOrPut(source) { Blocks() }.also { it.refresh(source.size) }
+            var at = piece.offset
+            val end = at + piece.length
+            while (at < end) {
+                if (!proceed(number)) return Jump.Cancelled
+                val key = at / BLOCK_BYTES
+                val base = key * BLOCK_BYTES
+                val limit = end / BLOCK_BYTES
+                if (at == base && key < limit) {
+                    // Binary search only when the known run contains the target.
+                    var high = blocks.missing(key, limit) ?: limit
+                    var low = key
+                    if (blocks.sum(key, high).second < line - number) low = high
+                    while (high - low > 1) {
+                        val mid = (low + high) ushr 1
+                        if (blocks.sum(key, mid).second < line - number) low = mid else high = mid
+                    }
+                    if (low > key) {
+                        number += blocks.sum(key, low).second
+                        val skipped = (low - key) * BLOCK_BYTES
+                        position += skipped
+                        at += skipped
+                        continue
+                    }
+                }
+                if (!allowScan && source === original && blocks.missing(key, key + 1) != null)
+                    return Jump.NeedsScan
+                val size = minOf(BLOCK_BYTES.toLong(), source.size - base).toInt()
+                source.readFully(base, buffer, 0, size)
+                observe(source, base, buffer, 0, size)
+                val start = (at - base).toInt()
+                val length = minOf(end - at, (size - start).toLong()).toInt()
+                val lines = count(buffer, start, length)
+                if (lines >= line - number) {
+                    for (i in 0 until length step unit) {
+                        if (count(buffer, start + i, unit) == 1L && ++number == line)
+                            return Jump.Found(position + i + unit)
+                    }
+                }
+                number += lines
+                at += length
+                position += length
+            }
+        }
+        return Jump.PastEnd(number)
+    }
+
     private var scanned = 0L
     val scanComplete get() = scanned == original.size
     val scannedBytes get() = scanned
