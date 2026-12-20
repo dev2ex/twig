@@ -619,12 +619,27 @@ class IndexBrowserTest {
         assertEquals(1,FileIndexes.runtime(app).browse(fs.root(),true).size)
     }
 
-    @Test fun deletingIndexAllowsRegenerationAndRejectsSourceHeadings()=runTest(dispatcher) {
+    @Test fun deletingLibraryKeepsConnectionFilesAndScanRules() = runTest(dispatcher) {
         vm.toggle(group()); advanceUntilIdle()
         vm.toggle(source()); advanceUntilIdle()
         val runtime = FileIndexes.runtime(app)
-        vm.deleteIndex(source(), exclude = true); advanceUntilIdle()
         assertEquals(2, runtime.browse(fs.root(), true).size)
+        val directory = XFile(fs.scheme, "/a", true)
+        ScanExclusionSettings.excludeFromParent(app, directory)
+
+        vm.deleteIndex(source()); advanceUntilIdle()
+
+        assertTrue(runtime.browse(fs.root(), true).isEmpty())
+        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.indexRecords })
+        assertTrue(ConnectionStore.all(app).any { it.label() == conn.label() })
+        assertEquals(setOf("song.mp3", "large.bin"), fs.list(directory).map { it.name }.toSet())
+        assertEquals(mapOf("/" to "/a/\n"), ScanExclusionSettings.load(app, directory).directories)
+    }
+
+    @Test fun deletingDirectoryIndexKeepsSiblingAndAllowsRegeneration() = runTest(dispatcher) {
+        vm.toggle(group()); advanceUntilIdle()
+        vm.toggle(source()); advanceUntilIdle()
+        val runtime = FileIndexes.runtime(app)
         val target = vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
             .single { it.indexEntry?.entry?.path == "/a" }
 
