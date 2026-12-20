@@ -2,7 +2,6 @@ package com.twig.app.ui
 
 import android.app.Application
 import android.os.SystemClock
-import androidx.lifecycle.viewModelScope
 import com.twig.app.R
 import com.twig.app.ui.PaneViewModel.Companion.fileKey
 import com.twig.app.ui.PaneViewModel.FileNode
@@ -18,9 +17,8 @@ import kotlinx.coroutines.withContext
 private class DirScanState(
     var stat: DirStat = DirStat(),
     var scanning: Boolean = true,
-    var job: kotlinx.coroutines.Job? = null,
+    var job: Job? = null,
 )
-
 
 internal class PaneProperties(
     private val app: Application,
@@ -36,7 +34,7 @@ internal class PaneProperties(
     private data class SelectionInfo(val anchor: String, val targets: List<XFile>, val scan: DirScanState)
     private var selectionInfo: SelectionInfo? = null
     private val infoCache = HashMap<String, com.twig.app.FileInfo.Details>()
-    private val infoLoads = HashMap<String, kotlinx.coroutines.Job>()
+    private val infoLoads = HashMap<String, Job>()
     /** Currently selected tab on the card, already-computed hashes, keys currently computing. */
     private val infoTab = HashMap<String, Int>()
     private val requestedInfoTab = HashMap<String, Int>()
@@ -64,7 +62,7 @@ internal class PaneProperties(
                         infoCache[key] = com.twig.app.FileInfo.Details(emptyList(), str(R.string.index_read_failed))
                         rebuild()
                     }
-                } finally { if (infoLoads[key] === coroutineContext[kotlinx.coroutines.Job]) infoLoads.remove(key) }
+                } finally { if (infoLoads[key] === coroutineContext[Job]) infoLoads.remove(key) }
             }
             infoLoads[key]?.cancel()
             infoLoads[key] = job
@@ -104,13 +102,13 @@ internal class PaneProperties(
         selectionInfo = SelectionInfo(anchor.key, targets.toList(), scan)
         rebuild()
         scan.job = viewModelScope.launch {
-            val start = android.os.SystemClock.elapsedRealtime()
+            val start = SystemClock.elapsedRealtime()
             try {
                 selectionStats(app, targets, io).collect {
                     scan.stat = it
                     rebuild()
                 }
-                val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - start)
+                val left = DIR_SCAN_MIN_SPIN_MS - (SystemClock.elapsedRealtime() - start)
                 if (left > 0) kotlinx.coroutines.delay(left)
             } finally {
                 scan.scanning = false
@@ -167,7 +165,7 @@ internal class PaneProperties(
                         }
                         publishInfo(key, file, d)
                     } finally {
-                        if (infoLoads[key] === coroutineContext[kotlinx.coroutines.Job]) {
+                        if (infoLoads[key] === coroutineContext[Job]) {
                             infoLoads.remove(key)
                             if (key in infoOpen) applyRequestedInfoTab(key, file)
                         }
@@ -248,7 +246,7 @@ internal class PaneProperties(
         val st = DirScanState()
         dirScan[key] = st
         st.job = viewModelScope.launch {
-            val t0 = android.os.SystemClock.elapsedRealtime()
+            val t0 = SystemClock.elapsedRealtime()
             try {
                 directoryStats(app, dir, io, forceLive, selection).collect {
                     st.stat = it
@@ -257,7 +255,7 @@ internal class PaneProperties(
                 // If the scan finishes too quickly, keep the spinner a bit longer (see
                 // DIR_SCAN_MIN_SPIN_MS): the numbers are already final, this half-second
                 // only affects when the spinner stops.
-                val left = DIR_SCAN_MIN_SPIN_MS - (android.os.SystemClock.elapsedRealtime() - t0)
+                val left = DIR_SCAN_MIN_SPIN_MS - (SystemClock.elapsedRealtime() - t0)
                 if (left > 0) kotlinx.coroutines.delay(left)
             } finally {
                 st.scanning = false
@@ -338,7 +336,6 @@ internal class PaneProperties(
             }
         }
     }
-
 
     fun finishRows(rows: MutableList<Node>) {
         selectionInfo?.let { info ->
