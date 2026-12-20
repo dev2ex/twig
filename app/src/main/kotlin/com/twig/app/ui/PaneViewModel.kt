@@ -302,7 +302,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     // ★ **The threading rule is one thing only: every collection below is written only on the main thread.**
     //
     // The `withContext(io)` blocks are only responsible for "fetching the data";
-    // they produce plain-data [Listing] / [Restored] / [RevealPlan] and the main
+    // they produce plain-data [Listing] / [Restored] / [PaneNavigation.RevealPlan] and the main
     // thread's applyListing / applyRestored / applyReveal puts them into the tables.
     // Write new async paths in the same shape — never modify any of the tables below
     // inside an IO block.
@@ -319,7 +319,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     //
     // We still keep the concurrent containers below because **reads** are still
     // cross-thread (the IO side reads children/gitInfo to decide "do I need to
-    // re-list", see planReveal) — keeping them is less hassle than going back to
+    // re-list", see PaneNavigation.planReveal) — keeping them is less hassle than going back to
     // bare HashMap.
     //
     // Exceptions: serverScheme / schemeToConn / serverInfo / resticScheme /
@@ -891,6 +891,16 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
+    private val navigation by lazy {
+        PaneNavigation(
+            getApplication(), children, keyFile, mountRoots, gitInfo, schemeToConn,
+            rootVisible = ::rootVisible,
+            listChildren = { listChildren(it) },
+            schemeForConn = { schemeForConn(it) },
+            resolveFavorite = { resolveFavorite(it, password = null) },
+        )
+    }
+
     /**
      * First assembly. When [descriptors] is non-empty, restore the previous expansions
      * (local directory + network location + groups/servers, with the network ones
@@ -907,87 +917,42 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
             rebuild()
-            (state.value.rows.firstOrNull { it is FileNode && (it as FileNode).label != null } as? FileNode)
+            (state.value.rows.firstOrNull { it is FileNode && it.label != null } as? FileNode)
                 ?.let { toggleFile(it) }
             return
         }
-        val parsed = descriptors.sortedBy { it }.map { it.split('\t') }
-        // Expand groups first (to build the tree structure); pure in-memory, no IO needed.
-        parsed.filter { it.getOrNull(0) == "group" }.forEach { expanded.add("g:${it[1]}") }
-        // Mark servers/local directories as "loading" before rendering the first
-        // skeleton: every root node is visible immediately, and locations that
-        // aren't connected/listed yet show a spinner instead of leaving the whole
-        // tree blank until restore completes.
-        // Network directories ("conn") sit under the server row, and that row's
-        // spinner covers them, so they don't need their own pre-mark.
-        for (p in parsed) when (p.getOrNull(0)) {
-            "server" -> if (connFor(p[1]) != null) connecting.add("s:${p[1]}")
-            "file", "nestedfile" -> loadingKeys.add(TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!)
-            "apps" -> loadingKeys.add(fileKey(XFile(AppsFileSystem.SCHEME, p[1], isDir = true)))
-            "fav" -> if (FavoritesStore.contains(getApplication(), p[1])) connecting.add("fav:${p[1]}")
+        val locations = navigation.locations(descriptors)
+        // Show the skeleton and loading indicators before the first read.
+        for (location in locations) {
+            val key = location.key ?: continue
+            when {
+                location.kind == "group" -> expanded.add(key)
+                location.local -> loadingKeys.add(key)
+                navigation.showConnecting(location) -> connecting.add(key)
+            }
         }
         restoring = true
         pendingCurrentDesc = currentDesc
         resolvePending() // Local positions resolve immediately; network ones retry inside the loop once the server is up.
         rebuild()
         viewModelScope.launch {
-            // Start independent local reads together. Fetch network locations in the
-            // original order because they share connection and listing state.
-            val locations = parsed.withIndex().filter { it.value[0] != "group" }
-            val localReads = locations.filter { it.value[0] in LOCAL_DESCRIPTORS }
-                .associate { (index, p) -> index to async(io) { fetchRestored(p) } }
-            try {
-                for ((index, p) in locations) {
-                    if (!restoring) return@launch
-                    val localRead = localReads[index]
-                    val fetched = if (localRead != null) localRead.await()
-                        else withContext(io) { fetchRestored(p) }
-                    if (!restoring) return@launch // A collapse-all action abandoned this restoration.
-                    fetched?.let {
-                        if (p[0] == "apps" && !it.file.isDir) forcedArchive.add(it.key)
-                        applyRestored(it)
-                    }
-                    when (p[0]) {
-                        "server" -> connecting.remove("s:${p[1]}")
-                        "file", "nestedfile" -> loadingKeys.remove(TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!)
-                        "apps" -> loadingKeys.remove(fileKey(XFile(AppsFileSystem.SCHEME, p[1], isDir = true)))
-                        "fav" -> connecting.remove("fav:${p[1]}")
-                        else -> Unit
-                    }
-                    resolvePending()
-                    scheduleRebuild()
+            navigation.restore(locations, io, { restoring }) { location, fetched ->
+                if (fetched != null) {
+                    if (location.kind == "apps" && !fetched.file.isDir) forcedArchive.add(fetched.key)
+                    applyRestored(fetched)
                 }
-            } finally {
-                // Abandoned restoration: the fetches that are still running are of no use.
-                localReads.values.forEach { it.cancel() }
+                location.key?.let { key ->
+                    if (location.local) loadingKeys.remove(key) else connecting.remove(key)
+                }
+                resolvePending()
+                scheduleRebuild()
             }
+            if (!restoring) return@launch
             upgradeContainerKey()
             restoring = false
             refreshRootItems() // Final rows also discard a location whose source was hidden during restoration.
         }
     }
-
-    /** Descriptors that point at a local directory: they can be listed side by side. */
-    private val LOCAL_DESCRIPTORS = setOf("file", "nestedfile", "apps")
-
-    /**
-     * One restore location, read on IO. The table writes happen on the main thread — see the
-     * class header comment for the threading rule.
-     */
-    private fun fetchRestored(p: List<String>): Restored? = runCatching {
-        when (p[0]) {
-            "server" -> fetchServer(p[1])
-            "file", "nestedfile" -> fetchDir(
-                XFile("file", p[1], isDir = true),
-                TreeKeys.keyOfDescriptor(p.joinToString("\t"), ::sessionSchemeOf)!!,
-            )
-            // A saved app entry can be an APK explicitly opened as an archive.
-            "apps" -> FsRegistry.of(AppsFileSystem.SCHEME).stat(p[1])?.let { fetchDir(it) }
-            "conn" -> connFor(p[1])?.let { fetchDir(XFile(schemeForConn(it), p[2], isDir = true)) }
-            "fav" -> fetchFavoriteById(p[1])
-            else -> null
-        }
-    }.getOrNull()
 
     /**
      * Rebuild the rows, at most once per frame.
@@ -1019,8 +984,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * position reached from the favorite".
      *
      * ★ This step must come **after** the restore loop: [containerKeyFor] looks up
-     * [keyFile], and `fav:`/`s:` entries only land there once [restoreFavorite]/
-     * [restoreServer] have run. Putting it into [resolvePending] is not enough —
+     * [keyFile], and `fav:`/`s:` entries only land there once [applyRestored]
+     * has run. Putting it into [resolvePending] is not enough —
      * for local paths that call already succeeds at the very start of the loop and
      * clears pendingCurrentDesc, at which point keyFile is still empty.
      *
@@ -1043,7 +1008,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun resolvePending() {
         val d = pendingCurrentDesc ?: return
-        descToXFile(d)?.let {
+        TreeKeys.dirOfDescriptor(d, ::sessionSchemeOf)?.let {
             currentDir = it
             currentKey = TreeKeys.keyOfDescriptor(d, ::sessionSchemeOf) ?: fileKey(it)
             pendingCurrentDesc = null
@@ -1059,7 +1024,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * directly inside `withContext(io)`; now IO only produces Restored, and the
      * actual table writes happen back on the main thread.
      */
-    private class Restored(
+    internal class Restored(
         val key: String,
         val file: XFile,
         val listing: Listing,
@@ -1067,7 +1032,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val extra: Pair<String, List<XFile>>? = null,
     )
 
-    /** Merge [Restored] into the tree. **Main thread only.** */
     /**
      * Merge a "connected and the root is ready" result into the table.
      *
@@ -1086,33 +1050,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         if (expand) expanded.add(r.key)
     }
 
-    private fun fetchServer(label: String): Restored? {
-        val conn = connFor(label) ?: return null
-        val root = XFile(schemeForConn(conn), "/", isDir = true)
-        return Restored("s:$label", root, listChildren(root)) // via listChildren so git/restic get detected
-    }
-
-    private fun fetchDir(dir: XFile, key: String = fileKey(dir)): Restored =
-        Restored(key, dir, listChildren(dir)) // via listChildren so git/restic get detected
-
-    /** Reconnect / unlock the directory a favorite points at (a restic favorite without a stored password fails — it stays folded, same as a manual expand). */
-    private fun fetchFavoriteById(id: String): Restored? {
-        val fav = FavoritesStore.all(getApplication()).firstOrNull { it.id == id } ?: return null
-        return resolveFavorite(fav, password = null)
-    }
-
-    private fun connFor(label: String): SavedConnection? =
-        ConnectionStore.all(getApplication()).firstOrNull { it.label() == label }
-
-    private fun descToXFile(d: String): XFile? = TreeKeys.dirOfDescriptor(d, ::sessionSchemeOf)
-
     /**
      * Connection label -> scheme registered in this session. Returns null when the
      * connection was deleted, or when that server isn't connected yet this session
      * — descriptor resolution uses this to decide "this one cannot be restored".
      */
     private fun sessionSchemeOf(label: String): String? =
-        if (connFor(label) == null) null else serverScheme["s:$label"]
+        if (navigation.connFor(label) == null) null else serverScheme["s:$label"]
 
     /** Descriptors of saved-last positions (local / apps / network / group / server / favorite; restic repository nodes themselves, and SAF, are skipped). */
     fun expandedDescriptors(): List<String> = expandedSnapshot().mapNotNull { key ->
@@ -1706,7 +1650,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             val internal = StorageVolumes.internalRoots(getApplication()).firstOrNull { target.path == it || target.path.startsWith("$it/") }
             val privatePath = PrivateSpace.directory(getApplication()).path
             val root = when {
-                target.scheme != "file" -> conn?.let { groupIdFor(it) }
+                target.scheme != "file" -> conn?.let { navigation.groupIdFor(it) }
                 internal != null -> "internal"
                 rootVisible("private") && (target.path == privatePath || target.path.startsWith("$privatePath/")) -> null
                 else -> "root"
@@ -1726,12 +1670,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 .filter { !it.indexBrowse && it.key != cancelledPinKey && it.file.scheme == target.scheme && it.file.isDir &&
                     (target.path == it.file.path || target.path.startsWith(it.file.path.trimEnd('/') + "/")) }
                 .maxByOrNull { it.file.path.length }
-            visibleDir?.key ?: "s:${c.label()}".also { expanded.add("g:${groupIdFor(c)}") }
+            visibleDir?.key ?: "s:${c.label()}".also { expanded.add("g:${navigation.groupIdFor(c)}") }
         }
         revealLoadingKey?.let { claimExpand(it) }
         rebuild()
         viewModelScope.launch {
-            val r = runCatching { withContext(io) { planReveal(target, openGit) } }
+            val r = runCatching { withContext(io) { navigation.planReveal(target, openGit) } }
             if (request != revealSequence) return@launch
             revealLoadingKey = null
             revealingPath = false
@@ -1748,22 +1692,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * The "plan" for locating: which keys to keep expanded, which directories to
-     * list now, which the git virtual root is.
-     * The IO phase only produces this — it never touches any VM state; the merge
-     * is in [applyReveal].
-     */
-    private class RevealPlan(
-        val keep: Set<String>,
-        /** In order from root to target; already-cached entries carry only XFile, ones that need listing carry [Restored]. */
-        val expand: List<Pair<String, XFile>>,
-        val fetched: List<Restored>,
-        val gitKey: String?,
-    )
-
-    /** Main thread: merge [RevealPlan], folding other branches only in accordion mode. */
-    private fun applyReveal(plan: RevealPlan) {
+    /** Main thread: merge [PaneNavigation.RevealPlan], folding other branches only in accordion mode. */
+    private fun applyReveal(plan: PaneNavigation.RevealPlan) {
         // Locating is also an "expand" — it has to be claimed: otherwise an in-flight
         // expand completing right now would accordionExpand itself, folding up the
         // very chain we just located (see pendingExpand).
@@ -1779,82 +1709,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             val keep = plan.keep + keptOpenKeys()
             foldOutside(keep)
         }
-    }
-
-    /** IO: compute the reveal plan (connecting and listing on demand), without writing any VM state. */
-    private fun planReveal(target: XFile, openGit: Boolean): RevealPlan {
-        // Accordion rule: after locating the same side keeps only this one expanded chain, all others fold up (matches accordionExpand).
-        val keep = HashSet<String>()
-        val chain = ArrayList<String>()
-        val expand = ArrayList<Pair<String, XFile>>()
-        val fetched = ArrayList<Restored>()
-        if (target.scheme == "file") {
-            val internal = StorageVolumes.internalRoots(getApplication()).firstOrNull { target.path == it || target.path.startsWith("$it/") }
-            val privatePath = PrivateSpace.directory(getApplication()).path
-            val root = when {
-                rootVisible("private") && (target.path == privatePath || target.path.startsWith("$privatePath/")) -> privatePath
-                rootVisible("internal") && internal != null -> internal
-                else -> "/"
-            }
-            var p = target.path
-            while (true) {
-                chain.add(0, p)
-                if (p == root || p == "/" || p.isEmpty()) break
-                p = XFile("file", p, isDir = true).parentPath
-            }
-            if (chain.firstOrNull() != root) chain.add(0, root)
-        } else {
-            // The first time this session, the scheme isn't in schemeToConn yet — the scheme is
-            // generated deterministically from the connection (Connections.schemeOf); look up
-            // the saved connection by it and register the connection on the spot instead of
-            // throwing an error.
-            val conn = schemeToConn[target.scheme]
-                ?: ConnectionStore.all(getApplication()).firstOrNull { Connections.schemeOf(it) == target.scheme }
-                    ?.also { schemeForConn(it) }
-                ?: throw FsException(str(R.string.err_reveal_unsupported))
-            val group = when {
-                conn.type == "smb" -> "lan"
-                conn.type == "nfs" -> "nfs"
-                conn.type == "webdav" -> "dav"
-                conn.isMediaServer() -> "media" // Jellyfin and Emby share one group.
-                else -> conn.type
-            }
-            keep.add("g:$group")
-            expand.add("g:$group" to XFile(target.scheme, "/", isDir = true))
-            val sKey = "s:${conn.label()}"
-            if (!children.containsKey(sKey)) {
-                fetchServer(conn.label())?.let { fetched.add(it) }
-            }
-            keep.add(sKey)
-            expand.add(sKey to XFile(target.scheme, "/", isDir = true))
-            var p = target.path // Children of a server root hang under the server node — the chain itself does not contain "/".
-            while (p != "/" && p.isNotEmpty()) {
-                chain.add(0, p)
-                p = XFile(target.scheme, p, isDir = true).parentPath
-            }
-        }
-        for (d in chain) {
-            val x = XFile(target.scheme, d, isDir = true)
-            val key = fileKey(x)
-            keep.add(key)
-            if (!children.containsKey(key)) fetched.add(fetchDir(x)) else expand.add(key to x)
-        }
-        // A freshly fetched repository has not yet been merged into gitInfo (that happens
-        // in applyReveal), so also inspect the listings gathered during this plan.
-        var gitKey: String? = null
-        if (openGit) {
-            val hostKey = fileKey(target)
-            val gitScheme = gitInfo[hostKey]?.first
-                ?: fetched.firstNotNullOfOrNull { it.listing.git?.takeIf { g -> g.dirKey == hostKey }?.scheme }
-            gitScheme?.let { s ->
-                val root = XFile(s, "/", isDir = true)
-                val gk = fileKey(root)
-                if (children.containsKey(gk)) expand.add(gk to root) else fetched.add(fetchDir(root))
-                keep.add(gk)
-                gitKey = gk
-            }
-        }
-        return RevealPlan(keep, expand, fetched, gitKey)
     }
 
     // ---- Go to path (jump under a root) ----
@@ -1890,25 +1744,25 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * are encoded as %2F), so a joined path is not any row in the tree (the same
      * lesson as [siblingsKey]); a media server's path is a chain of item ids, while
      * the user only ever has names. Descending costs one `list` per level — exactly
-     * what [planReveal] pays as well, since it has to list every level anyway to hang
+     * what [PaneNavigation.planReveal] pays as well, since it has to list every level anyway to hang
      * the children.
      *
      * [rootKey] is that row's key: `s:<label>` for a server, `fav:<id>` for a
      * favorite, `f:…` for a storage/document-tree root — which is also the bucket the
      * children hang on (see [siblingsKey]), so it must come from the row, not be
      * recomputed here. [root] may be null for a server that has not been connected in
-     * this session; it is connected inside the IO phase (see [fetchServer]).
+     * this session; it is connected inside the IO phase (see [PaneNavigation.planDescend]).
      */
     fun revealUnder(rootKey: String, root: XFile?, path: String) {
-        val segs = relativeSegments(root, path)
+        val segs = navigation.relativeSegments(root, path)
         viewModelScope.launch {
             // Ancestors read the current rows, so it has to happen on the main thread.
             // The row was long-pressed, hence visible, hence its ancestors are expanded.
             // ★ A server is the exception: it may never have been opened this session,
             // so its group is named explicitly rather than read off the rows — landing
             // folds away everything outside this chain, the group row included.
-            val chain = ancestorKeysOf(rootKey) + rootKey + setOfNotNull(serverGroupKey(rootKey))
-            val r = runCatching { withContext(io) { planDescend(rootKey, root, segs) } }
+            val chain = ancestorKeysOf(rootKey) + rootKey + setOfNotNull(navigation.serverGroupKey(rootKey))
+            val r = runCatching { withContext(io) { navigation.planDescend(rootKey, root, segs) } }
             r.fold(
                 { plan ->
                     applyDescend(chain, plan)
@@ -1922,90 +1776,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Split the typed path into segments to descend through.
-     *
-     * An absolute path pasted from elsewhere is the common case, so when it really
-     * sits under this root, that prefix is cut off first. This only applies when the
-     * root's own path is slash-shaped — a SAF document URI or a media server's item
-     * ids are matched by name only.
-     */
-    private fun relativeSegments(root: XFile?, path: String): List<String> {
-        var rel = path.trim()
-        val rp = root?.path.orEmpty()
-        if (rp.startsWith("/") && rp != "/" && rel.startsWith("/")) {
-            rel = when {
-                rel == rp -> ""
-                rel.startsWith("$rp/") -> rel.removePrefix("$rp/")
-                else -> rel // not under this root: descending by name reports which segment is missing
-            }
-        }
-        return rel.split('/', '\\').map { it.trim() }.filter { it.isNotEmpty() && it != "." }
-    }
-
-    /** The chain [revealUnder] has to land: which rows to expand, what was fetched, where we stopped. */
-    private class DescendPlan(
-        val expand: List<Pair<String, XFile>>,
-        val fetched: List<Restored>,
-        val target: XFile,
-        /** Key of the row the highlight lands on — the root's own key when nothing was descended. */
-        val targetKey: String,
-        val focus: XFile?,
-        val keyPrefix: String,
-    )
-
-    /** IO: descend from [root] segment by segment, producing the plan; touches no VM state. */
-    private fun planDescend(rootKey: String, root: XFile?, segs: List<String>, matchPaths: Boolean = false): DescendPlan {
-        val keyPrefix = if (rootKey.startsWith(EXTERNAL_KEY_PREFIX)) EXTERNAL_KEY_PREFIX else ""
-        val expand = ArrayList<Pair<String, XFile>>()
-        val fetched = ArrayList<Restored>()
-        // Cached children are used as they are (same as planReveal); otherwise list now.
-        fun kidsOf(key: String, dir: XFile): List<XFile> {
-            // An archive row still represents its host file, even while descending
-            // through the mounted filesystem's root underneath that row.
-            val rowFile = if (mountRoots.containsKey(key)) keyFile[key] ?: dir else dir
-            children[key]?.let { expand.add(key to rowFile); return it }
-            val r = Restored(key, rowFile, listChildren(dir))
-            fetched.add(r)
-            return r.listing.children
-        }
-        var key = rootKey
-        var dir: XFile
-        var kids: List<XFile>
-        if (root == null) {
-            // Server not connected in this session: connect by label, same as planReveal's lookup
-            val r = fetchServer(rootKey.removePrefix("s:")) ?: throw FsException(str(R.string.err_conn_deleted))
-            fetched.add(r); dir = r.file; kids = r.listing.children
-        } else {
-            dir = root; kids = kidsOf(key, dir)
-        }
-        var focus: XFile? = null
-        for ((i, s) in segs.withIndex()) {
-            val hit = (if (matchPaths) kids.firstOrNull { it.path.trimEnd('/').substringAfterLast('/') == s }
-                else kids.firstOrNull { it.name == s } ?: kids.firstOrNull { it.name.equals(s, ignoreCase = true) })
-                ?: throw FsException(str(R.string.err_goto_missing, s))
-            if (!hit.isDir) {
-                // A file is only allowed as the last segment: stop on its directory and
-                // scroll to it. Descending *into* an archive is a mount, not a listing.
-                if (i != segs.lastIndex) throw FsException(str(R.string.err_goto_not_dir, s))
-                focus = hit
-                break
-            }
-            dir = hit
-            key = keyPrefix + fileKey(hit)
-            kids = kidsOf(key, dir)
-        }
-        return DescendPlan(expand, fetched, dir, key, focus, keyPrefix)
-    }
-
-    /** Group row a server row belongs to; null for any other kind of root. */
-    private fun serverGroupKey(rootKey: String): String? {
-        val label = rootKey.removePrefix("s:").takeIf { it != rootKey } ?: return null
-        return connFor(label)?.let { "g:${groupIdFor(it)}" }
-    }
-
-    /** Main thread: land a [DescendPlan], folding other branches only in accordion mode. */
-    private fun applyDescend(rootChain: Set<String>, plan: DescendPlan) {
+    /** Main thread: land a [PaneNavigation.DescendPlan], folding other branches only in accordion mode. */
+    private fun applyDescend(rootChain: Set<String>, plan: PaneNavigation.DescendPlan) {
         // Same as applyReveal: claim the expansion, or a slower one still in flight
         // lands later and accordions this whole chain shut (see pendingExpand).
         claimExpand(plan.targetKey)
@@ -2040,7 +1812,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         onResult: (Boolean, String?) -> Unit = { _, _ -> },
     ): Boolean {
         if (e.kind == "restic") {
-            if (e.repoConnLabel.isNotEmpty() && connFor(e.repoConnLabel) == null) return false
+            if (e.repoConnLabel.isNotEmpty() && navigation.connFor(e.repoConnLabel) == null) return false
             revealResticHistory(e, password, onResult)
             return true
         }
@@ -2051,7 +1823,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether a recent repository needs an unlock prompt before starting any network IO. */
     fun resticHistoryNeedsPassword(e: HistoryEntry): Boolean {
         val repoScheme = if (e.repoConnLabel.isEmpty()) "file" else
-            connFor(e.repoConnLabel)?.let { Connections.schemeOf(it) } ?: return false
+            navigation.connFor(e.repoConnLabel)?.let { Connections.schemeOf(it) } ?: return false
         return !resticScheme.containsKey("restic:${fileKey(XFile(repoScheme, e.repoPath, true))}") &&
             Prefs.resticPassword(getApplication(), e.repoPath) == null
     }
@@ -2060,22 +1832,22 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         cancelPendingPin()
         val request = ++revealSequence
         revealingPath = false
-        val repoScheme = if (e.repoConnLabel.isEmpty()) "file" else Connections.schemeOf(connFor(e.repoConnLabel)!!)
+        val repoScheme = if (e.repoConnLabel.isEmpty()) "file" else Connections.schemeOf(navigation.connFor(e.repoConnLabel)!!)
         val repoDir = XFile(repoScheme, e.repoPath, true)
         val nodeKey = "restic:${fileKey(repoDir)}"
         revealLoadingKey = if (_state.value.rows.any { it.key == nodeKey }) nodeKey else
             if (e.repoConnLabel.isNotEmpty()) "s:${e.repoConnLabel}" else fileKey(repoDir)
-        if (e.repoConnLabel.isNotEmpty()) connFor(e.repoConnLabel)?.let { expanded.add("g:${groupIdFor(it)}") }
+        if (e.repoConnLabel.isNotEmpty()) navigation.connFor(e.repoConnLabel)?.let { expanded.add("g:${navigation.groupIdFor(it)}") }
         val loadingKey = revealLoadingKey!!
         claimExpand(loadingKey)
         rebuild()
         viewModelScope.launch {
             val result = runCatching {
                 withContext(io) {
-                    val repositoryPlan = planReveal(repoDir, false)
+                    val repositoryPlan = navigation.planReveal(repoDir, false)
                     val (_, scheme) = resticLocationScheme(e.resticFavorite(), password)
                     val root = XFile(scheme, "/", true)
-                    val descend = planDescend(nodeKey, root, e.path.trim('/').split('/').filter { it.isNotEmpty() }, matchPaths = true)
+                    val descend = navigation.planDescend(nodeKey, root, e.path.trim('/').split('/').filter { it.isNotEmpty() }, matchPaths = true)
                     repositoryPlan to descend
                 }
             }
@@ -2203,7 +1975,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             key.startsWith("s:") -> {
                 clearExpansionBelow(key)
                 val conn = serverScheme[key]?.let { schemeToConn[it] }
-                currentKey = conn?.let { "g:${groupIdFor(it)}" }
+                currentKey = conn?.let { "g:${navigation.groupIdFor(it)}" }
                 currentDir = null
             }
             key.startsWith("fav:") -> {
@@ -2324,15 +2096,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         // Up must follow the visible branch, not a collapsed shortcut's old cache.
         val k = (parents.firstOrNull { it.key in expanded } ?: parents.firstOrNull())?.key ?: return null
         return keyFile[k]?.let { k to it }
-    }
-
-    /** The group id the server lives in (lan/dav/sftp/ftp) — matches the mapping used by [revealPath]. */
-    private fun groupIdFor(conn: SavedConnection): String = when {
-        conn.type == "smb" -> "lan"
-        conn.type == "nfs" -> "nfs"
-        conn.type == "webdav" -> "dav"
-        conn.isMediaServer() -> "media" // Jellyfin and Emby share one group.
-        else -> conn.type
     }
 
     /** Whether [x] is exactly the root of some expanded server/favorite — if so, return that node's key ("s:.." / "fav:.."),
@@ -3052,7 +2815,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun toggleServer(n: ServerNode) {
-        if (isSortingGroup(groupIdFor(n.conn))) return
+        if (isSortingGroup(navigation.groupIdFor(n.conn))) return
         closeAllInfo()
         val key = n.key
         currentKey = key
@@ -3088,7 +2851,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 connecting.add(key)
                 rebuild()
                 viewModelScope.launch {
-                    val r = runCatching { withContext(io) { connectAndList(n.conn, key) } }
+                    val r = runCatching { withContext(io) { navigation.connectAndList(n.conn, key) } }
                     val mine = landExpand(key)
                     r.fold(
                         {
@@ -3104,12 +2867,6 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-    }
-
-    /** Connect to a server (register a unique scheme per server in FsRegistry) and list its root; IO thread, no VM state writes. */
-    private fun connectAndList(conn: SavedConnection, key: String): Restored {
-        val root = XFile(schemeForConn(conn), "/", isDir = true)
-        return Restored(key, root, listChildren(root))
     }
 
     /**
@@ -3434,7 +3191,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     /** Shared persisted repository locator for favorites and Recent; an open session needs no password. */
     private fun resticLocationScheme(fav: Favorite, password: String?): Pair<XFile, String> {
         val repoScheme = if (fav.repoConnLabel.isEmpty()) "file" else {
-            val conn = connFor(fav.repoConnLabel) ?: throw FsException(str(R.string.err_repo_conn_deleted))
+            val conn = navigation.connFor(fav.repoConnLabel) ?: throw FsException(str(R.string.err_repo_conn_deleted))
             schemeForConn(conn)
         }
         val repoDir = XFile(repoScheme, fav.repoPath, true)
@@ -3490,7 +3247,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
      * and persisted on the main thread by [applyListing] — IO only fetches data, and
      * that's the only threading rule worth remembering in this class.
      */
-    private class Listing(
+    internal class Listing(
         val children: List<XFile>,
         val dataRootAccess: Pair<String, Boolean>? = null,
         val trashNotices: List<String>? = null,
@@ -3969,7 +3726,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 indexBrowser.sources.forEach { source -> addIndexedFile(rows, source) }
             }
             in connectionGroups -> {
-                val saved = ConnectionStore.all(app).filter { groupIdFor(it) == id }
+                val saved = ConnectionStore.all(app).filter { navigation.groupIdFor(it) == id }
                 val sorting = isSortingGroup(id)
                 for (conn in orderedGroupItems(id, saved, SavedConnection::label)) addServer(rows, conn, sorting)
                 when (id) {

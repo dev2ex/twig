@@ -9,8 +9,10 @@ import com.twig.app.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -195,6 +197,26 @@ class PaneViewModelRestoreTest {
         advanceUntilIdle()
 
         assertTrue("f:file:${alive.path}" in rowKeys())
+    }
+
+    @Test
+    fun `collapse discards local restore results waiting for the main thread`() = runTest(dispatcher) {
+        val reads = TestCoroutineScheduler()
+        vm.io = StandardTestDispatcher(reads)
+        val child = dir("pending")
+        val current = "file\t${child.path}"
+        vm.bootstrap(listOf("file\t${ext.path}", current), current)
+        runCurrent()
+        reads.advanceUntilIdle()
+        assertTrue(vm.state.value.restoring)
+
+        vm.collapseAll()
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.restoring)
+        assertNull(vm.currentDescriptor())
+        assertTrue(vm.expandedDescriptors().isEmpty())
+        assertFalse("f:file:${child.path}" in rowKeys())
     }
 
     // ---- expand / collapse ----

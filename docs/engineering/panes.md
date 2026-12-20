@@ -45,7 +45,13 @@ and configuration backups.
 
 ## Pane responsibilities
 
-`PaneViewModel` owns expansion, navigation, row identity and state publication.
+`PaneViewModel` owns expansion, selection, row identity and state publication.
+`PaneNavigation` plans path reveals and reads saved locations. Independent local
+reads start together. Results reach the view model in descriptor order, with a
+check for Collapse All before each merge. Only the view model applies the plans.
+Absolute reveals use filesystem paths. Go to Path descends from the supplied row
+key by matching child names, preserving aliases and opaque backend identifiers.
+
 `PaneProperties` and `PaneSearch` own their jobs and caches. The tree chooses which
 occurrence gets attached rows, then reports the remaining owners after each rebuild.
 An index reload can temporarily hide a search owner without cancelling its search.
