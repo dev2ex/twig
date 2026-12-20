@@ -169,6 +169,8 @@ android {
         unitTests.isIncludeAndroidResources = true
         // Release suites load many SDK sandboxes; recycle workers before they exhaust the heap.
         unitTests.all {
+            // Robolectric needs JDK 21 for Android 16 (API 36). App bytecode remains at 17.
+            it.javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
             it.maxHeapSize = "1024m"
             it.forkEvery = 12
         }
@@ -327,7 +329,7 @@ dependencies {
     //   we can deterministically drain the coroutines queued on viewModelScope
     //   before asserting.
     // Both are testImplementation only — never shipped in the APK.
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }

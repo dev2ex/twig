@@ -69,6 +69,10 @@ uses `tools/verify-apk.py` before publishing. Stable releases use `tools/release
 
 ## Build environment
 
+- Install JDK 21 for `:app` JVM tests. Gradle selects it for the test worker so
+  Robolectric can run Android 16 (API 36). App compilation still targets Java 17.
+  The first test run for an SDK needs network access to download its Android jar.
+
 - **Release is signed with our own keystore**, whose credentials are read from
   `keystore.properties` in the repository root (path and passwords are in
   `AGENTS.local.md`; neither the key nor that file is committed).
