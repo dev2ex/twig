@@ -2319,8 +2319,22 @@ class PaneFragment : Fragment() {
         val input = EditText(requireContext()).apply { setText(target.name) }
         showFileNameDialog(
             R.string.action_rename, input, selectStem = !target.isDir, unchangedName = target.name,
-            operation = { FsRegistry.of(target).rename(target, it) },
-        ) {
+            operation = { name ->
+                val fs = FsRegistry.of(target)
+                if (fs is com.twig.fs.network.WebDavFileSystem) fs.diagnoseRename(target, name)
+                else {
+                    fs.rename(target, name)
+                    null
+                }
+            },
+        ) { diagnostics ->
+            if (diagnostics != null) {
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.action_rename)
+                    .setMessage(diagnostics)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            }
             adapter.clearSelection()
             clearMapSelection()
             viewModel.refresh()

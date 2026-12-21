@@ -15,6 +15,11 @@ import com.twig.core.WriteEntryLookup
 import com.twig.core.XFile
 import com.twig.core.SourcePresentation
 import com.twig.core.SourcePresentationSource
+import okhttp3.Call
+import okhttp3.Connection
+import okhttp3.ConnectionPool
+import okhttp3.EventListener
+import okhttp3.Response
 import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -307,6 +312,71 @@ class WebDavFileSystem(
             source.copy(path = to)
         }
 
+    /** Temporary preview diagnostic. The trace contains no paths, hostnames or credentials. */
+    fun diagnoseRename(file: XFile, newName: String): String {
+        val lines = mutableListOf("WebDAV rename · fresh connection for every MOVE")
+        lines += "Entry: ${if (file.isDir) "directory" else "file"} · case-only: ${file.name != newName && file.name.equals(newName, ignoreCase = true)}"
+        var attempts = 0
+        val result = runCatching {
+            renameWithCaseFallback(file, newName) { source, name ->
+                val attempt = ++attempts
+                val phase = when {
+                    attempt == 1 -> "direct"
+                    name == file.name -> "restore"
+                    name == newName -> "final"
+                    else -> "temporary"
+                }
+                var status: Int? = null
+                var progress = "before connection"
+                val started = System.nanoTime()
+                val pool = ConnectionPool(0, 1, TimeUnit.SECONDS)
+                val client = mutationHttp.newBuilder().connectionPool(pool)
+                    .eventListener(object : EventListener() {
+                        override fun connectionAcquired(call: Call, connection: Connection) {
+                            progress = "connected via ${connection.protocol()}"
+                        }
+
+                        override fun requestHeadersEnd(call: Call, request: Request) {
+                            progress += " · request sent"
+                        }
+
+                        override fun responseHeadersEnd(call: Call, response: Response) {
+                            status = response.code
+                        }
+                    }).build()
+                val to = join(source.parentPath, name)
+                try {
+                    requestMove(source, to, name, allowUnsupported = false, client = client)
+                    source.copy(path = to)
+                } catch (failure: Exception) {
+                    if (status == null) progress += " · ${diagnosticError(failure)}"
+                    throw failure
+                } finally {
+                    pool.evictAll()
+                    lines += "MOVE $attempt ($phase) · ${status?.let { "HTTP $it" } ?: progress} · ${diagnosticMillis(started)} ms"
+                }
+            }
+        }
+        lines += if (result.isSuccess) "Rename: succeeded" else "Rename: failed · ${diagnosticError(result.exceptionOrNull()!!)}"
+        val started = System.nanoTime()
+        try {
+            val entries = list(XFile(scheme, file.parentPath, isDir = true))
+            lines += "Directory refresh · ${diagnosticMillis(started)} ms"
+            lines += "Old spelling visible: ${entries.any { it.name == file.name }}"
+            lines += "New spelling visible: ${entries.any { it.name == newName }}"
+        } catch (failure: Exception) {
+            lines += "Directory refresh failed · ${diagnosticError(failure)} · ${diagnosticMillis(started)} ms"
+        }
+        return lines.joinToString("\n")
+    }
+
+    private fun diagnosticError(failure: Throwable): String =
+        if (generateSequence(failure) { it.cause }.any { it.message?.contains("unexpected end of stream", ignoreCase = true) == true }) {
+            "unexpected end of stream"
+        } else failure.javaClass.simpleName
+
+    private fun diagnosticMillis(started: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+
     override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
         if (src.scheme != scheme || destDir.scheme != scheme) return false
         val to = join(destDir.path, newName)
@@ -314,14 +384,16 @@ class WebDavFileSystem(
         return requestMove(src, to, newName, allowUnsupported = true)
     }
 
-    private fun requestMove(source: XFile, to: String, newName: String, allowUnsupported: Boolean): Boolean {
+    private fun requestMove(
+        source: XFile, to: String, newName: String, allowUnsupported: Boolean, client: OkHttpClient = mutationHttp,
+    ): Boolean {
         val req = request(urlOf(source.path, dir = source.isDir))
             .method("MOVE", null)
             .header("Destination", urlOf(to, dir = source.isDir))
             .header("Overwrite", "F")
             .build()
         val started = System.nanoTime()
-        return mutationHttp.newCall(req).execute().use {
+        return client.newCall(req).execute().use {
             val code = it.code
             logRequest("MOVE", code, started)
             when {

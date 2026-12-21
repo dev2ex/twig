@@ -1,0 +1,1 @@
+Diagnostic preview for InfiniCloud WebDAV rename. Tests fresh connections and displays a screenshot-ready request trace after each single-item rename.
