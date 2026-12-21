@@ -21,3 +21,11 @@ dependencies {
     testImplementation(project(":fs-local"))
     testImplementation("junit:junit:4.13.2")
 }
+
+tasks.processResources {
+    from("vendor/unrar5j") {
+        include("LICENSE", "NOTICE")
+        into("META-INF")
+        rename { "$it-unrar5j" }
+    }
+}

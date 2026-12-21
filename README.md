@@ -220,7 +220,7 @@ and the app can be built in trimmed configurations by dropping modules.
 | **tar** | Read + **create** | Entries are contiguous, so they are read by slicing — a nested archive inside opens without being unpacked first |
 | **gz / xz / bz2 / zst** | Read-only | One stream, not an archive: mounted as a single entry, so `foo.tar.gz` opens to `foo.tar` and expands again — `.tgz`/`.txz`/`.tbz2`/`.tzst` included |
 | **zstd** | Read-only | Streaming decode through the same bundled libzstd that restic uses — no second copy of the library |
-| **RAR** | Read-only (RAR4 + RAR5) | junrar in `full`, unrar5j in `libre` (single-volume, excludes PPMd and some legacy RAR4 filters) |
+| **RAR** | Read-only (RAR4 + RAR5) | junrar in `full`, unrar5j in `libre` (single-volume) |
 | **Encrypted archives** | Read zip/7z/rar, **create** AES-256 zip/7z | WinZip AES and legacy ZipCrypto written by hand |
 | **FTP** | Full read/write | Apache Commons Net |
 | **SFTP** | Full read/write | SSHJ (with full Bouncy Castle for X25519) |
