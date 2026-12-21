@@ -215,9 +215,14 @@ class WebDavFileSystem(
         val tmp = File.createTempFile("twigdav", null)
         val url = urlOf(file.path)
         return object : FileOutputStream(tmp), DeferredUpload {
+            private var closed = false
+
+            @Synchronized
             override fun close() {
-                super.close()
+                if (closed) return
+                closed = true
                 try {
+                    super.close()
                     val started = System.nanoTime()
                     http.newCall(request(url).put(tmp.asRequestBody(null)).build()).execute().use {
                         logRequest("PUT", it.code, started)

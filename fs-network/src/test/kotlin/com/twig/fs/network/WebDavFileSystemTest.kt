@@ -372,10 +372,13 @@ class WebDavFileSystemTest {
     }
 
     @Test
-    fun writesFileViaPut() {
+    fun closingOutputTwiceUploadsFileOnlyOnce() {
         server.enqueue(MockResponse().setResponseCode(201))
 
-        fs.openOutput(XFile("dav", "/b.txt", false)).use { it.write("data-123".toByteArray()) }
+        val output = fs.openOutput(XFile("dav", "/b.txt", false))
+        output.use { it.write("data-123".toByteArray()) }
+        output.close()
+        assertEquals(1, server.requestCount)
 
         val req = server.takeRequest()
         assertEquals("PUT", req.method)
