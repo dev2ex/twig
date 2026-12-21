@@ -3,6 +3,7 @@ package com.twig.fs.network
 import com.twig.core.AtomicServerSideCopy
 import com.twig.core.CancellableMove
 import com.twig.core.FileSystem
+import com.twig.core.SizedCopySource
 import com.twig.core.FsException
 import com.twig.core.RandomSource
 import com.twig.core.XFile
@@ -68,7 +69,7 @@ data class S3Config(
 class S3FileSystem(
     private val config: S3Config,
     override val scheme: String = SCHEME,
-) : FileSystem, AtomicServerSideCopy, CancellableMove {
+) : FileSystem, AtomicServerSideCopy, CancellableMove, SizedCopySource {
 
     /** The bucket name alone — the first segment of [S3Config.bucket], which may carry a prefix. */
     private val bucket = config.bucket.trim('/').substringBefore('/')

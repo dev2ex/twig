@@ -111,6 +111,39 @@ class WebDavFileSystemTest {
     }
 
     @Test
+    fun crossConnectionCopyStreamsGetIntoFixedLengthPut() {
+        val origin = WebDavFileSystem(DavConfig(server.url("/origin").toString()), scheme = "dav-origin")
+        FsRegistry.register(origin)
+        FsRegistry.register(fs)
+        var stage = ""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.method) {
+                "PROPFIND" -> lookup(request, stage)
+                "GET" -> MockResponse().setChunkedBody("hello", 2)
+                "PUT" -> {
+                    stage = request.path!!.substringAfter("/dav")
+                    MockResponse().setResponseCode(201)
+                }
+                "MOVE" -> MockResponse().setResponseCode(201)
+                else -> MockResponse().setResponseCode(500)
+            }
+        }
+        CopyEngine.transfer(
+            listOf(XFile(origin.scheme, "/source.txt", false, size = 5)),
+            XFile(fs.scheme, "/target", true), move = false,
+        )
+
+        val requests = List(server.requestCount) { server.takeRequest() }
+        assertEquals(listOf("PROPFIND", "GET", "PUT", "PROPFIND", "PROPFIND", "MOVE"), requests.map { it.method })
+        assertEquals("/origin/source.txt", requests[1].path)
+        val put = requests[2]
+        assertEquals("5", put.getHeader("Content-Length"))
+        assertEquals("hello", put.body.readUtf8())
+        assertTrue(put.path!!.endsWith(".twigpart"))
+        assertEquals(put.path, requests.last().path)
+    }
+
+    @Test
     fun rejectedLocalUploadDeletesOnlyTheStagingFile() {
         val local = LocalFileSystem()
         FsRegistry.register(local)

@@ -1,6 +1,7 @@
 package com.twig.fs.smb
 
 import com.twig.core.FileSystem
+import com.twig.core.SizedCopySource
 import com.twig.core.FsException
 import com.twig.core.renameWithCaseFallback
 import com.twig.core.ServerSideCopy
@@ -33,7 +34,7 @@ class SmbFileSystem(
     private val config: SmbConfig,
     /** Supports mounting multiple servers simultaneously: each instance gets a unique scheme (e.g. "smb1a2b"). */
     override val scheme: String = SCHEME,
-) : FileSystem, com.twig.core.ResumableWrite, ServerSideCopy {
+) : FileSystem, com.twig.core.ResumableWrite, ServerSideCopy, SizedCopySource {
 
     /** The share name alone — the first segment of [SmbConfig.share], which may carry a path. */
     private val share = config.share.trim('/').substringBefore('/')

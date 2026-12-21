@@ -1,6 +1,7 @@
 package com.twig.fs.smb
 
 import com.twig.core.FileSystem
+import com.twig.core.SizedCopySource
 import com.twig.core.FsException
 import com.twig.core.NameConflictException
 import com.twig.core.renameWithCaseFallback
@@ -23,7 +24,7 @@ import java.net.URI
 import java.util.Properties
 
 /** Explicit legacy-only backend. Never selected as an automatic fallback from SMB2/3. */
-class Smb1FileSystem(private val config: SmbConfig, override val scheme: String = "smb") : FileSystem, com.twig.core.ResumableWrite {
+class Smb1FileSystem(private val config: SmbConfig, override val scheme: String = "smb") : FileSystem, com.twig.core.ResumableWrite, SizedCopySource {
     override val displayName = "SMB1"
     private val base = segments(config.share)
     private val serverMode = base.isEmpty()

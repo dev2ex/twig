@@ -520,7 +520,10 @@ object CopyEngine {
                 atomicCopy?.let { copyAtomicFile(it, src, destFs, destDir, name, replacing, task) }
                     ?: serverCopy?.let { copyStagedFile(it, src, destFs, destDir, name, replacing, task) }
                     ?: (destFs as? FixedLengthUpload)?.takeIf {
-                        src.scheme == "file" && src.size >= 0 && task.sequential == null
+                        task.sequential == null && (
+                            src.scheme == "file" && src.size >= 0 ||
+                                !sameConnection && srcFs is SizedCopySource && src.size > 0
+                        )
                     }?.let { uploadStagedFile(it, src, srcFs, destFs, destDir, name, replacing, task) }
                     ?: openCopyInput(srcFs, src).use { input ->
                         if (serverCopy != null) task.listener?.onFileBytes(0, src.size)

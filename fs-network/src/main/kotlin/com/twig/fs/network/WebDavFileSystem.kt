@@ -2,6 +2,7 @@ package com.twig.fs.network
 
 import com.twig.core.DeferredUpload
 import com.twig.core.FileSystem
+import com.twig.core.SizedCopySource
 import com.twig.core.FixedLengthUpload
 import com.twig.core.FsException
 import com.twig.core.NameConflictException
@@ -55,7 +56,7 @@ data class DavConfig(
 class WebDavFileSystem(
     private val config: DavConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy, WriteEntryLookup, FixedLengthUpload {
+) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy, WriteEntryLookup, FixedLengthUpload, SizedCopySource {
 
     @Volatile private var allSources = false
 

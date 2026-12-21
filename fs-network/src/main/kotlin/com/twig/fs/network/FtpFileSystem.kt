@@ -1,6 +1,7 @@
 package com.twig.fs.network
 
 import com.twig.core.FileSystem
+import com.twig.core.SizedCopySource
 import com.twig.core.FsException
 import com.twig.core.RandomSource
 import com.twig.core.XFile
@@ -29,7 +30,7 @@ import java.io.OutputStream
 class FtpFileSystem(
     private val config: FtpConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, com.twig.core.ResumableWrite {
+) : FileSystem, com.twig.core.ResumableWrite, SizedCopySource {
 
     /**
      * [FtpConfig.path] without the surrounding slashes; "" = rooted at the server root.

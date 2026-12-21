@@ -252,6 +252,9 @@ interface FixedLengthUpload {
     fun upload(file: XFile, size: Long, write: (OutputStream) -> Unit)
 }
 
+/** Positive file sizes from this backend describe the exact bytes yielded by its copy input. */
+interface SizedCopySource
+
 /** A native move composed of multiple requests that can stop between them. */
 interface CancellableMove {
     /** [checkCancelled] throws when the transfer has been cancelled. */

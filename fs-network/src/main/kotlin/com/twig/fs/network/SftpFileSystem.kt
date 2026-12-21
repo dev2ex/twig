@@ -1,6 +1,7 @@
 package com.twig.fs.network
 
 import com.twig.core.FileSystem
+import com.twig.core.SizedCopySource
 import com.twig.core.DirectoryCountSource
 import com.twig.core.ChildCounts
 import com.twig.core.CopyReadSource
@@ -75,7 +76,7 @@ data class SftpConfig(
 class SftpFileSystem(
     private val config: SftpConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, PositionedPartialWrite, CopyReadSource, DirectoryCountSource, UnixMetadataSource, UnixMetadataWrite, ServerSideCopy {
+) : FileSystem, PositionedPartialWrite, CopyReadSource, DirectoryCountSource, UnixMetadataSource, UnixMetadataWrite, ServerSideCopy, SizedCopySource {
 
     /** [SftpConfig.path] without the surrounding slashes; "" = rooted at the server root. */
     private val base = config.path.trim('/')
