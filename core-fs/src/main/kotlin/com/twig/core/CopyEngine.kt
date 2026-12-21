@@ -442,7 +442,7 @@ object CopyEngine {
                 src.size in 1..DIRECT_NEW_FILE_MAX_SIZE && src.lastModified > 0
             ) {
                 (destFs as? DirectNewFileWrite)?.writeNewFile(destDir, name) { output ->
-                    srcFs.openInput(src).use { input ->
+                    openCopyInput(srcFs, src).use { input ->
                         val copied = pump(input, output, task, src.size)
                         if (copied < 0) throw CopyCancelled()
                         if (copied != src.size) throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
@@ -450,19 +450,17 @@ object CopyEngine {
                 }
             } else null
             direct ?: if (checkpoint != null && key != null && destFs is ResumableWrite && destFs.canResumeWrites(destDir) && src.size > 0 && src.lastModified > 0) {
-                var partial = checkpoint.partials[key]
-                if (partial == null) {
+                val previous = checkpoint.partials[key]
+                val partial = if (previous == null) {
                     val tmp = destFs.createFile(destDir, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}")
-                    partial = TransferCheckpoint.Partial(tmp, name, replacing)
-                    checkpoint.partial(key, partial)
-                } else if (partial.name != name || partial.replacing != replacing) {
-                    partial = partial.copy(name = name, replacing = replacing)
-                    checkpoint.partial(key, partial)
-                }
+                    TransferCheckpoint.Partial(tmp, name, replacing)
+                } else previous.copy(name = name, replacing = replacing)
+                checkpoint.partial(key, partial)
                 // This lookup propagates failures; the general stat default hides them.
                 val current = destFs.findWriteEntries(destDir, setOf(partial.file.name)).firstOrNull { it.path == partial.file.path }
-                val offset = current?.size ?: 0L
-                if (offset < 0 || offset > src.size) throw FsException("Invalid partial size for ${src.name}")
+                val stagedSize = current?.size ?: 0L
+                if (stagedSize < 0 || stagedSize > src.size) throw FsException("Invalid partial size for ${src.name}")
+                val offset = minOf(stagedSize, partial.confirmedSize ?: stagedSize)
                 task.bytes += offset
                 task.listener?.onFileBytes(offset, src.size)
                 task.listener?.onBytes(task.bytes, task.total)
@@ -482,20 +480,23 @@ object CopyEngine {
                     }) == true
                 if (!copiedOnServer) {
                     if (serverProgressUnknown) task.listener?.onFileBytes(offset, src.size)
-                    srcFs.openRandom(src).use { random ->
-                        var position = offset
-                        val input = object : java.io.InputStream() {
-                            override fun read(): Int {
-                                val b = ByteArray(1)
-                                return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255
-                            }
-                            override fun read(b: ByteArray, off: Int, len: Int): Int =
-                                random.readAt(position, b, off, len).also { if (it > 0) position += it }
+                    openCopyInput(srcFs, src, offset).use { input ->
+                        val positioned = destFs as? PositionedPartialWrite
+                        val output = when {
+                            positioned != null -> positioned.openPartialAt(partial.file, offset)
+                            offset > 0 -> destFs.appendPartial(partial.file)
+                            else -> destFs.openOutput(partial.file, false)
                         }
-                        val output = if (offset > 0) destFs.appendPartial(partial.file)
-                            else destFs.openOutput(partial.file, false)
                         output.use {
-                            val copied = pump(input, it, task, src.size, offset)
+                            if (positioned != null) {
+                                checkpoint.partial(key, partial.copy(confirmedSize = offset))
+                            }
+                            val copied = pump(input, it, task, src.size, offset) { confirmed ->
+                                if (positioned != null) {
+                                    it.flush()
+                                    checkpoint.partial(key, partial.copy(confirmedSize = confirmed))
+                                }
+                            }
                             if (copied < 0) throw CopyCancelled()
                             if (copied != src.size) throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
                         }
@@ -518,7 +519,7 @@ object CopyEngine {
                 val serverCopy = (destFs as? ServerSideCopy)?.takeIf { sameConnection && destFs !is ResumableWrite }
                 atomicCopy?.let { copyAtomicFile(it, src, destFs, destDir, name, replacing, task) }
                     ?: serverCopy?.let { copyStagedFile(it, src, destFs, destDir, name, replacing, task) }
-                    ?: srcFs.openInput(src).use { input ->
+                    ?: openCopyInput(srcFs, src).use { input ->
                         if (serverCopy != null) task.listener?.onFileBytes(0, src.size)
                         SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
                             val copied = pump(input, output, task, src.size)
@@ -657,16 +658,37 @@ object CopyEngine {
     private class CopyCancelled : RuntimeException()
 
     /** @return bytes written, or -1 when cancelled. */
+    private fun openCopyInput(fs: FileSystem, file: XFile, offset: Long? = null): java.io.InputStream {
+        if (fs is CopyReadSource) return fs.openCopyInput(file, offset ?: 0L)
+        if (offset == null) return fs.openInput(file)
+        val random = fs.openRandom(file)
+        return object : java.io.InputStream() {
+            private var position: Long = offset
+
+            override fun read(): Int {
+                val b = ByteArray(1)
+                return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                random.readAt(position, b, off, len).also { if (it > 0) position += it }
+
+            override fun close() = random.close()
+        }
+    }
+
     private fun pump(
         input: java.io.InputStream,
         output: java.io.OutputStream,
         task: Task,
         srcSize: Long,
         initial: Long = 0,
+        onWritten: (Long) -> Unit = {},
     ): Long {
         var fileCopied = initial
         val onChunk: (Int) -> Unit = { n ->
             fileCopied += n
+            onWritten(fileCopied)
             task.bytes += n
             task.listener?.onFileBytes(fileCopied, srcSize)
             task.listener?.onBytes(task.bytes, task.total)

@@ -14,6 +14,11 @@ interface ResumableWrite : WriteEntryLookup {
         (this as FileSystem).list(directory).filter { it.name in names }
 }
 
+/** A pipelined writer can leave unconfirmed bytes beyond the last successful flush. */
+interface PositionedPartialWrite : ResumableWrite {
+    fun openPartialAt(file: XFile, offset: Long): OutputStream
+}
+
 /** Exact child lookups for staging validation. Only confirmed missing entries may be omitted. */
 interface WriteEntryLookup {
     fun findWriteEntries(directory: XFile, names: Set<String>): List<XFile>
@@ -25,6 +30,11 @@ interface CopyListingSource {
     fun listForCopy(directory: XFile): List<XFile>
 }
 
+/** Sequential copy input that can start at a checkpoint without reading the prefix. */
+interface CopyReadSource {
+    fun openCopyInput(file: XFile, offset: Long): java.io.InputStream
+}
+
 /** Optional exclusive creation of a new final file, with cleanup on write failure. */
 interface DirectNewFileWrite {
     /** Returns null only if direct creation is unavailable before any write. */
@@ -33,7 +43,12 @@ interface DirectNewFileWrite {
 
 /** Owned by one transfer, reused only by its manual retries. Never infer completion from file size. */
 class TransferCheckpoint {
-    data class Partial(val file: XFile, val name: String, val replacing: XFile? = null)
+    data class Partial(
+        val file: XFile,
+        val name: String,
+        val replacing: XFile? = null,
+        val confirmedSize: Long? = null,
+    )
     data class Failure(val source: XFile, val directory: XFile, var targetName: String = source.name)
     var failure: Failure? = null
     private val skipped = mutableMapOf<String, MutableSet<String>>()

@@ -342,6 +342,14 @@ other destinations use `SafeWrite` and restart incomplete files. Resume requires
 size and modification time. Original targets survive interrupted writes; only a complete
 temporary file can replace them. A moving retry must still finish a failed source deletion.
 
+SFTP uploads pipeline bounded WRITE requests using SSHJ's uploader window and the
+negotiated packet-size limit. Staged uploads record the confirmed prefix after
+each copy buffer is flushed. Retry overwrites from that prefix because a server
+can accept later queued writes even after rejecting an earlier request.
+SFTP downloads use bounded SSHJ read-ahead for sequential copies, starting
+at the local partial's offset on retry. Random reads for viewers and media
+seeking use the positioned read path.
+
 Staged regular-file transfers within one SFTP connection can copy bytes through the
 server's advertised `copy-data` extension. Each completed range reports progress,
 and cancellation is checked between requests and before committing the staged file.

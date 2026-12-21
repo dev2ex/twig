@@ -2,6 +2,7 @@ package com.twig.fs.network
 
 import com.twig.core.CopyEngine
 import com.twig.core.FsRegistry
+import com.twig.core.TransferCheckpoint
 import com.twig.core.UnixPermissions
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
@@ -28,6 +29,7 @@ import net.schmizz.sshj.sftp.Response
 import net.schmizz.sshj.sftp.SFTPException
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -41,6 +43,7 @@ import java.nio.file.Path
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 class SftpFileSystemTest {
 
@@ -53,10 +56,12 @@ class SftpFileSystemTest {
     @Volatile private var rejectCrossDirectoryMove = false
     @Volatile private var blankServerErrors = false
     @Volatile private var caseInsensitiveRename = false
+    @Volatile private var rejectWriteAt: Long? = null
     private val sessions = AtomicInteger()
     private val caseRenameFailures = AtomicInteger()
     private val directoryReads = AtomicInteger()
     private val fileReads = AtomicInteger()
+    private val firstReadOffset = AtomicLong(-1)
 
     @Before
     fun setup() {
@@ -91,9 +96,17 @@ class SftpFileSystemTest {
                             )
                     }
                     addSftpEventListener(object : SftpEventListener {
+                        override fun writing(session: ServerSession, remoteHandle: String, handle: FileHandle,
+                                             offset: Long, data: ByteArray, dataOffset: Int, dataLen: Int) {
+                            if (offset == rejectWriteAt) {
+                                rejectWriteAt = null
+                                throw java.io.IOException("Injected write failure")
+                            }
+                        }
                         override fun reading(session: ServerSession, remoteHandle: String, handle: FileHandle,
                                              offset: Long, data: ByteArray, dataOffset: Int, dataLen: Int) {
                             fileReads.incrementAndGet()
+                            firstReadOffset.compareAndSet(-1, offset)
                         }
                         override fun readingEntries(session: ServerSession, remoteHandle: String, handle: DirectoryHandle) {
                             directoryReads.incrementAndGet()
@@ -538,6 +551,65 @@ class SftpFileSystemTest {
         CopyEngine.transfer(listOf(localX), fs.root(), move = false)
 
         assertEquals("payload-sftp", File(home, local.name).readText())
+    }
+
+    @Test
+    fun uploadRetryOverwritesUnconfirmedTailAfterRejectedWrite() {
+        val block = 1024 * 1024
+        val payload = ByteArray(3 * block) { (it % 251 + 1).toByte() }
+        val local = File.createTempFile("upsftp", ".bin").apply { writeBytes(payload) }
+        try {
+            val source = FsRegistry.of("file").resolve(local.absolutePath)
+            val checkpoint = TransferCheckpoint()
+            rejectWriteAt = block.toLong()
+            assertThrows(Exception::class.java) {
+                CopyEngine.transfer(listOf(source), fs.root(), move = false, checkpoint = checkpoint)
+            }
+            val partial = checkpoint.partials.values.single()
+            assertEquals(block.toLong(), partial.confirmedSize)
+            assertTrue(File(home, partial.file.name).length() > block)
+            assertFalse(File(home, local.name).exists())
+
+            CopyEngine.transfer(listOf(source), fs.root(), move = false, checkpoint = checkpoint)
+
+            assertArrayEquals(payload, File(home, local.name).readBytes())
+            assertTrue(checkpoint.partials.isEmpty())
+        } finally {
+            local.delete()
+        }
+    }
+
+    @Test
+    fun downloadCopiesWholeFileAndResumesFromLocalPartial() {
+        val payload = ByteArray(2 * 1024 * 1024 + 19) { (it % 251).toByte() }
+        val remote = File(home, "download.bin").apply { writeBytes(payload) }
+        val source = fs.stat("/${remote.name}")!!
+        val directory = Files.createTempDirectory("sftp-download").toFile()
+        try {
+            val local = FsRegistry.of("file")
+            val fresh = File(directory, "fresh").apply { mkdir() }
+            CopyEngine.transfer(listOf(source), local.resolve(fresh.path), move = false)
+            assertArrayEquals(payload, File(fresh, remote.name).readBytes())
+
+            val resume = File(directory, "resume").apply { mkdir() }
+            val destination = local.resolve(resume.path)
+            val offset = 700_123
+            val partial = File(resume, ".download.twigpart").apply {
+                outputStream().use { it.write(payload, 0, offset) }
+            }
+            val checkpoint = TransferCheckpoint()
+            checkpoint.partial(checkpoint.key(source, destination),
+                TransferCheckpoint.Partial(local.resolve(partial.path), remote.name))
+            firstReadOffset.set(-1)
+
+            CopyEngine.transfer(listOf(source), destination, move = false, checkpoint = checkpoint)
+
+            assertEquals(offset.toLong(), firstReadOffset.get())
+            assertArrayEquals(payload, File(resume, remote.name).readBytes())
+            assertTrue(checkpoint.partials.isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test
