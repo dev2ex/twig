@@ -1,0 +1,3 @@
+- Improve SFTP upload and download throughput.
+- Stream eligible WebDAV uploads and fix duplicate uploads on close.
+- Expand pane selection checkbox touch targets.
