@@ -247,6 +247,11 @@ interface RandomSource : java.io.Closeable {
 /** Marks an output stream that uploads its buffered contents during close. */
 interface DeferredUpload
 
+/** Upload a fixed-length body while [write] produces it. */
+interface FixedLengthUpload {
+    fun upload(file: XFile, size: Long, write: (OutputStream) -> Unit)
+}
+
 /** A native move composed of multiple requests that can stop between them. */
 interface CancellableMove {
     /** [checkCancelled] throws when the transfer has been cancelled. */

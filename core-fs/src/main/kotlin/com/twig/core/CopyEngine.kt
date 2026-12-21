@@ -519,6 +519,9 @@ object CopyEngine {
                 val serverCopy = (destFs as? ServerSideCopy)?.takeIf { sameConnection && destFs !is ResumableWrite }
                 atomicCopy?.let { copyAtomicFile(it, src, destFs, destDir, name, replacing, task) }
                     ?: serverCopy?.let { copyStagedFile(it, src, destFs, destDir, name, replacing, task) }
+                    ?: (destFs as? FixedLengthUpload)?.takeIf {
+                        src.scheme == "file" && src.size >= 0 && task.sequential == null
+                    }?.let { uploadStagedFile(it, src, srcFs, destFs, destDir, name, replacing, task) }
                     ?: openCopyInput(srcFs, src).use { input ->
                         if (serverCopy != null) task.listener?.onFileBytes(0, src.size)
                         SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
@@ -588,13 +591,56 @@ object CopyEngine {
             }, {})
         ) return null
 
+        val result = publishStagedFile(source, fs, directory, name, replacing, partial,
+            source.size.takeIf { it > 0 }, ::checkCancelled)
+            ?: return null
+        task.bytes += result.size.coerceAtLeast(0)
+        task.listener?.onFileBytes(result.size, source.size)
+        task.listener?.onBytes(task.bytes, task.total)
+        return result
+    }
+
+    private fun uploadStagedFile(
+        backend: FixedLengthUpload, source: XFile, srcFs: FileSystem, fs: FileSystem,
+        directory: XFile, name: String, replacing: XFile?, task: Task,
+    ): XFile? {
+        val partial = fs.createFile(directory, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}")
+        fun checkCancelled() {
+            if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
+        }
+        try {
+            checkCancelled()
+            openCopyInput(srcFs, source).use { input ->
+                backend.upload(partial, source.size) { output ->
+                    val copied = pump(input, output, task, source.size)
+                    if (copied < 0) throw CopyCancelled()
+                    if (copied != source.size) throw FsException("Size changed while copying ${source.name}: $copied of ${source.size} bytes")
+                }
+            }
+        } catch (t: Throwable) {
+            runCatching { fs.delete(partial) }
+            throw t
+        }
+        val result = publishStagedFile(source, fs, directory, name, replacing, partial, source.size, ::checkCancelled)
+        if (result == null) {
+            task.bytes -= source.size
+            task.listener?.onFileBytes(0, source.size)
+            task.listener?.onBytes(task.bytes, task.total)
+        }
+        return result
+    }
+
+    private fun publishStagedFile(
+        source: XFile, fs: FileSystem, directory: XFile, name: String,
+        replacing: XFile?, partial: XFile, expectedSize: Long?, checkCancelled: () -> Unit,
+    ): XFile? {
         val staged = try {
             checkCancelled()
             val entries = (fs as? WriteEntryLookup)?.findWriteEntries(directory, setOf(partial.name, name))
                 ?: fs.list(directory)
             val output = entries.firstOrNull { it.path == partial.path }
             if (output == null || output.isDir || output.isSymbolicLink ||
-                source.size > 0 && output.size != source.size
+                expectedSize != null && output.size != expectedSize
             ) throw FsException("Incomplete destination for ${source.name}")
             val current = entries.firstOrNull { it.name == name }
             if (current != replacing) throw FsException("Destination changed while copying: $name")
@@ -604,7 +650,7 @@ object CopyEngine {
             runCatching { fs.delete(partial) }
             throw t
         }
-        val result = if (replacing != null) {
+        return if (replacing != null) {
             SafeWrite.commitStaged(fs, staged, name, replacing)
         } else {
             val target = fs.createFile(directory, name)
@@ -614,10 +660,6 @@ object CopyEngine {
             }
             staged.copy(path = target.path, displayName = target.displayName)
         }
-        task.bytes += staged.size.coerceAtLeast(0)
-        task.listener?.onFileBytes(staged.size, source.size)
-        task.listener?.onBytes(task.bytes, task.total)
-        return result
     }
 
     private fun copyLink(src: XFile, destDir: XFile, srcFs: FileSystem, destFs: FileSystem,

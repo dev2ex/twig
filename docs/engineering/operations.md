@@ -365,6 +365,10 @@ validate the staged and final paths with depth-zero `PROPFIND` and rename with `
 Progress advances when each file is
 committed. HTTP 405 and 501 from COPY, or from the staging MOVE for a new name,
 fall back to the regular GET/PUT path.
+Copies from local files send a fixed-length PUT directly to a unique WebDAV staging
+sibling, then share the same validation and commit path. A server that lacks staging
+MOVE for new files falls back to the regular PUT path. General output streams still
+use a local temporary file to determine the request length.
 The current-file bar is indeterminate for unknown file sizes, while waiting for
 WebDAV `COPY` or SSH `cp`, and during WebDAV PUT from its upload buffer.
 Measurable phases and subsequent files switch back to byte progress.

@@ -2,6 +2,7 @@ package com.twig.fs.network
 
 import com.twig.core.DeferredUpload
 import com.twig.core.FileSystem
+import com.twig.core.FixedLengthUpload
 import com.twig.core.FsException
 import com.twig.core.NameConflictException
 import com.twig.core.renameWithCaseFallback
@@ -17,8 +18,10 @@ import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import org.w3c.dom.Element
 import java.io.File
 import java.io.FileOutputStream
@@ -45,14 +48,14 @@ data class DavConfig(
  * the APK size in check).
  *
  * - Listing: PROPFIND Depth:1, parsing DAV: multistatus
- * - Reads: streaming GET; writes: stage to a temp file, PUT on stream close
- *   (RequestBody needs a known length)
+ * - Reads: streaming GET; fixed-length uploads: streaming PUT
+ * - General output streams: stage to a temp file, PUT on stream close
  * - Directory deletion: recursive DELETE per RFC 4918; rename: MOVE + Destination
  */
 class WebDavFileSystem(
     private val config: DavConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy, WriteEntryLookup {
+) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy, WriteEntryLookup, FixedLengthUpload {
 
     @Volatile private var allSources = false
 
@@ -232,6 +235,20 @@ class WebDavFileSystem(
                     tmp.delete()
                 }
             }
+        }
+    }
+
+    override fun upload(file: XFile, size: Long, write: (OutputStream) -> Unit) {
+        val body = object : RequestBody() {
+            override fun contentType(): okhttp3.MediaType? = null
+            override fun contentLength() = size
+            override fun isOneShot() = true
+            override fun writeTo(sink: BufferedSink) = write(sink.outputStream())
+        }
+        val started = System.nanoTime()
+        mutationHttp.newCall(request(urlOf(file.path)).put(body).build()).execute().use {
+            logRequest("PUT", it.code, started)
+            if (!it.isSuccessful) throw FsException("PUT failed: HTTP ${it.code}")
         }
     }
 
