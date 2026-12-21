@@ -20,6 +20,7 @@ class LibreRarFileSystem : ArchiveFileSystem() {
     private fun openArchive(channel: SeekableByteChannel, path: String, password: String?): RarArchive {
         val archive = RarArchive.open(channel, password)
         if (archive.areHeadersLocked()) throw ArchivePasswordException(path)
+        archive.setMaxDictionarySize(128L * 1024 * 1024)
         return archive
     }
 
