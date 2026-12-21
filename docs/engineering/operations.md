@@ -342,6 +342,14 @@ other destinations use `SafeWrite` and restart incomplete files. Resume requires
 size and modification time. Original targets survive interrupted writes; only a complete
 temporary file can replace them. A moving retry must still finish a failed source deletion.
 
+SFTP uploads pipeline bounded WRITE requests using SSHJ's uploader window and the
+negotiated packet-size limit. Staged uploads record the confirmed prefix after
+each copy buffer is flushed. Retry overwrites from that prefix because a server
+can accept later queued writes even after rejecting an earlier request.
+SFTP downloads use bounded SSHJ read-ahead for sequential copies, starting
+at the local partial's offset on retry. Random reads for viewers and media
+seeking use the positioned read path.
+
 Staged regular-file transfers within one SFTP connection can copy bytes through the
 server's advertised `copy-data` extension. Each completed range reports progress,
 and cancellation is checked between requests and before committing the staged file.
@@ -357,6 +365,13 @@ validate the staged and final paths with depth-zero `PROPFIND` and rename with `
 Progress advances when each file is
 committed. HTTP 405 and 501 from COPY, or from the staging MOVE for a new name,
 fall back to the regular GET/PUT path.
+Copies from local files and transfers from other connections with a known positive
+size send a fixed-length PUT directly to a unique WebDAV staging sibling, then share
+the same validation and commit path. Sources opt in when their reported positive sizes
+describe the bytes yielded by their copy streams. A zero remote size can also
+mean unknown length. A server that lacks staging MOVE for new files falls back to
+the regular PUT path. General output streams still use a local temporary file to
+determine the request length.
 The current-file bar is indeterminate for unknown file sizes, while waiting for
 WebDAV `COPY` or SSH `cp`, and during WebDAV PUT from its upload buffer.
 Measurable phases and subsequent files switch back to byte progress.

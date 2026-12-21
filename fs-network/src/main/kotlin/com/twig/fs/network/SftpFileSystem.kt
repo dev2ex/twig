@@ -1,10 +1,13 @@
 package com.twig.fs.network
 
 import com.twig.core.FileSystem
+import com.twig.core.SizedCopySource
 import com.twig.core.DirectoryCountSource
 import com.twig.core.ChildCounts
+import com.twig.core.CopyReadSource
 import com.twig.core.FsException
 import com.twig.core.NameConflictException
+import com.twig.core.PositionedPartialWrite
 import com.twig.core.renameWithCaseFallback
 import com.twig.core.RandomSource
 import com.twig.core.ServerSideCopy
@@ -73,7 +76,7 @@ data class SftpConfig(
 class SftpFileSystem(
     private val config: SftpConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, com.twig.core.RandomWrite, com.twig.core.ResumableWrite, DirectoryCountSource, UnixMetadataSource, UnixMetadataWrite, ServerSideCopy {
+) : FileSystem, com.twig.core.RandomWrite, PositionedPartialWrite, CopyReadSource, DirectoryCountSource, UnixMetadataSource, UnixMetadataWrite, ServerSideCopy, SizedCopySource {
 
     /** [SftpConfig.path] without the surrounding slashes; "" = rooted at the server root. */
     private val base = config.path.trim('/')
@@ -623,6 +626,29 @@ class SftpFileSystem(
         }
     }
 
+    override fun openCopyInput(file: XFile, offset: Long): InputStream {
+        var chunk = 0
+        val rf = retry { client ->
+            chunk = minOf(client.sftpEngine.subsystem.localMaxPacketSize, 32 * 1024)
+            client.open(serverPath(file.path))
+        }
+        val limit = chunk
+        val input = rf.ReadAheadRemoteFileInputStream(DOWNLOAD_READ_WINDOW, offset)
+        return object : InputStream() {
+            override fun read(): Int = input.read()
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (off < 0 || len < 0 || off > b.size - len) throw IndexOutOfBoundsException()
+                if (len == 0) return 0
+                return input.read(b, off, minOf(len, limit))
+            }
+
+            override fun close() {
+                try { input.close() } finally { runCatching { rf.close() } }
+            }
+        }
+    }
+
     // SFTP supports positioned reads (RemoteFile.read(offset,...)), not O(position) reopen-and-skip,
     // so thumbnails for MKV/mp4 can take the "parse the container precisely + download
     // only the necessary fragments" path (otherwise degrading to time 0 = a black frame).
@@ -827,16 +853,23 @@ class SftpFileSystem(
 
     override fun appendPartial(file: XFile): OutputStream = openOutput(file, true)
 
-    override fun openOutput(file: XFile, append: Boolean): OutputStream {
-        val modes = if (append) {
-            EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.APPEND)
-        } else {
-            EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.TRUNC)
+    override fun openOutput(file: XFile, append: Boolean): OutputStream =
+        openOutputAt(file, 0, append)
+
+    override fun openPartialAt(file: XFile, offset: Long): OutputStream =
+        openOutputAt(file, offset, append = false)
+
+    private fun openOutputAt(file: XFile, offset: Long, append: Boolean): OutputStream {
+        val modes = when {
+            append -> EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.APPEND)
+            offset > 0 -> EnumSet.of(OpenMode.WRITE)
+            else -> EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.TRUNC)
         }
         var chunk = FALLBACK_WRITE_CHUNK
         val rf = retry { c -> c.open(serverPath(file.path), modes).also { chunk = writeChunk(c, it) } }
         val limit = chunk
-        return object : FilterOutputStream(rf.RemoteFileOutputStream()) {
+        val maxUnconfirmedWrites = if (append) 0 else UPLOAD_WRITE_WINDOW
+        return object : FilterOutputStream(rf.RemoteFileOutputStream(offset, maxUnconfirmedWrites)) {
             override fun write(b: ByteArray, off: Int, len: Int) {
                 var pos = off
                 var left = len
@@ -848,7 +881,7 @@ class SftpFileSystem(
                 }
             }
             override fun close() {
-                try { super.close() } finally { runCatching { rf.close() } }
+                rf.use { super.close() }
             }
         }
     }
@@ -1061,6 +1094,9 @@ class SftpFileSystem(
 
         /** Conservative chunk size when the negotiated value is unavailable (OpenSSH's channel packet limit is 32 KB). */
         private const val FALLBACK_WRITE_CHUNK = 32 * 1024 - 1024
+        // Match SSHJ's uploader while keeping the per-request payload bounded.
+        private const val UPLOAD_WRITE_WINDOW = 16
+        private const val DOWNLOAD_READ_WINDOW = 16
 
         init {
             ensureFullBouncyCastle()

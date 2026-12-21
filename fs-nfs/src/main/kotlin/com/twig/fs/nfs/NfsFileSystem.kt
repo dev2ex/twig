@@ -1,6 +1,7 @@
 package com.twig.fs.nfs
 
 import com.twig.core.FileSystem
+import com.twig.core.SizedCopySource
 import com.twig.core.FsException
 import com.twig.core.ResumableWrite
 import com.twig.core.RandomSource
@@ -17,7 +18,7 @@ class NfsFileSystem(
     private val gid: Int = 65534,
     override val scheme: String = "nfs",
     private val port: Int = NfsEndpoint.DEFAULT_PORT,
-) : FileSystem, ResumableWrite, com.twig.core.RandomWrite {
+) : FileSystem, ResumableWrite, com.twig.core.RandomWrite, SizedCopySource {
     init { require(port in 1..65535) { "NFS port must be between 1 and 65535" } }
     override val displayName = "NFS (${NfsEndpoint(host, port).authority()}:$export)"
     private var metadata: NativeNfsClient? = null

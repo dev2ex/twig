@@ -5,6 +5,7 @@ import com.twig.core.FsException
 import com.twig.core.FsRegistry
 import com.twig.core.StorageSpace
 import com.twig.core.XFile
+import com.twig.fs.local.LocalFileSystem
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.MockResponse
@@ -15,6 +16,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 class WebDavFileSystemTest {
 
@@ -72,6 +74,104 @@ class WebDavFileSystemTest {
         )
         assertEquals(listOf("PROPFIND", "COPY", "PROPFIND", "PROPFIND", "MOVE"), methods)
         assertEquals(listOf("unknown", "5/5"), progress)
+    }
+
+    @Test
+    fun localCopyUploadsFixedLengthBodyToStagingPathBeforeMove() {
+        val local = LocalFileSystem()
+        FsRegistry.register(local)
+        FsRegistry.register(fs)
+        val source = File.createTempFile("dav-upload", ".txt").apply { writeText("hello") }
+        try {
+            var stage = ""
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.method) {
+                    "PROPFIND" -> lookup(request, stage)
+                    "PUT" -> {
+                        stage = request.path!!.substringAfter("/dav")
+                        MockResponse().setResponseCode(201)
+                    }
+                    "MOVE" -> MockResponse().setResponseCode(201)
+                    else -> MockResponse().setResponseCode(500)
+                }
+            }
+            CopyEngine.transfer(listOf(local.resolve(source.path)), XFile(fs.scheme, "/target", true), move = false)
+
+            val requests = List(server.requestCount) { server.takeRequest() }
+            assertEquals(listOf("PROPFIND", "PUT", "PROPFIND", "PROPFIND", "MOVE"), requests.map { it.method })
+            val put = requests[1]
+            assertTrue(put.path!!.startsWith("/dav/target/.") && put.path!!.endsWith(".twigpart"))
+            assertEquals("5", put.getHeader("Content-Length"))
+            assertEquals("hello", put.body.readUtf8())
+            assertEquals(put.path, requests.last().path)
+            assertEquals(server.url("/dav/target/${source.name}").toString(), requests.last().getHeader("Destination"))
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
+    fun crossConnectionCopyStreamsGetIntoFixedLengthPut() {
+        val origin = WebDavFileSystem(DavConfig(server.url("/origin").toString()), scheme = "dav-origin")
+        FsRegistry.register(origin)
+        FsRegistry.register(fs)
+        var stage = ""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.method) {
+                "PROPFIND" -> lookup(request, stage)
+                "GET" -> MockResponse().setChunkedBody("hello", 2)
+                "PUT" -> {
+                    stage = request.path!!.substringAfter("/dav")
+                    MockResponse().setResponseCode(201)
+                }
+                "MOVE" -> MockResponse().setResponseCode(201)
+                else -> MockResponse().setResponseCode(500)
+            }
+        }
+        CopyEngine.transfer(
+            listOf(XFile(origin.scheme, "/source.txt", false, size = 5)),
+            XFile(fs.scheme, "/target", true), move = false,
+        )
+
+        val requests = List(server.requestCount) { server.takeRequest() }
+        assertEquals(listOf("PROPFIND", "GET", "PUT", "PROPFIND", "PROPFIND", "MOVE"), requests.map { it.method })
+        assertEquals("/origin/source.txt", requests[1].path)
+        val put = requests[2]
+        assertEquals("5", put.getHeader("Content-Length"))
+        assertEquals("hello", put.body.readUtf8())
+        assertTrue(put.path!!.endsWith(".twigpart"))
+        assertEquals(put.path, requests.last().path)
+    }
+
+    @Test
+    fun rejectedLocalUploadDeletesOnlyTheStagingFile() {
+        val local = LocalFileSystem()
+        FsRegistry.register(local)
+        FsRegistry.register(fs)
+        val source = File.createTempFile("dav-upload", ".txt").apply { writeText("hello") }
+        try {
+            server.enqueue(listing().setBody(
+                """<d:multistatus xmlns:d="DAV:">
+                  <d:response><d:href>/dav/target/${source.name}</d:href>
+                    <d:propstat><d:prop><d:resourcetype/><d:getcontentlength>3</d:getcontentlength></d:prop>
+                      <d:status>HTTP/1.1 200 OK</d:status>
+                    </d:propstat>
+                  </d:response>
+                </d:multistatus>""",
+            ))
+            server.enqueue(MockResponse().setResponseCode(507))
+            server.enqueue(MockResponse().setResponseCode(204))
+            assertThrows(FsException::class.java) {
+                CopyEngine.transfer(listOf(local.resolve(source.path)), XFile(fs.scheme, "/target", true), move = true)
+            }
+            val requests = List(server.requestCount) { server.takeRequest() }
+            assertEquals(listOf("PROPFIND", "PUT", "DELETE"), requests.map { it.method })
+            assertTrue(requests[1].path!!.endsWith(".twigpart"))
+            assertEquals(requests[1].path, requests.last().path)
+            assertEquals("hello", source.readText())
+        } finally {
+            source.delete()
+        }
     }
 
     @Test

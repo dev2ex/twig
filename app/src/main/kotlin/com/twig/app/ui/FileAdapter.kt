@@ -20,6 +20,7 @@ import android.text.style.LeadingMarginSpan
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.TouchDelegate
 import android.content.res.ColorStateList
 import android.view.View
 import android.view.ViewGroup
@@ -1158,6 +1159,15 @@ class FileAdapter(
         private var resticSubtitle: com.twig.app.ResticLocation? = null
 
         init {
+            b.rowContent.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                b.rowContent.touchDelegate = b.check.takeIf { it.visibility == View.VISIBLE }?.let { check ->
+                    val bounds = Rect().also(check::getHitRect)
+                    val extra = (12 * b.check.resources.displayMetrics.density + 0.5f).toInt()
+                    if (b.rowContent.layoutDirection == View.LAYOUT_DIRECTION_RTL) bounds.right += extra
+                    else bounds.left -= extra
+                    TouchDelegate(bounds, check)
+                }
+            }
             b.meta.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
                 if (right - left != oldRight - oldLeft) fitResticSubtitle()
             }
