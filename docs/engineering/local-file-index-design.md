@@ -114,9 +114,10 @@ long-press menu opens the same dialog. Launchers that list Twig
 Shortcut in their widget picker also offer a Search shortcut that opens the same
 dialog. The filter to the left of
 the input selects libraries and entry types. All libraries, files and folders are
-selected on first use. Twig keeps the filters in memory for the app process. The dialog opens with
-an empty query and shows up to 50 files most recently added to the system media library when
-the Files filter is enabled. Clearing the query restores this list.
+selected on first use. Twig keeps the filters and last input in memory for the app process.
+Reopening the dialog restores and selects the last input and runs the search immediately.
+With an empty query and the Files filter enabled, the dialog shows up to 50 files most
+recently added to the system media library. Clearing the query restores this list.
 Read up to four selected libraries at a time through the private stored-data gate.
 Instant search also queries the system media library (`MediaStore.Files`, external volume) with the same filename
 query and merges those rows with the stored ones, so files created after the last index run are still found. The

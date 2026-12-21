@@ -63,6 +63,7 @@ internal fun showInstantIndexSearch(
     val input = EditText(activity).apply {
         setSingleLine()
         setHint(R.string.action_search)
+        setText(state.lastQuery)
         background = null
         minHeight = dp(48)
         setPaddingRelative(dp(4), 0, dp(4), 0)
@@ -207,7 +208,8 @@ internal fun showInstantIndexSearch(
         onDismiss(dialog)
     }
     activity.lifecycle.addObserver(lifecycleObserver)
-    input.doAfterTextChanged {
+    input.doAfterTextChanged { text ->
+        state.lastQuery = text.toString()
         query()
     }
     dialog.window?.apply {
@@ -217,6 +219,7 @@ internal fun showInstantIndexSearch(
     input.requestFocus()
     dialog.show()
     dialog.window?.setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    input.selectAll()
     query()
     return dialog
 }

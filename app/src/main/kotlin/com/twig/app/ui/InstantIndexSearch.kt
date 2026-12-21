@@ -111,7 +111,9 @@ internal data class InstantIndexSearchState(
     var selectedSources: Set<FileIndexSource>? = null,
     var includeDirectories: Boolean = true,
     var includeFiles: Boolean = true,
-)
+) {
+    var lastQuery = ""
+}
 
 internal data class InstantSearchPage(
     val hits: List<InstantIndexHit> = emptyList(),
