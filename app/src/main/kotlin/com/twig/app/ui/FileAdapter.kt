@@ -1163,8 +1163,13 @@ class FileAdapter(
                 b.rowContent.touchDelegate = b.check.takeIf { it.visibility == View.VISIBLE }?.let { check ->
                     val bounds = Rect().also(check::getHitRect)
                     val extra = (12 * b.check.resources.displayMetrics.density + 0.5f).toInt()
-                    if (b.rowContent.layoutDirection == View.LAYOUT_DIRECTION_RTL) bounds.right += extra
-                    else bounds.left -= extra
+                    if (b.rowContent.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                        bounds.left = 0
+                        bounds.right += extra
+                    } else {
+                        bounds.left -= extra
+                        bounds.right = b.rowContent.width
+                    }
                     TouchDelegate(bounds, check)
                 }
             }
