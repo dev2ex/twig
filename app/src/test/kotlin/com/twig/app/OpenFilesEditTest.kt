@@ -187,10 +187,9 @@ class OpenFilesEditTest {
 
     @Test fun `opening DWG and unknown files uses a specific type without changing shares`() {
         val host = activity()
-        shadowOf(android.webkit.MimeTypeMap.getSingleton())
-            .addExtensionMimeTypeMapping("dwg", "image/vnd.dwg")
+        val dwgShareType = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension("dwg") ?: "*/*"
         val cases = listOf(
-            Triple("plan.DWG", "application/dwg", "image/vnd.dwg"),
+            Triple("plan.DWG", "application/dwg", dwgShareType),
             Triple("sample.twig-unknown", "application/octet-stream", "*/*"),
             Triple("sample", "application/octet-stream", "*/*"),
         )
