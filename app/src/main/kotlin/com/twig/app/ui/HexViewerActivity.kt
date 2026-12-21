@@ -400,7 +400,7 @@ class HexViewerActivity : TwigActivity() {
         }
         if (error is LargeEditorSession.SourceChanged && session.initialized) { showConflict(); return }
         if (!ready) { showFatal(error); return }
-        AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.editor_error).setMessage(error.message)
+        AlertDialog.Builder(this@HexViewerActivity).setTitle(R.string.editor_title).setMessage(error.message)
             .setPositiveButton(android.R.string.ok, null).show()
     }
     private fun showConflict() {

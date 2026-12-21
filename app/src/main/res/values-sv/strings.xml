@@ -1,21 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Common actions, dialogs and messages -->
     <string name="pane_left">Ruta 1</string>
     <string name="pane_right">Ruta 2</string>
     <string name="action_up">Uppåt</string>
     <string name="action_refresh">Uppdatera</string>
+    <string name="action_new_folder">Ny mapp</string>
+    <string name="action_new_text">Ny textfil</string>
+    <string name="new_text_default">utan titel.txt</string>
+    <string name="new_text_exists">%1$s existerar redan</string>
+    <string name="action_delete">Radera</string>
+    <string name="action_more">Mer</string>
+    <string name="action_share">Dela</string>
+    <string name="menu_swap_pane">Byt till den andra rutan</string>
+    <string name="action_rename">Byt namn</string>
+    <string name="common_name">Namn</string>
+    <string name="dialog_cancel">Avbryt</string>
+    <string name="perm_needed_title">Tillgång till lagringsplats krävs</string>
+    <string name="perm_go_settings">Gå till inställningar</string>
+    <string name="empty_dir">(Tom mapp)</string>
+    <string name="msg_done">Klar</string>
+    <string name="msg_copying">Jobbar…</string>
+    <string name="action_settings">Inställningar</string>
+    <string name="common_username">Användarnamn</string>
+    <string name="common_password">Lösenord</string>
+    <string name="err_operation_failed">Operationen misslyckades</string>
+    <string name="common_off">Av</string>
+    <string name="common_size">Storlek</string>
+    <string name="dialog_close">Stäng</string>
+
+    <!-- Action strip and action panel -->
     <string name="strip_up">Upp</string>
     <string name="strip_new_folder">Ny</string>
     <string name="strip_copy">Kopiera</string>
     <string name="strip_move">Flytta</string>
     <string name="strip_rename">Döp om</string>
     <string name="strip_compress">Komprimera</string>
-    <string name="confirm_delete_server">Ta bort servern %1$s?</string>
-    <string name="msg_pick_dir_first">Tryck på en mapp först för att ställa in den som målet</string>
-    <string name="msg_pick_other_dir_first">Tryck på en mapp i den andra rutan först för att ställa in den som målet</string>
-    <string name="restic_save_pw">Spara lösenord</string>
-    <string name="restic_unlocking">Låser upp…</string>
-    <string name="restic_wrong_pw">Fel lösenord eller oläsbar: %1$s</string>
+    <string name="strip_term">Villkor</string>
+    <string name="strip_swap">Rutor</string>
+    <string name="strip_menu">Meny</string>
+    <string name="strip_pattern">Mönster</string>
+    <string name="strip_share">Dela</string>
+    <string name="strip_history">Föregående</string>
+    <string name="strip_compare">Jämför</string>
+
+    <!-- Sorting, view, theme and language -->
     <string name="action_text_size">Textstorlek</string>
     <string name="action_sort">Sortera</string>
     <string name="action_remember_location">Kom ihåg senaste platsen</string>
@@ -29,38 +58,22 @@
     <string name="density_large">Avslappnad</string>
     <string name="text_size_small">Liten</string>
     <string name="text_size_large">Stor</string>
-    <string name="action_new_folder">Ny mapp</string>
-    <string name="action_new_text">Ny textfil</string>
-    <string name="new_text_default">utan titel.txt</string>
-    <string name="new_text_exists">%1$s existerar redan</string>
-    <string name="action_copy_to_other">Kopiera till andra rutan</string>
-    <string name="action_move_to_other">Flyta till andra rutan</string>
-    <string name="action_delete">Radera</string>
-    <string name="action_select">Välj</string>
-    <string name="action_more">Mer</string>
-    <string name="action_share">Dela</string>
-    <string name="file_info">Egenskaper</string>
-    <string name="info_loading">Laddar…</string>
-    <string name="info_failed">Läsningen misslyckades</string>
-    <string name="info_hash_compute">Beräkna (läser hela filen)</string>
-    <string name="info_hash_computing">Beräknar…</string>
-    <string name="diff_prev">Föregående diff</string>
-    <string name="diff_next">Nästa diff</string>
-    <string name="treemap_scanning">Skannar… %1$d objekt · %2$s</string>
-    <string name="treemap_failed">Skanningen misslyckades</string>
-    <string name="treemap_empty">Tom mapp</string>
-    <string name="treemap_reset_zoom">Återställ zoom</string>
-    <string name="treemap_reveal">Visa i den andra rutan</string>
-    <string name="menu_swap_pane">Byt till den andra rutan</string>
-    <!-- Short labels for the action strip's pinned top row (9sp, single line; long copy is truncated) -->
-    <string name="strip_term">Villkor</string>
-    <string name="strip_swap">Rutor</string>
-    <string name="strip_menu">Meny</string>
+    <string name="action_refresh_thumb">Uppdatera miniatyrbild</string>
+    <string name="msg_thumbs_refreshing">Uppdaterar miniatyrbilder…</string>
+    <string name="action_theme">Tema</string>
+    <string name="action_language">Språk</string>
+    <string name="language_system">Följ systemet</string>
+    <string name="action_view_mode">Vy</string>
+    <string name="action_thumbs">Miniatyrbilder</string>
+    <string name="theme_system">Följ systemet</string>
+    <string name="theme_system_oled">Följ systemet (OLED)</string>
+    <string name="theme_light">Ljust</string>
+    <string name="theme_dark">Mörkt</string>
+    <string name="theme_oled">Svart (OLED)</string>
+
+    <!-- Search and history -->
     <string name="action_search">Sök</string>
-    <string name="strip_pattern">Mönster</string>
     <string name="pattern_files">Filer</string>
-    <string name="strip_share">Dela</string>
-    <string name="strip_history">Föregående</string>
     <string name="history_title">Nuvarande</string>
     <string name="history_clear">Rensa</string>
     <string name="history_conn_missing">Den där anslutningen existerar inte längre</string>
@@ -70,13 +83,16 @@
     <string name="history_video_missing">Den här videon existerar inte längre</string>
     <string name="search_result_title">Sökresultat (%1$d)</string>
     <string name="search_scanning_suffix">\n(skannar fortfarande…)</string>
-    <!-- Go to path: descend by name from one root row (see PaneViewModel.revealUnder) -->
+
+    <!-- Go to path -->
     <string name="action_goto_path">Gå till genvägen…</string>
     <string name="err_goto_missing">Hittades inte: %1$s</string>
     <string name="err_goto_not_dir">%1$s är inte en mapp</string>
-    <string name="action_add_favorite">Lägg till i favoriter</string>
-    <string name="action_remove_favorite">Radera från favoriter</string>
-    <string name="compare_paths_msg">Vänster: %1$s\nHöger: %2$s</string>
+
+    <!-- Selection, clipboard and paste target -->
+    <string name="msg_pick_dir_first">Tryck på en mapp först för att ställa in den som målet</string>
+    <string name="msg_pick_other_dir_first">Tryck på en mapp i den andra rutan först för att ställa in den som målet</string>
+    <string name="action_select">Välj</string>
     <string name="action_clip_add">Kopiera till klippbord</string>
     <string name="action_clip_clear">Rensa klippbord</string>
     <string name="action_paste">Klistra in</string>
@@ -86,22 +102,21 @@
     <string name="msg_clip_added">Lade till i klippbordet: %1$d item(s)</string>
     <string name="clip_dest">Till: %1$s</string>
     <string name="action_select_all">Välj allt / none</string>
-    <string name="msg_added_favorite">Lade till i favoriter</string>
-    <string name="action_refresh_thumb">Uppdatera miniatyrbild</string>
-    <string name="msg_thumbs_refreshing">Uppdaterar miniatyrbilder…</string>
     <string name="title_selected_count">%1$d valda</string>
-    <string name="action_pin_shortcut">Lägg till genväg till hemskärmen</string>
-    <string name="shortcut_open_mode_title">Genvägen öppnar med</string>
-    <string name="confirm_remove_favorite">Ta bort %1$s från favoriter?</string>
-    <string name="action_rename">Byt namn</string>
-    <string name="common_name">Namn</string>
-    <string name="dialog_cancel">Avbryt</string>
-    <string name="perm_needed_title">Tillgång till lagringsplats krävs</string>
-    <string name="perm_go_settings">Gå till inställningar</string>
-    <string name="empty_dir">(Tom mapp)</string>
     <string name="msg_no_selection">Inget valt</string>
-    <string name="msg_done">Klar</string>
-    <string name="msg_copying">Jobbar…</string>
+
+    <!-- Favorites -->
+    <string name="action_add_favorite">Lägg till i favoriter</string>
+    <string name="action_remove_favorite">Radera från favoriter</string>
+    <string name="msg_added_favorite">Lade till i favoriter</string>
+    <string name="confirm_remove_favorite">Ta bort %1$s från favoriter?</string>
+
+    <!-- Home-screen shortcuts and remote commands -->
+    <string name="action_pin_shortcut">Lägg till genväg till hemskärmen</string>
+    <string name="cmd_failed">Misslyckade: %1$s</string>
+
+    <!-- Connections and servers -->
+    <string name="confirm_delete_server">Ta bort servern %1$s?</string>
     <string name="action_connect_ftp">Anslut via FTP</string>
     <string name="action_pick_saf">Välj en mapp via SAF</string>
     <string name="action_connect_smb">Anslut via SMB</string>
@@ -114,26 +129,69 @@
     <string name="s3_region">Region (standard är us-east-1)</string>
     <string name="smb_host">Värd (IP/namn)</string>
     <string name="smb_domain">Domän (valfritt; lämna blankt för arbetsgrupper)</string>
-    <string name="action_theme">Tema</string>
-    <string name="action_language">Språk</string>
-    <string name="language_system">Följ systemet</string>
-    <string name="action_settings">Inställningar</string>
-    <string name="action_view_mode">Vy</string>
-    <string name="action_thumbs">Miniatyrbilder</string>
-    <string name="theme_system">Följ systemet</string>
-    <string name="theme_system_oled">Följ systemet (OLED)</string>
-    <string name="theme_light">Ljust</string>
-    <string name="theme_dark">Mörkt</string>
-    <string name="theme_oled">Svart (OLED)</string>
     <string name="conn_connect">Anslut</string>
     <string name="no_saved_connections">Inga anslutningar har sparats</string>
     <string name="ftp_host">Värd</string>
-    <string name="common_username">Användarnamn</string>
-    <string name="common_password">Lösenord</string>
     <string name="sftp_key">Privat nyckelfil (valfritt)</string>
     <string name="sftp_pick_key">Välj</string>
     <string name="sftp_key_copied">Privat nyckel importerad: %1$s</string>
     <string name="sftp_key_failed">Importering av privat nyckel misslyckades: %1$s</string>
+    <string name="server_edit">Redigera server</string>
+    <string name="server_remove">Ta bort</string>
+    <string name="ftp_connect">Anslut</string>
+    <string name="ftp_connecting">Ansluter…</string>
+    <string name="ftp_connect_failed">Anslutningen misslyckades: %1$s</string>
+    <string name="action_add_smb">Lägg till en SMB-server…</string>
+    <string name="action_add_ftp">Lägg till en FTP server…</string>
+    <string name="action_add_sftp">Lägg till en SFTP-server…</string>
+    <string name="action_add_webdav">Lägg till en WebDAV…</string>
+    <string name="action_add_s3">Lägg till en S3-lagringsplats…</string>
+
+    <!-- Restic backups -->
+    <string name="restic_save_pw">Spara lösenord</string>
+    <string name="restic_unlocking">Låser upp…</string>
+    <string name="restic_wrong_pw">Fel lösenord eller oläsbar: %1$s</string>
+
+    <!-- Tree / root nodes -->
+    <string name="group_fav">Favoriter</string>
+    <string name="group_internal_storage">Intern lagringsplats</string>
+    <string name="group_lan">Lokalt nätverk (SMB)</string>
+    <string name="volume_grant_saf">Godkänn åtkomst via SAF</string>
+
+    <!-- Settings page (SettingsActivity) -->
+    <string name="settings_grid_all">Alla filer</string>
+    <string name="settings_grid_cell">Cellstorlek</string>
+    <string name="settings_grid_cell_large">Stor (färre per rad)</string>
+    <string name="settings_section_slideshow">Bildspel</string>
+    <string name="settings_slideshow_interval">Intervall</string>
+    <string name="settings_slideshow_shuffle">Blanda som standard</string>
+    <string name="settings_thumbs_switch">Visa miniatyrbilder</string>
+    <string name="charset_move_up">Flytta upp</string>
+    <string name="charset_move_down">Flytta ner</string>
+    <string name="charset_lang_zh_cn">Förenklad Kinesiska</string>
+    <string name="charset_lang_zh_tw">Traditionell Kinesiska</string>
+    <string name="charset_lang_ja">Japanska</string>
+    <string name="charset_lang_ko">Koreanska</string>
+    <string name="charset_lang_cyrillic">Kyriliska</string>
+    <string name="charset_lang_western">Väst-Europeiska</string>
+    <string name="charset_lang_arabic">Arabiska</string>
+    <string name="charset_lang_zh_hk">Traditionell Kinesiska (HK)</string>
+    <string name="charset_lang_thai">Thailändska</string>
+    <string name="charset_lang_greek">Grekiska</string>
+    <string name="charset_lang_turkish">Turkiska</string>
+    <string name="charset_lang_hebrew">Hebreiska</string>
+    <string name="charset_lang_baltic">Baltiska</string>
+    <string name="charset_lang_central">Central-Europeiska</string>
+    <string name="settings_section_player">Videospelare</string>
+    <string name="settings_section_music">Musik</string>
+
+    <!-- Privileged access (root / Shizuku) -->
+    <string name="priv_state_off">Av</string>
+    <string name="priv_err_shizuku_absent">Shizuku körs inte. Starta den i Shizuku-appen först.</string>
+    <string name="priv_err_shizuku_failed">Kunde inte starta en Shizuku-process.</string>
+    <string name="priv_shizuku_not_installed">Shizuku är inte installerat.</string>
+
+    <!-- Terminal and terminal settings -->
     <string name="terminal_menu">Terminal för SSH</string>
     <string name="terminal_here">Öppna terminalen här</string>
     <string name="terminal_failed">Terminal-anslutningen misslyckades</string>
@@ -147,34 +205,10 @@
     <string name="terminal_connecting_tag"> · Ansluter</string>
     <string name="terminal_locate_none">Den här sessionen har inte rapporterat någon katalog</string>
     <string name="terminal_locate_gone">Den där katalogen är inte längre där</string>
-    <string name="server_edit">Redigera server</string>
-    <string name="server_remove">Ta bort</string>
-    <string name="ftp_connect">Anslut</string>
-    <string name="ftp_connecting">Ansluter…</string>
-    <string name="ftp_connect_failed">Anslutningen misslyckades: %1$s</string>
-    <string name="open_no_app">Ingen app kan öppna den här filen</string>
-    <string name="viewer_too_large">(Filen är stor; visar enbart de första %1$s)</string>
-    <string name="viewer_load_failed">Läsningen misslyckades: %1$s</string>
-    <!-- The fast-forward glyph is drawn by MediaPlayerActivity.fastForwardIcon and is not in the
-         copy: U+25B6 would fall back to the symbol font, where the triangle is a full em tall
-         and ends up looking bigger next to digits whose x-height is only half an em. -->
-    <string name="player_brightness">Ljusstyrka %1$d%%</string>
-    <string name="player_volume">Volym %1$d%%</string>
-    <string name="player_audio_off">Ljudspår av</string>
-    <string name="player_audio_on">Ljudspår på</string>
-    <string name="player_subtitles_on">Undertexter på</string>
-    <string name="player_subtitles_off">Undertexter av</string>
-    <string name="player_subtitle">Undertext</string>
-    <string name="player_subtitle_close">Av</string>
-    <string name="player_embedded_sub">Inbäddad undertext %1$d</string>
-    <string name="player_audio_track">Ljudspår</string>
-    <string name="player_track_unsupported">(Stöds inte på den här enheten)</string>
-    <string name="player_no_tracks">Inga spår är tillgängliga</string>
-    <string name="scale_best_fit">Bäst passform</string>
-    <string name="scale_fill">Sträck ut för att fylla</string>
-    <string name="slideshow">Bildspel</string>
-    <string name="shuffle">Blanda</string>
-    <string name="no_images">Inga bilder i den här mappen</string>
+
+    <!-- Copy, move, compress, extract and background transfers -->
+    <string name="action_copy_to_other">Kopiera till andra rutan</string>
+    <string name="action_move_to_other">Flyta till andra rutan</string>
     <string name="progress_copy">Kopierar…</string>
     <string name="progress_move">Flyttar…</string>
     <string name="copy_title">Kopiera</string>
@@ -195,6 +229,54 @@
     <string name="conflict_overwrite">Skriv över</string>
     <string name="conflict_skip">Hoppa över</string>
     <string name="conflict_detail">Ny: %1$s   Befintlig: %2$s</string>
+    <string name="transfer_skip_future_failures">Hoppa över kommande fel</string>
+    <string name="transfer_failed_items_skipped">Misslyckade objekt som hoppades över: %1$d</string>
+
+    <!-- File info card (FileInfo) -->
+    <string name="file_info">Egenskaper</string>
+    <string name="info_loading">Laddar…</string>
+    <string name="info_failed">Läsningen misslyckades</string>
+    <string name="info_hash_compute">Beräkna (läser hela filen)</string>
+    <string name="info_hash_computing">Beräknar…</string>
+    <string name="err_hash_failed">Misslyckades</string>
+    <string name="err_hash_read_error">Läsfel</string>
+    <string name="info_section_image">Bild</string>
+    <string name="info_path">Genväg</string>
+    <string name="info_source">Källa</string>
+    <string name="info_type">Typ</string>
+    <string name="info_folder">Mapp</string>
+    <string name="info_contains">Innehåller</string>
+    <string name="info_contains_all">Innehåller (allt)</string>
+    <string name="info_total_size">Storlek totalt</string>
+    <string name="info_yes">Ja</string>
+    <string name="info_no">Nej</string>
+    <string name="info_default_app">Standardapp</string>
+    <string name="default_app_choose">Välj standardapp</string>
+    <string name="default_app_all">Alla typer */*</string>
+    <string name="default_app_automatic">Återställ automatiskt</string>
+    <string name="info_dimensions">Dimensioner</string>
+    <string name="info_camera">Kamera</string>
+    <string name="info_bitrate">Bithastighet</string>
+    <string name="info_resolution">Upplösning</string>
+    <string name="info_title">Titel</string>
+    <string name="info_track_audio">Ljud</string>
+    <string name="info_track_subtitle">Undertexter</string>
+    <string name="info_package">Paket</string>
+    <string name="info_installed_yes">Ja (%s)</string>
+    <string name="info_app_system">System-app</string>
+    <string name="info_install_time">Installerades den</string>
+    <string name="info_update_time">Uppdaterades den</string>
+    <string name="info_channel_n">%d kanaler</string>
+    <string name="info_edit_permissions">Redigera behörigheter</string>
+    <string name="info_edit_unix_id">Redigera %1$s</string>
+    <string name="info_invalid_unix_id">Ange ett heltal från 0 till %1$s.</string>
+    <string name="info_permission_owner">Ägare</string>
+    <string name="info_permission_group">Grupp</string>
+    <string name="info_permission_others">Övriga</string>
+
+    <!-- Git virtual tree and diff (GitVfs) -->
+    <string name="diff_prev">Föregående diff</string>
+    <string name="diff_next">Nästa diff</string>
     <string name="git_changes">Ändringar</string>
     <string name="git_history">Historik</string>
     <string name="git_no_commits">Inga incheckningar ännu</string>
@@ -209,9 +291,17 @@
     <string name="diff_merge_right">Kopiera det här blocket till höger</string>
     <string name="diff_merge_up">Kopiera det här avsnittet till början</string>
     <string name="diff_merge_down">Kopiera det här blocket till slutet</string>
+    <string name="git_changes_n">Ändringar (%d)</string>
+    <string name="git_other_branches">Andra grenar</string>
+    <string name="git_worktrees_n">Arbetsträd (%d)</string>
+    <string name="git_worktree_locked">låst</string>
+    <string name="git_commit_info">· Incheckningsmeddelande</string>
+    <string name="git_unreadable">Inte läsbar: %s</string>
+    <string name="git_file_deleted">(filen togs bort)</string>
+
     <!-- Directory compare -->
+    <string name="compare_paths_msg">Vänster: %1$s\nHöger: %2$s</string>
     <string name="compare_title">Jämför mappar</string>
-    <string name="strip_compare">Jämför</string>
     <string name="compare_switch_side">Byt sida</string>
     <string name="compare_side_left">Vänster</string>
     <string name="compare_side_right">Höger</string>
@@ -240,6 +330,15 @@
     <string name="compare_saved">Jämförelser</string>
     <string name="compare_remove">Ta bort den här jämförelsen</string>
     <string name="compare_remove_confirm">Ta bort den sparade jämförelsen %1$s?</string>
+
+    <!-- Viewers, open with, and image viewer -->
+    <string name="shortcut_open_mode_title">Genvägen öppnar med</string>
+    <string name="open_no_app">Ingen app kan öppna den här filen</string>
+    <string name="viewer_too_large">(Filen är stor; visar enbart de första %1$s)</string>
+    <string name="viewer_load_failed">Läsningen misslyckades: %1$s</string>
+    <string name="slideshow">Bildspel</string>
+    <string name="shuffle">Blanda</string>
+    <string name="no_images">Inga bilder i den här mappen</string>
     <string name="open_as">Öppna som…</string>
     <string name="open_as_archive">Öppna som arkiv</string>
     <string name="open_type_audio">Ljud</string>
@@ -248,6 +347,7 @@
     <string name="shortcut_open_other_app">Annan app</string>
     <string name="open_with_external">Öppna med en annan app</string>
     <string name="viewer_theme">Färgschema</string>
+    <string name="viewer_markdown_soft_breaks">Behåll mjuka radbrytningar</string>
     <string name="viewer_line_numbers">Radnummer</string>
     <string name="viewer_load_external_resources">Ladda externa resurser</string>
     <string name="viewer_text_bigger">Större text</string>
@@ -262,24 +362,56 @@
     <string name="viewer_discard_ok">Kasta bort</string>
     <string name="viewer_save_as_utf8">Spara som UTF-8</string>
 
-    <!-- Text editor -->
-    <string name="editor_search_empty">Ange söktext</string>
-    <string name="editor_actions">Snabbåtgärder</string>
-    <string name="editor_tab">Infoga tabb</string>
-    <string name="editor_copy_up">Duplicera rad ovanför</string>
-    <string name="editor_copy_down">Duplicera rad nedanför</string>
-    <string name="editor_move_up">Flytta rad uppåt</string>
-    <string name="editor_move_down">Flytta rad nedåt</string>
-
-    <!-- Hex editor -->
-    <string name="hex_search_hint_text">Sök text</string>
-    <string name="hex_cmp_opening">Öppnar…</string>
-    <string name="hex_cmp_scanning">Jämför bytes… %1$d%%</string>
-    <string name="hex_cmp_scan_failed">Byte-jämförelsen misslyckades</string>
-    <string name="hex_cmp_count">%1$d skillnader</string>
-    <string name="hex_cmp_count_more">Över %1$d skillnader</string>
-
+    <!-- Preparing files for system sharing -->
     <string name="share_confirm">Kopiera hit</string>
+
+    <!-- WiFi sharing (built-in HTTP + WebDAV server) -->
+    <string name="share_saf">Appar på enheten (SAF)</string>
+    <string name="share_lan">Lokalt nätverk (HTTP / WebDAV)</string>
+    <string name="share_title">Dela</string>
+    <string name="share_dir_menu">Dela</string>
+    <string name="share_channel">Dela</string>
+    <string name="share_scope">Vad som ska delas ut</string>
+    <string name="share_scope_all">Alla källor</string>
+    <string name="share_scope_dir">Den här mappen</string>
+    <string name="share_readonly">Endast läsbar</string>
+    <string name="share_device_name">Enhetens namn (valfritt)</string>
+    <string name="share_user">Användarnamn</string>
+    <string name="share_password">Lösenord (tomt = inget lösenord)</string>
+    <string name="share_stopped">Utdelningen stoppades</string>
+    <string name="share_copy_address">Kopiera adress</string>
+    <string name="share_auth_on">lösenordet är inställt</string>
+    <string name="share_auth_off">inget lösenord</string>
+    <string name="share_failed">Kunde inte starta utdelning: %s</string>
+    <string name="share_scan">Skannar efter Twig-enheter</string>
+    <string name="share_scanning">Söker efter enheter i det lokala nätverket…</string>
+    <string name="share_scan_none">Ingen Twig-enhet delar ut i det här nätverket.</string>
+    <string name="share_scan_found">Enheter som hittades</string>
+    <string name="share_scan_added">Lade till %s</string>
+
+    <!-- Pages served to the browser -->
+    <string name="share_web_sources">Alla källors</string>
+    <string name="share_web_empty">Den här mappen är tom</string>
+    <string name="share_web_upload">Ladda upp</string>
+
+    <!-- Media servers (Jellyfin / Emby) -->
+    <string name="media_folders">Mappar</string>
+
+    <!-- Video player -->
+    <string name="player_brightness">Ljusstyrka %1$d%%</string>
+    <string name="player_volume">Volym %1$d%%</string>
+    <string name="player_audio_off">Ljudspår av</string>
+    <string name="player_audio_on">Ljudspår på</string>
+    <string name="player_subtitles_on">Undertexter på</string>
+    <string name="player_subtitles_off">Undertexter av</string>
+    <string name="player_subtitle">Undertext</string>
+    <string name="player_subtitle_close">Av</string>
+    <string name="player_embedded_sub">Inbäddad undertext %1$d</string>
+    <string name="player_audio_track">Ljudspår</string>
+    <string name="player_track_unsupported">(Stöds inte på den här enheten)</string>
+    <string name="player_no_tracks">Inga spår är tillgängliga</string>
+    <string name="scale_best_fit">Bäst passform</string>
+    <string name="scale_fill">Sträck ut för att fylla</string>
 
     <!-- Music player -->
     <string name="music_sort_title">Titel</string>
@@ -320,13 +452,14 @@
     <!-- Default display name for the always-present Favorites playlist (created on first access). -->
     <string name="playlist_favorites">Favoriter</string>
 
-    <!-- Tree / root nodes (PaneViewModel) -->
-    <string name="group_fav">Favoriter</string>
-    <string name="group_internal_storage">Intern lagringsplats</string>
-    <string name="group_lan">Lokalt nätverk (SMB)</string>
-    <string name="volume_grant_saf">Godkänn åtkomst via SAF</string>
+    <!-- Storage usage treemap -->
+    <string name="treemap_scanning">Skannar… %1$d objekt · %2$s</string>
+    <string name="treemap_failed">Skanningen misslyckades</string>
+    <string name="treemap_empty">Tom mapp</string>
+    <string name="treemap_reset_zoom">Återställ zoom</string>
+    <string name="treemap_reveal">Visa i den andra rutan</string>
 
-    <!-- Apps (AppsFileSystem) -->
+    <!-- Apps and APK bundles (AppsFileSystem / ApkBundleInstall) -->
     <string name="apps_root">Appar</string>
     <string name="apps_user">Installerade</string>
     <string name="apps_use_uninstall">Använd \"Avinstallera\" istället</string>
@@ -334,144 +467,52 @@
     <string name="apps_app_info">Info om appen</string>
     <string name="apps_launch">Starta appen</string>
     <string name="apps_uninstall_system">System-appar kan inte avinstalleras</string>
-
-    <!-- Apk bundle install: xapk / apks / apkm (ApkBundleInstall) -->
     <string name="install_failed">Installationen misslyckades: %1$s</string>
     <string name="install_done">Installerades</string>
-    <string name="action_add_smb">Lägg till en SMB-server…</string>
-    <string name="action_add_ftp">Lägg till en FTP server…</string>
-    <string name="action_add_sftp">Lägg till en SFTP-server…</string>
-    <string name="action_add_webdav">Lägg till en WebDAV…</string>
-    <string name="action_add_s3">Lägg till en S3-lagringsplats…</string>
-    <string name="err_hash_failed">Misslyckades</string>
-    <string name="err_hash_read_error">Läsfel</string>
-    <string name="err_operation_failed">Operationen misslyckades</string>
 
-    <!-- Settings page (SettingsActivity) -->
-    <string name="settings_grid_all">Alla filer</string>
-    <string name="settings_grid_cell">Cellstorlek</string>
-    <string name="settings_grid_cell_large">Stor (färre per rad)</string>
-    <string name="settings_section_slideshow">Bildspel</string>
-    <string name="settings_slideshow_interval">Intervall</string>
-    <string name="settings_slideshow_shuffle">Blanda som standard</string>
-    <string name="settings_thumbs_switch">Visa miniatyrbilder</string>
-    <string name="charset_move_up">Flytta upp</string>
-    <string name="charset_move_down">Flytta ner</string>
-    <string name="charset_lang_zh_cn">Förenklad Kinesiska</string>
-    <string name="charset_lang_zh_tw">Traditionell Kinesiska</string>
-    <string name="charset_lang_ja">Japanska</string>
-    <string name="charset_lang_ko">Koreanska</string>
-    <string name="charset_lang_cyrillic">Kyriliska</string>
-    <string name="charset_lang_western">Väst-Europeiska</string>
-    <string name="charset_lang_arabic">Arabiska</string>
-    <string name="charset_lang_zh_hk">Traditionell Kinesiska (HK)</string>
-    <string name="charset_lang_thai">Thailändska</string>
-    <string name="charset_lang_greek">Grekiska</string>
-    <string name="charset_lang_turkish">Turkiska</string>
-    <string name="charset_lang_hebrew">Hebreiska</string>
-    <string name="charset_lang_baltic">Baltiska</string>
-    <string name="charset_lang_central">Central-Europeiska</string>
-
-    <string name="settings_section_player">Videospelare</string>
-    <string name="settings_section_music">Musik</string>
-    <!-- Privileged access (root / Shizuku) -->
-    <string name="common_off">Av</string>
-    <string name="priv_state_off">Av</string>
-    <string name="priv_err_shizuku_absent">Shizuku körs inte. Starta den i Shizuku-appen först.</string>
-    <string name="priv_err_shizuku_failed">Kunde inte starta en Shizuku-process.</string>
-    <string name="priv_shizuku_not_installed">Shizuku är inte installerat.</string>
-
+    <!-- File and folder pickers -->
     <string name="picker_title">Välj en fil</string>
     <string name="picker_confirm">Välj</string>
-
-    <!-- Background transfers (copy / move / compress) -->
-
-    <string name="cmd_failed">Misslyckade: %1$s</string>
-
-    <!-- File info card (FileInfo) -->
-    <string name="info_section_image">Bild</string>
-    <string name="info_path">Genväg</string>
-    <string name="info_source">Källa</string>
-    <string name="info_type">Typ</string>
-    <string name="info_folder">Mapp</string>
-    <string name="info_contains">Innehåller</string>
-    <string name="info_contains_all">Innehåller (allt)</string>
-    <string name="info_total_size">Storlek totalt</string>
-    <string name="common_size">Storlek</string>
-    <string name="info_yes">Ja</string>
-    <string name="info_no">Nej</string>
-    <string name="info_default_app">Standardapp</string>
-    <string name="default_app_choose">Välj standardapp</string>
-    <string name="default_app_all">Alla typer */*</string>
-    <string name="default_app_automatic">Återställ automatiskt</string>
-    <string name="info_dimensions">Dimensioner</string>
-    <string name="info_camera">Kamera</string>
-    <string name="info_bitrate">Bithastighet</string>
-    <string name="info_resolution">Upplösning</string>
-    <string name="info_title">Titel</string>
-    <string name="info_track_audio">Ljud</string>
-    <string name="info_track_subtitle">Undertexter</string>
-    <string name="info_package">Paket</string>
-    <string name="info_installed_yes">Ja (%s)</string>
-    <string name="info_app_system">System-app</string>
-    <string name="info_install_time">Installerades den</string>
-    <string name="info_update_time">Uppdaterades den</string>
-    <string name="info_channel_n">%d kanaler</string>
-    <!-- Git virtual tree (GitVfs) -->
-    <string name="git_changes_n">Ändringar (%d)</string>
-    <string name="git_other_branches">Andra grenar</string>
-    <string name="git_worktrees_n">Arbetsträd (%d)</string>
-    <string name="git_worktree_locked">låst</string>
-    <string name="git_commit_info">· Incheckningsmeddelande</string>
-    <string name="git_unreadable">Inte läsbar: %s</string>
-    <string name="git_file_deleted">(filen togs bort)</string>
-
-    <!-- WiFi sharing (built-in HTTP + WebDAV server) -->
-    <string name="dialog_close">Stäng</string>
-    <string name="share_scope">Vad som ska delas ut</string>
-    <string name="share_scope_all">Alla källor</string>
-    <string name="share_scope_dir">Den här mappen</string>
-    <string name="share_readonly">Endast läsbar</string>
-    <string name="share_device_name">Enhetens namn (valfritt)</string>
-    <string name="share_user">Användarnamn</string>
-    <string name="share_password">Lösenord (tomt = inget lösenord)</string>
-    <string name="share_stopped">Utdelningen stoppades</string>
-    <string name="share_copy_address">Kopiera adress</string>
-    <string name="share_auth_on">lösenordet är inställt</string>
-    <string name="share_auth_off">inget lösenord</string>
-    <string name="share_failed">Kunde inte starta utdelning: %s</string>
-    <string name="share_scan">Skannar efter Twig-enheter</string>
-    <string name="share_scanning">Söker efter enheter i det lokala nätverket…</string>
-    <string name="share_scan_none">Ingen Twig-enhet delar ut i det här nätverket.</string>
-    <string name="share_scan_found">Enheter som hittades</string>
-    <string name="share_scan_added">Lade till %s</string>
-
-    <!-- Pages served to the browser -->
-    <string name="share_web_sources">Alla källors</string>
-    <string name="share_web_empty">Den här mappen är tom</string>
-    <string name="share_web_upload">Ladda upp</string>
 
     <!-- SQLite browsing -->
     <string name="sqlite_sql_query">SQL query</string>
     <string name="sqlite_sql_run">Run</string>
-    <string name="transfer_skip_future_failures">Hoppa över kommande fel</string>
-    <string name="transfer_failed_items_skipped">Misslyckade objekt som hoppades över: %1$d</string>
-    <string name="info_edit_permissions">Redigera behörigheter</string>
-    <string name="info_edit_unix_id">Redigera %1$s</string>
-    <string name="info_invalid_unix_id">Ange ett heltal från 0 till %1$s.</string>
-    <string name="info_permission_owner">Ägare</string>
-    <string name="info_permission_group">Grupp</string>
-    <string name="info_permission_others">Övriga</string>
-    <string name="viewer_markdown_soft_breaks">Behåll mjuka radbrytningar</string>
-    <string name="media_folders">Mappar</string>
+
+    <!-- Text editor -->
+    <string name="master_pw_note">Sparade lösenord krypteras med en nyckel i enhetens hårdvarubaserade nyckellager.\n\nNyckeln härleds från huvudlösenordet och sparas aldrig. Ange lösenordet en gång varje gång appen startas.</string>
+    <string name="editor_title">Redigerare</string>
+    <string name="editor_actions">Snabbåtgärder</string>
+    <string name="editor_tab">Infoga tabb</string>
+    <string name="editor_copy_up">Duplicera rad ovanför</string>
+    <string name="editor_copy_down">Duplicera rad nedanför</string>
+    <string name="editor_move_up">Flytta rad uppåt</string>
+    <string name="editor_move_down">Flytta rad nedåt</string>
+    <string name="editor_search_empty">Ange söktext</string>
+    <string name="editor_go_line">Gå till rad</string>
+    <string name="editor_jump_remote">Hela fjärrfilen kan behöva läsas.</string>
+    <string name="editor_last_line">Sista raden %1$d</string>
+
+    <!-- Hex editor -->
+    <string name="hex_search_hint_text">Sök text</string>
+    <string name="hex_cmp_opening">Öppnar…</string>
+    <string name="hex_cmp_scanning">Jämför bytes… %1$d%%</string>
+    <string name="hex_cmp_scan_failed">Byte-jämförelsen misslyckades</string>
+    <string name="hex_cmp_count">%1$d skillnader</string>
+    <string name="hex_cmp_count_more">Över %1$d skillnader</string>
+
+    <!-- File and folder menus -->
     <string name="settings_entry_menu">Fil- och mappmenyer</string>
     <string name="entry_menu_empty">Inga menyalternativ att visa</string>
-    <string name="share_saf">Appar på enheten (SAF)</string>
-    <string name="share_lan">Lokalt nätverk (HTTP / WebDAV)</string>
-    <string name="share_title">Dela</string>
-    <string name="share_dir_menu">Dela</string>
-    <string name="share_channel">Dela</string>
-    <string name="editor_go_line">Gå till rad</string>
-    <string name="editor_jump_remote">Hela fjärrfilen kan behöva läsas. Fortsätta?</string>
-    <string name="editor_last_line">Sista raden %1$d</string>
+    <string name="search_engine_hint">För systemets webbsökning. En tom sökning öppnar startsidan. Annars ersätter söktexten {query}. Båda adresserna kräver HTTP(S).</string>
+    <string name="confirm_remove_saf">Ta bort åtkomsten till ”%1$s”? Mappen och filerna finns kvar. Du kan lägga till mappen igen senare.</string>
+    <string name="settings_sniff_types_desc">Läser de första 4 KB i filer utan filändelse för att välja ikon, visare och miniatyr. En extra läsning per fil, även över nätverket.</string>
+    <string name="archive_confirm_materialize_unknown">Hämta och packa upp %1$s på enheten? Filstorleken är okänd och kan vara stor.</string>
+    <string name="editor_conflict_incomplete">En del originaldata saknas. Det går inte att redigera eller spara hela filen. Behåll sessionen eller exportera ett återställningspaket med delar av datan.</string>
+    <string name="backup_export_warn">Filen innehåller okrypterade serverlösenord och privata nycklar. Lagra den inte i molnet och skicka den inte i chattar.</string>
+    <string name="archive_confirm_materialize">Hämta och packa upp %1$s på enheten? Filstorlek: cirka %2$s.</string>
+    <string name="perm_needed_msg">Tillåt åtkomst till alla filer för att bläddra i lagringen.</string>
+    <string name="pdf_password_retry">Lösenordet godtogs inte, eller så använder PDF-filen en kryptering som inte stöds.</string>
+    <string name="sqlite_snapshot_confirm">Hämta en lokal ögonblicksbild av %1$s för att bläddra i den. Exportera först en kopia om databasen ändras.</string>
+    <string name="cmd_bad_shortcut">Genvägen är inte längre giltig. Skapa den på nytt.</string>
+    <string name="share_add_server_hint">Lägg först till en server av den här typen på huvudskärmen.</string>
 </resources>

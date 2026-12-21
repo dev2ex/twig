@@ -1965,7 +1965,7 @@ open class LargeEditorActivity : TwigActivity() {
         if (t is IllegalArgumentException && t.message?.contains("clipboard limit") == true) {
             Toast.makeText(this, R.string.editor_clipboard_limit, Toast.LENGTH_LONG).show(); return
         }
-        AlertDialog.Builder(this).setTitle(R.string.editor_error)
+        AlertDialog.Builder(this).setTitle(R.string.editor_title)
             .setMessage(if (t is LargeEditorSession.SourceChanged) getString(R.string.editor_changed) else t.message ?: t.javaClass.simpleName)
             .setPositiveButton(android.R.string.ok, null).show()
     }
