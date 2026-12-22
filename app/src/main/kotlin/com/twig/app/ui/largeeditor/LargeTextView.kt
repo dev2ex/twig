@@ -161,6 +161,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     internal val currentWindow: TextWindow? get() = page
     internal val viewportByte: Long get() = viewportAnchor().first
     var onDelta: ((Long, Long, String) -> Unit)? = null
+    var onPendingTextChanged: (() -> Unit)? = null
+    val hasPendingText: Boolean get() = textChangedSinceFlush
     var onProblem: ((Throwable) -> Unit)? = null
     var lineEnding = "\n"
     var editable = false
@@ -244,10 +246,14 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         override fun afterTextChanged(s: Editable?) {
+            val wasPending = textChangedSinceFlush
             textChangedSinceFlush = true; textDrawing.clear(); horizontalRange = null; clearFollowingRows()
             layoutDirty = true; numbersDirty = true; reveal = true
             enforceHighlightPolicy(); resetCaretBlink()
-            if (!installing) { removeCallbacks(flushTask); post(flushTask) }
+            if (!installing) {
+                if (!wasPending) onPendingTextChanged?.invoke()
+                removeCallbacks(flushTask); post(flushTask)
+            }
         }
     }
     private val flushTask = Runnable { flush() }
@@ -831,6 +837,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (after == before.text && (compositionSelection == null || inputRejected)) {
             compositionSelection?.let { selectDocument(it.first, it.second) }
             compositionSelection = null; inputRejected = false; textChangedSinceFlush = false
+            onPendingTextChanged?.invoke()
             return true
         }
         try {
@@ -854,6 +861,7 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (fullRange != null) onDocumentAction?.invoke(REPLACE_SELECTION, fullRange, inserted)
             else onDelta?.invoke(before.byteAt(start), before.byteAt(oldEnd), inserted)
             page = updated; generation++; textChangedSinceFlush = false
+            onPendingTextChanged?.invoke()
             onTextReady?.invoke(null)
             return true
         } catch (e: Exception) { onProblem?.invoke(e); return false }

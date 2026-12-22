@@ -45,6 +45,7 @@ Move act on the logical line at the caret, including wrapped text. Each command
 commits one undo step and keeps the caret at the same column on the target line.
 Line operations rearrange snapshot pieces and keep the separator between swapped lines.
 The toolbar's Undo and Redo buttons are dimmed and disabled when their history is empty.
+Save stays visible in edit mode and is dimmed and disabled when there are no unsaved changes.
 Multi-line pastes leave the caret at the insertion point. Paste, Cut, Undo, Redo, Duplicate
 and Move keep the current viewport when possible and scroll as needed to reveal the caret.
 
@@ -299,8 +300,10 @@ boundary the window shifts to retain 24 bytes when available. The caret starts b
 the tapped byte in the tapped column (Hex or decoded text) and the dialog requests the keyboard once its buffer has loaded.
 The custom caret blinks every 500 ms while focused; typing or moving it restarts the visible phase.
 Explicit range edits retain the selected range and start in the column used to select it. The toolbar uses the
-text editor's compact subtitle style and white overflow icon. Save stays hidden
-until the document has unsaved changes. Edit data stacks byte-aligned Original data/Editable data Hex and decoded-text previews
+text editor's compact subtitle style and white overflow icon. Undo, Redo and Save
+appear in that order to the left of Search for writable sources. Undo and Redo are
+dimmed and disabled when their history is empty. Save is dimmed and disabled when there
+are no unsaved changes. Edit data stacks byte-aligned Original data/Editable data Hex and decoded-text previews
 vertically at up to 14sp, fixed to eight bytes per row. Portrait previews show at most
 eight rows and shrink both tables together when needed to fit their available width,
 without horizontal scrolling or a horizontal scrollbar. Rulers, row heights, carets and

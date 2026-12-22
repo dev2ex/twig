@@ -71,6 +71,8 @@ class HexViewerActivity : TwigActivity() {
     private var gotoMenuItem: MenuItem? = null
     private val boundaryMenuItems = mutableListOf<MenuItem>()
     private val documentItems = ArrayList<MenuItem>()
+    private lateinit var undoAction: MenuItem
+    private lateinit var redoAction: MenuItem
     private var pendingRelayout = false
 
     // search
@@ -163,10 +165,14 @@ class HexViewerActivity : TwigActivity() {
                 setOnMenuItemClickListener { if (!busy) callback(); true }
                 documentItems.add(this)
             }
-        action(R.string.viewer_save, R.id.viewer_save) { saveDocument(false) }.apply {
-            setIcon(R.drawable.ic_save)
-            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        }
+        fun toolbarAction(title: Int, icon: Int, id: Int = 0, callback: () -> Unit): MenuItem =
+            action(title, id, callback).apply {
+                setIcon(icon)
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            }
+        undoAction = toolbarAction(R.string.editor_undo, R.drawable.ic_undo) { history(false) }
+        redoAction = toolbarAction(R.string.editor_redo, R.drawable.ic_redo) { history(true) }
+        toolbarAction(R.string.viewer_save, R.drawable.ic_save, R.id.viewer_save) { saveDocument(false) }
         searchMenuItem = b.toolbar.menu.add(R.string.action_search).apply {
             setIcon(R.drawable.ic_search)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
@@ -185,8 +191,6 @@ class HexViewerActivity : TwigActivity() {
         action(R.string.hex_append) { editRange(pane.size, 0) }
         action(R.string.editor_replace) { saveDocument(true) }
         action(R.string.save_as) { offerCopy(false) }
-        action(R.string.editor_undo) { history(false) }
-        action(R.string.editor_redo) { history(true) }
         action(R.string.editor_backup) { offerCopy(true) }
         b.toolbar.menu.add(R.string.viewer_text_bigger).setOnMenuItemClickListener {
             applyTextSize(pane.textSp + 1f, persist = true); true
@@ -236,12 +240,18 @@ class HexViewerActivity : TwigActivity() {
         gotoMenuItem?.isEnabled = ready && !busy && !saveAs.isSaving && !session.sourceConflict && pane.size > 0
         for (item in boundaryMenuItems) item.isEnabled = gotoMenuItem?.isEnabled == true
         if (::selection.isInitialized) selection.refreshActions()
+        val (canUndo, canRedo) = session.historyAvailability
         for (item in documentItems) {
             item.isVisible = ready && (session.writable || item.title == getString(R.string.save_as) || item.title == getString(R.string.editor_backup))
-            item.isEnabled = !busy && !saveAs.isSaving && (!session.sourceConflict || item.title == getString(R.string.save_as))
-            if (item.itemId == R.id.viewer_save) {
-                item.isVisible = item.isVisible && session.document.dirty
+            val available = when (item) {
+                undoAction -> canUndo
+                redoAction -> canRedo
+                else -> item.itemId != R.id.viewer_save || ready && session.document.dirty
             }
+            val enabled = available && !busy && !saveAs.isSaving &&
+                (!session.sourceConflict || item.title == getString(R.string.save_as))
+            item.icon?.mutate()?.alpha = if (enabled) 255 else 102
+            item.isEnabled = enabled
         }
         pane.onByteClick = if (ready && session.writable && !session.sourceConflict) { at, hex ->
             val count = minOf(24L, pane.size)

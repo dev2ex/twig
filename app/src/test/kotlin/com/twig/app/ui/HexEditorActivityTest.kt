@@ -51,7 +51,8 @@ class HexEditorActivityTest {
     @Test fun `opens ready to edit without an edit mode button`() {
         assertNull(menu.findItem(R.id.viewer_edit))
         assertFalse((0 until menu.size()).map(menu::getItem).any { it.title == activity.getString(R.string.hex_edit_range) })
-        assertFalse(menu.findItem(R.id.viewer_save).isVisible)
+        assertTrue(menu.findItem(R.id.viewer_save).isVisible)
+        assertFalse(menu.findItem(R.id.viewer_save).isEnabled)
         val pane = ReflectionHelpers.getField<HexPane>(activity, "pane")
         assertNotNull(pane.onByteClick)
         pane.onByteClick!!.invoke(0L, true)
@@ -419,22 +420,26 @@ class HexEditorActivityTest {
         list.dispatchTouchEvent(event); event.recycle()
     }
     @Test fun `edit save undo and redo use the document and retain binary bytes`() {
-        assertFalse(menu.findItem(R.id.viewer_save).isVisible)
+        val save = menu.findItem(R.id.viewer_save)
+        assertTrue(save.isVisible)
+        assertFalse(save.isEnabled)
+        assertTrue(save.icon!!.alpha < 255)
         edit("FF 00", "0", "2")
-        assertTrue(menu.findItem(R.id.viewer_save).isVisible)
+        assertTrue(save.isEnabled)
+        assertEquals(255, save.icon!!.alpha)
         click(R.string.viewer_save)
-        await { !busy && !model().document.dirty && !menu.findItem(R.id.viewer_save).isVisible }
-        assertFalse(menu.findItem(R.id.viewer_save).isVisible)
+        await { !busy && !model().document.dirty && !save.isEnabled }
+        assertTrue(save.isVisible)
         assertEquals(-1, source.readBytes()[0].toInt()); assertEquals(0, source.readBytes()[1].toInt())
         click(R.string.editor_undo)
         await { !busy && model().document.dirty }
-        assertTrue(menu.findItem(R.id.viewer_save).isVisible)
+        assertTrue(save.isEnabled)
         click(R.string.viewer_save)
         await { !busy && !model().document.dirty }
         assertEquals(0, source.readBytes()[0].toInt()); assertEquals(1, source.readBytes()[1].toInt())
         click(R.string.editor_redo)
         await { !busy && model().document.dirty }
-        assertTrue(menu.findItem(R.id.viewer_save).isVisible)
+        assertTrue(save.isEnabled)
     }
     @Test fun `byte taps open the originating column at that byte in context`() {
         for (hex in listOf(true, false)) {
@@ -494,7 +499,8 @@ class HexEditorActivityTest {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(model().document.dirty)
-        assertFalse(menu.findItem(R.id.viewer_save).isVisible)
+        assertTrue(menu.findItem(R.id.viewer_save).isVisible)
+        assertFalse(menu.findItem(R.id.viewer_save).isEnabled)
     }
 
     @Test fun `data editor has inline byte grid with fixed rulers and synchronized scrolling`() {

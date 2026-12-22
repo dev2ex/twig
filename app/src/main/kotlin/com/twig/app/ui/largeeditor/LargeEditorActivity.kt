@@ -282,11 +282,12 @@ open class LargeEditorActivity : TwigActivity() {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { history(true); true }
         }
-        updateHistoryActions()
-        toolbar.menu.add(0, R.id.viewer_save, 0, R.string.viewer_save).apply {
+        saveAction = toolbar.menu.add(0, R.id.viewer_save, 0, R.string.viewer_save).apply {
             setIcon(R.drawable.ic_save); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { save(false); true }
         }
+        updateHistoryActions()
+        editor.onPendingTextChanged = ::updateSaveAction
         toolbar.menu.add(R.string.editor_search).apply {
             setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             setOnMenuItemClickListener { toggleSearch(); true }
@@ -664,6 +665,7 @@ open class LargeEditorActivity : TwigActivity() {
     private lateinit var actionsToggle: ImageButton
     private lateinit var undoAction: MenuItem
     private lateinit var redoAction: MenuItem
+    private lateinit var saveAction: MenuItem
     private var actionsOpen = true
 
     private val actionKeys = mutableListOf<View>()
@@ -726,6 +728,17 @@ open class LargeEditorActivity : TwigActivity() {
         }
         update(undoAction, available && (canUndo || pending > 0))
         update(redoAction, available && canRedo && pending == 0)
+        updateSaveAction()
+    }
+
+    private fun updateSaveAction() {
+        if (!::saveAction.isInitialized) return
+        val visible = editMode && !previewMode
+        val enabled = visible && editor.editable && session.writable && !busy && !saveAs.isSaving &&
+            (uiDirty || pending > 0 || editor.hasPendingText)
+        saveAction.icon?.mutate()?.alpha = if (enabled) 255 else 102
+        saveAction.isEnabled = enabled
+        saveAction.isVisible = visible
     }
 
     private fun createActions(root: LinearLayout, body: FrameLayout) {
@@ -1719,9 +1732,8 @@ open class LargeEditorActivity : TwigActivity() {
         val available = session.sourceReady && !busy && !saveAs.isSaving
         for (i in 0 until toolbar.menu.size()) {
             val item = toolbar.menu.getItem(i)
-            if (item === undoAction || item === redoAction) continue
+            if (item === undoAction || item === redoAction || item === saveAction) continue
             item.isVisible = when (item.title) {
-                getString(R.string.viewer_save) -> editMode && !previewMode
                 getString(R.string.editor_replace) -> editMode && !previewMode && !session.externalContent
                 getString(R.string.settings_text_charsets), getString(R.string.editor_search) -> true
                 // Edit and format-specific preview actions are updated below.

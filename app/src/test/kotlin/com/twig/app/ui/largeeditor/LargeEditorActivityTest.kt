@@ -725,10 +725,17 @@ class LargeEditorActivityTest {
         assertTrue(activity.editor.editable)
     }
     @Test fun `saving immediately after input includes the pending commit`() {
+        val save = menuItem(R.string.viewer_save)
+        assertTrue(save.isVisible)
+        assertFalse(save.isEnabled)
         val connection = activity.editor.onCreateInputConnection(EditorInfo())!!
-        connection.setSelection(6, 6); connection.commitText("tail", 1)
-        menu(R.string.viewer_save)
-        await { file.readText() == "hello\ntail" }
+        connection.setSelection(6, 6)
+        assertTrue(connection.setComposingText("tail", 1))
+        assertTrue(save.isEnabled)
+        assertTrue(connection.commitText("tail", 1))
+        assertTrue(toolbarButton(R.string.viewer_save).performClick())
+        await { file.readText() == "hello\ntail" && activity.editor.isEnabled && !save.isEnabled }
+        assertTrue(save.isVisible)
         assertEquals("hello\ntail", file.readText())
     }
 }
