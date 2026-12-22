@@ -284,10 +284,19 @@ class PropertiesButtonTest {
             }
             assertEquals(2, selections)
             assertEquals(0, opens)
-            event(MotionEvent.ACTION_DOWN, bounds.left - 1f, bounds.exactCenterY())
+            // The delegated target extends 12 dp toward the name and through the scrollbar inset.
+            val hitLeft = bounds.left - (12 * row.resources.displayMetrics.density + 0.5f).toInt()
+            for (x in listOf(hitLeft + 0.5f, row.width - 0.5f)) {
+                event(MotionEvent.ACTION_DOWN, x, bounds.exactCenterY())
+                event(MotionEvent.ACTION_UP, x, bounds.exactCenterY())
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            assertEquals(4, selections)
+            assertEquals(0, opens)
+            event(MotionEvent.ACTION_DOWN, hitLeft - 1f, bounds.exactCenterY())
             event(MotionEvent.ACTION_UP, bounds.left + 1f, bounds.exactCenterY())
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(2, selections)
+            assertEquals(4, selections)
             assertEquals(0, opens)
         }
     }
