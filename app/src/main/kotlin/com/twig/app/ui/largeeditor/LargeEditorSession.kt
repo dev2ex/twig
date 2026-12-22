@@ -108,10 +108,15 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     private val scratch = File(application.cacheDir, "large-editor").apply { mkdirs() }
     private val resources = ArrayList<java.io.Closeable>()
     private val batchSpools = ArrayList<EditSpool>()
-    private val exportSources = HashSet<ByteReader>()
+    // The dialog releases its snapshot explicitly. A cancelled Activity may never receive it.
+    private val exports = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ByteSnapshot, Boolean>())
+    internal fun releaseExport(snapshot: ByteSnapshot) {
+        exports.remove(snapshot)
+        collectBatchSpools()
+    }
     private fun collectBatchSpools() {
         if (batchSpools.isEmpty()) return
-        val retained = document.retainedSources() + exportSources
+        val retained = document.retainedSources() + exports.flatMap { it.sources() }
         val iterator = batchSpools.iterator()
         while (iterator.hasNext()) {
             val spool = iterator.next()
@@ -426,6 +431,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             if (::document.isInitialized) {
                 val canUndo = document.canUndo
                 val canRedo = document.canRedo
+                if (historyAvailability.second && !canRedo) collectBatchSpools()
                 if (historyAvailability.first != canUndo || historyAvailability.second != canRedo)
                     historyAvailability = canUndo to canRedo
             }
@@ -624,7 +630,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         (target as? RemoteEditFile)?.retainOriginal(expectedStamp)
         if (target is LocalEditTarget) original.preserve(0, original.size)
         verifySource()
-        return document.snapshot().also { exportSources.addAll(it.sources()) }
+        return document.snapshot().also { exports.add(it) }
     }
 
     private fun retainedRanges(source: ByteReader, start: Long, length: Long): List<WriteRange> = when (source) {
@@ -995,7 +1001,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         (target as? RemoteEditFile)?.retainOriginal(expectedStamp)
         if (target is LocalEditTarget) original.preserve(0, original.size)
         verifySource()
-        return document.snapshot().also { exportSources.addAll(it.sources()) }
+        return document.snapshot().also { exports.add(it) }
     }
 
     fun prefersReplacement(plan: SavePlan): Boolean =

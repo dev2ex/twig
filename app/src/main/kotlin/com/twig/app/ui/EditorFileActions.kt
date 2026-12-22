@@ -66,10 +66,10 @@ internal object EditorFileActions {
     }
 
     fun offerSnapshot(dialog: SaveAsDialog, session: LargeEditorSession, name: String,
-        snapshot: ByteSnapshot, saved: (SaveAsDialog.Saved) -> Unit = {}) {
+        snapshot: ByteSnapshot, saved: suspend (SaveAsDialog.Saved) -> Unit = {}) {
         dialog.offer(name, snapshot.size, { offset, count ->
             session.work { ByteArray(count).also { snapshot.readFully(offset, it) } }.await()
-        }, saved)
+        }, onFinished = { session.work { releaseExport(snapshot) } }, onSaved = saved)
     }
 
     fun offerRecovery(dialog: SaveAsDialog, session: LargeEditorSession, name: String) {

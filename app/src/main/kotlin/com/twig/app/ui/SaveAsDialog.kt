@@ -39,7 +39,7 @@ internal class SaveAsDialog private constructor(caller: ActivityResultCaller,
 
     data class Saved(val file: XFile, val directory: XFile)
     private data class Draft(val name: String, val size: Long?, val write: suspend (OutputStream, (Long) -> Unit) -> Unit,
-        val onSaved: (Saved) -> Unit)
+        val onSaved: suspend (Saved) -> Unit, val onFinished: () -> Unit)
     private var pending: Draft? = null
     private var prompt: AlertDialog? = null
     private var progress: AlertDialog? = null
@@ -47,10 +47,13 @@ internal class SaveAsDialog private constructor(caller: ActivityResultCaller,
     private val picker = caller.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val draft = pending ?: return@registerForActivityResult
         pending = null
-        if (result.resultCode != Activity.RESULT_OK || !isAlive()) return@registerForActivityResult
         val data = result.data
-        val scheme = data?.getStringExtra(PickerActivity.EXTRA_PICKED_SCHEME) ?: return@registerForActivityResult
-        val path = data.getStringExtra(PickerActivity.EXTRA_PICKED_PATH) ?: return@registerForActivityResult
+        val scheme = data?.getStringExtra(PickerActivity.EXTRA_PICKED_SCHEME)
+        val path = data?.getStringExtra(PickerActivity.EXTRA_PICKED_PATH)
+        if (result.resultCode != Activity.RESULT_OK || !isAlive() || scheme == null || path == null) {
+            draft.onFinished()
+            return@registerForActivityResult
+        }
         save(draft, XFile(scheme, path, true, displayName = data.getStringExtra(PickerActivity.EXTRA_PICKED_NAME)))
     }
 
@@ -60,18 +63,21 @@ internal class SaveAsDialog private constructor(caller: ActivityResultCaller,
     fun offerBytes(name: String, bytes: ByteArray, onSaved: (Saved) -> Unit = {}) =
         offer(name, bytes.size.toLong(), { offset, count ->
             bytes.copyOfRange(offset.toInt(), offset.toInt() + count)
-        }, onSaved)
+        }, onSaved = { onSaved(it) })
 
-    fun offer(name: String, size: Long, read: suspend (Long, Int) -> ByteArray, onSaved: (Saved) -> Unit = {}) {
+    fun offer(name: String, size: Long, read: suspend (Long, Int) -> ByteArray,
+        onFinished: () -> Unit = {}, onSaved: suspend (Saved) -> Unit = {}) {
         require(size >= 0)
         val failure = getContext().getString(R.string.transfer_failed)
-        offerStream(name, size, { output, progress -> copy(size, read, output, progress, failure) }, onSaved)
+        offerStream(name, size, { output, progress -> copy(size, read, output, progress, failure) }, onFinished, onSaved)
     }
 
     fun offerStream(name: String, size: Long? = null,
-        write: suspend (OutputStream, (Long) -> Unit) -> Unit, onSaved: (Saved) -> Unit = {}) {
+        write: suspend (OutputStream, (Long) -> Unit) -> Unit,
+        onFinished: () -> Unit = {}, onSaved: suspend (Saved) -> Unit = {}) {
         val context = getContext()
-        if (saving?.isCompleted == false) {
+        if (isBusy) {
+            onFinished()
             Toast.makeText(context, R.string.transfer_busy, Toast.LENGTH_SHORT).show()
             return
         }
@@ -83,16 +89,27 @@ internal class SaveAsDialog private constructor(caller: ActivityResultCaller,
         val dialog = AlertDialog.Builder(context).setTitle(R.string.save_as).setView(input)
             .setNegativeButton(R.string.dialog_cancel, null).setPositiveButton(R.string.dialog_ok, null).create()
         prompt = dialog
-        dialog.setOnDismissListener { if (prompt === dialog) prompt = null }
+        var handedOff = false
+        dialog.setOnDismissListener {
+            if (prompt === dialog) prompt = null
+            if (!handedOff) onFinished()
+        }
         dialog.showNameInput(input, selectStem = true)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val name = input.text.toString().trim()
             if (!validName(name)) {
                 input.error = context.getString(R.string.batch_invalid_name, name)
             } else {
-                pending = Draft(name, size, write, onSaved)
+                pending = Draft(name, size, write, onSaved, onFinished)
+                handedOff = true
                 dialog.dismiss()
-                picker.launch(PickerActivity.dirIntent(context, context.getString(R.string.save_as)))
+                try {
+                    picker.launch(PickerActivity.dirIntent(context, context.getString(R.string.save_as)))
+                } catch (e: Exception) {
+                    pending = null
+                    onFinished()
+                    Toast.makeText(context, R.string.transfer_failed, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -129,10 +146,11 @@ internal class SaveAsDialog private constructor(caller: ActivityResultCaller,
                 dialog.dismiss()
                 if (progress === dialog) progress = null
             }
-        }
+        }.also { job -> job.invokeOnCompletion { draft.onFinished() } }
     }
 
     fun destroy() {
+        pending?.onFinished()
         pending = null
         prompt?.dismiss(); prompt = null
         saving?.cancel(); saving = null

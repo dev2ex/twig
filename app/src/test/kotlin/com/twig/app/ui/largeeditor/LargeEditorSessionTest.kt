@@ -160,6 +160,8 @@ class LargeEditorSessionTest {
         }
         assertEquals("b", ByteArray(1).also { exported.readFully(0, it) }.toString(Charsets.UTF_8))
         assertThrows(java.io.IOException::class.java) { expired.result.snapshot.readFully(0, ByteArray(1)) }
+        work { releaseExport(exported) }
+        assertThrows(java.io.IOException::class.java) { exported.readFully(0, ByteArray(1)) }
         work { saveOptimized() }
         assertEquals("a", file.readText())
     }

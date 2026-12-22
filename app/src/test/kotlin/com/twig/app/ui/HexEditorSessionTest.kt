@@ -43,6 +43,26 @@ class HexEditorSessionTest {
         work { assertTrue(document.redo()) }
         assertEquals(20000, bytes().size)
     }
+    @Test fun `batch scratch survives concurrent exports until the last reference is released`() {
+        open(byteArrayOf(1, 2))
+        val cache = File(file.parentFile, "large-editor")
+        fun spools() = cache.listFiles()!!.filter { it.name.startsWith("twig-edit-") }.toSet()
+        val before = spools()
+        work {
+            applyReplacement(prepareByteReplacement(byteArrayOf(1), byteArrayOf(9)))
+            val added = spools() - before
+            assertTrue(added.isNotEmpty())
+            val first = exportSnapshot()
+            val second = backupSnapshot()
+            assertTrue(document.undo())
+            replaceBytes(0, 1, byteArrayOf(3))
+            releaseExport(first)
+            assertArrayEquals(byteArrayOf(9, 2), readBytes(second, 0, 2))
+            releaseExport(second)
+            assertTrue(added.none { it.exists() })
+        }
+    }
+
     @Test fun `stale binary batch cannot overwrite a newer document revision`() {
         open(byteArrayOf(1, 2, 1))
         val prepared = work { prepareByteReplacement(byteArrayOf(1), byteArrayOf(9)) }

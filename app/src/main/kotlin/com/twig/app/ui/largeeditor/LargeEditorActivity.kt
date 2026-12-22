@@ -564,23 +564,21 @@ open class LargeEditorActivity : TwigActivity() {
         run({ exportSnapshot(encoding) to document.snapshot() }) { (snapshot, content) ->
             convertingSaveAs = false
             EditorFileActions.offerSnapshot(saveAs, session, currentFile().name, snapshot) { saved ->
-                lifecycleScope.launch {
-                    while (busy) delay(16)
-                    if (!editor.finishComposition()) return@launch
-                    while (busy) delay(16)
-                    val caret = editor.caretByte; val selection = editor.selectedBytes
-                    run({
-                        adoptSaved(saved.file, saved.directory, snapshot, encoding, content)
-                        window(windowOffset.coerceAtMost(document.size)) to document.size
-                    }) { (window, size) ->
-                        intent.putExtra("scheme", saved.file.scheme).putExtra("path", saved.file.path).putExtra("name", saved.file.name)
-                            .putExtra("save_parent", saved.directory.path)
-                        toolbar.title = saved.file.name; uiDirty = session.document.dirty; fileSize = size
-                        if (encoding != null) selectedCharset = encoding
-                        TextEncodingStore.put(this@LargeEditorActivity, saved.file, selectedCharset)
-                        editor.editable = editMode && session.writable
-                        show(window, caret); selection?.let { editor.selectRange(it.first, it.second) }
-                    }
+                while (busy) delay(16)
+                if (!editor.finishComposition()) return@offerSnapshot
+                while (busy) delay(16)
+                val caret = editor.caretByte; val selection = editor.selectedBytes
+                run({
+                    adoptSaved(saved.file, saved.directory, snapshot, encoding, content)
+                    window(windowOffset.coerceAtMost(document.size)) to document.size
+                }) { (window, size) ->
+                    intent.putExtra("scheme", saved.file.scheme).putExtra("path", saved.file.path).putExtra("name", saved.file.name)
+                        .putExtra("save_parent", saved.directory.path)
+                    toolbar.title = saved.file.name; uiDirty = session.document.dirty; fileSize = size
+                    if (encoding != null) selectedCharset = encoding
+                    TextEncodingStore.put(this@LargeEditorActivity, saved.file, selectedCharset)
+                    editor.editable = editMode && session.writable
+                    show(window, caret); selection?.let { editor.selectRange(it.first, it.second) }
                 }
             }
         }

@@ -379,7 +379,7 @@ class HexViewerActivity : TwigActivity() {
         if (!ready || saveAs.isSaving) return
         operation({ (if (backup) backupSnapshot() else exportSnapshot()) to document.snapshot() }) { (snapshot, content) ->
             EditorFileActions.offerSnapshot(saveAs, session, file.name + if (backup) ".backup" else "", snapshot) { saved ->
-                if (!backup) lifecycleScope.launch {
+                if (!backup) {
                     while (busy) delay(16)
                     operation({ adoptSaved(saved.file, saved.directory, snapshot, content = content); refreshDisplay() }) { refreshDocument() }
                 }
