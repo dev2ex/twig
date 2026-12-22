@@ -166,6 +166,9 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             if (size <= 0 || (preloadSmall && size <= EditorLimits.SMALL_FILE_BYTES)) {
                 fs.openInput(entry).use { input ->
                     val bytes = input.readNBytesCompat((EditorLimits.SMALL_FILE_BYTES + 1).toInt())
+                    if (bytes.size < size) {
+                        throw java.io.EOFException(getApplication<Application>().getString(R.string.err_read_failed, entry.name))
+                    }
                     if (bytes.size <= EditorLimits.SMALL_FILE_BYTES) {
                         prefetched = bytes; knownSourceSize = bytes.size.toLong()
                     } else {

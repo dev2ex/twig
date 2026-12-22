@@ -428,6 +428,24 @@ class UnifiedEditorSessionTest {
             assertEquals("café", file.readText())
         }
     }
+    @Test fun `short remote preload cannot publish a truncated document and can be retried`() {
+        file.writeText("complete")
+        var short = true
+        FsRegistry.register(object : FileSystem by LocalFileSystem() {
+            override val scheme = "unified-network"
+            override fun openInput(file: XFile) =
+                (if (short) "com" else "complete").byteInputStream()
+        })
+        val entry = XFile("unified-network", file.path, false)
+        work {
+            assertThrows(java.io.EOFException::class.java) { openUnified(entry, Charsets.UTF_8) }
+            assertFalse(sourceReady)
+            short = false
+            openUnified(entry, Charsets.UTF_8)
+            assertEquals("complete", displayText())
+        }
+    }
+
     @Test fun `remote unknown size probes once and uses the same stream for disk-backed continuation`() {
         val text = "a".repeat(EditorLimits.SMALL_FILE_BYTES.toInt() + 10)
         file.writeText(text)
