@@ -24,6 +24,7 @@ import android.view.ViewGroup
 import androidx.appcompat.app.AlertDialog
 import com.twig.app.TwigActivity
 import androidx.core.view.GravityCompat
+import androidx.core.view.doOnLayout
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -51,6 +52,8 @@ class MusicPlayerActivity : TwigActivity() {
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "twig-music-ui").apply { isDaemon = true } }
     private var showingLyrics = false
     private var artForId: String? = null
+    private var artRequest = 0L
+    private var stopThumbnailObserver: (() -> Unit)? = null
     private var lyricsForId: String? = null
     private var waveForId: String? = null
     private var seekPreview: Long? = null
@@ -358,6 +361,9 @@ class MusicPlayerActivity : TwigActivity() {
         b.tvIndex.text = if (count > 0) "${MusicEngine.currentIndex() + 1} / $count" else ""
         updateFavButton()
         if (track == null || file == null) {
+            stopThumbnailObserver?.invoke()
+            stopThumbnailObserver = null
+            artForId = null
             showCoverPlaceholder()
             b.bgBlur.setImageDrawable(null); b.bgBlur.setBackgroundColor(fallbackBg())
             accentColor = 0; bgTone = 0; applyColors()
@@ -375,17 +381,28 @@ class MusicPlayerActivity : TwigActivity() {
      *  reused between the player page and the list page. */
     private fun loadArt(id: String, file: XFile) {
         if (artForId == id) return
+        stopThumbnailObserver?.invoke()
+        stopThumbnailObserver = null
         artForId = id
+        val request = ++artRequest
+        fun isCurrent() = artRequest == request && artForId == id && MusicEngine.currentTrack()?.id == id &&
+            !isFinishing && !isDestroyed
         val dark = isDark()
-        val snap = MusicArt.snapshot(id, dark)
-        if (snap != null) {
-            applyArt(snap) // cache hit: apply immediately
-        } else {
-            // Switched to an uncached new track: clear the previous cover first so the old one
-            // doesn't linger while the new image loads
-            showCoverPlaceholder()
+        MusicArt.snapshot(id, dark)?.let {
+            applyArt(it)
+            return
         }
-        MusicArt.load(this, id, file, dark) { s -> if (artForId == id && !isFinishing) applyArt(s) }
+        applyArt(MusicArt.Snapshot(null, null, 0))
+        stopThumbnailObserver = Thumbs.observeThumbnail(file) { cover ->
+            if (isCurrent()) setRoundedCover(cover)
+        }
+        MusicArt.load(this, id, file, dark) { snap ->
+            if (isCurrent() && snap.cover != null) {
+                stopThumbnailObserver?.invoke()
+                stopThumbnailObserver = null
+                applyArt(snap)
+            }
+        }
     }
 
     private fun applyArt(snap: MusicArt.Snapshot) {
@@ -411,7 +428,11 @@ class MusicPlayerActivity : TwigActivity() {
         val view = b.cover
         if (view.width <= 0 || view.height <= 0) {
             view.setImageBitmap(src) // display as-is before onMeasure; redraw the rounded version after layout
-            view.post { if (!isFinishing) setRoundedCover(src) }
+            val drawable = view.drawable
+            view.doOnLayout {
+                if (view === b.cover && view.drawable === drawable && view.width > 0 && view.height > 0 &&
+                    !isFinishing && !isDestroyed) setRoundedCover(src)
+            }
             return
         }
         val outW = view.width; val outH = view.height
@@ -570,6 +591,7 @@ class MusicPlayerActivity : TwigActivity() {
     }
 
     override fun onDestroy() {
+        stopThumbnailObserver?.invoke()
         super.onDestroy()
         handler.removeCallbacks(hideVolumeHint)
         MusicUi.unregister(finisher)

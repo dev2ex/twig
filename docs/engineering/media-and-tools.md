@@ -257,6 +257,12 @@ seekable real file so they are generated for local files only. Files inside arch
 count as "network" (the host may live on SMB). Failures get a 60 s cooldown (not a
 permanent blocklist); the generation queue is FIFO with 2 threads; collapsing a
 directory calls `cancelPending` to drop its queued work.
+
+The music player can show an audio thumbnail from the file list while loading
+full-size artwork. It also observes thumbnail completions for the current track.
+If full-size extraction fails, the artwork loader can use the disk thumbnail.
+Only successful full-size results enter the shared artwork cache.
+
 **App icons do not go through thumbnails** (2026-08-06): icons for APK files and for
 "Apps" tree entries (scheme `apps`) come straight from `FileIcons` asking the
 PackageManager (keys `apk <path>` and `pkg:<package>`), asynchronously and with its own

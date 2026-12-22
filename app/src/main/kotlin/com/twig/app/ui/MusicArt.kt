@@ -46,23 +46,30 @@ object MusicArt {
      * avoid crashing by touching Views from a background thread.
      */
     fun load(ctx: Context, trackId: String, file: XFile, dark: Boolean, cb: (Snapshot) -> Unit) {
-        synchronized(this) { cache[key(trackId, dark)] }?.let { snap ->
+        val key = key(trackId, dark)
+        snapshot(trackId, dark)?.let { snap ->
             if (Looper.myLooper() == Looper.getMainLooper()) cb(snap) else main.post { cb(snap) }
             return
         }
+        val app = ctx.applicationContext
         io.execute {
+            snapshot(trackId, dark)?.let { snap ->
+                main.post { cb(snap) }
+                return@execute
+            }
             // Another light/dark variant of the same track has already computed the cover/accent
             // → reuse, only recompute the blur for the current light/dark
             val (reuseCover, reuseAccent) = synchronized(this) {
                 val any = cache.entries.firstOrNull { it.key.startsWith("$trackId|") }?.value
                 (any?.cover) to (any?.accent ?: 0)
             }
-            val c = reuseCover ?: runCatching { Thumbs.audioCover(file, 1024) }.getOrNull()
+            val fullCover = reuseCover ?: runCatching { Thumbs.audioCover(file, 1024) }.getOrNull()
+            val c = fullCover ?: runCatching { Thumbs.cachedThumbnail(app, file) }.getOrNull()
             val a = if (reuseCover != null && reuseAccent != 0) reuseAccent else (c?.let { extractAccent(it) } ?: 0)
             val bg = c?.let { runCatching { Blur.background(it, 256, dark) }.getOrNull() }
             val tone = bg?.let { runCatching { MusicTint.averageColor(it) }.getOrDefault(0) } ?: 0
             val snap = Snapshot(c, bg, a, tone)
-            synchronized(this) { cache[key(trackId, dark)] = snap }
+            if (fullCover != null) synchronized(this) { cache[key] = snap }
             main.post { cb(snap) }
         }
     }
