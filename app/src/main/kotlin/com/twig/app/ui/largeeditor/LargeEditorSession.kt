@@ -119,7 +119,13 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         }
     }
     internal lateinit var target: EditTarget
-    private lateinit var firstTarget: EditTarget
+    private fun collectTargets() {
+        // Undo and encoded snapshots can still read the initial backing, never intermediate targets.
+        resources.filterIsInstance<EditTarget>().filter { it !== target && it !== original.backing }.forEach {
+            resources.remove(it)
+            runCatching { it.close() }
+        }
+    }
     var fullText = false
         private set
     val documentCharset: Charset get() = if (fullText) UnicodeDocument.charset else charset
@@ -209,14 +215,13 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         highlighter = null
         if (fullText) {
             // Save-as owns standalone encoded bytes; no undo root refers to previous source handles.
-            resources.filterIsInstance<EditTarget>().filter { it !== target }.forEach { it.close(); resources.remove(it) }
-            firstTarget = target
             val history = detachedHistory ?: EditSpool(scratch).also {
                 it.seal(); resources.add(it); detachedHistory = it
             }
             original = PreservedReader(snapshot, history).also { it.detach() }
             collectEncodedSpools()
         }
+        collectTargets()
         failedInPlace = false; sourceConflict = false; conflictWindow = null; editFailure = null
     }
 
@@ -490,7 +495,6 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
                 knownSourceSize, unknownSource), sampleLimit)
         }
         sourceEntry = entry; sourceSize = target.size
-        firstTarget = target
         val add = EditSpool(scratch).also { resources.add(it) }
         val history = EditSpool(scratch).also { resources.add(it) }
         original = PreservedReader(unknownSource ?: target, history)
@@ -1093,7 +1097,10 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
                 check(target.stamp() == expectedStamp) { message(R.string.editor_changed) }
                 writeDirectly(fs, entry, snapshot)
                 val next = RemoteEditFile(fs, entry, scratch, knownSize = snapshot.size, initialSource = snapshot, parent = sourceParent)
-                target = next; resources.add(next); expectedStamp = next.stamp()
+                resources.add(next)
+                expectedStamp = next.stamp()
+                target = next
+                collectTargets()
             } else {
                 saveWarning = remoteTarget.replace(snapshot, expectedStamp)
                 expectedStamp = remoteTarget.stamp()
@@ -1115,9 +1122,8 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             commitLocalReplacement(temp, file)
             replaced = true
             original.detach()
-            val previous = target
             target = LocalEditTarget(file, true, getApplication()).also { resources.add(it) }
-            if (previous !== firstTarget) { previous.close(); resources.remove(previous) }
+            collectTargets()
             expectedStamp = target.stamp()
             markSaved(snapshot); failedInPlace = false
         } finally { if (!replaced) temp.delete() }

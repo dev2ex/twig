@@ -410,10 +410,17 @@ class UnifiedEditorSessionTest {
             copy.outputStream().use { output.copyTo(it) }
             adoptSaved(destination, parent, output)
             assertEquals(destination.path, currentFile().path)
+            val cache = File(directory.parentFile, "large-editor")
+            fun originals() = cache.listFiles()!!.filter { it.name.startsWith("editor-original-") }
+            val baseline = originals().size
             edit(document.size, document.size, "!"); saveReplacement()
             assertEquals("exported!", copy.readText())
             document.undo(); saveReplacement()
             assertEquals("exported", copy.readText())
+            assertEquals(baseline, originals().size)
+            document.redo(); saveReplacement()
+            assertEquals("exported!", copy.readText())
+            assertEquals(baseline, originals().size)
             assertEquals("original", file.readText())
         }
     }
