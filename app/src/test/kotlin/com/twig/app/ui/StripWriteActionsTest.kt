@@ -719,8 +719,9 @@ class StripWriteActionsTest {
         assertTrue(strip.findViewById<View>(R.id.as_search).performLongClick())
         search = ShadowDialog.getLatestDialog()
         val restoredInput = search.currentFocus as android.widget.EditText
-        assertEquals("", restoredInput.text.toString())
-        restoredInput.setText("bUdGeT 项目")
+        assertEquals("bUdGeT 项目", restoredInput.text.toString())
+        assertEquals(0, restoredInput.selectionStart)
+        assertEquals(restoredInput.length(), restoredInput.selectionEnd)
         shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
         awaitSearchResult { hasResult(included) }
         assertFalse(hasResult(excluded))
