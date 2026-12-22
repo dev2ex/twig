@@ -1588,15 +1588,18 @@ open class LargeEditorActivity : TwigActivity() {
             EditorFileActions.save(this, session, plan, replace, replacementCheaper, ::performSave)
         }
     }
+    private fun rememberSavedFile() {
+        val saved = session.currentFile()
+        intent.putExtra("scheme", saved.scheme).putExtra("path", saved.path).putExtra("name", saved.name)
+        TextEncodingStore.put(this, saved, selectedCharset)
+    }
     private fun performSave(replacement: Boolean) {
         run({
             if (replacement) saveReplacement() else saveOptimized()
             document.size
         }) { size ->
             fileSize = size; uiDirty = false
-            val saved = session.currentFile()
-            intent.putExtra("scheme", saved.scheme).putExtra("path", saved.path).putExtra("name", saved.name)
-            TextEncodingStore.put(this, saved, selectedCharset)
+            rememberSavedFile()
             updateStatus()
             Toast.makeText(this, R.string.viewer_saved, Toast.LENGTH_SHORT).show()
             EditorFileActions.savedWarning(this, session.saveWarning)
@@ -1912,6 +1915,7 @@ open class LargeEditorActivity : TwigActivity() {
         run({ externalVersion() }) { version ->
             EditorFileActions.confirmOverwrite(this) {
                 run({ overwriteExternal(version); window(windowOffset.coerceAtMost(document.size)) }) { window ->
+                    rememberSavedFile()
                     uiDirty = session.document.dirty; fileSize = session.document.size
                     editor.editable = editMode && session.writable; show(window)
                 }
@@ -1943,7 +1947,7 @@ open class LargeEditorActivity : TwigActivity() {
                     if (saveCopy) offerSaveAs(Charsets.UTF_8)
                     else run({ saveAsUtf8(); document.size }) { size ->
                         selectedCharset = Charsets.UTF_8; fileSize = size; uiDirty = false
-                        TextEncodingStore.put(this, currentFile(), Charsets.UTF_8); updateStatus()
+                        rememberSavedFile(); updateStatus()
                     }
                 }.setNegativeButton(android.R.string.cancel, null).show()
             return

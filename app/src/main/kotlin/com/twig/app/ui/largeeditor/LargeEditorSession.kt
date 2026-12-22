@@ -695,7 +695,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         val snapshot = ownedSnapshot()
         if (externalVersion() != confirmedVersion) throw SourceChanged()
         val content = document.snapshot()
-        val entry = currentFile()
+        var entry = currentFile()
         if (entry.scheme == "file") {
             val file = File(entry.path)
             val attributes = Os.stat(file.path)
@@ -712,7 +712,10 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
                 if (fs.atomicOverwrite() || (sourceParent ?: fs.parentOf(entry)) == null) {
                     if (externalVersion() != confirmedVersion) throw SourceChanged()
                     writeDirectly(fs, entry, snapshot)
-                } else saveWarning = replacement.replace(snapshot, confirmedVersion, retainBase = false)
+                } else {
+                    saveWarning = replacement.replace(snapshot, confirmedVersion, retainBase = false)
+                    entry = replacement.sourceFile
+                }
             } finally { replacement.close() }
         }
         adoptSaved(entry, sourceParent ?: FsRegistry.of(entry).parentOf(entry), snapshot, content = content)

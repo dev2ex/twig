@@ -354,6 +354,36 @@ class UnifiedEditorSessionTest {
         }
     }
 
+    @Test fun `conflict overwrite adopts the identity returned by rename`() {
+        val local = LocalFileSystem()
+        val updated = File(directory, "new-id")
+        file.writeText("original")
+        FsRegistry.register(object : FileSystem by local {
+            override val scheme = "unified-network"
+            override fun atomicOverwrite() = false
+            override fun openInput(file: XFile) = File(file.path).inputStream()
+            override fun parentOf(file: XFile) = XFile(scheme, directory.path, true)
+            override fun list(dir: XFile) = local.list(dir.copy(scheme = "file")).map { it.copy(scheme = scheme) }
+            override fun createFile(parent: XFile, name: String) = local.createFile(parent.copy(scheme = "file"), name)
+            override fun delete(file: XFile) = local.delete(file.copy(scheme = "file"))
+            override fun rename(file: XFile, newName: String): XFile {
+                val name = if (newName == "text.txt") updated.name else newName
+                return local.rename(file.copy(scheme = "file"), name).copy(scheme = scheme, displayName = newName)
+            }
+        })
+        work {
+            openUnified(XFile("unified-network", file.path, false), Charsets.UTF_8)
+            edit(0, document.size, "edited")
+            file.writeText("external change")
+            assertThrows(LargeEditorSession.SourceChanged::class.java) { verifySource() }
+            overwriteExternal(externalVersion())
+            assertEquals(updated.path, currentFile().path)
+            assertEquals("edited", updated.readText())
+            verifySource()
+            assertFalse(document.dirty)
+        }
+    }
+
     @Test fun `Save as adopts an opaque destination using its returned parent for subsequent saves`() {
         open("original")
         val copy = File(directory, "provider-copy.txt")
