@@ -11,6 +11,21 @@ import kotlinx.coroutines.launch
 import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal fun EditText.searchBytes(hex: Boolean): ByteArray? {
+    val input = text.toString()
+    return try {
+        val bytes = if (hex) HexEditorSession.parseBytes(input) else input.toByteArray(Charsets.UTF_8)
+        error = null
+        bytes
+    } catch (e: HexEditorSession.InvalidInput) {
+        error = context.getString(when (e.reason) {
+            HexEditorSession.InputError.TOO_LONG -> R.string.hex_input_too_long
+            HexEditorSession.InputError.INVALID_BYTES -> R.string.hex_input_invalid
+        })
+        null
+    }
+}
+
 /** Inline replacements use the current search match; batches scan independently of the hit cap. */
 internal class HexReplaceController(
     private val activity: TwigActivity,
@@ -38,19 +53,14 @@ internal class HexReplaceController(
         destroyed = true; running?.set(false)
         progressDialog?.dismiss()
     }
-    private fun pattern(): ByteArray? = try {
-        (if (hexMode()) HexEditorSession.parseBytes(find.text.toString())
-            else find.text.toString().toByteArray(Charsets.UTF_8)).also {
-            require(it.isNotEmpty()) { activity.getString(R.string.editor_search_empty) }
-            find.error = null
-        }
-    } catch (e: IllegalArgumentException) { find.error = e.message; null }
 
     private fun replace(allMatches: Boolean) {
-        val pattern = pattern() ?: return
-        val replacement = try { (if (hexMode()) HexEditorSession.parseBytes(value.text.toString())
-            else value.text.toString().toByteArray(Charsets.UTF_8)).also { value.error = null } }
-            catch (e: IllegalArgumentException) { value.error = e.message; return }
+        val pattern = find.searchBytes(hexMode()) ?: return
+        if (pattern.isEmpty()) {
+            find.error = activity.getString(R.string.editor_search_empty)
+            return
+        }
+        val replacement = value.searchBytes(hexMode()) ?: return
         val current = if (allMatches) null else this.current() ?: run { findNext(); return }
         val startOffset = current?.offset ?: offset()
         val fold = !hexMode()

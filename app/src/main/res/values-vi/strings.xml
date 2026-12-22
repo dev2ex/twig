@@ -1428,6 +1428,8 @@
     <string name="hex_edit_added">Đã thêm %1$db</string>
     <string name="hex_edit_deleted">Đã xóa %1$db</string>
     <string name="hex_edit_modified">Đã sửa %1$db</string>
+    <string name="hex_input_invalid">Nhập đầy đủ các byte thập lục phân, ví dụ 00 FF 1A.</string>
+    <string name="hex_input_too_long">Dữ liệu thập lục phân không được vượt quá 262.144 ký tự.</string>
     <string name="hex_invalid_edit">Vị trí, độ dài hoặc byte thập lục phân không hợp lệ. Không có gì thay đổi.</string>
     <string name="hex_replace_value">Byte mới (để trống để xóa)</string>
     <string name="hex_replace_done">Đã thay thế %1$d kết quả khớp. Hoàn tác khôi phục toàn bộ; lưu riêng.</string>

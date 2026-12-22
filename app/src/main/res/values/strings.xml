@@ -1508,6 +1508,8 @@
     <string name="hex_edit_added">Added %1$db</string>
     <string name="hex_edit_deleted">Deleted %1$db</string>
     <string name="hex_edit_modified">Modified %1$db</string>
+    <string name="hex_input_invalid">Enter complete hex bytes, e.g. 00 FF 1A.</string>
+    <string name="hex_input_too_long">Hex input is limited to 262,144 characters.</string>
     <string name="hex_invalid_edit">Invalid offset, length, or hex bytes. Nothing changed.</string>
     <string name="hex_replace_value">New bytes (empty deletes)</string>
     <string name="hex_replace_done">Replaced %1$d matches. Undo restores all; save separately.</string>

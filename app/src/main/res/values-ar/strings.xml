@@ -1438,6 +1438,8 @@
     <string name="hex_edit_added">أُضيف %1$db</string>
     <string name="hex_edit_deleted">حُذف %1$db</string>
     <string name="hex_edit_modified">عُدّل %1$db</string>
+    <string name="hex_input_invalid">أدخل بايتات سداسية عشرية كاملة، مثل 00 FF 1A.</string>
+    <string name="hex_input_too_long">الحد الأقصى للإدخال السداسي العشري هو 262,144 حرفًا.</string>
     <string name="hex_invalid_edit">موضع أو طول أو بايتات ست عشرية غير صالحة. لم يتغير شيء.</string>
     <string name="hex_replace_value">بايتات جديدة (الفارغ يحذف)</string>
     <string name="hex_replace_done">تم استبدال %1$d تطابق. يعيد التراجع الكل؛ احفظ بشكل منفصل.</string>

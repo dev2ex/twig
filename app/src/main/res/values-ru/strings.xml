@@ -1436,6 +1436,8 @@
     <string name="hex_edit_added">Добавлено %1$db</string>
     <string name="hex_edit_deleted">Удалено %1$db</string>
     <string name="hex_edit_modified">Изменено %1$db</string>
+    <string name="hex_input_invalid">Введите полные шестнадцатеричные байты, например 00 FF 1A.</string>
+    <string name="hex_input_too_long">Для шестнадцатеричного ввода допускается не более 262 144 символов.</string>
     <string name="hex_invalid_edit">Неверные смещение, длина или HEX-байты. Ничего не изменено.</string>
     <string name="hex_replace_value">Новые байты (пусто — удаление)</string>
     <string name="hex_replace_done">Заменено: %1$d. Отмена восстанавливает всё; сохраните отдельно.</string>

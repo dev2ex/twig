@@ -1401,6 +1401,8 @@
     <string name="hex_edit_added">Ajoutés : %1$db</string>
     <string name="hex_edit_deleted">Supprimés : %1$db</string>
     <string name="hex_edit_modified">Modifiés : %1$db</string>
+    <string name="hex_input_invalid">Saisissez des octets hexadécimaux complets, par exemple 00 FF 1A.</string>
+    <string name="hex_input_too_long">La saisie hexadécimale est limitée à 262 144 caractères.</string>
     <string name="hex_invalid_edit">Position, longueur ou octets hexadécimaux non valides. Aucun changement.</string>
     <string name="hex_replace_value">Nouveaux octets (vide supprime)</string>
     <string name="hex_replace_done">%1$d correspondances remplacées. Annuler restaure tout ; enregistrez séparément.</string>

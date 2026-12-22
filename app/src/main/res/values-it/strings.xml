@@ -1412,6 +1412,8 @@
     <string name="hex_edit_added">Aggiunti %1$db</string>
     <string name="hex_edit_deleted">Eliminati %1$db</string>
     <string name="hex_edit_modified">Modificati %1$db</string>
+    <string name="hex_input_invalid">Inserisci byte esadecimali completi, ad esempio 00 FF 1A.</string>
+    <string name="hex_input_too_long">Il limite per i dati esadecimali è di 262.144 caratteri.</string>
     <string name="hex_invalid_edit">Posizione, lunghezza o byte esadecimali non validi. Nessuna modifica.</string>
     <string name="hex_replace_value">Nuovi byte (vuoto elimina)</string>
     <string name="hex_replace_done">Sostituite %1$d corrispondenze. Annulla ripristina tutto; salva separatamente.</string>

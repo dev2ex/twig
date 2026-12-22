@@ -20,14 +20,17 @@ class HexEditorSession(application: Application) : LargeEditorSession(applicatio
     fun hasDisplay() = display != null
     override fun onCleared() { display?.close(); super.onCleared() }
 
+    internal enum class InputError { TOO_LONG, INVALID_BYTES }
+    internal class InvalidInput(val reason: InputError) : IllegalArgumentException()
+
     data class ByteMatch(val revision: Long, val offset: Long)
     companion object {
         /** Editing must reject odd nibbles and foreign characters, never silently drop them. */
         fun parseBytes(text: String): ByteArray {
-            require(text.length <= 256 * 1024) { "Hex input exceeds 256 KiB" }
+            if (text.length > 256 * 1024) throw InvalidInput(InputError.TOO_LONG)
             val digits = HexEditData.hexDigitOffsets(text).map { text[it] }
-            require((digits.isNotEmpty() || text.isBlank()) && digits.size % 2 == 0 && digits.all(HexEditData::isHexDigit)) {
-                "Enter complete hexadecimal bytes, for example 00 FF 1A"
+            if ((digits.isEmpty() && text.isNotBlank()) || digits.size % 2 != 0 || !digits.all(HexEditData::isHexDigit)) {
+                throw InvalidInput(InputError.INVALID_BYTES)
             }
             return ByteArray(digits.size / 2) {
                 ((digits[it * 2].digitToInt(16) shl 4) or digits[it * 2 + 1].digitToInt(16)).toByte()

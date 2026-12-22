@@ -515,4 +515,6 @@
     <string name="sqlite_snapshot_confirm">Hämta en lokal ögonblicksbild av %1$s för att bläddra i den. Exportera först en kopia om databasen ändras.</string>
     <string name="cmd_bad_shortcut">Genvägen är inte längre giltig. Skapa den på nytt.</string>
     <string name="share_add_server_hint">Lägg först till en server av den här typen på huvudskärmen.</string>
+    <string name="hex_input_invalid">Ange hela hexadecimala byte, t.ex. 00 FF 1A.</string>
+    <string name="hex_input_too_long">Hexadecimal inmatning får innehålla högst 262 144 tecken.</string>
 </resources>

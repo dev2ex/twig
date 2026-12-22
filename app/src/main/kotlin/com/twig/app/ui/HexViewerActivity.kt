@@ -611,14 +611,7 @@ class HexViewerActivity : TwigActivity() {
 
     private fun runSearch(jumpFirst: Boolean, fromOverride: Long? = null) {
         searchJob?.cancel()
-        val q = b.searchInput.text.toString()
-        val pat = try {
-            (if (hexMode) HexEditorSession.parseBytes(q) else q.toByteArray(Charsets.UTF_8))
-                .also { b.searchInput.error = null }
-        } catch (e: IllegalArgumentException) {
-            b.searchInput.error = e.message
-            byteArrayOf()
-        }
+        val pat = b.searchInput.searchBytes(hexMode) ?: byteArrayOf()
         matches = emptyList()
         cur = -1
         patLen = pat.size

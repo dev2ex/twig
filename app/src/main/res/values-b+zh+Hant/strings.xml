@@ -1437,6 +1437,8 @@
     <string name="hex_edit_added">新增 %1$db</string>
     <string name="hex_edit_deleted">刪除 %1$db</string>
     <string name="hex_edit_modified">修改 %1$db</string>
+    <string name="hex_input_invalid">請輸入完整的十六進位位元組，例如 00 FF 1A。</string>
+    <string name="hex_input_too_long">十六進位輸入不得超過 262,144 個字元。</string>
     <string name="hex_invalid_edit">偏移、長度或十六進位位元組無效。未作任何修改。</string>
     <string name="hex_replace_value">新的位元組（留空即刪除）</string>
     <string name="hex_replace_done">已替換 %1$d 處。復原會還原全部；儲存需另行操作。</string>

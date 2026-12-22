@@ -1426,6 +1426,8 @@
     <string name="hex_edit_added">Eklenen %1$db</string>
     <string name="hex_edit_deleted">Silinen %1$db</string>
     <string name="hex_edit_modified">Değiştirilen %1$db</string>
+    <string name="hex_input_invalid">Tam onaltılık baytlar girin, örneğin 00 FF 1A.</string>
+    <string name="hex_input_too_long">Onaltılık giriş en fazla 262.144 karakter olabilir.</string>
     <string name="hex_invalid_edit">Konum, uzunluk veya onaltılık baytlar geçersiz. Hiçbir şey değişmedi.</string>
     <string name="hex_replace_value">Yeni baytlar (boşsa siler)</string>
     <string name="hex_replace_done">%1$d eşleşme değiştirildi. Geri alma tümünü geri yükler; ayrıca kaydedin.</string>

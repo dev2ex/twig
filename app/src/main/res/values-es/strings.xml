@@ -1421,6 +1421,8 @@
     <string name="hex_edit_added">Añadidos: %1$db</string>
     <string name="hex_edit_deleted">Eliminados: %1$db</string>
     <string name="hex_edit_modified">Modificados: %1$db</string>
+    <string name="hex_input_invalid">Introduce bytes hexadecimales completos, por ejemplo 00 FF 1A.</string>
+    <string name="hex_input_too_long">La entrada hexadecimal admite hasta 262.144 caracteres.</string>
     <string name="hex_invalid_edit">Posición, longitud o bytes hexadecimales no válidos. Sin cambios.</string>
     <string name="hex_replace_value">Bytes nuevos (vacío elimina)</string>
     <string name="hex_replace_done">Se reemplazaron %1$d coincidencias. Deshacer restaura todo; guarde por separado.</string>

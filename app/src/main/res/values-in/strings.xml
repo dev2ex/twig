@@ -1400,6 +1400,8 @@
     <string name="hex_edit_added">Ditambahkan %1$db</string>
     <string name="hex_edit_deleted">Dihapus %1$db</string>
     <string name="hex_edit_modified">Diubah %1$db</string>
+    <string name="hex_input_invalid">Masukkan byte heksadesimal lengkap, misalnya 00 FF 1A.</string>
+    <string name="hex_input_too_long">Input heksadesimal dibatasi hingga 262.144 karakter.</string>
     <string name="hex_invalid_edit">Posisi, panjang, atau byte heksadesimal tidak valid. Tidak ada yang berubah.</string>
     <string name="hex_replace_value">Byte baru (kosong menghapus)</string>
     <string name="hex_replace_done">%1$d kecocokan diganti. Urungkan memulihkan semua; simpan terpisah.</string>

@@ -157,9 +157,15 @@ class HexEditorActivityTest {
         val find = activity.findViewById<EditText>(R.id.search_input)
         find.setText("F")
         activity.findViewById<View>(R.id.hex_replace_one).performClick()
-        assertNotNull(find.error); assertFalse(busy)
+        assertEquals(activity.getString(R.string.hex_input_invalid), find.error.toString())
+        assertFalse(busy)
         find.setText("FF 00")
-        activity.findViewById<EditText>(R.id.hex_replace_value).setText("AA")
+        val replacement = activity.findViewById<EditText>(R.id.hex_replace_value)
+        replacement.setText("0x")
+        activity.findViewById<View>(R.id.hex_replace_all).performClick()
+        assertEquals(activity.getString(R.string.hex_input_invalid), replacement.error.toString())
+        assertFalse(model().document.dirty)
+        replacement.setText("AA")
         await { ReflectionHelpers.getField<Int>(activity, "cur") >= 0 }
         activity.findViewById<View>(R.id.hex_replace_one).performClick()
         await { !busy && model().document.dirty }

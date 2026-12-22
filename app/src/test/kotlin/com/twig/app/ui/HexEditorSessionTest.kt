@@ -399,6 +399,10 @@ class HexEditorSessionTest {
 
     @Test fun `editing rejects malformed hex instead of silently losing nibbles`() {
         assertArrayEquals(byteArrayOf(0, -1, 26), HexEditorSession.parseBytes("0x00, FF 1a"))
+        val error = assertThrows(HexEditorSession.InvalidInput::class.java) {
+            HexEditorSession.parseBytes("0".repeat(256 * 1024 + 1))
+        }
+        assertEquals(HexEditorSession.InputError.TOO_LONG, error.reason)
         assertArrayEquals(byteArrayOf(), HexEditorSession.parseBytes(""))
         assertArrayEquals(byteArrayOf(0x12, 0x34), HexEditorSession.parseBytes("0X120x34"))
         for (input in listOf("F", "0Z", "AA-FF", "12 345", "0x", "0X", "0xAA 0x", "0x 0x", "A0xB", "0xA B", ",")) {

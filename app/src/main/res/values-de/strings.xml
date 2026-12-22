@@ -1401,6 +1401,8 @@
     <string name="hex_edit_added">Hinzugefügt: %1$db</string>
     <string name="hex_edit_deleted">Gelöscht: %1$db</string>
     <string name="hex_edit_modified">Geändert: %1$db</string>
+    <string name="hex_input_invalid">Vollständige Hex-Bytes eingeben, z. B. 00 FF 1A.</string>
+    <string name="hex_input_too_long">Die Hex-Eingabe ist auf 262.144 Zeichen begrenzt.</string>
     <string name="hex_invalid_edit">Ungültige Position, Länge oder Hex-Bytes. Nichts geändert.</string>
     <string name="hex_replace_value">Neue Bytes (leer löscht)</string>
     <string name="hex_replace_done">%1$d Treffer ersetzt. Rückgängig stellt alles wieder her; separat speichern.</string>

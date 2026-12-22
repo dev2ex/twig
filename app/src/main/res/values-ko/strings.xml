@@ -1434,6 +1434,8 @@
     <string name="hex_edit_added">추가 %1$db</string>
     <string name="hex_edit_deleted">삭제 %1$db</string>
     <string name="hex_edit_modified">수정 %1$db</string>
+    <string name="hex_input_invalid">00 FF 1A처럼 16진수 바이트를 두 자리씩 입력하세요.</string>
+    <string name="hex_input_too_long">16진수는 최대 262,144자까지 입력할 수 있습니다.</string>
     <string name="hex_invalid_edit">위치, 길이 또는 16진수 바이트가 유효하지 않습니다. 아무것도 변경되지 않았습니다.</string>
     <string name="hex_replace_value">새 바이트 (비워 두면 삭제)</string>
     <string name="hex_replace_done">%1$d개를 바꿨습니다. 실행 취소하면 모두 복원됩니다. 저장은 별도입니다.</string>

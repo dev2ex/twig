@@ -1434,6 +1434,8 @@
     <string name="hex_edit_added">जोड़े गए %1$db</string>
     <string name="hex_edit_deleted">हटाए गए %1$db</string>
     <string name="hex_edit_modified">बदले गए %1$db</string>
+    <string name="hex_input_invalid">पूरे हेक्साडेसिमल बाइट दर्ज करें, जैसे 00 FF 1A।</string>
+    <string name="hex_input_too_long">हेक्साडेसिमल इनपुट में अधिकतम 2,62,144 वर्ण हो सकते हैं।</string>
     <string name="hex_invalid_edit">स्थिति, लंबाई या हेक्स बाइट अमान्य हैं। कुछ नहीं बदला।</string>
     <string name="hex_replace_value">नए बाइट (खाली होने पर हटाता है)</string>
     <string name="hex_replace_done">%1$d मिलान बदले गए। पूर्ववत करने से सभी बहाल; अलग से सहेजें।</string>
