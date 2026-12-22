@@ -680,6 +680,16 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
 
     /** Pin user consent to the external generation; recheck after complete temporary output. */
     fun externalVersion(): String = (target as? LocalEditTarget)?.pathVersion() ?: target.stamp()
+    private fun writeDirectly(fs: com.twig.core.FileSystem, entry: XFile, snapshot: ByteSnapshot) {
+        try {
+            fs.openOutput(entry, false).use { snapshot.copyTo(it) }
+            if (fs is com.twig.app.SafFileSystem) fs.verifyWrittenSize(entry, snapshot.size)
+        } catch (e: Exception) {
+            failedInPlace = true
+            throw InPlaceSave.PartialSave(e)
+        }
+    }
+
     fun overwriteExternal(confirmedVersion: String) {
         check(sourceConflict && writable && !failedInPlace)
         val snapshot = ownedSnapshot()
@@ -701,8 +711,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             try {
                 if (fs.atomicOverwrite() || (sourceParent ?: fs.parentOf(entry)) == null) {
                     if (externalVersion() != confirmedVersion) throw SourceChanged()
-                    try { fs.openOutput(entry, false).use { snapshot.copyTo(it) } }
-                    catch (e: Exception) { failedInPlace = true; throw InPlaceSave.PartialSave(e) }
+                    writeDirectly(fs, entry, snapshot)
                 } else saveWarning = replacement.replace(snapshot, confirmedVersion, retainBase = false)
             } finally { replacement.close() }
         }
@@ -1079,8 +1088,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             if (fs.atomicOverwrite() || (sourceParent ?: fs.parentOf(entry)) == null) {
                 remoteTarget.retainOriginal(expectedStamp)
                 check(target.stamp() == expectedStamp) { message(R.string.editor_changed) }
-                try { fs.openOutput(entry, false).use { snapshot.copyTo(it) } }
-                catch (e: Exception) { failedInPlace = true; throw InPlaceSave.PartialSave(e) }
+                writeDirectly(fs, entry, snapshot)
                 val next = RemoteEditFile(fs, entry, scratch, knownSize = snapshot.size, initialSource = snapshot, parent = sourceParent)
                 target = next; resources.add(next); expectedStamp = next.stamp()
             } else {

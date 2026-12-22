@@ -614,6 +614,16 @@ class UnifiedEditorSessionTest {
             edit(0, document.size, "routed"); saveReplacement(); assertEquals("routed", file.readText())
         }.await() }
         FsRegistry.register(local)
+        // Simulate a provider that ignores truncation and leaves the original tail.
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerOutputStreamSupplier(uri) {
+            java.io.ByteArrayOutputStream()
+        }
+        runBlocking { routed.work {
+            edit(0, document.size, "x")
+            assertThrows(InPlaceSave.PartialSave::class.java) { saveReplacement() }
+            assertTrue(document.dirty)
+            assertTrue(failedInPlace)
+        }.await() }
         provider.flags = android.provider.DocumentsContract.Document.FLAG_SUPPORTS_RENAME
         assertFalse(session.writable)
     }

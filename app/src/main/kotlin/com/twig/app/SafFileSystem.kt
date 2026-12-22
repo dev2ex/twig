@@ -125,8 +125,17 @@ class SafFileSystem(context: Context) : FileSystem, RandomOverwrite {
         resolver.openInputStream(Uri.parse(file.path)) ?: throw FsException(s(R.string.err_read_failed, file.name))
 
     override fun openOutput(file: XFile, append: Boolean): OutputStream =
-        resolver.openOutputStream(Uri.parse(file.path), if (append) "wa" else "w")
+        resolver.openOutputStream(Uri.parse(file.path), if (append) "wa" else "wt")
             ?: throw FsException(s(R.string.err_write_failed, file.name))
+
+    internal fun verifyWrittenSize(file: XFile, expected: Long) {
+        resolver.query(Uri.parse(file.path), arrayOf(Document.COLUMN_SIZE), null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(Document.COLUMN_SIZE)
+            if (column < 0 || !cursor.moveToFirst() || cursor.isNull(column)) return
+            val actual = cursor.getLong(column)
+            if (actual >= 0 && actual != expected) throw FsException(s(R.string.err_write_failed, file.name))
+        }
+    }
 
     /** Use positional reads for seekable files and reopen-and-skip for streamed documents. */
     override fun openRandom(file: XFile): RandomSource {
