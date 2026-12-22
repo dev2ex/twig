@@ -1,0 +1,6 @@
+- Drag the pane scrollbar to jump through lists and grids. Selection checkboxes are easier to tap.
+- View PDF annotations, comments and replies.
+- Instant search restores your query. Results follow the folder’s sort order. Delete libraries from index management.
+- Faster SFTP transfers and streaming WebDAV uploads.
+- Fix remote case-only renames, SMB folder detection, and restic access through SAF.
+- Update Libre’s RAR reader to unrar5j 3.0.0.
