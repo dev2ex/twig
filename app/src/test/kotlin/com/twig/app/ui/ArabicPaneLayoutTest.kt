@@ -58,7 +58,9 @@ class ArabicPaneLayoutTest {
             val check = first.findViewById<View>(R.id.check)
             assertTrue(indicator.right <= icon.left)
             assertTrue(icon.right < check.left)
-            assertEquals(first.width, check.right)
+            // Keep the visual checkbox clear of the scrollbar, even in an RTL parent.
+            val inset = (4 * first.resources.displayMetrics.density + 0.5f).toInt()
+            assertEquals(first.width - inset, check.right)
             val content = first.findViewById<View>(R.id.row_content)
             val nestedContent = nested.findViewById<View>(R.id.row_content)
             assertTrue(nestedContent.paddingLeft > content.paddingLeft)
