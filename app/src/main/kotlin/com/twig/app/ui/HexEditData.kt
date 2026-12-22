@@ -15,12 +15,17 @@ internal object HexEditData {
             append(digits[value ushr 4]); append(digits[value and 15])
         }
     }
+    fun isHexDigit(c: Char) = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+
     /** Original offsets after removing the same prefixes and separators accepted by the parser. */
     fun hexDigitOffsets(text: String): List<Int> = buildList {
         var index = 0
         while (index < text.length) {
-            if (text[index] == '0' && index + 1 < text.length && text[index + 1] in "xX") index += 2
-            else {
+            // Leave malformed prefixes visible so the grid and parser both flag the x.
+            if (size % 2 == 0 && index + 3 < text.length && text[index] == '0' &&
+                text[index + 1] in "xX" && isHexDigit(text[index + 2]) && isHexDigit(text[index + 3])) {
+                index += 2
+            } else {
                 if (!text[index].isWhitespace() && text[index] != ',') add(index)
                 index++
             }

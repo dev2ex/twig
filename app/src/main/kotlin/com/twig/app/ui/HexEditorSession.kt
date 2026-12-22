@@ -26,7 +26,7 @@ class HexEditorSession(application: Application) : LargeEditorSession(applicatio
         fun parseBytes(text: String): ByteArray {
             require(text.length <= 256 * 1024) { "Hex input exceeds 256 KiB" }
             val digits = HexEditData.hexDigitOffsets(text).map { text[it] }
-            require(digits.size % 2 == 0 && digits.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+            require((digits.isNotEmpty() || text.isBlank()) && digits.size % 2 == 0 && digits.all(HexEditData::isHexDigit)) {
                 "Enter complete hexadecimal bytes, for example 00 FF 1A"
             }
             return ByteArray(digits.size / 2) {
