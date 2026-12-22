@@ -986,6 +986,11 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         edit(found.match.start, found.match.end, found.match.replacement)
     }
 
+    /** A manual edit back to identical bytes can have a different undo root. */
+    fun beginSave(): SavePlan = plan().also {
+        if (it.kind == SaveKind.UNCHANGED && !failedInPlace) document.markSaved(document.snapshot())
+    }
+
     fun plan(): SavePlan {
         verifySource()
         editFailure?.let { throw it }

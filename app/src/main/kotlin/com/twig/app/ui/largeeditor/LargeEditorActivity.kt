@@ -1581,7 +1581,7 @@ open class LargeEditorActivity : TwigActivity() {
     private fun save(replace: Boolean) {
         if (readOnlyVisible || busy || saveAs.isSaving || !session.writable) return
         if (!editor.finishComposition()) return
-        run({ plan().let { it to prefersReplacement(it) } }) { (plan, replacementCheaper) ->
+        run({ beginSave().let { it to prefersReplacement(it) } }) { (plan, replacementCheaper) ->
             if (plan.kind == SaveKind.UNCHANGED && !session.failedInPlace) { uiDirty = false; updateStatus(); return@run }
             EditorFileActions.save(this, session, plan, replace, replacementCheaper, ::performSave)
         }

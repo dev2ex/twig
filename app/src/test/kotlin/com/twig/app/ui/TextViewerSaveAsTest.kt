@@ -209,6 +209,19 @@ class TextViewerSaveAsTest {
         assertEquals("unsaved", editor.windowText); assertTrue(session.document.dirty)
         assertEquals("original", source.readText())
     }
+    @Test fun `saving manually restored text updates the undo baseline without rewriting`() {
+        open("original".toByteArray())
+        replace("temporary")
+        replace("original")
+        assertTrue(session.document.dirty)
+        menu.performIdentifierAction(R.id.viewer_save, 0)
+        await { !busy && !session.document.dirty }
+        assertTrue(session.document.undo())
+        assertTrue(session.document.dirty)
+        assertTrue(session.document.redo())
+        assertFalse(session.document.dirty)
+    }
+
     @Test fun `UTF16 edits save in the remembered encoding`() {
         open("中文".toByteArray(Charsets.UTF_16LE), false); reopen("UTF-16LE")
         menu.performIdentifierAction(R.id.viewer_edit, 0); replace("中文!")
