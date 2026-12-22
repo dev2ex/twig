@@ -983,7 +983,7 @@ class HexEditorActivityTest {
         })
     }
 
-    @Test fun `viewing replacement characters preserves bytes until text is edited`() {
+    @Test fun `text edits keep untouched malformed bytes when switching back to hex`() {
         val dialog = openData(0, 4)
         val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
         input.setBuffer("FF 41 FE 42")
@@ -992,18 +992,40 @@ class HexEditorActivityTest {
         assertEquals(2, input.selectionStart)
         assertTrue(input.selectColumn(false, 0))
         assertEquals("FF 41 FE 42", input.text.toString())
+        assertTrue(input.selectColumn(true, 1))
+        input.text!!.replace(1, 2, "C")
+        assertTrue(input.selectColumn(false, 0))
+        assertEquals("FF 43 FE 42", input.text.toString())
         assertTrue(input.selectColumn(true, 0))
         val encoding = dialog.findViewById<android.widget.Spinner>(R.id.hex_edit_encoding)!!
         encoding.setSelection((0 until encoding.count).first { encoding.getItemAtPosition(it) == "ISO-8859-1" })
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("ÿAþB", input.text.toString())
+        assertEquals("ÿCþB", input.text.toString())
         assertTrue(input.selectColumn(false, 0))
-        assertEquals("FF 41 FE 42", input.text.toString())
+        assertEquals("FF 43 FE 42", input.text.toString())
         assertTrue(input.selectColumn(true, 0))
         input.setBuffer("中文")
         assertTrue(input.selectColumn(false, 0))
         assertEquals("3F 3F", input.text.toString())
         dialog.dismiss()
+    }
+
+    @Test fun `applying a text edit keeps an incomplete prefix and trailing Chinese bytes`() {
+        val dialog = openData(0, 4)
+        val input = dialog.findViewById<HexEditGrid>(R.id.hex_edit_input)!!
+        input.setBuffer("E4 B8 41 E4 B8 AD E6 96 87")
+        assertTrue(input.selectColumn(true, 2))
+        assertEquals(1, input.selectionStart)
+        assertEquals("\uFFFDA中文", input.text.toString())
+        input.text!!.insert(input.selectionStart, "B")
+        assertTrue(input.selectColumn(false, 0))
+        assertEquals("E4 B8 42 E4 B8 AD E6 96 87", input.text.toString())
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        await { !busy && model().document.dirty }
+        assertArrayEquals(HexEditorSession.parseBytes("E4 B8 42 E4 B8 AD E6 96 87"),
+            kotlinx.coroutines.runBlocking {
+                model().work { readBytes(document.snapshot(), 0, 9) }.await()
+            })
     }
 
     @Config(sdk = [24, 28, 34])

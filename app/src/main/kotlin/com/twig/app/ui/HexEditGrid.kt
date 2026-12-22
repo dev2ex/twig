@@ -136,7 +136,8 @@ internal class HexEditGrid(context: Context) : HexEditInput(context) {
         val encoded = if (textMode) ByteBuffer.allocate(HexEditData.MAX_BYTES * 4 + 16) else null
         val chars = CharBuffer.wrap(value).apply { limit(0) }
         var byteOffset = 0
-        val decodedTokens = if (textMode && HexEditData.decode(bytes, charset) == value) HexEditData.textTokens(bytes, charset) else null
+        val decodedTokens = if (textMode) HexEditData.textTokens(bytes, charset)
+            .takeIf { tokens -> tokens.joinToString("") { it.raw } == value } else null
         if (decodedTokens != null) {
             for (token in decodedTokens) {
                 val nextRow = token.byte / 8

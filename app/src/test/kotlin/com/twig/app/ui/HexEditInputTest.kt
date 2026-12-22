@@ -11,6 +11,43 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34])
 class HexEditInputTest {
+    @Test fun `overwriting e preserves both leading UTF-8 continuation bytes`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val input = HexEditInput(context).apply { textMode = true }
+        val charset = Charsets.UTF_8
+        val prefix = byteArrayOf(0x96.toByte(), 0x87.toByte())
+        input.setBuffer(HexEditText.decode(prefix + " 😀 vale=123".toByteArray(charset), charset))
+        assertEquals("\uFFFD\uFFFD 😀 vale=123", input.text.toString())
+        input.setSelection(input.text.toString().indexOf('e'))
+        input.text!!.insert(input.selectionStart, "r")
+        assertArrayEquals(prefix + " 😀 valr=123".toByteArray(charset), HexEditText.encode(input.text!!, charset))
+    }
+
+    @Test fun `a truncated UTF-16 unit keeps only the actual input byte`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val charset = Charsets.UTF_16LE
+        val input = HexEditInput(context).apply { textMode = true }
+        val bytes = byteArrayOf(0x2D)
+        input.setBuffer(HexEditText.decode(bytes, charset))
+        assertEquals("\uFFFD", input.text.toString())
+        assertArrayEquals(bytes, HexEditText.encode(input.text!!, charset))
+        assertEquals(listOf(HexEditData.TextToken(0, 1, "\uFFFD")), HexEditData.textTokens(bytes, charset))
+    }
+
+    @Test fun `text edits preserve untouched malformed bytes and can replace their markers`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val input = HexEditInput(context).apply { textMode = true; insertMode = true }
+        val charset = Charsets.UTF_8
+        input.setBuffer(HexEditText.decode(byteArrayOf(65, -1, -2, 66), charset))
+        val text = input.text!!
+        text.replace(0, 1, "C")
+        assertArrayEquals(byteArrayOf(67, -1, -2, 66), HexEditText.encode(text, charset))
+        text.replace(1, 2, "\uFFFD")
+        assertArrayEquals(byteArrayOf(67, -17, -65, -67, -2, 66), HexEditText.encode(text, charset))
+        text.delete(2, 3)
+        assertArrayEquals("C\uFFFDB".toByteArray(charset), HexEditText.encode(text, charset))
+    }
+
     @Test fun `grid maps prefixed comma separated input to actual bytes`() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val grid = HexEditGrid(context)

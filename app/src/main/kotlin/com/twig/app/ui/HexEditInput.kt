@@ -2,6 +2,7 @@ package com.twig.app.ui
 
 import android.content.Context
 import android.text.Editable
+import android.text.SpannableString
 import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.inputmethod.BaseInputConnection
@@ -18,7 +19,7 @@ internal open class HexEditInput(context: Context) : AppCompatEditText(context) 
     private var internalChange = false
     private var imeChange = false
     private var composingOverwrite = false
-    private var composingTail = ""
+    private var composingTail: CharSequence = ""
     private var selected = false
     private var previousUnits = 0
     private var changeStart = 0
@@ -27,6 +28,11 @@ internal open class HexEditInput(context: Context) : AppCompatEditText(context) 
     init {
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
+                if (textMode && count > 0 && s is Editable) {
+                    for (span in s.getSpans(start, start + count, HexEditText.RawBytes::class.java)) {
+                        s.removeSpan(span)
+                    }
+                }
                 if (internalChange || imeChange) return
                 selected = selectionStart != selectionEnd
                 previousUnits = units(s.subSequence(start, start + count))
@@ -43,7 +49,7 @@ internal open class HexEditInput(context: Context) : AppCompatEditText(context) 
         })
     }
 
-    fun setBuffer(value: String, caret: Int = 0) {
+    fun setBuffer(value: CharSequence, caret: Int = 0) {
         composingOverwrite = false; composingTail = ""
         internalChange = true
         try { setText(value); setSelection(caret.coerceIn(0, length())) }
@@ -53,7 +59,7 @@ internal open class HexEditInput(context: Context) : AppCompatEditText(context) 
     private fun units(value: CharSequence): Int = if (textMode) Character.codePointCount(value, 0, value.length)
         else value.count { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 
-    private fun consumeTail(start: Int, count: Int): String {
+    private fun consumeTail(start: Int, count: Int): CharSequence {
         if (count <= 0) return ""
         val value = text ?: return ""
         var end = start
@@ -64,7 +70,7 @@ internal open class HexEditInput(context: Context) : AppCompatEditText(context) 
         }
         internalChange = true
         val caret = selectionEnd
-        val removed = value.subSequence(start, end).toString()
+        val removed = SpannableString(value.subSequence(start, end))
         try {
             value.delete(start, end)
             setSelection(caret.coerceIn(0, value.length))

@@ -4,6 +4,12 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Android UTF-8 decoder error positions can differ from JVM positions**: for
+  `96 87 20`, the Android decoder in report mode returned `MALFORMED[1]` with its
+  input position already advanced past `96`. Advancing it again attached `87` to the
+  first replacement character and dropped `96` on the next text edit. Hex uses shared
+  UTF-8 byte ranges for the previews and editable buffer so the markers preserve
+  exactly the bytes they represent.
 - **Programmatic scrollbars need drawable initialization (2026-11-15)**: opening Hex's
   Edit data dialog crashed on its first frame in `View.onDrawScrollBars` because
   `ScrollabilityCache.scrollBar` was null. Setting `isVerticalScrollBarEnabled` on a

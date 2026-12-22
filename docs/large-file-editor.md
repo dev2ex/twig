@@ -353,8 +353,9 @@ updates restore the tail and committing cannot consume it twice.
 The selected encoding controls both text columns and text input conversion. Invalid bytes
 use the decoder's replacement character; text not representable in the encoding uses its
 normal encoder replacement. Merely viewing the text column, changing encoding or returning
-to Hex preserves the current bytes. Editing the text regenerates the buffer using the
-selected encoding, including replacements. The single title combines Edit data, the read-only hexadecimal starting offset
+to Hex preserves the current bytes. Undecodable bytes stay attached to their replacement
+characters until those characters are deleted or overwritten. Other text uses the
+selected encoding. The single title combines Edit data, the read-only hexadecimal starting offset
 and decimal range length with a compact `b` suffix; choose the affected range in the Hex pane before opening the dialog.
 Every preview row starts with its absolute file offset, including in the modified buffer;
 both previews use the selected range's file position as their origin.

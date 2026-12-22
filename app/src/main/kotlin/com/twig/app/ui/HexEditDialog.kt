@@ -123,7 +123,6 @@ internal class HexEditDialog(
     private var closed = false
     private val bpr = 8
     private var validBytes: ByteArray? = null
-    private var displayedText: String? = null
     private var displayedBytes: ByteArray? = null
     private var syncingScroll = false
     private var alignment: HexEditDiff.Alignment? = null
@@ -244,7 +243,12 @@ internal class HexEditDialog(
             }
             loadRange()
         }
-        input.doAfterTextChanged { if (!controlsChanging) render() }
+        input.doAfterTextChanged {
+            if (!controlsChanging) {
+                displayedBytes = null
+                render()
+            }
+        }
         insert.setOnCheckedChangeListener { _, checked -> input.finishComposition(); input.insertMode = checked }
         input.onInsertToggle = { insert.isChecked = !insert.isChecked }
         input.onColumnChange = { text -> switchMode(text) }
@@ -394,9 +398,7 @@ internal class HexEditDialog(
 
     private fun parseInput(): ByteArray? = try {
         (if (input.textMode) {
-            val text = input.text.toString()
-            if (text == displayedText) displayedBytes ?: HexEditData.encode(text, charset)
-            else HexEditData.encode(text, charset)
+            displayedBytes ?: HexEditText.encode(requireNotNull(input.text), charset)
         }
         else HexEditorSession.parseBytes(input.text.toString())).also { require(it.size <= HexEditData.MAX_BYTES) }
     } catch (_: IllegalArgumentException) {
@@ -405,10 +407,10 @@ internal class HexEditDialog(
         null
     }
     private fun showText(bytes: ByteArray) {
-        displayedText = HexEditData.decode(bytes, charset)
+        val buffer = HexEditText.decode(bytes, charset)
         displayedBytes = bytes
         controlsChanging = true
-        try { input.setBuffer(displayedText!!) } finally { controlsChanging = false }
+        try { input.setBuffer(buffer) } finally { controlsChanging = false }
     }
     private fun switchMode(text: Boolean): Boolean {
         if (input.textMode == text) return true
@@ -428,7 +430,6 @@ internal class HexEditDialog(
         alignment = null
         if (!rangeReady || closed) return
         val bytes = parseInput() ?: run { after.update(null); return }
-        if (input.textMode) { displayedText = input.text.toString(); displayedBytes = bytes }
         after.update(bytes)
         validBytes = bytes
         error(null)
