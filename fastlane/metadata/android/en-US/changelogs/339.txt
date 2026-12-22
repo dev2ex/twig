@@ -1,0 +1,1 @@
+Diagnostic preview for SMB upload failures (#127). The transfer error dialog shows the SMB operation, share-relative path, negotiated dialect, and server error details for the initial attempt and any retry.

@@ -13,10 +13,14 @@ internal fun <T> smbRequest(
 ): T {
     val first = request()
     if (!failed(first)) return first
-    val original = error().takeIf { it.isNotBlank() } ?: "$operation failed (result $first)"
-    if (denied() || !reconnect()) throw FsException(original)
+    val original = errorDetail(first, error())
+    if (denied()) throw FsException("$operation\n$original")
+    if (!reconnect()) throw FsException("$operation\n$original\nSMB reconnect failed")
     val retry = request()
     if (!failed(retry)) return retry
-    throw FsException(error().takeIf { it.isNotBlank() }
-        ?: "$operation failed (result $retry); $original")
+    val retryDetail = errorDetail(retry, error())
+    throw FsException("$operation\nRetry: $retryDetail\nInitial: $original")
 }
+
+private fun errorDetail(result: Any?, error: String): String =
+    if (error.isBlank()) "Native result $result" else "$error (native result $result)"

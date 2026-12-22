@@ -238,7 +238,8 @@ class NativeSmbClient : AutoCloseable {
     fun openOutput(path: String, append: Boolean = false): OutputStream {
         val fh = exec {
             ensureConnected()
-            request("SMB open for write ($path)", { it == 0L }) {
+            val access = if (append) "append" else "create or truncate"
+            request("SMB open for write ($access)\nShare-relative path: $path", { it == 0L }) {
                 nativeOpenWrite(handle, path, append)
             }
         }
@@ -251,8 +252,13 @@ class NativeSmbClient : AutoCloseable {
                 var w = 0
                 while (w < len) {
                     if (handle != owner) throw FsException("Connection was re-established; write aborted")
-                    val n = exec { nativeWriteFile(owner, fh, b, off + w, len - w) }
-                    if (n <= 0) throw FsException("Write failed: ${errText()}")
+                    val n = exec {
+                        val written = nativeWriteFile(owner, fh, b, off + w, len - w)
+                        if (written <= 0) {
+                            throw FsException("SMB write\nShare-relative path: $path\n${errText()} (native result $written)")
+                        }
+                        written
+                    }
                     w += n
                 }
             }
@@ -387,7 +393,11 @@ class NativeSmbClient : AutoCloseable {
     }
 
     private fun <T> request(operation: String, failed: (T) -> Boolean, op: () -> T): T =
-        smbRequest(operation, failed, ::errText, ::deniedByServer, ::reconnect, op)
+        smbRequest(operation, failed, {
+            val detail = errText()
+            val dialect = if (handle == 0L) 0 else nativeDialect(handle)
+            if (dialect == 0) detail else "$detail [SMB 0x${dialect.toString(16).padStart(4, '0')}]"
+        }, ::deniedByServer, ::reconnect, op)
 
     // ── JNI ──
     private external fun nativeConnect(host: String, share: String, user: String, password: String, domain: String): Long

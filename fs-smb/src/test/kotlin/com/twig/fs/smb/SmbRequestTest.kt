@@ -33,14 +33,14 @@ class SmbRequestTest {
     @Test fun `server denial retains its error without reconnecting`() {
         denied = true
         val message = failure { request<Int>({ it < 0 }) { error = "ACCESS_DENIED"; -13 } }
-        assertEquals("ACCESS_DENIED", message)
+        assertEquals("SMB test\nACCESS_DENIED (native result -13)", message)
         assertEquals(0, reconnects)
     }
 
     @Test fun `failed reconnect retains original listing error`() {
         reconnectsSuccessfully = false
         val message = failure { request<String?>({ it == null }) { error = "listing rejected"; null } }
-        assertEquals("listing rejected", message)
+        assertEquals("SMB test\nlisting rejected (native result null)\nSMB reconnect failed", message)
         assertEquals(1, calls)
     }
 
@@ -54,7 +54,7 @@ class SmbRequestTest {
         val message = failure {
             request<Int>({ it < 0 }) { error = if (calls == 1) "disconnected" else "NAME_COLLISION"; -1 }
         }
-        assertEquals("NAME_COLLISION", message)
+        assertEquals("SMB test\nRetry: NAME_COLLISION (native result -1)\nInitial: disconnected (native result -1)", message)
         assertEquals(2, calls)
     }
 
