@@ -56,6 +56,7 @@ class HexPane(
     private val adapter = HexAdapter()
     private val measurePaint = Paint()
     private val loadingChunks = HashSet<Pair<HexByteSource, Int>>()
+    private var visibleRefreshPosted = false
 
     var src: HexByteSource? = null
         private set
@@ -206,8 +207,18 @@ class HexPane(
         lm.scrollToPositionWithOffset((off / bpr).toInt(), offsetPx)
 
     fun refreshVisible() {
+        if (list.isComputingLayout) {
+            if (!visibleRefreshPosted) {
+                visibleRefreshPosted = true
+                list.post {
+                    visibleRefreshPosted = false
+                    if (src != null) refreshVisible()
+                }
+            }
+            return
+        }
         val f = lm.findFirstVisibleItemPosition()
-        val l = lm.findLastVisibleItemPosition()
+        val l = minOf(lm.findLastVisibleItemPosition(), rowCount - 1)
         if (f in 0..l) adapter.notifyItemRangeChanged(f, l - f + 1)
     }
 

@@ -59,6 +59,38 @@ class HexViewerActivityTest {
     }
 
     @Test
+    fun `visible rows are refreshed after RecyclerView leaves layout`() {
+        val rv = launch(ByteArray(4096))
+        layout(rv)
+        idle()
+        val pane = ReflectionHelpers.getField<HexPane>(controller.get(), "pane")
+        assertTrue(pane.firstVisibleRow() >= 0)
+        val refreshed = mutableListOf<IntRange>()
+        val observer = object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+                check(!rv.isComputingLayout)
+                refreshed += positionStart until positionStart + itemCount
+            }
+        }
+        val adapter = rv.adapter!!
+        adapter.registerAdapterDataObserver(observer)
+        try {
+            ReflectionHelpers.callInstanceMethod<Unit>(rv, "onEnterLayoutOrScroll")
+            try {
+                pane.refreshVisible()
+                pane.refreshVisible()
+                assertTrue(refreshed.isEmpty())
+            } finally {
+                ReflectionHelpers.callInstanceMethod<Unit>(rv, "onExitLayoutOrScroll")
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(pane.firstVisibleRow()..pane.lastVisibleRow()), refreshed)
+        } finally {
+            adapter.unregisterAdapterDataObserver(observer)
+        }
+    }
+
+    @Test
     fun `rows are still laid out even if the width has not been measured by the time the file finishes reading`() {
         // prepare the source before laying out, reproducing the ordering "reading finishes faster than the first layout pass": the layout callback must catch it
         val data = ByteArray(1024) { it.toByte() }

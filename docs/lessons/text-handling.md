@@ -4,6 +4,12 @@
 > shared conventions are in [AGENTS.md](../../AGENTS.md); the other sections live
 > beside this file in [docs/lessons/](.).
 
+- **Defer visible Hex row refreshes during RecyclerView layout**: saving swaps the
+  display source and can trigger fast chunk loads while RecyclerView binds rows.
+  Notifying visible rows during layout raises an exception and can leave rows
+  partially rendered. Post one refresh when layout is in progress and recompute
+  the visible range when it runs.
+
 - **Android UTF-8 decoder error positions can differ from JVM positions**: for
   `96 87 20`, the Android decoder in report mode returned `MALFORMED[1]` with its
   input position already advanced past `96`. Advancing it again attached `87` to the
