@@ -106,29 +106,9 @@ class ShareSourceFileSystem(context: android.content.Context) : FileSystem {
         if (file.path.startsWith(TEXT_PREFIX)) Base64.decode(file.path.removePrefix(TEXT_PREFIX), Base64.DEFAULT).inputStream()
         else resolver.openInputStream(Uri.parse(file.path)) ?: throw FsException(s(R.string.err_read_failed, file.name))
 
-    /**
-     * Random-access read: most providers (MediaStore / DocumentsProvider /
-     * FileProvider) can give a real fd, which supports pread — this is what
-     * streaming archive parsing and video seek rely on, no need to materialize
-     * the whole file into a cache. When no fd is available (pure pipe-style
-     * providers) we fall back to the base class's "reopen and skip" implementation.
-     */
     override fun openRandom(file: XFile): RandomSource {
         if (file.path.startsWith(TEXT_PREFIX)) return super.openRandom(file)
-        val uri = Uri.parse(file.path)
-        val pfd = runCatching { resolver.openFileDescriptor(uri, "r") }.getOrNull()
-            ?: return super.openRandom(file)
-        val fis = java.io.FileInputStream(pfd.fileDescriptor)
-        return object : RandomSource {
-            private val ch = fis.channel
-            override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
-                ch.read(java.nio.ByteBuffer.wrap(buffer, offset, length), position)
-            override fun length(): Long = pfd.statSize.takeIf { it >= 0 } ?: file.size
-            override fun close() {
-                runCatching { fis.close() }
-                runCatching { pfd.close() }
-            }
-        }
+        return resolver.openSeekableDocument(file) ?: super.openRandom(file)
     }
 
     /** True random access when an fd is available (local disk); falls back to the base class reopen-and-skip when not — caller's responsibility. */

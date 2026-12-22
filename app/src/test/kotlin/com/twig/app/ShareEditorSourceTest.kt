@@ -155,6 +155,31 @@ class ShareEditorSourceTest {
         assertEquals(0, provider.writeOpens)
     }
 
+    @org.robolectric.annotation.Implements(android.system.Os::class)
+    class PipeOs {
+        companion object {
+            @JvmStatic @org.robolectric.annotation.Implementation
+            @Suppress("UNUSED_PARAMETER")
+            fun lseek(fd: java.io.FileDescriptor, offset: Long, whence: Int): Long =
+                throw android.system.ErrnoException("lseek", android.system.OsConstants.ESPIPE)
+        }
+    }
+
+    @Test @Config(shadows = [PipeOs::class])
+    fun `known size pipe reopens a stream for backward reads`() {
+        file.writeText("descriptor")
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStreamSupplier(uri) {
+            "0123456789".byteInputStream()
+        }
+        fs.openRandom(fs.wrap(uri)).use { source ->
+            val bytes = ByteArray(3)
+            assertEquals(3, source.readAt(7, bytes, 0, 3))
+            assertEquals("789", bytes.decodeToString())
+            assertEquals(3, source.readAt(1, bytes, 0, 3))
+            assertEquals("123", bytes.decodeToString())
+        }
+    }
+
     @Test fun `large external text stays chunked and reaches the original tail`() {
         file.writeText("row\n".repeat(300000) + "tail")
         val session = textSession()

@@ -138,32 +138,8 @@ class SafFileSystem(context: Context) : FileSystem, RandomOverwrite {
     }
 
     /** Use positional reads for seekable files and reopen-and-skip for streamed documents. */
-    override fun openRandom(file: XFile): RandomSource {
-        val pfd = runCatching { resolver.openFileDescriptor(Uri.parse(file.path), "r") }.getOrNull()
-            ?: return super.openRandom(file)
-        try {
-            Os.lseek(pfd.fileDescriptor, 0, OsConstants.SEEK_CUR)
-        } catch (e: ErrnoException) {
-            runCatching { pfd.close() }
-            if (e.errno == OsConstants.ESPIPE) return super.openRandom(file)
-            throw e.rethrowAsIOException()
-        }
-        val fis = java.io.FileInputStream(pfd.fileDescriptor)
-        if (runCatching { fis.channel.position() }.isFailure) {
-            runCatching { fis.close() }; runCatching { pfd.close() }
-            return super.openRandom(file)
-        }
-        return object : RandomSource {
-            private val ch = fis.channel
-            override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
-                ch.read(java.nio.ByteBuffer.wrap(buffer, offset, length), position)
-            override fun length(): Long = pfd.statSize.takeIf { it >= 0 } ?: file.size
-            override fun close() {
-                runCatching { fis.close() }
-                runCatching { pfd.close() }
-            }
-        }
-    }
+    override fun openRandom(file: XFile): RandomSource =
+        resolver.openSeekableDocument(file) ?: super.openRandom(file)
 
     private fun descriptorFlags(pfd: ParcelFileDescriptor): Int? {
         if (Build.VERSION.SDK_INT >= 30) return Os.fcntlInt(pfd.fileDescriptor, OsConstants.F_GETFL, 0)
@@ -392,3 +368,30 @@ class SafFileSystem(context: Context) : FileSystem, RandomOverwrite {
  */
 fun XFile.isMovableSource(): Boolean = isMutable() && !SafFileSystem.isTreeRoot(this) &&
     AndroidDataAccess.instance?.isGrantRoot(this) != true
+
+internal fun android.content.ContentResolver.openSeekableDocument(file: XFile): RandomSource? {
+    val pfd = runCatching { openFileDescriptor(Uri.parse(file.path), "r") }.getOrNull()
+        ?: return null
+    try {
+        Os.lseek(pfd.fileDescriptor, 0, OsConstants.SEEK_CUR)
+    } catch (e: ErrnoException) {
+        runCatching { pfd.close() }
+        if (e.errno == OsConstants.ESPIPE) return null
+        throw e.rethrowAsIOException()
+    }
+    val fis = java.io.FileInputStream(pfd.fileDescriptor)
+    if (runCatching { fis.channel.position() }.isFailure) {
+        runCatching { fis.close() }; runCatching { pfd.close() }
+        return null
+    }
+    return object : RandomSource {
+        private val ch = fis.channel
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+            ch.read(java.nio.ByteBuffer.wrap(buffer, offset, length), position)
+        override fun length(): Long = pfd.statSize.takeIf { it >= 0 } ?: file.size
+        override fun close() {
+            runCatching { fis.close() }
+            runCatching { pfd.close() }
+        }
+    }
+}
