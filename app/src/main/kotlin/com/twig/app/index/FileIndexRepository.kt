@@ -122,7 +122,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
                 val directory = c.values().directory()
                 val entry = directory.entry.let { e ->
                     if (actual == null || path == actual) e else {
-                        val logical = path!!.trimEnd('/') + e.path.removePrefix(actual.trimEnd('/'))
+                        val logical = path.trimEnd('/') + e.path.removePrefix(actual.trimEnd('/'))
                         e.copy(key=logical,path=logical)
                     }
                 }
@@ -134,7 +134,7 @@ class FileIndexRepository internal constructor(context: Context, internal val fi
             while(c.moveToNext()) {
                 checkpoint()
                 val entry = c.values().entry()
-                val logical = path!!.trimEnd('/') + "/" + entry.path.substringAfterLast('/')
+                val logical = path.trimEnd('/') + "/" + entry.path.substringAfterLast('/')
                 result += IndexBrowserEntry(entry.copy(key=logical,path=logical))
             }
         }

@@ -144,7 +144,7 @@ internal class PaneTransfer(private val pane: PaneFragment) {
         val path = data?.getStringExtra(PickerActivity.EXTRA_PICKED_PATH)
         val picked = result.resultCode == Activity.RESULT_OK && scheme != null && path != null
         if (picked) {
-            draft.destination = XFile(scheme!!, path!!, true,
+            draft.destination = XFile(scheme, path, true,
                 displayName = data.getStringExtra(PickerActivity.EXTRA_PICKED_NAME))
             draft.usePickedDestination()
         }

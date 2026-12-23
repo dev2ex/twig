@@ -152,7 +152,7 @@ private fun walkTreeRaw(
                 val excludedByRule = applyRules && file.isDir && rules?.omitted(file) == true
                 if (!excludedByRule && excludeBeyondDepth && rules != null &&
                     file.isDir && !file.isSymbolicLink && depth + 1 >= maxDepth) {
-                    rules.recordDepthBoundary(file) { observation?.entry(dir, file) }
+                    rules.recordDepthBoundary(file) { observation.entry(dir, file) }
                     continue
                 }
                 observation?.entry(dir, file)

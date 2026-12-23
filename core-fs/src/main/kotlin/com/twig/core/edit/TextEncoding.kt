@@ -66,12 +66,12 @@ object TextEncoding {
     private data class Point(val source: ByteReader, val offset: Long, val base: Long, val limit: Long)
     private fun point(source: ByteReader, position: Long): Point {
         if (source !is ByteSnapshot || source.root == null) return Point(source, position, 0, source.size)
-        var node = source.root!!; var at = position
+        var node: PieceNode = source.root; var at = position
         while (node.piece == null) {
             val left = node.left!!
             if (at < left.size) node = left else { at -= left.size; node = node.right!! }
         }
-        val p = node.piece!!
+        val p = node.piece
         return Point(p.source, p.offset + at, p.offset, p.offset + p.length)
     }
     private fun remember(state: State, position: Long) {

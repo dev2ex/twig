@@ -206,7 +206,7 @@ class LyricsView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!dragging && (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_UP)) {
-            val axis = SwipeGesture.axis(event.x - startX, event.y - startY, touchSlop.toFloat())
+            val axis = SwipeGesture.axis(event.x - startX, event.y - startY, touchSlop)
             dragging = axis != SwipeGesture.UNDECIDED
             horizontalDrag = axis == SwipeGesture.HORIZONTAL
             if (horizontalDrag) parent?.requestDisallowInterceptTouchEvent(true)

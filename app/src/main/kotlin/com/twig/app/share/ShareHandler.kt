@@ -455,7 +455,7 @@ class ShareHandler(
                 else -> transferAs(src, destParent, newName, move)
             }
         } catch (t: Throwable) {
-            if (aside != null && existing != null) {
+            if (aside != null) {
                 runCatching { FsRegistry.of(aside).rename(aside, existing.name) }
             }
             root.invalidateAll()

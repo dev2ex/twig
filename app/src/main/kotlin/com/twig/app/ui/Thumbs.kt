@@ -1220,13 +1220,7 @@ object Thumbs {
         if (cuesAbs < 0 || cuesAbs >= size) return null
 
         // Info → timestampScale (ns/tick, default 1e6) + duration (tick).
-        var scale = 1_000_000L
-        var durationTicks = 0.0
-        if (info != null) {
-            val parsed = parseInfo(head, info)
-            scale = parsed.first
-            durationTicks = parsed.second
-        }
+        val (scale, durationTicks) = parseInfo(head, inf)
 
         // Read Cues element (random-access read).
         val cuesHdrBuf = readAtCapped(src, cuesAbs, 16)

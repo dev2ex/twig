@@ -1395,8 +1395,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                         password = d.etPass.text.toString(),
                         name = d.etName.text.toString().trim(),
                         apiKey = apiKey,
-                        token = if (same) edit!!.token else "",
-                        userId = if (same) edit!!.userId else "",
+                        token = if (same) edit.token else "",
+                        userId = if (same) edit.userId else "",
                     ),
                     "media",
                 )

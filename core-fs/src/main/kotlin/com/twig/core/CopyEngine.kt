@@ -171,12 +171,12 @@ object CopyEngine {
                         directory = existing ?: destFs.mkdir(directory, segment).also { children[segment] = it }
                     }
                     val rootKey = checkpoint?.let { "root:" + it.key(file, directory) }
-                    if (rootKey != null && !file.isDir && checkpoint?.completed?.contains(rootKey) == true || checkpoint?.isSkipped(file, directory) == true) {
+                    if (rootKey != null && !file.isDir && checkpoint.completed.contains(rootKey) || checkpoint?.isSkipped(file, directory) == true) {
                         skipItem(file, task)
                         continue
                     }
                     if (copyRecursive(file, directory, task, parts.last())) {
-                        if (rootKey != null) checkpoint?.complete(rootKey)
+                        if (rootKey != null) checkpoint.complete(rootKey)
                     }
                 } catch (t: Throwable) {
                     val failure = TransferCheckpoint.Failure(file, directory, parts.last())

@@ -61,7 +61,7 @@ class BufferedRandomSource(
                 if (l != null) waitFor = l else inflight[bi] = CountDownLatch(1)
             }
             if (waitFor == null) return fetch(bi)
-            waitFor!!.await()
+            waitFor.await()
             // On wake-up, recheck: normally we hit the cache; if the downloader failed,
             // we will pick up the retry here.
         }

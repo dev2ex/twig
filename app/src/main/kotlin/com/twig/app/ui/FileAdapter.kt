@@ -1066,7 +1066,7 @@ class FileAdapter(
                 val fingerprint = rtlLocale && !canCopy && colonSeparatedHex.matches(v)
                 val isolate = leadingIcon || hexValue || fingerprint
                 if (isolate) sb.append('\u2066')
-                if (leadingIcon && icon != null)
+                if (leadingIcon)
                     appendRowIcon(sb, v, icon, description, leading = true, action)
                 // Give long hexadecimal runs wrap points while keeping the label on the first line.
                 sb.append(when {

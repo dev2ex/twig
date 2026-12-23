@@ -81,7 +81,7 @@ object MusicEngine {
                 context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean,
             ) = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
-                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
                 .setAudioProcessors(arrayOf(StereoDownmixProcessor()))
                 .build()
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)

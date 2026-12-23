@@ -75,7 +75,7 @@ object StreamingTar {
             if (ended) return null
             while (true) {
                 checkCancelled()
-                val entry = tar.nextTarEntry
+                val entry = tar.nextEntry
                 if (entry == null) {
                     // Reading the tar EOF alone may not reach the compression trailer.
                     // Drain padding so gzip/xz/bzip2/zstd can validate their final checksums.

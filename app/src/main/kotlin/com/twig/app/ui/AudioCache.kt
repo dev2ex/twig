@@ -190,7 +190,7 @@ object AudioCache {
                     if (l != null) wait = l else inflight[bi] = CountDownLatch(1)
                 }
                 if (wait == null) return fetchBlock(bi)
-                wait!!.await()
+                wait.await()
                 synchronized(state) {
                     if (downloaded.get(bi)) return true
                     if (disposed) return false

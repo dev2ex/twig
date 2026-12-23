@@ -75,7 +75,8 @@ object GlFrameGrabber {
 
         handler.post {
             try {
-                gl = GlContext()
+                val g = GlContext()
+                gl = g
                 val renderers = DefaultRenderersFactory(context)
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                 val srcFactory = dataSourceFactory ?: DefaultDataSource.Factory(context)
@@ -96,7 +97,6 @@ object GlFrameGrabber {
                     // so onVideoSizeChanged never fires either — you need a Surface to get the size callback, but you
                     // need the size to build the Surface; the previous version was stuck in this deadlock.
                     override fun onTracksChanged(tracks: Tracks) {
-                        val g = gl ?: return
                         if (g.hasSurface()) return
                         val videoGroup = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO } ?: return
                         val format = videoGroup.getTrackFormat(0)
@@ -115,7 +115,7 @@ object GlFrameGrabber {
                     override fun onRenderedFirstFrame() {
                         if (captured) return
                         captured = true
-                        result = runCatching { gl?.captureFrame() }
+                        result = runCatching { g.captureFrame() }
                             .onFailure { Log.w(TAG, "thumbs: gl grab capture failed: $it") }
                             .getOrNull()
                         latch.countDown()

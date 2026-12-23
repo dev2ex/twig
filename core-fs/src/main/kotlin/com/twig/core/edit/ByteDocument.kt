@@ -80,7 +80,7 @@ internal class PieceNode private constructor(
             if (b == null) return a
             var end = a; while (end!!.piece == null) end = end.right
             var start = b; while (start!!.piece == null) start = start.left
-            val ap = end.piece!!; val bp = start.piece!!
+            val ap = end.piece; val bp = start.piece
             if (ap.source === bp.source && ap.offset + ap.length == bp.offset) {
                 val (before, _) = split(a, a.size - ap.length)
                 val (_, after) = split(b, bp.length)

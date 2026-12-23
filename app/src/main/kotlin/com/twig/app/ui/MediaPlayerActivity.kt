@@ -480,7 +480,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             ): androidx.media3.exoplayer.audio.AudioSink =
                 androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
                     .setAudioProcessors(arrayOf(StereoDownmixProcessor()))
                     .build()
         }.setExtensionRendererMode(
