@@ -30,6 +30,15 @@ object OpenFiles {
         "bash", "zsh", "cc", "cxx", "hpp", "hh", "hxx", "mjs", "cjs", "jsx", "tsx", "mts", "cts",
         "cs", "csx", "php", "rb", "rake", "gemspec", "ru", "lua", "pl", "pm", "t",
         "swift", "dart", "scala",
+        "vcf", "vcard", "ics", "ifb",
+        "srt", "vtt", "ass", "ssa", "lrc",
+        "tsv", "jsonl", "ndjson", "list",
+        "cnf", "desktop", "service", "socket", "timer", "rules", "cmake",
+        "rst", "adoc", "patch", "diff",
+    )
+
+    private val TEXT_NAMES = setOf(
+        "readme", "license", "dockerfile", "makefile", ".gitignore", ".editorconfig", ".env",
     )
 
     private val PREVIEW_EXT = setOf("md", "markdown", "html", "htm")
@@ -65,7 +74,8 @@ object OpenFiles {
         "tgz", "txz", "tbz", "tbz2",
     )
 
-    fun isText(file: XFile): Boolean = !file.isDir && file.extension in TEXT_EXT
+    fun isText(file: XFile): Boolean = !file.isDir &&
+        (file.extension in TEXT_EXT || file.name.lowercase() in TEXT_NAMES)
 
     /** [XFile.extension], or for an extensionless file whatever [FileSniff] already found in its head. */
     fun typeExt(file: XFile): String = file.extension.ifEmpty { FileSniff.cached(file).orEmpty() }

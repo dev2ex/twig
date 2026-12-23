@@ -11,6 +11,10 @@ Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 
 Android property files such as `build.prop` open in the built-in text viewer
 with configuration syntax highlighting and can be edited when writable.
+The default text route also recognizes formats such as vCard (`.vcf`), iCalendar
+(`.ics`), subtitle files and configuration lists (`.list`). Known text filenames
+such as `README`, `Dockerfile` and `.editorconfig` skip extensionless content
+sniffing. Saved default apps take precedence.
 
 On Android 15 and later, the built-in PDF viewer requests text and highlight
 annotations from the platform renderer for page previews, zoom tiles and

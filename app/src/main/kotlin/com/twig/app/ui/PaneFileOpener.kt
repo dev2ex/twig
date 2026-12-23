@@ -30,8 +30,8 @@ internal class PaneFileOpener(
         if (file.scheme.startsWith("git")) return openGitEntry(file)
         pane.viewModel.noteChangedIn(XFile(file.scheme, file.parentPath, isDir = true))
         if (DefaultApps.launchSaved(pane.requireContext(), file)) return
-        // No extension: nothing below can match by name, so read the head first (see FileSniff).
-        if (com.twig.app.FileSniff.applies(file) && file.scheme != AppsFileSystem.SCHEME &&
+        // Probe extensionless files that are not already recognized by name.
+        if (com.twig.app.FileSniff.applies(file) && !OpenFiles.isText(file) && file.scheme != AppsFileSystem.SCHEME &&
             com.twig.app.Prefs.sniffTypes(pane.requireContext())
         ) return openSniffed(file, treeNode, revealImageOnReturn, fromIndex)
         // Installed app rows launch the app or show its system details.
