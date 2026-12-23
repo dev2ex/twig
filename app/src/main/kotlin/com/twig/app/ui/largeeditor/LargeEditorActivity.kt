@@ -518,6 +518,7 @@ open class LargeEditorActivity : TwigActivity() {
                 showPreview()
             }
             restoreSearch(savedInstanceState, restoreDocument)
+            if (openEditor && editor.editable) focusEditorForInput()
         }
     }
 
@@ -588,12 +589,15 @@ open class LargeEditorActivity : TwigActivity() {
         if (session.sourceConflict) { sourceConflictDialog(); return }
         showSource()
         editMode = true; editor.editable = true; updateEncodingActions()
-        if (session.externalContent) {
-            editor.requestFocus()
-            val ime = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-            ime.restartInput(editor)
-            ime.showSoftInput(editor, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-        }
+        focusEditorForInput()
+    }
+
+    private fun focusEditorForInput() {
+        if (!editor.requestFocus()) return
+        val ime = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        // The editor may already have focus from previewing the file.
+        ime.restartInput(editor)
+        ime.showSoftInput(editor, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
     }
 
     private fun showPreview() {

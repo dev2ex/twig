@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.Spinner
 import androidx.appcompat.app.AlertDialog
@@ -179,7 +180,12 @@ class TextViewerSaveAsTest {
     @Test fun `ordinary open is read only until Edit and has no separate large editor entry`() {
         open("hello".toByteArray(), false)
         assertFalse(editor.editable)
+        assertTrue(editor.requestFocus())
+        assertNull(editor.onCreateInputConnection(EditorInfo()))
         assertTrue(menu.performIdentifierAction(R.id.viewer_edit, 0)); assertTrue(editor.editable)
+        val ime = activity.getSystemService(InputMethodManager::class.java)
+        assertTrue(shadowOf(ime).isSoftInputVisible)
+        assertNotNull(editor.onCreateInputConnection(EditorInfo()))
         assertFalse((0 until menu.size()).any { menu.getItem(it).title == activity.getString(R.string.editor_title) })
     }
     @Test fun `manual UTF16 without BOM is remembered and Auto clears the override`() {
