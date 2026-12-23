@@ -975,6 +975,19 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         checkDocumentSource()
         return match?.let { FoundMatch(revision, it) }
     }
+    fun searchMatchOffsets(request: ReplaceRequest, limit: Int, runner: RegexRunner,
+        active: () -> Boolean): List<Long> {
+        check(editFailure == null)
+        checkDocumentSource()
+        val offsets = ArrayList<Long>()
+        BatchReplace.scan(document.snapshot(), documentCharset, documentBom, request, runner, active) { start, _, _, _, _ ->
+            offsets.add(start)
+            offsets.size < limit
+        }
+        checkDocumentSource()
+        return offsets
+    }
+
     fun searchHighlights(request: ReplaceRequest, start: Long, end: Long, runner: RegexRunner,
         active: () -> Boolean): List<Pair<Long, Long>> {
         checkDocumentSource()

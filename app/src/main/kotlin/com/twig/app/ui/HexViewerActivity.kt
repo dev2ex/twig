@@ -81,6 +81,7 @@ class HexViewerActivity : TwigActivity() {
     private var patLen = 0
     private var cur = -1
     private var searchJob: Job? = null
+    private var searchTotal = "0"
     private var searchMenuItem: MenuItem? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -638,11 +639,13 @@ class HexViewerActivity : TwigActivity() {
             delay(SEARCH_DEBOUNCE) // don't re-scan the whole file on every keystroke during typing
             val job = coroutineContext[Job]!!
             val revision = session.document.revision
-            val found = try { session.work { searchBytes(pat, fold, MAX_MATCHES) { job.isActive } }.await() }
+            val found = try { session.work { searchBytes(pat, fold, MAX_MATCHES + 1) { job.isActive } }.await() }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { operationError(e); b.searchCount.text = ""; return@launch }
             if (session.document.revision != revision) return@launch
-            matches = found
+            matches = found.take(MAX_MATCHES)
+            val total = if (found.size > MAX_MATCHES) "$MAX_MATCHES+" else matches.size.toString()
+            searchTotal = total
             searchRevision = revision
             patLen = pat.size
             if (found.isEmpty()) {
@@ -650,10 +653,10 @@ class HexViewerActivity : TwigActivity() {
                 pane.refreshVisible()
             } else if (jumpFirst) {
                 // Find the nearest hit at or after the current screen position, instead of always jumping back to the file start
-                val i = found.indexOfFirst { it >= from }
+                val i = matches.indexOfFirst { it >= from }
                 jumpTo(if (i >= 0) i else 0)
             } else {
-                b.searchCount.text = "${matches.size}"
+                b.searchCount.text = total
                 pane.refreshVisible()
             }
         }
@@ -667,7 +670,7 @@ class HexViewerActivity : TwigActivity() {
     private fun jumpTo(index: Int) {
         cur = index
         val off = matches[index]
-        b.searchCount.text = "${index + 1}/${matches.size}"
+        b.searchCount.text = "${index + 1}/$searchTotal"
         pane.scrollToOffset(off, b.list.height / 3)
         b.list.post {
             pane.refreshVisible()

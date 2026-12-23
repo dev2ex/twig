@@ -196,7 +196,9 @@ remain read-only rather than writing replacement characters. Sequential recovery
 state between bounded pages. UTF-8-copy cancellation or invalid input removes incomplete output.
 
 Literal and line-regex search cover the document. Cross-line regex uses an explicit bounded
-window/selection scope. Search uses amber backgrounds rather than editor selections, with a
+window/selection scope. The search bar shows the current match number and total in the active
+scope. Counting stops at the 2,001st hit and displays the total as `2000+`.
+Search uses amber backgrounds rather than editor selections, with a
 stronger background for the current hit. Loaded windows are matched in the background and cached;
 drawing visits only hits intersecting visible rows, including independently retained rows.
 Literal matching includes bounded context across window edges. Regex highlighting preserves complete
@@ -379,7 +381,9 @@ Zero range length inserts; an empty buffer deletes; Append bytes starts at EOF.
 Invalid/odd hex is rejected, and an unchanged confirmed range is a no-op.
 Undo/Redo and accepted edits survive rotation and saving.
 Save as adopts only its exported revision, keeping edits accepted while the picker was open dirty.
-Search runs streaming KMP against the edited document, with ASCII folding in text mode;
+Search runs streaming KMP against the edited document, with ASCII folding in text mode.
+The search bar displays `2000+` when it finds the 2,001st hit. The arrows cycle through the
+first 2,000 hits. During a scan,
 manual list scrolling or a document action cancels an ongoing scan to release the IO queue.
 The existing search toolbar includes a replacement row for writable sources. Hex mode accepts
 exact bytes (spaces, commas and `0x` prefixes allowed); text mode uses UTF-8 bytes and the same
