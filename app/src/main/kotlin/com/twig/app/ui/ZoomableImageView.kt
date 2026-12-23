@@ -67,6 +67,7 @@ class ZoomableImageView @JvmOverloads constructor(
 
     /** When set, enables drag-to-page and supplies the adjacent page if it is cached. */
     var pagePreview: ((Int) -> PagePreview?)? = null
+    var isPageBoundary: ((Int) -> Boolean)? = null
     private var ignoreTouch = false
     private var pageDrag = false
     private var pageHorizontal = true
@@ -80,6 +81,7 @@ class ZoomableImageView @JvmOverloads constructor(
     private val panScroller = OverScroller(context)
     private val pageExtent get() = if (pageHorizontal) width else height
     private val pageStride get() = pageExtent + 12f * resources.displayMetrics.density
+    private val boundaryOffset get() = 24f * resources.displayMetrics.density
 
     fun resetPaging() {
         panScroller.forceFinished(true)
@@ -101,7 +103,12 @@ class ZoomableImageView @JvmOverloads constructor(
             pageDirection = direction
             adjacent = pagePreview?.invoke(direction)
         }
-        pageOffset = if (adjacent == null) 0f else pageDistance
+        pageOffset = when {
+            adjacent != null -> pageDistance
+            isPageBoundary?.invoke(direction) == true ->
+                pageDistance * boundaryOffset / (abs(pageDistance) + boundaryOffset * 4f)
+            else -> 0f
+        }
         invalidate()
     }
 
@@ -143,20 +150,29 @@ class ZoomableImageView @JvmOverloads constructor(
     private fun settlePage(commit: Boolean) {
         pageDrag = false
         val direction = pageDirection
-        if (!commit && pageOffset == 0f) {
+        val turn = commit && isPageBoundary?.invoke(direction) != true
+        if (!turn && pageOffset == 0f) {
             resetPaging()
             return
         }
-        if (commit) adjacent = pagePreview?.invoke(direction)
-        if (commit && adjacent == null) {
+        if (turn) adjacent = pagePreview?.invoke(direction)
+        if (turn && adjacent == null) {
             val horizontal = pageHorizontal
             resetPaging()
             onPage?.invoke(direction, horizontal)
             return
         }
-        animatePageOffset(if (commit) -direction * pageStride else 0f) { finished ->
-            if (finished && commit) onPage?.invoke(direction, null)
+        animatePageOffset(if (turn) -direction * pageStride else 0f) { finished ->
+            if (finished && turn) onPage?.invoke(direction, null)
         }
+    }
+
+    fun bounceAtPageBoundary(direction: Int, horizontal: Boolean) {
+        if (drawable == null || pageAnimator != null || pageDrag) return
+        resetPaging()
+        pageHorizontal = horizontal
+        pageOffset = -direction * boundaryOffset * 0.6f
+        animatePageOffset(0f) {}
     }
 
     fun slideToLoadedPage(direction: Int, horizontal: Boolean, preview: PagePreview, show: () -> Unit) {

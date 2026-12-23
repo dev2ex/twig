@@ -114,6 +114,9 @@ as its edge allows. A fling within a zoomed image continues panning with inertia
 and stops at the image edge. An outward drag that starts within 12 dp of the image edge
 moves the current and cached adjacent images together with a 12 dp gap. A short page drag
 returns to the current image unless released with a fling in the same direction.
+Manual swipes and previous/next buttons stop at the first and last images.
+An outward drag moves the image slightly against resistance, then springs back
+on release.
 For an uncached adjacent image, a committed swipe keeps the current image visible
 with a loading indicator, then slides in the new image when decoding finishes.
 A reverse page swipe while the current image is still visible cancels the pending
