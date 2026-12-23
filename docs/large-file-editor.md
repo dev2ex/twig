@@ -201,6 +201,7 @@ scope. Counting stops at the 2,001st hit and displays the total as `2000+`.
 Search uses amber backgrounds rather than editor selections, with a
 stronger background for the current hit. Loaded windows are matched in the background and cached;
 drawing visits only hits intersecting visible rows, including independently retained rows.
+Next and Previous move the current-hit background while keeping the cached match backgrounds.
 Literal matching includes bounded context across window edges. Regex highlighting preserves complete
 line/range context and skips oversized units; explicit Find still reports their limits.
 Closing search or changing the query clears the backgrounds. Android regex runs in the killable `:large_regex` service process.

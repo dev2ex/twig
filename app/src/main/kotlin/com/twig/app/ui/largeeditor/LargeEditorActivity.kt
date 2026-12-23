@@ -160,6 +160,8 @@ open class LargeEditorActivity : TwigActivity() {
         if (windows == searchHighlightWindows) return
         cancelSearchHighlights()
         searchHighlightWindows = windows
+        val missing = windows.filterNot(editor::hasSearchHighlights)
+        if (missing.isEmpty()) return
         val active = AtomicBoolean(true); searchHighlightActive = active
         searchHighlightJob = lifecycleScope.launch {
             var process: RegexProcess? = null
@@ -167,7 +169,7 @@ open class LargeEditorActivity : TwigActivity() {
                 delay(100)
                 val runner = if (request.mode == ReplaceMode.LITERAL) JavaRegexRunner else
                     RegexProcess(applicationContext, active).also { process = it; searchHighlightProcess = it }.apply { connect() }
-                for (window in windows) {
+                for (window in missing) {
                     val hits = session.work { searchHighlights(request, window.start, window.end, runner, active::get) }.await()
                     if (!active.get() || version != searchVersion || generation != editor.generation) return@launch
                     editor.applySearchHighlights(window, hits)
@@ -1372,7 +1374,7 @@ open class LargeEditorActivity : TwigActivity() {
                             getString(R.string.editor_search_stale)
                         }
                         check(active.get()) { "Search cancelled" }
-                        replaceFound(refreshed!!)
+                        replaceFound(refreshed)
                     }
                     val delta = document.size - originalSize
                     val nextRequest = if (replaceCurrent && scope != null)
@@ -1414,11 +1416,13 @@ open class LargeEditorActivity : TwigActivity() {
                     SearchOutcome(hit, nextWindow, document.size, document.dirty, wrapped, delta, navigationError)
                 }.await()
                 if (replaceCurrent || (active.get() && version == searchVersion)) {
-                    editor.clearSearchHighlights()
+                    if (replaceCurrent) editor.clearSearchHighlights()
                     fileSize = outcome.size; uiDirty = outcome.dirty; found = outcome.hit
                     renderSearchCount()
                     outcome.window?.let { show(it, outcome.hit?.match?.start ?: session.cursor, preserveViewport = it.start == windowStart) }
-                    outcome.hit?.let { editor.revealSearchMatch(it.match.start, it.match.end) }
+                    val hit = outcome.hit
+                    if (hit != null) editor.revealSearchMatch(hit.match.start, hit.match.end)
+                    else editor.clearCurrentSearchMatch()
                     if (replaceCurrent) {
                         searchRange = searchRange?.let { it.first to (it.second + outcome.delta).coerceAtMost(fileSize) }
                     }

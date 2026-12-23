@@ -15,6 +15,7 @@ import android.text.style.LeadingMarginSpan
 import android.text.style.ReplacementSpan
 import android.widget.OverScroller
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.*
 import android.view.inputmethod.*
 import com.twig.core.edit.TextWindow
@@ -29,8 +30,13 @@ import java.nio.charset.Charset
  * Composing text stays in this viewport until committed; the byte document never stores invalid surrogates.
  */
 class LargeTextView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
+    private var textSizeSp = Prefs.viewerTextSize(context)
+    private fun textSizePx() =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSizeSp, resources.displayMetrics)
+
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.MONOSPACE; textSize = Prefs.viewerTextSize(context) * resources.displayMetrics.scaledDensity
+        typeface = Typeface.MONOSPACE
+        textSize = textSizePx()
         color = 0xFFEEEEEE.toInt()
     }
     private val numberPaint = TextPaint(paint).apply { alpha = 145; textAlign = Paint.Align.RIGHT }
@@ -195,24 +201,20 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
         setBackgroundColor(theme.bg); textDrawing.clear(); clearFollowingRows(); invalidate()
     }
     fun changeTextSize(size: Float, persist: Boolean = true) {
-        val sp = size.coerceIn(8f, 40f)
-        if (persist) Prefs.setViewerTextSize(context, sp)
-        paint.textSize = sp * resources.displayMetrics.scaledDensity
+        textSizeSp = size.coerceIn(8f, 40f)
+        if (persist) Prefs.setViewerTextSize(context, textSizeSp)
+        paint.textSize = textSizePx()
         numberPaint.textSize = paint.textSize
         clearFollowingRows()
         lineNumbers = lineNumbers
         layoutDirty = true; invalidate()
     }
-    private var scaleTextSize = 13f
     private val scaleGesture = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-            scaleTextSize = paint.textSize / resources.displayMetrics.scaledDensity; return true
-        }
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            scaleTextSize = (scaleTextSize * detector.scaleFactor).coerceIn(8f, 40f)
-            changeTextSize(scaleTextSize, persist = false); return true
+            changeTextSize(textSizeSp * detector.scaleFactor, persist = false)
+            return true
         }
-        override fun onScaleEnd(detector: ScaleGestureDetector) { Prefs.setViewerTextSize(context, scaleTextSize) }
+        override fun onScaleEnd(detector: ScaleGestureDetector) { Prefs.setViewerTextSize(context, textSizeSp) }
     })
     var wrap = true
         set(value) { field = value; offsetX = 0f; lineStartViewport = false; clearFollowingRows(); layoutDirty = true; invalidate() }
@@ -501,6 +503,13 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
     internal fun clearSearchHighlights() {
         currentSearchMatch = null; searchHits.clear(); invalidate()
     }
+    internal fun clearCurrentSearchMatch() {
+        if (currentSearchMatch == null) return
+        currentSearchMatch = null
+        invalidate()
+    }
+    internal fun hasSearchHighlights(window: TextWindow): Boolean = searchHits.containsKey(window)
+
     internal fun applySearchHighlights(window: TextWindow, hits: List<Pair<Long, Long>>) {
         val windows = searchWindows
         searchHits.keys.retainAll(windows.toSet())

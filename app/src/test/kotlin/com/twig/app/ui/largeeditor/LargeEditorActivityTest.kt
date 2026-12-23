@@ -653,13 +653,18 @@ class LargeEditorActivityTest {
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
         val searchGeneration = activity.editor.generation
+        val searchWindow = activity.editor.searchWindows.first()
+        shadowOf(Looper.getMainLooper()).idleFor(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        await { activity.editor.hasSearchHighlights(searchWindow) }
         searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (6L to 8L) }
         assertEquals("Visible next hit must reuse the loaded window", searchGeneration, activity.editor.generation)
+        assertTrue("Next must preserve the cached match backgrounds", activity.editor.hasSearchHighlights(searchWindow))
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
         searchButton(R.string.editor_find_previous)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
+        assertTrue("Previous must preserve the cached match backgrounds", activity.editor.hasSearchHighlights(searchWindow))
         assertNull(activity.editor.selectedBytes)
         assertTrue(activity.editor.selectionHandles().isEmpty())
         activity.replaceField.setText("中文😀")

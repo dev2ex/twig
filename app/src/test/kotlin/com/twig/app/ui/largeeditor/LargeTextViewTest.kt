@@ -424,7 +424,8 @@ class LargeTextViewTest {
         assertNull(view.selectedBytes); assertTrue(view.selectionHandles().isEmpty())
         val metrics = android.text.TextPaint().apply {
             typeface = android.graphics.Typeface.MONOSPACE
-            textSize = com.twig.app.Prefs.viewerTextSize(view.context) * view.resources.displayMetrics.scaledDensity
+            textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                com.twig.app.Prefs.viewerTextSize(view.context), view.resources.displayMetrics)
         }
         val character = metrics.measureText("a")
         val rowHeight = android.text.StaticLayout.Builder.obtain("aa", 0, 2, metrics, 400)
