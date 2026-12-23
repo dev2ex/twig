@@ -8,6 +8,20 @@
         android:layout_height="?attr/actionBarSize" android:background="?attr/twigToolbar"
         app:titleTextAppearance="@style/CompactToolbarTitle" app:titleTextColor="@color/white"
         app:subtitleTextColor="@color/white" app:navigationIcon="@drawable/ic_up" />
+
+    <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="2dp"
+        android:visibility="gone" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <com.twig.app.ui.WebsiteWebView android:id="@+id/web" android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+        <ProgressBar android:id="@+id/pull_indicator" android:layout_width="32dp" android:layout_height="32dp"
+            android:layout_gravity="top|center_horizontal" android:layout_marginTop="12dp"
+            android:visibility="gone" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <LinearLayout android:id="@+id/debug_host" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical"
+        android:visibility="gone" />
     <LinearLayout
         android:id="@+id/search_bar"
         android:layout_width="match_parent"
@@ -70,17 +84,4 @@
             android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" />
     </LinearLayout>
-    <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent" android:layout_height="2dp"
-        android:visibility="gone" />
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-        <com.twig.app.ui.WebsiteWebView android:id="@+id/web" android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-        <ProgressBar android:id="@+id/pull_indicator" android:layout_width="32dp" android:layout_height="32dp"
-            android:layout_gravity="top|center_horizontal" android:layout_marginTop="12dp"
-            android:visibility="gone" android:importantForAccessibility="no" />
-    </FrameLayout>
-    <LinearLayout android:id="@+id/debug_host" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:orientation="vertical"
-        android:visibility="gone" />
 </LinearLayout>

@@ -16,6 +16,61 @@
         app:subtitleTextColor="@color/white"
         app:navigationIcon="@drawable/ic_up" />
 
+
+
+    <include
+        android:id="@+id/hex_ruler"
+        layout="@layout/item_hex_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scrollbars="none" />
+
+        <!--
+          Self-drawn fast scroll bar: RecyclerView's native scrollbar is neither
+          draggable nor accurate at huge scales (hundreds of millions of lines overflow
+          the computed range). Here the thumb height is fixed and its position is mapped
+          only from "first visible row / total rows", independent of file size — so a
+          10GB file still scrolls in one drag.
+        -->
+        <com.twig.app.ui.FastScrollBar
+            android:id="@+id/fastscroll"
+            android:layout_width="24dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end" />
+
+        <TextView
+            android:id="@+id/drag_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="30dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:background="@drawable/bg_overlay"
+            android:fontFamily="monospace"
+            android:textSize="13sp"
+            android:textColor="@color/white"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/loading"
+            style="?android:attr/progressBarStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center" />
+    </FrameLayout>
     <LinearLayout
         android:id="@+id/search_bar"
         android:layout_width="match_parent"
@@ -141,58 +196,4 @@
                 android:text="@string/editor_replace_all" />
         </LinearLayout>
     </LinearLayout>
-
-    <include
-        android:id="@+id/hex_ruler"
-        layout="@layout/item_hex_row"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/list"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scrollbars="none" />
-
-        <!--
-          Self-drawn fast scroll bar: RecyclerView's native scrollbar is neither
-          draggable nor accurate at huge scales (hundreds of millions of lines overflow
-          the computed range). Here the thumb height is fixed and its position is mapped
-          only from "first visible row / total rows", independent of file size — so a
-          10GB file still scrolls in one drag.
-        -->
-        <com.twig.app.ui.FastScrollBar
-            android:id="@+id/fastscroll"
-            android:layout_width="24dp"
-            android:layout_height="match_parent"
-            android:layout_gravity="end" />
-
-        <TextView
-            android:id="@+id/drag_hint"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="end|center_vertical"
-            android:layout_marginEnd="30dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
-            android:background="@drawable/bg_overlay"
-            android:fontFamily="monospace"
-            android:textSize="13sp"
-            android:textColor="@color/white"
-            android:visibility="gone" />
-
-        <ProgressBar
-            android:id="@+id/loading"
-            style="?android:attr/progressBarStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center" />
-    </FrameLayout>
 </LinearLayout>

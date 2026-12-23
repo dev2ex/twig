@@ -211,7 +211,6 @@ open class LargeEditorActivity : TwigActivity() {
             setNavigationOnClickListener { close() }
         }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, (56 * resources.displayMetrics.density).toInt()))
-        createSearchPanel(root)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true; visibility = View.GONE
         }
@@ -253,6 +252,7 @@ open class LargeEditorActivity : TwigActivity() {
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         actionsOpen = savedInstanceState?.getBoolean("actionsOpen", true) ?: true
         createActions(root, body)
+        createSearchPanel(root)
         setContentView(root)
         // Register the picker before STARTED, including after Activity recreation.
         saveAs
