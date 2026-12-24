@@ -86,45 +86,62 @@
             android:background="?attr/twigBar"
             android:visibility="visible">
 
-            <!-- Two interpretations: text and HEX, switched by a tap; both search the same byte stream -->
-            <TextView
-                android:id="@+id/search_mode"
-                android:layout_width="wrap_content"
+            <ImageButton
+                android:id="@+id/hex_replace_toggle"
+                android:layout_width="36dp"
                 android:layout_height="match_parent"
-                android:minWidth="48dp"
-                android:gravity="center"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="?attr/colorAccent"
-                android:background="?attr/selectableItemBackground" />
+                android:padding="0dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_chevron_right"
+                android:contentDescription="@string/editor_replacement"
+                android:visibility="gone" />
 
-            <EditText
-                android:id="@+id/search_input"
-                android:maxLength="262144"
+            <LinearLayout
+                android:id="@+id/hex_search_field"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:background="@null"
-                android:hint="@string/action_search"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:inputType="text"
-                android:imeOptions="actionSearch"
-                android:importantForAutofill="no" />
+                android:addStatesFromChildren="true"
+                android:orientation="horizontal">
+                <EditText
+                    android:id="@+id/search_input"
+                    android:maxLength="262144"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:hint="@string/action_search"
+                    android:textSize="14sp"
+                    android:textColor="@color/text_primary"
+                    android:inputType="text"
+                    android:imeOptions="actionSearch"
+                    android:importantForAutofill="no" />
 
-            <TextView
-                android:id="@+id/search_count"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:padding="4dp"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary" />
+                <TextView
+                    android:id="@+id/search_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="4dp"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_primary" />
+
+                <!-- Two interpretations: text and HEX, switched by a tap; both search the same byte stream -->
+                <TextView
+                    android:id="@+id/search_mode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:minWidth="48dp"
+                    android:gravity="center"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorAccent"
+                    android:background="@drawable/search_selection_toggle_bg" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/search_prev"
-                android:layout_width="40dp"
+                android:layout_width="48dp"
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:text="▲"
@@ -134,7 +151,7 @@
 
             <TextView
                 android:id="@+id/search_next"
-                android:layout_width="40dp"
+                android:layout_width="48dp"
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:text="▼"
@@ -142,23 +159,15 @@
                 android:textColor="@color/text_primary"
                 android:background="?attr/selectableItemBackgroundBorderless" />
 
-            <TextView
-                android:id="@+id/search_close"
-                android:layout_width="40dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="✕"
-                android:textSize="15sp"
-                android:textColor="@color/text_primary"
-                android:background="?attr/selectableItemBackgroundBorderless" />
         </LinearLayout>
 
 
         <LinearLayout
             android:id="@+id/hex_replace_row"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:orientation="horizontal"
+            android:paddingStart="36dp"
             android:gravity="center_vertical"
             android:background="?attr/twigBar"
             android:visibility="gone">
@@ -169,7 +178,6 @@
                 android:layout_weight="1"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
-                android:background="@null"
                 android:hint="@string/editor_replacement"
                 android:textSize="14sp"
                 android:textColor="@color/text_primary"
@@ -177,23 +185,22 @@
                 android:singleLine="true"
                 android:maxLength="262144"
                 android:importantForAutofill="no" />
-            <Button
+            <ImageButton
                 android:id="@+id/hex_replace_one"
-                android:layout_width="72dp"
+                android:layout_width="48dp"
                 android:layout_height="match_parent"
-                android:minWidth="0dp"
-                android:padding="0dp"
-                android:textSize="14sp"
-                android:text="@string/editor_replace_one_label"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_replace"
+                android:tint="@color/text_primary"
                 android:contentDescription="@string/editor_replace_one" />
-            <Button
+            <ImageButton
                 android:id="@+id/hex_replace_all"
-                android:layout_width="96dp"
+                android:layout_width="48dp"
                 android:layout_height="match_parent"
-                android:minWidth="0dp"
-                android:padding="0dp"
-                android:textSize="14sp"
-                android:text="@string/editor_replace_all" />
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_replace_all"
+                android:tint="@color/text_primary"
+                android:contentDescription="@string/editor_replace_all" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

@@ -1389,10 +1389,7 @@
     <string name="editor_backup">Crea una copia di sicurezza completa</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">Cerca testo</string>
-    <string name="hex_search_hint_hex">Byte esadecimali, es. 4D 5A</string>
     <string name="hex_copy_hex">Copia Hex</string>
     <string name="hex_copy_hex_compact">Copia Hex (senza spazi)</string>
     <string name="hex_copy_characters">Copia caratteri</string>
@@ -1421,7 +1418,6 @@
     <string name="hex_input_invalid">Inserisci byte esadecimali completi, ad esempio 00 FF 1A.</string>
     <string name="hex_input_too_long">Il limite per i dati esadecimali è di 262.144 caratteri.</string>
     <string name="hex_invalid_edit">Posizione, lunghezza o byte esadecimali non validi. Nessuna modifica.</string>
-    <string name="hex_replace_value">Nuovi byte (vuoto elimina)</string>
     <string name="hex_replace_done">Sostituite %1$d corrispondenze. Annulla ripristina tutto; salva separatamente.</string>
     <string name="hex_cmp_opening">Apertura…</string>
     <string name="hex_cmp_scanning">Confronto byte… %1$d%%</string>

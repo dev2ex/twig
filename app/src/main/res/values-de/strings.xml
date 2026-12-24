@@ -1377,10 +1377,7 @@
     <string name="editor_backup">Vollständige Sicherung erstellen</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">Text suchen</string>
-    <string name="hex_search_hint_hex">Hex-Bytes, z. B. 4D 5A</string>
     <string name="hex_copy_hex">Hex kopieren</string>
     <string name="hex_copy_hex_compact">Hex kopieren (ohne Leerzeichen)</string>
     <string name="hex_copy_characters">Zeichen kopieren</string>
@@ -1409,7 +1406,6 @@
     <string name="hex_input_invalid">Vollständige Hex-Bytes eingeben, z. B. 00 FF 1A.</string>
     <string name="hex_input_too_long">Die Hex-Eingabe ist auf 262.144 Zeichen begrenzt.</string>
     <string name="hex_invalid_edit">Ungültige Position, Länge oder Hex-Bytes. Nichts geändert.</string>
-    <string name="hex_replace_value">Neue Bytes (leer löscht)</string>
     <string name="hex_replace_done">%1$d Treffer ersetzt. Rückgängig stellt alles wieder her; separat speichern.</string>
     <string name="hex_cmp_opening">Wird geöffnet…</string>
     <string name="hex_cmp_scanning">Bytes vergleichen… %1$d%%</string>

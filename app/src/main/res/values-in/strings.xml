@@ -1377,10 +1377,7 @@
     <string name="editor_backup">Buat cadangan lengkap</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">Cari teks</string>
-    <string name="hex_search_hint_hex">Byte heksadesimal, mis. 4D 5A</string>
     <string name="hex_copy_hex">Salin Hex</string>
     <string name="hex_copy_hex_compact">Salin Hex (tanpa spasi)</string>
     <string name="hex_copy_characters">Salin karakter</string>
@@ -1409,7 +1406,6 @@
     <string name="hex_input_invalid">Masukkan byte heksadesimal lengkap, misalnya 00 FF 1A.</string>
     <string name="hex_input_too_long">Input heksadesimal dibatasi hingga 262.144 karakter.</string>
     <string name="hex_invalid_edit">Posisi, panjang, atau byte heksadesimal tidak valid. Tidak ada yang berubah.</string>
-    <string name="hex_replace_value">Byte baru (kosong menghapus)</string>
     <string name="hex_replace_done">%1$d kecocokan diganti. Urungkan memulihkan semua; simpan terpisah.</string>
     <string name="hex_cmp_opening">Membuka…</string>
     <string name="hex_cmp_scanning">Membandingkan byte… %1$d%%</string>

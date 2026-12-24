@@ -76,6 +76,7 @@ class HexViewerActivity : TwigActivity() {
     private var pendingRelayout = false
 
     // search
+    private var replacementExpanded = false
     private var hexMode = false
     private var matches: List<Long> = emptyList()
     private var patLen = 0
@@ -86,6 +87,7 @@ class HexViewerActivity : TwigActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        replacementExpanded = savedInstanceState?.getBoolean("replacementExpanded") == true
         registerBackHandler { handleBack() }
         b = ActivityHexViewerBinding.inflate(layoutInflater)
         setContentView(b.root)
@@ -177,7 +179,7 @@ class HexViewerActivity : TwigActivity() {
         searchMenuItem = b.toolbar.menu.add(R.string.action_search).apply {
             setIcon(R.drawable.ic_search)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            setOnMenuItemClickListener { toggleSearch(true); true }
+            setOnMenuItemClickListener { toggleSearch(b.searchBar.visibility != View.VISIBLE); true }
         }
         gotoMenuItem = b.toolbar.menu.add(R.string.hex_goto_address).apply {
             isEnabled = false
@@ -259,7 +261,7 @@ class HexViewerActivity : TwigActivity() {
             val start = (at - 12).coerceIn(0, pane.size - count)
             editRange(start, count, at, textMode = !hex)
         } else null
-        b.hexReplaceRow.visibility = if (ready && session.writable) View.VISIBLE else View.GONE
+        updateReplacementVisibility()
         val searchEnabled = ready && !busy && !saveAs.isSaving && !session.sourceConflict
         b.searchInput.isEnabled = searchEnabled
         b.searchMode.isEnabled = searchEnabled
@@ -467,6 +469,7 @@ class HexViewerActivity : TwigActivity() {
             outState.putLong("selectionStart", start); outState.putLong("selectionEnd", end)
             outState.putBoolean("selectionHex", selection.isHexColumn)
         }
+        outState.putBoolean("replacementExpanded", replacementExpanded)
         super.onSaveInstanceState(outState)
     }
 
@@ -578,6 +581,12 @@ class HexViewerActivity : TwigActivity() {
     // ---- search ----
 
     private fun wireSearchBar() {
+        val underline = b.searchInput.background
+        val underlineTint = b.searchInput.backgroundTintList
+        b.searchInput.background = null
+        b.hexSearchField.background = underline
+        b.hexSearchField.backgroundTintList = underlineTint
+        b.hexSearchField.setPadding(0, 0, 0, 0)
         syncSearchMode()
         b.searchMode.setOnClickListener {
             hexMode = !hexMode
@@ -588,7 +597,12 @@ class HexViewerActivity : TwigActivity() {
         b.searchInput.setOnEditorActionListener { _, _, _ -> move(1); true }
         b.searchPrev.setOnClickListener { move(-1) }
         b.searchNext.setOnClickListener { move(1) }
-        b.searchClose.setOnClickListener { toggleSearch(false) }
+        androidx.appcompat.widget.TooltipCompat.setTooltipText(b.hexReplaceToggle, b.hexReplaceToggle.contentDescription)
+        b.hexReplaceToggle.setOnClickListener {
+            replacementExpanded = !replacementExpanded
+            if (!replacementExpanded && b.hexReplaceValue.hasFocus()) b.searchInput.requestFocus()
+            updateReplacementVisibility()
+        }
         replaceControls = HexReplaceController(this, session, b.searchInput, b.hexReplaceValue,
             b.hexReplaceOne, b.hexReplaceAll, hexMode = { hexMode },
             current = { matches.getOrNull(cur)?.let { HexEditorSession.ByteMatch(searchRevision, it) } },
@@ -604,12 +618,17 @@ class HexViewerActivity : TwigActivity() {
             }, failure = { operationError(it) })
     }
 
+    private fun updateReplacementVisibility() {
+        val available = ready && session.writable
+        b.hexReplaceToggle.visibility = if (available) View.VISIBLE else View.GONE
+        b.hexReplaceToggle.setImageResource(
+            if (replacementExpanded) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right,
+        )
+        b.hexReplaceRow.visibility = if (available && replacementExpanded) View.VISIBLE else View.GONE
+    }
+
     private fun syncSearchMode() {
         b.searchMode.setText(if (hexMode) R.string.hex_search_hex else R.string.hex_search_text)
-        b.hexReplaceValue.hint = getString(if (hexMode) R.string.hex_replace_value else R.string.editor_replacement)
-        b.searchInput.hint = getString(
-            if (hexMode) R.string.hex_search_hint_hex else R.string.hex_search_hint_text,
-        )
     }
 
     private fun toggleSearch(show: Boolean) {

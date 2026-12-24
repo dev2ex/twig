@@ -1412,10 +1412,7 @@
     <string name="editor_backup">完全なバックアップを作成</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">文字列を検索</string>
-    <string name="hex_search_hint_hex">16進数バイト（例：4D 5A）</string>
     <string name="hex_copy_hex">Hex をコピー</string>
     <string name="hex_copy_hex_compact">Hex をコピー（空白なし）</string>
     <string name="hex_copy_characters">文字をコピー</string>
@@ -1444,7 +1441,6 @@
     <string name="hex_input_invalid">00 FF 1A のように、1 バイトごとに 16 進数を 2 桁で入力してください。</string>
     <string name="hex_input_too_long">16 進数の入力は 262,144 文字までです。</string>
     <string name="hex_invalid_edit">位置、長さ、または 16 進バイト列が無効です。変更はありません。</string>
-    <string name="hex_replace_value">新しいバイト（空欄で削除）</string>
     <string name="hex_replace_done">%1$d 件を置換しました。元に戻すとすべて復元されます。保存は別途です。</string>
     <string name="hex_cmp_opening">開いています…</string>
     <string name="hex_cmp_scanning">バイトを比較中… %1$d%%</string>

@@ -1405,10 +1405,7 @@
     <string name="editor_backup">Tạo bản sao lưu đầy đủ</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">Tìm văn bản</string>
-    <string name="hex_search_hint_hex">Byte hệ 16, vd. 4D 5A</string>
     <string name="hex_copy_hex">Sao chép Hex</string>
     <string name="hex_copy_hex_compact">Sao chép Hex (không có dấu cách)</string>
     <string name="hex_copy_characters">Sao chép ký tự</string>
@@ -1437,7 +1434,6 @@
     <string name="hex_input_invalid">Nhập đầy đủ các byte thập lục phân, ví dụ 00 FF 1A.</string>
     <string name="hex_input_too_long">Dữ liệu thập lục phân không được vượt quá 262.144 ký tự.</string>
     <string name="hex_invalid_edit">Vị trí, độ dài hoặc byte thập lục phân không hợp lệ. Không có gì thay đổi.</string>
-    <string name="hex_replace_value">Byte mới (để trống để xóa)</string>
     <string name="hex_replace_done">Đã thay thế %1$d kết quả khớp. Hoàn tác khôi phục toàn bộ; lưu riêng.</string>
     <string name="hex_cmp_opening">Đang mở…</string>
     <string name="hex_cmp_scanning">Đang so sánh byte… %1$d%%</string>

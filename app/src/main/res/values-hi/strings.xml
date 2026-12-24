@@ -1411,10 +1411,7 @@
     <string name="editor_backup">पूरा बैकअप बनाएँ</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">टेक्स्ट खोजें</string>
-    <string name="hex_search_hint_hex">हेक्स बाइट, जैसे 4D 5A</string>
     <string name="hex_copy_hex">Hex कॉपी करें</string>
     <string name="hex_copy_hex_compact">Hex कॉपी करें (बिना रिक्त स्थान)</string>
     <string name="hex_copy_characters">अक्षर कॉपी करें</string>
@@ -1443,7 +1440,6 @@
     <string name="hex_input_invalid">पूरे हेक्साडेसिमल बाइट दर्ज करें, जैसे 00 FF 1A।</string>
     <string name="hex_input_too_long">हेक्साडेसिमल इनपुट में अधिकतम 2,62,144 वर्ण हो सकते हैं।</string>
     <string name="hex_invalid_edit">स्थिति, लंबाई या हेक्स बाइट अमान्य हैं। कुछ नहीं बदला।</string>
-    <string name="hex_replace_value">नए बाइट (खाली होने पर हटाता है)</string>
     <string name="hex_replace_done">%1$d मिलान बदले गए। पूर्ववत करने से सभी बहाल; अलग से सहेजें।</string>
     <string name="hex_cmp_opening">खुल रहा है…</string>
     <string name="hex_cmp_scanning">बाइट की तुलना… %1$d%%</string>

@@ -1415,10 +1415,7 @@
     <string name="editor_backup">إنشاء نسخة احتياطية كاملة</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">بحث عن نص</string>
-    <string name="hex_search_hint_hex">بايتات سداسية عشرية، مثل 4D 5A</string>
     <string name="hex_copy_hex">نسخ Hex</string>
     <string name="hex_copy_hex_compact">نسخ Hex (بدون مسافات)</string>
     <string name="hex_copy_characters">نسخ الأحرف</string>
@@ -1447,7 +1444,6 @@
     <string name="hex_input_invalid">أدخل بايتات سداسية عشرية كاملة، مثل 00 FF 1A.</string>
     <string name="hex_input_too_long">الحد الأقصى للإدخال السداسي العشري هو 262,144 حرفًا.</string>
     <string name="hex_invalid_edit">موضع أو طول أو بايتات ست عشرية غير صالحة. لم يتغير شيء.</string>
-    <string name="hex_replace_value">بايتات جديدة (الفارغ يحذف)</string>
     <string name="hex_replace_done">تم استبدال %1$d تطابق. يعيد التراجع الكل؛ احفظ بشكل منفصل.</string>
     <string name="hex_cmp_opening">جارٍ الفتح…</string>
     <string name="hex_cmp_scanning">جارٍ مقارنة البايتات… %1$d%%</string>

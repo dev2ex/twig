@@ -1,6 +1,6 @@
 package com.twig.app.ui
 
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
@@ -32,8 +32,8 @@ internal class HexReplaceController(
     private val session: HexEditorSession,
     private val find: EditText,
     private val value: EditText,
-    private val one: Button,
-    private val all: Button,
+    private val one: ImageButton,
+    private val all: ImageButton,
     private val hexMode: () -> Boolean,
     private val current: () -> HexEditorSession.ByteMatch?,
     private val findNext: () -> Unit,
@@ -46,6 +46,8 @@ internal class HexReplaceController(
     private var progressDialog: AlertDialog? = null
     private var destroyed = false
     init {
+        androidx.appcompat.widget.TooltipCompat.setTooltipText(one, one.contentDescription)
+        androidx.appcompat.widget.TooltipCompat.setTooltipText(all, all.contentDescription)
         one.setOnClickListener { replace(false) }
         all.setOnClickListener { replace(true) }
     }

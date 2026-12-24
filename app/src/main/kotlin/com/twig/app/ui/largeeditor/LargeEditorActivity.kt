@@ -69,6 +69,9 @@ open class LargeEditorActivity : TwigActivity() {
     internal lateinit var findField: EditText
     internal lateinit var replaceField: EditText
     private lateinit var searchPanel: LinearLayout
+    private lateinit var replaceToggle: ImageButton
+    private lateinit var replacementRow: LinearLayout
+    private var replacementExpanded = false
     private lateinit var modeButton: Button
     private var searchMode = ReplaceMode.LITERAL
     private enum class SearchScope { FILE, SELECTION }
@@ -527,6 +530,7 @@ open class LargeEditorActivity : TwigActivity() {
             findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
             searchMatchCase = savedInstanceState.getBoolean("searchMatchCase", true)
             previewMatchCase = savedInstanceState.getBoolean("previewMatchCase")
+            replacementExpanded = savedInstanceState.getBoolean("replacementExpanded")
             updateSearchOptions()
             searchMode = ReplaceMode.entries[savedInstanceState.getInt("searchMode", 0).coerceIn(0, 2)]
             modeButton.text = when (searchMode) { ReplaceMode.LITERAL -> "Ab"; ReplaceMode.REGEX_LINES -> ".*"; else -> "↵.*" }
@@ -1108,14 +1112,23 @@ open class LargeEditorActivity : TwigActivity() {
         }
         fun field(hint: Int) = EditText(this).apply {
             setHint(hint); setSingleLine(true); textSize = 14f
-            background = null
             setPaddingRelative(dp(8), paddingTop, dp(8), paddingBottom)
             setTextColor(getColor(R.color.text_primary))
             setHintTextColor(getColor(R.color.text_secondary))
             filters = arrayOf(android.text.InputFilter.LengthFilter(com.twig.core.edit.BatchReplace.MAX_QUERY_UNITS))
         }
-        fun row() = LinearLayout(this).also { searchPanel.addView(it, LinearLayout.LayoutParams(-1, dp(48))) }
-        fun button(row: LinearLayout, label: String, description: Int, flat: Boolean = false, action: () -> Unit): Button =
+        fun row() = LinearLayout(this).apply {
+            searchPanel.addView(this, LinearLayout.LayoutParams(-1, dp(48)))
+        }
+        val searchActionWidth = dp(48)
+        fun button(
+            row: LinearLayout,
+            label: String,
+            description: Int,
+            flat: Boolean = false,
+            width: Int = dp(44),
+            action: () -> Unit,
+        ): Button =
             Button(this).apply {
                 text = label; contentDescription = getString(description); textSize = 14f
                 minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0)
@@ -1127,30 +1140,50 @@ open class LargeEditorActivity : TwigActivity() {
                     setTextColor(getColor(R.color.text_primary))
                 }
                 androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
-                setOnClickListener { action() }; row.addView(this, LinearLayout.LayoutParams(dp(44), -1))
+                setOnClickListener { action() }; row.addView(this, LinearLayout.LayoutParams(width, -1))
             }
         val top = row()
+        val disclosureWidth = dp(36)
+        replaceToggle = ImageButton(this).apply {
+            val selectable = android.util.TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, selectable, true)
+            setBackgroundResource(selectable.resourceId)
+            setPadding(0, 0, 0, 0)
+            contentDescription = getString(R.string.editor_replacement)
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener {
+                replacementExpanded = !replacementExpanded
+                if (!replacementExpanded && replaceField.hasFocus()) findField.requestFocus()
+                updateReplacementVisibility()
+            }
+        }
+        top.addView(replaceToggle, LinearLayout.LayoutParams(disclosureWidth, -1))
         findField = field(R.string.editor_find)
-        val findInput = FrameLayout(this)
-        findInput.addView(findField, FrameLayout.LayoutParams(-1, -1))
-        val findOptions = LinearLayout(this)
-        val findOptionWidth = dp(36)
-        findInput.addView(findOptions, FrameLayout.LayoutParams(-2, -1, Gravity.END))
+        val findInput = LinearLayout(this).apply {
+            val underline = findField.background
+            val underlineTint = findField.backgroundTintList
+            findField.background = null
+            setAddStatesFromChildren(true)
+            background = underline
+            backgroundTintList = underlineTint
+            setPadding(0, 0, 0, 0)
+        }
         top.addView(findInput, LinearLayout.LayoutParams(0, -1, 1f))
+        findInput.addView(findField, LinearLayout.LayoutParams(0, -1, 1f))
+        val findOptionWidth = dp(36)
         searchCount = TextView(this).apply {
             gravity = Gravity.CENTER
             textSize = 12f
             setTextColor(getColor(R.color.text_secondary))
         }
         searchCount.setPaddingRelative(0, 0, dp(4), 0)
-        findOptions.addView(searchCount, LinearLayout.LayoutParams(-2, -1))
-        findOptions.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-            if (right - left != oldRight - oldLeft) updateFindPadding(right - left)
-        }
+        findInput.addView(searchCount, LinearLayout.LayoutParams(-2, -1))
         val bottom = row()
+        replacementRow = bottom
+        bottom.setPaddingRelative(disclosureWidth, 0, 0, 0)
         replaceField = field(R.string.editor_replacement)
         bottom.addView(replaceField, LinearLayout.LayoutParams(0, -1, 1f))
-        modeButton = button(top, "Ab", R.string.editor_search_mode, flat = true) {
+        modeButton = button(findInput, "Ab", R.string.editor_search_mode, flat = true) {
             if (busy || !editor.finishComposition() || pending > 0) return@button
             PopupMenu(this, modeButton).apply {
                 for ((index, title) in listOf(R.string.editor_literal, R.string.editor_regex_lines,
@@ -1167,23 +1200,36 @@ open class LargeEditorActivity : TwigActivity() {
             }.show()
         }
         modeButton.setTextColor(getColor(R.color.accent))
-        button(top, "▲", R.string.editor_find_previous, flat = true) { search(true) }
-        button(top, "▼", R.string.editor_find_next, flat = true) { search(false) }
-        button(bottom, getString(R.string.editor_replace_one_label), R.string.editor_replace_one) {
+        button(top, "▲", R.string.editor_find_previous, flat = true, width = searchActionWidth) { search(true) }
+        button(top, "▼", R.string.editor_find_next, flat = true, width = searchActionWidth) { search(false) }
+        fun replaceButton(icon: Int, description: Int, action: () -> Unit) {
+            val background = android.util.TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, background, true)
+            val button = ImageButton(this).apply {
+                setBackgroundResource(background.resourceId)
+                setImageResource(icon)
+                setColorFilter(getColor(R.color.text_primary))
+                contentDescription = getString(description)
+                androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+                setOnClickListener { action() }
+            }
+            bottom.addView(button, LinearLayout.LayoutParams(searchActionWidth, -1))
+        }
+        replaceButton(R.drawable.ic_replace, R.string.editor_replace_one) {
             search(false, replaceCurrent = true)
-        }.layoutParams = LinearLayout.LayoutParams(dp(72), -1)
-        button(bottom, getString(R.string.editor_replace_all), R.string.editor_replace_all) {
+        }
+        replaceButton(R.drawable.ic_replace_all, R.string.editor_replace_all) {
             if (readOnlyVisible || busy || seekJob?.isActive == true || !session.initialized ||
-                !editMode || !session.writable || previewMode || !editor.finishComposition()) return@button
+                !editMode || !session.writable || previewMode || !editor.finishComposition()) return@replaceButton
             if (searchMode == ReplaceMode.LITERAL && findField.text.isEmpty()) {
                 findField.error = getString(R.string.editor_search_empty)
-                return@button
+                return@replaceButton
             }
-            if (!validateSearchScope()) return@button
+            if (!validateSearchScope()) return@replaceButton
             val scope = activeSearchRange()
             prepareReplacement(ReplaceRequest(findField.text.toString(), replaceField.text.toString(), searchMode,
                 scope?.first ?: session.documentBom.toLong(), scope?.second ?: Long.MAX_VALUE, matchCase = searchMatchCase))
-        }.layoutParams = LinearLayout.LayoutParams(dp(96), -1)
+        }
         scopeButton = CheckBox(this).apply {
             buttonDrawable = null
             minWidth = 0; minimumWidth = 0
@@ -1216,7 +1262,7 @@ open class LargeEditorActivity : TwigActivity() {
                 updateScopeButton(); invalidateSearch(); validateSearchScope()
             }
         }
-        findOptions.addView(scopeButton, LinearLayout.LayoutParams(findOptionWidth, -1))
+        findInput.addView(scopeButton, findInput.indexOfChild(modeButton), LinearLayout.LayoutParams(findOptionWidth, -1))
         caseButton = CheckBox(this).apply {
             buttonDrawable = null
             minWidth = 0; minimumWidth = 0
@@ -1247,8 +1293,9 @@ open class LargeEditorActivity : TwigActivity() {
                 invalidateSearch()
             }
         }
-        findOptions.addView(caseButton, LinearLayout.LayoutParams(findOptionWidth, -1))
+        findInput.addView(caseButton, findInput.indexOfChild(modeButton), LinearLayout.LayoutParams(findOptionWidth, -1))
         updateScopeButton()
+        updateReplacementVisibility()
         root.addView(searchPanel, LinearLayout.LayoutParams(-1, -2))
         findField.doAfterTextChanged { invalidateSearch() }
         findField.setOnEditorActionListener { _, _, _ -> search(false); true }
@@ -1256,7 +1303,17 @@ open class LargeEditorActivity : TwigActivity() {
             searchActive?.set(false); searchProcess?.cancel()
         }
     }
+    private fun updateReplacementVisibility() {
+        val available = editMode && !previewMode
+        replaceToggle.visibility = if (available) View.VISIBLE else View.GONE
+        replaceToggle.setImageResource(
+            if (replacementExpanded) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right,
+        )
+        replacementRow.visibility = if (available && replacementExpanded) View.VISIBLE else View.GONE
+    }
+
     private fun updateSearchOptions() {
+        updateReplacementVisibility()
         val sourceVisibility = if (previewMode) View.GONE else View.VISIBLE
         modeButton.visibility = sourceVisibility
         scopeButton.visibility = sourceVisibility
@@ -1264,10 +1321,6 @@ open class LargeEditorActivity : TwigActivity() {
         if (!canMatchCase) previewMatchCase = false
         caseButton.visibility = if (canMatchCase) View.VISIBLE else View.GONE
         caseButton.isChecked = if (previewMode) previewMatchCase else searchMatchCase
-    }
-
-    private fun updateFindPadding(optionsWidth: Int) {
-        findField.setPaddingRelative(dp(8), findField.paddingTop, dp(8) + optionsWidth, findField.paddingBottom)
     }
 
     private fun clearPreviewSearch() {
@@ -1817,7 +1870,6 @@ open class LargeEditorActivity : TwigActivity() {
 
     private fun updateEncodingActions() {
         updateSearchOptions()
-        (replaceField.parent as View).visibility = if (editMode && !previewMode) View.VISIBLE else View.GONE
         val available = session.sourceReady && !busy && !saveAs.isSaving
         for (i in 0 until toolbar.menu.size()) {
             val item = toolbar.menu.getItem(i)
@@ -2139,6 +2191,7 @@ open class LargeEditorActivity : TwigActivity() {
         outState.putString("find", findField.text.toString()); outState.putString("replacement", replaceField.text.toString())
         outState.putBoolean("searchMatchCase", searchMatchCase)
         outState.putBoolean("previewMatchCase", previewMatchCase)
+        outState.putBoolean("replacementExpanded", replacementExpanded)
         outState.putString("searchScope", searchScope.name)
         outState.putInt("searchMode", searchMode.ordinal); outState.putBoolean("searchOpen", searchPanel.visibility == View.VISIBLE)
         searchRange?.let { outState.putLong("searchStart", it.first); outState.putLong("searchEnd", it.second) }

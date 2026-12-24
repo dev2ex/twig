@@ -1413,10 +1413,7 @@
     <string name="editor_backup">Создать полную резервную копию</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">Поиск текста</string>
-    <string name="hex_search_hint_hex">Hex байты, например 4D 5A</string>
     <string name="hex_copy_hex">Копировать Hex</string>
     <string name="hex_copy_hex_compact">Копировать Hex (без пробелов)</string>
     <string name="hex_copy_characters">Копировать символы</string>
@@ -1445,7 +1442,6 @@
     <string name="hex_input_invalid">Введите полные шестнадцатеричные байты, например 00 FF 1A.</string>
     <string name="hex_input_too_long">Для шестнадцатеричного ввода допускается не более 262 144 символов.</string>
     <string name="hex_invalid_edit">Неверные смещение, длина или HEX-байты. Ничего не изменено.</string>
-    <string name="hex_replace_value">Новые байты (пусто — удаление)</string>
     <string name="hex_replace_done">Заменено: %1$d. Отмена восстанавливает всё; сохраните отдельно.</string>
     <string name="hex_cmp_opening">Открытие…</string>
     <string name="hex_cmp_scanning">Сравнение байтов… %1$d%%</string>

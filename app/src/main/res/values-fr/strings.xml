@@ -1377,10 +1377,7 @@
     <string name="editor_backup">Créer une sauvegarde complète</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">Rechercher du texte</string>
-    <string name="hex_search_hint_hex">Octets hexadécimaux, ex. 4D 5A</string>
     <string name="hex_copy_hex">Copier en Hex</string>
     <string name="hex_copy_hex_compact">Copier en Hex (sans espaces)</string>
     <string name="hex_copy_characters">Copier les caractères</string>
@@ -1409,7 +1406,6 @@
     <string name="hex_input_invalid">Saisissez des octets hexadécimaux complets, par exemple 00 FF 1A.</string>
     <string name="hex_input_too_long">La saisie hexadécimale est limitée à 262 144 caractères.</string>
     <string name="hex_invalid_edit">Position, longueur ou octets hexadécimaux non valides. Aucun changement.</string>
-    <string name="hex_replace_value">Nouveaux octets (vide supprime)</string>
     <string name="hex_replace_done">%1$d correspondances remplacées. Annuler restaure tout ; enregistrez séparément.</string>
     <string name="hex_cmp_opening">Ouverture…</string>
     <string name="hex_cmp_scanning">Comparaison des octets… %1$d%%</string>

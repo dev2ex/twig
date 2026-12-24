@@ -1403,10 +1403,7 @@
     <string name="editor_backup">Tam yedek oluştur</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">Metin ara</string>
-    <string name="hex_search_hint_hex">Onaltılık baytlar, örn. 4D 5A</string>
     <string name="hex_copy_hex">Hex kopyala</string>
     <string name="hex_copy_hex_compact">Hex kopyala (boşluksuz)</string>
     <string name="hex_copy_characters">Karakterleri kopyala</string>
@@ -1435,7 +1432,6 @@
     <string name="hex_input_invalid">Tam onaltılık baytlar girin, örneğin 00 FF 1A.</string>
     <string name="hex_input_too_long">Onaltılık giriş en fazla 262.144 karakter olabilir.</string>
     <string name="hex_invalid_edit">Konum, uzunluk veya onaltılık baytlar geçersiz. Hiçbir şey değişmedi.</string>
-    <string name="hex_replace_value">Yeni baytlar (boşsa siler)</string>
     <string name="hex_replace_done">%1$d eşleşme değiştirildi. Geri alma tümünü geri yükler; ayrıca kaydedin.</string>
     <string name="hex_cmp_opening">Açılıyor…</string>
     <string name="hex_cmp_scanning">Baytlar karşılaştırılıyor… %1$d%%</string>

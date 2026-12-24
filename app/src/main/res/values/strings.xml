@@ -1485,10 +1485,8 @@
     <string name="editor_backup">Create complete backup</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">TXT</string>
+    <string name="hex_search_text" translatable="false">TXT</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">Search text</string>
-    <string name="hex_search_hint_hex">Hex bytes, e.g. 4D 5A</string>
     <string name="hex_copy_hex">Copy Hex</string>
     <string name="hex_copy_hex_compact">Copy Hex (no spaces)</string>
     <string name="hex_copy_characters">Copy characters</string>
@@ -1518,7 +1516,6 @@
     <string name="hex_input_invalid">Enter complete hex bytes, e.g. 00 FF 1A.</string>
     <string name="hex_input_too_long">Hex input is limited to 262,144 characters.</string>
     <string name="hex_invalid_edit">Invalid offset, length, or hex bytes. Nothing changed.</string>
-    <string name="hex_replace_value">New bytes (empty deletes)</string>
     <string name="hex_replace_done">Replaced %1$d matches. Undo restores all; save separately.</string>
     <string name="hex_cmp_opening">Opening…</string>
     <string name="hex_cmp_scanning">Comparing bytes… %1$d%%</string>

@@ -1414,10 +1414,7 @@
     <string name="editor_backup">建立完整備份</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_text">文本</string>
     <string name="hex_search_hex">HEX</string>
-    <string name="hex_search_hint_text">搜尋文本</string>
-    <string name="hex_search_hint_hex">十六進位制位元組，如 4D 5A</string>
     <string name="hex_copy_hex">複製 Hex</string>
     <string name="hex_copy_hex_compact">複製 Hex（無空格）</string>
     <string name="hex_copy_characters">複製字元</string>
@@ -1446,7 +1443,6 @@
     <string name="hex_input_invalid">請輸入完整的十六進位位元組，例如 00 FF 1A。</string>
     <string name="hex_input_too_long">十六進位輸入不得超過 262,144 個字元。</string>
     <string name="hex_invalid_edit">偏移、長度或十六進位位元組無效。未作任何修改。</string>
-    <string name="hex_replace_value">新的位元組（留空即刪除）</string>
     <string name="hex_replace_done">已替換 %1$d 處。復原會還原全部；儲存需另行操作。</string>
     <string name="hex_cmp_opening">正在開啟…</string>
     <string name="hex_cmp_scanning">正在逐位元組對比… %1$d%%</string>
