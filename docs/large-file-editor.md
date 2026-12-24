@@ -14,7 +14,7 @@ enabling pull-to-refresh or double-tap shortcuts. With JavaScript disabled, only
 native WebView scroll bounds are available. The probe never enables scripts.
 During search, the search field and navigation buttons stay visible as the toolbar slides away.
 Preview searches rendered text literally and hides regex, selection scope and replacement.
-The default WebView search ignores case and reports the match count. Aa switches to
+The default WebView search ignores case and updates highlights and the in-field match count as you type. Aa switches to
 case-sensitive navigation with a single selected match and no total. This option
 is independent of source search. Markdown enables script evaluation for exact search
 under its generated CSP. HTML offers Aa only when the file already allows JavaScript.

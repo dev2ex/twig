@@ -309,7 +309,7 @@ open class LargeEditorActivity : TwigActivity() {
                 clearPreviewSearch()
                 updateSearchOptions()
             }) { active, count ->
-                if (previewMode && !previewMatchCase && previewQuery.isNotEmpty()) toolbar.subtitle = if (count == 0) "0" else "${active + 1}/$count"
+                if (previewMode && !previewMatchCase && previewQuery.isNotEmpty()) searchCount.text = if (count == 0) "0" else "${active + 1}/$count"
             }.also {
                 it.web.id = R.id.webview
                 it.web.visibility = View.GONE
@@ -1345,7 +1345,10 @@ open class LargeEditorActivity : TwigActivity() {
         updateScopeButton()
         updateReplacementVisibility()
         root.addView(searchPanel, LinearLayout.LayoutParams(-1, -2))
-        findField.doAfterTextChanged { invalidateSearch() }
+        findField.doAfterTextChanged {
+            invalidateSearch()
+            if (previewMode && searchPanel.visibility == View.VISIBLE) search(false)
+        }
         findField.setOnEditorActionListener { _, _, _ -> search(false); true }
         replaceField.doAfterTextChanged {
             searchActive?.set(false); searchProcess?.cancel()
@@ -1375,7 +1378,7 @@ open class LargeEditorActivity : TwigActivity() {
         if (previewQuery.isEmpty()) return
         previewQuery = ""
         preview?.clearSearch(previewMatchCase)
-        toolbar.subtitle = null
+        searchCount.text = ""
     }
 
     private fun updateScopeButton() {
@@ -1427,7 +1430,7 @@ open class LargeEditorActivity : TwigActivity() {
             }
             updateScopeButton()
             searchPanel.visibility = View.VISIBLE; findField.requestFocus()
-            updateSearchHighlights()
+            if (previewMode) search(false) else updateSearchHighlights()
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                 .showSoftInput(findField, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
         }
@@ -1442,7 +1445,7 @@ open class LargeEditorActivity : TwigActivity() {
             previewQuery = query
             if (previewMatchCase) {
                 preview?.findExact(query, backwards) { matched ->
-                    toolbar.subtitle = if (matched) null else "0"
+                    searchCount.text = if (matched) "" else "0"
                 }
             } else if (fresh) preview?.web?.findAllAsync(query)
             else preview?.web?.findNext(!backwards)
