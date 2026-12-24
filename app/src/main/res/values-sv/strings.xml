@@ -70,6 +70,10 @@
     <string name="theme_light">Ljust</string>
     <string name="theme_dark">Mörkt</string>
     <string name="theme_oled">Svart (OLED)</string>
+    <string name="settings_palette">Färgpalett</string>
+    <string name="palette_leaf">Bladgrön</string>
+    <string name="palette_ocean">Blå</string>
+    <string name="palette_plum">Lila</string>
 
     <!-- Search and history -->
     <string name="action_search">Sök</string>
@@ -517,8 +521,4 @@
     <string name="share_add_server_hint">Lägg först till en server av den här typen på huvudskärmen.</string>
     <string name="hex_input_invalid">Ange hela hexadecimala byte, t.ex. 00 FF 1A.</string>
     <string name="hex_input_too_long">Hexadecimal inmatning får innehålla högst 262 144 tecken.</string>
-    <string name="settings_palette">Färgpalett</string>
-    <string name="palette_leaf">Bladgrön</string>
-    <string name="palette_ocean">Blå</string>
-    <string name="palette_plum">Lila</string>
 </resources>

@@ -98,6 +98,11 @@
     <string name="theme_light">Chiaro</string>
     <string name="theme_dark">Scuro</string>
     <string name="theme_oled">Nero (OLED)</string>
+    <string name="settings_palette">Tavolozza dei colori</string>
+    <string name="palette_leaf">Verde foglia</string>
+    <string name="palette_ocean">Blu</string>
+    <string name="palette_orange">Arancione</string>
+    <string name="palette_plum">Viola</string>
     <string name="sort_name_az">Nome: A → Z</string>
 
     <!-- Search and history -->
@@ -1481,9 +1486,4 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">Menu di file e cartelle</string>
     <string name="entry_menu_empty">Nessuna voce di menu da mostrare</string>
-    <string name="settings_palette">Tavolozza dei colori</string>
-    <string name="palette_leaf">Verde foglia</string>
-    <string name="palette_ocean">Blu</string>
-    <string name="palette_orange">Arancione</string>
-    <string name="palette_plum">Viola</string>
 </resources>

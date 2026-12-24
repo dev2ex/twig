@@ -101,6 +101,11 @@
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
     <string name="theme_oled">Чёрная (OLED)</string>
+    <string name="settings_palette">Цветовая палитра</string>
+    <string name="palette_leaf">Лиственно-зелёный</string>
+    <string name="palette_ocean">Синий</string>
+    <string name="palette_orange">Оранжевый</string>
+    <string name="palette_plum">Фиолетовый</string>
     <string name="sort_name_az">Имя: А → Я</string>
 
     <!-- Search and history -->
@@ -1505,9 +1510,4 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">Меню файлов и папок</string>
     <string name="entry_menu_empty">Нет пунктов меню для отображения</string>
-    <string name="settings_palette">Цветовая палитра</string>
-    <string name="palette_leaf">Лиственно-зелёный</string>
-    <string name="palette_ocean">Синий</string>
-    <string name="palette_orange">Оранжевый</string>
-    <string name="palette_plum">Фиолетовый</string>
 </resources>

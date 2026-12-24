@@ -101,6 +101,11 @@
     <string name="theme_light">हल्का</string>
     <string name="theme_dark">गहरा</string>
     <string name="theme_oled">काला (OLED)</string>
+    <string name="settings_palette">रंग पैलेट</string>
+    <string name="palette_leaf">पत्ती हरा</string>
+    <string name="palette_ocean">नीला</string>
+    <string name="palette_orange">नारंगी</string>
+    <string name="palette_plum">बैंगनी</string>
     <string name="sort_name_az">नाम: A → Z</string>
 
     <!-- Search and history -->
@@ -1503,9 +1508,4 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">फ़ाइल और फ़ोल्डर मेनू</string>
     <string name="entry_menu_empty">दिखाने के लिए कोई मेनू आइटम नहीं है</string>
-    <string name="settings_palette">रंग पैलेट</string>
-    <string name="palette_leaf">पत्ती हरा</string>
-    <string name="palette_ocean">नीला</string>
-    <string name="palette_orange">नारंगी</string>
-    <string name="palette_plum">बैंगनी</string>
 </resources>

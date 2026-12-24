@@ -116,6 +116,8 @@ in the task references below.
   it in all supported locale directories. Omit locale entries identical to the
   default so Android can use the fallback. This includes helpers with a Context,
   such as `FileInfo`, `GitVfs` and `SafFileSystem`.
+- Group new string resources by feature in the default and localized files. Place
+  translations alongside the corresponding feature strings in each locale.
 - Native + English language labels (`language_zh`, `language_en`, etc.) are
   `translatable="false"` and live only in default `values/strings.xml`;
   `language_system` is translated. Keep `LanguagePref` and `xml/locales_config.xml`

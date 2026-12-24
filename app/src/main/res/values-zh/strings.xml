@@ -102,6 +102,11 @@
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
     <string name="theme_oled">纯黑（OLED）</string>
+    <string name="settings_palette">界面配色</string>
+    <string name="palette_leaf">叶绿</string>
+    <string name="palette_ocean">蓝色</string>
+    <string name="palette_orange">橙色</string>
+    <string name="palette_plum">紫色</string>
     <string name="sort_name_az">名称：A → Z</string>
 
     <!-- Search and history -->
@@ -1506,9 +1511,4 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">文件和文件夹菜单</string>
     <string name="entry_menu_empty">没有可显示的菜单项</string>
-    <string name="settings_palette">界面配色</string>
-    <string name="palette_leaf">叶绿</string>
-    <string name="palette_ocean">蓝色</string>
-    <string name="palette_orange">橙色</string>
-    <string name="palette_plum">紫色</string>
 </resources>

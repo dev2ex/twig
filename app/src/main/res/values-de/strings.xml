@@ -97,6 +97,10 @@
     <string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
     <string name="theme_oled">Schwarz (OLED)</string>
+    <string name="settings_palette">Farbpalette</string>
+    <string name="palette_leaf">Blattgrün</string>
+    <string name="palette_ocean">Blau</string>
+    <string name="palette_plum">Violett</string>
 
     <!-- Search and history -->
     <string name="action_search">Suchen</string>
@@ -1470,8 +1474,4 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">Datei- und Ordnermenüs</string>
     <string name="entry_menu_empty">Keine Menüeinträge zum Anzeigen</string>
-    <string name="settings_palette">Farbpalette</string>
-    <string name="palette_leaf">Blattgrün</string>
-    <string name="palette_ocean">Blau</string>
-    <string name="palette_plum">Violett</string>
 </resources>
