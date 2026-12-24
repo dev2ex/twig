@@ -23,6 +23,12 @@ All commands and code paths below are relative to the repository root.
   app/build/outputs/apk/full/release/app-full-release.apk | grep -E "versionName|versionCode"
 ```
 
+For local UI iteration, run `./gradlew :app:assembleFullFast` to build
+`app/build/outputs/apk/full/fast/app-full-fast.apk` without R8 or resource shrinking.
+The Fast build uses the release application ID, version, and configured signing key.
+After checking the APK version, use `./gradlew :app:installFullFast` to install it.
+Use Release builds for distribution and checks that depend on shrinking.
+
 - **Verification discipline**: before installing, always confirm with aapt that
   `versionName` is the build you just made. A failed build once got masked by a
   pipeline `exit 0`, and an old APK shipped as a new one (the 0.20.3 == 0.20.2 incident).
@@ -95,7 +101,10 @@ uses `tools/verify-apk.py` before publishing. Stable releases use `tools/release
   `debugSign=true` in `local.properties`
   selects the AOSP debug key. Keep the existing signing configuration unless a key
   change is requested; a debug key cannot update a release-signed installation.
-  `-PdebugSign=true|false` overrides the file.
+  `-PdebugSign=true|false` overrides the file. Debug builds also read the switch:
+  explicit `false` selects the configured release key, while `true` or an absent
+  setting uses the default debug key. With explicit `false` and no release key
+  configured, Debug builds are unsigned.
 - Default combined APKs contain `arm64-v8a` + `x86_64`. `-PabiSplit=true` produces
   separate APKs for those ABIs plus `armeabi-v7a`; `-Pabis=<comma-separated ABIs>`
   restricts the architectures to build. The stable release script includes the

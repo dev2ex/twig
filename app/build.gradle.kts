@@ -41,7 +41,7 @@ val debugSign = (
         ?: rootProject.file("local.properties").takeIf { it.exists() }?.let { f ->
             Properties().apply { f.inputStream().use { load(it) } }.getProperty("debugSign")
         }
-    )?.toBoolean() == true
+    )?.lowercase()?.toBooleanStrictOrNull()
 
 // Default assembleFullRelease keeps producing the one fat APK with arm64-v8a +
 // x86_64 (documented in AGENTS.md). Pass -PabiSplit=true to instead get three
@@ -124,6 +124,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (debugSign == false) {
+                signingConfig = keystoreProps?.let { signingConfigs.getByName("release") }
+            }
+        }
         release {
             isMinifyEnabled = true          // R8 code obfuscation / shrinking
             isShrinkResources = true        // resource shrinking
@@ -131,8 +136,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = if (debugSign) signingConfigs.getByName("debug")
+            signingConfig = if (debugSign == true) signingConfigs.getByName("debug")
             else keystoreProps?.let { signingConfigs.getByName("release") }
+        }
+        create("fast") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            matchingFallbacks += "release"
         }
     }
 
