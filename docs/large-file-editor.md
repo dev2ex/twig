@@ -38,8 +38,9 @@ The bar and its keys follow the selected editor color scheme.
 Swipe horizontally between two pages of eight keys per row. Home and End jump to
 logical line boundaries. Ctrl+Home/End reaches document boundaries and Shift extends
 a selection. Ctrl and Shift stay active until tapped again.
-Tap an opening parenthesis, brace, square bracket or either quote on the
-symbol page to insert a pair with the caret inside. Hold to insert only that character.
+The upper-right hint shows the long-press action. Shift swaps the center and corner labels and their actions.
+With Shift off, tap an opening parenthesis, brace, square bracket or single quote on the
+symbol page to insert a pair with the caret inside. Hold an opening bracket to insert it alone. Hold the single quote for a double quote.
 Angle brackets insert individually. Long-press an action icon for its label. Tab and Paste replace the selection. Duplicate and
 Move act on the logical line at the caret, including wrapped text. Each command
 commits one undo step and keeps the caret at the same column on the target line.

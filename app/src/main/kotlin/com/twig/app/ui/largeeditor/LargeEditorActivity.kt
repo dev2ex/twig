@@ -904,7 +904,38 @@ open class LargeEditorActivity : TwigActivity() {
         fun toggle(mask: Int) {
             editor.quickModifiers = editor.quickModifiers xor mask
         }
+        class SymbolButton(val primary: String, val alternate: String) : Button(this@LargeEditorActivity) {
+            private val hintPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = android.graphics.Paint.Align.RIGHT
+            }
+            private var corner = ""
+
+            init {
+                isAllCaps = false
+                maxLines = 1
+                minWidth = 0
+                minHeight = 0
+                textSize = 17f
+            }
+
+            fun update(shift: Boolean) {
+                text = if (shift) alternate else primary
+                corner = if (shift) primary else alternate
+                invalidate()
+            }
+
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                hintPaint.color = currentTextColor
+                hintPaint.alpha = 175
+                hintPaint.textSize = minOf(textSize * 0.65f, height * 0.32f, width * 0.28f)
+                canvas.drawText(corner, width - dp(8).toFloat(), dp(5) - hintPaint.ascent(), hintPaint)
+            }
+        }
+        val symbolButtons = mutableListOf<SymbolButton>()
+        fun shifted() = editor.quickModifiers and KeyEvent.META_SHIFT_ON != 0
         editor.onModifiersChanged = { flags ->
+            symbolButtons.forEach { it.update(shifted()) }
             modifiers.forEach { (mask, button) ->
                 val active = flags and mask != 0
                 button.isSelected = active
@@ -930,25 +961,49 @@ open class LargeEditorActivity : TwigActivity() {
         label("▶") { command(KeyEvent.KEYCODE_DPAD_RIGHT) }
         key(R.drawable.ic_editor_move, R.string.editor_move_down, flip = true) { lineAction(false, true) }
 
-        for (keys in listOf("(){}[]<>", "'\"&|=/!;")) {
+        for (keys in listOf("(){}[]<>", "'|-/;=!*")) {
             current = row(symbols)
             for (ch in keys) {
                 val close = when (ch) {
                     '(' -> ')'
                     '{' -> '}'
                     '[' -> ']'
-                    '\'', '"' -> ch
+                    '\'' -> ch
                     else -> null
                 }
-                fun insert(pair: Boolean) {
-                    val value = if (pair) "$ch$close" else ch.toString()
+                val alternate = when (ch) {
+                    ')' -> '@'
+                    '}' -> '#'
+                    ']' -> '^'
+                    '|' -> '&'
+                    '<' -> ','
+                    '>' -> '.'
+                    '\'' -> '"'
+                    '-' -> '_'
+                    '/' -> '\\'
+                    ';' -> ':'
+                    '=' -> '+'
+                    '!' -> '?'
+                    '*' -> '%'
+                    else -> ch
+                }
+                fun insert(value: String, pair: Boolean = false) {
                     if (editor.insertSymbol(value)) return
                     val at = editor.caretByte
                     replaceRange(editor.selectedBytes ?: (at to at), value, keepEditPosition = true, paired = pair)
                 }
-                val button = label(ch.toString()) { insert(close != null) }
-                if (close != null) button.setOnLongClickListener {
-                    if (ready()) insert(false)
+                val value = if (close == null) ch.toString() else "$ch$close"
+                val caption = if (ch == '\'') ch.toString() else value
+                val button = SymbolButton(caption, alternate.toString())
+                symbolButtons += button
+                button.update(shifted())
+                fun typeSymbol(useAlternate: Boolean) {
+                    if (useAlternate) insert(button.alternate)
+                    else insert(value, pair = close != null)
+                }
+                add(button) { typeSymbol(shifted()) }
+                button.setOnLongClickListener {
+                    if (ready()) typeSymbol(!shifted())
                     true
                 }
             }

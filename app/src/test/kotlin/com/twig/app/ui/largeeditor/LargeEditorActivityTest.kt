@@ -163,8 +163,8 @@ class LargeEditorActivityTest {
                 assertTrue(shift.isSelected)
                 assertEquals(colors.fg, shift.currentTextColor)
                 pager.setCurrentItem(1, false)
-                await { buttons(pager).any { it.text == "{" } }
-                assertEquals(colors.fg, buttons(pager).single { it.text == "{" }.currentTextColor)
+                await { buttons(pager).any { it.text == "{}" } }
+                assertEquals(colors.fg, buttons(pager).single { it.text == "{}" }.currentTextColor)
                 pager.setCurrentItem(0, false)
             }
         } finally {
@@ -198,11 +198,15 @@ class LargeEditorActivityTest {
         assertEquals(2L, editor.caretByte)
         assertTrue(editor.selectedBytes == null)
         pager.setCurrentItem(1, false)
-        await { buttons(pager).any { it.text == "{" } }
-        key("{").performClick()
+        await { buttons(pager).any { it.text == "{}" } }
+        editor.quickModifiers = android.view.KeyEvent.META_SHIFT_ON
+        assertEquals("@", key("@").text.toString())
+        assertTrue(key("{").performLongClick())
         await { editor.isEnabled && editor.windowText == "h{}ello\n" }
+        editor.quickModifiers = 0
         assertEquals(4L, editor.caretByte)
-        assertTrue(key("[").performLongClick())
+        assertTrue(key("[]").performLongClick())
+
         await { editor.isEnabled && editor.windowText == "h{[}ello\n" }
         assertEquals(6L, editor.caretByte)
         assertEquals(editor.windowText, input.getExtractedText(null, 0)?.text?.toString())
