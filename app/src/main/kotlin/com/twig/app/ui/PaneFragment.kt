@@ -1126,6 +1126,7 @@ class PaneFragment : Fragment() {
     }
 
     internal fun finishDestinationSelection() {
+        if (!viewModel.browsingDestination) return
         pendingScrollToCurrent = true
         viewModel.endDestinationBrowsing()
     }

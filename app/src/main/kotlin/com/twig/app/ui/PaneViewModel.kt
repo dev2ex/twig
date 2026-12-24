@@ -1520,7 +1520,9 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     internal fun beginDestinationBrowsing() {
         if (destinationRestore != null) return
-        val original = MountSnapshot(externalMount, externalLabel, currentDir, currentKey)
+        val key = currentKey ?: return
+        if (currentDir == null || key !in expanded || key.startsWith("fav:")) return
+        val original = MountSnapshot(externalMount, externalLabel, currentDir, key)
         val branches = expandedSnapshot()
         val openBranches = keptOpen.toMap()
         val located = locateRestore
