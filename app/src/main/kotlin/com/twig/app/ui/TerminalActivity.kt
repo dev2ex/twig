@@ -267,6 +267,7 @@ class TerminalActivity : TwigActivity() {
         CmdShims.ensureAsync(this) // Command-completion shims for local shells — build/repair symlinks in the background.
         SshHome.ensureAsync(this) // .mkshrc's ssh alias needs -F on this config, so it has to exist first.
 
+        b.toolbar.overflowIcon = ContextCompat.getDrawable(this, R.drawable.ic_more_vert)
         ToolbarLongPress.bind(b.toolbar,
             actions = mapOf(MENU_END_CURRENT to { TermManager.closeAll(); finish() }),
             overflow = { locateCurrentDir() },

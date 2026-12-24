@@ -20,7 +20,7 @@
             android:id="@+id/session_spinner"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:popupBackground="?attr/twigToolbar" />
+            android:backgroundTint="@color/white" />
     </androidx.appcompat.widget.Toolbar>
 
     <!-- Outer wrapper around the terminal: freezes the terminal view's size when the
