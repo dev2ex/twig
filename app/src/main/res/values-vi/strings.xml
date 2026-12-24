@@ -1405,7 +1405,6 @@
     <string name="editor_backup">Tạo bản sao lưu đầy đủ</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_copy_hex">Sao chép Hex</string>
     <string name="hex_copy_hex_compact">Sao chép Hex (không có dấu cách)</string>
     <string name="hex_copy_characters">Sao chép ký tự</string>

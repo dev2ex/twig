@@ -1389,7 +1389,6 @@
     <string name="editor_backup">Crea una copia di sicurezza completa</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_copy_hex">Copia Hex</string>
     <string name="hex_copy_hex_compact">Copia Hex (senza spazi)</string>
     <string name="hex_copy_characters">Copia caratteri</string>

@@ -594,6 +594,7 @@ class HexViewerActivity : TwigActivity() {
             runSearch(jumpFirst = true)
         }
         b.searchInput.doAfterTextChanged { runSearch(jumpFirst = true) }
+        b.hexReplaceValue.doAfterTextChanged { b.hexReplaceError.visibility = View.GONE }
         b.searchInput.setOnEditorActionListener { _, _, _ -> move(1); true }
         b.searchPrev.setOnClickListener { move(-1) }
         b.searchNext.setOnClickListener { move(1) }
@@ -604,7 +605,7 @@ class HexViewerActivity : TwigActivity() {
             updateReplacementVisibility()
         }
         replaceControls = HexReplaceController(this, session, b.searchInput, b.hexReplaceValue,
-            b.hexReplaceOne, b.hexReplaceAll, hexMode = { hexMode },
+            b.hexSearchError, b.hexReplaceError, b.hexReplaceOne, b.hexReplaceAll, hexMode = { hexMode },
             current = { matches.getOrNull(cur)?.let { HexEditorSession.ByteMatch(searchRevision, it) } },
             findNext = { move(1) }, offset = { pane.topOffset() },
             busy = { value ->
@@ -629,6 +630,7 @@ class HexViewerActivity : TwigActivity() {
 
     private fun syncSearchMode() {
         b.searchMode.setText(if (hexMode) R.string.hex_search_hex else R.string.hex_search_text)
+        b.hexReplaceError.visibility = View.GONE
     }
 
     private fun toggleSearch(show: Boolean) {
@@ -645,7 +647,7 @@ class HexViewerActivity : TwigActivity() {
 
     private fun runSearch(jumpFirst: Boolean, fromOverride: Long? = null) {
         searchJob?.cancel()
-        val pat = b.searchInput.searchBytes(hexMode) ?: byteArrayOf()
+        val pat = b.searchInput.searchBytes(hexMode, b.hexSearchError) ?: byteArrayOf()
         matches = emptyList()
         cur = -1
         patLen = pat.size

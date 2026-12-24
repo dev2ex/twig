@@ -1411,7 +1411,6 @@
     <string name="editor_backup">पूरा बैकअप बनाएँ</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_copy_hex">Hex कॉपी करें</string>
     <string name="hex_copy_hex_compact">Hex कॉपी करें (बिना रिक्त स्थान)</string>
     <string name="hex_copy_characters">अक्षर कॉपी करें</string>

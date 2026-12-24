@@ -1411,7 +1411,6 @@
     <string name="editor_backup">전체 백업 만들기</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_copy_hex">Hex 복사</string>
     <string name="hex_copy_hex_compact">Hex 복사 (공백 없이)</string>
     <string name="hex_copy_characters">문자 복사</string>

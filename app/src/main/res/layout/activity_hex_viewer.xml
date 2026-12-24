@@ -118,6 +118,16 @@
                     android:imeOptions="actionSearch"
                     android:importantForAutofill="no" />
 
+                <ImageButton
+                    android:id="@+id/hex_search_error"
+                    android:layout_width="40dp"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/search_selection_toggle_bg"
+                    android:focusable="true"
+                    android:padding="0dp"
+                    android:src="@drawable/ic_hex_input_error"
+                    android:visibility="gone" />
+
                 <TextView
                     android:id="@+id/search_count"
                     android:layout_width="wrap_content"
@@ -185,6 +195,16 @@
                 android:singleLine="true"
                 android:maxLength="262144"
                 android:importantForAutofill="no" />
+            <ImageButton
+                android:id="@+id/hex_replace_error"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/search_selection_toggle_bg"
+                android:focusable="true"
+                android:padding="0dp"
+                android:src="@drawable/ic_hex_input_error"
+                android:visibility="gone" />
+
             <ImageButton
                 android:id="@+id/hex_replace_one"
                 android:layout_width="48dp"

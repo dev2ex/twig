@@ -1414,7 +1414,6 @@
     <string name="editor_backup">建立完整備份</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_copy_hex">複製 Hex</string>
     <string name="hex_copy_hex_compact">複製 Hex（無空格）</string>
     <string name="hex_copy_characters">複製字元</string>

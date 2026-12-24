@@ -1,7 +1,9 @@
 package com.twig.app.ui
 
-import android.widget.ImageButton
+import android.view.View
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.twig.app.R
@@ -11,17 +13,21 @@ import kotlinx.coroutines.launch
 import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal fun EditText.searchBytes(hex: Boolean): ByteArray? {
+internal fun EditText.searchBytes(hex: Boolean, warning: View): ByteArray? {
     val input = text.toString()
     return try {
         val bytes = if (hex) HexEditorSession.parseBytes(input) else input.toByteArray(Charsets.UTF_8)
         error = null
+        warning.visibility = View.GONE
         bytes
     } catch (e: HexEditorSession.InvalidInput) {
-        error = context.getString(when (e.reason) {
+        val message = context.getString(when (e.reason) {
             HexEditorSession.InputError.TOO_LONG -> R.string.hex_input_too_long
             HexEditorSession.InputError.INVALID_BYTES -> R.string.hex_input_invalid
         })
+        warning.contentDescription = message
+        warning.setOnClickListener { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+        warning.visibility = View.VISIBLE
         null
     }
 }
@@ -32,6 +38,8 @@ internal class HexReplaceController(
     private val session: HexEditorSession,
     private val find: EditText,
     private val value: EditText,
+    private val findWarning: View,
+    private val valueWarning: View,
     private val one: ImageButton,
     private val all: ImageButton,
     private val hexMode: () -> Boolean,
@@ -57,12 +65,12 @@ internal class HexReplaceController(
     }
 
     private fun replace(allMatches: Boolean) {
-        val pattern = find.searchBytes(hexMode()) ?: return
+        val pattern = find.searchBytes(hexMode(), findWarning) ?: return
         if (pattern.isEmpty()) {
             find.error = activity.getString(R.string.editor_search_empty)
             return
         }
-        val replacement = value.searchBytes(hexMode()) ?: return
+        val replacement = value.searchBytes(hexMode(), valueWarning) ?: return
         val current = if (allMatches) null else this.current() ?: run { findNext(); return }
         val startOffset = current?.offset ?: offset()
         val fold = !hexMode()

@@ -1377,7 +1377,6 @@
     <string name="editor_backup">Vollständige Sicherung erstellen</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_copy_hex">Hex kopieren</string>
     <string name="hex_copy_hex_compact">Hex kopieren (ohne Leerzeichen)</string>
     <string name="hex_copy_characters">Zeichen kopieren</string>

@@ -1403,7 +1403,6 @@
     <string name="editor_backup">Tam yedek oluştur</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_copy_hex">Hex kopyala</string>
     <string name="hex_copy_hex_compact">Hex kopyala (boşluksuz)</string>
     <string name="hex_copy_characters">Karakterleri kopyala</string>

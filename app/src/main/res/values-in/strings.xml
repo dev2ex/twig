@@ -1377,7 +1377,6 @@
     <string name="editor_backup">Buat cadangan lengkap</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_copy_hex">Salin Hex</string>
     <string name="hex_copy_hex_compact">Salin Hex (tanpa spasi)</string>
     <string name="hex_copy_characters">Salin karakter</string>

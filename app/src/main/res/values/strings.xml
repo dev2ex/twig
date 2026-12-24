@@ -1486,7 +1486,7 @@
 
     <!-- Hex editor -->
     <string name="hex_search_text" translatable="false">TXT</string>
-    <string name="hex_search_hex">HEX</string>
+    <string name="hex_search_hex" translatable="false">HEX</string>
     <string name="hex_copy_hex">Copy Hex</string>
     <string name="hex_copy_hex_compact">Copy Hex (no spaces)</string>
     <string name="hex_copy_characters">Copy characters</string>

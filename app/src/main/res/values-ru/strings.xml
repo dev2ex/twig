@@ -1413,7 +1413,6 @@
     <string name="editor_backup">Создать полную резервную копию</string>
 
     <!-- Hex editor -->
-    <string name="hex_search_hex">HEX</string>
     <string name="hex_copy_hex">Копировать Hex</string>
     <string name="hex_copy_hex_compact">Копировать Hex (без пробелов)</string>
     <string name="hex_copy_characters">Копировать символы</string>
