@@ -1159,15 +1159,8 @@ open class LargeEditorActivity : TwigActivity() {
         }
         top.addView(replaceToggle, LinearLayout.LayoutParams(disclosureWidth, -1))
         findField = field(R.string.editor_find)
-        val findInput = LinearLayout(this).apply {
-            val underline = findField.background
-            val underlineTint = findField.backgroundTintList
-            findField.background = null
-            setAddStatesFromChildren(true)
-            background = underline
-            backgroundTintList = underlineTint
-            setPadding(0, 0, 0, 0)
-        }
+        findField.background = null
+        val findInput = LinearLayout(this, null, 0, R.style.TwigSearchField)
         top.addView(findInput, LinearLayout.LayoutParams(0, -1, 1f))
         findInput.addView(findField, LinearLayout.LayoutParams(0, -1, 1f))
         val findOptionWidth = dp(36)

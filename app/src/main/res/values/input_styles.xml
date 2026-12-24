@@ -2,8 +2,15 @@
 <resources>
     <style name="TwigEditText.Base" parent="Widget.AppCompat.EditText">
         <item name="android:background">@drawable/input_underline</item>
+        <item name="android:backgroundTint">@color/input_underline_tint</item>
         <item name="android:importantForAutofill">no</item>
     </style>
 
     <style name="TwigEditText" parent="TwigEditText.Base" />
+    <style name="TwigSearchField">
+        <item name="android:background">@drawable/input_underline</item>
+        <item name="android:backgroundTint">@color/input_underline_tint</item>
+        <item name="android:addStatesFromChildren">true</item>
+        <item name="android:padding">0dp</item>
+    </style>
 </resources>

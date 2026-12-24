@@ -581,12 +581,6 @@ class HexViewerActivity : TwigActivity() {
     // ---- search ----
 
     private fun wireSearchBar() {
-        val underline = b.searchInput.background
-        val underlineTint = b.searchInput.backgroundTintList
-        b.searchInput.background = null
-        b.hexSearchField.background = underline
-        b.hexSearchField.backgroundTintList = underlineTint
-        b.hexSearchField.setPadding(0, 0, 0, 0)
         syncSearchMode()
         b.searchMode.setOnClickListener {
             hexMode = !hexMode

@@ -43,7 +43,8 @@ the same foreground and selection colors with black bars. The palette lives in
 creation and recreates open screens when it changes.
 
 Input underlines use the same thin drawable in every state. Focus changes the
-underline tint while keeping its thickness and insets.
+underline tint while keeping its thickness and insets. The Hex and text editor
+search groups use the same underline beneath the query, count and search options.
 Native text fields using the shared input style opt out of Android autofill by
 default.
 
