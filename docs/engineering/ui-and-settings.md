@@ -44,6 +44,8 @@ creation and recreates open screens when it changes.
 
 Input underlines use the same thin drawable in every state. Focus changes the
 underline tint while keeping its thickness and insets.
+Native text fields using the shared input style opt out of Android autofill by
+default.
 
 ## Dialog close button
 
