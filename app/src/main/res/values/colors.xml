@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#2E7D32</color>        <!-- Leaf green, echoes the Twig brand -->
+    <color name="palette_primary">#2E7D32</color>        <!-- Leaf green, echoes the Twig brand -->
     <color name="palette_primary_dark">#1B5E20</color>
-    <color name="accent">#66BB6A</color>
+    <color name="palette_accent">#66BB6A</color>
     <color name="palette_bg">#FAFAFA</color>
     <color name="palette_surface">#FFFFFF</color>
     <color name="palette_dialog">#FFFFFF</color>
@@ -14,12 +14,12 @@
          file manager is built around — it has to be legible at a glance. -->
     <color name="row_meta">#4E4E4E</color>
     <color name="palette_divider">#E0E0E0</color>
-    <color name="selected">#C8E6C9</color>
+    <color name="palette_selected">#C8E6C9</color>
     <color name="folder">#FBC02D</color>
     <color name="white">#FFFFFF</color>
     <color name="palette_bar">#ECECEC</color>
     <color name="palette_toolbar">#2E7D32</color>
-    <color name="action_text">#2E7D32</color>   <!-- In-bar text buttons: switch to bright green under the dark theme to preserve contrast -->
+    <color name="palette_action_text">#2E7D32</color>   <!-- In-bar text buttons: switch to bright green under the dark theme to preserve contrast -->
     <!-- Pane path bar: active pane uses the bright color, inactive uses the dim one (in the dark theme the difference between the two is carried by this color pair,
          relying on alpha alone would blur them into the pane background) -->
     <color name="palette_path_bar_active">#2E7D32</color>
@@ -32,7 +32,6 @@
     <color name="cmp_only_bg">#E4F0FC</color>
     <color name="cmp_missing_bg">#EFEFEF</color>
     <!-- Long-press menu icons share the action strip's tint; destructive actions keep their warning color. -->
-    <color name="menu_icon">@color/primary</color>
     <color name="menu_icon_danger">#D32F2F</color>
     <color name="media_dir">#5F6368</color>
 

@@ -9,4 +9,11 @@
     <attr name="twigPathBarActive" format="color" />
     <attr name="twigPathBar" format="color" />
     <attr name="twigPdfBackdrop" format="color" />
+    <attr name="twigPrimary" format="color" />
+    <attr name="twigSelected" format="color" />
+    <attr name="twigActionText" format="color" />
+    <attr name="twigBrandFill" format="color" />
+    <attr name="twigBrandToolbar" format="color" />
+    <attr name="twigBrandPathBar" format="color" />
+    <attr name="twigBrandPathBarActive" format="color" />
 </resources>

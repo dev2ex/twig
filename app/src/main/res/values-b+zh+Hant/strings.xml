@@ -1506,4 +1506,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">檔案和資料夾選單</string>
     <string name="entry_menu_empty">沒有可顯示的選單項目</string>
+    <string name="settings_palette">介面配色</string>
+    <string name="palette_leaf">葉綠</string>
+    <string name="palette_ocean">藍色</string>
+    <string name="palette_orange">橙色</string>
+    <string name="palette_plum">紫色</string>
 </resources>

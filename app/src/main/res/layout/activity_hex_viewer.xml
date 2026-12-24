@@ -95,7 +95,7 @@
                 android:gravity="center"
                 android:textSize="12sp"
                 android:textStyle="bold"
-                android:textColor="@color/accent"
+                android:textColor="?attr/colorAccent"
                 android:background="?attr/selectableItemBackground" />
 
             <EditText

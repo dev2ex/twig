@@ -1505,4 +1505,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">Меню файлов и папок</string>
     <string name="entry_menu_empty">Нет пунктов меню для отображения</string>
+    <string name="settings_palette">Цветовая палитра</string>
+    <string name="palette_leaf">Лиственно-зелёный</string>
+    <string name="palette_ocean">Синий</string>
+    <string name="palette_orange">Оранжевый</string>
+    <string name="palette_plum">Фиолетовый</string>
 </resources>

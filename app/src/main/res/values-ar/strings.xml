@@ -1507,4 +1507,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">قوائم الملفات والمجلدات</string>
     <string name="entry_menu_empty">لا توجد عناصر قائمة لعرضها</string>
+    <string name="settings_palette">لوحة الألوان</string>
+    <string name="palette_leaf">أخضر ورقي</string>
+    <string name="palette_ocean">أزرق</string>
+    <string name="palette_orange">برتقالي</string>
+    <string name="palette_plum">بنفسجي</string>
 </resources>

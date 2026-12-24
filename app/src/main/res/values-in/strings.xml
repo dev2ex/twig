@@ -1469,4 +1469,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">Menu file dan folder</string>
     <string name="entry_menu_empty">Tidak ada item menu untuk ditampilkan</string>
+    <string name="settings_palette">Palet warna</string>
+    <string name="palette_leaf">Hijau daun</string>
+    <string name="palette_ocean">Biru</string>
+    <string name="palette_orange">Jingga</string>
+    <string name="palette_plum">Ungu</string>
 </resources>

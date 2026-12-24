@@ -1504,4 +1504,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">ファイルとフォルダーのメニュー</string>
     <string name="entry_menu_empty">表示できるメニュー項目がありません</string>
+    <string name="settings_palette">カラーパレット</string>
+    <string name="palette_leaf">リーフグリーン</string>
+    <string name="palette_ocean">青</string>
+    <string name="palette_orange">オレンジ</string>
+    <string name="palette_plum">紫</string>
 </resources>

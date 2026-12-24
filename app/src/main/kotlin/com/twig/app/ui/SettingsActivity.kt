@@ -21,6 +21,7 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
+import com.twig.app.AppTheme
 import com.twig.app.Format
 import com.twig.app.PlaybackStore
 import com.twig.app.Prefs
@@ -181,6 +182,13 @@ class SettingsActivity : TwigActivity() {
             get = { LanguagePref.current() },
             set = { LanguagePref.apply(it) },
             titleIcon = R.drawable.ic_translate,
+        )
+        val palettes = AppTheme.Palette.entries
+        choiceRow(
+            getString(R.string.settings_palette),
+            palettes.map { getString(it.label) }.toTypedArray(),
+            get = { Prefs.palette(this).ordinal },
+            set = { Prefs.setPalette(this, palettes[it]) },
         )
         choiceRow(
             getString(R.string.settings_pane_layout),

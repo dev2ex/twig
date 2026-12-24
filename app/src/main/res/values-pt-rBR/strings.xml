@@ -1486,4 +1486,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">Menus de arquivos e pastas</string>
     <string name="entry_menu_empty">Nenhuma opção de menu para exibir</string>
+    <string name="settings_palette">Paleta de cores</string>
+    <string name="palette_leaf">Verde-folha</string>
+    <string name="palette_ocean">Azul</string>
+    <string name="palette_orange">Laranja</string>
+    <string name="palette_plum">Roxo</string>
 </resources>

@@ -50,7 +50,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/sort_files_by"
-            android:textColor="@color/primary"
+            android:textColor="?attr/twigPrimary"
             android:textStyle="bold"
             android:paddingTop="6dp"
             android:paddingBottom="4dp" />
@@ -88,7 +88,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/sort_folders_by"
-            android:textColor="@color/primary"
+            android:textColor="?attr/twigPrimary"
             android:textStyle="bold"
             android:paddingBottom="4dp" />
 
@@ -115,7 +115,7 @@
         <LinearLayout android:id="@+id/view_options" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/action_view_mode" android:textColor="@color/primary"
+            android:text="@string/action_view_mode" android:textColor="?attr/twigPrimary"
             android:textStyle="bold" android:paddingTop="6dp" android:paddingBottom="4dp" />
 
         <RadioGroup android:id="@+id/rg_view" android:layout_width="match_parent"

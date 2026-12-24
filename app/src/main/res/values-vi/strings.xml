@@ -1497,4 +1497,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">Menu tệp và thư mục</string>
     <string name="entry_menu_empty">Không có mục menu nào để hiển thị</string>
+    <string name="settings_palette">Bảng màu</string>
+    <string name="palette_leaf">Xanh lá</string>
+    <string name="palette_ocean">Xanh dương</string>
+    <string name="palette_orange">Cam</string>
+    <string name="palette_plum">Tím</string>
 </resources>

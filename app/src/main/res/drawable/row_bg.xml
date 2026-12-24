@@ -2,11 +2,15 @@
     <!-- Keyboard/remote focus is independent of multi-selection. Keep its border visible on selected rows. -->
     <item android:state_focused="true">
         <shape>
-            <solid android:color="@color/selected" />
-            <stroke android:width="2dp" android:color="@color/action_text" />
+            <solid android:color="?attr/twigSelected" />
+            <stroke android:width="2dp" android:color="?attr/twigActionText" />
         </shape>
     </item>
-    <item android:state_activated="true" android:drawable="@color/selected" />
+    <item android:state_activated="true">
+        <shape>
+            <solid android:color="?attr/twigSelected" />
+        </shape>
+    </item>
     <item>
         <!-- A shape can defer theme resolution; a selector's drawable attribute cannot. -->
         <shape>

@@ -761,7 +761,7 @@ object Prefs {
     /** Signature of preferences that affect main UI layout; when it changes after
      * returning from settings, MainActivity recreates. */
     fun uiSignature(ctx: Context): String = listOf(
-        density(ctx), textSize(ctx), thumbs(ctx), thumbsGrid(ctx), thumbsGridNames(ctx), gridCell(ctx), thumbsPlaybackProgress(ctx),
+        palette(ctx), density(ctx), textSize(ctx), thumbs(ctx), thumbsGrid(ctx), thumbsGridNames(ctx), gridCell(ctx), thumbsPlaybackProgress(ctx),
         showHidden(ctx), currentUserInternalStorageOnly(ctx), rowDivider(ctx), autoTreeIndent(ctx), allowMultipleExpandedNodes(ctx), paneLayout(ctx), tapRowToSelect(ctx), sniffTypes(ctx), dateFormat(ctx), folderCounts(ctx), folderCountsLocalOnly(ctx), unixPermissions(ctx), unixPermissionsOctal(ctx), trashEnabled(ctx), toolbarAtBottom(ctx), hideTitleBarPortrait(ctx), hidePathBarSinglePane(ctx), pathBarAtBottom(ctx),
     ).joinToString(",")
 
@@ -823,6 +823,17 @@ object Prefs {
         val id = java.util.UUID.randomUUID().toString()
         sp(ctx).edit().putString("device_id", id).apply()
         return id
+    }
+
+    fun palette(ctx: Context): AppTheme.Palette {
+        val saved = sp(ctx).getString("theme_palette", null)
+        return AppTheme.Palette.entries.firstOrNull { it.name == saved } ?: AppTheme.Palette.LEAF
+    }
+
+    fun setPalette(ctx: Context, choice: AppTheme.Palette) {
+        if (palette(ctx) == choice) return
+        sp(ctx).edit().putString("theme_palette", choice.name).apply()
+        AppTheme.changePalette(ctx)
     }
 
     /** Theme choice: AppCompatDelegate.MODE_NIGHT_* or AppTheme.MODE_OLED / MODE_SYSTEM_OLED. */

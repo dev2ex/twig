@@ -1495,4 +1495,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">Dosya ve klasör menüleri</string>
     <string name="entry_menu_empty">Gösterilecek menü öğesi yok</string>
+    <string name="settings_palette">Renk paleti</string>
+    <string name="palette_leaf">Yaprak yeşili</string>
+    <string name="palette_ocean">Mavi</string>
+    <string name="palette_orange">Turuncu</string>
+    <string name="palette_plum">Mor</string>
 </resources>

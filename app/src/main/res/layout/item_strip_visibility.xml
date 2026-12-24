@@ -12,7 +12,7 @@
         android:tint="?android:attr/textColorSecondary" />
     <ImageView android:id="@+id/icon"
         android:layout_width="24dp" android:layout_height="24dp"
-        android:importantForAccessibility="no" android:tint="@color/primary" />
+        android:importantForAccessibility="no" android:tint="?attr/twigPrimary" />
     <TextView android:id="@+id/label"
         android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_weight="1" android:layout_marginStart="12dp"

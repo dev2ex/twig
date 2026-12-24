@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.twig.app.R
 
 /**
  * A transient, draggable scrollbar. The caller supplies scroll progress and can
@@ -23,6 +24,8 @@ class FastScrollBar @JvmOverloads constructor(
 
     /** Use the bottom edge instead of the side edge. Set before attaching the view. */
     var horizontal = false
+
+    private val activeThumbColor = context.getColor(R.color.accent)
 
     /** Reports progress in 0..1 and whether the gesture has ended. */
     var onDrag: ((Float, Boolean) -> Unit)? = null
@@ -120,7 +123,7 @@ class FastScrollBar @JvmOverloads constructor(
         val top = thumbTop()
         val crossSize = if (horizontal) height else width
         val thickness = minOf(crossSize.toFloat(), (if (dragging) 9 else 6) * dp)
-        paint.color = if (dragging) THUMB_ACTIVE else THUMB_COLOR
+        paint.color = if (dragging) activeThumbColor else THUMB_COLOR
         if (horizontal) {
             val bottom = height.toFloat()
             canvas.drawRect(top, bottom - thickness, top + thumbLength, bottom, paint)
@@ -190,7 +193,6 @@ class FastScrollBar @JvmOverloads constructor(
         const val THUMB_DP = 44f
         const val SLOP_DP = 6f // leave a little margin above and below the thumb so even thick fingers hit it
         const val THUMB_COLOR = 0xB0808080.toInt()
-        const val THUMB_ACTIVE = 0xFF66BB6A.toInt() // matches @color/accent
 
         /** Idle time before the bar fades out, matching the PDF viewer's page counter. */
         const val HIDE_MS = 1000L

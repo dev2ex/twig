@@ -1577,4 +1577,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">File and folder menus</string>
     <string name="entry_menu_empty">No menu items to show</string>
+    <string name="settings_palette">Color palette</string>
+    <string name="palette_leaf">Leaf green</string>
+    <string name="palette_ocean">Blue</string>
+    <string name="palette_orange">Orange</string>
+    <string name="palette_plum">Purple</string>
 </resources>

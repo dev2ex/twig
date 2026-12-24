@@ -18,7 +18,7 @@
         android:translateX="-80">
         <path
             android:name="seg"
-            android:fillColor="@color/accent"
+            android:fillColor="?attr/colorAccent"
             android:pathData="M0,0h360v1h-360z" />
     </group>
 </vector>

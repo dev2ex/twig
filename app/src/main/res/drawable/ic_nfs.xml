@@ -2,7 +2,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24"
-    android:tint="@color/primary">
+    android:tint="?attr/twigPrimary">
     <path android:fillColor="@android:color/white" android:fillType="evenOdd"
         android:pathData="M4,2h16a1,1 0 0,1 1,1v4a1,1 0 0,1 -1,1H4a1,1 0 0,1 -1,-1V3a1,1 0 0,1 1,-1zM19.1,5a1.1,1.1 0 1,1 -2.2,0a1.1,1.1 0 1,1 2.2,0zM4,9.5h16a1,1 0 0,1 1,1v4a1,1 0 0,1 -1,1H4a1,1 0 0,1 -1,-1v-4a1,1 0 0,1 1,-1zM19.1,12.5a1.1,1.1 0 1,1 -2.2,0a1.1,1.1 0 1,1 2.2,0z" />
     <path android:fillColor="@android:color/transparent"

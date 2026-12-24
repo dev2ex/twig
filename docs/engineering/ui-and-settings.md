@@ -34,6 +34,14 @@ screens for theme changes; do not apply palettes or patch window colors there.
 OLED has separate opaque and translucent styles. Keep its window background as a
 resource reference: older `PhoneWindow` versions cannot use an inline color there.
 
+Settings offers a Color palette independent of light, dark and OLED mode. Leaf green
+preserves the original colors. Blue, Orange and Purple use
+a muted toolbar and a vivid active path bar in light mode. Dark mode uses softer icons, brighter
+control accents, subdued selection fills, and a tinted active path bar. OLED uses
+the same foreground and selection colors with black bars. The palette lives in
+`twig_prefs` and is included in configuration backups. Twig applies it before activity
+creation and recreates open screens when it changes.
+
 ## Dialog close button
 
 For an `AlertDialog` with a dedicated Close action, pass `ui/ClosableDialogTitle`

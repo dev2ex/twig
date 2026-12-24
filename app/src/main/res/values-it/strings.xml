@@ -1481,4 +1481,9 @@
     <!-- File and folder menus -->
     <string name="settings_entry_menu">Menu di file e cartelle</string>
     <string name="entry_menu_empty">Nessuna voce di menu da mostrare</string>
+    <string name="settings_palette">Tavolozza dei colori</string>
+    <string name="palette_leaf">Verde foglia</string>
+    <string name="palette_ocean">Blu</string>
+    <string name="palette_orange">Arancione</string>
+    <string name="palette_plum">Viola</string>
 </resources>

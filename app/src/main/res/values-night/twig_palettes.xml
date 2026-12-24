@@ -1,0 +1,26 @@
+<resources>
+    <color name="palette_ocean_toolbar">@color/palette_toolbar</color>
+    <color name="palette_ocean_path">@color/palette_path_bar</color>
+    <color name="palette_ocean_foreground">#90AEE0</color>
+    <color name="palette_ocean_selected">#22375C</color>
+    <color name="palette_ocean_accent">#90C4FF</color>
+    <color name="palette_ocean_action">@color/palette_ocean_accent</color>
+    <color name="palette_ocean_path_active">#28569A</color>
+
+    <color name="palette_plum_toolbar">@color/palette_toolbar</color>
+    <color name="palette_plum_path">@color/palette_path_bar</color>
+    <color name="palette_plum_foreground">#B5A1E6</color>
+    <color name="palette_plum_selected">#372E59</color>
+    <color name="palette_plum_accent">#D1B5FF</color>
+    <color name="palette_plum_action">@color/palette_plum_accent</color>
+    <color name="palette_plum_path_active">#593FA0</color>
+
+    <color name="palette_orange_toolbar">@color/palette_toolbar</color>
+    <color name="palette_orange_path">@color/palette_path_bar</color>
+    <color name="palette_orange_foreground">#EAA170</color>
+    <color name="palette_orange_selected">#512D20</color>
+    <color name="palette_orange_accent">#FFB675</color>
+    <color name="palette_orange_action">@color/palette_orange_accent</color>
+    <color name="palette_orange_path_active">#883C16</color>
+
+</resources>
