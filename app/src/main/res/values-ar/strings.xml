@@ -485,6 +485,7 @@
     <string name="copy_title">نسخ</string>
     <string name="copy_use_destination">استخدام المجلد</string>
     <string name="copy_choose_destination">اختيار موقع آخر</string>
+    <string name="move_to">نقل إلى</string>
     <string name="copy_to">نسخ إلى</string>
     <string name="copy_move_mode">نمط النقل (يحذف ملفات المصدر)</string>
     <string name="copy_items">%1$d عنصر</string>

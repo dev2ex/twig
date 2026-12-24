@@ -485,6 +485,7 @@
     <string name="copy_title">कॉपी</string>
     <string name="copy_use_destination">फ़ोल्डर चुनें</string>
     <string name="copy_choose_destination">दूसरा स्थान चुनें</string>
+    <string name="move_to">यहाँ ले जाएँ</string>
     <string name="copy_to">कॉपी करें</string>
     <string name="copy_move_mode">स्थानांतरण मोड (स्रोत फ़ाइलें हटाता है)</string>
     <string name="copy_items">%1$d आइटम</string>

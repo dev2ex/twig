@@ -480,6 +480,7 @@
     <string name="copy_title">Kopyala</string>
     <string name="copy_use_destination">Klasörü kullan</string>
     <string name="copy_choose_destination">Başka konum seç</string>
+    <string name="move_to">Taşıma hedefi</string>
     <string name="copy_to">Kopyalama hedefi</string>
     <string name="copy_move_mode">Taşıma modu (kaynak dosyaları siler)</string>
     <string name="copy_items">%1$d öğe</string>

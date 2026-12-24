@@ -471,6 +471,7 @@
     <string name="copy_title">Kopieren</string>
     <string name="copy_use_destination">Ordner verwenden</string>
     <string name="copy_choose_destination">Anderen Speicherort wählen</string>
+    <string name="move_to">Verschieben nach</string>
     <string name="copy_to">Kopieren nach</string>
     <string name="copy_move_mode">Verschieben (Quelldateien löschen)</string>
     <string name="copy_items">%1$d Einträge</string>

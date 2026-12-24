@@ -488,6 +488,7 @@
     <string name="copy_title">複製</string>
     <string name="copy_use_destination">選為目標</string>
     <string name="copy_choose_destination">另選位置</string>
+    <string name="move_to">移動到</string>
     <string name="copy_to">複製到</string>
     <string name="copy_move_mode">移動模式(刪除原始檔)</string>
     <string name="copy_items">%1$d 項</string>

@@ -51,12 +51,15 @@ class CopyConfirmDialog : DialogFragment() {
         form.cbPreservePermissions.setOnCheckedChangeListener { _, checked -> draft.preservePermissions = checked }
         form.cbMove.isChecked = draft.move
         form.cbMove.visibility = if (draft.movable) View.VISIBLE else View.GONE
-        form.cbMove.setOnCheckedChangeListener { _, checked -> draft.move = checked }
+        form.cbMove.setOnCheckedChangeListener { _, checked ->
+            draft.move = checked
+            updateTransferLabels()
+        }
         lifecycleScope.launch {
             state.plan.collect { binding?.tvSize?.text = it?.let { Format.size(it.bytes) } ?: "…" }
         }
         return AlertDialog.Builder(requireContext())
-            .setTitle(if (draft.extraction == null) R.string.copy_title else R.string.extract_to)
+            .setTitle(if (draft.extraction != null) R.string.extract_to else if (draft.movable && draft.move) R.string.strip_move else R.string.copy_title)
             .setView(form.root)
             .setNegativeButton(R.string.dialog_cancel) { _, _ -> state.clear() }
             .setPositiveButton(R.string.dialog_ok, null)
@@ -83,7 +86,16 @@ class CopyConfirmDialog : DialogFragment() {
                 destinationFolder = draft.extraction?.folderName, streamingTar = draft.extraction?.streamingTar,
                 preservePermissions = draft.preservePermissions)
         }
+        updateTransferLabels()
         updateDestination()
+    }
+
+    private fun updateTransferLabels() {
+        val draft = state.draft ?: return
+        if (draft.extraction != null) return
+        val moving = draft.movable && draft.move
+        binding?.tvDestinationLabel?.setText(if (moving) R.string.move_to else R.string.copy_to)
+        (dialog as? AlertDialog)?.setTitle(if (moving) R.string.strip_move else R.string.copy_title)
     }
 
     internal fun updateDestination(): XFile? {

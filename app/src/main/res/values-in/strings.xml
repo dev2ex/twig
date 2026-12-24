@@ -469,6 +469,7 @@
     <string name="copy_title">Salin</string>
     <string name="copy_use_destination">Gunakan folder</string>
     <string name="copy_choose_destination">Pilih lokasi lain</string>
+    <string name="move_to">Pindahkan ke</string>
     <string name="copy_to">Salin ke</string>
     <string name="copy_move_mode">Pindahkan (hapus file sumber)</string>
     <string name="copy_items">%1$d item</string>

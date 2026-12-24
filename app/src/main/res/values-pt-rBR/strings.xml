@@ -475,6 +475,7 @@
     <string name="copy_title">Copiar</string>
     <string name="copy_use_destination">Usar pasta</string>
     <string name="copy_choose_destination">Escolher outro local</string>
+    <string name="move_to">Mover para</string>
     <string name="copy_to">Copiar para</string>
     <string name="copy_move_mode">Mover (excluir arquivos de origem)</string>
     <string name="copy_items">%1$d itens</string>

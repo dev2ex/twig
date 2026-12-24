@@ -486,6 +486,7 @@
     <string name="copy_title">Копировать</string>
     <string name="copy_use_destination">Выбрать эту папку</string>
     <string name="copy_choose_destination">Выбрать другое место</string>
+    <string name="move_to">Переместить в</string>
     <string name="copy_to">Копировать в</string>
     <string name="copy_move_mode">Режим перемещения (удаляет исходные файлы)</string>
     <string name="copy_items">%1$d элемент(ов)</string>

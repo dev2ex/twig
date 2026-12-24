@@ -483,6 +483,7 @@
     <string name="copy_title">Sao chép</string>
     <string name="copy_use_destination">Dùng thư mục này</string>
     <string name="copy_choose_destination">Chọn vị trí khác</string>
+    <string name="move_to">Di chuyển đến</string>
     <string name="copy_to">Sao chép đến</string>
     <string name="copy_move_mode">Chế độ di chuyển (xóa tệp nguồn)</string>
     <string name="copy_items">%1$d mục</string>

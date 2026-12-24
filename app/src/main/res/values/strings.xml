@@ -520,6 +520,7 @@
     <string name="copy_title">Copy</string>
     <string name="copy_use_destination">Use folder</string>
     <string name="copy_choose_destination">Choose another location</string>
+    <string name="move_to">Move to</string>
     <string name="copy_to">Copy to</string>
     <string name="copy_move_mode">Move mode (deletes source files)</string>
     <string name="copy_items">%1$d item(s)</string>

@@ -218,6 +218,7 @@
     <string name="copy_title">Kopiera</string>
     <string name="copy_use_destination">Använd mapp</string>
     <string name="copy_choose_destination">Välj en annan plats</string>
+    <string name="move_to">Flytta till</string>
     <string name="copy_to">Kopiera till</string>
     <string name="copy_total_size">Total storlek: %1$s</string>
     <string name="copy_speed">Hastighet: %1$s/s</string>

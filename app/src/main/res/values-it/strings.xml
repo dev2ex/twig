@@ -478,6 +478,7 @@
     <string name="copy_title">Copia</string>
     <string name="copy_use_destination">Usa cartella</string>
     <string name="copy_choose_destination">Scegli altra posizione</string>
+    <string name="move_to">Sposta in</string>
     <string name="copy_to">Copia in</string>
     <string name="copy_move_mode">Sposta (elimina i file originali)</string>
     <string name="copy_items">%1$d elementi</string>

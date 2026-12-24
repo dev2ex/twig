@@ -474,6 +474,7 @@
     <string name="copy_title">Copier</string>
     <string name="copy_use_destination">Utiliser ce dossier</string>
     <string name="copy_choose_destination">Choisir un autre emplacement</string>
+    <string name="move_to">Déplacer vers</string>
     <string name="copy_to">Copier vers</string>
     <string name="copy_move_mode">Déplacer (supprimer les fichiers source)</string>
     <string name="copy_items">%1$d éléments</string>
