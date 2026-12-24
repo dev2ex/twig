@@ -931,7 +931,7 @@ open class LargeEditorActivity : TwigActivity() {
             override fun onDraw(canvas: android.graphics.Canvas) {
                 super.onDraw(canvas)
                 hintPaint.color = currentTextColor
-                hintPaint.alpha = 175
+                hintPaint.alpha = 115
                 hintPaint.textSize = minOf(textSize * 0.65f, height * 0.32f, width * 0.28f)
                 canvas.drawText(corner, width - dp(8).toFloat(), dp(5) - hintPaint.ascent(), hintPaint)
             }
