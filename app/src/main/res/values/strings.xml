@@ -1495,6 +1495,7 @@
     <string name="hex_address">Address</string>
     <string name="hex_address_hex">Hex</string>
     <string name="hex_address_dec">Dec</string>
+    <string name="hex_address_oct">Oct</string>
     <string name="hex_address_invalid">Enter an address from 0 to %1$s.</string>
     <string name="hex_edit_range">Edit data</string>
     <string name="hex_append">Append bytes</string>

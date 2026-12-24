@@ -301,8 +301,12 @@ class HexViewerActivity : TwigActivity() {
         address.doAfterTextChanged { address.error = null }
         choices.setOnCheckedChangeListener { _, checked ->
             val value = parse()
-            radix = if (checked == R.id.hex_goto_dec) 10 else 16
-            address.inputType = if (radix == 10) android.text.InputType.TYPE_CLASS_NUMBER
+            radix = when (checked) {
+                R.id.hex_goto_dec -> 10
+                R.id.hex_goto_oct -> 8
+                else -> 16
+            }
+            address.inputType = if (radix != 16) android.text.InputType.TYPE_CLASS_NUMBER
                 else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
                     android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             if (value != null) address.setText(value.toString(radix).uppercase(Locale.ROOT))
