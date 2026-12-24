@@ -2,7 +2,7 @@ package com.twig.app
 
 import android.app.Application
 import android.content.Context
-import com.twig.app.ui.InstantIndexSearchState
+import com.twig.app.ui.index.InstantIndexSearchState
 import com.twig.core.FsRegistry
 import com.twig.fs.archive.SevenZFileSystem
 import com.twig.fs.archive.SingleFileSystem
@@ -33,7 +33,7 @@ class TwigApp : Application() {
         Privileged.restore(this) // if root/Shizuku was on last time, reconnect it in the background (silently stay off on failure)
         // Terminal sessions outlive their Activity; the session list needs a Context so its foreground
         // service can follow it (see TermManager.attach / TerminalService).
-        com.twig.app.ui.TermManager.attach(this)
+        com.twig.app.ui.terminal.TermManager.attach(this)
     }
 
     companion object {

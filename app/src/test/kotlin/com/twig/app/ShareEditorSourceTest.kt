@@ -13,7 +13,7 @@ import android.provider.OpenableColumns
 import android.provider.DocumentsContract.Document
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.HexEditorSession
+import com.twig.app.ui.hex.HexEditorSession
 import com.twig.app.ui.TextViewerActivity
 import com.twig.app.ui.largeeditor.LargeEditorSession
 import com.twig.core.FsRegistry

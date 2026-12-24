@@ -20,7 +20,7 @@ import com.twig.app.Prefs
 import com.twig.app.R
 import com.twig.app.TextCodec
 import com.twig.app.TextEncodingStore
-import com.twig.app.ui.PickerActivity
+import com.twig.app.ui.share.PickerActivity
 import com.twig.app.ui.SaveAsDialog
 import com.twig.core.FsRegistry
 import com.twig.core.XFile

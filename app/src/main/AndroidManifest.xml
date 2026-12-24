@@ -164,7 +164,7 @@
             android:label="@string/app_name" />
 
         <activity
-            android:name=".ui.HexViewerActivity"
+            android:name=".ui.hex.HexViewerActivity"
             android:exported="false"
             android:label="@string/app_name" />
 
@@ -198,7 +198,7 @@
              split-screened with the file manager; the session is held resident
              by TermHolder -->
         <activity
-            android:name=".ui.TerminalActivity"
+            android:name=".ui.terminal.TerminalActivity"
             android:exported="false"
             android:launchMode="singleTask"
             android:taskAffinity="com.twig.app.terminal"
@@ -208,57 +208,57 @@
             android:label="@string/terminal_menu" />
 
         <activity
-            android:name=".ui.DiffActivity"
+            android:name=".ui.compare.DiffActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:label="@string/app_name" />
 
         <activity
-            android:name=".ui.HexCompareActivity"
+            android:name=".ui.hex.HexCompareActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:label="@string/compare_hex_diff" />
 
         <activity
-            android:name=".ui.ImageCompareActivity"
+            android:name=".ui.compare.ImageCompareActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:label="@string/compare_image_diff" />
 
         <activity
-            android:name=".ui.CompareActivity"
+            android:name=".ui.compare.CompareActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:label="@string/compare_title" />
 
         <activity
-            android:name=".ui.MediaPlayerActivity"
+            android:name=".ui.player.MediaPlayerActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:label="@string/app_name" />
 
         <activity
-            android:name=".ui.MusicPlayerActivity"
+            android:name=".ui.player.MusicPlayerActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:label="@string/music_title" />
 
         <activity
-            android:name=".ui.PlaylistActivity"
+            android:name=".ui.player.PlaylistActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:label="@string/music_playlists" />
 
         <!-- Music background-playback foreground service -->
         <service
-            android:name=".ui.MusicService"
+            android:name=".ui.player.MusicService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
         <!-- Explicitly opted-in website sessions outlive their visible Activity. -->
         <service
-            android:name=".ui.WebsiteBackgroundService"
+            android:name=".ui.website.WebsiteBackgroundService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
@@ -332,7 +332,7 @@
         </activity>
 
         <!-- Validate external browser requests without exporting bookmark/task internals. -->
-        <activity android:name=".ui.WebsiteLinkActivity" android:exported="true"
+        <activity android:name=".ui.website.WebsiteLinkActivity" android:exported="true"
             android:theme="@style/Theme.Twig.Translucent" android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -354,7 +354,7 @@
         </activity>
 
         <activity
-            android:name=".ui.WebsiteActivity"
+            android:name=".ui.website.WebsiteActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false"
             android:taskAffinity="${applicationId}.website"
@@ -384,7 +384,7 @@
         <!-- Receives images/files shared from other apps ("Copy to Twig…"),
              pops the directory picker -->
         <activity
-            android:name=".ui.ShareTargetActivity"
+            android:name=".ui.share.ShareTargetActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:label="@string/copy_to">
@@ -441,7 +441,7 @@
         <!-- Foreground service for silent remote command execution
              (commands may run for minutes, must not be reaped with the process) -->
         <service
-            android:name=".ui.CmdService"
+            android:name=".ui.terminal.CmdService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -453,7 +453,7 @@
              thread stops the moment the user switches away and the connection is dead
              by the time they come back -->
         <service
-            android:name=".ui.TerminalService"
+            android:name=".ui.terminal.TerminalService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
@@ -470,7 +470,7 @@
             android:foregroundServiceType="dataSync" />
 
         <service
-            android:name=".ui.IndexScanService"
+            android:name=".ui.index.IndexScanService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
@@ -488,7 +488,7 @@
              this page — the win is being able to pick files from SMB/FTP/inside
              archives, which SAF can't see. -->
         <activity
-            android:name=".ui.PickerActivity"
+            android:name=".ui.share.PickerActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:label="@string/picker_title">

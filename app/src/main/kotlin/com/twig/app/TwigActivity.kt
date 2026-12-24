@@ -12,7 +12,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import com.twig.app.ui.MusicTint
+import com.twig.app.ui.player.MusicTint
 import com.twig.app.ui.StatusBarFullscreen
 
 open class TwigActivity : AppCompatActivity() {

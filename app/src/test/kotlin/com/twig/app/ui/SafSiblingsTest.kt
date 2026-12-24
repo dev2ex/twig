@@ -33,6 +33,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.twig.app.ui.pane.PaneViewModel
+import com.twig.app.ui.player.MusicEngine
 
 /**
  * Files in a SAF tree must behave the same as everywhere else: images can be paged through,

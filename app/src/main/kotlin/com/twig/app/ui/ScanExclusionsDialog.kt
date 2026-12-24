@@ -28,6 +28,7 @@ import com.twig.app.index.ScanExclusionConfig
 import com.twig.app.index.ScanExclusionSettings
 import com.twig.core.DirectoryIgnore
 import com.twig.core.XFile
+import com.twig.app.ui.share.PickerActivity
 
 private fun inheritedRulesForDirectory(scope: String, directory: String, rules: String): String =
     rules.removePrefix("\uFEFF").lineSequence().filter { line ->

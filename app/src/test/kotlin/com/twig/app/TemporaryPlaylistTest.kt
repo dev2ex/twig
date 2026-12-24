@@ -2,8 +2,8 @@ package com.twig.app
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.MusicEngine
-import com.twig.app.ui.PaneViewModel
+import com.twig.app.ui.player.MusicEngine
+import com.twig.app.ui.pane.PaneViewModel
 import com.twig.core.FsRegistry
 import com.twig.core.FileSystem
 import com.twig.core.XFile

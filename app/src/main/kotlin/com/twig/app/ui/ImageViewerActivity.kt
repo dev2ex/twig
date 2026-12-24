@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
+import com.twig.app.ui.player.MusicDialogs
 
 /**
  * Image viewer = slideshow on the same screen (modelled on SambaGallery):

@@ -15,6 +15,10 @@ import com.twig.app.sqlite.SqliteSession
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.fs.archive.Archives
+import com.twig.app.ui.hex.HexViewerActivity
+import com.twig.app.ui.player.MediaPlayerActivity
+import com.twig.app.ui.player.MusicEngine
+import com.twig.app.ui.player.MusicPlayerActivity
 
 /**
  * Auto-dispatch an arbitrary [XFile] to the matching built-in viewer/player — the same

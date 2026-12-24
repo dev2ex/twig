@@ -34,7 +34,7 @@ class EntryGateTest {
      * WebsiteBrowserTest checks the relay, and WebsiteLockTest verifies that the
      * forwarded browser request loads nothing until the user unlocks.
      */
-    private val exempt = setOf(".ui.WebsiteLinkActivity")
+    private val exempt = setOf(".ui.website.WebsiteLinkActivity")
 
     @Test
     fun `every exported Activity has wired up SecurityUi_gate`() {

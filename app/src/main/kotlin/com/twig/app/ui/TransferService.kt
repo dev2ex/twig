@@ -24,6 +24,7 @@ import com.twig.fs.archive.ArchiveWriter
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import com.twig.app.ui.website.WebsiteDownloadTask
 
 /**
  * Session state for background file operations (copy/move/compress/delete/share preparation), in-process singleton.

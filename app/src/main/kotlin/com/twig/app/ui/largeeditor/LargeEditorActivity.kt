@@ -49,6 +49,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.CancellationException
 import java.nio.charset.Charset
+import com.twig.app.ui.TextViewerActivity
+import com.twig.app.ui.WebSearch
+import com.twig.app.ui.terminal.TermKeyFit
 
 /** Shared native text host; TextViewerActivity retains the public viewer entry contract. */
 open class LargeEditorActivity : TwigActivity() {
@@ -894,7 +897,7 @@ open class LargeEditorActivity : TwigActivity() {
             val probe = android.text.TextPaint(first.paint).apply {
                 typeface = android.graphics.Typeface.create(first.typeface, android.graphics.Typeface.BOLD)
             }
-            val size = com.twig.app.ui.TermKeyFit.textSize(
+            val size = com.twig.app.ui.terminal.TermKeyFit.textSize(
                 first.width, navigationLabels.map { it.text }, probe,
                 android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics),
                 dp(8).toFloat(), dp(2).toFloat()

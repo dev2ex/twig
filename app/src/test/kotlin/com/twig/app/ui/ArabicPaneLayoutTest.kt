@@ -17,6 +17,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.twig.app.ui.pane.FileAdapter
+import com.twig.app.ui.pane.PaneViewModel
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34], application = Application::class, qualifiers = "ar-rEG-ldrtl-mdpi")

@@ -18,6 +18,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.UUID
+import com.twig.app.ui.CodeHighlighter
+import com.twig.app.ui.FastScrollBar
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34])

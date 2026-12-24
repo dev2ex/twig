@@ -10,6 +10,7 @@ import com.twig.app.TwigApp
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import java.io.File
+import com.twig.app.ui.share.IncomingUri
 
 /**
  * "Open with Twig" entry point: catches ACTION_VIEW from other apps, wraps

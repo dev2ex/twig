@@ -25,6 +25,8 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
+import com.twig.app.ui.pane.PaneViewModel
+import com.twig.app.ui.pane.TreemapScanner
 
 /** Mount policy is shared by full/libre; real RAR decoding is tested in :fs-archive-rar. */
 @OptIn(ExperimentalCoroutinesApi::class)

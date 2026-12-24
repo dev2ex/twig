@@ -2,7 +2,7 @@ package com.twig.app
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.PlaylistImportModel
+import com.twig.app.ui.player.PlaylistImportModel
 import com.twig.core.FileSystem
 import com.twig.core.FsRegistry
 import com.twig.core.XFile

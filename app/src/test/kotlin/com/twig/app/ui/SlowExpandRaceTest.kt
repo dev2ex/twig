@@ -26,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.coroutines.CoroutineContext
+import com.twig.app.ui.pane.PaneViewModel
 
 /**
  * ★ "Open a slow directory, get impatient and open another one" -- the one clicked later

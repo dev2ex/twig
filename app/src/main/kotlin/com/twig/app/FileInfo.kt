@@ -60,7 +60,7 @@ object FileInfo {
     }
 
     /** Aggregate fields use the same Basic tab and row renderer as single-item properties. */
-    fun selection(ctx: Context, files: List<XFile>, stat: com.twig.app.ui.DirStat): Details {
+    fun selection(ctx: Context, files: List<XFile>, stat: com.twig.app.ui.pane.DirStat): Details {
         val dirs = files.count { it.isDir }
         val rows = buildList {
             add(s(ctx, R.string.info_selected) to files.size.toString())
@@ -256,10 +256,10 @@ object FileInfo {
      * Recursive stats rows for a directory (appended at the end of the "Basic" section):
      * total file / directory count + total size.
      * Data is fed incrementally by `PaneViewModel`'s background scan
-     * ([com.twig.app.ui.DirStat]), so we don't compute it here in [load] — that runs once,
+     * ([com.twig.app.ui.pane.DirStat]), so we don't compute it here in [load] — that runs once,
      * whereas these two rows must update live with scan progress.
      */
-    fun dirStatRows(ctx: Context, stat: com.twig.app.ui.DirStat): List<Pair<String, String>> = if (stat.failed)
+    fun dirStatRows(ctx: Context, stat: com.twig.app.ui.pane.DirStat): List<Pair<String, String>> = if (stat.failed)
         listOf("" to s(ctx, R.string.index_read_failed)) else listOf(
         s(ctx, R.string.info_contains_all) to
             s(ctx, R.string.info_contains_value, stat.dirs, stat.files),
@@ -394,8 +394,8 @@ object FileInfo {
                 k(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.let { rows += s(ctx, R.string.info_artist) to it }
                 k(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.let { rows += s(ctx, R.string.info_album) to it }
                 trackNumber(
-                    com.twig.app.ui.MusicTrackSort.tagNumber(k(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)),
-                    com.twig.app.ui.MusicTrackSort.tagNumber(k(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)),
+                    com.twig.app.ui.player.MusicTrackSort.tagNumber(k(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)),
+                    com.twig.app.ui.player.MusicTrackSort.tagNumber(k(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)),
                 )?.let { rows += s(ctx, R.string.info_track_number) to it }
             }
         } catch (e: Exception) {

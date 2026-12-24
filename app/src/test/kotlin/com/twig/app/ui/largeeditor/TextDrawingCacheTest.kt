@@ -18,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import com.twig.app.ui.CodeHighlighter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34], qualifiers = "mdpi")

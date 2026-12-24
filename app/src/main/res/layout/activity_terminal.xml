@@ -25,7 +25,7 @@
 
     <!-- Outer wrapper around the terminal: freezes the terminal view's size when the
              screen is off or the app is backgrounded — see TermSizeFreezeLayout -->
-    <com.twig.app.ui.TermSizeFreezeLayout
+    <com.twig.app.ui.terminal.TermSizeFreezeLayout
         android:id="@+id/terminal_box"
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -35,7 +35,7 @@
             android:id="@+id/terminal"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
-    </com.twig.app.ui.TermSizeFreezeLayout>
+    </com.twig.app.ui.terminal.TermSizeFreezeLayout>
 
     <!-- Extra-keys bar: control keys not present on a physical keyboard, two rows -->
     <LinearLayout

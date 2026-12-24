@@ -19,12 +19,13 @@ import android.util.TypedValue
 import android.view.*
 import android.view.inputmethod.*
 import com.twig.core.edit.TextWindow
-import com.twig.app.ui.ScrollAxisLock
+import com.twig.app.ui.pane.ScrollAxisLock
 import com.twig.app.R
 import com.twig.app.Prefs
 import com.twig.app.ui.CodeColorTheme
 import com.twig.app.ui.CodeHighlighter
 import java.nio.charset.Charset
+import com.twig.app.ui.hex.HexPane
 
 /** A bounded native text viewport, not an EditText. Only the current byte window owns an Editable/Layout.
  * Composing text stays in this viewport until committed; the byte document never stores invalid surrogates.
@@ -575,8 +576,8 @@ class LargeTextView @JvmOverloads constructor(context: Context, attrs: Attribute
                 path.reset(); l.getSelectionPath(window.indexAt(a), window.indexAt(b), path)
                 decoration.color = color; canvas.drawPath(path, decoration)
             }
-            while (low < hits.size && hits[low].first < visibleEnd) draw(hits[low++], com.twig.app.ui.HexPane.HIT_BG)
-            currentSearchMatch?.let { draw(it, com.twig.app.ui.HexPane.CUR_BG) }
+            while (low < hits.size && hits[low].first < visibleEnd) draw(hits[low++], com.twig.app.ui.hex.HexPane.HIT_BG)
+            currentSearchMatch?.let { draw(it, com.twig.app.ui.hex.HexPane.CUR_BG) }
         }
     }
 

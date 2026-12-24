@@ -14,6 +14,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.twig.app.ui.pane.DirStat
+import com.twig.app.ui.pane.FileAdapter
+import com.twig.app.ui.pane.PaneViewModel
 
 /**
  * Regression: the "recursive stats in progress" spinner on the Properties card **must

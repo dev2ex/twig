@@ -18,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import com.twig.app.ui.player.FfmpegWaveform
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], shadows = [FfmpegWaveformTest.Packets::class])

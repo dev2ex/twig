@@ -4,6 +4,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.appcompat.app.AppCompatActivity
 import kotlin.math.abs
+import com.twig.app.ui.pane.PaneFragment
 
 /** A tap outside a handle ends sorting; scrolling and an active drag leave it alone. */
 internal class InlineSortTouch {

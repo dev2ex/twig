@@ -12,6 +12,7 @@ import com.twig.app.R
 import com.twig.app.databinding.DialogCopyConfirmBinding
 import com.twig.core.XFile
 import kotlinx.coroutines.launch
+import com.twig.app.ui.pane.PaneFragment
 
 /** A pane-owned, in-memory draft survives rotation while choosing a destination. */
 class CopyConfirmDialog : DialogFragment() {

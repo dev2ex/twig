@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.twig.app.R
+import com.twig.app.ui.player.MusicTint
 
 /**
  * The navigation bar background follows the actual background of the page's bottom, so it looks

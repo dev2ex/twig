@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.twig.app.ui.pane.FileClipboard
 
 /** One in-memory operation draft survives rotation and destination changes, including its size plan. */
 class DestinationState : ViewModel() {

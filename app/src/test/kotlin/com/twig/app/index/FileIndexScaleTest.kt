@@ -2,8 +2,8 @@ package com.twig.app.index
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.IndexNameQuery
-import com.twig.app.ui.searchMatcher
+import com.twig.app.ui.index.IndexNameQuery
+import com.twig.app.ui.pane.searchMatcher
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue

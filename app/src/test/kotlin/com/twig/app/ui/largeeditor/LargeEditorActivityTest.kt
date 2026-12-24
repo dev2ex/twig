@@ -23,6 +23,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
+import com.twig.app.ui.CodeHighlighter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])

@@ -33,6 +33,7 @@ import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.nio.charset.Charset
 import java.util.UUID
+import com.twig.app.ui.share.PickerActivity
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34])

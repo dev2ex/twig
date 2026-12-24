@@ -240,7 +240,7 @@ object OpenFiles {
     fun share(context: Context, files: List<XFile>) {
         require(files.isNotEmpty() && files.none { it.isDir })
         if (needsSharePreparation(files)) {
-            com.twig.app.ui.ShareTransfers.start(context, files)
+            com.twig.app.ui.share.ShareTransfers.start(context, files)
             return
         }
         sharePrepared(context, files)

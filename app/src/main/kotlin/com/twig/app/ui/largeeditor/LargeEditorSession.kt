@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.charset.Charset
+import com.twig.app.ui.CodeHighlighter
 
 /** Native local files only: SAF and remote backends must never inherit capabilities from a scheme name. */
 internal class LocalEditTarget(val file: File, val writable: Boolean, private val context: Context,

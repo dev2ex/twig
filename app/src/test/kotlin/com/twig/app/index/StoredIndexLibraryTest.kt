@@ -2,12 +2,12 @@ package com.twig.app.index
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.IndexNameQuery
-import com.twig.app.ui.InstantIndexHit
-import com.twig.app.ui.InstantIndexMatcher
-import com.twig.app.ui.instantIndexOrder
-import com.twig.app.ui.mergeInstantIndexHits
-import com.twig.app.ui.searchInstantIndexLibrary
+import com.twig.app.ui.index.IndexNameQuery
+import com.twig.app.ui.index.InstantIndexHit
+import com.twig.app.ui.index.InstantIndexMatcher
+import com.twig.app.ui.index.instantIndexOrder
+import com.twig.app.ui.index.mergeInstantIndexHits
+import com.twig.app.ui.index.searchInstantIndexLibrary
 import com.twig.core.XFile
 import org.junit.Assert.*
 import org.junit.Test

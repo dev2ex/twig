@@ -26,6 +26,9 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowDialog
 import rikka.shizuku.Shizuku
+import com.twig.app.ui.pane.PaneFragment
+import com.twig.app.ui.pane.PaneViewModel
+import com.twig.app.ui.terminal.TerminalActivity
 
 @Implements(Shizuku::class, isInAndroidSdk = false)
 class CommandShizukuShadow {

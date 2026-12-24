@@ -6,6 +6,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
+import com.twig.app.ui.pane.accepts
+import com.twig.app.ui.pane.parseSearchSize
+import com.twig.app.ui.pane.searchFilters
 
 class SearchFiltersTest {
     @Test fun sizeBoundsAcceptBytesAndSuffixes() {

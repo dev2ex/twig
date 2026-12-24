@@ -29,6 +29,11 @@ import com.twig.app.Privileged
 import com.twig.app.R
 import com.twig.app.MediaPrefStore
 import rikka.shizuku.Shizuku
+import com.twig.app.ui.share.PickerActivity
+import com.twig.app.ui.terminal.TermColors
+import com.twig.app.ui.terminal.TerminalFont
+import com.twig.app.ui.player.AudioCache
+import com.twig.app.ui.player.SubtitleSizeUi
 
 /**
  * Standalone settings page (hand-written layout, no preference library): display

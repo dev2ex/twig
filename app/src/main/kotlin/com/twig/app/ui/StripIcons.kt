@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import com.twig.app.Prefs
 import com.twig.app.databinding.ActionStripBinding
+import com.twig.app.ui.pane.FileAdapter
 
 /**
  * Make the side strip's icons the same size as the file list row icons ([FileAdapter.rowIconDp]) —

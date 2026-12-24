@@ -1,7 +1,7 @@
 package com.twig.app
 
-import com.twig.app.ui.DiffRange
-import com.twig.app.ui.HexDiff
+import com.twig.app.ui.hex.DiffRange
+import com.twig.app.ui.hex.HexDiff
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

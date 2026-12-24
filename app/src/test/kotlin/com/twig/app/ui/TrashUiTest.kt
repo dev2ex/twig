@@ -31,6 +31,9 @@ import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import com.twig.app.ui.pane.FileAdapter
+import com.twig.app.ui.pane.PaneFragment
+import com.twig.app.ui.pane.PaneViewModel
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, shadows = [TrashOsShadow::class, TrashMovesShadow::class])

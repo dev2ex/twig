@@ -10,6 +10,7 @@ import com.twig.app.databinding.DialogConflictBinding
 import com.twig.app.databinding.DialogCopyProgressBinding
 import com.twig.core.CopyEngine
 import com.twig.core.XFile
+import com.twig.app.ui.share.ShareTransfers
 
 /**
  * Progress dialog shared by transfers: current file + progress + speed/ETA.

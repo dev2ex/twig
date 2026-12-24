@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * The stored order of connections **is** the order the sidebar lists servers in
- * ([com.twig.app.ui.PaneViewModel.addGroup] walks `ConnectionStore.all` as-is), so a
+ * ([com.twig.app.ui.pane.PaneViewModel.addGroup] walks `ConnectionStore.all` as-is), so a
  * write that only updates a field must never move the row.
  *
  * The incident (reported 2026-09-09): after importing a config backup, expanding the

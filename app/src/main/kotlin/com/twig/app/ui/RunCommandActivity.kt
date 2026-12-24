@@ -7,6 +7,8 @@ import com.twig.app.Connections
 import com.twig.app.R
 import com.twig.app.RemoteCmd
 import com.twig.app.TwigApp
+import com.twig.app.ui.terminal.CmdService
+import com.twig.app.ui.terminal.TerminalActivity
 
 /**
  * Entry point for desktop command shortcuts: a headless relay page (same pattern as

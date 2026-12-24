@@ -14,6 +14,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.twig.app.ui.CodeHighlighter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34])

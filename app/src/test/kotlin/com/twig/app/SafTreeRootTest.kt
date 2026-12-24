@@ -7,7 +7,7 @@ import android.content.pm.ProviderInfo
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.ui.FakeFileSystem
-import com.twig.app.ui.PaneViewModel
+import com.twig.app.ui.pane.PaneViewModel
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.core.isMutable

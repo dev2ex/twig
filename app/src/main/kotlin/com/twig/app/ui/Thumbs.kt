@@ -42,6 +42,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import com.twig.app.ui.player.MediaSources
 
 /**
  * Thumbnail engine: in-memory LruCache + on-disk cache (`cacheDir/thumbs`, 100 MB LRU cap).

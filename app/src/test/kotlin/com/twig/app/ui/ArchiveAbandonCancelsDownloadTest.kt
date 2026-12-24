@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.InputStream
+import com.twig.app.ui.pane.PaneViewModel
 
 /**
  * Regression: a tar nested inside a single-file compression layer (e.g. `foo.tar.xz`,

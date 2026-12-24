@@ -20,6 +20,7 @@ import android.widget.OverScroller
 import com.twig.app.R
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.twig.app.ui.pane.ScrollAxisLock
 
 /**
  * The PDF reading surface: a hand-written vertical strip of pages that owns its own

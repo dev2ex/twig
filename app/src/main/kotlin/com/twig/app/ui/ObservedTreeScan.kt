@@ -11,6 +11,9 @@ import com.twig.core.TreeWalkResult
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
 import java.util.concurrent.CancellationException
+import com.twig.app.ui.pane.listForSize
+import com.twig.app.ui.pane.localSizeEntry
+import com.twig.app.ui.pane.walkLocalForSize
 
 /** Observation failures belong to optional indexing; task cancellation still propagates. */
 internal inline fun observedScan(

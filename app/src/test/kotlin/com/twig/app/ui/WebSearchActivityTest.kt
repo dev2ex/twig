@@ -17,6 +17,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import com.twig.app.ui.website.WebsiteActivity
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
