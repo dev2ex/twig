@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="TwigEditText" parent="Widget.AppCompat.EditText" />
+    <style name="TwigEditText.Base" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/input_underline</item>
+    </style>
+
+    <style name="TwigEditText" parent="TwigEditText.Base" />
 </resources>

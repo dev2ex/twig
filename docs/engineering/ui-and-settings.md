@@ -42,6 +42,9 @@ the same foreground and selection colors with black bars. The palette lives in
 `twig_prefs` and is included in configuration backups. Twig applies it before activity
 creation and recreates open screens when it changes.
 
+Input underlines use the same thin drawable in every state. Focus changes the
+underline tint while keeping its thickness and insets.
+
 ## Dialog close button
 
 For an `AlertDialog` with a dedicated Close action, pass `ui/ClosableDialogTitle`
