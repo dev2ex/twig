@@ -1381,7 +1381,7 @@ class FileAdapter(
             // Selection: select / deselect all children below (two states), same as search-result rows (the favorite row itself is not an actionable object);
             // when no children are expanded there's nothing to select, hide this checkbox
             val kids = directChildren(node)
-            if (kids.isEmpty()) {
+            if (node.connecting || kids.isEmpty()) {
                 b.check.visibility = View.GONE
             } else {
                 b.check.visibility = View.VISIBLE
@@ -1750,7 +1750,7 @@ class FileAdapter(
             bindGitLineStats(file)
 
             // Top-level storage nodes don't take part in multi-select; ordinary entries show a grey checkbox
-            if (node.label == null) {
+            if (node.label == null && !node.loading) {
                 b.check.visibility = View.VISIBLE
                 bindSelection(node)
                 b.check.setOnClickListener { cycleSelection(node) }
