@@ -2154,17 +2154,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
 
     private var propertiesIndexPolicy = com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(getApplication())
 
-    /**
-     * onResume also checks the current directory on any backend, including server/favorite roots.
-     *
-     * ★ Expanded **local** directories are only re-read when [reReadExpanded] is set.
-     * Every expanded local directory already has a file watcher, so re-listing all of them
-     * on every resume meant reading the whole visible tree again (one stat per file) just
-     * to find nothing — that read is what made "coming back from a file" feel slow.
-     * Events that arrive while the app sits in the background are remembered by the pane
-     * and replayed here, so a change made in another app still shows up.
-     */
-    fun refreshOnResume(reReadExpanded: Boolean = false, checkTrashRoot: Boolean = true) {
+    /** Refresh the current directory, with optional expanded local or all-backend branches. */
+    fun refreshOnResume(reReadExpanded: Boolean = false, checkTrashRoot: Boolean = true, refreshAllExpanded: Boolean = false) {
         reloadIndexBrowser(clearBeforeRead = true)
         val policy = com.twig.app.index.ScanExclusionSettings.propertiesUseIndex(getApplication())
         if (policy != propertiesIndexPolicy) {
@@ -2174,7 +2165,8 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (checkTrashRoot) refreshTrashRoot()
         val targets = LinkedHashMap<String, XFile>()
-        if (reReadExpanded) localRefreshTargets().forEach { (key, file) -> targets[key] = file }
+        if (refreshAllExpanded) expandedRefreshTargets().forEach { (key, file) -> targets[key] = file }
+        else if (reReadExpanded) localRefreshTargets().forEach { (key, file) -> targets[key] = file }
         expandedSnapshot().forEach { key ->
             keyFile[key]?.takeIf { it.scheme == "trash" && it.isDir }?.let { targets[key] = it }
         }
@@ -2194,7 +2186,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
             keyFile[key]?.takeIf { it.scheme == "file" && it.isDir }?.let { key to it }
         }
 
+    private fun expandedRefreshTargets(): List<Pair<String, XFile>> =
+        expandedSnapshot().filterNot { it == trashRootKey || it == pendingPin?.key || it.startsWith("index:") }
+            .mapNotNull { key -> keyFile[key]?.takeUnless { isSqlite(it, key) }?.let { key to it } }
+
+    /** Recheck visible branches when either pane becomes active. */
+    fun refreshOnActivation() = refreshQuietly(expandedRefreshTargets())
+
     private val quietRefreshing = HashSet<String>()
+    private val quietRefreshPending = LinkedHashMap<String, Pair<XFile, Boolean>>()
 
     /** Keep cached rows visible while reading; publish only changes and never alter navigation. */
     private fun relistQuietly(key: String, dir: XFile) = refreshQuietly(listOf(key to dir))
@@ -2202,10 +2202,20 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private fun refreshQuietly(targets: List<Pair<String, XFile>>, expandedOnly: Boolean = true) {
         val requests = targets.distinctBy { it.first }.mapNotNull { (key, dir) ->
             val cached = children[key] ?: return@mapNotNull null
-            if (!quietRefreshing.add(key)) return@mapNotNull null
+            if (!quietRefreshing.add(key)) {
+                val previous = quietRefreshPending[key]
+                quietRefreshPending[key] = dir to (expandedOnly && (previous?.second ?: true))
+                return@mapNotNull null
+            }
             Triple(key, dir, cached)
         }
-        if (requests.isEmpty()) return
+        // Keep slow connections independent of local listings and other servers.
+        requests.groupBy { it.second.scheme }.values.forEach { batch ->
+            refreshQuietBatch(batch, expandedOnly)
+        }
+    }
+
+    private fun refreshQuietBatch(requests: List<Triple<String, XFile, List<XFile>>>, expandedOnly: Boolean) {
         viewModelScope.launch {
             try {
                 val fresh = withContext(io) {
@@ -2233,6 +2243,12 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                 if (changed) rebuild()
             } finally {
                 requests.forEach { quietRefreshing.remove(it.first) }
+                val pending = requests.mapNotNull { (key, _, _) ->
+                    quietRefreshPending.remove(key)?.let { (dir, onlyExpanded) -> Triple(key, dir, onlyExpanded) }
+                }
+                pending.groupBy { it.third }.forEach { (onlyExpanded, items) ->
+                    refreshQuietly(items.map { it.first to it.second }, expandedOnly = onlyExpanded)
+                }
             }
         }
     }

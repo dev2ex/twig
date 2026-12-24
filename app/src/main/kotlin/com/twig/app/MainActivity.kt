@@ -954,6 +954,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             activeIndex = i
             Prefs.setActivePane(this, i)
             applyLayoutMode(animateSwitch)
+            paneAt(i)?.viewModel?.refreshOnActivation()
+            if (Prefs.dualPane(this)) paneAt(1 - i)?.viewModel?.refreshOnActivation()
             // The two panes can land on sources with different capabilities (one local, one a media server); switching active pane means recomputing the action strip — ★ must happen **after** activeIndex updates, otherwise we still read the previous pane
             syncStripEnabled()
         }

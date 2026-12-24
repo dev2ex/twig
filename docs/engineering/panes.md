@@ -108,11 +108,10 @@ The action strip's refresh button additionally resets the pane: it drops the fil
 selection together with the listing (see [Operations](operations.md)).
 During a batch deleting local entries, each watching pane defers its refresh and
 catches up once the deletion session ends.
-The watchers stay registered while the app is in the
-background, so a resume re-lists the current directory on any backend and re-lists the
-expanded local directories only when a watcher event was missed or the app was away for
-more than five seconds. Re-reading the whole tree on every return from a file cost a stat
-per file and made the file list feel slow to come back to.
+The watchers stay registered while the app is in the background. Returning to the file
+manager or switching the active pane quietly re-lists expanded directories in the visible pane or both
+visible panes. Each backend publishes its results independently. Cached rows remain visible during the reads; collapsed branches re-list
+when reopened. A refresh requested during an existing read runs again afterward.
 The main activity checks storage volumes and persisted local SAF routes on IO
 when resuming. Volume broadcasts and the foreground poll share this scan path;
 both panes refresh their access metadata and trees when the result changes.

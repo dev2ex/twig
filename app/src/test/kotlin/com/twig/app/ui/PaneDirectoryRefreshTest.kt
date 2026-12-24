@@ -63,6 +63,21 @@ class PaneDirectoryRefreshTest {
         files["/dir/second.txt"] = "second"
     }
 
+    @Test fun `activation and resume refresh expanded remote directories in both panes`() = runTest(dispatcher) {
+        val sibling = PaneViewModel(app).apply { io = dispatcher }
+        listOf(vm, sibling).forEach { it.revealPath(XFile(fs.scheme, "/dir", true)) }
+        advanceUntilIdle()
+        replaceFile()
+        vm.refreshOnActivation()
+        sibling.refreshOnResume(refreshAllExpanded = true)
+        advanceUntilIdle()
+        for (pane in listOf(vm, sibling)) {
+            val names = pane.state.value.rows.filterIsInstance<PaneViewModel.FileNode>()
+                .filter { it.file.scheme == fs.scheme && it.file.parentPath == "/dir" }.map { it.file.name }
+            assertEquals(listOf("second.txt"), names)
+        }
+    }
+
     @Test fun `removed current directory selects its visible parent instead of a stale transfer target`() = runTest(dispatcher) {
         vm.revealPath(XFile(fs.scheme, "/dir", true)); advanceUntilIdle()
         val parent = serverRow()

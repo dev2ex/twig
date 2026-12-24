@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -557,14 +556,7 @@ class PaneFragment : Fragment() {
                     (host?.isPaneActive(this) ?: (paneIndex == 0)))
             adapter.refreshPlaybackProgress(requireContext())
         }
-        // Re-read the current directory on every backend. The expanded local directories are
-        // only re-read when the app was away long enough for something to have changed (or
-        // when a watcher event was missed) — re-reading the whole tree on every return from
-        // a file cost a stat per file and made the file list feel slow to come back to.
-        val away = if (backgroundedAt == 0L) 0L else SystemClock.elapsedRealtime() - backgroundedAt
-        val reReadExpanded = missedLocalEvents || away > RESUME_REREAD_AFTER_MS
-        viewModel.refreshOnResume(reReadExpanded, checkTrashRoot = host?.sharesTrashResumeRefresh != true)
-        missedLocalEvents = false
+        viewModel.refreshOnResume(checkTrashRoot = host?.sharesTrashResumeRefresh != true, refreshAllExpanded = Prefs.dualPane(requireContext()) || (host?.isPaneActive(this) ?: true))
         if (returningTreeImage) opener.takeImageViewerResult()
         treemap.onResume()
         syncObservers(viewModel.state.value.rows)
@@ -738,12 +730,7 @@ class PaneFragment : Fragment() {
         mainHandler.postDelayed({
             refreshQueued = false
             if (_b == null) return@postDelayed
-            if (!isResumed) {
-                // The app is in the background: the event cannot be served now, so remember it
-                // and re-read the local directories on the next resume instead of losing it.
-                missedLocalEvents = true
-                return@postDelayed
-            }
+            if (!isResumed) return@postDelayed
             val transfer = Transfers.active
             if (transfer?.deletesLocalEntries == true) {
                 // Each affected pane must catch up, including deletions started by another UI.
@@ -756,12 +743,6 @@ class PaneFragment : Fragment() {
             if (copy?.dest?.scheme != "file") viewModel.refreshLocal()
         }, 400)
     }
-
-    /** A watcher event arrived while the app was not resumed; the resume re-reads those directories. */
-    private var missedLocalEvents = false
-
-    /** When the pane was paused; 0 while it was never paused. */
-    private var backgroundedAt = 0L
 
     private fun stopObservers() {
         observers.values.forEach { runCatching { it.stopWatching() } }
@@ -1800,11 +1781,6 @@ class PaneFragment : Fragment() {
 
     override fun onPause() {
         super.onPause()
-        backgroundedAt = SystemClock.elapsedRealtime()
-        // ★ The file watchers stay registered while the app is in the background: they cost
-        // an inotify watch each and report what changed, so the resume knows whether the
-        // expanded local directories have to be re-read at all. Stopping them here would
-        // lose every change made while another app was in front.
         if (!viewModel.browsingDestination && Prefs.rememberLocation(requireContext())) {
             Prefs.saveLocation(
                 requireContext(), paneIndex,
@@ -1856,7 +1832,6 @@ class PaneFragment : Fragment() {
          * back is the common case and must stay cheap; a longer absence may have seen
          * changes the watchers could not report.
          */
-        private const val RESUME_REREAD_AFTER_MS = 5000L
 
         fun newInstance(index: Int) = PaneFragment().apply {
             arguments = Bundle().apply { putInt(ARG_INDEX, index) }
