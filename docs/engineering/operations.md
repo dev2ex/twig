@@ -123,7 +123,8 @@ Both pickers follow `Prefs.fullscreen` through `StatusBarFullscreen`, including
 resume and window-focus changes.
 Copy/move and compression confirmation default to the other pane's directory
 but can choose another writable directory directly in the opposite resident pane.
-Main temporarily pins that pane active and shows a destination bar; source touch,
+For copy, move, compression and extraction, confirming or cancelling restores the opposite
+pane’s original directory and expanded branches. Main temporarily pins that pane active and shows a destination bar; source touch,
 keyboard/accessibility focus and destructive/context actions are blocked while choosing.
 Copy/move choose missing/read-only defaults first, followed by confirmation; Cancel/Back returns
 to the source, restoring an existing confirmation or keeping the checked files.

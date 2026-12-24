@@ -1122,6 +1122,12 @@ class PaneFragment : Fragment() {
     internal fun prepareDestinationSelection() {
         if (mapMode) treemap.exitTreemap()
         if (viewModel.sortingItems) finishInlineSorting()
+        viewModel.beginDestinationBrowsing()
+    }
+
+    internal fun finishDestinationSelection() {
+        pendingScrollToCurrent = true
+        viewModel.endDestinationBrowsing()
     }
 
     /** Back first finishes inline reordering; in the treemap it goes up or returns to the tree. */
@@ -1798,7 +1804,7 @@ class PaneFragment : Fragment() {
         // an inotify watch each and report what changed, so the resume knows whether the
         // expanded local directories have to be re-read at all. Stopping them here would
         // lose every change made while another app was in front.
-        if (Prefs.rememberLocation(requireContext())) {
+        if (!viewModel.browsingDestination && Prefs.rememberLocation(requireContext())) {
             Prefs.saveLocation(
                 requireContext(), paneIndex,
                 viewModel.expandedDescriptors(), viewModel.currentDescriptor(),

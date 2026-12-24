@@ -1515,6 +1515,46 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var destinationRestore: (() -> Unit)? = null
+    internal val browsingDestination: Boolean get() = destinationRestore != null
+
+    internal fun beginDestinationBrowsing() {
+        if (destinationRestore != null) return
+        val original = MountSnapshot(externalMount, externalLabel, currentDir, currentKey)
+        val branches = expandedSnapshot()
+        val openBranches = keptOpen.toMap()
+        val located = locateRestore
+        val pinned = pinnedRestore
+        val pinnedBranches = pinnedExpanded
+        destinationRestore = {
+            cancelPendingPin()
+            abandoned.addAll(loadingKeys)
+            abandoned.addAll(connecting)
+            pendingExpand = null
+            revealSequence++
+            revealLoadingKey = null
+            revealingPath = false
+            externalMount = original.mount
+            externalLabel = original.label
+            currentDir = original.dir
+            currentKey = original.key
+            locateRestore = located
+            pinnedRestore = pinned
+            pinnedExpanded = pinnedBranches
+            expanded.clear()
+            expanded.addAll(branches)
+            keptOpen.clear()
+            keptOpen.putAll(openBranches)
+            rebuild()
+        }
+    }
+
+    internal fun endDestinationBrowsing() {
+        val restore = destinationRestore ?: return
+        destinationRestore = null
+        restore()
+    }
+
     private fun cancelPendingPin() {
         val request = pendingPin ?: return
         pendingPin = null

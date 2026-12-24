@@ -886,6 +886,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         val confirm = !cancelled || state.returnToConfirmation
         state.choosingDestination = false
+        siblingOf(source)?.finishDestinationSelection()
         state.returnToConfirmation = false
         if (!confirm) state.clear()
         setActiveIndex(source.paneIndex, animateSwitch = true)
