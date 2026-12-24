@@ -123,7 +123,48 @@ internal fun ensureActive(active: () -> Boolean) {
     if (!active()) throw InterruptedIOException("Replacement cancelled")
 }
 
-enum class ReplaceMode { LITERAL, REGEX_LINES, REGEX_RANGE }
+enum class ReplaceMode {
+    LITERAL, REGEX_LINES, REGEX_RANGE;
+
+    companion object {
+        // Prefer complete context for constructs that can consume a line break or
+        // depend on document boundaries. Leave syntax validation to the regex worker.
+        fun forRegex(pattern: String): ReplaceMode {
+            var quoted = false
+            var i = 0
+            while (i < pattern.length) {
+                val c = pattern[i++]
+                if (c == '\n' || c == '\r') return REGEX_RANGE
+                if (quoted) {
+                    if (c == '\\' && pattern.getOrNull(i) == 'E') {
+                        quoted = false
+                        i++
+                    }
+                    continue
+                }
+                when (c) {
+                    '\\' -> if (i < pattern.length) {
+                        when (pattern[i++]) {
+                            'Q' -> quoted = true
+                            in "nrRsvVDWHPAXZz" -> return REGEX_RANGE
+                            'p' -> if (pattern.startsWith("{Space}", i) || pattern.startsWith("{Cc}", i) ||
+                                pattern.startsWith("{javaWhitespace}", i)) return REGEX_RANGE
+                            'x', 'u', '0', 'c' -> return REGEX_RANGE
+                        }
+                    }
+                    '[' -> if (pattern.getOrNull(i) == '^') return REGEX_RANGE
+                    '(' -> if (pattern.getOrNull(i) == '?') {
+                        var flag = i + 1
+                        while (flag < pattern.length && pattern[flag] in "idmsuxU-") {
+                            if (pattern[flag++] == 's') return REGEX_RANGE
+                        }
+                    }
+                }
+            }
+            return REGEX_LINES
+        }
+    }
+}
 data class ReplaceRequest(val find: String, val replacement: String, val mode: ReplaceMode = ReplaceMode.LITERAL,
     val start: Long = 0, val end: Long = Long.MAX_VALUE, val matchCase: Boolean = true)
 data class ReplacePreview(val start: Long, val end: Long, val before: String, val after: String)
@@ -135,6 +176,16 @@ data class ReplaceResult(val snapshot: ByteSnapshot, val count: Long, val previe
  */
 fun interface RegexRunner {
     fun matches(text: String, pattern: String, replacement: String, emit: (Int, Int, String) -> Unit)
+    fun first(lines: List<String>, pattern: String, replacement: String, from: Int, skipEmpty: Boolean,
+        emit: (Int, Int, Int, String) -> Unit) {
+        var found = false
+        batch(lines, pattern, replacement) { line, start, end, value ->
+            if (!found && (line > 0 || start >= from && !(skipEmpty && start == from && end == from))) {
+                found = true
+                emit(line, start, end, value)
+            }
+        }
+    }
     fun batch(lines: List<String>, pattern: String, replacement: String, emit: (Int, Int, Int, String) -> Unit) {
         lines.forEachIndexed { line, text -> matches(text, pattern, replacement) { a, b, value -> emit(line, a, b, value) } }
     }
@@ -145,14 +196,34 @@ object JavaRegexRunner : RegexRunner {
     const val MAX_REPLACEMENT_UNITS = 1024 * 1024
     private val compiled = ThreadLocal<Pair<String, Pattern>>()
     override fun matches(text: String, pattern: String, replacement: String, emit: (Int, Int, String) -> Unit) {
+        scanMatches(text, pattern, replacement, 0, false, false, emit)
+    }
+
+    override fun first(lines: List<String>, pattern: String, replacement: String, from: Int, skipEmpty: Boolean,
+        emit: (Int, Int, Int, String) -> Unit) {
+        for ((line, text) in lines.withIndex()) {
+            if (scanMatches(text, pattern, replacement, if (line == 0) from else 0, line == 0 && skipEmpty, true) {
+                    a, b, value -> emit(line, a, b, value)
+                }) return
+        }
+    }
+
+    private fun scanMatches(text: String, pattern: String, replacement: String, from: Int, skipEmpty: Boolean,
+        firstOnly: Boolean, emit: (Int, Int, String) -> Unit): Boolean {
         val cached = compiled.get()
         val regex = if (cached?.first == pattern) cached.second else Pattern.compile(pattern).also { compiled.set(pattern to it) }
         val matcher = regex.matcher(text)
-        // Expand captures without repeatedly copying unmatched prefixes into heap strings.
+        // Keep navigation aligned with the non-overlapping matches used for counting.
         while (matcher.find()) {
-            val expanded = expand(matcher, replacement)
-            emit(matcher.start(), matcher.end(), expanded)
+            val start = matcher.start()
+            val end = matcher.end()
+            if (start >= from && !(skipEmpty && start == from && end == from) &&
+                !(start == end && start in 1 until text.length && text[start].isLowSurrogate() && text[start - 1].isHighSurrogate())) {
+                emit(start, end, expand(matcher, replacement))
+                if (firstOnly) return true
+            }
         }
+        return false
     }
     private fun expand(m: java.util.regex.Matcher, template: String): String {
         val out = StringBuilder()
@@ -193,6 +264,7 @@ object JavaRegexRunner : RegexRunner {
 
 object BatchReplace {
     const val MAX_REGEX_BYTES = 256 * 1024
+    const val MAX_REGEX_RANGE_BYTES = 4 * 1024 * 1024
     const val MAX_QUERY_UNITS = 16 * 1024
     private fun encode(text: String, charset: Charset): ByteArray {
         val bytes = charset.newEncoder().onMalformedInput(CodingErrorAction.REPORT)
@@ -227,6 +299,7 @@ object BatchReplace {
     fun scan(source: ByteSnapshot, charset: Charset, bom: Int, request: ReplaceRequest,
         regex: RegexRunner = JavaRegexRunner, active: () -> Boolean = { true },
         progress: (Long, Long) -> Unit = { _, _ -> },
+        firstFrom: Long? = null, skipEmptyAtStart: Boolean = false,
         hit: (Long, Long, ByteArray, String, String) -> Boolean): Long {
         require(TextWindow.supports(charset))
         require(request.find.length <= MAX_QUERY_UNITS && request.replacement.length <= MAX_QUERY_UNITS) { "Query is too large" }
@@ -275,7 +348,9 @@ object BatchReplace {
                 if (units.isEmpty()) return
                 ensureActive(active)
                 var lastLine = -1; var lastEnd = 0
-                regex.batch(units.map { it.text }, if (request.matchCase) request.find else "(?iu)" + request.find, request.replacement) { line, a, b, value ->
+                val lines = units.map { it.text }
+                val pattern = if (request.matchCase) request.find else "(?iu)" + request.find
+                val receive = batch@{ line: Int, a: Int, b: Int, value: String ->
                     require(line in units.indices && line >= lastLine) { "Invalid regex line" }
                     if (line != lastLine) { lastEnd = 0; lastLine = line }
                     val map = units[line]; val text = map.text
@@ -284,6 +359,12 @@ object BatchReplace {
                     require(map.isBoundary(a) && map.isBoundary(b)) { "Regex match splits a surrogate pair" }
                     emit(map.byteAt(a), map.byteAt(b), encode(value, charset), text.substring(a, minOf(b, a + 160)), value)
                     lastEnd = b
+                }
+                if (firstFrom == null) regex.batch(lines, pattern, request.replacement, receive)
+                else {
+                    val first = units.first()
+                    regex.first(lines, pattern, request.replacement, first.indexAt(firstFrom),
+                        skipEmptyAtStart && firstFrom in first.start..first.end, receive)
                 }
                 progress(units.last().end, count)
                 units.clear(); unitBytes = 0
@@ -294,7 +375,7 @@ object BatchReplace {
                 units.add(TextWindow.fromBytes(from, bytes, charset, ::strict)); unitBytes += bytes.size
             }
             if (request.mode == ReplaceMode.REGEX_RANGE) {
-                require(end - start <= MAX_REGEX_BYTES) { "Cross-line regex range exceeds 256 KiB; select a smaller range" }
+                require(end - start <= MAX_REGEX_RANGE_BYTES) { "Cross-line regex range exceeds 4 MiB; select a smaller range" }
                 val bytes = ByteArray((end - start).toInt()).also { source.readFully(start, it) }
                 unit(start, bytes)
             } else {

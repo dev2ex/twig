@@ -196,8 +196,8 @@ Reopening requires discard consent for dirty documents. Unknown encodings and ma
 remain read-only rather than writing replacement characters. Sequential recovery keeps decoder
 state between bounded pages. UTF-8-copy cancellation or invalid input removes incomplete output.
 
-Literal and line-regex search cover the document. Cross-line regex uses an explicit bounded
-window/selection scope. The search bar shows the current match number and total in the active
+Regex is off by default. Search and replacement automatically use the whole active range
+(up to 4 MiB) for patterns that may span lines. Other regexes run per line (256 KiB per line). The search bar shows the current match number and total in the active
 scope. Counting stops at the 2,001st hit and displays the total as `2000+`.
 Search uses amber backgrounds rather than editor selections, with a
 stronger background for the current hit. Loaded windows are matched in the background and cached;

@@ -1326,11 +1326,7 @@
     <string name="editor_find">Cari</string>
     <string name="editor_search_empty">Masukkan teks pencarian</string>
     <string name="editor_replacement">Ganti dengan</string>
-    <string name="editor_literal">Teks biasa</string>
-    <string name="editor_regex_lines">Regex · per baris</string>
-    <string name="editor_regex_range_unavailable">Regex · lintas baris (&gt;256 KiB)</string>
-    <string name="editor_regex_range_limit">Batas regex lintas baris: 256 KiB. Pilih cakupan lebih kecil atau ganti mode.</string>
-    <string name="editor_regex_range">Regex · lintas baris (maksimal 256 KiB)</string>
+    <string name="editor_regex_range_limit">Batas regex lintas baris: 4 MiB. Pilih cakupan lebih kecil atau ganti mode.</string>
     <string name="editor_preview">Pratinjau penggantian</string>
     <string name="editor_replace_progress">Dipindai byte %1$d · %2$d kecocokan</string>
     <string name="editor_replace_summary">%1$d penggantian. Hingga 20 pratinjau pada posisi byte asli. Konfirmasikan untuk menerapkan sebagai satu suntingan yang dapat diurungkan; simpan terpisah.</string>
@@ -1340,7 +1336,6 @@
     <string name="editor_replace_one">Ganti dan cari berikutnya</string>
     <string name="editor_match_case">Bedakan huruf besar dan kecil</string>
     <string name="editor_find_in_selection">Cari dalam pilihan</string>
-    <string name="editor_search_mode">Mode pencarian</string>
     <string name="editor_search_stale">Dokumen berubah. Cari lagi sebelum mengganti.</string>
     <string name="editor_not_found">Tidak ada kecocokan</string>
     <string name="editor_search_wrapped">Pencarian kembali ke ujung lain</string>

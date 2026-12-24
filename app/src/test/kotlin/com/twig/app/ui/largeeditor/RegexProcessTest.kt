@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.ComponentName
 import android.os.*
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -37,15 +39,34 @@ class RegexProcessTest {
         shadowOf(app).setBindServiceCallsOnServiceConnectedDirectly(true)
         shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, RegexWorkerService::class.java), service)
     }
+    @Test fun `count waits for highlighting to release the regex worker`() = runBlocking {
+        worker { _, _ -> fail() }
+        RegexProcess(app, AtomicBoolean(true)).use { highlight ->
+            highlight.connect()
+            RegexProcess(app, AtomicBoolean(true)).use { count ->
+                val job = launch { count.connect(waitForWorker = true) }
+                yield()
+                assertTrue(job.isActive)
+                highlight.close()
+                job.join()
+                assertFalse(job.isCancelled)
+            }
+        }
+    }
     @Test fun `bounded IPC forwards matches and only kills the worker on close`() {
         worker { data, reply ->
             val input = File(data.readString()!!); val output = File(data.readString()!!)
-            RegexWorkerService.evaluate(input, output, data.readString()!!, data.readString()!!)
+            RegexWorkerService.evaluate(input, output, data.readString()!!, data.readString()!!, data.readInt(), data.readInt() != 0)
             reply.writeString(null)
         }
         val process = RegexProcess(app, AtomicBoolean(true))
         try {
             runBlocking { process.connect() }
+            val hits = ArrayList<Pair<Int, Int>>()
+            process.first(listOf("foo foo foo", "foo"), "foo", "", 3, false) { line, start, _, _ ->
+                hits.add(line to start)
+            }
+            assertEquals(listOf(0 to 4), hits)
             val values = ArrayList<String>()
             process.batch(listOf("a=12", "b=3"), "([ab])=(\\d+)", "${'$'}2${'$'}1") { line, a, b, value -> values.add("$line:$a:$b:$value") }
             assertEquals(listOf("0:0:4:12a", "1:0:3:3b"), values)

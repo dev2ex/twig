@@ -1361,11 +1361,8 @@
     <string name="editor_find">検索</string>
     <string name="editor_search_empty">検索文字列を入力してください</string>
     <string name="editor_replacement">置換後の文字列</string>
-    <string name="editor_literal">プレーンテキスト</string>
-    <string name="editor_regex_lines">正規表現 · 行ごと</string>
-    <string name="editor_regex_range_unavailable">正規表現 · 複数行（256 KiB 超）</string>
-    <string name="editor_regex_range_limit">複数行の正規表現の上限は 256 KiB です。選択範囲を小さくするか、モードを切り替えてください。</string>
-    <string name="editor_regex_range">正規表現 · 複数行（最大 256 KiB）</string>
+    <string name="editor_regex">正規表現</string>
+    <string name="editor_regex_range_limit">複数行の正規表現の上限は 4 MiB です。選択範囲を小さくするか、モードを切り替えてください。</string>
     <string name="editor_preview">置換プレビュー</string>
     <string name="editor_replace_progress">バイト %1$d まで走査 · %2$d 件一致</string>
     <string name="editor_replace_summary">%1$d 件を置換します。元のバイト位置で最大 20 件のプレビューを表示中。確定すると、まとめて元に戻せる 1 回の編集として適用します。保存は別途行います。</string>
@@ -1375,7 +1372,6 @@
     <string name="editor_replace_one">置換して次を検索</string>
     <string name="editor_match_case">大文字と小文字を区別</string>
     <string name="editor_find_in_selection">選択範囲内を検索</string>
-    <string name="editor_search_mode">検索モード</string>
     <string name="editor_search_stale">ドキュメントが変更されました。置換する前に再検索してください。</string>
     <string name="editor_not_found">一致する箇所がありません</string>
     <string name="editor_search_wrapped">検索が反対側の端に折り返されました</string>

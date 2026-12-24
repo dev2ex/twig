@@ -163,8 +163,9 @@ class LargeEditorActivityTest {
                 assertTrue(shift.isSelected)
                 assertEquals(colors.fg, shift.currentTextColor)
                 pager.setCurrentItem(1, false)
-                await { buttons(pager).any { it.text == "{}" } }
-                assertEquals(colors.fg, buttons(pager).single { it.text == "{}" }.currentTextColor)
+                // SHIFT remains active, so the closing brace key displays its alternate symbol.
+                await { buttons(pager).any { it.text == "#" } }
+                assertEquals(colors.fg, buttons(pager).single { it.text == "#" }.currentTextColor)
                 pager.setCurrentItem(0, false)
             }
         } finally {
@@ -407,7 +408,7 @@ class LargeEditorActivityTest {
         await { activity.editor.windowText == "he中文😀lo\n" }
     }
 
-    private fun searchButton(label: Int) = buttons(activity.window.decorView as ViewGroup)
+    private fun searchButton(label: Int) = views(activity.window.decorView as ViewGroup)
         .single { it.contentDescription == activity.getString(label) }.performClick()
     private fun selectionToggle() = buttons(activity.window.decorView as ViewGroup)
         .single { it.contentDescription == activity.getString(R.string.editor_find_in_selection) } as android.widget.CheckBox
@@ -594,59 +595,31 @@ class LargeEditorActivityTest {
         await { activity.editor.currentSearchMatch == (20000L to 20008L) }
     }
 
-    @Test fun `cross line regex is disabled only for ranges over the limit`() {
+    private fun regexToggle() = buttons(activity.window.decorView as ViewGroup)
+        .single { it.contentDescription == activity.getString(R.string.editor_regex) } as android.widget.CheckBox
+
+    @Test fun `regex toggle validates only cross line queries against active scope`() {
         val intent = Intent(activity.intent)
         controller.pause().stop().destroy()
-        // Small source files use a UTF-16 editing document: 131073 ASCII characters
-        // exceed the regex byte limit even though the original UTF-8 file does not.
-        file.writeText("a".repeat(131073))
+        file.writeText("a".repeat(4 * 1024 * 1024 + 1))
         controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
         await { activity.editor.windowEnd > 0 && activity.editor.isEnabled }
         menu(R.string.editor_search)
-        fun regexItem(): android.view.MenuItem {
-            searchButton(R.string.editor_search_mode)
-            return org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.getItem(2)
-        }
-        val unavailable = regexItem()
-        assertFalse(unavailable.isEnabled)
-        assertEquals(activity.getString(R.string.editor_regex_range_unavailable), unavailable.title)
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().dismiss()
-
-        // The exact limit is allowed; the next UTF-16 character is not.
-        activity.editor.selectRange(0, 262144)
-        selectionScope(true)
-        assertTrue(regexItem().isEnabled)
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().dismiss()
-        activity.editor.selectRange(0, 262146)
-        selectionScope(true)
-        assertFalse(regexItem().isEnabled)
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().dismiss()
-
+        assertFalse(regexToggle().isChecked)
+        activity.findField.setText("foo\\nbar")
+        regexToggle().performClick()
+        await { activity.findField.error != null }
+        assertEquals(activity.getString(R.string.editor_regex_range_limit), activity.findField.error.toString())
         activity.editor.selectRange(0, 10)
         selectionScope(true)
-        assertTrue(regexItem().isEnabled)
-        val modes = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
-        modes.menu.performIdentifierAction(2, 0)
-        selectionScope(false)
-        assertNotNull(activity.findField.error)
-        assertFalse(regexItem().isEnabled)
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().dismiss()
-        selectionScope(true)
         assertNull(activity.findField.error)
-
-        // Other matching modes still allow the entire document.
-        searchButton(R.string.editor_search_mode)
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(0, 0)
         selectionScope(false)
-    }
-
-    @Test fun `cross line regex on a small file keeps the entire file scope`() {
-        menu(R.string.editor_search)
-        searchButton(R.string.editor_search_mode)
-        val popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
-        assertTrue(popup.menu.getItem(2).isEnabled)
-        popup.menu.performIdentifierAction(2, 0)
-        assertFalse(selectionToggle().isChecked)
+        await { activity.findField.error != null }
+        activity.findField.setText("foo.*bar")
+        assertNull(activity.findField.error)
+        assertTrue(regexToggle().isChecked)
+        regexToggle().performClick()
+        assertFalse(regexToggle().isChecked)
     }
 
     @Test fun `find directions wrap and replacing one match is undoable without saving`() {

@@ -1354,11 +1354,8 @@
     <string name="editor_find">Tìm</string>
     <string name="editor_search_empty">Nhập văn bản tìm kiếm</string>
     <string name="editor_replacement">Thay bằng</string>
-    <string name="editor_literal">Văn bản thuần</string>
-    <string name="editor_regex_lines">Biểu thức chính quy · mỗi dòng</string>
-    <string name="editor_regex_range_unavailable">Biểu thức chính quy · nhiều dòng (&gt;256 KiB)</string>
-    <string name="editor_regex_range_limit">Giới hạn biểu thức chính quy nhiều dòng: 256 KiB. Chọn phạm vi nhỏ hơn hoặc đổi chế độ.</string>
-    <string name="editor_regex_range">Biểu thức chính quy · nhiều dòng (tối đa 256 KiB)</string>
+    <string name="editor_regex">Biểu thức chính quy</string>
+    <string name="editor_regex_range_limit">Giới hạn biểu thức chính quy nhiều dòng: 4 MiB. Chọn phạm vi nhỏ hơn hoặc đổi chế độ.</string>
     <string name="editor_preview">Xem trước thay thế</string>
     <string name="editor_replace_progress">Đã quét đến byte %1$d · %2$d kết quả khớp</string>
     <string name="editor_replace_summary">%1$d thay thế. Tối đa 20 bản xem trước tại vị trí byte gốc. Xác nhận để áp dụng thành một lần chỉnh sửa có thể hoàn tác; lưu riêng.</string>
@@ -1368,7 +1365,6 @@
     <string name="editor_replace_one">Thay thế và tìm tiếp</string>
     <string name="editor_match_case">Phân biệt chữ hoa và chữ thường</string>
     <string name="editor_find_in_selection">Tìm trong vùng chọn</string>
-    <string name="editor_search_mode">Chế độ tìm kiếm</string>
     <string name="editor_search_stale">Tài liệu đã thay đổi. Tìm lại trước khi thay thế.</string>
     <string name="editor_not_found">Không tìm thấy kết quả khớp</string>
     <string name="editor_search_wrapped">Tìm kiếm quay vòng sang đầu bên kia</string>

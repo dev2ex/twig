@@ -15,13 +15,14 @@ import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import kotlinx.coroutines.sync.Mutex
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Owned by one batch operation. Bind on main; synchronous match IPC runs only on session IO. */
 internal class RegexProcess(private val context: Context, private val active: AtomicBoolean) : RegexRunner, Closeable {
-    companion object { private val inUse = AtomicBoolean(false) }
+    companion object { private val worker = Mutex() }
     private var ownsWorker = false
     private val handler = Handler(Looper.getMainLooper())
     private var connection: ServiceConnection? = null
@@ -31,12 +32,19 @@ internal class RegexProcess(private val context: Context, private val active: At
     private val directory = File(context.cacheDir, "large-editor").apply { mkdirs() }
     private val input = File.createTempFile("regex-input-", ".tmp", directory)
     private val output = File.createTempFile("regex-output-", ".tmp", directory)
-    suspend fun connect() = suspendCancellableCoroutine<Unit> { continuation ->
-        if (!inUse.compareAndSet(false, true)) {
-            continuation.resumeWithException(IllegalStateException("Another editor is using the regex worker"))
-            return@suspendCancellableCoroutine
+    suspend fun connect(waitForWorker: Boolean = false) {
+        // Highlighting and counting share one killable service. Wait without blocking the UI.
+        if (waitForWorker) worker.lock(this)
+        else check(worker.tryLock(this)) { "Another editor is using the regex worker" }
+        if (closed || !active.get()) {
+            worker.unlock(this)
+            throw kotlinx.coroutines.CancellationException("Regex request cancelled")
         }
         ownsWorker = true
+        bindWorker()
+    }
+
+    private suspend fun bindWorker() = suspendCancellableCoroutine<Unit> { continuation ->
         val timeout = Runnable {
             if (continuation.isActive) continuation.resumeWithException(IllegalStateException("Regex worker did not start"))
             close()
@@ -79,6 +87,14 @@ internal class RegexProcess(private val context: Context, private val active: At
         batch(listOf(text), pattern, replacement) { _, start, end, value -> emit(start, end, value) }
     }
     override fun batch(lines: List<String>, pattern: String, replacement: String, emit: (Int, Int, Int, String) -> Unit) {
+        execute(lines, pattern, replacement, -1, false, emit)
+    }
+    override fun first(lines: List<String>, pattern: String, replacement: String, from: Int, skipEmpty: Boolean,
+        emit: (Int, Int, Int, String) -> Unit) {
+        execute(lines, pattern, replacement, from, skipEmpty, emit)
+    }
+    private fun execute(lines: List<String>, pattern: String, replacement: String, from: Int, skipEmpty: Boolean,
+        emit: (Int, Int, Int, String) -> Unit) {
         check(active.get() && !closed) { "Replacement cancelled" }
         DataOutputStream(input.outputStream().buffered()).use { out ->
             out.writeInt(lines.size)
@@ -95,6 +111,7 @@ internal class RegexProcess(private val context: Context, private val active: At
         try {
             data.writeString(input.path); data.writeString(output.path)
             data.writeString(pattern); data.writeString(replacement)
+            data.writeInt(from); data.writeInt(if (skipEmpty) 1 else 0)
             check(service.transact(RegexWorkerService.MATCH, data, reply, 0))
             check(!timedOut.get()) { "Regex timed out" }
             reply.readString()?.let { error(it) }
@@ -120,7 +137,7 @@ internal class RegexProcess(private val context: Context, private val active: At
         closed = true; terminate()
         connection?.let { runCatching { context.unbindService(it) } }; connection = null
         input.delete(); output.delete()
-        if (ownsWorker) { ownsWorker = false; inUse.set(false) }
+        if (ownsWorker) { ownsWorker = false; worker.unlock(this) }
     }
     private object JavaLimits { const val MAX_UTF8_REPLACEMENT = 4 * 1024 * 1024 }
 }

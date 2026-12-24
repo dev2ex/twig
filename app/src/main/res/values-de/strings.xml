@@ -1326,11 +1326,7 @@
     <string name="editor_find">Suchen</string>
     <string name="editor_search_empty">Suchtext eingeben</string>
     <string name="editor_replacement">Ersetzen mit</string>
-    <string name="editor_literal">Klartext</string>
-    <string name="editor_regex_lines">Regex · pro Zeile</string>
-    <string name="editor_regex_range_unavailable">Regex · zeilenübergreifend (&gt;256 KiB)</string>
-    <string name="editor_regex_range_limit">Limit für zeilenübergreifendes Regex: 256 KiB. Wähle einen kleineren Bereich oder wechsle den Modus.</string>
-    <string name="editor_regex_range">Regex · zeilenübergreifend (max. 256 KiB)</string>
+    <string name="editor_regex_range_limit">Limit für zeilenübergreifendes Regex: 4 MiB. Wähle einen kleineren Bereich oder wechsle den Modus.</string>
     <string name="editor_preview">Ersetzungsvorschau</string>
     <string name="editor_replace_progress">Bis Byte %1$d durchsucht · %2$d Treffer</string>
     <string name="editor_replace_summary">%1$d Ersetzungen. Bis zu 20 Vorschauen an ursprünglichen Bytepositionen. Bestätige, um sie als eine rückgängig machbare Änderung anzuwenden; separat speichern.</string>
@@ -1340,7 +1336,6 @@
     <string name="editor_replace_one">Ersetzen und weitersuchen</string>
     <string name="editor_match_case">Groß-/Kleinschreibung beachten</string>
     <string name="editor_find_in_selection">In Auswahl suchen</string>
-    <string name="editor_search_mode">Suchmodus</string>
     <string name="editor_search_stale">Dokument geändert. Vor dem Ersetzen erneut suchen.</string>
     <string name="editor_not_found">Keine Treffer</string>
     <string name="editor_search_wrapped">Die Suche wurde am anderen Ende fortgesetzt.</string>

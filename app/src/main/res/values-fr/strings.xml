@@ -1326,11 +1326,7 @@
     <string name="editor_find">Rechercher</string>
     <string name="editor_search_empty">Saisissez un texte à rechercher</string>
     <string name="editor_replacement">Remplacer par</string>
-    <string name="editor_literal">Texte brut</string>
-    <string name="editor_regex_lines">Regex · par ligne</string>
-    <string name="editor_regex_range_unavailable">Regex · multiligne (&gt;256 KiB)</string>
-    <string name="editor_regex_range_limit">Limite des regex multilignes : 256 KiB. Sélectionnez une plage plus petite ou changez de mode.</string>
-    <string name="editor_regex_range">Regex · multiligne (max 256 KiB)</string>
+    <string name="editor_regex_range_limit">Limite des regex multilignes : 4 MiB. Sélectionnez une plage plus petite ou changez de mode.</string>
     <string name="editor_preview">Aperçu des remplacements</string>
     <string name="editor_replace_progress">Octet %1$d analysé · %2$d correspondances</string>
     <string name="editor_replace_summary">%1$d remplacements. Jusqu’à 20 aperçus aux positions d’octets d’origine. Confirmez pour appliquer en une seule modification annulable ; enregistrez séparément.</string>
@@ -1340,7 +1336,6 @@
     <string name="editor_replace_one">Remplacer et rechercher la suivante</string>
     <string name="editor_match_case">Respecter la casse</string>
     <string name="editor_find_in_selection">Rechercher dans la sélection</string>
-    <string name="editor_search_mode">Mode de recherche</string>
     <string name="editor_search_stale">Le document a changé. Recherchez à nouveau avant de remplacer.</string>
     <string name="editor_not_found">Aucune correspondance</string>
     <string name="editor_search_wrapped">La recherche a repris à l’autre extrémité</string>

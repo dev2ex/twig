@@ -1360,11 +1360,8 @@
     <string name="editor_find">검색</string>
     <string name="editor_search_empty">검색어를 입력하세요</string>
     <string name="editor_replacement">바꿀 내용</string>
-    <string name="editor_literal">일반 텍스트</string>
-    <string name="editor_regex_lines">정규식 · 줄마다</string>
-    <string name="editor_regex_range_unavailable">정규식 · 여러 줄 (256 KiB 초과)</string>
-    <string name="editor_regex_range_limit">여러 줄 정규식은 최대 256 KiB입니다. 선택 범위를 줄이거나 모드를 전환하세요.</string>
-    <string name="editor_regex_range">정규식 · 여러 줄 (최대 256 KiB)</string>
+    <string name="editor_regex">정규식</string>
+    <string name="editor_regex_range_limit">여러 줄 정규식은 최대 4 MiB입니다. 선택 범위를 줄이거나 모드를 전환하세요.</string>
     <string name="editor_preview">바꾸기 미리보기</string>
     <string name="editor_replace_progress">바이트 %1$d까지 검색 · 일치 %2$d개</string>
     <string name="editor_replace_summary">%1$d개를 바꿉니다. 원래 바이트 위치 기준으로 최대 20개를 미리 표시합니다. 확인하면 한 번에 실행 취소할 수 있는 편집으로 적용하며 저장은 별도입니다.</string>
@@ -1374,7 +1371,6 @@
     <string name="editor_replace_one">바꾸고 다음 찾기</string>
     <string name="editor_match_case">대소문자 구분</string>
     <string name="editor_find_in_selection">선택 영역에서 찾기</string>
-    <string name="editor_search_mode">검색 모드</string>
     <string name="editor_search_stale">문서가 변경되었습니다. 바꾸기 전에 다시 검색하세요.</string>
     <string name="editor_not_found">일치하는 항목 없음</string>
     <string name="editor_search_wrapped">검색이 반대쪽 끝으로 넘어갔습니다</string>

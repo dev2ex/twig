@@ -139,10 +139,19 @@ class BatchReplaceTest {
     @Test fun `non overlapping replacement does not rescan inserted text`() {
         run("aaaaa", ReplaceRequest("aa", "aaa")) { _, r -> assertEquals("aaaaaaa", r.snapshot.text()); assertEquals(2L, r.count) }
     }
+    @Test fun `regex mode detects line breaks and respects escaped literals`() {
+        for (pattern in listOf("foo\\nbar", "a\nb", "(?is:.*)", "[\\s\\S]", "[^x]", "\\R", "\\Aabc")) {
+            assertEquals(pattern, ReplaceMode.REGEX_RANGE, ReplaceMode.forRegex(pattern))
+        }
+        for (pattern in listOf("^foo.*$", "\\d+", "a\\\\nb", "\\Q[^a]\\E", "(?i)abc")) {
+            assertEquals(pattern, ReplaceMode.REGEX_LINES, ReplaceMode.forRegex(pattern))
+        }
+    }
     @Test fun `line and cross line limits reject rather than silently split`() {
         for (mode in listOf(ReplaceMode.REGEX_LINES, ReplaceMode.REGEX_RANGE)) {
+            val limit = if (mode == ReplaceMode.REGEX_RANGE) 4 * 1024 * 1024 else 256 * 1024
             assertThrows(IllegalArgumentException::class.java) {
-                run("a".repeat(BatchReplace.MAX_REGEX_BYTES + 1), ReplaceRequest("a", "x", mode)) { _, _ -> fail() }
+                run("a".repeat(limit + 1), ReplaceRequest("a", "x", mode)) { _, _ -> fail() }
             }
         }
     }

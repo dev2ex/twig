@@ -20,6 +20,19 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])
 class LargeEditorSessionTest {
+    @Test fun `cached regex navigation wraps only with complete results and skips current empty hits`() {
+        val first = com.twig.core.edit.TextMatch(2, 5, "")
+        val last = com.twig.core.edit.TextMatch(9, 9, "")
+        val index = LargeEditorSession.SearchIndex(1, listOf(first, last))
+        assertEquals(first to false, index.navigate(0, null, false, 2))
+        assertEquals(last to false, index.navigate(2, first, false, 2))
+        assertEquals(first to true, index.navigate(9, last, false, 2))
+        assertEquals(last to true, index.navigate(2, first, true, 2))
+        assertEquals(first to false, index.navigate(9, last, true, 2))
+        assertNull(index.navigate(9, last, false, 1))
+        assertNull(index.navigate(20, null, true, 1))
+    }
+
     private lateinit var directory: File
     private lateinit var file: File
     private lateinit var session: LargeEditorSession

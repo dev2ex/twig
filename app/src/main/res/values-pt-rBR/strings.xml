@@ -1343,11 +1343,7 @@
     <string name="editor_find">Pesquisar</string>
     <string name="editor_search_empty">Digite o texto de pesquisa</string>
     <string name="editor_replacement">Substituir por</string>
-    <string name="editor_literal">Texto simples</string>
-    <string name="editor_regex_lines">Regex · por linha</string>
-    <string name="editor_regex_range_unavailable">Regex · entre linhas (&gt;256 KiB)</string>
-    <string name="editor_regex_range_limit">Limite de regex entre linhas: 256 KiB. Selecione um intervalo menor ou troque de modo.</string>
-    <string name="editor_regex_range">Regex · entre linhas (máx. 256 KiB)</string>
+    <string name="editor_regex_range_limit">Limite de regex entre linhas: 4 MiB. Selecione um intervalo menor ou troque de modo.</string>
     <string name="editor_preview">Prévia das substituições</string>
     <string name="editor_replace_progress">Byte %1$d verificado · %2$d correspondências</string>
     <string name="editor_replace_summary">%1$d substituições. Até 20 prévias nas posições originais em bytes. Confirme para aplicar como uma única alteração que pode ser desfeita; salve separadamente.</string>
@@ -1357,7 +1353,6 @@
     <string name="editor_replace_one">Substituir e pesquisar a próxima</string>
     <string name="editor_match_case">Diferenciar maiúsculas e minúsculas</string>
     <string name="editor_find_in_selection">Pesquisar na seleção</string>
-    <string name="editor_search_mode">Modo de pesquisa</string>
     <string name="editor_search_stale">O documento mudou. Pesquise novamente antes de substituir.</string>
     <string name="editor_not_found">Nenhuma correspondência encontrada</string>
     <string name="editor_search_wrapped">A pesquisa voltou ao outro extremo</string>

@@ -1363,11 +1363,8 @@
     <string name="editor_find">搜索</string>
     <string name="editor_search_empty">请输入搜索内容</string>
     <string name="editor_replacement">替换为</string>
-    <string name="editor_literal">普通文本</string>
-    <string name="editor_regex_lines">正则 · 逐行</string>
-    <string name="editor_regex_range_unavailable">正则 · 跨行（超过 256 KiB）</string>
-    <string name="editor_regex_range_limit">跨行正则上限 256 KiB。请缩小选区或切换模式。</string>
-    <string name="editor_regex_range">正则 · 跨行（最多 256 KiB）</string>
+    <string name="editor_regex">正则</string>
+    <string name="editor_regex_range_limit">跨行正则上限 4 MiB。请缩小选区或关闭正则。</string>
     <string name="editor_preview">替换预览</string>
     <string name="editor_replace_progress">已扫描至字节 %1$d · 匹配 %2$d 处</string>
     <string name="editor_replace_summary">共 %1$d 处替换，最多预览 20 处（原字节偏移）。确认后作为一次可撤销修改应用；保存需另行操作。</string>
@@ -1377,7 +1374,6 @@
     <string name="editor_replace_one">替换并查找下一个</string>
     <string name="editor_match_case">区分大小写</string>
     <string name="editor_find_in_selection">在选区中查找</string>
-    <string name="editor_search_mode">查找模式</string>
     <string name="editor_search_stale">文档已修改，请重新查找后再替换。</string>
     <string name="editor_not_found">未找到匹配</string>
     <string name="editor_search_wrapped">已从另一端继续查找</string>

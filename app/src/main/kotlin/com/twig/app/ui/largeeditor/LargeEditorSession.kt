@@ -975,17 +975,34 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         checkDocumentSource()
         return match?.let { FoundMatch(revision, it) }
     }
-    fun searchMatchOffsets(request: ReplaceRequest, limit: Int, runner: RegexRunner,
-        active: () -> Boolean): List<Long> {
+    data class SearchIndex(val revision: Long, val matches: List<TextMatch>) {
+        fun navigate(caret: Long, current: TextMatch?, backwards: Boolean, limit: Int): Pair<TextMatch?, Boolean>? {
+            val from = if (current == null) caret else if (backwards) current.start else current.end
+            val index = if (backwards) matches.indexOfLast { it.end <= from && it != current }
+                else matches.indexOfFirst { it.start >= from && it != current }
+            if (matches.size > limit && (index < 0 || backwards && from >= matches.last().end)) return null
+            if (index >= 0) return matches[index] to false
+            return (if (backwards) matches.lastOrNull() else matches.firstOrNull()) to true
+        }
+    }
+
+    fun validateSearchIndex(index: SearchIndex) {
         check(editFailure == null)
         checkDocumentSource()
-        val offsets = ArrayList<Long>()
-        BatchReplace.scan(document.snapshot(), documentCharset, documentBom, request, runner, active) { start, _, _, _, _ ->
-            offsets.add(start)
-            offsets.size < limit
+        check(index.revision == document.revision) { "Search results changed" }
+    }
+
+    fun buildSearchIndex(request: ReplaceRequest, limit: Int, runner: RegexRunner,
+        active: () -> Boolean): SearchIndex {
+        check(editFailure == null)
+        checkDocumentSource()
+        val matches = ArrayList<TextMatch>()
+        BatchReplace.scan(document.snapshot(), documentCharset, documentBom, request, runner, active) { start, end, _, _, _ ->
+            matches.add(TextMatch(start, end, ""))
+            matches.size < limit
         }
         checkDocumentSource()
-        return offsets
+        return SearchIndex(document.revision, matches)
     }
 
     fun searchHighlights(request: ReplaceRequest, start: Long, end: Long, runner: RegexRunner,

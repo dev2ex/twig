@@ -1360,11 +1360,8 @@
     <string name="editor_find">खोजें</string>
     <string name="editor_search_empty">खोज टेक्स्ट दर्ज करें</string>
     <string name="editor_replacement">इससे बदलें</string>
-    <string name="editor_literal">सादा टेक्स्ट</string>
-    <string name="editor_regex_lines">रेगुलर एक्सप्रेशन · प्रति पंक्ति</string>
-    <string name="editor_regex_range_unavailable">रेगुलर एक्सप्रेशन · कई पंक्तियों में (&gt;256 KiB)</string>
-    <string name="editor_regex_range_limit">कई पंक्तियों वाले रेगुलर एक्सप्रेशन की सीमा: 256 KiB। छोटा दायरा चुनें या मोड बदलें।</string>
-    <string name="editor_regex_range">रेगुलर एक्सप्रेशन · कई पंक्तियों में (अधिकतम 256 KiB)</string>
+    <string name="editor_regex">रेगुलर एक्सप्रेशन</string>
+    <string name="editor_regex_range_limit">कई पंक्तियों वाले रेगुलर एक्सप्रेशन की सीमा: 4 MiB। छोटा दायरा चुनें या मोड बदलें।</string>
     <string name="editor_preview">प्रतिस्थापन झलक</string>
     <string name="editor_replace_progress">बाइट %1$d तक स्कैन · %2$d मिलान</string>
     <string name="editor_replace_summary">%1$d प्रतिस्थापन। मूल बाइट स्थितियों पर अधिकतम 20 झलकें। एक पूर्ववत करने योग्य संपादन के रूप में लागू करने की पुष्टि करें; अलग से सहेजें।</string>
@@ -1374,7 +1371,6 @@
     <string name="editor_replace_one">बदलें और अगला खोजें</string>
     <string name="editor_match_case">बड़े और छोटे अक्षरों में अंतर करें</string>
     <string name="editor_find_in_selection">चयन में खोजें</string>
-    <string name="editor_search_mode">खोज मोड</string>
     <string name="editor_search_stale">दस्तावेज़ बदल गया। बदलने से पहले फिर खोजें।</string>
     <string name="editor_not_found">कोई मिलान नहीं मिला</string>
     <string name="editor_search_wrapped">खोज दूसरे सिरे से जारी हुई</string>

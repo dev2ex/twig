@@ -23,7 +23,8 @@ class RegexWorkerService : Service() {
         } catch (_: Exception) { false }
 
         /** File protocol keeps both Binder transactions and heap use bounded, even for many matches. */
-        internal fun evaluate(input: File, output: File, pattern: String, replacement: String) {
+        internal fun evaluate(input: File, output: File, pattern: String, replacement: String,
+            from: Int = -1, skipEmpty: Boolean = false) {
             // Matcher.group(String) was added in API 26. Escaped dollars remain ordinary literals.
             if (android.os.Build.VERSION.SDK_INT < 26) {
                 var index = 0
@@ -35,25 +36,31 @@ class RegexWorkerService : Service() {
                     }
                 }
             }
-            require(input.length() <= com.twig.core.edit.BatchReplace.MAX_REGEX_BYTES * 3L + 4096)
+            require(input.length() <= com.twig.core.edit.BatchReplace.MAX_REGEX_RANGE_BYTES * 3L + 4096)
             var count = 0
             var size = 0L
             DataInputStream(input.inputStream().buffered()).use { source ->
                 val lines = source.readInt()
                 require(lines in 1..512)
                 DataOutputStream(output.outputStream().buffered()).use { out ->
-                    repeat(lines) { line ->
+                    for (line in 0 until lines) {
                         val n = source.readInt()
-                        require(n in 0..com.twig.core.edit.BatchReplace.MAX_REGEX_BYTES * 3)
+                        require(n in 0..com.twig.core.edit.BatchReplace.MAX_REGEX_RANGE_BYTES * 3)
                         val text = ByteArray(n).also { source.readFully(it) }.toString(Charsets.UTF_8)
-                        JavaRegexRunner.matches(text, pattern, replacement) { start, end, value ->
+                        val writeHit = { start: Int, end: Int, value: String ->
                             val bytes = value.toByteArray(Charsets.UTF_8)
                             size += 16L + bytes.size
                             require(++count <= MAX_MATCHES && size <= MAX_OUTPUT) { "Regex output exceeds the per-range limit" }
                             out.writeInt(line); out.writeInt(start); out.writeInt(end); out.writeInt(bytes.size); out.write(bytes)
                         }
+                        if (from < 0) JavaRegexRunner.matches(text, pattern, replacement, writeHit)
+                        else {
+                            JavaRegexRunner.first(listOf(text), pattern, replacement, if (line == 0) from else 0,
+                                line == 0 && skipEmpty) { _, start, end, value -> writeHit(start, end, value) }
+                            if (count > 0) break
+                        }
                     }
-                    check(source.read() == -1)
+                    if (from < 0) check(source.read() == -1)
                     out.writeInt(-1)
                 }
             }
@@ -70,7 +77,7 @@ class RegexWorkerService : Service() {
             try {
                 val dir = File(cacheDir, "large-editor").canonicalFile
                 require(input.parentFile == dir && output.parentFile == dir)
-                evaluate(input, output, pattern, replacement)
+                evaluate(input, output, pattern, replacement, data.readInt(), data.readInt() != 0)
                 reply!!.writeString(null)
             } catch (e: Exception) { reply!!.writeString(e.message ?: e.javaClass.simpleName) }
             catch (_: StackOverflowError) { reply!!.writeString("Regex exceeded the worker stack limit") }

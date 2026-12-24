@@ -30,7 +30,8 @@ object TextSearch {
         }
         var result: TextMatch? = null
         fun scan(start: Long, end: Long, excludeEnd: Boolean = false) {
-            BatchReplace.scan(source, charset, bom, request.copy(start = start, end = end), regex, active, progress) onHit@{ a, b, _, _, value ->
+            BatchReplace.scan(source, charset, bom, request.copy(start = start, end = end), regex, active, progress,
+                firstFrom = cursor.takeUnless { backwards }, skipEmptyAtStart = excludeZeroAt == cursor) onHit@{ a, b, _, _, value ->
                 if (a == b && a == excludeZeroAt) return@onHit !backwards
                 if (backwards) {
                     if (b <= cursor && (!excludeEnd || a < end)) result = TextMatch(a, b, value)
@@ -89,7 +90,7 @@ object TextSearch {
                     catch (_: IllegalArgumentException) { return emptyList() }
                 to = try { lineEnd(source, minOf(end, upper), upper, charset) }
                     catch (_: IllegalArgumentException) { return emptyList() }
-                if (to - from > BatchReplace.MAX_REGEX_BYTES) return emptyList()
+                if (to - from > BatchReplace.MAX_REGEX_RANGE_BYTES) return emptyList()
             }
             ReplaceMode.REGEX_RANGE -> { from = lower; to = upper }
         }

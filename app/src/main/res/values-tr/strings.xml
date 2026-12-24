@@ -1352,11 +1352,7 @@
     <string name="editor_find">Ara</string>
     <string name="editor_search_empty">Arama metnini girin</string>
     <string name="editor_replacement">Şununla değiştir</string>
-    <string name="editor_literal">Düz metin</string>
-    <string name="editor_regex_lines">Regex · satır başına</string>
-    <string name="editor_regex_range_unavailable">Regex · satırlar arası (&gt;256 KiB)</string>
-    <string name="editor_regex_range_limit">Satırlar arası regex sınırı: 256 KiB. Daha küçük bir aralık seçin veya modu değiştirin.</string>
-    <string name="editor_regex_range">Regex · satırlar arası (en fazla 256 KiB)</string>
+    <string name="editor_regex_range_limit">Satırlar arası regex sınırı: 4 MiB. Daha küçük bir aralık seçin veya modu değiştirin.</string>
     <string name="editor_preview">Değiştirme önizlemesi</string>
     <string name="editor_replace_progress">%1$d baytına kadar tarandı · %2$d eşleşme</string>
     <string name="editor_replace_summary">%1$d değiştirme. Özgün bayt konumlarında en fazla 20 önizleme. Tek adımda geri alınabilir bir değişiklik olarak uygulamak için onaylayın; ayrıca kaydedin.</string>
@@ -1366,7 +1362,6 @@
     <string name="editor_replace_one">Değiştir ve sonrakini bul</string>
     <string name="editor_match_case">Büyük/küçük harfe duyarlı</string>
     <string name="editor_find_in_selection">Seçimde ara</string>
-    <string name="editor_search_mode">Arama modu</string>
     <string name="editor_search_stale">Belge değişti. Değiştirmeden önce yeniden arayın.</string>
     <string name="editor_not_found">Eşleşme bulunamadı</string>
     <string name="editor_search_wrapped">Arama diğer uçtan devam etti</string>
