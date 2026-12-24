@@ -83,8 +83,8 @@ android {
         applicationId = "com.twig.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 340
-        versionName = "1.20.0-preview.1"
+        versionCode = 341
+        versionName = "1.20.0-preview.2"
         vectorDrawables.useSupportLibrary = true
         languages?.let { resourceConfigurations += it }
         // AGP rejects having both `ndk.abiFilters` and `splits.abi` set at once, so
