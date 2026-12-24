@@ -497,6 +497,7 @@
     <string name="editor_last_line">Sista raden %1$d</string>
 
     <!-- Hex editor -->
+    <string name="hex_copy_hex_compact">Kopiera Hex (utan mellanslag)</string>
     <string name="hex_search_hint_text">Sök text</string>
     <string name="hex_cmp_opening">Öppnar…</string>
     <string name="hex_cmp_scanning">Jämför bytes… %1$d%%</string>

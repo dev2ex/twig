@@ -1416,6 +1416,7 @@
     <string name="hex_search_hint_text">텍스트 검색</string>
     <string name="hex_search_hint_hex">16진수 바이트 (예: 4D 5A)</string>
     <string name="hex_copy_hex">Hex 복사</string>
+    <string name="hex_copy_hex_compact">Hex 복사 (공백 없이)</string>
     <string name="hex_copy_characters">문자 복사</string>
     <string name="hex_goto_address">주소로 이동</string>
     <string name="hex_address">주소</string>

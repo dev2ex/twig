@@ -1382,6 +1382,7 @@
     <string name="hex_search_hint_text">Cari teks</string>
     <string name="hex_search_hint_hex">Byte heksadesimal, mis. 4D 5A</string>
     <string name="hex_copy_hex">Salin Hex</string>
+    <string name="hex_copy_hex_compact">Salin Hex (tanpa spasi)</string>
     <string name="hex_copy_characters">Salin karakter</string>
     <string name="hex_goto_address">Ke alamat</string>
     <string name="hex_address">Alamat</string>

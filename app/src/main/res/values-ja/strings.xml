@@ -1417,6 +1417,7 @@
     <string name="hex_search_hint_text">文字列を検索</string>
     <string name="hex_search_hint_hex">16進数バイト（例：4D 5A）</string>
     <string name="hex_copy_hex">Hex をコピー</string>
+    <string name="hex_copy_hex_compact">Hex をコピー（空白なし）</string>
     <string name="hex_copy_characters">文字をコピー</string>
     <string name="hex_goto_address">アドレスに移動</string>
     <string name="hex_address">アドレス</string>

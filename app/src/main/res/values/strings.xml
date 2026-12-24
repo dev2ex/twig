@@ -1490,6 +1490,7 @@
     <string name="hex_search_hint_text">Search text</string>
     <string name="hex_search_hint_hex">Hex bytes, e.g. 4D 5A</string>
     <string name="hex_copy_hex">Copy Hex</string>
+    <string name="hex_copy_hex_compact">Copy Hex (no spaces)</string>
     <string name="hex_copy_characters">Copy characters</string>
     <string name="hex_goto_address">Go to address</string>
     <string name="hex_address">Address</string>

@@ -1420,6 +1420,7 @@
     <string name="hex_search_hint_text">بحث عن نص</string>
     <string name="hex_search_hint_hex">بايتات سداسية عشرية، مثل 4D 5A</string>
     <string name="hex_copy_hex">نسخ Hex</string>
+    <string name="hex_copy_hex_compact">نسخ Hex (بدون مسافات)</string>
     <string name="hex_copy_characters">نسخ الأحرف</string>
     <string name="hex_goto_address">الانتقال إلى عنوان</string>
     <string name="hex_address">العنوان</string>

@@ -1419,6 +1419,7 @@
     <string name="hex_search_hint_text">搜尋文本</string>
     <string name="hex_search_hint_hex">十六進位制位元組，如 4D 5A</string>
     <string name="hex_copy_hex">複製 Hex</string>
+    <string name="hex_copy_hex_compact">複製 Hex（無空格）</string>
     <string name="hex_copy_characters">複製字元</string>
     <string name="hex_goto_address">跳轉到位址</string>
     <string name="hex_address">位址</string>

@@ -1408,6 +1408,7 @@
     <string name="hex_search_hint_text">Metin ara</string>
     <string name="hex_search_hint_hex">Onaltılık baytlar, örn. 4D 5A</string>
     <string name="hex_copy_hex">Hex kopyala</string>
+    <string name="hex_copy_hex_compact">Hex kopyala (boşluksuz)</string>
     <string name="hex_copy_characters">Karakterleri kopyala</string>
     <string name="hex_goto_address">Adrese git</string>
     <string name="hex_address">Adres</string>

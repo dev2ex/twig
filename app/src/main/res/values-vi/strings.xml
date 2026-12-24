@@ -1410,6 +1410,7 @@
     <string name="hex_search_hint_text">Tìm văn bản</string>
     <string name="hex_search_hint_hex">Byte hệ 16, vd. 4D 5A</string>
     <string name="hex_copy_hex">Sao chép Hex</string>
+    <string name="hex_copy_hex_compact">Sao chép Hex (không có dấu cách)</string>
     <string name="hex_copy_characters">Sao chép ký tự</string>
     <string name="hex_goto_address">Đi đến địa chỉ</string>
     <string name="hex_address">Địa chỉ</string>

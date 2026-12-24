@@ -1416,6 +1416,7 @@
     <string name="hex_search_hint_text">टेक्स्ट खोजें</string>
     <string name="hex_search_hint_hex">हेक्स बाइट, जैसे 4D 5A</string>
     <string name="hex_copy_hex">Hex कॉपी करें</string>
+    <string name="hex_copy_hex_compact">Hex कॉपी करें (बिना रिक्त स्थान)</string>
     <string name="hex_copy_characters">अक्षर कॉपी करें</string>
     <string name="hex_goto_address">पते पर जाएँ</string>
     <string name="hex_address">पता</string>

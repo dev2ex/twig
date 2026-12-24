@@ -1419,6 +1419,7 @@
     <string name="hex_search_hint_text">搜索文本</string>
     <string name="hex_search_hint_hex">十六进制字节，如 4D 5A</string>
     <string name="hex_copy_hex">复制 Hex</string>
+    <string name="hex_copy_hex_compact">复制 Hex（无空格）</string>
     <string name="hex_copy_characters">复制字符</string>
     <string name="hex_goto_address">跳转到地址</string>
     <string name="hex_address">地址</string>

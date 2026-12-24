@@ -1382,6 +1382,7 @@
     <string name="hex_search_hint_text">Rechercher du texte</string>
     <string name="hex_search_hint_hex">Octets hexadécimaux, ex. 4D 5A</string>
     <string name="hex_copy_hex">Copier en Hex</string>
+    <string name="hex_copy_hex_compact">Copier en Hex (sans espaces)</string>
     <string name="hex_copy_characters">Copier les caractères</string>
     <string name="hex_goto_address">Aller à l’adresse</string>
     <string name="hex_address">Adresse</string>

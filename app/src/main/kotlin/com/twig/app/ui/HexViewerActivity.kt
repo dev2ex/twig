@@ -119,7 +119,7 @@ class HexViewerActivity : TwigActivity() {
         selection = HexSelection(this, b.list, pane,
             available = { ready && !busy && !saveAs.isSaving && !session.sourceConflict },
             editable = { session.writable && !session.sourceConflict },
-            copy = { start, end, hex -> copySelection(start, end, hex) },
+            copy = { start, end, format -> copySelection(start, end, format) },
             edit = { start, end, hex -> editRange(start, end - start, textMode = !hex) },
             changed = { syncBar() })
         wireSearchBar()
@@ -723,16 +723,22 @@ class HexViewerActivity : TwigActivity() {
         toast(getString(R.string.info_copied))
     }
 
-    private fun copySelection(start: Long, end: Long, hex: Boolean) {
+    private fun copySelection(start: Long, end: Long, format: HexCopyFormat) {
+        val hex = format != HexCopyFormat.CHARACTERS
+        val spaced = format == HexCopyFormat.HEX
         val count = end - start
-        val characters = if (hex) count * 3 - 1 else count
+        val characters = when (format) {
+            HexCopyFormat.HEX -> count * 3 - 1
+            HexCopyFormat.HEX_COMPACT -> count * 2
+            HexCopyFormat.CHARACTERS -> count
+        }
         if (characters > 256 * 1024) { toast(getString(R.string.editor_clipboard_limit)); return }
         operation({
             val bytes = readBytes(document.snapshot(), start, count.toInt())
-            if (hex) buildString(bytes.size * 3) {
+            if (hex) buildString(characters.toInt()) {
                 val digits = "0123456789ABCDEF"
                 for ((index, byte) in bytes.withIndex()) {
-                    if (index > 0) append(' ')
+                    if (spaced && index > 0) append(' ')
                     val value = byte.toInt() and 255
                     append(digits[value ushr 4]); append(digits[value and 15])
                 }

@@ -17,6 +17,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.twig.app.R
 import kotlin.math.abs
 
+internal enum class HexCopyFormat { HEX, HEX_COMPACT, CHARACTERS }
+
 /** Byte-based selection across recycled rows. Only visible rows participate in hit testing/drawing. */
 internal class HexSelection(
     private val activity: Activity,
@@ -24,7 +26,7 @@ internal class HexSelection(
     private val pane: HexPane,
     private val available: () -> Boolean,
     private val editable: () -> Boolean,
-    private val copy: (Long, Long, Boolean) -> Unit,
+    private val copy: (Long, Long, HexCopyFormat) -> Unit,
     private val edit: (Long, Long, Boolean) -> Unit,
     private val changed: () -> Unit,
 ) : RecyclerView.SimpleOnItemTouchListener() {
@@ -196,8 +198,9 @@ internal class HexSelection(
         if (mode == null) mode = activity.startActionMode(object : ActionMode.Callback2() {
             override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                 menu.add(0, 1, 0, R.string.hex_copy_hex).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                menu.add(0, 2, 1, R.string.hex_copy_characters).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                menu.add(0, 3, 2, R.string.viewer_edit)
+                menu.add(0, 4, 1, R.string.hex_copy_hex_compact)
+                menu.add(0, 2, 2, R.string.hex_copy_characters).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                menu.add(0, 3, 3, R.string.viewer_edit)
                 return true
             }
             override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
@@ -208,7 +211,11 @@ internal class HexSelection(
                 val range = pane.selection ?: return false
                 if (!available()) return true
                 when (item.itemId) {
-                    1, 2 -> copy(range.first, range.second, item.itemId == 1)
+                    1, 2, 4 -> copy(range.first, range.second, when (item.itemId) {
+                        1 -> HexCopyFormat.HEX
+                        4 -> HexCopyFormat.HEX_COMPACT
+                        else -> HexCopyFormat.CHARACTERS
+                    })
                     3 -> if (editable()) edit(range.first, range.second, hexColumn)
                     else -> return false
                 }

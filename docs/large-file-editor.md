@@ -277,6 +277,8 @@ A pinned column ruler above the main Hex list numbers byte columns in hexadecima
 It shares the rows' font, column widths and pair spacing, follows zoom/width changes and
 uses the muted offset color from the active editor theme. Scrolling leaves it fixed.
 
+Selection actions can copy hexadecimal bytes with or without spaces, or copy characters.
+
 The toolbar menu offers Go to address with a byte address and Hex/Dec/Oct choices (Hex by default).
 Switching bases converts valid input; Hex also accepts a `0x` prefix. Confirming scrolls to
 and selects the addressed byte in the current edited document. Invalid, overflowing and

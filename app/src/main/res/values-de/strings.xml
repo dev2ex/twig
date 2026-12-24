@@ -1382,6 +1382,7 @@
     <string name="hex_search_hint_text">Text suchen</string>
     <string name="hex_search_hint_hex">Hex-Bytes, z. B. 4D 5A</string>
     <string name="hex_copy_hex">Hex kopieren</string>
+    <string name="hex_copy_hex_compact">Hex kopieren (ohne Leerzeichen)</string>
     <string name="hex_copy_characters">Zeichen kopieren</string>
     <string name="hex_goto_address">Zu Adresse springen</string>
     <string name="hex_address">Adresse</string>
