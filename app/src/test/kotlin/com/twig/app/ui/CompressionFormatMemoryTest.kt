@@ -22,6 +22,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
+import com.twig.app.ui.pane.PaneFragment
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -40,11 +41,7 @@ class CompressionFormatMemoryTest {
             val pane = manager.findFragmentByTag("pane0") as PaneFragment
             val other = manager.findFragmentByTag("pane1") as PaneFragment
             ReflectionHelpers.setField(other.viewModel, "currentDir", XFile("file", folder.path, true))
-            ReflectionHelpers.callInstanceMethod<Unit>(pane, "performCompress",
-                ReflectionHelpers.ClassParameter.from(List::class.java,
-                    listOf(XFile("file", source.path, false, size = source.length()))),
-                ReflectionHelpers.ClassParameter.from(java.lang.Boolean.TYPE, true),
-                ReflectionHelpers.ClassParameter.from(java.lang.Boolean.TYPE, false))
+            pane.archiveActions.performCompress(listOf(XFile("file", source.path, false, size = source.length())))
             pane.childFragmentManager.executePendingTransactions()
             return ShadowDialog.getLatestDialog() as AlertDialog
         }

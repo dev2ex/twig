@@ -2,7 +2,7 @@ package com.twig.app
 
 import android.app.Application
 import android.content.Context
-import com.twig.app.ui.InstantIndexSearchState
+import com.twig.app.ui.index.InstantIndexSearchState
 import com.twig.core.FsRegistry
 import com.twig.fs.archive.SevenZFileSystem
 import com.twig.fs.archive.SingleFileSystem
@@ -16,9 +16,14 @@ class TwigApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The disposable regex process needs no filesystem registry, privileged access or UI state.
+        if (com.twig.app.ui.largeeditor.RegexWorkerService.workerProcess()) return
         registerActivityLifecycleCallbacks(ServerCertificateTrust)
         registerActivityLifecycleCallbacks(com.twig.app.ui.OperationFeedback)
         AppTheme.install(this)
+        // TODO(1.21): Temporary migration for website shortcuts pinned before the ui package split.
+        // Remove this refresh in 1.21.
+        com.twig.app.ui.website.WebsiteDialogs.refreshShortcuts(this)
         // Read the decoding priority list once into memory: subtitle / lyrics
         // callers don't carry a Context.
         // Also inject it into the core-fs hook — the media server's lyrics come
@@ -31,7 +36,7 @@ class TwigApp : Application() {
         Privileged.restore(this) // if root/Shizuku was on last time, reconnect it in the background (silently stay off on failure)
         // Terminal sessions outlive their Activity; the session list needs a Context so its foreground
         // service can follow it (see TermManager.attach / TerminalService).
-        com.twig.app.ui.TermManager.attach(this)
+        com.twig.app.ui.terminal.TermManager.attach(this)
     }
 
     companion object {

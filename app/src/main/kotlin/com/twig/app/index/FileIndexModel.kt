@@ -5,6 +5,7 @@ import com.twig.core.XFile
 import java.security.MessageDigest
 
 /** Persistent identity supplied by an adapter, never a session scheme or display label. */
+@ConsistentCopyVisibility
 data class FileIndexSource private constructor(val id: String) {
     init { require(id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' }) }
     companion object {

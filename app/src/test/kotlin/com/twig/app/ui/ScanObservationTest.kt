@@ -30,6 +30,11 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CancellationException
+import com.twig.app.ui.pane.DirStat
+import com.twig.app.ui.pane.TreemapScanner
+import com.twig.app.ui.pane.isScanRegularFile
+import com.twig.app.ui.pane.scanDirStat
+import com.twig.app.ui.pane.scanSearch
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34], shadows = [UnixOsShadow::class])

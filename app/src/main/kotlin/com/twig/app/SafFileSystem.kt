@@ -4,14 +4,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.webkit.MimeTypeMap
+import com.twig.app.share.ShareTreeLabels
 import com.twig.core.FileSystem
 import com.twig.core.FsException
+import com.twig.core.RandomOverwrite
+import com.twig.core.RandomOverwriteHandle
 import com.twig.core.RandomSource
 import com.twig.core.XFile
 import com.twig.core.isMutable
@@ -31,7 +36,7 @@ import java.io.OutputStream
  * Writes reuse [createFile] (createDocument first to get the URI, then openOutput) —
  * exactly the use case the core layer's createFile abstraction was built for.
  */
-class SafFileSystem(context: Context) : FileSystem {
+class SafFileSystem(context: Context) : FileSystem, RandomOverwrite {
 
     private val ctx = context.applicationContext
     private val resolver = ctx.contentResolver
@@ -75,7 +80,10 @@ class SafFileSystem(context: Context) : FileSystem {
         }
     }.getOrNull()
 
-    override fun list(dir: XFile): List<XFile> {
+    override fun list(dir: XFile): List<XFile> = listWithFlags(dir, null)
+
+    /** Forward provider capabilities without one extra query for each child. */
+    internal fun listWithFlags(dir: XFile, flags: MutableMap<String, Int>?): List<XFile> {
         val dirUri = Uri.parse(dir.path)
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
             dirUri, DocumentsContract.getDocumentId(dirUri),
@@ -88,11 +96,14 @@ class SafFileSystem(context: Context) : FileSystem {
             val mimeIdx = c.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
             val sizeIdx = c.getColumnIndexOrThrow(Document.COLUMN_SIZE)
             val lmIdx = c.getColumnIndexOrThrow(Document.COLUMN_LAST_MODIFIED)
+            val flagsIdx = c.getColumnIndex(Document.COLUMN_FLAGS)
             while (c.moveToNext()) {
                 val cid = c.getString(idIdx)
                 val mime = c.getString(mimeIdx)
                 val isDir = mime == Document.MIME_TYPE_DIR
                 val childUri = DocumentsContract.buildDocumentUriUsingTree(dirUri, cid)
+                val bits = if (flagsIdx < 0) -1 else c.getInt(flagsIdx)
+                flags?.put(childUri.toString(), if (write && flagsIdx >= 0) bits else 0)
                 out.add(
                     XFile(
                         scheme = SCHEME,
@@ -101,7 +112,7 @@ class SafFileSystem(context: Context) : FileSystem {
                         size = if (isDir) 0L else c.getLong(sizeIdx),
                         lastModified = c.getLong(lmIdx),
                         displayName = c.getString(nameIdx),
-                        canWrite = write && writableFlags(c.getColumnIndex(Document.COLUMN_FLAGS).let { if (it < 0) -1 else c.getInt(it) }),
+                        canWrite = write && writableFlags(bits),
                     ),
                 )
             }
@@ -114,30 +125,74 @@ class SafFileSystem(context: Context) : FileSystem {
         resolver.openInputStream(Uri.parse(file.path)) ?: throw FsException(s(R.string.err_read_failed, file.name))
 
     override fun openOutput(file: XFile, append: Boolean): OutputStream =
-        resolver.openOutputStream(Uri.parse(file.path), if (append) "wa" else "w")
+        resolver.openOutputStream(Uri.parse(file.path), if (append) "wa" else "wt")
             ?: throw FsException(s(R.string.err_write_failed, file.name))
 
-    /** Use positional reads for seekable files and reopen-and-skip for streamed documents. */
-    override fun openRandom(file: XFile): RandomSource {
-        val pfd = runCatching { resolver.openFileDescriptor(Uri.parse(file.path), "r") }.getOrNull()
-            ?: return super.openRandom(file)
-        try {
-            Os.lseek(pfd.fileDescriptor, 0, OsConstants.SEEK_CUR)
-        } catch (e: ErrnoException) {
-            runCatching { pfd.close() }
-            if (e.errno == OsConstants.ESPIPE) return super.openRandom(file)
-            throw e.rethrowAsIOException()
+    internal fun verifyWrittenSize(file: XFile, expected: Long) {
+        resolver.query(Uri.parse(file.path), arrayOf(Document.COLUMN_SIZE), null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(Document.COLUMN_SIZE)
+            if (column < 0 || !cursor.moveToFirst() || cursor.isNull(column)) return
+            val actual = cursor.getLong(column)
+            if (actual >= 0 && actual != expected) throw FsException(s(R.string.err_write_failed, file.name))
         }
-        val fis = java.io.FileInputStream(pfd.fileDescriptor)
-        return object : RandomSource {
-            private val ch = fis.channel
-            override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
-                ch.read(java.nio.ByteBuffer.wrap(buffer, offset, length), position)
-            override fun length(): Long = pfd.statSize.takeIf { it >= 0 } ?: file.size
-            override fun close() {
-                runCatching { fis.close() }
-                runCatching { pfd.close() }
+    }
+
+    /** Use positional reads for seekable files and reopen-and-skip for streamed documents. */
+    override fun openRandom(file: XFile): RandomSource =
+        resolver.openSeekableDocument(file) ?: super.openRandom(file)
+
+    private fun descriptorFlags(pfd: ParcelFileDescriptor): Int? {
+        if (Build.VERSION.SDK_INT >= 30) return Os.fcntlInt(pfd.fileDescriptor, OsConstants.F_GETFL, 0)
+        // F_GETFL only became public in API 30. Do not risk pwrite appending on an
+        // older system where the descriptor's actual flags cannot be established.
+        return runCatching {
+            java.io.File("/proc/self/fdinfo/${pfd.fd}").useLines { lines ->
+                lines.firstOrNull { it.startsWith("flags:") }?.substringAfter(':')?.trim()?.toIntOrNull(8)
             }
+        }.getOrNull()
+    }
+
+    /** A writable grant alone does not imply a seekable, non-appending descriptor.
+     * Proxy descriptors may support pwrite without supporting ftruncate. Never probe
+     * with a write, and keep every size-changing save on the replacement path.
+     */
+    override fun openOverwrite(file: XFile): RandomOverwriteHandle? {
+        if (!supportsEditing(file)) throw FsException(s(R.string.err_write_failed, file.name))
+        val pfd = try {
+            resolver.openFileDescriptor(Uri.parse(file.path), "rw")
+        } catch (_: java.io.FileNotFoundException) {
+            null // A stream-only provider can reject rw but accept w.
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } ?: return null
+        val fd = pfd.fileDescriptor
+        var accepted = false
+        try {
+            val flags = descriptorFlags(pfd) ?: return null
+            if (flags and OsConstants.O_ACCMODE != OsConstants.O_RDWR ||
+                flags and OsConstants.O_APPEND != 0 || !OsConstants.S_ISREG(Os.fstat(fd).st_mode)) return null
+            Os.lseek(fd, 0, OsConstants.SEEK_CUR)
+            accepted = true
+        } catch (e: ErrnoException) {
+            if (e.errno == OsConstants.ESPIPE || e.errno == OsConstants.EOPNOTSUPP) return null
+            throw e.rethrowAsIOException()
+        } finally {
+            if (!accepted) pfd.close()
+        }
+        return object : RandomOverwriteHandle {
+            override fun length() = Os.fstat(fd).st_size
+            override fun writeAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+                Os.pwrite(fd, buffer, offset, length, position)
+            override fun sync(): Boolean = try {
+                Os.fsync(fd)
+                true
+            } catch (e: ErrnoException) {
+                if (e.errno != OsConstants.EOPNOTSUPP) throw e.rethrowAsIOException()
+                false
+            }
+            override fun close() = pfd.close()
         }
     }
 
@@ -187,12 +242,16 @@ class SafFileSystem(context: Context) : FileSystem {
         }
 
     /** Content editing needs SUPPORTS_WRITE, not merely rename/delete capability. */
-    internal fun supportsEditing(file: XFile): Boolean = !file.isDir && runCatching {
+    internal fun supportsEditing(file: XFile): Boolean =
+        !file.isDir && documentFlags(file) and Document.FLAG_SUPPORTS_WRITE != 0
+
+    internal fun documentFlags(file: XFile): Int = runCatching {
         val uri = Uri.parse(file.path)
-        writableGrant(uri) && resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {
-            it.moveToFirst() && it.getInt(0) and Document.FLAG_SUPPORTS_WRITE != 0
-        } == true
-    }.getOrDefault(false)
+        if (!writableGrant(uri)) return 0
+        resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        } ?: 0
+    }.getOrDefault(0)
 
     private fun writableGrant(uri: Uri): Boolean = resolver.persistedUriPermissions.any { permission ->
         permission.isWritePermission && permission.uri.authority == uri.authority && runCatching {
@@ -277,7 +336,10 @@ class SafFileSystem(context: Context) : FileSystem {
                 (if (perm.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
             if (flags == 0) return false
             return runCatching { resolver.releasePersistableUriPermission(perm.uri, flags) }
-                .onSuccess { AndroidDataAccess.instance?.refresh() }.isSuccess
+                .onSuccess {
+                    ShareTreeLabels.forget(ctx, perm.uri)
+                    AndroidDataAccess.instance?.refresh()
+                }.isSuccess
         }
 
         private val PROJECTION = arrayOf(
@@ -306,3 +368,30 @@ class SafFileSystem(context: Context) : FileSystem {
  */
 fun XFile.isMovableSource(): Boolean = isMutable() && !SafFileSystem.isTreeRoot(this) &&
     AndroidDataAccess.instance?.isGrantRoot(this) != true
+
+internal fun android.content.ContentResolver.openSeekableDocument(file: XFile): RandomSource? {
+    val pfd = runCatching { openFileDescriptor(Uri.parse(file.path), "r") }.getOrNull()
+        ?: return null
+    try {
+        Os.lseek(pfd.fileDescriptor, 0, OsConstants.SEEK_CUR)
+    } catch (e: ErrnoException) {
+        runCatching { pfd.close() }
+        if (e.errno == OsConstants.ESPIPE) return null
+        throw e.rethrowAsIOException()
+    }
+    val fis = java.io.FileInputStream(pfd.fileDescriptor)
+    if (runCatching { fis.channel.position() }.isFailure) {
+        runCatching { fis.close() }; runCatching { pfd.close() }
+        return null
+    }
+    return object : RandomSource {
+        private val ch = fis.channel
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+            ch.read(java.nio.ByteBuffer.wrap(buffer, offset, length), position)
+        override fun length(): Long = pfd.statSize.takeIf { it >= 0 } ?: file.size
+        override fun close() {
+            runCatching { fis.close() }
+            runCatching { pfd.close() }
+        }
+    }
+}

@@ -19,6 +19,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
+import com.twig.app.ui.pane.PaneFragment
+import com.twig.app.ui.share.ShareTargetActivity
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "port", application = Application::class)

@@ -2,423 +2,373 @@ package com.twig.app.ui
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
 import android.os.Looper
-import android.os.Parcelable
-import android.util.SparseArray
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.Spinner
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.widget.Toolbar
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.Format
-import com.twig.app.Prefs
 import com.twig.app.R
-import com.twig.app.TextCodec
 import com.twig.app.TextEncodingStore
-import com.twig.core.FileSystem
+import com.twig.app.ui.largeeditor.LargeEditorSession
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
-import org.junit.After
+import org.junit.*
 import org.junit.Assert.*
-import org.junit.Before
-import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.nio.charset.Charset
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
+import com.twig.app.ui.share.PickerActivity
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [28, 34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TextViewerSaveAsTest {
     private lateinit var directory: File
     private lateinit var source: File
     private lateinit var controller: ActivityController<TextViewerActivity>
     private val activity get() = controller.get()
-    private val content get() = activity.findViewById<EditText>(R.id.content)
+    private val editor get() = activity.editor
+    private val session get() = ReflectionHelpers.getField<LargeEditorSession>(activity, "session")
     private val menu get() = activity.findViewById<Toolbar>(R.id.toolbar).menu as MenuBuilder
-
+    private val busy get() = ReflectionHelpers.getField<Boolean>(activity, "busy")
     @Before fun setup() {
         FsRegistry.register(LocalFileSystem())
         val context: android.content.Context = ApplicationProvider.getApplicationContext()
-        directory = File(context.cacheDir, "text-save-as-${UUID.randomUUID()}").apply { mkdirs() }
+        directory = File(context.cacheDir, "unified-ui-${UUID.randomUUID()}").apply { mkdirs() }
         source = File(directory, "original.txt")
     }
     @After fun cleanup() {
         if (::controller.isInitialized) controller.pause().stop().destroy()
         shadowOf(Looper.getMainLooper()).idle()
-        directory.deleteRecursively()
-        FsRegistry.unregister("text-opaque")
-        FsRegistry.unregister("html-preview-test")
+        directory.deleteRecursively(); FsRegistry.unregister("text-opaque")
     }
-
     private fun await(condition: () -> Boolean) {
-        repeat(400) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (condition()) return
-            Thread.sleep(5)
-        }
-        assertTrue("The asynchronous save/load did not finish", condition())
+        repeat(2000) { shadowOf(Looper.getMainLooper()).idle(); if (condition()) return; Thread.sleep(5) }
+        fail("Asynchronous editor operation did not finish: " + org.robolectric.shadows.ShadowLog.getLogsForTag("LargeEditor")
+            .joinToString { it.msg + ": " + it.throwable?.stackTraceToString() })
     }
-
-    private fun open(bytes: ByteArray, edit: Boolean = true, preview: Boolean = false, scheme: String = "file") {
+    private fun open(bytes: ByteArray, edit: Boolean = true) {
         source.writeBytes(bytes)
-        controller = Robolectric.buildActivity(TextViewerActivity::class.java,
-            Intent(ApplicationProvider.getApplicationContext(), TextViewerActivity::class.java)
-                .putExtra("scheme", scheme).putExtra("path", source.path).putExtra("name", source.name)
-                .putExtra("edit", edit).putExtra("preview", preview)).setup().visible()
-        await { !ReflectionHelpers.getField<Boolean>(activity, "loading") }
-        if (edit) assertTrue(ReflectionHelpers.getField<Boolean>(activity, "editMode"))
+        create(Intent(ApplicationProvider.getApplicationContext(), TextViewerActivity::class.java)
+            .putExtra("scheme", "file").putExtra("path", source.path).putExtra("name", source.name)
+            .putExtra("edit", edit).putExtra("preview", false))
     }
-
-    private fun chooseEncoding(name: String?) {
-        assertTrue(menu.performIdentifierAction(R.id.viewer_encoding, 0))
-        val dialog = latest()
-        val list = dialog.listView
-        val index = if (name == null) 0 else (1 until list.adapter.count).first {
-            list.adapter.getItem(it).toString() == name
-        }
-        list.performItemClick(list.adapter.getView(index, null, list), index, index.toLong())
-        shadowOf(Looper.getMainLooper()).idle()
+    private fun create(intent: Intent) {
+        controller = Robolectric.buildActivity(TextViewerActivity::class.java, intent).setup().visible()
+        await { session.sourceReady && !busy }
+        editor.layout(0, 0, 720, 320)
     }
-
-    private fun viewerAction(title: Int): Boolean =
-        menu.performItemAction((0 until menu.size()).map { menu.getItem(it) }
-            .single { it.title == activity.getString(title) }, 0)
-
-    @Test fun `large HTML preview streams first and prepares source only on request`() {
-        source = File(directory, "large page.html")
-        val tail = "<p>End of document</p></body></html>"
-        val head = "<!doctype html><html><body><!--".padEnd(8 * 1024 - 1, 'x')
-        val html = head + "中文" + "x".repeat(1024 * 1024) + "-->" + tail
-        val bytes = html.toByteArray()
-        val opens = AtomicInteger()
-        val stats = AtomicInteger()
-        val fileSystem = object : FileSystem by LocalFileSystem() {
-            override val scheme = "html-preview-test"
-            override fun openInput(file: XFile) = bytes.inputStream().also { opens.incrementAndGet() }
-            override fun stat(path: String): XFile {
-                stats.incrementAndGet()
-                return XFile(scheme, path, false, size = bytes.size.toLong())
-            }
-        }
-        FsRegistry.register(fileSystem)
-        open(bytes, edit = false, preview = true, scheme = fileSystem.scheme)
-
-        assertEquals(0, opens.get())
-        assertEquals(0, stats.get())
-        assertTrue(content.text.isEmpty())
-        val webView = activity.findViewById<WebView>(R.id.webview)
-        assertEquals(View.VISIBLE, webView.visibility)
-        val url = requireNotNull(shadowOf(webView).lastLoadedUrl)
-        val request = object : WebResourceRequest {
-            override fun getUrl(): Uri = Uri.parse(url)
-            override fun isForMainFrame() = true
-            override fun isRedirect() = false
-            override fun hasGesture() = false
-            override fun getMethod() = "GET"
-            override fun getRequestHeaders() = emptyMap<String, String>()
-        }
-        val response = requireNotNull(webView.webViewClient.shouldInterceptRequest(webView, request))
-        assertEquals("text/html", response.mimeType)
-        assertEquals("UTF-8", response.encoding)
-        assertEquals(html, response.data.bufferedReader().use { it.readText() })
-        assertEquals(1, opens.get())
-        assertEquals(0, stats.get())
-        assertTrue(content.text.isEmpty())
-
-        assertTrue(viewerAction(R.string.viewer_edit))
-        await { content.text.isNotEmpty() }
-        val limit = 1024 * 1024
-        val notice = activity.getString(R.string.viewer_too_large, Format.size(limit.toLong()))
-        assertEquals(String(bytes, 0, limit, Charsets.UTF_8) + "\n\n" + notice, content.text.toString())
-        val hierarchy = SparseArray<Parcelable>()
-        activity.window.decorView.saveHierarchyState(hierarchy)
-        assertNull(hierarchy.get(R.id.content))
-        assertTrue(ReflectionHelpers.getField<Boolean>(activity, "truncated"))
-        assertFalse(ReflectionHelpers.getField<Boolean>(activity, "editMode"))
-        assertEquals(View.GONE, webView.visibility)
-        assertEquals(2, opens.get())
-        assertEquals(1, stats.get())
-        activity.onBackPressed()
-        assertEquals(View.VISIBLE, webView.visibility)
-    }
-
-    @Test fun `HTML pencil loads editable source on first use`() {
-        source = File(directory, "editable.html")
-        val html = "<p>第一行</p>"
-        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
-        open(TextCodec.encode(html, Charsets.UTF_8, bom)!!, edit = false, preview = true)
-        assertTrue(content.text.isEmpty())
-
-        assertTrue(viewerAction(R.string.viewer_edit))
-        await { ReflectionHelpers.getField<Boolean>(activity, "editMode") }
-        assertEquals(html, content.text.toString())
-        assertArrayEquals(bom, ReflectionHelpers.getField<ByteArray>(activity, "fileBom"))
-        assertEquals(View.GONE, activity.findViewById<WebView>(R.id.webview).visibility)
-    }
-
-    @Test fun `manual UTF16 without BOM is remembered across opens and Auto clears the override`() {
-        val bytes = "第一行\n第二行".toByteArray(Charsets.UTF_16LE)
-        open(bytes, edit = false)
-        chooseEncoding("UTF-16LE")
-        await { content.text.toString() == "第一行\n第二行" }
-        val file = com.twig.core.XFile("file", source.path, false)
-        assertEquals(Charsets.UTF_16LE, TextEncodingStore.get(activity, file))
-        assertArrayEquals(bytes, source.readBytes())
-        controller.pause().stop().destroy()
-        open(bytes, edit = false)
-        assertEquals("第一行\n第二行", content.text.toString())
-        chooseEncoding(null)
-        await { !ReflectionHelpers.getField<Boolean>(activity, "loading") }
-        assertNull(TextEncodingStore.get(activity, file))
-        assertEquals(TextCodec.decode(bytes).text, content.text.toString())
-    }
-
-    @Test fun `invalid explicit decoding preserves the document and does not remember a choice`() {
-        open("hello".toByteArray(), edit = false)
-        chooseEncoding("UTF-16LE") // Odd byte count cannot be UTF-16.
-        await { !ReflectionHelpers.getField<Boolean>(activity, "loading") }
-        assertEquals("hello", content.text.toString())
-        assertEquals(Charsets.UTF_8, ReflectionHelpers.getField<Charset>(activity, "fileCharset"))
-        assertNull(TextEncodingStore.get(activity, com.twig.core.XFile("file", source.path, false)))
-    }
-
-    @Test fun `cancelled encoding switch preserves unsaved edits and original bytes`() {
+    @Test fun `system back protects edits and leaves clean edit mode first`() {
         open("original".toByteArray())
-        content.setText("unsaved")
-        chooseEncoding("UTF-16LE")
-        latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("unsaved", content.text.toString())
-        assertTrue(ReflectionHelpers.getField<Boolean>(activity, "dirty"))
-        assertEquals("original", source.readText())
-        assertNull(TextEncodingStore.get(activity, com.twig.core.XFile("file", source.path, false)))
-    }
-
-    @Test fun `confirmed reopen discards edits and keeps the editor visible`() {
-        open("original".toByteArray())
-        content.setText("unsaved")
-        chooseEncoding("UTF-8")
+        replace("changed")
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertFalse(activity.isFinishing)
+        assertEquals(activity.getString(R.string.editor_discard),
+            latest().findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString())
         latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        await { !ReflectionHelpers.getField<Boolean>(activity, "loading") }
-        assertEquals("original", content.text.toString())
-        assertFalse(ReflectionHelpers.getField<Boolean>(activity, "dirty"))
-        assertTrue(ReflectionHelpers.getField<Boolean>(activity, "editMode"))
-        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.scroll).visibility)
+        await { !busy && !editor.editable }
+        assertEquals("original", source.readText())
+        assertFalse(activity.isFinishing)
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertTrue(activity.isFinishing)
     }
 
-    @Test fun `manually reopened UTF16 file saves edits in UTF16 and keeps its remembered choice`() {
-        open("中文".toByteArray(Charsets.UTF_16LE), edit = false)
-        chooseEncoding("UTF-16LE")
-        await { content.text.toString() == "中文" }
-        ReflectionHelpers.callInstanceMethod<Unit>(activity, "enterEdit")
-        content.append("!")
-        assertTrue(menu.performIdentifierAction(R.id.viewer_save, 0))
-        await { !ReflectionHelpers.getField<Boolean>(activity, "saving") }
-        assertArrayEquals("中文!".toByteArray(Charsets.UTF_16LE), source.readBytes())
-        assertEquals(Charsets.UTF_16LE, TextEncodingStore.get(activity, com.twig.core.XFile("file", source.path, false)))
+    private fun replace(value: String) {
+        editor.action(android.R.id.selectAll)
+        assertTrue(editor.onCreateInputConnection(EditorInfo())!!.commitText(value, 1))
+        await { !busy && ReflectionHelpers.getField<Int>(activity, "pending") == 0 && editor.windowText == value }
     }
-
+    private fun latest() = ShadowDialog.getLatestDialog() as AlertDialog
     private fun views(view: View): List<View> = listOf(view) + if (view is ViewGroup)
         (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
+    @Test fun `clean source change reloads instead of offering overwrite`() {
+        open("before".toByteArray(), edit = false)
+        source.writeText("external change")
+        ReflectionHelpers.callInstanceMethod<Void>(activity, "checkExternalChange")
+        await { activity.isFinishing }
+        val reload = shadowOf(activity).nextStartedActivity
+        assertEquals(source.path, reload.getStringExtra("path"))
+        assertTrue(reload.hasExtra("reload_offset"))
+    }
+    @Test fun `dirty source conflict retains editor text and offers explicit overwrite`() {
+        open("before".toByteArray())
+        replace("accepted")
+        source.writeText("external change")
+        menu.performIdentifierAction(R.id.viewer_save, 0)
+        await { session.sourceConflict && (ShadowDialog.getLatestDialog() as? AlertDialog)?.isShowing == true }
+        assertFalse(activity.isFinishing); assertEquals("accepted", editor.windowText)
+        assertFalse(editor.editable)
+        latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val choices = latest().listView
+        val index = (0 until choices.adapter.count).first {
+            choices.adapter.getItem(it).toString() == activity.getString(R.string.editor_overwrite_external)
+        }
+        choices.performItemClick(choices.adapter.getView(index, null, choices), index, index.toLong())
+        await { !busy && latest().getButton(AlertDialog.BUTTON_POSITIVE).text == activity.getString(R.string.editor_overwrite_external) }
+        latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        await { !busy && !session.sourceConflict }
+        assertEquals("accepted", source.readText()); assertTrue(editor.editable)
+        assertFalse(session.document.dirty)
+    }
 
-    private fun latest() = ShadowDialog.getLatestDialog() as AlertDialog
+    @Test fun `rotation retains the visible dirty conflict window`() {
+        open("before".toByteArray())
+        replace("accepted")
+        source.writeText("external change")
+        menu.performIdentifierAction(R.id.viewer_save, 0)
+        await { session.sourceConflict && (ShadowDialog.getLatestDialog() as? AlertDialog)?.isShowing == true }
+        latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        controller.recreate().visible()
+        await { !busy && editor.windowText == "accepted" }
+        assertTrue(session.sourceConflict); assertTrue(session.document.dirty)
+        assertFalse(editor.editable)
+    }
+
+    private fun encodingPreview(name: String?) : AlertDialog {
+        assertTrue(menu.performIdentifierAction(R.id.viewer_encoding, 0))
+        val dialog = latest()
+        val spinner = views(dialog.window!!.decorView).filterIsInstance<Spinner>().single()
+        val index = if (name == null) 0 else (1 until spinner.count).first { spinner.getItemAtPosition(it).toString() == name }
+        spinner.setSelection(index)
+        shadowOf(Looper.getMainLooper()).idle()
+        // Wait for the exact queued preview after the selection listener has run.
+        kotlinx.coroutines.runBlocking { session.work { Unit }.await() }
+        shadowOf(Looper.getMainLooper()).idle()
+        return dialog
+    }
+    private fun reopen(name: String?) {
+        encodingPreview(name).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val next = shadowOf(activity).nextStartedActivity
+        assertNotNull(next)
+        controller.pause().stop().destroy()
+        create(next)
+    }
     private fun chooseName(name: String) {
         val dialog = latest()
         views(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText(name)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
     }
-    private fun chooseDirectory(destination: File) {
+    private fun chooseDirectory(destination: File, scheme: String = "file") {
         val started = shadowOf(activity).nextStartedActivityForResult
         assertEquals(PickerActivity::class.java.name, started.intent.component!!.className)
         shadowOf(activity).receiveResult(started.intent, Activity.RESULT_OK, Intent()
-            .putExtra(PickerActivity.EXTRA_PICKED_SCHEME, "file")
+            .putExtra(PickerActivity.EXTRA_PICKED_SCHEME, scheme)
             .putExtra(PickerActivity.EXTRA_PICKED_PATH, destination.path))
     }
-
-    @Test fun `HTML preview excludes hidden source from Activity saved state`() {
-        source = File(directory, "large.html")
-        val html = "<p>" + "a".repeat(530_000) + "</p>"
-        open(html.toByteArray(), edit = false, preview = true)
-        content.setText(html)
-
-        assertFalse(content.isSaveEnabled)
-        val hierarchy = SparseArray<Parcelable>()
-        activity.window.decorView.saveHierarchyState(hierarchy)
-        assertNull(hierarchy.get(R.id.content))
-        controller.saveInstanceState(Bundle())
-    }
-
-    @Test fun `HTML data download saves to a Twig directory without adopting the export`() {
-        source = File(directory, "original.html")
-        open("<html>Original</html>".toByteArray(), edit = false, preview = true)
-        val toggle = (0 until menu.size()).map { menu.getItem(it) }
-            .single { it.title == activity.getString(R.string.viewer_enable_javascript) }
-        assertTrue(menu.performItemAction(toggle, 0))
-        val web = activity.findViewById<WebView>(R.id.webview)
-        shadowOf(web).downloadListener.onDownloadStart(
-            "data:application/octet-stream;base64,AP8r", "", "attachment; filename=export.bin",
-            "application/octet-stream", 3,
-        )
-        await { ShadowDialog.getLatestDialog()?.isShowing == true }
-        chooseName("export.bin")
-        val destination = File(directory, "output").apply { mkdirs() }
-        chooseDirectory(destination)
-        val exported = File(destination, "export.bin")
-        await { exported.length() == 3L }
-        assertArrayEquals(byteArrayOf(0, -1, 43), exported.readBytes())
-        assertEquals(source.path, activity.intent.getStringExtra("path"))
-    }
-
-    @Test fun `save as preserves UTF8 BOM adopts the new file and later Save only changes that file`() {
-        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
-        val original = TextCodec.encode("original", Charsets.UTF_8, bom)!!
-        open(original)
-        val text = "edited\r\n第二行"
-        content.setText(text)
-        content.setSelection(2, 4)
-        assertTrue(menu.findItem(R.id.viewer_save_as).isVisible)
+    private fun offerSaveAs() {
         assertTrue(menu.performIdentifierAction(R.id.viewer_save_as, 0))
-        chooseName("copy.md")
+        await { !busy && latest().findViewById<View>(android.R.id.button1) != null }
+    }
+    @Test fun `ordinary open is read only until Edit and has no separate large editor entry`() {
+        open("hello".toByteArray(), false)
+        assertFalse(editor.editable)
+        assertTrue(editor.requestFocus())
+        assertNull(editor.onCreateInputConnection(EditorInfo()))
+        assertTrue(menu.performIdentifierAction(R.id.viewer_edit, 0)); assertTrue(editor.editable)
+        val ime = activity.getSystemService(InputMethodManager::class.java)
+        assertTrue(shadowOf(ime).isSoftInputVisible)
+        assertNotNull(editor.onCreateInputConnection(EditorInfo()))
+        assertFalse((0 until menu.size()).any { menu.getItem(it).title == activity.getString(R.string.editor_title) })
+    }
+    @Test fun `manual UTF16 without BOM is remembered and Auto clears the override`() {
+        val bytes = "第一行\n第二行".toByteArray(Charsets.UTF_16LE)
+        open(bytes, false); reopen("UTF-16LE")
+        assertEquals("第一行\n第二行", editor.windowText)
+        val file = XFile("file", source.path, false)
+        assertEquals(Charsets.UTF_16LE, TextEncodingStore.get(activity, file))
+        assertArrayEquals(bytes, source.readBytes())
+        reopen(null)
+        assertNull(TextEncodingStore.get(activity, file))
+    }
+    @Test fun `invalid explicit decoding cannot replace the currently open small document`() {
+        open("hello".toByteArray(), false)
+        val dialog = encodingPreview("UTF-16LE")
+        assertFalse(dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
+        assertEquals("hello", editor.windowText)
+        assertEquals(Charsets.UTF_8, session.charset)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+    }
+    @Test fun `cancelled encoding switch preserves unsaved edits and original bytes`() {
+        open("original".toByteArray()); replace("unsaved")
+        encodingPreview("UTF-8").getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("unsaved", editor.windowText); assertTrue(session.document.dirty)
+        assertEquals("original", source.readText())
+    }
+    @Test fun `saving manually restored text updates the undo baseline without rewriting`() {
+        open("original".toByteArray())
+        replace("temporary")
+        replace("original")
+        assertTrue(session.document.dirty)
+        menu.performIdentifierAction(R.id.viewer_save, 0)
+        await { !busy && !session.document.dirty }
+        assertTrue(session.document.undo())
+        assertTrue(session.document.dirty)
+        assertTrue(session.document.redo())
+        assertFalse(session.document.dirty)
+    }
+
+    @Test fun `UTF16 edits save in the remembered encoding`() {
+        open("中文".toByteArray(Charsets.UTF_16LE), false); reopen("UTF-16LE")
+        menu.performIdentifierAction(R.id.viewer_edit, 0); replace("中文!")
+        menu.performIdentifierAction(R.id.viewer_save, 0)
+        await { !busy && !session.document.dirty }
+        assertArrayEquals("中文!".toByteArray(Charsets.UTF_16LE), source.readBytes())
+    }
+    @Test fun `save as preserves BOM selection and undo and subsequent saves target the adopted copy`() {
+        val bom = byteArrayOf(-17, -69, -65)
+        val original = bom + "original".toByteArray()
+        open(original); replace("edited\r\n第二行")
+        editor.selectRange(4, 8)
+        offerSaveAs(); chooseName("copy.md")
         val destination = File(directory, "destination").apply { mkdirs() }
         chooseDirectory(destination)
         val copy = File(destination, "copy.md")
-        await { activity.intent.getStringExtra("path") == copy.path }
+        await { !busy && activity.intent.getStringExtra("path") == copy.path }
         assertArrayEquals(original, source.readBytes())
-        assertArrayEquals(TextCodec.encode(text, Charsets.UTF_8, bom), copy.readBytes())
-        assertEquals(destination.path, activity.intent.getStringExtra("save_parent"))
-        assertEquals("copy.md", activity.findViewById<Toolbar>(R.id.toolbar).title)
-        assertTrue(ReflectionHelpers.getField<Boolean>(activity, "isMarkdown"))
-        assertFalse(ReflectionHelpers.getField<Boolean>(activity, "dirty"))
-        assertEquals(2, content.selectionStart)
-        assertEquals(4, content.selectionEnd)
-        content.append("!")
-        assertTrue(menu.performIdentifierAction(R.id.viewer_save, 0))
-        val expected = TextCodec.encode("$text!", Charsets.UTF_8, bom)!!
-        await { !ReflectionHelpers.getField<Boolean>(activity, "saving") && copy.exists() && copy.readBytes().contentEquals(expected) }
+        assertArrayEquals(bom + "edited\r\n第二行".toByteArray(), copy.readBytes())
+        assertEquals(4L to 8L, editor.selectedBytes)
+        assertTrue(session.document.canUndo)
+        replace("new content")
+        menu.performIdentifierAction(R.id.viewer_save, 0)
+        await { !busy && !session.document.dirty }
+        assertArrayEquals(bom + "new content".toByteArray(), copy.readBytes())
         assertArrayEquals(original, source.readBytes())
     }
-
-    @Test fun `legacy encoding is preserved and conversion consent applies only after successful save as`() {
-        val context: android.content.Context = ApplicationProvider.getApplicationContext()
-        val previous = Prefs.textCharsets(context)
-        val charset = Charset.forName("windows-1252")
-        Prefs.setTextCharsets(context, listOf(charset.name()))
-        TextCodec.load(context)
-        try {
-            val original = TextCodec.encode("café", charset, null)!!
-            open(original)
-            assertEquals(charset, ReflectionHelpers.getField<Charset>(activity, "fileCharset"))
-            content.setText("café edited")
-            assertTrue(menu.performIdentifierAction(R.id.viewer_save_as, 0))
-            chooseName("legacy.txt")
-            chooseDirectory(directory)
-            val legacy = File(directory, "legacy.txt")
-            await { activity.intent.getStringExtra("path") == legacy.path }
-            assertArrayEquals(TextCodec.encode("café edited", charset, null), legacy.readBytes())
-            assertEquals(charset, ReflectionHelpers.getField<Charset>(activity, "fileCharset"))
-            content.setText("café😀")
-            assertTrue(menu.performIdentifierAction(R.id.viewer_save_as, 0))
-            latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            shadowOf(Looper.getMainLooper()).idle()
-            latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-            shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(charset, ReflectionHelpers.getField<Charset>(activity, "fileCharset"))
-            assertTrue(ReflectionHelpers.getField<Boolean>(activity, "dirty"))
-            assertEquals(legacy.path, activity.intent.getStringExtra("path"))
-            assertTrue(menu.performIdentifierAction(R.id.viewer_save_as, 0))
-            latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            shadowOf(Looper.getMainLooper()).idle()
-            chooseName("utf8.txt")
-            chooseDirectory(directory)
-            val copy = File(directory, "utf8.txt")
-            await { activity.intent.getStringExtra("path") == copy.path }
-            assertArrayEquals("café😀".toByteArray(Charsets.UTF_8), copy.readBytes())
-            assertEquals(Charsets.UTF_8, ReflectionHelpers.getField<Charset>(activity, "fileCharset"))
-            assertArrayEquals(original, source.readBytes())
-        } finally { Prefs.setTextCharsets(context, previous); TextCodec.load(context) }
+    @Test fun `conversion consent changes the encoding only after successful save as`() {
+        open("café".toByteArray(Charset.forName("windows-1252")))
+        reopen("windows-1252")
+        replace("café😀")
+        menu.performIdentifierAction(R.id.viewer_save_as, 0)
+        await { !busy && latest().getButton(AlertDialog.BUTTON_POSITIVE).text == activity.getString(R.string.viewer_save_as_utf8) }
+        latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        await { !busy }
+        latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Charset.forName("windows-1252"), session.charset)
+        assertTrue(session.document.dirty)
+        menu.performIdentifierAction(R.id.viewer_save_as, 0)
+        await { !busy && latest().getButton(AlertDialog.BUTTON_POSITIVE).text == activity.getString(R.string.viewer_save_as_utf8) }
+        latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); await { !busy }
+        chooseName("utf8.txt"); chooseDirectory(directory)
+        val copy = File(directory, "utf8.txt")
+        await { !busy && activity.intent.getStringExtra("path") == copy.path }
+        assertArrayEquals("café😀".toByteArray(), copy.readBytes())
+        assertEquals(Charsets.UTF_8, session.charset)
     }
-
-    @Test fun `later saves retain opaque parent and adopt replacement document identities`() {
+    @Test fun `oversized Cut preserves the clipboard and selection while Delete remains one undoable operation`() {
+        val value = "x".repeat(300000)
+        open(value.toByteArray())
+        val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, "sentinel"))
+        editor.action(android.R.id.selectAll)
+        val range = editor.selectedBytes
+        editor.action(android.R.id.cut)
+        await { !busy }
+        assertEquals(range, editor.selectedBytes)
+        assertEquals("sentinel", clipboard.primaryClip!!.getItemAt(0).text.toString())
+        assertFalse(session.document.canUndo)
+        editor.onKeyDown(android.view.KeyEvent.KEYCODE_DEL, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL))
+        await { !busy && session.document.size == 0L }
+        assertEquals(value, source.readText())
+        val undo = (0 until menu.size()).map { menu.getItem(it) }.single { it.title == activity.getString(R.string.editor_undo) }
+        menu.performItemAction(undo, 0)
+        await { !busy && session.document.size == value.length * 2L }
+        assertFalse(session.document.canUndo)
+    }
+    @Test fun `oversized committed paste leaves the full selection and original text intact`() {
         open("original".toByteArray())
-        val parent = com.twig.core.XFile("text-opaque", "opaque:directory", true)
-        val files = java.util.concurrent.ConcurrentHashMap<String, com.twig.core.XFile>()
-        val data = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
-        var nextId = 0
-        FsRegistry.register(object : com.twig.core.FileSystem by LocalFileSystem() {
-            override val scheme = parent.scheme
-            override fun resolve(path: String): com.twig.core.XFile = error("Opaque parents cannot be derived from paths")
-            override fun list(dir: com.twig.core.XFile): List<com.twig.core.XFile> {
-                check(dir.path == parent.path)
-                return files.values.toList()
+        editor.action(android.R.id.selectAll)
+        val range = editor.selectedBytes
+        editor.onCreateInputConnection(EditorInfo())!!.commitText("x".repeat(4194305), 1)
+        await { !busy }
+        assertEquals(range, editor.selectedBytes)
+        assertEquals("original", editor.windowText)
+        assertFalse(session.document.canUndo)
+        assertEquals("original", source.readText()); assertTrue(editor.editable)
+    }
+
+    @Test fun `rotation retains a cross-window selection and a queued composed replacement restores a valid caret`() {
+        val value = "line\n".repeat(20000)
+        open(value.toByteArray())
+        editor.action(android.R.id.selectAll)
+        val range = editor.selectedBytes
+        controller.recreate().visible(); await { !busy && session.initialized }
+        assertEquals(range, editor.selectedBytes)
+        val input = editor.onCreateInputConnection(EditorInfo())!!
+        input.setComposingText("ni", 1); input.commitText("你", 1); editor.finishComposition()
+        controller.recreate().visible()
+        await { !busy && editor.windowText == "你" }
+        assertEquals(2L, editor.caretByte)
+        editor.onCreateInputConnection(EditorInfo())!!.commitText("好", 1); editor.finishComposition()
+        await { ReflectionHelpers.getField<Int>(activity, "pending") == 0 && editor.windowText == "你好" }
+        assertEquals(value, source.readText())
+    }
+    private fun selectionMenu(): MenuBuilder = MenuBuilder(activity).also { editor.onSelectionMenu!!.invoke(it) {} }
+    private fun registerProcessor() {
+        val info = android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply {
+                packageName = "processor.test"; name = "processor.test.Process"; exported = true
+                nonLocalizedLabel = "Process selection"
             }
-            override fun exists(file: com.twig.core.XFile) = files.containsKey(file.path)
-            override fun createFile(dir: com.twig.core.XFile, name: String): com.twig.core.XFile {
-                check(dir.path == parent.path)
-                return com.twig.core.XFile(scheme, "opaque:document-${++nextId}", false, displayName = name)
-                    .also { files[it.path] = it }
-            }
-            override fun openOutput(file: com.twig.core.XFile, append: Boolean) = object : java.io.ByteArrayOutputStream() {
-                override fun close() { data[file.path] = toByteArray(); super.close() }
-            }
-            override fun delete(file: com.twig.core.XFile) { files.remove(file.path); data.remove(file.path) }
-            override fun rename(file: com.twig.core.XFile, newName: String): com.twig.core.XFile {
-                val bytes = data.remove(file.path)!!
-                files.remove(file.path)
-                return file.copy(path = "opaque:renamed-${++nextId}", displayName = newName).also {
-                    files[it.path] = it; data[it.path] = bytes
-                }
-            }
-        })
-        content.setText("copy")
-        assertTrue(menu.performIdentifierAction(R.id.viewer_save_as, 0))
-        chooseName("opaque.txt")
-        val started = shadowOf(activity).nextStartedActivityForResult
-        shadowOf(activity).receiveResult(started.intent, Activity.RESULT_OK, Intent()
-            .putExtra(PickerActivity.EXTRA_PICKED_SCHEME, parent.scheme)
-            .putExtra(PickerActivity.EXTRA_PICKED_PATH, parent.path))
-        await { activity.intent.getStringExtra("scheme") == parent.scheme }
-        for (suffix in listOf("1", "2")) {
-            val previous = activity.intent.getStringExtra("path")!!
-            content.append(suffix)
-            val expected = content.text.toString().toByteArray()
-            assertTrue(menu.performIdentifierAction(R.id.viewer_save, 0))
-            await { !ReflectionHelpers.getField<Boolean>(activity, "saving") && activity.intent.getStringExtra("path") != previous }
-            assertArrayEquals(expected, data[activity.intent.getStringExtra("path")!!])
         }
-        assertEquals(1, files.size)
+        shadowOf(activity.packageManager).addResolveInfoForIntent(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain"), info)
+    }
+    @Test fun `selection sharing exports the actual text and processor output requires the captured revision`() {
+        open("original".toByteArray()); editor.selectRange(0, 8)
+        var actions = selectionMenu()
+        actions.performIdentifierAction(R.id.editor_share_text, 0)
+        await { !busy }
+        val share = shadowOf(activity).nextStartedActivity.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals("orig", share.getStringExtra(Intent.EXTRA_TEXT))
+        registerProcessor(); actions = selectionMenu()
+        val processor = (0 until actions.size()).map { actions.getItem(it) }.single { it.groupId == R.id.editor_process_text }
+        actions.performItemAction(processor, 0); await { !busy }
+        val started = shadowOf(activity).nextStartedActivityForResult
+        assertEquals("orig", started.intent.getStringExtra(Intent.EXTRA_PROCESS_TEXT))
+        assertFalse(started.intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true))
+        shadowOf(activity).receiveResult(started.intent, Activity.RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, "NEW"))
+        await { !busy && editor.windowText == "NEWinal" }
+        editor.selectRange(0, 6); actions = selectionMenu()
+        actions.performItemAction((0 until actions.size()).map { actions.getItem(it) }.single { it.groupId == R.id.editor_process_text }, 0)
+        await { !busy }
+        val stale = shadowOf(activity).nextStartedActivityForResult
+        replace("changed")
+        shadowOf(activity).receiveResult(stale.intent, Activity.RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, "STALE"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("changed", editor.windowText)
         assertEquals("original", source.readText())
     }
 
-    @Test fun `cancelling directory selection keeps the current file and unsaved edits`() {
-        val original = "original".toByteArray()
-        open(original)
-        content.setText("unsaved")
-        assertTrue(menu.performIdentifierAction(R.id.viewer_save_as, 0))
-        chooseName("cancel.txt")
+    @Test fun `cancelling directory selection retains the document and original file`() {
+        open("original".toByteArray()); replace("unsaved")
+        offerSaveAs(); chooseName("cancel.txt")
         val started = shadowOf(activity).nextStartedActivityForResult
         shadowOf(activity).receiveResult(started.intent, Activity.RESULT_CANCELED, null)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(source.path, activity.intent.getStringExtra("path"))
-        assertEquals("unsaved", content.text.toString())
-        assertTrue(ReflectionHelpers.getField<Boolean>(activity, "dirty"))
-        assertArrayEquals(original, source.readBytes())
-        assertFalse(File(directory, "cancel.txt").exists())
+        assertEquals("unsaved", editor.windowText); assertTrue(session.document.dirty)
+        assertEquals("original", source.readText()); assertFalse(File(directory, "cancel.txt").exists())
     }
 }

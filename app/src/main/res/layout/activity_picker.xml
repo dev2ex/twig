@@ -62,7 +62,7 @@
             android:padding="10dp"
             android:text="@string/picker_confirm"
             android:textStyle="bold"
-            android:textColor="@color/primary"
+            android:textColor="?attr/twigPrimary"
             android:textSize="15sp"
             android:background="?attr/selectableItemBackgroundBorderless" />
     </LinearLayout>

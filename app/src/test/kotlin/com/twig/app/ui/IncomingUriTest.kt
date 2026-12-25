@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import com.twig.app.ui.share.IncomingUri
 
 /** What the exported entry points accept from other apps ([IncomingUri]). */
 @RunWith(RobolectricTestRunner::class)

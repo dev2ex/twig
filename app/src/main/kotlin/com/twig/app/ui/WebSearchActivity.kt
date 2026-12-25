@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import com.twig.app.SearchEngine
 import com.twig.app.TwigActivity
+import com.twig.app.ui.website.WebsiteActivity
 
 /** Handle the system search contract using Twig's provider, without re-entering the chooser. */
 class WebSearchActivity : TwigActivity() {

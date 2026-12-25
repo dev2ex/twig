@@ -86,6 +86,11 @@ in the task references below.
 ## Conventions
 
 - **Size first**: avoid heavyweight dependencies; measure APK impact before adding one.
+- **Code organization**: group code by responsibility and keep tightly coupled
+  state transitions together. Extend existing components when the feature fits.
+  Extract a component when it owns distinct state, a lifecycle or substantial
+  self-contained logic. Avoid splitting files to meet a line count, adding layers
+  of forwarding methods or widening visibility just to move code between files.
 - **Filesystem APIs**: `resolve()` navigates and may return an optimistic stub;
   `stat()` reads real metadata; `exists()` tests existence. For many entries in one
   directory, list once. Match paths rather than display names. Never interpret a
@@ -111,6 +116,8 @@ in the task references below.
   it in all supported locale directories. Omit locale entries identical to the
   default so Android can use the fallback. This includes helpers with a Context,
   such as `FileInfo`, `GitVfs` and `SafFileSystem`.
+- Group new string resources by feature in the default and localized files. Place
+  translations alongside the corresponding feature strings in each locale.
 - Native + English language labels (`language_zh`, `language_en`, etc.) are
   `translatable="false"` and live only in default `values/strings.xml`;
   `language_system` is translated. Keep `LanguagePref` and `xml/locales_config.xml`
@@ -133,6 +140,7 @@ in the task references below.
 | HTTP/WebDAV service, discovery, sharing scope, protocol behavior | [WiFi sharing](docs/engineering/wifi-sharing.md) |
 | Persistent filesystem observations, coverage, generations and planned integration | [Local file index](docs/engineering/local-file-index-design.md) |
 | SQLite consistency, limits, future editing boundaries | [SQLite browser](docs/sqlite-browser.md) |
+| Large-file editor architecture, encoding, search, saving and device checks | [Editor guide](docs/large-file-editor.md) |
 | User gestures and buttons | [English](docs/buttons-and-gestures.md) / [Chinese](docs/buttons-and-gestures.zh-CN.md) |
 
 ## Hard-won lessons — read before changing the matching area

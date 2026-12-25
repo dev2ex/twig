@@ -9,7 +9,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24"
-    android:tint="@color/primary">
+    android:tint="?attr/twigPrimary">
     <!-- Source directory, upper left -->
     <path android:fillColor="@android:color/white"
         android:pathData="M1.8,1.4h2.69l1.2,1.9h4.51a1.2,1.2 0 0,1 1.2,1.2v4.9a1.2,1.2 0 0,1 -1.2,1.2H1.8a1.2,1.2 0 0,1 -1.2,-1.2V2.6a1.2,1.2 0 0,1 1.2,-1.2z" />

@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+kotlin {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}
+
 android {
     namespace = "com.twig.fs.smb"
     compileSdk = 34
@@ -35,9 +39,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 }
 
 dependencies {
@@ -47,6 +48,11 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    System.getenv("TWIG_SMB_NATIVE_DIR")?.let { systemProperty("java.library.path", it) }
+    if (!System.getenv("TWIG_SMB_EDIT_TEST_HOST").isNullOrBlank()) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("SMB editor tests use an external disposable share") { true }
+    }
     if (!System.getenv("TWIG_SMB1_TEST_HOST").isNullOrBlank()) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("SMB1 live tests depend on an external fixture") { true }

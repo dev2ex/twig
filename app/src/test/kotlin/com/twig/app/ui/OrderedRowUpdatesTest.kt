@@ -6,6 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.twig.app.ui.pane.OrderedRowUpdates
+import com.twig.app.ui.pane.PaneViewModel
 
 class OrderedRowUpdatesTest {
     private fun folder(path: String, expanded: Boolean) =

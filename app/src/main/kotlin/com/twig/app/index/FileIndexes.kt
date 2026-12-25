@@ -12,7 +12,7 @@ import com.twig.app.PrivateSpace
 import com.twig.app.Privileged
 import com.twig.app.StorageVolumes
 import com.twig.app.secure.Secrets
-import com.twig.app.ui.IndexNameQuery
+import com.twig.app.ui.index.IndexNameQuery
 import com.twig.core.FsRegistry
 import com.twig.core.ListingState
 import com.twig.core.SearchSource

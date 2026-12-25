@@ -1,0 +1,5 @@
+Fix a Hex editor crash and preserve malformed UTF-8 bytes when editing.
+Edit large text files with a new native editor, regex find and replace, undo/redo, line jumps, and swipeable shortcut keys.
+Edit byte ranges in Hex, jump to an offset, and replace matches.
+Browse active Twig shares from Android’s file picker, with optional write access.
+Target Android 16 and improve Markdown and HTML preview search.

@@ -7,7 +7,7 @@
     android:paddingEnd="4dp"
     android:paddingBottom="4dp">
 
-    <com.twig.app.ui.SqliteGridView
+    <com.twig.app.ui.sqlite.SqliteGridView
         android:id="@+id/sqlite_grid"
         android:layout_width="match_parent"
         android:layout_height="280dp" />

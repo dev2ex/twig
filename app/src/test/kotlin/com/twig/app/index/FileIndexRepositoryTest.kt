@@ -791,7 +791,7 @@ class FileIndexRepositoryTest {
     @Test fun startupDoesNotReuseACompleteLookingRootWithAnInterruptedTask() {
         tree()
         repo.db.execSQL("UPDATE index_records SET state=? WHERE directory_id=?",
-            arrayOf(IndexAttempt.RUNNING.ordinal,directoryId("/")))
+            arrayOf<Number>(IndexAttempt.RUNNING.ordinal, directoryId("/")))
         store.close(); store=FileIndexStore(context,64L*1024*1024) { clock++ }; repo=store.open(source)
         assertEquals(IndexAttempt.INTERRUPTED,repo.candidate("/")!!.lastAttempt)
         assertEquals(IndexScanState.INTERRUPTED,repo.candidate("/")!!.scanState)

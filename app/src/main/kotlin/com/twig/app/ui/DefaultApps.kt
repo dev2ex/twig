@@ -27,6 +27,7 @@ import com.twig.core.XFile
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.twig.app.ui.pane.PaneViewModel
 
 private fun View.dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 

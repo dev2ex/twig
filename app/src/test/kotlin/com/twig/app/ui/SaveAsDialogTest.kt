@@ -30,6 +30,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.util.UUID
+import com.twig.app.ui.hex.HexByteSource
+import com.twig.app.ui.share.PickerActivity
+import com.twig.app.ui.sqlite.SqliteBlobDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

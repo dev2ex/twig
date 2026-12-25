@@ -12,7 +12,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.twig.app.R
 
 /** Status-bar-only fullscreen uses the cutout area in either orientation without an empty band.
- * Navigation and keyboard still have insets; normal mode is system-fitted. */
+ * Navigation and keyboard still have insets; normal mode reserves system bars and cutouts. */
 class StatusBarFullscreen(private val activity: Activity, private val root: View) {
     private var enabled = false
     private val background = root.background
@@ -23,8 +23,8 @@ class StatusBarFullscreen(private val activity: Activity, private val root: View
 
     init {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            if (enabled) {
-                val safe = contentInsets(insets, fullscreen = true, includeKeyboard = true)
+            if (enabled || Build.VERSION.SDK_INT >= 35) {
+                val safe = contentInsets(insets, fullscreen = enabled, includeKeyboard = true)
                 root.setPadding(left + safe.left, top + safe.top, right + safe.right, bottom + safe.bottom)
                 // Descendants must not apply a second copy of the insets already handled here.
                 WindowInsetsCompat.CONSUMED
@@ -40,7 +40,7 @@ class StatusBarFullscreen(private val activity: Activity, private val root: View
         if (fullscreen) root.setBackgroundColor(ContextCompat.getColor(activity, R.color.toolbar))
         else root.background = background
         configureWindow(activity, fullscreen)
-        if (!fullscreen) root.setPadding(left, top, right, bottom)
+        if (!fullscreen && Build.VERSION.SDK_INT < 35) root.setPadding(left, top, right, bottom)
         ViewCompat.requestApplyInsets(root)
     }
 
@@ -74,7 +74,7 @@ class StatusBarFullscreen(private val activity: Activity, private val root: View
                     else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
                 }
             }
-            WindowCompat.setDecorFitsSystemWindows(activity.window, fittedWhenNormal && !fullscreen)
+            WindowCompat.setDecorFitsSystemWindows(activity.window, fittedWhenNormal && !fullscreen && Build.VERSION.SDK_INT < 35)
             val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
             if (fullscreen) {
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

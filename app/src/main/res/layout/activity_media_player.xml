@@ -12,7 +12,7 @@
         android:layout_gravity="center" />
 
     <!-- Bitmap subtitle (PGS etc.) overlay, fills the screen, internally maps coordinates against the video display rectangle -->
-    <com.twig.app.ui.BitmapCueView
+    <com.twig.app.ui.player.BitmapCueView
         android:id="@+id/pgs_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
@@ -31,7 +31,7 @@
             android:layout_width="96dp"
             android:layout_height="96dp"
             android:src="@drawable/ic_audio"
-            android:tint="@color/accent"
+            android:tint="?attr/colorAccent"
             android:contentDescription="@null" />
 
         <TextView
@@ -178,7 +178,7 @@
              thumb travels strictly between the track ends: whole circle, and its edge lines up
              with the timestamps and the buttons. The negative margin gives the padding back to
              the track, and the vertical padding is the touch target, not decoration. -->
-        <com.twig.app.ui.EpisodeSeekBar
+        <com.twig.app.ui.player.EpisodeSeekBar
             android:id="@+id/seek"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

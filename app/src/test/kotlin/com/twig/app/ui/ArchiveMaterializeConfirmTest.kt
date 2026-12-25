@@ -28,6 +28,7 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
+import com.twig.app.ui.pane.PaneViewModel
 
 /**
  * Regression: expanding a tar nested inside a single-file compression layer (e.g. the

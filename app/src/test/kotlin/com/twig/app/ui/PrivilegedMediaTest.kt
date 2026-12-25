@@ -23,6 +23,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
+import com.twig.app.ui.player.AudioCache
+import com.twig.app.ui.player.MediaSources
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

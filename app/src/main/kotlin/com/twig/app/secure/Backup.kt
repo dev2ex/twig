@@ -170,6 +170,9 @@ object Backup {
                 put("ro", share.readOnly); put("port", share.port)
                 put("user", share.user); put("pass", share.password)
                 put("name", share.deviceName)
+                put("lan", share.lan)
+                put("saf", share.saf)
+                put("safRo", share.safReadOnly)
             },
         )
 
@@ -319,6 +322,9 @@ object Backup {
             ShareStore.save(
                 ctx,
                 cur.copy(
+                    lan = s.optBoolean("lan", cur.lan),
+                    saf = s.optBoolean("saf", cur.saf),
+                    safReadOnly = s.optBoolean("safRo", cur.safReadOnly),
                     readOnly = s.optBoolean("ro", cur.readOnly),
                     port = s.optInt("port", cur.port),
                     user = s.optString("user", cur.user),

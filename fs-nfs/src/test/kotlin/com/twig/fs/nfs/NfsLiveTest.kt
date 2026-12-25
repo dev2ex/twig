@@ -12,6 +12,48 @@ class NfsLiveTest {
     @Test fun nfs3RoundTrip() = roundTrip(3)
     @Test fun nfs4RoundTrip() = roundTrip(4)
 
+    @Test fun nfs3SelectiveEditor() = selectiveEditor(3)
+    @Test fun nfs4SelectiveEditor() = selectiveEditor(4)
+
+    private fun selectiveEditor(version: Int) {
+        val host = System.getenv("TWIG_NFS_TEST_HOST").orEmpty()
+        assumeTrue(host.isNotEmpty())
+        val fs = NfsFileSystem(host, System.getenv("TWIG_NFS_TEST_EXPORT") ?: "/export", version,
+            port = System.getenv("TWIG_NFS_TEST_PORT")?.toInt() ?: 2049)
+        fs.connect()
+        val dir = fs.mkdir(fs.root(), "editor-$version-${System.nanoTime()}")
+        val scratch = java.nio.file.Files.createTempDirectory("editor-nfs-").toFile()
+        try {
+            val initial = ByteArray(1024 * 1024 + 17) { (it % 251).toByte() }
+            val file = fs.createFile(dir, "selective.bin")
+            fs.openOutput(file, false).use { it.write(initial) }
+            fs.openRandomWrite(file).use { assertEquals(initial.size.toLong(), it.length()) }
+            assertArrayEquals(initial, fs.openInput(file).use { it.readBytes() })
+            com.twig.core.edit.RemoteEditFile(fs, fs.stat(file.path)!!, scratch).use { remote ->
+                com.twig.core.edit.EditSpool(scratch).use { history -> com.twig.core.edit.EditSpool(scratch).use { added ->
+                    val original = com.twig.core.edit.PreservedReader(remote, history)
+                    val doc = com.twig.core.edit.ByteDocument(original, added)
+                    fun save() {
+                        val plan = com.twig.core.edit.SavePlan.between(doc.savedSnapshot(), doc.snapshot())
+                        assertFalse(remote.prefersReplacement(plan))
+                        assertTrue(remote.saveInPlace(original, doc.snapshot(), plan, remote.stamp(), scratch).stableStorage)
+                        doc.markSaved(doc.snapshot())
+                    }
+                    doc.replace(700000, 4, byteArrayOf(1, 2, 3, 4)); save()
+                    assertArrayEquals(initial.copyOf().also { byteArrayOf(1, 2, 3, 4).copyInto(it, 700000) }, fs.openInput(file).use { it.readBytes() })
+                    doc.replace(doc.size, 0, byteArrayOf(8, 9)); save()
+                    assertEquals(initial.size + 2L, fs.stat(file.path)!!.size)
+                    doc.replace(doc.size - 1000, 1000, byteArrayOf()); save()
+                    assertEquals(initial.size - 998L, fs.stat(file.path)!!.size)
+                    doc.replace(doc.size - 100, 0, byteArrayOf(6, 7)); save()
+                    while (doc.undo()) save()
+                    assertArrayEquals(initial, fs.openInput(file).use { it.readBytes() })
+                    assertEquals(1, fs.list(dir).size)
+                } }
+            }
+        } finally { fs.delete(dir); fs.disconnect(); scratch.deleteRecursively() }
+    }
+
     private fun roundTrip(version: Int) {
         val host = System.getenv("TWIG_NFS_TEST_HOST").orEmpty()
         assumeTrue(host.isNotEmpty())

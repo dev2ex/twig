@@ -111,7 +111,7 @@ class ZipWriter(
             override fun write(b: Int) = out(b)
             override fun write(b: ByteArray, off: Int, len: Int) = out(b, off, len)
         }
-        val encStream = if (enc) ZipAes.EncryptStream(sink, password!!, ZipAes.STRENGTH_256) else null
+        val encStream = if (enc) ZipAes.EncryptStream(sink, password, ZipAes.STRENGTH_256) else null
         aes = encStream
         pipe = if (def == null) encStream ?: sink else DeflaterOutputStream(encStream ?: sink, def, 8192)
     }

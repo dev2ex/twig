@@ -24,6 +24,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import java.io.File
+import com.twig.app.ui.pane.PaneViewModel
 
 /** Exercise real encrypted repositories; substitute only the Android native decoder. */
 @Implements(value = NativeZstd::class, isInAndroidSdk = false)

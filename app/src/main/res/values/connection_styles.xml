@@ -10,7 +10,7 @@
         <item name="android:paddingBottom">2dp</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/action_text</item>
+        <item name="android:textColor">?attr/twigActionText</item>
     </style>
 
     <style name="ConnectionField" parent="TwigEditText">

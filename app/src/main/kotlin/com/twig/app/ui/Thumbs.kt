@@ -42,6 +42,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import com.twig.app.ui.player.MediaSources
 
 /**
  * Thumbnail engine: in-memory LruCache + on-disk cache (`cacheDir/thumbs`, 100 MB LRU cap).
@@ -328,6 +329,27 @@ object Thumbs {
      * already showing", not "wait for one to be generated". */
     fun cached(file: XFile): Bitmap? = mem.get(keyOf(file))
 
+    /** Read an existing thumbnail on a worker without starting generation. */
+    internal fun cachedThumbnail(ctx: Context, file: XFile): Bitmap? {
+        val key = keyOf(file)
+        return mem.get(key) ?: readDisk(ctx, key)
+    }
+
+    private val thumbnailListeners = mutableMapOf<String, MutableSet<(Bitmap) -> Unit>>()
+
+    /** Observe row thumbnail completion. Register and unsubscribe on the main thread. */
+    internal fun observeThumbnail(file: XFile, listener: (Bitmap) -> Unit): () -> Unit {
+        val key = keyOf(file)
+        thumbnailListeners.getOrPut(key) { mutableSetOf() }.add(listener)
+        mem.get(key)?.let(listener)
+        return {
+            thumbnailListeners[key]?.let { listeners ->
+                listeners.remove(listener)
+                if (listeners.isEmpty()) thumbnailListeners.remove(key)
+            }
+        }
+    }
+
     /** Whether this entry's source can provide its own cover (Jellyfin / Emby poster). */
     /** Source has its own cover (media-server poster); whether a directory produces an image and whether a file uses the poster aspect ratio both depend on this. */
     fun hasCover(f: XFile): Boolean =
@@ -414,6 +436,7 @@ object Thumbs {
             }
             main.post {
                 queued.remove(request)
+                if (bmp != null) thumbnailListeners[key]?.toList()?.forEach { it(bmp) }
                 val views = waiters.remove(request) ?: return@post
                 if (bmp != null) views.forEach { v -> if (v.tag == request) show(v, bmp) }
             }
@@ -1198,13 +1221,7 @@ object Thumbs {
         if (cuesAbs < 0 || cuesAbs >= size) return null
 
         // Info → timestampScale (ns/tick, default 1e6) + duration (tick).
-        var scale = 1_000_000L
-        var durationTicks = 0.0
-        if (info != null) {
-            val parsed = parseInfo(head, info)
-            scale = parsed.first
-            durationTicks = parsed.second
-        }
+        val (scale, durationTicks) = parseInfo(head, inf)
 
         // Read Cues element (random-access read).
         val cuesHdrBuf = readAtCapped(src, cuesAbs, 16)

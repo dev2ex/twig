@@ -501,7 +501,7 @@ object Secrets {
 
         const val ALIAS = "twig_dek"
 
-        override fun available(): Boolean = runCatching { secretKey() != null }.getOrDefault(false)
+        override fun available(): Boolean = runCatching { secretKey() }.isSuccess
 
         override fun wrap(dek: ByteArray): String? = runCatching {
             val c = Cipher.getInstance("AES/GCM/NoPadding")

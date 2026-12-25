@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
+import com.twig.app.ui.player.MusicDialogs
 
 /**
  * Image viewer = slideshow on the same screen (modelled on SambaGallery):
@@ -62,6 +63,7 @@ import kotlin.math.roundToInt
  *   blowing past the binder 1MB single-transaction limit (TransactionTooLargeException).
  */
 class ImageViewerActivity : TwigActivity() {
+    override val insetMode = InsetMode.MEDIA
 
     private lateinit var b: ActivityImageViewerBinding
 
@@ -118,7 +120,7 @@ class ImageViewerActivity : TwigActivity() {
         when {
             failedSinceLastImage.isNotEmpty() -> skipFailedImage()
             scanDone && pos == order.lastIndex && !Prefs.slideshowLoop(this) -> stop()
-            else -> go(1)
+            else -> go(1, automatic = true)
         }
     }
 
@@ -172,9 +174,13 @@ class ImageViewerActivity : TwigActivity() {
         }
         b.image.pagePreview = preview@{ dir ->
             if ((currentLoading && !showingFirstFrame) || order.size < 2) return@preview null
-            val file = images[order[neighborPos(dir)]]
+            val neighbor = manualNeighborPos(dir) ?: return@preview null
+            val file = images[order[neighbor]]
             cache.get(file.path)?.let { return@preview pagePreview(it.image) }
             if (!playing && file.path in unreadableImages) failedPagePreview() else null
+        }
+        b.image.isPageBoundary = { dir ->
+            pendingPage == null && b.image.drawable != null && manualNeighborPos(dir) == null
         }
         b.image.onNeedHiRes = { rect, scale -> loadHiRes(rect, scale) }
         b.btnPrev.setOnClickListener { scheduleHide(); go(-1) }
@@ -313,7 +319,9 @@ class ImageViewerActivity : TwigActivity() {
 
     private fun neighborPos(delta: Int) = (pos + delta + order.size) % order.size
 
-    private fun go(delta: Int, slideAxis: Boolean? = null) {
+    private fun manualNeighborPos(delta: Int) = (pos + delta).takeIf { it in order.indices }
+
+    private fun go(delta: Int, slideAxis: Boolean? = null, automatic: Boolean = false) {
         pendingPage?.let { pending ->
             if (delta == -pending.direction) {
                 // Invalidate the pending result before resetting any running page animation.
@@ -332,14 +340,19 @@ class ImageViewerActivity : TwigActivity() {
             }
             return
         }
-        if (order.size < 2) {
+        if (automatic && order.size < 2) {
             if (playing) scheduleNext()
+            return
+        }
+        val target = if (automatic) neighborPos(delta) else manualNeighborPos(delta)
+        if (target == null) {
+            if (slideAxis != null) b.image.bounceAtPageBoundary(delta, slideAxis)
             return
         }
         val previous = if (!playing && (!currentLoading || showingFirstFrame) && b.image.drawable != null) {
             PendingPage(current, delta, currentFailed)
         } else null
-        pos = neighborPos(delta)
+        pos = target
         handler.removeCallbacks(advance)
         loadCurrent(delta, slideAxis, previous)
     }
@@ -493,7 +506,7 @@ class ImageViewerActivity : TwigActivity() {
         if ((next == 0 && !Prefs.slideshowLoop(this)) || order[next] in failedSinceLastImage) {
             stop()
         } else {
-            go(1)
+            go(1, automatic = true)
         }
     }
 
@@ -560,7 +573,10 @@ class ImageViewerActivity : TwigActivity() {
     /** Use the existing byte-bounded cache and prioritize the next slideshow image. */
     private fun prefetchNeighbors() {
         if (currentLoading || order.size < 2) return
-        val neighbors = listOf(images[order[neighborPos(1)]], images[order[neighborPos(-1)]]).distinct()
+        val neighbors = listOf(1, -1).mapNotNull { delta ->
+            val neighbor = if (playing) neighborPos(delta) else manualNeighborPos(delta)
+            neighbor?.let { images[order[it]] }
+        }.distinct()
         val token = loadToken
         val explicit = intent.getBooleanExtra(EXTRA_AS_IMAGE, false)
         lifecycleScope.launch {

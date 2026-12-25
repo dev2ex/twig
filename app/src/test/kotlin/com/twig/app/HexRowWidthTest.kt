@@ -1,6 +1,6 @@
 package com.twig.app
 
-import com.twig.app.ui.HexLayout
+import com.twig.app.ui.hex.HexLayout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

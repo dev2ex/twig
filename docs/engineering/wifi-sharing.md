@@ -1,4 +1,4 @@
-# WiFi sharing service
+# Sharing service
 
 Shared rules and the task index are in [AGENTS.md](../../AGENTS.md).
 Read the matching [lessons](../lessons/) before changing this area.
@@ -6,8 +6,8 @@ Update this reference in place when behavior changes.
 
 ## Service architecture and protocol behavior
 
-**WiFi sharing** (`com.twig.app.share`, 0.96.0): Twig's only "others connect to Twig"
-path. `HttpServer` (HTTP/1.1 on a bare ServerSocket: request parsing, Basic auth,
+**Sharing** (`com.twig.app.share`) offers two independent outputs in one explicit
+foreground session. The LAN output uses `HttpServer` (HTTP/1.1 on a bare ServerSocket: request parsing, Basic auth,
 Range, keep-alive, chunked request bodies, 100-continue) + `ShareHandler`
 (GET/POST for browsers, PROPFIND/PUT/MKCOL/MOVE/COPY/LOCK for WebDAV clients) +
 `WebUi` (self-contained HTML/CSS/JS with streaming `Multipart` upload) + `ShareRoot`
@@ -21,7 +21,7 @@ entry point sits next to the file tree and the location was already chosen befor
 dialog opened. The configuration dialog has a close icon. While sharing is active,
 the status dialog uses a down chevron to dismiss it while sharing continues.
 A few settled decisions:
-- **Read-only by default**; every write method's check funnels through
+- **Read-only by default**. Each output has its own switch. LAN write checks run through
   `ShareHandler.requireWrite` in one place, not scattered across handlers.
 - **In "all backends" mode top-level segments are stable source addresses**, such as
   `WebDAV-NAS` and `External-SDCARD`. Connection collisions use deterministic suffixes;
@@ -42,6 +42,49 @@ A few settled decisions:
 - **No START_STICKY**: if the process really was killed, the sockets and threads are
   gone, and the system restarting the service would only produce an empty shell with
   `session == null`. Dying with the process is more honest.
+
+## On-device sharing through SAF
+
+On Android 8+ users can enable the DocumentsProvider alongside HTTP/WebDAV
+or alone. SAF alone opens no LAN socket, starts no discovery beacon and holds no Wi-Fi lock.
+The saved output choices also apply to the long-press shortcut. LAN write access never
+enables SAF writes.
+
+The system picker sees a root only while the session enables SAF. The provider requires
+MANAGE_DOCUMENTS or a system URI grant. It never starts a share or restores connections.
+Each explicitly shared SAF directory has one device-local mapping from a hash of its
+connection identity and path to its scheme and path. All-sources mounts are derived
+from live sources. Browsing adds no mappings. Child IDs append relative backend path
+components (visible to clients), using hashes for opaque paths. The same file can
+have different IDs through different roots. A saved grant keeps its original ID
+when a parent or all sources are shared. Opaque third-party URIs have no derivable
+ancestors. Resolution walks published listings with elevation disabled and checks
+both the granted tree and the requested descendant against the current scope.
+An all-sources grant includes newly available sources. Stopping unpublishes the root
+and invalidates existing handles, even if the same scope is shared again. All files,
+including local ones, use proxy descriptors. Previously delivered bytes can remain in
+the client's cache.
+
+SAF defaults to read-only. Writable sessions check document flags again at mutation
+time, reject invalid names and collisions, and protect the shared directory and source
+mounts from rename or deletion. Both outputs use the same directory cache. Local and
+remote proxy operations run without elevation, including callbacks on the I/O thread.
+
+- Local files and `RandomWrite` sources (SMB, SFTP and NFS) support positioned writes.
+  Truncating modes wait for descriptor creation. Short writes advance by the acknowledged
+  count. A failed write disables further mutations on that handle. These edits are in
+  place and cannot be rolled back by stopping the share. A backend without a stable
+  flush operation reports unsupported fsync.
+- Other writable sources accept sequential replacement with `w` or `wt`. Twig stages
+  the new bytes on local disk and publishes on fsync or release. A further write after
+  fsync requires another whole-file upload. WebDAV and FTP need sibling upload and
+  rename permissions. Twig rechecks size and modification time before replacing the
+  target, but concurrent changes with the same metadata can go undetected. S3 publishes
+  via server-side copy. Nested SAF writes retain the original URI and depend on the
+  underlying provider's overwrite behavior.
+- Release cannot report a failed upload back to the calling app. Twig shows a save
+  error for a failed close. Stopping the share discards pending unflushed replacements.
+  Clients should flush and close files before stopping sharing.
 
 ## Browser uploads
 

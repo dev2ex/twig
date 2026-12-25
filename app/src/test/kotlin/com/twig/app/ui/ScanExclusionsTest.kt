@@ -21,6 +21,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.twig.app.ui.index.FileSearchEvent
+import com.twig.app.ui.index.directoryStats
+import com.twig.app.ui.pane.scanSearch
+import com.twig.app.ui.index.searchFiles
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34])

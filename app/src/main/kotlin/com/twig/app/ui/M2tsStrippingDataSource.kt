@@ -23,6 +23,8 @@ import androidx.media3.extractor.ts.TsPayloadReader
 import com.twig.core.RandomSource
 import com.twig.core.XFile
 import java.io.RandomAccessFile
+import com.twig.app.ui.player.PgsTsReader
+import com.twig.app.ui.player.TwigSubtitleParserFactory
 
 /** Standard TS packet size (bytes). */
 const val TS_PACKET_SIZE = 188

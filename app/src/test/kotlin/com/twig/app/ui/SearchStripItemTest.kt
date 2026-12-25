@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import com.twig.app.ui.pane.SearchStripItem
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34], application = Application::class)

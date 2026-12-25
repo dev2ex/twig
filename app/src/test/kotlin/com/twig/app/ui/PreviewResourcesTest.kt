@@ -6,6 +6,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
+import android.view.View
+import android.widget.EditText
+import androidx.appcompat.app.AlertDialog
 import android.view.MenuItem
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -15,10 +18,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.widget.Toolbar
+import androidx.core.view.descendants
 import com.twig.app.R
 import com.twig.core.FsRegistry
+import com.twig.core.FileSystem
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -29,10 +35,13 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.nio.file.Files
+import com.twig.app.ui.share.PickerActivity
+import com.twig.app.ui.website.PreviewDownloads
+import com.twig.app.ui.website.WebsiteWebView
 
 /** Exercise the actual preview client: a blocked request must never return null (network fallback). */
 @RunWith(RobolectricTestRunner::class)
@@ -43,10 +52,8 @@ class PreviewResourcesTest {
     private lateinit var web: WebView
 
     private fun showPreview(show: Boolean) {
-        TextViewerActivity::class.java.getDeclaredField("previewMode").apply { isAccessible = true }
-            .setBoolean(activity, show)
-        TextViewerActivity::class.java.getDeclaredMethod("syncEditMenu").apply { isAccessible = true }
-            .invoke(activity)
+        org.robolectric.util.ReflectionHelpers.setField(activity, "previewMode", show)
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(activity, "updateEncodingActions")
     }
 
     private fun menuItem(title: Int): MenuItem {
@@ -75,17 +82,24 @@ class PreviewResourcesTest {
         open(file)
     }
 
-    private fun open(file: File) {
+    private fun open(file: File, scheme: String = "file") {
         activity = Robolectric.buildActivity(
             TextViewerActivity::class.java,
             Intent(org.robolectric.RuntimeEnvironment.getApplication(), TextViewerActivity::class.java)
-                .putExtra("scheme", "file")
+                .putExtra("scheme", scheme)
                 .putExtra("path", file.path)
                 .putExtra("name", file.name)
+                .putExtra("size", file.length())
+                .putExtra("modified", file.lastModified())
                 .putExtra("preview", true),
         ).setup().visible().get()
         web = activity.findViewById(R.id.webview)
-        await { !ReflectionHelpers.getField<Boolean>(activity, "loading") }
+        await { web.visibility == View.VISIBLE }
+    }
+
+    @After
+    fun cleanup() {
+        FsRegistry.unregister("html-preview-test")
     }
 
     private fun await(condition: () -> Boolean) {
@@ -94,7 +108,7 @@ class PreviewResourcesTest {
             if (condition()) return
             Thread.sleep(5)
         }
-        assertTrue("Preview operation did not complete", condition())
+        assertTrue("Preview operation did not finish", condition())
     }
 
     private fun request(value: String, mainFrame: Boolean = false) = object : WebResourceRequest {
@@ -104,6 +118,67 @@ class PreviewResourcesTest {
         override fun hasGesture() = false
         override fun getMethod() = "GET"
         override fun getRequestHeaders() = emptyMap<String, String>()
+    }
+
+    @Test
+    fun `large HTML streams first and opens bounded editor windows only on pencil click`() {
+        val page = temp.newFile("large.html")
+        val head = "<!doctype html><p>".padEnd(8 * 1024 - 1, 'x')
+        val html = head + "中文" + "x".repeat(1024 * 1024) + "</p>"
+        page.writeText(html)
+        val local = LocalFileSystem()
+        val opens = java.util.concurrent.atomic.AtomicInteger()
+        val stats = java.util.concurrent.atomic.AtomicInteger()
+        val filesystem = object : FileSystem by local {
+            override val scheme = "html-preview-test"
+            override fun openInput(file: XFile) = page.inputStream().also { opens.incrementAndGet() }
+            override fun stat(path: String): XFile {
+                stats.incrementAndGet()
+                return XFile(scheme, path, false, size = page.length())
+            }
+            override fun openRandom(file: XFile) = local.openRandom(file.copy(scheme = "file"))
+        }
+        FsRegistry.register(filesystem)
+        open(page, filesystem.scheme)
+        assertEquals(0, opens.get())
+        assertEquals(0, stats.get())
+        val response = web.webViewClient.shouldInterceptRequest(web,
+            request(shadowOf(web).lastLoadedUrl, mainFrame = true))!!
+        assertEquals("UTF-8", response.encoding)
+        assertEquals(html, response.data.bufferedReader().use { it.readText() })
+        assertEquals(1, opens.get())
+        assertEquals(0, stats.get())
+
+        val menu = activity.findViewById<Toolbar>(R.id.toolbar).menu as MenuBuilder
+        assertTrue(menu.performIdentifierAction(R.id.viewer_edit, 0))
+        await { web.visibility == View.GONE && activity.editor.currentWindow != null }
+        assertTrue(stats.get() > 0)
+        assertTrue(activity.editor.editable)
+        assertTrue(activity.editor.currentWindow!!.text.length < html.length)
+    }
+
+    @Test
+    fun `HTML data download uses the shared Save As destination picker`() {
+        open(temp.newFile("export.html"))
+        toggleJavascript()
+        val started = shadowOf(web).downloadListener
+        started.onDownloadStart("data:application/octet-stream;base64,AP8r", "",
+            "attachment; filename=export.bin", "application/octet-stream", 3)
+        await { ShadowDialog.getLatestDialog()?.isShowing == true }
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val input = (dialog.window!!.decorView as android.view.ViewGroup).descendants
+            .filterIsInstance<EditText>().single()
+        input.setText("export.bin")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        val intent = shadowOf(activity).nextStartedActivityForResult.intent
+        val destination = temp.newFolder("export")
+        assertEquals(PickerActivity::class.java.name, intent.component!!.className)
+        shadowOf(activity).receiveResult(intent, Activity.RESULT_OK, Intent()
+            .putExtra(PickerActivity.EXTRA_PICKED_SCHEME, "file")
+            .putExtra(PickerActivity.EXTRA_PICKED_PATH, destination.path))
+        val exported = destination.resolve("export.bin")
+        await { exported.length() == 3L }
+        assertArrayEquals(byteArrayOf(0, -1, 43), exported.readBytes())
     }
 
     @Test
@@ -221,7 +296,7 @@ class PreviewResourcesTest {
         val other = temp.newFile("two.html")
         open(page)
         val origin = Uri.parse(shadowOf(web).lastLoadedUrl).host
-        assertTrue(TextViewerActivity.isScriptHost(origin))
+        assertTrue(TextPreview.isScriptHost(origin))
         assertFalse(web.settings.javaScriptEnabled)
         assertFalse(menuItem(R.string.viewer_enable_javascript).isChecked)
         val disabledPage = web.webViewClient.shouldInterceptRequest(
@@ -325,6 +400,67 @@ class PreviewResourcesTest {
         assertNull(PreviewDownloads.decodeData("data:,%GG"))
     }
 
+    private fun searchControl(name: String): View =
+        org.robolectric.util.ReflectionHelpers.getField(activity, name)
+
+    @Test
+    fun `Markdown search hides source options and quotes exact searches in both directions`() {
+        val menu = activity.findViewById<Toolbar>(R.id.toolbar).menu as MenuBuilder
+        assertTrue(menu.performItemAction(menuItem(R.string.editor_search), 0))
+        assertEquals(View.GONE, searchControl("scopeButton").visibility)
+        assertEquals(View.GONE, searchControl("modeButton").visibility)
+        val matchCase = searchControl("caseButton") as android.widget.CheckBox
+        assertTrue(matchCase.isShown)
+        assertFalse(matchCase.isChecked)
+        val query = "Test\"')"
+        activity.findField.setText(query)
+        matchCase.performClick()
+        assertEquals("window.find(${org.json.JSONObject.quote(query)}, true, false, true)",
+            shadowOf(web).lastEvaluatedJavascript)
+        val previous = (activity.window.decorView as ViewGroup).descendants.first {
+            it.contentDescription == activity.getString(R.string.editor_find_previous)
+        }
+        previous.performClick()
+        assertTrue(shadowOf(web).lastEvaluatedJavascript.endsWith(", true, true, true)"))
+        activity.findField.setText("")
+        assertFalse(web.settings.javaScriptEnabled)
+        showPreview(false)
+        assertEquals(View.VISIBLE, searchControl("scopeButton").visibility)
+        assertEquals(View.VISIBLE, searchControl("modeButton").visibility)
+        assertTrue(matchCase.isChecked)
+    }
+
+    @Test
+    fun `HTML search respects script permission even before opening the source`() {
+        open(temp.newFile("find.html"))
+        val matchCase = searchControl("caseButton") as android.widget.CheckBox
+        assertEquals(View.GONE, matchCase.visibility)
+        toggleJavascript()
+        assertEquals(View.VISIBLE, matchCase.visibility)
+        activity.findField.setText("Hello")
+        matchCase.performClick()
+        assertTrue(shadowOf(web).lastEvaluatedJavascript.contains("window.find"))
+        toggleJavascript()
+        assertEquals(View.GONE, matchCase.visibility)
+        assertFalse(matchCase.isChecked)
+        assertFalse(web.settings.javaScriptEnabled)
+    }
+
+    @Test
+    fun `preview uses website scroll handling without website shortcuts or refresh`() {
+        fun checkToolbar() {
+            val preview = web as WebsiteWebView
+            assertNotNull(preview.slidingToolbar)
+            assertFalse(preview.pullToRefresh)
+            assertFalse(preview.doubleTapToolbar)
+            assertFalse(preview.lockScrollAxis)
+            assertFalse(preview.settings.javaScriptEnabled)
+        }
+        checkToolbar()
+        open(temp.newFile("nested.html"))
+        checkToolbar()
+    }
+
     @Test
     fun `Markdown without tables keeps JavaScript and DOM storage disabled`() {
         showPreview(true)
@@ -406,7 +542,7 @@ class PreviewResourcesTest {
     fun `loading external resources reloads in-memory content and restores the previous scroll position`() {
         showPreview(true)
         val marker = "Only in memory"
-        TextViewerActivity::class.java.getDeclaredField("raw").apply { isAccessible = true }.set(activity, marker)
+        org.robolectric.util.ReflectionHelpers.getField<TextPreview>(activity, "preview").renderMarkdown(marker)
         web.scrollTo(12, 240)
         loadResources()
         assertTrue(shadowOf(web).lastLoadDataWithBaseURL.data.contains(marker))

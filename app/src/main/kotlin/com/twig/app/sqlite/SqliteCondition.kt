@@ -6,6 +6,7 @@ enum class SqliteOperator(val sql: String, val unary: Boolean = false) {
     LIKE("LIKE"), NOT_LIKE("NOT LIKE"), IS_NULL("IS NULL", true), IS_NOT_NULL("IS NOT NULL", true)
 }
 
+@ConsistentCopyVisibility
 data class SqliteCondition private constructor(
     val operator: SqliteOperator,
     val value: SqliteCell? = null,

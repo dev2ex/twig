@@ -8,9 +8,9 @@ import com.twig.app.Connections
 import com.twig.app.SavedConnection
 import com.twig.app.secure.Secrets
 import com.twig.app.ui.FakeFileSystem
-import com.twig.app.ui.directoryStats
-import com.twig.app.ui.searchFiles
-import com.twig.app.ui.FileSearchEvent
+import com.twig.app.ui.index.directoryStats
+import com.twig.app.ui.index.searchFiles
+import com.twig.app.ui.index.FileSearchEvent
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.first

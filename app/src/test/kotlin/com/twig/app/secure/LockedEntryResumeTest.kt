@@ -2,7 +2,7 @@ package com.twig.app.secure
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.MusicPlayerActivity
+import com.twig.app.ui.player.MusicPlayerActivity
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before

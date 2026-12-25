@@ -7,7 +7,7 @@
     android:descendantFocusability="beforeDescendants"
     android:background="@drawable/row_bg">
 
-    <com.twig.app.ui.UsageBarView
+    <com.twig.app.ui.pane.UsageBarView
         android:id="@+id/usage_bar"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -49,7 +49,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <com.twig.app.ui.SearchFilenameView
+                <com.twig.app.ui.pane.SearchFilenameView
                     android:id="@+id/name"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -167,7 +167,8 @@
             style="?android:attr/progressBarStyleSmall"
             android:layout_width="22dp"
             android:layout_height="22dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="11dp"
             android:visibility="gone" />
 
         <ImageView

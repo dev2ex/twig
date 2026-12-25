@@ -56,6 +56,9 @@ data class ShareConfig(
     val password: String = "",
     /** Name reported in device discovery; empty falls back to the model name. */
     val deviceName: String = "",
+    val lan: Boolean = true,
+    val saf: Boolean = false,
+    val safReadOnly: Boolean = true,
 ) {
     /** Empty password = no protection (anyone on the LAN can reach it); non-empty requires Basic auth. */
     val needsAuth: Boolean get() = password.isNotEmpty()
@@ -107,6 +110,9 @@ object ShareStore {
                 user = o.optString("user"),
                 password = com.twig.app.secure.Secrets.dec(ctx, o.optString("pass")),
                 deviceName = o.optString("name"),
+                lan = o.optBoolean("lan", true),
+                saf = o.optBoolean("saf"),
+                safReadOnly = o.optBoolean("safRo", true),
             )
         }.getOrDefault(ShareConfig(ShareScope.AllSources))
     }
@@ -130,6 +136,9 @@ object ShareStore {
         }
         o.put("user", cfg.user); o.put("pass", pass)
         o.put("name", cfg.deviceName)
+        o.put("lan", cfg.lan)
+        o.put("saf", cfg.saf)
+        o.put("safRo", cfg.safReadOnly)
         sp(ctx).edit().putString(KEY, o.toString()).apply()
     }
 

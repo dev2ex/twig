@@ -28,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.annotation.Config
 import java.io.File
+import com.twig.app.ui.pane.PaneViewModel
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)

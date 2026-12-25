@@ -3,6 +3,8 @@ package com.twig.app.ui
 import android.content.Context
 import com.twig.app.R
 import com.twig.core.XFile
+import com.twig.app.ui.hex.HexViewerActivity
+import com.twig.app.ui.player.MediaPlayerActivity
 
 /** IDs are persisted in launcher shortcuts. */
 internal enum class OpenType(val id: String, val label: Int, val icon: Int) {

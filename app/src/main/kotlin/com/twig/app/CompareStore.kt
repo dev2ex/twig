@@ -1,7 +1,7 @@
 package com.twig.app
 
 import android.content.Context
-import com.twig.app.ui.CompareOptions
+import com.twig.app.ui.compare.CompareOptions
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import org.json.JSONArray

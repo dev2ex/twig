@@ -16,6 +16,13 @@ object AppTheme : Application.ActivityLifecycleCallbacks {
     const val MODE_SYSTEM_OLED = 4
     private val activities = Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
 
+    enum class Palette(val label: Int, val overlay: Int = 0) {
+        LEAF(R.string.palette_leaf),
+        OCEAN(R.string.palette_ocean, R.style.TwigPalette_Ocean),
+        ORANGE(R.string.palette_orange, R.style.TwigPalette_Orange),
+        PLUM(R.string.palette_plum, R.style.TwigPalette_Plum),
+    }
+
     private fun nightMode(choice: Int): Int =
         when (choice) {
             MODE_OLED -> AppCompatDelegate.MODE_NIGHT_YES
@@ -30,25 +37,45 @@ object AppTheme : Application.ActivityLifecycleCallbacks {
     }
 
     private fun applyApplicationTheme(context: Context) {
-        context.setTheme(when (Prefs.themeMode(context)) {
+        val base = when (Prefs.themeMode(context)) {
             MODE_OLED -> R.style.Theme_Twig_Oled
             MODE_SYSTEM_OLED -> R.style.Theme_Twig_SystemOled
             else -> R.style.Theme_Twig
-        })
+        }
+        context.setTheme(base)
+        // Replace the application theme so removing an overlay restores the base colors.
+        val theme = context.resources.newTheme()
+        theme.applyStyle(base, true)
+        applyPalette(context, theme)
+        context.theme.setTo(theme)
+    }
+
+    private fun applyPalette(context: Context, theme: android.content.res.Resources.Theme = context.theme) {
+        val overlay = Prefs.palette(context).overlay
+        if (overlay != 0) theme.applyStyle(overlay, true)
+    }
+
+    fun changePalette(context: Context) {
+        applyApplicationTheme(context.applicationContext)
+        activities.toList().filterIsInstance<TwigActivity>().forEach {
+            if (!it.isFinishing && !it.isDestroyed) it.recreate()
+        }
     }
 
     /** Select a complete theme before AppCompat initializes its Window and decor. */
     fun apply(activity: Activity) {
         val choice = Prefs.themeMode(activity)
-        if (!usesOledPalette(choice)) return
-        val translucent = android.util.TypedValue()
-        activity.theme.resolveAttribute(android.R.attr.windowIsTranslucent, translucent, true)
-        activity.setTheme(when {
-            choice == MODE_SYSTEM_OLED && translucent.data != 0 -> R.style.Theme_Twig_SystemOled_Translucent
-            choice == MODE_SYSTEM_OLED -> R.style.Theme_Twig_SystemOled
-            translucent.data != 0 -> R.style.Theme_Twig_Oled_Translucent
-            else -> R.style.Theme_Twig_Oled
-        })
+        if (usesOledPalette(choice)) {
+            val translucent = android.util.TypedValue()
+            activity.theme.resolveAttribute(android.R.attr.windowIsTranslucent, translucent, true)
+            activity.setTheme(when {
+                choice == MODE_SYSTEM_OLED && translucent.data != 0 -> R.style.Theme_Twig_SystemOled_Translucent
+                choice == MODE_SYSTEM_OLED -> R.style.Theme_Twig_SystemOled
+                translucent.data != 0 -> R.style.Theme_Twig_Oled_Translucent
+                else -> R.style.Theme_Twig_Oled
+            })
+        }
+        applyPalette(activity)
     }
 
     private fun usesOledPalette(choice: Int) = choice == MODE_OLED || choice == MODE_SYSTEM_OLED

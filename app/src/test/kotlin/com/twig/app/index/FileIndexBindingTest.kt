@@ -5,10 +5,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.twig.app.*
 import com.twig.app.secure.Secrets
 import com.twig.app.ui.FakeFileSystem
-import com.twig.app.ui.TreemapScanner
+import com.twig.app.ui.pane.TreemapScanner
 import com.twig.app.ui.ScanLimits
-import com.twig.app.ui.scanDirStat
-import com.twig.app.ui.scanSearch
+import com.twig.app.ui.pane.scanDirStat
+import com.twig.app.ui.pane.scanSearch
 import com.twig.core.FileSystem
 import com.twig.app.FsRegistryRule
 import com.twig.core.FsRegistry

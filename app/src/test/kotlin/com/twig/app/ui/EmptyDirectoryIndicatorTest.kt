@@ -31,6 +31,9 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import com.twig.app.ui.pane.DirectoryCounts
+import com.twig.app.ui.pane.FileAdapter
+import com.twig.app.ui.pane.PaneViewModel
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24, 34], application = Application::class)

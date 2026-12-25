@@ -108,6 +108,8 @@ class ShareRoot(
         }
     }
 
+    internal val sharePrefs get() = ctx.getSharedPreferences(ShareStore.FILE, Context.MODE_PRIVATE)
+
     /** The virtual root of "all sources" mode: every other URL path maps to a real [XFile]. */
     fun isVirtualRoot(path: String): Boolean =
         scope is ShareScope.AllSources && segments(path)?.isEmpty() == true
@@ -338,6 +340,25 @@ class ShareRoot(
 
     /** Drop the whole cache (for changes that may touch several places, e.g. both ends of a MOVE). */
     fun invalidateAll() = cache.clear()
+
+    /** Prevent a shared tree from resolving back through our own provider. */
+    internal fun canPublishDocument(file: XFile): Boolean =
+        !file.isSymbolicLink && !isPrivate(file) &&
+            !file.path.startsWith("content://${ctx.packageName}.documents/")
+
+    /** Never let a recursive operation reach private app storage through an ancestor. */
+    internal fun protectsPrivateData(file: XFile): Boolean {
+        if (file.scheme != LOCAL || !file.isDir) return false
+        val prefix = File(file.path).canonicalPath.trimEnd('/') + "/"
+        return privateDirs.any { it.startsWith(prefix) }
+    }
+
+    internal fun saveFailed(name: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(ctx, ctx.getString(R.string.viewer_save_failed, name),
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     // ---- internals ----
 

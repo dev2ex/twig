@@ -23,6 +23,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import com.twig.app.ui.pane.PaneFragment
+import com.twig.app.ui.pane.PaneViewModel
+import com.twig.app.ui.website.WebsiteActivity
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])

@@ -20,6 +20,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
+import com.twig.app.ui.pane.FileAdapter
+import com.twig.app.ui.pane.PaneViewModel
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)

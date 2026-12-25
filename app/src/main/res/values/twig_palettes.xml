@@ -1,0 +1,59 @@
+<resources>
+    <style name="TwigPalette.Ocean" parent="">
+        <item name="twigBrandFill">#2266EC</item>
+        <item name="twigBrandToolbar">@color/palette_ocean_toolbar</item>
+        <item name="twigBrandPathBar">@color/palette_ocean_path</item>
+        <item name="twigBrandPathBarActive">@color/palette_ocean_path_active</item>
+        <item name="twigPrimary">@color/palette_ocean_foreground</item>
+        <item name="twigSelected">@color/palette_ocean_selected</item>
+        <item name="twigActionText">@color/palette_ocean_action</item>
+        <item name="colorAccent">@color/palette_ocean_accent</item>
+    </style>
+
+    <color name="palette_ocean_toolbar">#304973</color>
+    <color name="palette_ocean_path">#263957</color>
+    <color name="palette_ocean_foreground">#184EB9</color>
+    <color name="palette_ocean_selected">#DAE9FF</color>
+    <color name="palette_ocean_accent">#185FE2</color>
+    <color name="palette_ocean_action">@color/palette_ocean_foreground</color>
+    <color name="palette_ocean_path_active">#2266EC</color>
+
+    <style name="TwigPalette.Plum" parent="">
+        <item name="twigBrandFill">#7950E3</item>
+        <item name="twigBrandToolbar">@color/palette_plum_toolbar</item>
+        <item name="twigBrandPathBar">@color/palette_plum_path</item>
+        <item name="twigBrandPathBarActive">@color/palette_plum_path_active</item>
+        <item name="twigPrimary">@color/palette_plum_foreground</item>
+        <item name="twigSelected">@color/palette_plum_selected</item>
+        <item name="twigActionText">@color/palette_plum_action</item>
+        <item name="colorAccent">@color/palette_plum_accent</item>
+    </style>
+
+    <color name="palette_plum_toolbar">#473D70</color>
+    <color name="palette_plum_path">#34304F</color>
+    <color name="palette_plum_foreground">#5934B6</color>
+    <color name="palette_plum_selected">#EAE2FF</color>
+    <color name="palette_plum_accent">#6F42DE</color>
+    <color name="palette_plum_action">@color/palette_plum_foreground</color>
+    <color name="palette_plum_path_active">#7950E3</color>
+
+    <style name="TwigPalette.Orange" parent="">
+        <item name="twigBrandFill">#CC4600</item>
+        <item name="twigBrandToolbar">@color/palette_orange_toolbar</item>
+        <item name="twigBrandPathBar">@color/palette_orange_path</item>
+        <item name="twigBrandPathBarActive">@color/palette_orange_path_active</item>
+        <item name="twigPrimary">@color/palette_orange_foreground</item>
+        <item name="twigSelected">@color/palette_orange_selected</item>
+        <item name="twigActionText">@color/palette_orange_action</item>
+        <item name="colorAccent">@color/palette_orange_accent</item>
+    </style>
+
+    <color name="palette_orange_toolbar">#484145</color>
+    <color name="palette_orange_path">#393538</color>
+    <color name="palette_orange_foreground">#A53800</color>
+    <color name="palette_orange_selected">#FFE4D3</color>
+    <color name="palette_orange_accent">#C64400</color>
+    <color name="palette_orange_action">@color/palette_orange_foreground</color>
+    <color name="palette_orange_path_active">#CC4600</color>
+
+</resources>

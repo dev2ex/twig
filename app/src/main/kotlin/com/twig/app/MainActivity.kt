@@ -27,22 +27,23 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.twig.app.share.ShareTreeLabels
 import com.twig.app.databinding.ActionStripBinding
 import com.twig.app.databinding.ActivityMainBinding
 import com.twig.app.databinding.DialogFtpBinding
 import com.twig.app.databinding.DialogSmbBinding
 import com.twig.app.databinding.DialogWebdavBinding
-import com.twig.app.ui.CompareActivity
-import com.twig.app.ui.FileClipboard
-import com.twig.app.ui.IndexScanService
-import com.twig.app.ui.showIndexScanProgress
+import com.twig.app.ui.compare.CompareActivity
+import com.twig.app.ui.pane.FileClipboard
+import com.twig.app.ui.index.IndexScanService
+import com.twig.app.ui.index.showIndexScanProgress
 import com.twig.app.share.WebShare
 import com.twig.app.ui.OpenType
-import com.twig.app.ui.PaneFragment
-import com.twig.app.ui.PaneViewModel
+import com.twig.app.ui.pane.PaneFragment
+import com.twig.app.ui.pane.PaneViewModel
 import com.twig.app.ui.DestinationState
-import com.twig.app.ui.ShareDialogs
-import com.twig.app.ui.TerminalActivity
+import com.twig.app.ui.share.ShareDialogs
+import com.twig.app.ui.terminal.TerminalActivity
 import com.twig.app.ui.sizeIconsLikeRows
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
@@ -60,6 +61,7 @@ import kotlinx.coroutines.withContext
  * - Landscape: two panes side-by-side, action strip in the middle, touch determines the active pane.
  */
 class MainActivity : TwigActivity(), PaneFragment.Host {
+    override val insetMode = InsetMode.FULLSCREEN_TOGGLE
 
     private lateinit var b: ActivityMainBinding
     private val toolbarSource by lazy {
@@ -242,6 +244,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 }
                 AndroidDataAccess.instance?.refresh()
                 onSafGrantsChanged()
+                val docs = WebShare.session?.documents
+                if (docs != null && ShareTreeLabels.owns(this, uri)) lifecycleScope.launch {
+                    if (withContext(Dispatchers.IO) { ShareTreeLabels.remember(applicationContext, docs, uri) }) {
+                        refreshTrees()
+                    }
+                }
                 if (!fromVolume) activePane()?.viewModel?.expandGroup("saf")
             }
         }
@@ -272,6 +280,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerBackHandler { handleBack() }
         safFromVolume = savedInstanceState?.getBoolean("safFromVolume") ?: false
         if (Prefs.rememberLocation(this)) activeIndex = Prefs.activePane(this)
         b = ActivityMainBinding.inflate(layoutInflater)
@@ -364,7 +373,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
     private fun openInstantSearch(pane: PaneFragment) {
         if (instantSearchDialog?.isShowing == true) return
-        instantSearchDialog = com.twig.app.ui.showInstantIndexSearch(this, pane) { dismissed ->
+        instantSearchDialog = com.twig.app.ui.index.showInstantIndexSearch(this, pane) { dismissed ->
             if (instantSearchDialog === dismissed) instantSearchDialog = null
         }
     }
@@ -440,8 +449,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         activePane()?.reveal(target, focus)
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    private fun handleBack() {
         if (destinationSource() != null) { finishDestination(cancelled = true); return }
         if (activePane()?.handleBack() == true) return // inside a takeover view: go up a level / exit the takeover view
         if (activePane()?.viewModel?.unmountPinnedEntry() == true) return
@@ -450,7 +458,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         // running in its own task, so this brings that task forward rather than starting anything.
         if (activePane()?.unmountLocated() == true) {
             startActivity(
-                Intent(this, com.twig.app.ui.TerminalActivity::class.java)
+                Intent(this, com.twig.app.ui.terminal.TerminalActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
             return
@@ -473,7 +481,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             }
             Prefs.BackAction.CLOSE -> Unit
         }
-        @Suppress("DEPRECATION") super.onBackPressed()
+        onBackPressedDispatcher.onBackPressed()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -520,7 +528,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun consumeFinishedTransfer() {
-        com.twig.app.ui.ShareTransfers.attach(this)
+        com.twig.app.ui.share.ShareTransfers.attach(this)
         activePane()?.takeIf { it.isReady() }?.let { pane ->
             com.twig.app.ui.Transfers.consumeFinished()?.let { pane.finishTransfer(it) }
         }
@@ -677,7 +685,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
 
         s.asTerm.setOnClickListener { TerminalActivity.resume(this) }
         s.asMusic.setOnClickListener {
-            startActivity(Intent(this, com.twig.app.ui.MusicPlayerActivity::class.java))
+            startActivity(Intent(this, com.twig.app.ui.player.MusicPlayerActivity::class.java))
         }
         s.asSwap.setOnClickListener { setActiveIndex(1 - activeIndex, animateSwitch = true) }
         s.asSwap.setOnLongClickListener { showCurrentDirInOtherPane(); true }
@@ -878,6 +886,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         val confirm = !cancelled || state.returnToConfirmation
         state.choosingDestination = false
+        siblingOf(source)?.finishDestinationSelection()
         state.returnToConfirmation = false
         if (!confirm) state.clear()
         setActiveIndex(source.paneIndex, animateSwitch = true)
@@ -945,6 +954,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             activeIndex = i
             Prefs.setActivePane(this, i)
             applyLayoutMode(animateSwitch)
+            paneAt(i)?.viewModel?.refreshOnActivation()
+            if (Prefs.dualPane(this)) paneAt(1 - i)?.viewModel?.refreshOnActivation()
             // The two panes can land on sources with different capabilities (one local, one a media server); switching active pane means recomputing the action strip — ★ must happen **after** activeIndex updates, otherwise we still read the previous pane
             syncStripEnabled()
         }
@@ -1258,7 +1269,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             keyPathTarget = d.etKey
             runCatching {
                 keyPickerLauncher.launch(
-                    com.twig.app.ui.PickerActivity.intent(this, getString(R.string.sftp_pick_key)),
+                    com.twig.app.ui.share.PickerActivity.intent(this, getString(R.string.sftp_pick_key)),
                 )
             }
         }
@@ -1387,8 +1398,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                         password = d.etPass.text.toString(),
                         name = d.etName.text.toString().trim(),
                         apiKey = apiKey,
-                        token = if (same) edit!!.token else "",
-                        userId = if (same) edit!!.userId else "",
+                        token = if (same) edit.token else "",
+                        userId = if (same) edit.userId else "",
                     ),
                     "media",
                 )
@@ -1475,7 +1486,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun openMusicPlaying() {
-        startActivity(Intent(this, com.twig.app.ui.MusicPlayerActivity::class.java).putExtra(com.twig.app.ui.MusicPlayerActivity.EXTRA_AUTO_PLAY, true))
+        startActivity(Intent(this, com.twig.app.ui.player.MusicPlayerActivity::class.java).putExtra(com.twig.app.ui.player.MusicPlayerActivity.EXTRA_AUTO_PLAY, true))
     }
 
     private fun showViewModeDialog() {

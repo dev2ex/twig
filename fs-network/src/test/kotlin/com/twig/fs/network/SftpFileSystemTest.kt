@@ -5,6 +5,7 @@ import com.twig.core.FsRegistry
 import com.twig.core.TransferCheckpoint
 import com.twig.core.UnixPermissions
 import com.twig.core.XFile
+import com.twig.core.edit.readFully
 import com.twig.fs.local.LocalFileSystem
 import org.apache.sshd.common.file.nativefs.NativeFileSystemFactory
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory
@@ -63,6 +64,8 @@ class SftpFileSystemTest {
     private val fileReads = AtomicInteger()
     private val firstReadOffset = AtomicLong(-1)
 
+    @Volatile private var dropEditorWrite = false
+    private val editorWrites = java.util.Collections.synchronizedList(ArrayList<Pair<Long, Int>>())
     @Before
     fun setup() {
         home = File.createTempFile("sftphome", "").let { it.delete(); it.mkdirs(); it }
@@ -96,6 +99,13 @@ class SftpFileSystemTest {
                             )
                     }
                     addSftpEventListener(object : SftpEventListener {
+                        override fun written(session: ServerSession, remoteHandle: String, handle: org.apache.sshd.sftp.server.FileHandle,
+                            offset: Long, data: ByteArray, dataOffset: Int, dataLen: Int, thrown: Throwable?) {
+                            if (thrown == null) {
+                                editorWrites.add(offset to dataLen)
+                                if (dropEditorWrite) { dropEditorWrite = false; session.close(true) }
+                            }
+                        }
                         override fun writing(session: ServerSession, remoteHandle: String, handle: FileHandle,
                                              offset: Long, data: ByteArray, dataOffset: Int, dataLen: Int) {
                             if (offset == rejectWriteAt) {
@@ -167,6 +177,101 @@ class SftpFileSystemTest {
         fs.disconnect()
         server.stop()
         home.deleteRecursively()
+    }
+
+    @Test fun lostSelectiveWriteReplyPreservesSnapshotAndDoesNotReplayMutation() {
+        val initial = ByteArray(1024 * 1024) { (it % 251).toByte() }
+        val target = File(home, "lost-write.bin").apply { writeBytes(initial) }
+        val scratch = File.createTempFile("lost-write", "").apply { delete(); mkdirs() }
+        try {
+            com.twig.core.edit.RemoteEditFile(fs, XFile(fs.scheme, "/lost-write.bin", false), scratch).use { remote ->
+                com.twig.core.edit.EditSpool(scratch).use { history -> com.twig.core.edit.EditSpool(scratch).use { added ->
+                    val original = com.twig.core.edit.PreservedReader(remote, history)
+                    val doc = com.twig.core.edit.ByteDocument(original, added)
+                    doc.replace(700000, 4, byteArrayOf(1, 2, 3, 4))
+                    val plan = com.twig.core.edit.SavePlan.between(doc.savedSnapshot(), doc.snapshot())
+                    val stamp = remote.stamp(); dropEditorWrite = true
+                    assertThrows(com.twig.core.edit.InPlaceSave.PartialSave::class.java) {
+                        remote.saveInPlace(original, doc.snapshot(), plan, stamp, scratch)
+                    }
+                    assertEquals(listOf(700000L to 4), editorWrites.toList())
+                    val expected = initial.copyOf().also { byteArrayOf(1, 2, 3, 4).copyInto(it, 700000) }
+                    // A stale original read handle is discarded; an explicit later attempt may reopen it.
+                    runCatching { remote.retainOriginal(remote.stamp()) }
+                    remote.replace(doc.snapshot(), remote.stamp())
+                    org.junit.Assert.assertArrayEquals(expected, target.readBytes())
+                    assertTrue(doc.undo()); remote.replace(doc.snapshot(), remote.stamp())
+                    org.junit.Assert.assertArrayEquals(initial, target.readBytes())
+                } }
+            }
+        } finally { scratch.deleteRecursively() }
+    }
+
+    @Test fun selectiveWriteWithoutFsyncReportsAcknowledgedOnly() {
+        org.apache.sshd.sftp.SftpModuleProperties.OPENSSH_EXTENSIONS.set(server, "posix-rename@openssh.com=1")
+        val target = File(home, "acknowledged.bin").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        fs.openRandomWrite(XFile(fs.scheme, "/acknowledged.bin", false)).use { writer ->
+            assertEquals(1, writer.writeAt(1, byteArrayOf(8), 0, 1))
+            assertFalse(writer.sync())
+        }
+        org.junit.Assert.assertArrayEquals(byteArrayOf(1, 8, 3, 4), target.readBytes())
+    }
+
+    @Test fun largeEditorSelectiveSaveChangesOnlyItsRangesAndRetainsUndo() {
+        val initial = ByteArray(1024 * 1024 + 17) { (it % 251).toByte() }
+        val target = File(home, "selective.bin").apply { writeBytes(initial) }
+        val scratch = File.createTempFile("selective-sftp", "").apply { delete(); mkdirs() }
+        try {
+            fs.openRandomWrite(XFile(fs.scheme, "/selective.bin", false)).use { writer ->
+                assertEquals(initial.size.toLong(), writer.length())
+                assertTrue(writer.sync()) // MINA advertises fsync@openssh.com; exercise the actual packet.
+            }
+            org.junit.Assert.assertArrayEquals(initial, target.readBytes())
+            com.twig.core.edit.RemoteEditFile(fs, XFile(fs.scheme, "/selective.bin", false), scratch).use { remote ->
+                com.twig.core.edit.EditSpool(scratch).use { history -> com.twig.core.edit.EditSpool(scratch).use { added ->
+                    val original = com.twig.core.edit.PreservedReader(remote, history)
+                    val doc = com.twig.core.edit.ByteDocument(original, added)
+                    fun save(): com.twig.core.edit.RemoteEditFile.SelectiveResult {
+                        val plan = com.twig.core.edit.SavePlan.between(doc.savedSnapshot(), doc.snapshot())
+                        assertFalse(remote.prefersReplacement(plan))
+                        return remote.saveInPlace(original, doc.snapshot(), plan, remote.stamp(), scratch).also { doc.markSaved(doc.snapshot()) }
+                    }
+                    doc.replace(700000, 4, byteArrayOf(1, 2, 3, 4)); save()
+                    assertEquals(listOf(700000L to 4), editorWrites.toList())
+                    org.junit.Assert.assertArrayEquals(initial.copyOf().also { byteArrayOf(1, 2, 3, 4).copyInto(it, 700000) }, target.readBytes())
+                    doc.replace(doc.size, 0, byteArrayOf(8, 9)); save()
+                    assertEquals(initial.size + 2L, target.length())
+                    doc.replace(doc.size - 1000, 1000, byteArrayOf()); save()
+                    assertEquals(initial.size - 998L, target.length())
+                    doc.replace(doc.size - 100, 0, byteArrayOf(6, 7)); save()
+                    while (doc.undo()) save()
+                    org.junit.Assert.assertArrayEquals(initial, target.readBytes())
+                    assertEquals(listOf("selective.bin"), home.list()!!.toList())
+                } }
+            }
+        } finally { scratch.deleteRecursively() }
+    }
+
+    @Test fun largeEditorStreamsReplacementAndRetainsOriginalAcrossUndo() {
+        val original = "record 中文😀\r\n".repeat(20000).toByteArray()
+        val diskFile = File(home, "editor.txt").apply { writeBytes(original) }
+        val scratch = File.createTempFile("editor-scratch", "").apply { delete(); mkdirs() }
+        try {
+            com.twig.core.edit.RemoteEditFile(fs, XFile(fs.scheme, "/editor.txt", false), scratch).use { remote ->
+                com.twig.core.edit.EditSpool(scratch).use { additions ->
+                    val doc = com.twig.core.edit.ByteDocument(remote, additions)
+                    val small = ByteArray(20); remote.readFully(120000, small)
+                    org.junit.Assert.assertArrayEquals(original.copyOfRange(120000, 120020), small)
+                    doc.replace(0, 0, "header\n".toByteArray())
+                    org.junit.Assert.assertNull(remote.replace(doc.snapshot(), remote.stamp()))
+                    org.junit.Assert.assertArrayEquals("header\n".toByteArray() + original, diskFile.readBytes())
+                    org.junit.Assert.assertTrue(doc.undo())
+                    org.junit.Assert.assertNull(remote.replace(doc.snapshot(), remote.stamp()))
+                    org.junit.Assert.assertArrayEquals(original, diskFile.readBytes())
+                    org.junit.Assert.assertTrue(home.list()!!.none { it.endsWith("twigbackup") || it.endsWith("twigpart") })
+                }
+            }
+        } finally { scratch.deleteRecursively() }
     }
 
     @Test

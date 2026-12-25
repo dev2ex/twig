@@ -7,7 +7,7 @@ import android.os.Environment
 import android.os.Process
 import android.os.storage.StorageManager
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.PaneViewModel
+import com.twig.app.ui.pane.PaneViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -411,7 +411,7 @@ class StorageVolumesTest {
         assertEquals(2, volumeRows.size)
         assertEquals(rows.size, rows.map { it.key }.toSet().size)
         assertEquals(
-            setOf("f:file:$volumePath", "${com.twig.app.ui.TreeKeys.NESTED_STORAGE_PREFIX}f:file:$volumePath"),
+            setOf("f:file:$volumePath", "${com.twig.app.ui.pane.TreeKeys.NESTED_STORAGE_PREFIX}f:file:$volumePath"),
             volumeRows.map { it.key }.toSet(),
         )
     }

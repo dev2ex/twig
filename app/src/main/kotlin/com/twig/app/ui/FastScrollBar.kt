@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.twig.app.R
 
 /**
  * A transient, draggable scrollbar. The caller supplies scroll progress and can
@@ -21,15 +22,21 @@ class FastScrollBar @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
 
+    /** Use the bottom edge instead of the side edge. Set before attaching the view. */
+    var horizontal = false
+
+    private val activeThumbColor = context.getColor(R.color.accent)
+
     /** Reports progress in 0..1 and whether the gesture has ended. */
     var onDrag: ((Float, Boolean) -> Unit)? = null
 
     var onGrab: (() -> Unit)? = null
 
-    var visibleFraction = 0f
+    var viewportFraction = 0f
         set(value) {
-            if (field == value) return
-            field = value
+            val next = value.coerceIn(0f, 1f)
+            if (field == next) return
+            field = next
             invalidate()
         }
 
@@ -47,13 +54,16 @@ class FastScrollBar @JvmOverloads constructor(
         }
 
     private val dp = resources.displayMetrics.density
-    private val thumbH: Float
+    private var dragThumbLength = 0f
+    internal val thumbLength: Float
         get() {
-            val minimum = minOf(height.toFloat(), THUMB_DP * dp)
-            val maximum = maxOf(minimum, height - SLOP_DP * dp)
-            return (height * visibleFraction).coerceIn(minimum, maximum)
+            if (dragging) return dragThumbLength
+            val track = trackLength().toFloat()
+            val minimum = minOf(track, THUMB_DP * dp)
+            val maximum = maxOf(minimum, track - SLOP_DP * dp)
+            return (track * viewportFraction).coerceIn(minimum, maximum)
         }
-    private var grabY = 0f
+    private var grabPosition = 0f
     private var grabFraction = 0f
     private var pointerId = MotionEvent.INVALID_POINTER_ID
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -111,21 +121,34 @@ class FastScrollBar @JvmOverloads constructor(
         // so a permanent rail down the edge would be the one part of it that never earned its
         // place on screen.
         val top = thumbTop()
-        val w = minOf(width.toFloat(), (if (dragging) 9 else 6) * dp)
-        val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) 0f else width - w
-        paint.color = if (dragging) THUMB_ACTIVE else THUMB_COLOR
-        canvas.drawRect(left, top, left + w, top + thumbH, paint)
+        val crossSize = if (horizontal) height else width
+        val thickness = minOf(crossSize.toFloat(), (if (dragging) 9 else 6) * dp)
+        paint.color = if (dragging) activeThumbColor else THUMB_COLOR
+        if (horizontal) {
+            val bottom = height.toFloat()
+            canvas.drawRect(top, bottom - thickness, top + thumbLength, bottom, paint)
+        } else {
+            val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) 0f else width - thickness
+            canvas.drawRect(left, top, left + thickness, top + thumbLength, paint)
+        }
     }
 
-    private fun thumbTop(): Float = (height - thumbH) * fraction
+    private fun trackLength(): Int = if (horizontal) width else height
+
+    private fun thumbTop(): Float = (trackLength() - thumbLength).coerceAtLeast(0f) * fraction
+
+    private fun position(event: MotionEvent, index: Int): Float =
+        if (horizontal) event.getX(index) else event.getY(index)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled || alpha <= 0f) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val top = thumbTop()
-                if (event.y < top - SLOP_DP * dp || event.y > top + thumbH + SLOP_DP * dp) return false
-                grabY = event.y
+                val down = position(event, 0)
+                if (down < top - SLOP_DP * dp || down > top + thumbLength + SLOP_DP * dp) return false
+                grabPosition = down
+                dragThumbLength = thumbLength
                 grabFraction = fraction
                 pointerId = event.getPointerId(0)
                 dragging = true
@@ -136,11 +159,11 @@ class FastScrollBar @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 val index = event.findPointerIndex(pointerId)
-                if (index >= 0) update(event.getY(index))
+                if (index >= 0) update(position(event, index))
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 if (event.getPointerId(event.actionIndex) == pointerId) {
-                    update(event.getY(event.actionIndex))
+                    update(position(event, event.actionIndex))
                     finishDrag()
                 }
             }
@@ -149,9 +172,9 @@ class FastScrollBar @JvmOverloads constructor(
         return true
     }
 
-    private fun update(y: Float) {
-        val range = height - thumbH
-        val next = if (range <= 0f) 0f else (grabFraction + (y - grabY) / range).coerceIn(0f, 1f)
+    private fun update(position: Float) {
+        val range = trackLength() - thumbLength
+        val next = if (range <= 0f) 0f else (grabFraction + (position - grabPosition) / range).coerceIn(0f, 1f)
         if (next == fraction) return
         fraction = next
         onDrag?.invoke(fraction, false)
@@ -170,7 +193,6 @@ class FastScrollBar @JvmOverloads constructor(
         const val THUMB_DP = 44f
         const val SLOP_DP = 6f // leave a little margin above and below the thumb so even thick fingers hit it
         const val THUMB_COLOR = 0xB0808080.toInt()
-        const val THUMB_ACTIVE = 0xFF66BB6A.toInt() // matches @color/accent
 
         /** Idle time before the bar fades out, matching the PDF viewer's page counter. */
         const val HIDE_MS = 1000L

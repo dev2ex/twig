@@ -11,6 +11,9 @@ import com.twig.core.TreeWalkResult
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
 import java.util.concurrent.CancellationException
+import com.twig.app.ui.pane.listForSize
+import com.twig.app.ui.pane.localSizeEntry
+import com.twig.app.ui.pane.walkLocalForSize
 
 /** Observation failures belong to optional indexing; task cancellation still propagates. */
 internal inline fun observedScan(
@@ -152,7 +155,7 @@ private fun walkTreeRaw(
                 val excludedByRule = applyRules && file.isDir && rules?.omitted(file) == true
                 if (!excludedByRule && excludeBeyondDepth && rules != null &&
                     file.isDir && !file.isSymbolicLink && depth + 1 >= maxDepth) {
-                    rules.recordDepthBoundary(file) { observation?.entry(dir, file) }
+                    rules.recordDepthBoundary(file) { observation.entry(dir, file) }
                     continue
                 }
                 observation?.entry(dir, file)

@@ -16,6 +16,7 @@ import com.twig.app.databinding.DialogCompressBinding
 import com.twig.core.XFile
 import com.twig.fs.archive.ArchiveWriter
 import kotlinx.coroutines.launch
+import com.twig.app.ui.pane.PaneFragment
 
 /** Compression form fields remain in the pane's draft while choosing a different destination. */
 class CompressConfirmDialog : DialogFragment() {

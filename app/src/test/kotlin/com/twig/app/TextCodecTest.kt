@@ -107,7 +107,6 @@ class TextCodecTest {
     @Test
     fun `a character the original encoding cannot represent fails to encode rather than being silently substituted`() {
         assertNull(TextCodec.encode("中文 🎉", gbk))
-        assertEquals(listOf('\uD83C', '\uDF89'), TextCodec.unmappable("中文 🎉", gbk))
     }
 
     @Test

@@ -6,10 +6,10 @@ import android.view.ContextThemeWrapper
 import android.view.View
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.CompareOptions
-import com.twig.app.ui.FileAdapter
-import com.twig.app.ui.PaneViewModel
-import com.twig.app.ui.buildSyncPlan
+import com.twig.app.ui.compare.CompareOptions
+import com.twig.app.ui.pane.FileAdapter
+import com.twig.app.ui.pane.PaneViewModel
+import com.twig.app.ui.compare.buildSyncPlan
 import com.twig.core.CopyEngine
 import com.twig.core.FsRegistry
 import com.twig.core.XFile

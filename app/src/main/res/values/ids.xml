@@ -20,4 +20,16 @@
          recycled row never gets another row's number written into it (SizeProbes). -->
     <item name="size_probe" type="id" />
     <item name="directory_count" type="id" />
+    <item name="viewer_edit" type="id" />
+    <item name="webview" type="id" />
+    <item name="editor_share_text" type="id" />
+    <item name="editor_process_text" type="id" />
+    <item name="hex_edit_old" type="id" />
+    <item name="hex_edit_new" type="id" />
+    <item name="hex_edit_input" type="id" />
+    <item name="hex_edit_insert" type="id" />
+    <item name="hex_edit_encoding" type="id" />
+    <item name="hex_edit_location" type="id" />
+    <item name="hex_edit_ruler" type="id" />
+    <item name="hex_edit_changes" type="id" />
 </resources>

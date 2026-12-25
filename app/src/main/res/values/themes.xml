@@ -5,15 +5,22 @@
         <item name="twigBg">@color/palette_bg</item>
         <item name="twigSurface">@color/palette_surface</item>
         <item name="twigBar">@color/palette_bar</item>
-        <item name="twigToolbar">@color/palette_toolbar</item>
+        <item name="twigToolbar">?attr/twigBrandToolbar</item>
+        <item name="twigBrandToolbar">@color/palette_toolbar</item>
         <item name="twigPrimaryDark">@color/palette_primary_dark</item>
         <item name="twigDivider">@color/palette_divider</item>
-        <item name="twigPathBarActive">@color/palette_path_bar_active</item>
-        <item name="twigPathBar">@color/palette_path_bar</item>
+        <item name="twigPathBarActive">?attr/twigBrandPathBarActive</item>
+        <item name="twigBrandPathBarActive">@color/palette_path_bar_active</item>
+        <item name="twigPathBar">?attr/twigBrandPathBar</item>
+        <item name="twigBrandPathBar">@color/palette_path_bar</item>
         <item name="twigPdfBackdrop">@color/palette_pdf_backdrop</item>
-        <item name="colorPrimary">@color/primary</item>
+        <item name="twigBrandFill">@color/palette_primary</item>
+        <item name="twigPrimary">@color/palette_primary</item>
+        <item name="twigSelected">@color/palette_selected</item>
+        <item name="twigActionText">@color/palette_action_text</item>
+        <item name="colorPrimary">?attr/twigBrandFill</item>
         <item name="colorPrimaryDark">?attr/twigPrimaryDark</item>
-        <item name="colorAccent">@color/accent</item>
+        <item name="colorAccent">@color/palette_accent</item>
         <item name="android:textColorPrimary">@color/twig_text_primary</item>
         <item name="android:editTextStyle">@style/TwigEditText</item>
         <item name="editTextStyle">@style/TwigEditText</item>
@@ -95,7 +102,7 @@
     <style name="StripIcon">
         <item name="android:layout_width">20dp</item>
         <item name="android:layout_height">20dp</item>
-        <item name="android:tint">@color/primary</item>
+        <item name="android:tint">?attr/twigPrimary</item>
     </style>
 
     <style name="StripLabel">

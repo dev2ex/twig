@@ -1,0 +1,363 @@
+{
+  "baseline_commit": "e2b03bc8",
+  "version": {
+    "name": "1.18.1",
+    "code": 322
+  },
+  "tests": {
+    "core-fs": {
+      "task": "test",
+      "totals": {
+        "tests": 152,
+        "skipped": 2,
+        "failures": 0,
+        "errors": 0,
+        "executed": 150
+      },
+      "suites": [
+        {
+          "suite": "com.twig.core.CopyEngineCreateFileTest",
+          "tests": 2,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.CopyEngineTest",
+          "tests": 45,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.MutabilityTest",
+          "tests": 5,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.StatTest",
+          "tests": 3,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.UnixPermissionsTest",
+          "tests": 1,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.BatchReplaceBenchmarkTest",
+          "tests": 1,
+          "skipped": 1,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.BatchReplaceTest",
+          "tests": 21,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.ByteDocumentTest",
+          "tests": 13,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.CachedByteReaderTest",
+          "tests": 2,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.LargeEditorBenchmarkTest",
+          "tests": 1,
+          "skipped": 1,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.LegacyEncodingTest",
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.LineIndexTest",
+          "tests": 7,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.RemoteEditFileTest",
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.RemoteSelectiveSaveTest",
+          "tests": 10,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.SaveCostTest",
+          "tests": 4,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.TextSearchTest",
+          "tests": 10,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.core.edit.TextStreamReaderTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "cases": [
+            "invalid bytes retain valid prefix and report exact original offsets including BOM",
+            "multi gigabyte preview has bounded IO and cancellation stops conversion promptly",
+            "escape only stateful preview never scans the whole file waiting for visible text",
+            "conversion removes only the leading matching BOM and preserves embedded BOM",
+            "empty and BOM only files produce empty UTF8 output",
+            "stateful and multibyte encodings survive short reads and preview page boundaries"
+          ]
+        },
+        {
+          "suite": "com.twig.core.edit.TextWindowTest",
+          "tests": 5,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "cases": [
+            "window boundaries preserve every byte including CRLF and supplementary characters",
+            "malformed data is rejected rather than silently dropped",
+            "surrogate interiors cannot become byte edit boundaries",
+            "UTF8 and UTF16 windows round trip exact original bytes at arbitrary seek offsets",
+            "non EOF window trimming rejects malformed suffix bytes while accepting incomplete characters"
+          ]
+        }
+      ]
+    },
+    "app": {
+      "task": "testFullReleaseUnitTest",
+      "totals": {
+        "tests": 176,
+        "skipped": 1,
+        "failures": 0,
+        "errors": 0,
+        "executed": 175
+      },
+      "suites": [
+        {
+          "suite": "com.twig.app.ui.CodeHighlighterLangTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.CodeHighlighterLimitsTest",
+          "tests": 4,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.SaveAsDialogTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.TextCharsetPickerTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.TextFileCharsetTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.TextViewerSaveAsTest",
+          "tests": 10,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.EncodingRecoveryTest",
+          "tests": 24,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "cases": [
+            "cancelling a queued conversion prevents later output writes[24]",
+            "cancelling a queued conversion prevents later output writes",
+            "read only recovery survives Activity recreation without reopening its source[24]",
+            "read only recovery survives Activity recreation without reopening its source",
+            "late malformed bytes disable editing while retaining exact edits and original bad bytes[24]",
+            "late malformed bytes disable editing while retaining exact edits and original bad bytes",
+            "cancellation waits for an in flight writer even when the ViewModel is cleared[24]",
+            "cancellation waits for an in flight writer even when the ViewModel is cleared",
+            "malformed and cancelled conversions remove incomplete copies without changing originals[24]",
+            "malformed and cancelled conversions remove incomplete copies without changing originals",
+            "changing encoding previews original bytes and requires consent before discarding edits[24]",
+            "changing encoding previews original bytes and requires consent before discarding edits",
+            "UTF16 BOM conversion includes unsaved edits and removes only the leading BOM[24]",
+            "UTF16 BOM conversion includes unsaved edits and removes only the leading BOM",
+            "entering recovery commits current composition before blocking queued edits[24]",
+            "entering recovery commits current composition before blocking queued edits",
+            "malformed initial samples have a distinct diagnosis and keep raw export lossless[24]",
+            "malformed initial samples have a distinct diagnosis and keep raw export lossless",
+            "unknown encoding stays read only and Automatic clears a previous manual override[24]",
+            "unknown encoding stays read only and Automatic clears a previous manual override",
+            "unsupported stateful encoding has sequential bounded read only preview and UTF8 copy[24]",
+            "unsupported stateful encoding has sequential bounded read only preview and UTF8 copy",
+            "malformed bytes found by search enter read only recovery after search releases busy[24]",
+            "malformed bytes found by search enter read only recovery after search releases busy"
+          ]
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorActivityTest",
+          "tests": 14,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorFlowTest",
+          "tests": 1,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorScrollTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorSessionTest",
+          "tests": 28,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorViewBenchmarkTest",
+          "tests": 1,
+          "skipped": 1,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeLineNumbersTest",
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LargeTextViewTest",
+          "tests": 34,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.LegacyEditorTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.RegexProcessTest",
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.RegexWorkerServiceTest",
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "suite": "com.twig.app.ui.largeeditor.WindowHighlighterTest",
+          "tests": 2,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        }
+      ]
+    },
+    "totals": {
+      "tests": 328,
+      "executed": 325,
+      "skipped": 3,
+      "failures": 0,
+      "errors": 0
+    }
+  },
+  "synthetic_preview_comparison": {
+    "source_size": 5368709120,
+    "note": "Synthetic ByteReader; full-file column is hypothetical source length, not measured old-viewer IO. Opening identification has a separate up-to-64-KiB sample. No wall-clock, heap or physical network claims.",
+    "cases": [
+      {
+        "encoding": "UTF-8",
+        "new_input_requested": 65536,
+        "output_utf16_units": 4096
+      },
+      {
+        "encoding": "ISO-2022-JP",
+        "fixture": "escape-only ASCII designation sequences",
+        "new_input_requested": 65536,
+        "output_utf16_units": 0
+      }
+    ]
+  },
+  "apk_verification": "  [ok] app-full-release.apk               11.08 MB  arm64-v8a,x86_64\n  [ok] app-libre-release.apk              11.02 MB  arm64-v8a,x86_64\n\nall 2 APKs verified\n",
+  "apks": [
+    {
+      "path": "app/build/outputs/apk/full/release/app-full-release.apk",
+      "bytes": 11619797,
+      "sha256": "a37c3f075c7ecbd81e1d9c1bfda57d087ba8fe5c65271788ca4865be624cd58d"
+    },
+    {
+      "path": "app/build/outputs/apk/libre/release/app-libre-release.apk",
+      "bytes": 11554261,
+      "sha256": "f13a0e3db2b0a2788b21e8a417077fd0abdb23c4ca09069fc1981f76dcc05736"
+    }
+  ]
+}

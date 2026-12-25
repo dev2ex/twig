@@ -175,7 +175,7 @@
                         android:layout_marginBottom="2dp" />
 
                     <!-- Lyrics: shown persistently, filling the remaining space between the title area and the controls -->
-                    <com.twig.app.ui.LyricsView
+                    <com.twig.app.ui.player.LyricsView
                         android:id="@+id/lyrics"
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
@@ -252,7 +252,7 @@
                     </LinearLayout>
 
                     <!-- Waveform progress bar -->
-                    <com.twig.app.ui.WaveformSeekBar
+                    <com.twig.app.ui.player.WaveformSeekBar
                         android:id="@+id/wave"
                         android:layout_width="match_parent"
                         android:layout_height="28dp"

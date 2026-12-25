@@ -29,8 +29,8 @@ import com.twig.app.R
  */
 class MenuAct(
     val label: String,
-    @DrawableRes val icon: Int,
-    @ColorRes val tint: Int = R.color.menu_icon,
+    @param:DrawableRes val icon: Int,
+    @param:ColorRes val tint: Int = R.color.menu_icon,
     val entryItem: EntryMenuItem? = null,
     val run: () -> Unit,
 ) {

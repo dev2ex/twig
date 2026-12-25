@@ -52,6 +52,22 @@ zero. Protocol behavior is documented in [WiFi sharing](wifi-sharing.md#storage-
 display-only source type/name information. It never changes `XFile.name` or paths;
 Twig WebDAV uses it for the immediate source rows of a marked all-sources endpoint.
 
+## Editor writes
+
+`RandomWrite` (`core-fs/RandomWrite.kt`) is an optional editor capability for non-truncating
+positioned mutation, truncate and sync. SFTP, SMB2/3 and NFSv3/v4.0 opt in. Handles never
+reconnect/replay mutations; the editor stages changes and retains affected original cache
+pages before writing. A remote replacement also downloads missing original pages for undo,
+so its cost includes that transfer. SFTP stable sync requires its advertised fsync extension.
+
+`RandomOverwrite` allows a filesystem to offer a positioned writer for a particular file
+without promising resize. SAF opens a non-truncating descriptor only for a selected
+equal-length save. A null handle means the provider cannot do this before any mutation.
+Only that outcome allows switching to replacement. A failed write, sync or close follows
+the existing partial-save path.
+
+## Unix metadata
+
 `UnixMetadataSource` (`core-fs/UnixMetadata.kt`) is a read-only capability for Unix properties.
 The permission editor uses the separate `UnixMetadataWrite` capability on native
 local and SFTP regular files and directories. Local eligibility requires app

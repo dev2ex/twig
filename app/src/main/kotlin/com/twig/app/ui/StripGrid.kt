@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.util.AttributeSet
 import android.view.View
 import android.widget.GridLayout
+import com.twig.app.ui.pane.RowDivider
 
 /**
  * GridLayout used for the toolbar: it draws dividers between buttons, in exactly the

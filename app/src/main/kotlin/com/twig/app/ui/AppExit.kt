@@ -5,6 +5,10 @@ import android.content.Context
 import com.twig.app.R
 import com.twig.app.secure.Secrets
 import com.twig.app.share.WebShare
+import com.twig.app.ui.index.IndexScanService
+import com.twig.app.ui.player.MusicEngine
+import com.twig.app.ui.player.MusicUi
+import com.twig.app.ui.terminal.TermManager
 
 /**
  * "Lock" and "Quit".
@@ -13,7 +17,7 @@ import com.twig.app.share.WebShare
  * in progress**, Quit stops everything.
  *
  * - **Lock** = discard the in-memory DEK and move to the background. Music keeps playing,
- *   terminal sessions stay open, WiFi sharing continues, but switching back requires
+ *   terminal sessions stay open, sharing continues, but switching back requires
  *   re-entering the master password. This is exactly what "I'm stepping away for a moment"
  *   calls for. Only meaningful when the master password is enabled — without it, locking
  *   does not require a password, so the menu entry is hidden.
@@ -40,7 +44,10 @@ object AppExit {
         }
         val terms = TermManager.list().size
         if (terms > 0) out += ctx.resources.getQuantityString(R.plurals.exit_running_term, terms, terms)
-        if (WebShare.isRunning) out += ctx.getString(R.string.exit_running_share)
+        WebShare.session?.let { session ->
+            if (session.cfg.lan) out += ctx.getString(R.string.exit_running_share)
+            if (session.cfg.saf) out += session.safLabel(ctx)
+        }
         if (Transfers.active != null) out += ctx.getString(R.string.exit_running_transfer)
         if (IndexScanService.active != null) out += ctx.getString(R.string.index_generate)
         return out

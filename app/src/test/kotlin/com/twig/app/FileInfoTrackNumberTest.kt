@@ -6,7 +6,7 @@ import android.os.Looper
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
-import com.twig.app.ui.MusicDialogs
+import com.twig.app.ui.player.MusicDialogs
 import com.twig.app.ui.SettingsActivity
 import com.twig.core.FileSystem
 import com.twig.core.FsRegistry

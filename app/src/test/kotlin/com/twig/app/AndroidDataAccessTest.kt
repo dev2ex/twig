@@ -239,11 +239,11 @@ class AndroidDataAccessTest {
             }
         })
         try {
-            val vm = com.twig.app.ui.PaneViewModel(app).apply { io = dispatcher; lockRoot = data }
+            val vm = com.twig.app.ui.pane.PaneViewModel(app).apply { io = dispatcher; lockRoot = data }
             vm.refreshTree()
-            fun row() = vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>()
+            fun row() = vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>()
                 .first { it.file.path == data.path }
-            fun hasGrant() = vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.ActionNode>()
+            fun hasGrant() = vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.ActionNode>()
                 .any { it.id == AndroidDataAccess.ACTION_PREFIX + data.path }
             vm.toggle(row())
             assertTrue(hasGrant())
@@ -274,12 +274,12 @@ class AndroidDataAccessTest {
             }
         })
         try {
-            val vm = com.twig.app.ui.PaneViewModel(app).apply { io = dispatcher; lockRoot = data }
+            val vm = com.twig.app.ui.pane.PaneViewModel(app).apply { io = dispatcher; lockRoot = data }
             vm.refreshTree()
             vm.toggle(vm.state.value.rows.first())
-            val node = vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>().first { it.file.path == own.path }
+            val node = vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>().first { it.file.path == own.path }
             vm.toggle(node)
-            assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>().any { it.file.path == source.path })
+            assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>().any { it.file.path == source.path })
             assertNull(access.route(own.path))
             assertEquals("local", fs.openInput(XFile("file", source.path, false)).bufferedReader().use { it.readText() })
         } finally { ownDir.deleteRecursively() }
@@ -312,18 +312,18 @@ class AndroidDataAccessTest {
     @Test fun `view model merges grants into a partial native data listing and expands them in place`() = runTest(dispatcher) {
         grant()
         File(root.parentPath).mkdirs() // Native listing has no com.example entry: Android can hide it.
-        val vm = com.twig.app.ui.PaneViewModel(app).apply { io = dispatcher; lockRoot = root.copy(path = root.parentPath) }
+        val vm = com.twig.app.ui.pane.PaneViewModel(app).apply { io = dispatcher; lockRoot = root.copy(path = root.parentPath) }
         vm.refreshTree()
         vm.toggle(vm.state.value.rows.first())
-        val pkg = vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>().first { it.file.path == root.path }
+        val pkg = vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>().first { it.file.path == root.path }
         vm.toggle(pkg)
-        assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>()
+        assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>()
             .any { it.file.scheme == "saf" && it.file.name == "hello.txt" })
-        assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.ActionNode>()
+        assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.ActionNode>()
             .any { it.id.startsWith(AndroidDataAccess.ACTION_PREFIX) && it.depth == 1 })
         vm.revealGrantedDataFolder(root)
         assertEquals(root.path, vm.currentDir?.path)
-        assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>()
+        assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>()
             .any { it.file.scheme == "saf" && it.file.name == "hello.txt" })
     }
 
@@ -335,13 +335,13 @@ class AndroidDataAccessTest {
                 return fs.list(dir)
             }
         })
-        val vm = com.twig.app.ui.PaneViewModel(app).apply { io = dispatcher; lockRoot = data }
+        val vm = com.twig.app.ui.pane.PaneViewModel(app).apply { io = dispatcher; lockRoot = data }
         vm.refreshTree()
         repeat(2) {
             vm.toggle(vm.state.value.rows.first())
             val rows = vm.state.value.rows
-            assertTrue((rows.first() as com.twig.app.ui.PaneViewModel.FileNode).expanded)
-            assertTrue(rows.any { it is com.twig.app.ui.PaneViewModel.ActionNode && it.id == AndroidDataAccess.ACTION_PREFIX + data.path })
+            assertTrue((rows.first() as com.twig.app.ui.pane.PaneViewModel.FileNode).expanded)
+            assertTrue(rows.any { it is com.twig.app.ui.pane.PaneViewModel.ActionNode && it.id == AndroidDataAccess.ACTION_PREFIX + data.path })
             assertNull(vm.state.value.dataAccessFor)
             assertNull(vm.state.value.error)
             vm.dismissDataAccessRequest() // Cancelling a picker must not remove the action.
@@ -394,7 +394,7 @@ class AndroidDataAccessTest {
         File(provider.base, "files/deep/large + file.txt").writeText("1234567890")
         File(provider.base, "empty").mkdirs()
         val documentRoot = SafFileSystem(app).rootOf(uri)
-        fun scan(file: XFile) = com.twig.app.ui.TreemapScanner(app.cacheDir).let { scanner ->
+        fun scan(file: XFile) = com.twig.app.ui.pane.TreemapScanner(app.cacheDir).let { scanner ->
             scanner.scanRoot(file).also {
                 assertEquals(6, scanner.scanned)
                 assertEquals(21L, scanner.bytes)
@@ -402,7 +402,7 @@ class AndroidDataAccessTest {
         }
         val native = scan(root)
         val document = scan(documentRoot)
-        fun summary(entry: com.twig.app.ui.TreemapEntry): List<Any> =
+        fun summary(entry: com.twig.app.ui.pane.TreemapEntry): List<Any> =
             entry.children.orEmpty().map { listOf(it.name, it.size, summary(it)) }
         assertEquals(21L, native.size)
         assertEquals(summary(document), summary(native))
@@ -434,22 +434,22 @@ class AndroidDataAccessTest {
     @Test @Config(sdk = [29, 34]) fun `volume grant refresh updates both panes roots cached children and selected destination`() = runTest(dispatcher) {
         val path = "/storage/ABCD-1234"
         org.robolectric.util.ReflectionHelpers.setStaticField(StorageVolumes::class.java, "cache", listOf(RemovableVolume(path, "SD card")))
-        val panes = List(2) { com.twig.app.ui.PaneViewModel(app).apply { io = dispatcher; paneIndex = it; refreshTree() } }
+        val panes = List(2) { com.twig.app.ui.pane.PaneViewModel(app).apply { io = dispatcher; paneIndex = it; refreshTree() } }
         val (root, uri) = card()
         for (vm in panes) {
-            val row = vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>().first { it.file.path == path }
+            val row = vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>().first { it.file.path == path }
             vm.toggle(row)
             vm.refreshDocumentAccess()
             assertTrue(vm.currentDir!!.canWrite)
-            assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>().any { it.file.scheme == "saf" })
+            assertTrue(vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>().any { it.file.scheme == "saf" })
         }
         assertTrue(SafFileSystem.release(app, SafFileSystem(app).rootOf(uri)))
         provider.denied = true
         for (vm in panes) {
             vm.refreshDocumentAccess()
             assertFalse(vm.currentDir!!.canWrite)
-            assertFalse(vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>().any { it.file.scheme == "saf" })
-            assertFalse(vm.state.value.rows.filterIsInstance<com.twig.app.ui.PaneViewModel.FileNode>().first { it.file.path == root.path }.file.canWrite)
+            assertFalse(vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>().any { it.file.scheme == "saf" })
+            assertFalse(vm.state.value.rows.filterIsInstance<com.twig.app.ui.pane.PaneViewModel.FileNode>().first { it.file.path == root.path }.file.canWrite)
         }
     }
 
@@ -523,7 +523,7 @@ class AndroidDataAccessTest {
                             Document.COLUMN_FLAGS -> Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_DELETE or
                                 Document.FLAG_SUPPORTS_RENAME or if (f.isDirectory) Document.FLAG_DIR_SUPPORTS_CREATE else 0
                             else -> null
-                        } }.toTypedArray())
+                        } }.toTypedArray<Any?>())
                 }
             }
         }

@@ -34,6 +34,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
+import com.twig.app.ui.player.MediaPlayerActivity
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

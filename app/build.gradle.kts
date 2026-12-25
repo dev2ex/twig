@@ -41,7 +41,7 @@ val debugSign = (
         ?: rootProject.file("local.properties").takeIf { it.exists() }?.let { f ->
             Properties().apply { f.inputStream().use { load(it) } }.getProperty("debugSign")
         }
-    )?.toBoolean() == true
+    )?.lowercase()?.toBooleanStrictOrNull()
 
 // Default assembleFullRelease keeps producing the one fat APK with arm64-v8a +
 // x86_64 (documented in AGENTS.md). Pass -PabiSplit=true to instead get three
@@ -69,6 +69,10 @@ val languages = providers.gradleProperty("languages").orNull?.let { value ->
     }
 }
 
+kotlin {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}
+
 android {
     namespace = "com.twig.app"
     compileSdk = 36
@@ -78,9 +82,9 @@ android {
     defaultConfig {
         applicationId = "com.twig.app"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 338
-        versionName = "1.19.1"
+        targetSdk = 36
+        versionCode = 341
+        versionName = "1.20.0-preview.2"
         vectorDrawables.useSupportLibrary = true
         languages?.let { resourceConfigurations += it }
         // AGP rejects having both `ndk.abiFilters` and `splits.abi` set at once, so
@@ -120,6 +124,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (debugSign == false) {
+                signingConfig = keystoreProps?.let { signingConfigs.getByName("release") }
+            }
+        }
         release {
             isMinifyEnabled = true          // R8 code obfuscation / shrinking
             isShrinkResources = true        // resource shrinking
@@ -127,8 +136,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = if (debugSign) signingConfigs.getByName("debug")
+            signingConfig = if (debugSign == true) signingConfigs.getByName("debug")
             else keystoreProps?.let { signingConfigs.getByName("release") }
+        }
+        create("fast") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            matchingFallbacks += "release"
         }
     }
 
@@ -169,6 +184,8 @@ android {
         unitTests.isIncludeAndroidResources = true
         // Release suites load many SDK sandboxes; recycle workers before they exhaust the heap.
         unitTests.all {
+            // Robolectric needs JDK 21 for Android 16 (API 36). App bytecode remains at 17.
+            it.javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
             it.maxHeapSize = "1024m"
             it.forkEvery = 12
         }
@@ -178,10 +195,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true // required by the jellyfin ffmpeg decoder
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     // ★ AGP puts a "Dependency metadata" blob in the APK signing block by default —
@@ -327,7 +340,7 @@ dependencies {
     //   we can deterministically drain the coroutines queued on viewModelScope
     //   before asserting.
     // Both are testImplementation only — never shipped in the APK.
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }

@@ -9,6 +9,8 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import com.twig.app.MainActivity
 import com.twig.app.R
+import com.twig.app.ui.player.MusicPlayerActivity
+import com.twig.app.ui.terminal.TerminalActivity
 
 /**
  * The launcher's long-press menu (Music / Terminal / Search).

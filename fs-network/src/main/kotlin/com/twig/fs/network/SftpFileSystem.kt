@@ -76,7 +76,7 @@ data class SftpConfig(
 class SftpFileSystem(
     private val config: SftpConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, PositionedPartialWrite, CopyReadSource, DirectoryCountSource, UnixMetadataSource, UnixMetadataWrite, ServerSideCopy, SizedCopySource {
+) : FileSystem, com.twig.core.RandomWrite, PositionedPartialWrite, CopyReadSource, DirectoryCountSource, UnixMetadataSource, UnixMetadataWrite, ServerSideCopy, SizedCopySource {
 
     /** [SftpConfig.path] without the surrounding slashes; "" = rooted at the server root. */
     private val base = config.path.trim('/')
@@ -662,6 +662,10 @@ class SftpFileSystem(
             override fun length(): Long = file.size
             override fun close() { runCatching { rf.close() } }
         }
+    }
+
+    override fun openRandomWrite(file: XFile): com.twig.core.RandomWriteHandle = retry { client ->
+        openSftpRandomWrite(client, serverPath(file.path)) { remote -> writeChunk(client, remote) }
     }
 
     private class CopyDataEngine(ssh: SSHClient) : SFTPEngine(ssh) {

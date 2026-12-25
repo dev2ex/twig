@@ -1,0 +1,266 @@
+{
+  "baseline_commit": "f5a99ceb",
+  "pre_fix": {
+    "focused_tests": 6,
+    "failures": 2,
+    "failed_sdks": [
+      28,
+      34
+    ],
+    "failure": "IME callbacks reveal the previous caret after scrolling to EOF"
+  },
+  "tests": {
+    "core-fs": {
+      "task": "test",
+      "totals": {
+        "tests": 130,
+        "skipped": 2,
+        "failures": 0,
+        "errors": 0,
+        "executed": 128
+      },
+      "suites": [
+        {
+          "tests": 2,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.CopyEngineCreateFileTest"
+        },
+        {
+          "tests": 45,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.CopyEngineTest"
+        },
+        {
+          "tests": 5,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.MutabilityTest"
+        },
+        {
+          "tests": 3,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.StatTest"
+        },
+        {
+          "tests": 1,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.UnixPermissionsTest"
+        },
+        {
+          "tests": 1,
+          "skipped": 1,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.BatchReplaceBenchmarkTest"
+        },
+        {
+          "tests": 21,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.BatchReplaceTest"
+        },
+        {
+          "tests": 13,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.ByteDocumentTest"
+        },
+        {
+          "tests": 2,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.CachedByteReaderTest"
+        },
+        {
+          "tests": 1,
+          "skipped": 1,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.LargeEditorBenchmarkTest"
+        },
+        {
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.RemoteEditFileTest"
+        },
+        {
+          "tests": 10,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.RemoteSelectiveSaveTest"
+        },
+        {
+          "tests": 4,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.SaveCostTest"
+        },
+        {
+          "tests": 10,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.TextSearchTest"
+        },
+        {
+          "tests": 4,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.core.edit.TextWindowTest"
+        }
+      ]
+    },
+    "app": {
+      "task": "testFullReleaseUnitTest",
+      "totals": {
+        "tests": 127,
+        "skipped": 1,
+        "failures": 0,
+        "errors": 0,
+        "executed": 126
+      },
+      "suites": [
+        {
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.CodeHighlighterLangTest"
+        },
+        {
+          "tests": 4,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.CodeHighlighterLimitsTest"
+        },
+        {
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.TextCharsetPickerTest"
+        },
+        {
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.TextFileCharsetTest"
+        },
+        {
+          "tests": 9,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.TextViewerSaveAsTest"
+        },
+        {
+          "tests": 14,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorActivityTest"
+        },
+        {
+          "tests": 1,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorFlowTest"
+        },
+        {
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorScrollTest"
+        },
+        {
+          "tests": 24,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorSessionTest"
+        },
+        {
+          "tests": 1,
+          "skipped": 1,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.largeeditor.LargeEditorViewBenchmarkTest"
+        },
+        {
+          "tests": 34,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.largeeditor.LargeTextViewTest"
+        },
+        {
+          "tests": 8,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.largeeditor.RegexProcessTest"
+        },
+        {
+          "tests": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.largeeditor.RegexWorkerServiceTest"
+        },
+        {
+          "tests": 2,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "suite": "com.twig.app.ui.largeeditor.WindowHighlighterTest"
+        }
+      ]
+    }
+  },
+  "build": {
+    "tasks": [
+      ":app:assembleFullRelease",
+      ":app:assembleLibreRelease"
+    ],
+    "result": "BUILD SUCCESSFUL",
+    "verification": "tools/verify-apk.py --version-code 322 --version-name 1.18.1",
+    "apk_verification": "all 2 APKs verified",
+    "version_code": 322,
+    "version_name": "1.18.1",
+    "apks": [
+      {
+        "flavor": "full",
+        "path": "build/large-editor-scroll-fix/apks/app-full-release.apk",
+        "bytes": 11592477,
+        "sha256": "e9affb9a78159c2592296272ab606b848536a7276445ff7347fc174b17a9fc93"
+      },
+      {
+        "flavor": "libre",
+        "path": "build/large-editor-scroll-fix/apks/app-libre-release.apk",
+        "bytes": 11526941,
+        "sha256": "cc051ff71f720f26ce1057dbf879a36eb4e633c978cf104991d618612978e3b2"
+      }
+    ]
+  }
+}

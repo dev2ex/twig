@@ -11,6 +11,10 @@ Viewers: `TextViewerActivity` / `HexViewerActivity` / `ImageViewerActivity` /
 
 Android property files such as `build.prop` open in the built-in text viewer
 with configuration syntax highlighting and can be edited when writable.
+The default text route also recognizes formats such as vCard (`.vcf`), iCalendar
+(`.ics`), subtitle files and configuration lists (`.list`). Known text filenames
+such as `README`, `Dockerfile` and `.editorconfig` skip extensionless content
+sniffing. Saved default apps take precedence.
 
 On Android 15 and later, the built-in PDF viewer requests text and highlight
 annotations from the platform renderer for page previews, zoom tiles and
@@ -36,8 +40,8 @@ directly from its filesystem backend. With automatic encoding, Twig samples up t
 8 KiB from that same stream. The pencil prepares the source view on demand,
 including decoding, highlighting and checking whether the file is writable. It
 opens the editor when editing is available and the read-only source otherwise.
-Source reads are capped at 1 MiB, and truncated files cannot be edited. Relative
-resources continue to resolve from the document directory. HTML previews have separate JavaScript and external
+The editor lays out bounded windows of large sources. Relative resources continue
+to resolve from the document directory. HTML previews have separate JavaScript and external
 resource toggles, both off by default. Choices stay on this device and are keyed
 to the source and path for local, SAF and registered connection documents. Other
 virtual sources keep their choices for the current viewer session. WebView enables
@@ -110,6 +114,9 @@ as its edge allows. A fling within a zoomed image continues panning with inertia
 and stops at the image edge. An outward drag that starts within 12 dp of the image edge
 moves the current and cached adjacent images together with a 12 dp gap. A short page drag
 returns to the current image unless released with a fling in the same direction.
+Manual swipes and previous/next buttons stop at the first and last images.
+An outward drag moves the image slightly against resistance, then springs back
+on release.
 For an uncached adjacent image, a committed swipe keeps the current image visible
 with a loading indicator, then slides in the new image when decoding finishes.
 A reverse page swipe while the current image is still visible cancels the pending
@@ -202,6 +209,9 @@ same for every episode. Scope is per file, falling back per series (`Episodes` p
 queue's first episode for a media server, whose names are titles); only deliberate choices are
 written, never what the player auto-selected, or one wrong default would be frozen forever.
 One switch covers all three (`Prefs.rememberMediaPrefs`) — they are one wish, not three.
+Editor and Hex color schemes default to Follow app (Twig): Monokai in app dark mode
+and GitHub Light in app light mode. Fixed schemes retain their saved indices;
+`CodeColorTheme` resolves the shared preference and supplies the picker.
 The hex table itself is `HexPane` (one RecyclerView + one `HexSource` + the row rendering),
 shared by the viewer and `HexCompareActivity`; highlights come from a single `hits` hook, so
 search hits and byte differences take the same rendering path.
@@ -254,6 +264,12 @@ seekable real file so they are generated for local files only. Files inside arch
 count as "network" (the host may live on SMB). Failures get a 60 s cooldown (not a
 permanent blocklist); the generation queue is FIFO with 2 threads; collapsing a
 directory calls `cancelPending` to drop its queued work.
+
+The music player can show an audio thumbnail from the file list while loading
+full-size artwork. It also observes thumbnail completions for the current track.
+If full-size extraction fails, the artwork loader can use the disk thumbnail.
+Only successful full-size results enter the shared artwork cache.
+
 **App icons do not go through thumbnails** (2026-08-06): icons for APK files and for
 "Apps" tree entries (scheme `apps`) come straight from `FileIcons` asking the
 PackageManager (keys `apk <path>` and `pkg:<package>`), asynchronously and with its own
@@ -296,3 +312,52 @@ before 2026-07-28 there was a `diffTheme()` that **unconditionally** fell back t
 GitHub Light based on background lightness, because the background was not following
 the theme and dark themes were unreadable. The root cause was the background, not
 whether the theme should be used.
+
+## Unified text editing
+
+`TextViewerActivity` is the stable entry to the shared
+`LargeEditorActivity` / `LargeTextView` host. Sources up to 1 MiB use full Unicode documents;
+larger files retain original encoded-byte windows. Both reuse persistent `ByteDocument`
+snapshots and bounded layouts. Document positions can differ from original file offsets.
+Selection spans windows; only Unicode-mode documents offer Select all. Encoding, saving,
+limits and device checks are maintained in [the editor guide](../large-file-editor.md).
+Unknown, unsupported large-file encodings and malformed input retain bounded read-only
+recovery and strict UTF-8-copy conversion. Accepted edits and malformed original bytes
+remain available through Save as.
+GB boundary checkpoints
+and finite-state block summaries follow immutable sources. A first ambiguous distant seek
+may require prefix IO. Legacy literal matching uses decoded streaming KMP to exclude ASCII
+trail-byte false matches; UTF literal matching stays on its existing byte path.
+`BatchReplace` streams literal matching across pieces; regex uses
+complete logical lines or an explicit range capped at 256 KiB. Android regex runs in the
+non-exported `:large_regex` service process, with a killable matching deadline, never on the
+UI/session thread. Replacement previews publish only against their captured document revision
+and form one undo step. `TextSearch` reuses its scanner with early exit; previous literal search
+reads backwards and regex search retains complete line context. Single replacement requires the
+matched revision and publishes the edit together with the next hit in one window update.
+The search panel owns single/all replacement and a checkable find-in-selection icon beside
+the query. Checked uses the captured selection; unchecked searches the entire file. This
+scope is shared by navigation, highlights and replacements; the toolbar has no separate batch dialog.
+An adjacent Aa toggle controls case sensitivity for all three modes, defaults on and survives
+rotation. Literal ignore-case uses streaming Unicode code-point KMP with original byte offsets;
+it has no regex line/range cap. Regex ignore-case prepends Unicode-aware flags without adding
+capture groups; explicit inline flags still apply. Back or the toolbar search action closes
+the panel, which has no separate close button.
+Opening search with selected text captures that range, which survives match navigation and
+rotation. Edits adjust its byte bounds. Cross-line regex keeps the selected scope and is
+disabled when its editing-document range exceeds 256 KiB. Smaller selections remain
+available on large files. The mode menu shows the limit reason; toggling to an oversized
+file range or executing after growth reports the limit inline without changing the mode.
+Search retains the loaded window and scroll offsets for visible hits; offscreen hits scroll
+only as far as needed to become visible. Search paints cached window-local amber backgrounds (stronger for the current
+hit), without selecting text or showing handles. Matching runs off the UI thread with bounded
+context; drawing visits visible hits, including independently retained rows. The editor overlays Hex View's `FastScrollBar` on the physical right, conflates
+pending seeks and preserves an off-screen caret. Unloaded text uses byte proportions; a fully
+loaded document uses its pixel scroll range. `LineIndex` counts LF/CRLF by immutable 64 KiB
+source blocks and caches rope-subtree sums. Local files index in cooperative background turns;
+remote files only observe downloaded pages unless a complete scan is explicitly confirmed.
+Unknown line prefixes render `…`; wrapped/leading partial continuations do not repeat numbers.
+Gutter-width growth preserves the visible anchor and exact EOF. Dense edits materialize their changed interval once, preserving outer
+source ranges. Sealed batch spools close idle descriptors; reclaim files only after undo/redo,
+saved and exported snapshots no longer reference them. See the
+[batch replacement report](../benchmarks/large-editor-2026-11-12/phase-4.md).

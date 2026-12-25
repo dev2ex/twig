@@ -24,6 +24,7 @@ import com.twig.fs.archive.ArchiveWriter
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import com.twig.app.ui.website.WebsiteDownloadTask
 
 /**
  * Session state for background file operations (copy/move/compress/delete/share preparation), in-process singleton.
@@ -614,6 +615,13 @@ class TransferService : Service() {
                 ).apply { setShowBadge(false) },
             )
         }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Release the foreground slot even if backend I/O is still unwinding.
+        Transfers.active?.cancel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

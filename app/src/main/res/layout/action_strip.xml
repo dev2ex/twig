@@ -111,11 +111,11 @@
             <TextView style="@style/StripLabel" android:text="@string/strip_map" />
         </LinearLayout>
 
-        <com.twig.app.ui.SearchStripItem android:id="@+id/as_search" style="@style/StripItem">
+        <com.twig.app.ui.pane.SearchStripItem android:id="@+id/as_search" style="@style/StripItem">
             <ImageView style="@style/StripIcon" android:src="@drawable/ic_search"
                 android:contentDescription="@null" />
             <TextView style="@style/StripLabel" android:text="@string/action_search" />
-        </com.twig.app.ui.SearchStripItem>
+        </com.twig.app.ui.pane.SearchStripItem>
 
         <LinearLayout android:id="@+id/as_pattern" style="@style/StripItem" android:visibility="gone">
             <ImageView style="@style/StripIcon" android:src="@drawable/ic_select_pattern"
