@@ -2,7 +2,6 @@ package com.twig.app.ui
 
 import android.app.Application
 import android.os.Looper
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.Playlist
 import com.twig.app.PlaylistTrack
@@ -16,7 +15,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
-import java.lang.reflect.Proxy
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 
@@ -28,19 +26,10 @@ class MusicQuickPlayTest {
         MusicEngine.shutdown()
         var playWhenReady = false
         var playCalls = 0
-        val player = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java)) { _, method, args ->
-            when (method.name) {
-                "setPlayWhenReady" -> { playWhenReady = args!![0] as Boolean; null }
-                "play" -> { playWhenReady = true; playCalls++; null }
-                else -> when (method.returnType) {
-                    java.lang.Boolean.TYPE -> false
-                    java.lang.Integer.TYPE -> 0
-                    java.lang.Long.TYPE -> 0L
-                    java.lang.Float.TYPE -> 0f
-                    else -> null
-                }
-            }
-        } as ExoPlayer
+        val player = fakeExoPlayer(
+            "setPlayWhenReady" to { args -> playWhenReady = args!![0] as Boolean; null },
+            "play" to { playWhenReady = true; playCalls++; null },
+        )
         ReflectionHelpers.setField(MusicEngine, "player", player)
         val file = File(app.cacheDir, "quick-play.mp3").apply { writeBytes(byteArrayOf(0)) }
         FsRegistry.register(LocalFileSystem())

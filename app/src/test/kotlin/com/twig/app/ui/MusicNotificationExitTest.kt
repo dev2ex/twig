@@ -10,10 +10,8 @@ import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.exoplayer.source.SilenceMediaSource
-import java.lang.reflect.Proxy
 import java.time.Duration
 import com.twig.app.PlaylistTrack
 import com.twig.app.R
@@ -47,22 +45,12 @@ class MusicNotificationExitTest {
     private val app: Application get() = ApplicationProvider.getApplicationContext()
     private val manager get() = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private var released = false
-    private val player = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader,
-        arrayOf(ExoPlayer::class.java)) { _, method, _ ->
-        when (method.name) {
-            "isPlaying" -> true
-            "release" -> { released = true; null }
-            "getDuration" -> 300_000L
-            "getCurrentPosition" -> 30_000L
-            else -> when (method.returnType) {
-                java.lang.Boolean.TYPE -> false
-                java.lang.Integer.TYPE -> 0
-                java.lang.Long.TYPE -> 0L
-                java.lang.Float.TYPE -> 0f
-                else -> null
-            }
-        }
-    } as ExoPlayer
+    private val player = fakeExoPlayer(
+        "isPlaying" to { true },
+        "release" to { released = true; null },
+        "getDuration" to { 300_000L },
+        "getCurrentPosition" to { 30_000L },
+    )
     private var closed = false
     private val finisher: () -> Unit = { closed = true }
 

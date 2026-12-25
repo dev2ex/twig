@@ -6,7 +6,6 @@ import android.view.LayoutInflater
 import android.view.View
 import androidx.media3.common.C
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.EpisodeSkip
 import com.twig.app.PlaybackStore
@@ -14,7 +13,6 @@ import com.twig.app.Prefs
 import com.twig.app.R
 import com.twig.app.databinding.ActivityMediaPlayerBinding
 import com.twig.core.XFile
-import java.lang.reflect.Proxy
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,27 +35,18 @@ class MediaEpisodeSkipTest {
     private var playbackState = androidx.media3.common.Player.STATE_READY
     private var repeatMode = Player.REPEAT_MODE_OFF
     private val seeks = mutableListOf<Long>()
-    private val fakePlayer = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader,
-        arrayOf(ExoPlayer::class.java)) { _, method, args ->
-        when (method.name) {
-            "getPlaybackState" -> playbackState
-            "setRepeatMode" -> { repeatMode = args!![0] as Int; null }
-            "getPlayWhenReady" -> playWhenReady
-            "pause" -> { playing = false; playWhenReady = false; null }
-            "play" -> { playing = true; playWhenReady = true; null }
-            "getDuration" -> 1_800_000L
-            "getCurrentPosition" -> position
-            "isPlaying", "isCurrentMediaItemSeekable" -> playing
-            "seekTo" -> { position = args!![0] as Long; seeks.add(position); null }
-            else -> when (method.returnType) {
-                java.lang.Boolean.TYPE -> false
-                java.lang.Integer.TYPE -> 0
-                java.lang.Long.TYPE -> 0L
-                java.lang.Float.TYPE -> 0f
-                else -> null
-            }
-        }
-    } as ExoPlayer
+    private val fakePlayer = fakeExoPlayer(
+        "getPlaybackState" to { playbackState },
+        "setRepeatMode" to { args -> repeatMode = args!![0] as Int; null },
+        "getPlayWhenReady" to { playWhenReady },
+        "pause" to { playing = false; playWhenReady = false; null },
+        "play" to { playing = true; playWhenReady = true; null },
+        "getDuration" to { 1_800_000L },
+        "getCurrentPosition" to { position },
+        "isPlaying" to { playing },
+        "isCurrentMediaItemSeekable" to { playing },
+        "seekTo" to { args -> position = args!![0] as Long; seeks.add(position); null },
+    )
 
     private fun setup(index: Int = 0) {
         val ctx: Context = ApplicationProvider.getApplicationContext()

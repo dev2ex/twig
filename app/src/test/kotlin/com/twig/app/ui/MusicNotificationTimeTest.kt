@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
 import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.*
@@ -18,7 +17,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
-import java.lang.reflect.Proxy
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
@@ -28,21 +26,11 @@ class MusicNotificationTimeTest {
     private val manager get() = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private var playing = true
     private var position = 65_000L
-    private val player = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader,
-        arrayOf(ExoPlayer::class.java)) { _, method, _ ->
-        when (method.name) {
-            "isPlaying" -> playing
-            "getCurrentPosition" -> position
-            "getDuration" -> 300_000L
-            else -> when (method.returnType) {
-                java.lang.Boolean.TYPE -> false
-                java.lang.Integer.TYPE -> 0
-                java.lang.Long.TYPE -> 0L
-                java.lang.Float.TYPE -> 0f
-                else -> null
-            }
-        }
-    } as ExoPlayer
+    private val player = fakeExoPlayer(
+        "isPlaying" to { playing },
+        "getCurrentPosition" to { position },
+        "getDuration" to { 300_000L },
+    )
 
     @Before fun setup() {
         MusicEngine.shutdown()

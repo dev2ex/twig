@@ -20,7 +20,6 @@ import com.twig.core.RandomSource
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
 import java.io.IOException
-import java.lang.reflect.Proxy
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
@@ -51,24 +50,16 @@ class PlayerNetworkRetryTest {
     private var prepares = 0
     private var seekedTo = 0L
     private var reportedPositionMs = 42000L
-    private val p = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java)) { _, method, args ->
-        when (method.name) {
-            "getCurrentPosition" -> reportedPositionMs
-            "getDuration" -> 180000L
-            "getPlaybackState" -> Player.STATE_IDLE
-            "getPlayWhenReady" -> false
-            "getIsPlaying", "isPlaying" -> false
-            "prepare" -> { prepares++; null }
-            "seekTo" -> { seekedTo = args!!.last() as Long; null }
-            else -> when (method.returnType) {
-                java.lang.Boolean.TYPE -> false
-                java.lang.Integer.TYPE -> 0
-                java.lang.Long.TYPE -> 0L
-                java.lang.Float.TYPE -> 0f
-                else -> null
-            }
-        }
-    } as ExoPlayer
+    private val p = fakeExoPlayer(
+        "getCurrentPosition" to { reportedPositionMs },
+        "getDuration" to { 180000L },
+        "getPlaybackState" to { Player.STATE_IDLE },
+        "getPlayWhenReady" to { false },
+        "getIsPlaying" to { false },
+        "isPlaying" to { false },
+        "prepare" to { prepares++; null },
+        "seekTo" to { args -> seekedTo = args!!.last() as Long; null },
+    )
 
     @Before fun setup() {
         FsRegistry.register(object : com.twig.core.FileSystem by LocalFileSystem() {

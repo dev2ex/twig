@@ -20,7 +20,6 @@ import com.twig.core.FsRegistry
 import com.twig.core.XFile
 import com.twig.fs.local.LocalFileSystem
 import java.io.ByteArrayInputStream
-import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.After
@@ -51,23 +50,14 @@ class PlayerLongPressTest {
     private val readStarted = CountDownLatch(1)
     private val readFinished = CountDownLatch(1)
     private val sidecar = XFile("long-press-test", "/movie.en.srt", false, size = 40)
-    private val player = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java)) { _, method, args ->
-        when (method.name) {
-            "prepare" -> { preparedParams = params; null }
-            "setAudioAttributes" -> { handleAudioFocus = args!![1] as Boolean; null }
-            "getVolume" -> volume
-            "setVolume" -> { volume = args!![0] as Float; null }
-            "getTrackSelectionParameters" -> params
-            "setTrackSelectionParameters" -> { params = args!![0] as TrackSelectionParameters; null }
-            else -> when (method.returnType) {
-                java.lang.Boolean.TYPE -> false
-                java.lang.Integer.TYPE -> 0
-                java.lang.Long.TYPE -> 0L
-                java.lang.Float.TYPE -> 0f
-                else -> null
-            }
-        }
-    } as ExoPlayer
+    private val player = fakeExoPlayer(
+        "prepare" to { preparedParams = params; null },
+        "setAudioAttributes" to { args -> handleAudioFocus = args!![1] as Boolean; null },
+        "getVolume" to { volume },
+        "setVolume" to { args -> volume = args!![0] as Float; null },
+        "getTrackSelectionParameters" to { params },
+        "setTrackSelectionParameters" to { args -> params = args!![0] as TrackSelectionParameters; null },
+    )
 
     @Before fun setup() {
         FsRegistry.register(object : com.twig.core.FileSystem by LocalFileSystem() {
