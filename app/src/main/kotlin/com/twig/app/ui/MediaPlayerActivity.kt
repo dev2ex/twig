@@ -242,7 +242,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                 if (prepared) {
                     if (applyEpisodeSkip()) return
                     val pos = it.currentPosition.toInt()
-                    if (gesture != Gesture.SEEK) { b.seek.progress = pos; b.tvPos.text = fmt(pos) }
+                    if (gesture != Gesture.SEEK && !scrubbing) { b.seek.progress = pos; b.tvPos.text = fmt(pos) }
                     updateSubtitle(pos)
                     // Periodically persist progress: onPause covers normal exit, this covers "process killed directly by the system"
                     if (it.isPlaying && SystemClock.elapsedRealtime() - lastSaveAt > 10_000) saveProgress()
