@@ -1,12 +1,19 @@
 package com.twig.app.ui.website
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.widget.ImageView
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
+import com.twig.app.MainActivity
+import com.twig.app.R
+import com.twig.app.ui.ShortcutIcons
 import com.twig.app.Website
 import com.twig.app.WebsiteStore
 import java.io.File
@@ -86,6 +93,22 @@ class WebsiteIconsTest {
         assertNull(WebsiteIcons.cached(site))
         assertTrue(WebsiteIcons.matchesPage(site.copy(url = "http://example.com"), "https://www.example.com/path"))
         assertFalse(WebsiteIcons.matchesPage(site, "https://example.com:8443"))
+    }
+
+    @Test fun `startup refresh re-targets saved website shortcuts`() {
+        val id = "website_${site.id}"
+        val old = ShortcutInfoCompat.Builder(app, id)
+            .setShortLabel(site.name)
+            .setLongLabel(site.name)
+            .setIcon(ShortcutIcons.of(app, R.drawable.ic_website))
+            .setActivity(ComponentName(app, MainActivity::class.java))
+            .setIntent(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
+            .build()
+        ShortcutManagerCompat.setDynamicShortcuts(app, listOf(old))
+        WebsiteDialogs.refreshShortcuts(app)
+        shadowOf(Looper.getMainLooper()).idle()
+        val updated = ShortcutManagerCompat.getDynamicShortcuts(app).first { it.id == id }
+        assertEquals(WebsiteActivity::class.java.name, updated.intent?.component?.className)
     }
 
     @Test fun `large rectangular icons fit within a bounded square without cropping`() {

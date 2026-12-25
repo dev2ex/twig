@@ -472,6 +472,13 @@ object WebsiteDialogs {
         }
     }
 
+    // TODO(1.21): Temporary. Re-targets website shortcuts pinned before the ui package split; remove in 1.21.
+    /** Re-target saved website shortcuts after Activity/package changes; pinned copies share these ids. */
+    fun refreshShortcuts(ctx: Context) {
+        val app = ctx.applicationContext
+        for (site in WebsiteStore.all(app)) updateShortcut(app, site)
+    }
+
     fun pin(ctx: Context, site: Website) {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)) {
             Toast.makeText(ctx, R.string.pin_shortcut_unsupported, Toast.LENGTH_SHORT).show()

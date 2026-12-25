@@ -21,6 +21,9 @@ class TwigApp : Application() {
         registerActivityLifecycleCallbacks(ServerCertificateTrust)
         registerActivityLifecycleCallbacks(com.twig.app.ui.OperationFeedback)
         AppTheme.install(this)
+        // TODO(1.21): Temporary migration for website shortcuts pinned before the ui package split.
+        // Remove this refresh in 1.21.
+        com.twig.app.ui.website.WebsiteDialogs.refreshShortcuts(this)
         // Read the decoding priority list once into memory: subtitle / lyrics
         // callers don't carry a Context.
         // Also inject it into the core-fs hook — the media server's lyrics come
