@@ -2,12 +2,15 @@ package com.twig.app.ui.pane
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Rect
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import com.twig.app.Prefs
 import com.twig.app.R
+import com.twig.app.ui.FastScrollBar
 
 /** Single-pane mode is one continuous track: left pane, shared action strip, right pane.
  * Scrolling by one pane width moves the strip from right to left without duplicating it.
@@ -18,6 +21,30 @@ class PaneLayout @JvmOverloads constructor(context: Context, attrs: AttributeSet
     private var transition: ValueAnimator? = null
     private var previousWidth = 0
     private val dualPane get() = Prefs.dualPane(context)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        // Route only the initial press through the pane. Android keeps the drag target after that.
+        if (event.actionMasked != MotionEvent.ACTION_DOWN || !hitsLeftThumbExtension(event)) {
+            return super.dispatchTouchEvent(event)
+        }
+        val down = MotionEvent.obtain(event)
+        down.setLocation(findViewById<View>(R.id.pane_a).right - 1f, event.y)
+        return try { super.dispatchTouchEvent(down) } finally { down.recycle() }
+    }
+
+    private fun hitsLeftThumbExtension(event: MotionEvent): Boolean {
+        if (scrollX != 0 || transition?.isRunning == true) return false
+        val pane = findViewById<View>(R.id.pane_a) as? ViewGroup ?: return false
+        val x = event.x - pane.right
+        if (x < 0 || x >= 10 * resources.displayMetrics.density) return false
+        if (pane.descendantFocusability == FOCUS_BLOCK_DESCENDANTS) return false
+        val bar = pane.findViewById<FastScrollBar>(R.id.fast_scroll) ?: return false
+        if (!bar.isShown || bar.layoutDirection == LAYOUT_DIRECTION_RTL) return false
+        val bounds = Rect(0, 0, bar.width, bar.height)
+        offsetDescendantRectToMyCoords(bar, bounds)
+        return bounds.right == pane.right && event.y >= bounds.top && event.y < bounds.bottom &&
+            bar.canGrabAt(event.y - bounds.top)
+    }
 
     fun showPane(index: Int, animate: Boolean) {
         activePane = index.coerceIn(0, 1)

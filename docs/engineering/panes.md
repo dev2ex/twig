@@ -288,7 +288,8 @@ within an extension.
 Scrollable panes show a transient scrollbar while scrolling. Its square-cornered
 thumb sits flush against the right edge, has a 44dp minimum height, widens inward
 while held, and can be dragged to jump through the list or grid. Touches away
-from the thumb continue to reach the file rows.
+from the thumb continue to reach the file rows. At the left pane's right edge,
+the visible thumb also accepts drag starts up to 10dp into the adjacent action strip.
 
 Grid view (independent of the thumbnail preference): the same RecyclerView switches to
 a `GridLayoutManager` and mixes spans — ordinary rows take a full span, file cells take

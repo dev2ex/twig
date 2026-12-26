@@ -140,13 +140,18 @@ class FastScrollBar @JvmOverloads constructor(
     private fun position(event: MotionEvent, index: Int): Float =
         if (horizontal) event.getX(index) else event.getY(index)
 
+    internal fun canGrabAt(position: Float): Boolean {
+        val top = thumbTop()
+        return isEnabled && alpha > 0f && position >= top - SLOP_DP * dp &&
+            position <= top + thumbLength + SLOP_DP * dp
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled || alpha <= 0f) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val top = thumbTop()
                 val down = position(event, 0)
-                if (down < top - SLOP_DP * dp || down > top + thumbLength + SLOP_DP * dp) return false
+                if (!canGrabAt(down)) return false
                 grabPosition = down
                 dragThumbLength = thumbLength
                 grabFraction = fraction

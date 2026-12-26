@@ -1,7 +1,12 @@
 package com.twig.app.ui.pane
 
 import android.animation.ValueAnimator
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.Fragment
 import android.app.Application
+import android.view.MotionEvent
+import com.twig.app.ui.FastScrollBar
+import org.robolectric.Robolectric
 import android.content.res.Configuration
 import android.os.Looper
 import android.view.View
@@ -46,6 +51,40 @@ class PaneLayoutTest {
             measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
             layout(0, 0, 400, 600)
+        }
+    }
+
+    @Test fun `strip edge starts a left thumb drag only beside the visible thumb`() {
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { host ->
+            val activity = host.get()
+            activity.setTheme(R.style.Theme_Twig)
+            Prefs.setPaneLayout(activity, Prefs.PANE_LAYOUT_DUAL)
+            activity.setContentView(R.layout.view_panes)
+            val pages = activity.findViewById<PaneLayout>(R.id.panes)
+            val pane = pages.findViewById<ViewGroup>(R.id.pane_a)
+            activity.supportFragmentManager.beginTransaction().add(R.id.pane_a, Fragment(R.layout.fragment_pane)).commitNow()
+            val bar = pane.findViewById<FastScrollBar>(R.id.fast_scroll)
+            bar.fraction = 0.5f
+            val spec = View.MeasureSpec.EXACTLY
+            pages.measure(View.MeasureSpec.makeMeasureSpec(900, spec), View.MeasureSpec.makeMeasureSpec(600, spec))
+            pages.layout(0, 0, 900, 600)
+            val y = bar.height / 2f + (bar.parent as View).top
+            fun press(dp: Int, height: Float): Boolean {
+                val x = pane.right + dp * pages.resources.displayMetrics.density
+                val event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, height, 0)
+                pages.dispatchTouchEvent(event)
+                val grabbed = bar.dragging
+                event.action = MotionEvent.ACTION_CANCEL
+                pages.dispatchTouchEvent(event)
+                event.recycle()
+                return grabbed
+            }
+            assertTrue("inside pane", press(-2, y))
+            assertTrue("inside strip", press(6, y))
+            assertFalse(press(12, y))
+            assertFalse(press(6, 0f))
+            bar.visibility = View.INVISIBLE
+            assertFalse(press(6, y))
         }
     }
 
