@@ -243,7 +243,6 @@
     <string name="action_add_saf">إضافة شجرة مستندات…</string>
     <string name="action_remove_saf">إزالة شجرة المستندات</string>
     <string name="confirm_remove_saf">إزالة الوصول إلى «%1$s»؟ يبقى المجلد وملفاته ويمكنك إضافته مجددًا.</string>
-    <string name="saf_remove_failed">تعذر التخلي عن إذن الوصول</string>
     <string name="saf_root_no_move">جذر شجرة المستندات إذن وصول؛ يمكن نسخه ولا يمكن نقله</string>
     <string name="err_conn_deleted">حذف الاتصال المطابق</string>
     <string name="server_forget_hostkey">نسيان مفتاح المضيف</string>

@@ -236,7 +236,6 @@
     <string name="action_add_saf">Ajouter un arbre de documents…</string>
     <string name="action_remove_saf">Retirer l’arbre de documents</string>
     <string name="confirm_remove_saf">Retirer l’accès à « %1$s » ? Le dossier et ses fichiers sont conservés. Tu pourras le rajouter.</string>
-    <string name="saf_remove_failed">Impossible de retirer l’autorisation</string>
     <string name="saf_root_no_move">La racine est une autorisation d’accès ; copiable, mais non déplaçable</string>
     <string name="err_conn_deleted">La connexion correspondante a été supprimée</string>
     <string name="server_forget_hostkey">Oublier la clé d’hôte</string>

@@ -263,7 +263,6 @@
     <string name="action_add_saf">Add document tree…</string>
     <string name="action_remove_saf">Remove document tree</string>
     <string name="confirm_remove_saf">Remove access to \"%1$s\"? The folder and its files stay intact. You can add it again later.</string>
-    <string name="saf_remove_failed">Could not give up that access grant</string>
     <string name="saf_root_no_move">A document tree root is an access grant, not an ordinary folder — it can be copied, but not moved</string>
     <string name="err_conn_deleted">The matching connection was deleted</string>
     <string name="server_forget_hostkey">Forget host key</string>

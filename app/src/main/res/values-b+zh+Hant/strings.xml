@@ -244,7 +244,6 @@
     <string name="action_add_saf">新增文件樹…</string>
     <string name="action_remove_saf">移除文件樹</string>
     <string name="confirm_remove_saf">移除「%1$s」的存取權限？資料夾及其內容會保留，之後可重新加入。</string>
-    <string name="saf_remove_failed">沒能交還這條訪問授權</string>
     <string name="saf_root_no_move">文件樹根是一條訪問授權,不是普通目錄 —— 可以複製,但不能移動</string>
     <string name="err_conn_deleted">對應的連線配置已刪除</string>
     <string name="server_forget_hostkey">忘記主機金鑰</string>

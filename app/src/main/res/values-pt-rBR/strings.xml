@@ -236,7 +236,6 @@
     <string name="action_add_saf">Adicionar árvore de documentos…</string>
     <string name="action_remove_saf">Remover árvore de documentos</string>
     <string name="confirm_remove_saf">Remover o acesso a “%1$s”? A pasta e seus arquivos serão mantidos. Você pode adicioná-la novamente.</string>
-    <string name="saf_remove_failed">Não foi possível revogar acesso</string>
     <string name="saf_root_no_move">A raiz é uma permissão de acesso; pode ser copiada, mas não movida</string>
     <string name="err_conn_deleted">A conexão correspondente foi excluída</string>
     <string name="server_forget_hostkey">Esquecer chave do host</string>

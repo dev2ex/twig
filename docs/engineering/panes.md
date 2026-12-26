@@ -250,6 +250,8 @@ selection, just as for a temporary directory.
 Expanded favorites, services and document trees temporarily hide their children.
 Websites use list rows even in grid mode. Document-tree order uses full document URIs.
 New grants appear after ordered trees, and revoked grants are skipped.
+If release fails, Twig hides the exact tree URI locally until the user adds it again.
+The system grant can remain active.
 Twig grants show `Twig · ` followed by the recent-location path, including current
 connection aliases. When the user grants a tree, Twig records its connection label
 and path locally for display after sharing stops. Releasing the grant clears them.

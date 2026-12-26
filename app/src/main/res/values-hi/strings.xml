@@ -243,7 +243,6 @@
     <string name="action_add_saf">दस्तावेज़ ट्री जोड़ें…</string>
     <string name="action_remove_saf">दस्तावेज़ ट्री हटाएँ</string>
     <string name="confirm_remove_saf">“%1$s” की पहुँच हटाएँ? फ़ोल्डर और उसकी फ़ाइलें बनी रहेंगी। इसे बाद में फिर जोड़ सकते हैं।</string>
-    <string name="saf_remove_failed">पहुँच की अनुमति नहीं हटा सके</string>
     <string name="saf_root_no_move">दस्तावेज़ ट्री का मूल पहुँच की अनुमति है; कॉपी कर सकते हैं पर स्थानांतरित नहीं</string>
     <string name="err_conn_deleted">संबंधित कनेक्शन हटाया गया</string>
     <string name="server_forget_hostkey">होस्ट कुंजी भूलें</string>

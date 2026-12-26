@@ -243,7 +243,6 @@
     <string name="action_add_saf">문서 트리 추가…</string>
     <string name="action_remove_saf">문서 트리 제거</string>
     <string name="confirm_remove_saf">“%1$s”에 대한 접근 권한을 삭제할까요? 폴더와 파일은 그대로 남으며 나중에 다시 추가할 수 있습니다.</string>
-    <string name="saf_remove_failed">접근 권한을 해제하지 못했습니다</string>
     <string name="saf_root_no_move">문서 트리 루트는 접근 권한이므로 복사는 가능하지만 이동할 수 없습니다</string>
     <string name="err_conn_deleted">해당 연결이 삭제되었습니다</string>
     <string name="server_forget_hostkey">호스트 키 삭제</string>

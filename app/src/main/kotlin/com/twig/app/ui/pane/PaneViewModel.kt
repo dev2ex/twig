@@ -3857,6 +3857,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val connections by lazy { ConnectionStore.all(app).associateBy { it.label() } }
         val roots = app.contentResolver.persistedUriPermissions.mapNotNull { perm ->
             runCatching {
+                if (SafFileSystem.isHidden(app, perm.uri)) return@mapNotNull null
                 val docId = DocumentsContract.getTreeDocumentId(perm.uri)
                 val docUri = DocumentsContract.buildDocumentUriUsingTree(perm.uri, docId)
                 val own = ShareTreeLabels.owns(app, perm.uri)

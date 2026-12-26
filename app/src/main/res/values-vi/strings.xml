@@ -241,7 +241,6 @@
     <string name="action_add_saf">Thêm cây tài liệu…</string>
     <string name="action_remove_saf">Gỡ cây tài liệu</string>
     <string name="confirm_remove_saf">Gỡ quyền truy cập “%1$s”? Thư mục và các tệp vẫn còn. Bạn có thể thêm lại sau.</string>
-    <string name="saf_remove_failed">Không bỏ được quyền truy cập</string>
     <string name="saf_root_no_move">Gốc cây tài liệu là quyền truy cập; có thể sao chép nhưng không di chuyển</string>
     <string name="err_conn_deleted">Kết nối tương ứng đã bị xóa</string>
     <string name="server_forget_hostkey">Quên khóa máy chủ</string>

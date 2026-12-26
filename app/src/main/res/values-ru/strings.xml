@@ -243,7 +243,6 @@
     <string name="action_add_saf">Добавить дерево документов…</string>
     <string name="action_remove_saf">Удалить дерево документов</string>
     <string name="confirm_remove_saf">Отозвать доступ к «%1$s»? Папка и файлы останутся на месте. Папку можно добавить снова.</string>
-    <string name="saf_remove_failed">Не удалось отозвать это разрешение на доступ</string>
     <string name="saf_root_no_move">Корень дерева документов это право доступа, а не обычная папка — его можно копировать, но нельзя переместить</string>
     <string name="err_conn_deleted">Соответствующее соединение было удалено</string>
     <string name="server_forget_hostkey">Забыть ключ хоста</string>

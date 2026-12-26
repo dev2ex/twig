@@ -234,7 +234,6 @@
     <string name="action_add_saf">Tambah pohon dokumen…</string>
     <string name="action_remove_saf">Hapus pohon dokumen</string>
     <string name="confirm_remove_saf">Hapus akses ke “%1$s”? Folder dan isinya tetap ada. Anda dapat menambahkannya lagi nanti.</string>
-    <string name="saf_remove_failed">Tidak dapat mencabut izin akses</string>
     <string name="saf_root_no_move">Akar dokumen adalah izin akses; dapat disalin tetapi tidak dipindahkan</string>
     <string name="err_conn_deleted">Koneksi yang sesuai telah dihapus</string>
     <string name="server_forget_hostkey">Lupakan kunci host</string>

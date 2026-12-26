@@ -91,6 +91,19 @@ class SafTreeRootTest {
     }
 
     @Test
+    fun `failed release hides the tree until explicitly added again`() {
+        val tree = treeUri.toUri()
+        SafFileSystem.removeRoot(app, saf(rootUri))
+        assertTrue(SafFileSystem.isHidden(app, tree))
+        app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val vm = PaneViewModel(app)
+        vm.expandGroup("saf")
+        assertFalse(vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().any { it.file.path == rootUri })
+        SafFileSystem.restoreRoot(app, tree)
+        assertFalse(SafFileSystem.isHidden(app, tree))
+    }
+
+    @Test
     fun `dropping a tree that was never granted reports failure instead of pretending`() {
         assertFalse(SafFileSystem.release(app, saf(rootUri)))
     }

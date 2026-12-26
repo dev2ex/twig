@@ -238,7 +238,6 @@
     <string name="action_add_saf">Aggiungi albero documenti…</string>
     <string name="action_remove_saf">Rimuovi albero documenti</string>
     <string name="confirm_remove_saf">Rimuovere l’accesso a «%1$s»? La cartella e i suoi file restano intatti. Puoi aggiungerla di nuovo.</string>
-    <string name="saf_remove_failed">Impossibile revocare il permesso</string>
     <string name="saf_root_no_move">La radice è un permesso di accesso; copiabile ma non spostabile</string>
     <string name="err_conn_deleted">La connessione corrispondente è stata eliminata</string>
     <string name="server_forget_hostkey">Dimentica chiave host</string>

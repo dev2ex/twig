@@ -240,7 +240,6 @@
     <string name="action_add_saf">Belge ağacı ekle…</string>
     <string name="action_remove_saf">Belge ağacını kaldır</string>
     <string name="confirm_remove_saf">“%1$s” erişimi kaldırılsın mı? Klasör ve dosyalar kalır. Klasörü daha sonra yeniden ekleyebilirsin.</string>
-    <string name="saf_remove_failed">Erişim izni kaldırılamadı</string>
     <string name="saf_root_no_move">Belge ağacı kökü bir erişim iznidir; kopyalanabilir ama taşınamaz</string>
     <string name="err_conn_deleted">Eşleşen bağlantı silinmiş</string>
     <string name="server_forget_hostkey">Ana makine anahtarını unut</string>

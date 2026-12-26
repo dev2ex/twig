@@ -246,6 +246,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                     Toast.makeText(this, getString(R.string.saf_failed, persisted.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
                     return@registerForActivityResult
                 }
+                SafFileSystem.restoreRoot(this, uri)
                 AndroidDataAccess.instance?.refresh()
                 onSafGrantsChanged()
                 val docs = WebShare.session?.documents

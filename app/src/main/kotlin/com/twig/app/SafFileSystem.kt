@@ -313,6 +313,26 @@ class SafFileSystem(context: Context) : FileSystem, RandomOverwrite {
             return app
         }
 
+        private fun hiddenRoots(ctx: Context) =
+            ctx.getSharedPreferences("hidden_saf_roots", Context.MODE_PRIVATE)
+
+        internal fun isHidden(ctx: Context, tree: Uri): Boolean =
+            hiddenRoots(ctx).contains(tree.toString())
+
+        internal fun restoreRoot(ctx: Context, tree: Uri) {
+            hiddenRoots(ctx).edit().remove(tree.toString()).apply()
+        }
+
+        internal fun removeRoot(ctx: Context, file: XFile) {
+            if (runCatching { release(ctx, file) }.getOrDefault(false)) return
+            // A stale row or a failed release must not bring the source back on refresh.
+            val document = Uri.parse(file.path)
+            val uri = DocumentsContract.buildTreeDocumentUri(document.authority!!,
+                DocumentsContract.getTreeDocumentId(document))
+            hiddenRoots(ctx).edit().putBoolean(uri.toString(), true).apply()
+            ShareTreeLabels.forget(ctx, uri)
+        }
+
         /**
          * Revokes the persisted grant for this document tree (**the directory itself
          * is not touched in any way**); returns true only when the grant was actually

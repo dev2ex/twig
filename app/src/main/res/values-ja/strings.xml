@@ -242,7 +242,6 @@
     <string name="action_add_saf">ドキュメントツリーを追加…</string>
     <string name="action_remove_saf">ドキュメントツリーを削除</string>
     <string name="confirm_remove_saf">「%1$s」へのアクセス権を解除しますか？フォルダーと中身は残り、後で追加し直せます。</string>
-    <string name="saf_remove_failed">アクセス権を解除できません</string>
     <string name="saf_root_no_move">ドキュメントツリーのルートはアクセス権のため、コピーはできますが移動はできません</string>
     <string name="err_conn_deleted">対応する接続は削除されています</string>
     <string name="server_forget_hostkey">ホスト鍵を忘れる</string>

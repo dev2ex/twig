@@ -118,9 +118,7 @@ private fun PaneFragment.confirmRemoveSaf(file: XFile) {
         .setMessage(getString(R.string.confirm_remove_saf, file.name))
         .setNegativeButton(R.string.dialog_cancel, null)
         .setPositiveButton(R.string.dialog_ok) { _, _ ->
-            if (!SafFileSystem.release(requireContext(), file)) {
-                toast(getString(R.string.saf_remove_failed)); return@setPositiveButton
-            }
+            SafFileSystem.removeRoot(requireContext(), file)
             viewModel.forgetSaf(file)
             host?.onSafGrantsChanged() // Refresh cached local routes and both panes as well as the SAF roots.
         }

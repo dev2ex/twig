@@ -240,7 +240,6 @@
     <string name="action_add_saf">Añadir árbol de documentos…</string>
     <string name="action_remove_saf">Quitar árbol de documentos</string>
     <string name="confirm_remove_saf">¿Quitar el acceso a «%1$s»? La carpeta y sus archivos se conservan. Puedes añadirla de nuevo.</string>
-    <string name="saf_remove_failed">No se pudo revocar el acceso</string>
     <string name="saf_root_no_move">La raíz es un permiso de acceso; puede copiarse, pero no moverse</string>
     <string name="err_conn_deleted">La conexión correspondiente fue eliminada</string>
     <string name="server_forget_hostkey">Olvidar clave del servidor</string>

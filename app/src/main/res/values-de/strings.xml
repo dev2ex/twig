@@ -234,7 +234,6 @@
     <string name="action_add_saf">Dokumentenbaum hinzufügen…</string>
     <string name="action_remove_saf">Dokumentenbaum entfernen</string>
     <string name="confirm_remove_saf">Zugriff auf „%1$s“ entfernen? Ordner und Dateien bleiben erhalten. Du kannst ihn später erneut hinzufügen.</string>
-    <string name="saf_remove_failed">Zugriffsberechtigung konnte nicht entfernt werden</string>
     <string name="saf_root_no_move">Rootverzeichnis benötigt Zugriffsberechtigung; Kopieren möglich, Verschieben nicht</string>
     <string name="err_conn_deleted">Passende Verbindung gelöscht</string>
     <string name="server_forget_hostkey">Hostschlüssel vergessen</string>

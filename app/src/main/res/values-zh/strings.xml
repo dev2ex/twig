@@ -244,7 +244,6 @@
     <string name="action_add_saf">添加文档树…</string>
     <string name="action_remove_saf">移除文档树</string>
     <string name="confirm_remove_saf">移除对“%1$s”的访问权限？文件夹及其内容会保留，之后可重新添加。</string>
-    <string name="saf_remove_failed">没能交还这条访问授权</string>
     <string name="saf_root_no_move">文档树根是一条访问授权,不是普通目录 —— 可以复制,但不能移动</string>
     <string name="err_conn_deleted">对应的连接配置已删除</string>
     <string name="server_forget_hostkey">忘记主机密钥</string>
