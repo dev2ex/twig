@@ -16,6 +16,10 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.Toast
@@ -1514,14 +1518,53 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             getString(R.string.theme_system_oled),
         )
         val current = modes.indexOf(Prefs.themeMode(this)).coerceAtLeast(0)
-        AlertDialog.Builder(this)
+        val swatches = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+        }
+        val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.action_theme)
             .setSingleChoiceItems(labels, current) { dlg, which ->
                 Prefs.setThemeMode(this, modes[which])
                 dlg.dismiss()
             }
+            .setView(android.widget.HorizontalScrollView(this).apply {
+                isFillViewport = true
+                addView(swatches)
+            })
             .setNegativeButton(R.string.dialog_cancel, null)
-            .show()
+            .create()
+        val size = (48 * resources.displayMetrics.density).toInt()
+        val selected = Prefs.palette(this)
+        for (palette in AppTheme.Palette.entries) {
+            // Start from the base theme so Green never inherits the current overlay.
+            val preview = resources.newTheme().apply {
+                applyStyle(R.style.Theme_Twig, true)
+                if (palette.overlay != 0) applyStyle(palette.overlay, true)
+            }
+            val color = resources.getColor(R.color.primary, preview)
+            val button = AppCompatImageButton(this, null, 0).apply {
+                contentDescription = getString(palette.label)
+                isFocusable = true
+                foreground = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x33000000), null, null,
+                )
+                isSelected = palette == selected
+                background = InsetDrawable(GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(color)
+                }, size / 6)
+                if (isSelected) {
+                    setImageResource(R.drawable.ic_sel_check)
+                    setColorFilter(if (Color.luminance(color) > 0.18f) Color.BLACK else Color.WHITE)
+                }
+                setOnClickListener {
+                    dialog.dismiss()
+                    Prefs.setPalette(this@MainActivity, palette)
+                }
+            }
+            swatches.addView(button, size, size)
+        }
+        dialog.show()
     }
 
     // ---- Permission ----

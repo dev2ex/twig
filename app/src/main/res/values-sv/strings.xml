@@ -70,10 +70,11 @@
     <string name="theme_light">Ljust</string>
     <string name="theme_dark">Mörkt</string>
     <string name="theme_oled">Svart (OLED)</string>
-    <string name="settings_palette">Färgpalett</string>
-    <string name="palette_leaf">Bladgrön</string>
-    <string name="palette_ocean">Blå</string>
-    <string name="palette_plum">Lila</string>
+    <string name="palette_green">Grön</string>
+    <string name="palette_blue">Blå</string>
+    <string name="palette_purple">Lila</string>
+    <string name="palette_yellow">Gul</string>
+    <string name="palette_monochrome">Svartvitt</string>
 
     <!-- Search and history -->
     <string name="action_search">Sök</string>

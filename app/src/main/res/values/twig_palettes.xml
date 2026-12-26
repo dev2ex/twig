@@ -1,43 +1,43 @@
 <resources>
-    <style name="TwigPalette.Ocean" parent="">
-        <item name="twigBrandFill">@color/palette_ocean_fill</item>
-        <item name="twigBrandToolbar">@color/palette_ocean_toolbar</item>
-        <item name="twigBrandPathBar">@color/palette_ocean_path</item>
-        <item name="twigBrandPathBarActive">@color/palette_ocean_path_active</item>
-        <item name="twigPrimary">@color/palette_ocean_foreground</item>
-        <item name="twigSelected">@color/palette_ocean_selected</item>
-        <item name="twigActionText">@color/palette_ocean_action</item>
-        <item name="colorAccent">@color/palette_ocean_accent</item>
+    <style name="TwigPalette.Blue" parent="">
+        <item name="twigBrandFill">@color/palette_blue_fill</item>
+        <item name="twigBrandToolbar">@color/palette_blue_toolbar</item>
+        <item name="twigBrandPathBar">@color/palette_blue_path</item>
+        <item name="twigBrandPathBarActive">@color/palette_blue_path_active</item>
+        <item name="twigPrimary">@color/palette_blue_foreground</item>
+        <item name="twigSelected">@color/palette_blue_selected</item>
+        <item name="twigActionText">@color/palette_blue_action</item>
+        <item name="colorAccent">@color/palette_blue_accent</item>
     </style>
 
-    <color name="palette_ocean_fill">#2266EC</color>
-    <color name="palette_ocean_toolbar">@color/palette_ocean_fill</color>
-    <color name="palette_ocean_path">@color/palette_ocean_fill</color>
-    <color name="palette_ocean_foreground">#184EB9</color>
-    <color name="palette_ocean_selected">#DAE9FF</color>
-    <color name="palette_ocean_accent">#185FE2</color>
-    <color name="palette_ocean_action">@color/palette_ocean_foreground</color>
-    <color name="palette_ocean_path_active">@color/palette_ocean_fill</color>
+    <color name="palette_blue_fill">#2266EC</color>
+    <color name="palette_blue_toolbar">@color/palette_blue_fill</color>
+    <color name="palette_blue_path">@color/palette_blue_fill</color>
+    <color name="palette_blue_foreground">#184EB9</color>
+    <color name="palette_blue_selected">#DAE9FF</color>
+    <color name="palette_blue_accent">#185FE2</color>
+    <color name="palette_blue_action">@color/palette_blue_foreground</color>
+    <color name="palette_blue_path_active">@color/palette_blue_fill</color>
 
-    <style name="TwigPalette.Plum" parent="">
-        <item name="twigBrandFill">@color/palette_plum_fill</item>
-        <item name="twigBrandToolbar">@color/palette_plum_toolbar</item>
-        <item name="twigBrandPathBar">@color/palette_plum_path</item>
-        <item name="twigBrandPathBarActive">@color/palette_plum_path_active</item>
-        <item name="twigPrimary">@color/palette_plum_foreground</item>
-        <item name="twigSelected">@color/palette_plum_selected</item>
-        <item name="twigActionText">@color/palette_plum_action</item>
-        <item name="colorAccent">@color/palette_plum_accent</item>
+    <style name="TwigPalette.Purple" parent="">
+        <item name="twigBrandFill">@color/palette_purple_fill</item>
+        <item name="twigBrandToolbar">@color/palette_purple_toolbar</item>
+        <item name="twigBrandPathBar">@color/palette_purple_path</item>
+        <item name="twigBrandPathBarActive">@color/palette_purple_path_active</item>
+        <item name="twigPrimary">@color/palette_purple_foreground</item>
+        <item name="twigSelected">@color/palette_purple_selected</item>
+        <item name="twigActionText">@color/palette_purple_action</item>
+        <item name="colorAccent">@color/palette_purple_accent</item>
     </style>
 
-    <color name="palette_plum_fill">#7950E3</color>
-    <color name="palette_plum_toolbar">@color/palette_plum_fill</color>
-    <color name="palette_plum_path">@color/palette_plum_fill</color>
-    <color name="palette_plum_foreground">#5934B6</color>
-    <color name="palette_plum_selected">#EAE2FF</color>
-    <color name="palette_plum_accent">#6F42DE</color>
-    <color name="palette_plum_action">@color/palette_plum_foreground</color>
-    <color name="palette_plum_path_active">@color/palette_plum_fill</color>
+    <color name="palette_purple_fill">#7950E3</color>
+    <color name="palette_purple_toolbar">@color/palette_purple_fill</color>
+    <color name="palette_purple_path">@color/palette_purple_fill</color>
+    <color name="palette_purple_foreground">#5934B6</color>
+    <color name="palette_purple_selected">#EAE2FF</color>
+    <color name="palette_purple_accent">#6F42DE</color>
+    <color name="palette_purple_action">@color/palette_purple_foreground</color>
+    <color name="palette_purple_path_active">@color/palette_purple_fill</color>
 
     <style name="TwigPalette.Orange" parent="">
         <item name="twigBrandFill">@color/palette_orange_fill</item>
@@ -58,5 +58,46 @@
     <color name="palette_orange_accent">#C64400</color>
     <color name="palette_orange_action">@color/palette_orange_foreground</color>
     <color name="palette_orange_path_active">@color/palette_orange_fill</color>
+
+    <style name="TwigPalette.Yellow" parent="">
+        <item name="twigBrandFill">@color/palette_yellow_fill</item>
+        <item name="twigBrandToolbar">@color/palette_yellow_toolbar</item>
+        <item name="twigBrandPathBar">@color/palette_yellow_path</item>
+        <item name="twigBrandPathBarActive">@color/palette_yellow_path_active</item>
+        <item name="twigPrimary">@color/palette_yellow_foreground</item>
+        <item name="twigPrimaryText">@color/palette_yellow_action</item>
+        <item name="twigSelected">@color/palette_yellow_selected</item>
+        <item name="twigActionText">@color/palette_yellow_action</item>
+        <item name="colorAccent">@color/palette_yellow_accent</item>
+    </style>
+
+    <color name="palette_yellow_fill">#896500</color>
+    <color name="palette_yellow_toolbar">@color/palette_yellow_fill</color>
+    <color name="palette_yellow_path">@color/palette_yellow_fill</color>
+    <color name="palette_yellow_foreground">#EFA600</color>
+    <color name="palette_yellow_selected">#FFF0BF</color>
+    <color name="palette_yellow_accent">#846000</color>
+    <color name="palette_yellow_action">#735300</color>
+    <color name="palette_yellow_path_active">@color/palette_yellow_fill</color>
+
+    <style name="TwigPalette.Monochrome" parent="">
+        <item name="twigBrandFill">@color/palette_monochrome_fill</item>
+        <item name="twigBrandToolbar">@color/palette_monochrome_toolbar</item>
+        <item name="twigBrandPathBar">@color/palette_monochrome_path</item>
+        <item name="twigBrandPathBarActive">@color/palette_monochrome_path_active</item>
+        <item name="twigPrimary">@color/palette_monochrome_foreground</item>
+        <item name="twigSelected">@color/palette_monochrome_selected</item>
+        <item name="twigActionText">@color/palette_monochrome_action</item>
+        <item name="colorAccent">@color/palette_monochrome_accent</item>
+    </style>
+
+    <color name="palette_monochrome_fill">#454545</color>
+    <color name="palette_monochrome_toolbar">@color/palette_monochrome_fill</color>
+    <color name="palette_monochrome_path">@color/palette_monochrome_fill</color>
+    <color name="palette_monochrome_foreground">#505050</color>
+    <color name="palette_monochrome_selected">#E0E0E0</color>
+    <color name="palette_monochrome_accent">#606060</color>
+    <color name="palette_monochrome_action">@color/palette_monochrome_foreground</color>
+    <color name="palette_monochrome_path_active">@color/palette_monochrome_fill</color>
 
 </resources>

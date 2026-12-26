@@ -89,7 +89,7 @@ internal object HistoryDialog {
             b.historyEmpty.visibility = if (empty) View.VISIBLE else View.GONE
             for ((tab, selected) in listOf(b.locationsTab to !videoTab, b.videosTab to videoTab)) {
                 tab.isSelected = selected
-                tab.setTextColor(ContextCompat.getColor(ctx, if (selected) R.color.primary else R.color.text_secondary))
+                tab.setTextColor(ContextCompat.getColor(ctx, if (selected) R.color.primary_text else R.color.text_secondary))
                 tab.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
             }
         }

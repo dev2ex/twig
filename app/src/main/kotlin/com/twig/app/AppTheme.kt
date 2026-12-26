@@ -17,10 +17,12 @@ object AppTheme : Application.ActivityLifecycleCallbacks {
     private val activities = Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
 
     enum class Palette(val label: Int, val overlay: Int = 0) {
-        LEAF(R.string.palette_leaf),
-        OCEAN(R.string.palette_ocean, R.style.TwigPalette_Ocean),
+        GREEN(R.string.palette_green),
+        BLUE(R.string.palette_blue, R.style.TwigPalette_Blue),
         ORANGE(R.string.palette_orange, R.style.TwigPalette_Orange),
-        PLUM(R.string.palette_plum, R.style.TwigPalette_Plum),
+        PURPLE(R.string.palette_purple, R.style.TwigPalette_Purple),
+        YELLOW(R.string.palette_yellow, R.style.TwigPalette_Yellow),
+        MONOCHROME(R.string.palette_monochrome, R.style.TwigPalette_Monochrome),
     }
 
     private fun nightMode(choice: Int): Int =

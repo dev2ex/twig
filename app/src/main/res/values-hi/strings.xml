@@ -101,11 +101,12 @@
     <string name="theme_light">हल्का</string>
     <string name="theme_dark">गहरा</string>
     <string name="theme_oled">काला (OLED)</string>
-    <string name="settings_palette">रंग पैलेट</string>
-    <string name="palette_leaf">पत्ती हरा</string>
-    <string name="palette_ocean">नीला</string>
+    <string name="palette_green">हरा</string>
+    <string name="palette_blue">नीला</string>
     <string name="palette_orange">नारंगी</string>
-    <string name="palette_plum">बैंगनी</string>
+    <string name="palette_purple">बैंगनी</string>
+    <string name="palette_yellow">पीला</string>
+    <string name="palette_monochrome">काला और सफ़ेद</string>
     <string name="sort_name_az">नाम: A → Z</string>
 
     <!-- Search and history -->

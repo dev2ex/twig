@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="palette_primary">#2E7D32</color>        <!-- Leaf green, echoes the Twig brand -->
+    <color name="palette_primary">#2E7D32</color>        <!-- Green, echoes the Twig brand -->
     <color name="palette_primary_dark">#1B5E20</color>
     <color name="palette_accent">#66BB6A</color>
     <color name="palette_bg">#FAFAFA</color>

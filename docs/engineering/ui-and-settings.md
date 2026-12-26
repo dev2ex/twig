@@ -34,14 +34,16 @@ screens for theme changes; do not apply palettes or patch window colors there.
 OLED has separate opaque and translucent styles. Keep its window background as a
 resource reference: older `PhoneWindow` versions cannot use an inline color there.
 
-Settings offers a Color palette independent of light, dark and OLED mode. Leaf green
+The Theme dialog shows palette swatches below the mode choices. Each swatch uses
+the current mode’s primary icon color and the selected one has a check mark.
+Palette and mode are independent. Green
 preserves the original colors. In light mode, each palette uses its brand color
 for the toolbar and both path bars. Dark mode keeps the same gray
-toolbar and path bars across palettes. Blue and Purple match Leaf green's icon saturation.
-All three use brighter accents for controls and action text than for icons,
-with darker fills behind white labels. OLED uses
+toolbar and path bars across palettes. Blue and Purple match Green's icon saturation.
+Yellow icons match folders at night. In light mode, icons use a deeper yellow
+and text uses dark gold. Monochrome uses charcoal icons by day and light gray at night. OLED uses
 the same foreground and selection colors with black bars. In all display modes,
-Blue, Orange and Purple tint the Compare and Apps tree shortcuts like other
+all palettes except Green tint the Compare and Apps tree shortcuts like other
 source icons. Favorites keeps its gold star. The palette lives in
 `twig_prefs` and is included in configuration backups. Twig applies it before activity
 creation and recreates open screens when it changes.

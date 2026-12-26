@@ -1,21 +1,21 @@
 <resources>
-    <color name="palette_ocean_fill">#3065AB</color>
-    <color name="palette_ocean_toolbar">@color/palette_toolbar</color>
-    <color name="palette_ocean_path">@color/palette_path_bar</color>
-    <color name="palette_ocean_foreground">#487FC4</color>
-    <color name="palette_ocean_selected">#22375C</color>
-    <color name="palette_ocean_accent">#70B0FF</color>
-    <color name="palette_ocean_action">@color/palette_ocean_accent</color>
-    <color name="palette_ocean_path_active">@color/palette_path_bar_active</color>
+    <color name="palette_blue_fill">#3065AB</color>
+    <color name="palette_blue_toolbar">@color/palette_toolbar</color>
+    <color name="palette_blue_path">@color/palette_path_bar</color>
+    <color name="palette_blue_foreground">#487FC4</color>
+    <color name="palette_blue_selected">#22375C</color>
+    <color name="palette_blue_accent">#70B0FF</color>
+    <color name="palette_blue_action">@color/palette_blue_accent</color>
+    <color name="palette_blue_path_active">@color/palette_path_bar_active</color>
 
-    <color name="palette_plum_fill">#7543CE</color>
-    <color name="palette_plum_toolbar">@color/palette_toolbar</color>
-    <color name="palette_plum_path">@color/palette_path_bar</color>
-    <color name="palette_plum_foreground">#905BF8</color>
-    <color name="palette_plum_selected">#372E59</color>
-    <color name="palette_plum_accent">#BF9AFF</color>
-    <color name="palette_plum_action">@color/palette_plum_accent</color>
-    <color name="palette_plum_path_active">@color/palette_path_bar_active</color>
+    <color name="palette_purple_fill">#7543CE</color>
+    <color name="palette_purple_toolbar">@color/palette_toolbar</color>
+    <color name="palette_purple_path">@color/palette_path_bar</color>
+    <color name="palette_purple_foreground">#905BF8</color>
+    <color name="palette_purple_selected">#372E59</color>
+    <color name="palette_purple_accent">#BF9AFF</color>
+    <color name="palette_purple_action">@color/palette_purple_accent</color>
+    <color name="palette_purple_path_active">@color/palette_path_bar_active</color>
 
     <color name="palette_orange_fill">#AD490A</color>
     <color name="palette_orange_toolbar">@color/palette_toolbar</color>
@@ -25,5 +25,23 @@
     <color name="palette_orange_accent">#F58B30</color>
     <color name="palette_orange_action">@color/palette_orange_accent</color>
     <color name="palette_orange_path_active">@color/palette_path_bar_active</color>
+
+    <color name="palette_yellow_fill">#886300</color>
+    <color name="palette_yellow_toolbar">@color/palette_toolbar</color>
+    <color name="palette_yellow_path">@color/palette_path_bar</color>
+    <color name="palette_yellow_foreground">@color/folder</color>
+    <color name="palette_yellow_selected">#493A16</color>
+    <color name="palette_yellow_accent">#FFD45A</color>
+    <color name="palette_yellow_action">@color/palette_yellow_accent</color>
+    <color name="palette_yellow_path_active">@color/palette_path_bar_active</color>
+
+    <color name="palette_monochrome_fill">#484848</color>
+    <color name="palette_monochrome_toolbar">@color/palette_toolbar</color>
+    <color name="palette_monochrome_path">@color/palette_path_bar</color>
+    <color name="palette_monochrome_foreground">#B8B8B8</color>
+    <color name="palette_monochrome_selected">#383838</color>
+    <color name="palette_monochrome_accent">#CECECE</color>
+    <color name="palette_monochrome_action">@color/palette_monochrome_accent</color>
+    <color name="palette_monochrome_path_active">@color/palette_path_bar_active</color>
 
 </resources>

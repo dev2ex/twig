@@ -14,7 +14,7 @@ internal object InfoCardTabs {
         onTab: (Int) -> Unit, onClose: () -> Unit) {
         val context = bar.context
         val dp = bar.resources.displayMetrics.density
-        val active = ContextCompat.getColor(context, R.color.primary)
+        val active = ContextCompat.getColor(context, R.color.primary_text)
         val idle = ContextCompat.getColor(context, R.color.text_secondary)
         bar.visibility = View.VISIBLE
         bar.removeAllViews()

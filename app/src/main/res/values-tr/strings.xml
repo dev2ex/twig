@@ -99,11 +99,12 @@
     <string name="theme_light">Açık</string>
     <string name="theme_dark">Koyu</string>
     <string name="theme_oled">Siyah (OLED)</string>
-    <string name="settings_palette">Renk paleti</string>
-    <string name="palette_leaf">Yaprak yeşili</string>
-    <string name="palette_ocean">Mavi</string>
+    <string name="palette_green">Yeşil</string>
+    <string name="palette_blue">Mavi</string>
     <string name="palette_orange">Turuncu</string>
-    <string name="palette_plum">Mor</string>
+    <string name="palette_purple">Mor</string>
+    <string name="palette_yellow">Sarı</string>
+    <string name="palette_monochrome">Siyah beyaz</string>
     <string name="sort_name_az">Ad: A → Z</string>
 
     <!-- Search and history -->

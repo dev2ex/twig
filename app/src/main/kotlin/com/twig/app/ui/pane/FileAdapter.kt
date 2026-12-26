@@ -925,7 +925,7 @@ class FileAdapter(
             val ctx = b.root.context
             val dpi = ctx.resources.displayMetrics.density
             val expanded = appExpanded.getOrPut(node.key) { HashSet() }
-            val actionColor = ContextCompat.getColor(ctx, R.color.primary)
+            val actionColor = ContextCompat.getColor(ctx, R.color.primary_text)
             val secondaryColor = ContextCompat.getColor(ctx, R.color.text_secondary)
             val selectable = TypedValue().also {
                 ctx.theme.resolveAttribute(androidx.appcompat.R.attr.selectableItemBackground, it, true)
@@ -1337,7 +1337,7 @@ class FileAdapter(
                     node.file.path == "/" && node.label != null
                 else -> false
             }
-            if (paletteShortcut && Prefs.palette(ctx) != AppTheme.Palette.LEAF) {
+            if (paletteShortcut && Prefs.palette(ctx) != AppTheme.Palette.GREEN) {
                 b.icon.setColorFilter(ContextCompat.getColor(ctx, R.color.primary))
             }
             if (node is PaneViewModel.FileNode && !sortingItem) {
@@ -1664,7 +1664,7 @@ class FileAdapter(
                     row.totals?.let { text.append(Format.size(it.knownBytes)) }
                     val time=row.indexedMs
                     val date=if(time!=null) SpannableStringBuilder(Format.time(time,ctx)).apply {
-                        setSpan(ForegroundColorSpan(ContextCompat.getColor(ctx,R.color.primary)),0,length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(ForegroundColorSpan(ContextCompat.getColor(ctx,R.color.primary_text)),0,length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     } else dateMeta(file)
                     if(date!=null) { if(text.isNotEmpty()) text.append("  "); text.append(date) }
                     if(row.totals==null) fileMeta(file) else text

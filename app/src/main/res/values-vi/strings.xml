@@ -99,11 +99,12 @@
     <string name="theme_light">Sáng</string>
     <string name="theme_dark">Tối</string>
     <string name="theme_oled">Đen (OLED)</string>
-    <string name="settings_palette">Bảng màu</string>
-    <string name="palette_leaf">Xanh lá</string>
-    <string name="palette_ocean">Xanh dương</string>
+    <string name="palette_green">Xanh lá</string>
+    <string name="palette_blue">Xanh dương</string>
     <string name="palette_orange">Cam</string>
-    <string name="palette_plum">Tím</string>
+    <string name="palette_purple">Tím</string>
+    <string name="palette_yellow">Vàng</string>
+    <string name="palette_monochrome">Đen trắng</string>
     <string name="sort_name_az">Tên: A → Z</string>
 
     <!-- Search and history -->

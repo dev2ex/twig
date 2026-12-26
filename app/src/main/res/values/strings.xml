@@ -120,11 +120,12 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_oled">Black (OLED)</string>
-    <string name="settings_palette">Color palette</string>
-    <string name="palette_leaf">Leaf green</string>
-    <string name="palette_ocean">Blue</string>
+    <string name="palette_green">Green</string>
+    <string name="palette_blue">Blue</string>
     <string name="palette_orange">Orange</string>
-    <string name="palette_plum">Purple</string>
+    <string name="palette_purple">Purple</string>
+    <string name="palette_yellow">Yellow</string>
+    <string name="palette_monochrome">Black and white</string>
     <string name="sort_name_az">Name: A → Z</string>
 
     <!-- Search and history -->

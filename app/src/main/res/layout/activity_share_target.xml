@@ -72,7 +72,7 @@
             android:padding="10dp"
             android:text="@string/share_confirm"
             android:textStyle="bold"
-            android:textColor="?attr/twigPrimary"
+            android:textColor="?attr/twigPrimaryText"
             android:textSize="15sp"
             android:background="?attr/selectableItemBackgroundBorderless" />
     </LinearLayout>

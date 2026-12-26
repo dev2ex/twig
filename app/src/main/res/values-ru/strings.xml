@@ -101,11 +101,12 @@
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
     <string name="theme_oled">Чёрная (OLED)</string>
-    <string name="settings_palette">Цветовая палитра</string>
-    <string name="palette_leaf">Лиственно-зелёный</string>
-    <string name="palette_ocean">Синий</string>
+    <string name="palette_green">Зелёный</string>
+    <string name="palette_blue">Синий</string>
     <string name="palette_orange">Оранжевый</string>
-    <string name="palette_plum">Фиолетовый</string>
+    <string name="palette_purple">Фиолетовый</string>
+    <string name="palette_yellow">Жёлтый</string>
+    <string name="palette_monochrome">Чёрно-белый</string>
     <string name="sort_name_az">Имя: А → Я</string>
 
     <!-- Search and history -->

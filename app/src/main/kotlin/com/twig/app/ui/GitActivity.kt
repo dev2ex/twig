@@ -78,8 +78,8 @@ class GitActivity : TwigActivity() {
     private fun switchTab(t: Int) {
         if (tab == t) return
         tab = t
-        b.tabChanges.setTextColor(ContextCompat.getColor(this, if (t == 0) R.color.primary else R.color.text_secondary))
-        b.tabHistory.setTextColor(ContextCompat.getColor(this, if (t == 1) R.color.primary else R.color.text_secondary))
+        b.tabChanges.setTextColor(ContextCompat.getColor(this, if (t == 0) R.color.primary_text else R.color.text_secondary))
+        b.tabHistory.setTextColor(ContextCompat.getColor(this, if (t == 1) R.color.primary_text else R.color.text_secondary))
         if (t == 0) loadChanges() else showHistory()
     }
 

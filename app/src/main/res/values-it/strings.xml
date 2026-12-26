@@ -98,11 +98,12 @@
     <string name="theme_light">Chiaro</string>
     <string name="theme_dark">Scuro</string>
     <string name="theme_oled">Nero (OLED)</string>
-    <string name="settings_palette">Tavolozza dei colori</string>
-    <string name="palette_leaf">Verde foglia</string>
-    <string name="palette_ocean">Blu</string>
+    <string name="palette_green">Verde</string>
+    <string name="palette_blue">Blu</string>
     <string name="palette_orange">Arancione</string>
-    <string name="palette_plum">Viola</string>
+    <string name="palette_purple">Viola</string>
+    <string name="palette_yellow">Giallo</string>
+    <string name="palette_monochrome">Bianco e nero</string>
     <string name="sort_name_az">Nome: A → Z</string>
 
     <!-- Search and history -->

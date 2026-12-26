@@ -102,11 +102,12 @@
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
     <string name="theme_oled">纯黑（OLED）</string>
-    <string name="settings_palette">界面配色</string>
-    <string name="palette_leaf">叶绿</string>
-    <string name="palette_ocean">蓝色</string>
+    <string name="palette_green">绿色</string>
+    <string name="palette_blue">蓝色</string>
     <string name="palette_orange">橙色</string>
-    <string name="palette_plum">紫色</string>
+    <string name="palette_purple">紫色</string>
+    <string name="palette_yellow">黄色</string>
+    <string name="palette_monochrome">黑白</string>
     <string name="sort_name_az">名称：A → Z</string>
 
     <!-- Search and history -->

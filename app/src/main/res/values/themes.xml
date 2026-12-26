@@ -16,6 +16,7 @@
         <item name="twigPdfBackdrop">@color/palette_pdf_backdrop</item>
         <item name="twigBrandFill">@color/palette_primary</item>
         <item name="twigPrimary">@color/palette_primary</item>
+        <item name="twigPrimaryText">?attr/twigPrimary</item>
         <item name="twigSelected">@color/palette_selected</item>
         <item name="twigActionText">@color/palette_action_text</item>
         <item name="colorPrimary">?attr/twigBrandFill</item>

@@ -99,11 +99,12 @@
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="theme_oled">Negro (OLED)</string>
-    <string name="settings_palette">Paleta de colores</string>
-    <string name="palette_leaf">Verde hoja</string>
-    <string name="palette_ocean">Azul</string>
+    <string name="palette_green">Verde</string>
+    <string name="palette_blue">Azul</string>
     <string name="palette_orange">Naranja</string>
-    <string name="palette_plum">Morado</string>
+    <string name="palette_purple">Morado</string>
+    <string name="palette_yellow">Amarillo</string>
+    <string name="palette_monochrome">Blanco y negro</string>
     <string name="sort_name_az">Nombre: A → Z</string>
 
     <!-- Search and history -->

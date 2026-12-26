@@ -827,7 +827,7 @@ object Prefs {
 
     fun palette(ctx: Context): AppTheme.Palette {
         val saved = sp(ctx).getString("theme_palette", null)
-        return AppTheme.Palette.entries.firstOrNull { it.name == saved } ?: AppTheme.Palette.LEAF
+        return AppTheme.Palette.entries.firstOrNull { it.name == saved } ?: AppTheme.Palette.GREEN
     }
 
     fun setPalette(ctx: Context, choice: AppTheme.Palette) {
