@@ -12,6 +12,7 @@ import com.twig.app.PlaybackStore
 import com.twig.app.Prefs
 import com.twig.app.R
 import com.twig.app.databinding.ActivityMediaPlayerBinding
+import com.twig.app.ui.fakeExoPlayer
 import com.twig.core.XFile
 import org.junit.Assert.*
 import org.junit.Test

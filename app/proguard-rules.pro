@@ -23,6 +23,10 @@
 # PdfBox-Android detects its optional JPEG 2000 codec at runtime.
 -dontwarn com.gemalto.jp2.**
 
+# Commons Compress's optional zstd-jni codec; Twig's zstd support is the vendored
+# libzstd JNI in fs-zstd, so the zstd-jni classes are absent by design.
+-dontwarn com.github.luben.zstd.**
+
 # OkHttp's optional platform classes
 -dontwarn okhttp3.internal.platform.**
 -dontwarn org.conscrypt.**

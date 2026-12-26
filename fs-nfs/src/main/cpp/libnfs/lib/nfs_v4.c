@@ -131,6 +131,7 @@ typedef int (*op_filler)(struct nfs4_cb_data *data, nfs_argop4 *op);
 
 struct lookup_link_data {
         unsigned int idx;
+        unsigned int count;
 };
 
 typedef void (*blob_free)(void *);
@@ -158,6 +159,7 @@ struct lookup_filler {
 
 struct rw_data {
         uint64_t offset;
+        uint32_t count;
         int update_pos;
 };
 
@@ -396,6 +398,10 @@ check_nfs4_error(struct nfs_context *nfs, int status,
                 return 1;
         }
         if (res && res->status != NFS4_OK) {
+                if (nfs->nfsi->version == NFS_V4 &&
+                    (res->status == NFS4ERR_STALE_CLIENTID ||
+                     res->status == NFS4ERR_EXPIRED))
+                        nfs->rpc->nfs40_state_error = res->status;
                 nfs_set_error(nfs, "NFS4: %s (path %s) failed with "
                               "%s(%d)", op_name,
                               data->path,
@@ -1301,14 +1307,27 @@ nfs42_op_create_session(struct nfs_context *nfs, nfs_argop4 *op,
         csargs->csa_fore_chan_attrs.ca_rdma_ird.ca_rdma_ird_val = NULL;
 
         /*
-         * We run no back channel, but the server still validates the sizes we
-         * offer for it, so they have to be plausible rather than zero.
+         * The server validates the back channel sizes even when we run no
+         * back channel, so they have to be plausible rather than zero.
          */
         csargs->csa_back_chan_attrs = csargs->csa_fore_chan_attrs;
 
         csargs->csa_cb_program = 0;
         csargs->csa_sec_parms.csa_sec_parms_len = 0;
         csargs->csa_sec_parms.csa_sec_parms_val = NULL;
+
+        if (nfs->rpc->nfs4_cb_fn && !rpc_is_rdma(nfs->rpc)) {
+                static callback_sec_parms4 none = { AUTH_NONE, { { 0 } } };
+
+                csargs->csa_flags = CREATE_SESSION4_FLAG_CONN_BACK_CHAN;
+                csargs->csa_back_chan_attrs.ca_maxrequests = 1;
+                csargs->csa_back_chan_attrs.ca_maxoperations = 8;
+                csargs->csa_back_chan_attrs.ca_maxresponsesize = 16384;
+                csargs->csa_back_chan_attrs.ca_maxresponsesize_cached = 16384;
+                csargs->csa_cb_program = NFS4_CALLBACK;
+                csargs->csa_sec_parms.csa_sec_parms_len = 1;
+                csargs->csa_sec_parms.csa_sec_parms_val = &none;
+        }
 
         return 1;
 }
@@ -1446,7 +1465,7 @@ nfs4_start_compound(struct nfs_context *nfs, nfs_argop4 *op)
          * Only once the session exists. The COMPOUNDs that build it run
          * before there is anything to sequence against.
          */
-        if (nfs->nfsi->version == NFS_V4_2 && nfs->rpc->nfs4_session_valid) {
+        if (nfs_has_sessions(nfs) && nfs->rpc->nfs4_session_valid) {
                 return nfs42_op_sequence(nfs, op);
         }
 #endif /* HAVE_NFS4_2 */
@@ -1515,6 +1534,19 @@ nfs4_lookup_path_async(struct nfs_context *nfs,
                        struct nfs4_cb_data *data,
                        rpc_cb cb);
 
+/* Fails and completes data once a lookup has followed too many symlinks */
+static int
+nfs4_follow_link(struct nfs_context *nfs, struct nfs4_cb_data *data)
+{
+        if (data->link.count++ < MAX_LINK_COUNT) {
+                return 0;
+        }
+        nfs_set_error(nfs, "Too many levels of symbolic links");
+        data->cb(-ELOOP, nfs, nfs_get_error(nfs), data->private_data);
+        free_nfs4_cb_data(data);
+        return -1;
+}
+
 static void
 nfs4_lookup_path_2_cb(struct rpc_context *rpc, int status, void *command_data,
                 void *private_data)
@@ -1529,6 +1561,9 @@ nfs4_lookup_path_2_cb(struct rpc_context *rpc, int status, void *command_data,
         assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
         if (check_nfs4_error(nfs, status, data, res, "READLINK")) {
+                return;
+        }
+        if (nfs4_follow_link(nfs, data) < 0) {
                 return;
         }
 
@@ -1590,7 +1625,7 @@ nfs4_lookup_path_2_cb(struct rpc_context *rpc, int status, void *command_data,
         data->path = tmp;
 
         if (nfs4_lookup_path_async(nfs, data, data->continue_cb) < 0) {
-                data->cb(-ENOMEM, nfs, res, data->private_data);
+                data->cb(-ENOMEM, nfs, nfs_get_error(nfs), data->private_data);
                 free_nfs4_cb_data(data);
                 return;
         }
@@ -1634,6 +1669,10 @@ nfs4_lookup_path_1_cb(struct rpc_context *rpc, int status, void *command_data,
         }
         if (res->status != NFS4_OK &&
             res->status != NFS4ERR_SYMLINK) {
+                if (nfs->nfsi->version == NFS_V4 &&
+                    (res->status == NFS4ERR_STALE_CLIENTID ||
+                     res->status == NFS4ERR_EXPIRED))
+                        nfs->rpc->nfs40_state_error = res->status;
                 nfs_set_error(nfs, "NFS4: (path %s) failed with "
                               "%s(%d)",
                               data->path,
@@ -2245,6 +2284,8 @@ nfs42_mount_2_cb(struct rpc_context *rpc, int status, void *command_data,
                 free_nfs4_cb_data(data);
                 return;
         }
+        rpc->nfs4_cb_up = !!(csresok->csr_flags &
+                             CREATE_SESSION4_FLAG_CONN_BACK_CHAN);
 
         memset(op, 0, sizeof(op));
         i = nfs4_start_compound(nfs, op);
@@ -2473,9 +2514,9 @@ nfs4_mount_async(struct nfs_context *nfs, const char *server,
         data->private_data = private_data;
         data->path         = strdup(new_export);
 
-        port = nfs->nfsi->nfsport ? nfs->nfsi->nfsport : 2049;
+        port = nfs_nfsport(nfs) ? nfs_nfsport(nfs) : 2049;
 #ifdef HAVE_NFS4_2
-        if (nfs->nfsi->version == NFS_V4_2) {
+        if (nfs_has_sessions(nfs)) {
                 connect_cb = nfs42_mount_start;
         }
 #endif
@@ -3091,6 +3132,12 @@ nfs4_populate_open(struct nfs4_cb_data *data, nfs_argop4 *op)
         if (access_mask & ACCESS4_MODIFY) {
                 oargs->share_access |= OPEN4_SHARE_ACCESS_WRITE;
         }
+#ifdef HAVE_NFS4_2
+        /* With a back channel the server could grant us one; we can't hold it. */
+        if (nfs_has_sessions(nfs) && nfs->rpc->nfs4_cb_fn) {
+                oargs->share_access |= OPEN4_SHARE_ACCESS_WANT_NO_DELEG;
+        }
+#endif
         oargs->share_deny = OPEN4_SHARE_DENY_NONE;
         oargs->owner.clientid = nfs->nfsi->clientid;
         oargs->owner.owner.owner_len = 4;
@@ -3147,6 +3194,9 @@ nfs4_open_readlink_cb(struct rpc_context *rpc, int status, void *command_data,
         assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
         if (check_nfs4_error(nfs, status, data, res, "READLINK")) {
+                return;
+        }
+        if (nfs4_follow_link(nfs, data) < 0) {
                 return;
         }
 
@@ -3600,7 +3650,8 @@ nfs4_pread_cb(struct rpc_context *rpc, int status, void *command_data,
         COMPOUND4res *res = command_data;
         READ4resok *rres = NULL;
         struct nfsfh *nfsfh;
-        int i, count;
+        uint32_t count;
+        int i;
 
         assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
@@ -3615,14 +3666,12 @@ nfs4_pread_cb(struct rpc_context *rpc, int status, void *command_data,
         }
         rres = &res->resarray.resarray_val[i].nfs_resop4_u.opread.READ4res_u.resok4;
 
-        if (data->rw_data.update_pos) {
-                nfsfh->offset = data->rw_data.offset + rres->data.data_len;
-        }
-
         count = rres->data.data_len;
-
         if (count > rpc->pdu->requested_read_count) {
                 count = rpc->pdu->requested_read_count;
+        }
+        if (data->rw_data.update_pos) {
+                nfsfh->offset = data->rw_data.offset + count;
         }
 
         data->cb(count, nfs, NULL, data->private_data);
@@ -3873,6 +3922,7 @@ nfs4_pwrite_cb(struct rpc_context *rpc, int status, void *command_data,
         COMPOUND4res *res = command_data;
         WRITE4resok *wres = NULL;
         struct nfsfh *nfsfh;
+        uint32_t count;
         int i;
 
         assert(rpc->magic == RPC_CONTEXT_MAGIC);
@@ -3888,11 +3938,15 @@ nfs4_pwrite_cb(struct rpc_context *rpc, int status, void *command_data,
         }
         wres = &res->resarray.resarray_val[i].nfs_resop4_u.opwrite.WRITE4res_u.resok4;
 
+        count = wres->count;
+        if (count > data->rw_data.count) {
+                count = data->rw_data.count;
+        }
         if (data->rw_data.update_pos) {
-                nfsfh->offset = data->rw_data.offset + wres->count;
+                nfsfh->offset = data->rw_data.offset + count;
         }
 
-        data->cb(wres->count, nfs, NULL, data->private_data);
+        data->cb(count, nfs, NULL, data->private_data);
         free_nfs4_cb_data(data);
 }
 
@@ -3920,6 +3974,7 @@ nfs4_pwrite_async_internal(struct nfs_context *nfs, struct nfsfh *nfsfh,
         data->filler.blob0.val  = nfsfh;
         data->filler.blob0.free = NULL;
         data->rw_data.offset = offset;
+        data->rw_data.count = (uint32_t)count;
         data->rw_data.update_pos = update_pos;
 
         memset(op, 0, sizeof(op));
@@ -5347,7 +5402,7 @@ nfs42_read_plus_async(struct nfs_context *nfs, struct nfsfh *fh,
         struct nfs4_cb_data *data;
         int i;
 
-        if (nfs->nfsi->version != NFS_V4_2) {
+        if (!nfs_is_v4_2(nfs)) {
                 nfs_set_error(nfs, "%s requires NFSv4.2", __FUNCTION__);
                 return -ENOTSUP;
         }
@@ -5417,7 +5472,7 @@ nfs42_write_same_async(struct nfs_context *nfs, struct nfsfh *fh,
         struct nfs4_cb_data *data;
         int i;
 
-        if (nfs->nfsi->version != NFS_V4_2) {
+        if (!nfs_is_v4_2(nfs)) {
                 nfs_set_error(nfs, "%s requires NFSv4.2", __FUNCTION__);
                 return -ENOTSUP;
         }
@@ -5562,7 +5617,7 @@ nfs4_lseek_async(struct nfs_context *nfs, struct nfsfh *fh, int64_t offset,
          * and only NFSv4.2 can ask it.
          */
         if (whence == SEEK_HOLE || whence == SEEK_DATA) {
-                if (nfs->nfsi->version != NFS_V4_2) {
+                if (!nfs_is_v4_2(nfs)) {
                         nfs_set_error(nfs, "lseek(SEEK_%s) requires NFSv4.2",
                                       whence == SEEK_HOLE ? "HOLE" : "DATA");
                         return -ENOTSUP;

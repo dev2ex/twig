@@ -6,7 +6,7 @@ set(LIBSMB2_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libsmb2)
 # ── libsmb2 static library ──────────────────────────────────────────────────
 # Exclude: krb5-wrapper.c (Kerberos), aes_apple.c (macOS), aes_reference.c
 #          (redundant with aes.c which has the optimised implementation)
-file(GLOB LIBSMB2_SRCS ${LIBSMB2_DIR}/lib/*.c)
+file(GLOB LIBSMB2_SRCS CONFIGURE_DEPENDS ${LIBSMB2_DIR}/lib/*.c)
 list(FILTER LIBSMB2_SRCS EXCLUDE REGEX
     "(krb5-wrapper|aes_apple)\\.c$")
 
@@ -69,4 +69,3 @@ target_link_libraries(samba_jni
 # the default; until this project moves to it, the flag has to be explicit.
 # Verify with: readelf -lW <lib>.so | grep LOAD   (Align must be >= 0x4000)
 target_link_options(samba_jni PRIVATE "-Wl,-z,max-page-size=16384")
-

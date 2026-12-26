@@ -671,6 +671,16 @@ class TerminalActivity : TwigActivity() {
     }
 
     /**
+     * Cell size in pixels from Termux's renderer; the emulator reports these through CSI 14/16 t.
+     * SSH and privileged-PTY sessions construct the emulator before the view lays out, so the
+     * measured size has to be passed up front the same way `TerminalView.updateSize` does.
+     */
+    private fun cellPixels(): Pair<Int, Int> {
+        val r = b.terminal.mRenderer ?: return 0 to 0
+        return r.fontWidth.toInt() to r.fontLineSpacing
+    }
+
+    /**
      * Create a **local** shell session: takes termux's original path — `TerminalSession` itself forks /system/bin/sh via
      * `JNI.createSubprocess`, allocates a PTY, and starts read/write threads feeding the emulator, so we need neither a
      * bridge thread nor the connection / reconnect / size-probing rig (local resize is just an ioctl, and `TerminalView.updateSize` already calls it).
@@ -728,7 +738,8 @@ class TerminalActivity : TwigActivity() {
                 // The view hasn't measured a size yet (updateSize just returns); kick it off once.
                 val cols = (b.terminal.mEmulator?.mColumns ?: 80).coerceIn(20, 500)
                 val rows = (b.terminal.mEmulator?.mRows ?: 24).coerceIn(6, 300)
-                runCatching { s.initializeEmulator(cols, rows) }
+                val (cellW, cellH) = cellPixels()
+                runCatching { s.initializeEmulator(cols, rows, cellW, cellH) }
                     .onFailure { Log.e(TAG, "local shell", it) }
                 // Another session may have taken over the view while this shell was starting.
                 if (!isDestroyed && displayed === t) b.terminal.attachSession(s)
@@ -882,7 +893,8 @@ class TerminalActivity : TwigActivity() {
         val s = TerminalSession("/system/bin/sh", "/", arrayOf(), arrayOf(), 5000, sessionClient)
         val output = SshOutput()
         output.onTitle = { t.noteTitle(it) }
-        val emulator = TerminalEmulator(output, 80, 24, 5000, sessionClient)
+        val (cellW, cellH) = cellPixels()
+        val emulator = TerminalEmulator(output, 80, 24, cellW, cellH, 5000, sessionClient)
         TerminalSession::class.java.getDeclaredField("mEmulator")
             .apply { isAccessible = true }.set(s, emulator)
         // write() only enqueues when mShellPid>0
@@ -981,7 +993,8 @@ class TerminalActivity : TwigActivity() {
         val s = TerminalSession("/system/bin/sh", "/", arrayOf(), arrayOf(), 5000, sessionClient)
         val output = SshOutput()
         output.onTitle = { t.noteTitle(it) }
-        val emulator = TerminalEmulator(output, 80, 24, 5000, sessionClient)
+        val (cellW, cellH) = cellPixels()
+        val emulator = TerminalEmulator(output, 80, 24, cellW, cellH, 5000, sessionClient)
         TerminalSession::class.java.getDeclaredField("mEmulator")
             .apply { isAccessible = true }.set(s, emulator)
         TerminalSession::class.java.getDeclaredField("mShellPid")

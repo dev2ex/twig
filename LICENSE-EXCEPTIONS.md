@@ -77,8 +77,8 @@ RAR-handling code.
 
 Twig ships the following LGPL-licensed components:
 
-- **libnfs** 18.0.0, in optional NFS builds (`fs-nfs/src/main/cpp/libnfs/`, LGPL-2.1-or-later; generated RPC files BSD-2-Clause)
-- **libsmb2** 2.3.0 (`fs-smb/src/main/cpp/libsmb2/`, LGPL-2.1-or-later)
+- **libnfs** 8.1.0, in optional NFS builds (`fs-nfs/src/main/cpp/libnfs/`, LGPL-2.1-or-later; generated RPC files BSD-2-Clause)
+- **libsmb2** 7.0.0 (`fs-smb/src/main/cpp/libsmb2/`, LGPL-2.1-or-later)
 - **FFmpeg**, via `org.jellyfin.media3:media3-ffmpeg-decoder` (FFmpeg upstream is
   LGPL-2.1-or-later; that AAR itself is released under GPL-3.0)
 
@@ -89,9 +89,11 @@ permits conversion to GPL v2 or later, which is compatible with GPL-3.0 — this
 requirement is satisfied by shipping the complete corresponding source and a
 reproducible build.
 
-The libsmb2 source in `fs-smb/src/main/cpp/libsmb2/` is an unmodified upstream
-copy; its license texts (`COPYING`, `LICENCE-LGPL-2.1.txt`) are provided
-alongside it.
+The libsmb2 source in `fs-smb/src/main/cpp/libsmb2/` is based on upstream 7.0.0
+with local fixes for anonymous/guest sessions, directory reparse-point
+classification and error reporting, plus a bounded server-side copy helper in
+`lib/sync.c`; its license texts (`COPYING`, `LICENCE-LGPL-2.1.txt`) are
+provided alongside it.
 
 ---
 

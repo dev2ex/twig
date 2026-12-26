@@ -208,7 +208,7 @@ wait_for_reply(struct rpc_context *rpc, struct sync_cb_data *cb_data)
 
 	if (rpc->timeout > 0) {
 		timeout = rpc_current_time() + rpc->timeout;
-#ifndef HAVE_CLOCK_GETTIME
+#ifdef RPC_CLOCK_IN_SECONDS
 		/* If we do not have GETTIME we fallback to time() which
 		 * has 1s granularity for its timestamps.
 		 * We thus need to bump the timeout by 1000ms
@@ -244,7 +244,7 @@ wait_for_reply(struct rpc_context *rpc, struct sync_cb_data *cb_data)
 			break;
 		}
 
-		if (rpc_get_fd(rpc) == -1) {
+		if (rpc_get_fd(rpc) == -1 && !rpc->reconnect_due) {
 			rpc_set_error(rpc, "Socket closed");
 			break;
 		}
@@ -262,6 +262,7 @@ wait_for_nfs_reply(struct nfs_context *nfs, struct sync_cb_data *cb_data)
 	struct pollfd pfd;
 	int revents;
 	int ret;
+	int poll_error;
 
 #ifdef HAVE_MULTITHREADING
         if(nfs->rpc->multithreading_enabled) {
@@ -275,21 +276,36 @@ wait_for_nfs_reply(struct nfs_context *nfs, struct sync_cb_data *cb_data)
 		pfd.events = nfs_which_events(nfs);
 		pfd.revents = 0;
 
+		poll_error = 0;
 		ret = poll(&pfd, 1, rpc_get_poll_timeout(nfs->rpc));
 		if (ret < 0) {
-			nfs_set_error(nfs, "Poll failed");
+#ifdef WIN32
+			poll_error = WSAGetLastError();
+#else
+			poll_error = errno;
+#endif
 			revents = -1;
 		} else {
 			revents = pfd.revents;
 		}
 
 		if (nfs_service(nfs, revents) < 0) {
-			if (revents != -1)
-				nfs_set_error(nfs, "nfs_service failed");
+			char error[1024];
+
+			snprintf(error, sizeof(error), "%s", nfs_get_error(nfs));
 			cb_data->status = -EIO;
                         rpc_error_all_pdus(nfs->rpc, "RPC ERROR: Failed to reconnect async");
+			/* Cleanup callbacks can replace the service diagnostic. */
+			if (poll_error)
+				nfs_set_error(nfs, "Poll failed: %s (%d)",
+					      strerror(poll_error), poll_error);
+			else
+				nfs_set_error(nfs, "%s", error);
 			break;
 		}
+		if (poll_error)
+			nfs_set_error(nfs, "Poll failed: %s (%d)",
+					      strerror(poll_error), poll_error);
 	}
 }
 
@@ -916,6 +932,7 @@ nfs_close(struct nfs_context *nfs, struct nfsfh *nfsfh)
 	struct sync_cb_data cb_data;
 
         if (nfs_init_cb_data(&nfs, &cb_data)) {
+                nfs_free_nfsfh(nfsfh);
                 return -1;
         }
 

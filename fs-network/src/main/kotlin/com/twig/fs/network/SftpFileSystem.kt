@@ -17,6 +17,7 @@ import com.twig.core.UnixMetadataWrite
 import com.twig.core.TransferAttributes
 import com.twig.core.MetadataResult
 import com.twig.core.XFile
+import com.hierynomus.sshj.sftp.RemoteResourceSelector
 import net.schmizz.keepalive.KeepAliveProvider
 import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
@@ -212,7 +213,7 @@ class SftpFileSystem(
         // `connect()` — `onConnect()` does `if (keepAlive.isEnabled()) keepAlive.start()`, and `isEnabled()` is
         // just `interval > 0`, which is 0 until someone sets it. Setting the interval afterwards leaves the field
         // set, `isEnabled()` true, and the thread **never started** — a connection that sends nothing at all,
-        // which is exactly how it was until 2026-09-20 (verified against sshj 0.38: set after connect, the process
+        // which is exactly how it was until 2026-09-20 (verified against sshj 0.38 and 0.50: set after connect, the process
         // has an `sshj-Reader` thread and no `sshj-KeepAliveRunner`; set before, both are there).
         //
         // KEEP_ALIVE rather than the default HEARTBEAT: HEARTBEAT sends SSH_MSG_IGNORE, which keeps a NAT entry
@@ -513,7 +514,7 @@ class SftpFileSystem(
             //
             // The cast is what makes window-change still work: `exec` is typed as `Session.Command`,
             // but sshj answers both that and `Session.Shell` with the same `SessionChannel`, and
-            // resizing needs the latter (checked against sshj 0.38 rather than assumed).
+            // resizing needs the latter (checked against sshj 0.38 and 0.50 rather than assumed).
             val channel = if (command == null) {
                 s.startShell()
             } else {
@@ -538,8 +539,6 @@ class SftpFileSystem(
             }
             .sortedWith(compareByDescending<XFile> { it.isDir }.thenBy { it.name.lowercase() })
 
-    private class StopCounting : RuntimeException(null, null, false, false)
-
     override fun countChildren(dir: XFile, limit: Int, keepGoing: () -> Boolean): ChildCounts? {
         require(limit > 0)
         if (!keepGoing()) return null
@@ -550,27 +549,22 @@ class SftpFileSystem(
             var visibleDirectories = 0
             var visibleFiles = 0
             if (!keepGoing()) return@retry null
-            try {
-                // SSHJ closes this directory handle even when the filter throws. Returning
-                // false only avoids retaining entries; it does not stop READDIR requests.
-                c.ls(serverPath(dir.path)) { info ->
-                    if (!keepGoing()) throw StopCounting()
-                    val isDir = if (info.attributes.type == FileMode.Type.SYMLINK) {
-                        runCatching { c.stat(serverPath(join(dir.path, info.name))).type }
-                            .getOrNull() == FileMode.Type.DIRECTORY
-                    } else info.attributes.type == FileMode.Type.DIRECTORY
-                    if (isDir) directories = (directories + 1).coerceAtMost(limit)
-                    else files = (files + 1).coerceAtMost(limit)
-                    if (!info.name.startsWith('.')) {
-                        if (isDir) visibleDirectories = (visibleDirectories + 1).coerceAtMost(limit)
-                        else visibleFiles = (visibleFiles + 1).coerceAtMost(limit)
-                    }
-                    if (visibleDirectories >= limit && visibleFiles >= limit) throw StopCounting()
-                    false
+            // SSHJ closes the directory handle; BREAK also avoids further READDIR requests.
+            c.ls(serverPath(dir.path), RemoteResourceSelector { info ->
+                if (!keepGoing()) return@RemoteResourceSelector RemoteResourceSelector.Result.BREAK
+                val isDir = if (info.attributes.type == FileMode.Type.SYMLINK) {
+                    runCatching { c.stat(serverPath(join(dir.path, info.name))).type }
+                        .getOrNull() == FileMode.Type.DIRECTORY
+                } else info.attributes.type == FileMode.Type.DIRECTORY
+                if (isDir) directories = (directories + 1).coerceAtMost(limit)
+                else files = (files + 1).coerceAtMost(limit)
+                if (!info.name.startsWith('.')) {
+                    if (isDir) visibleDirectories = (visibleDirectories + 1).coerceAtMost(limit)
+                    else visibleFiles = (visibleFiles + 1).coerceAtMost(limit)
                 }
-            } catch (_: StopCounting) {
-                // Catch inside retry: stopping is not a transport failure and must not reconnect.
-            }
+                if (visibleDirectories >= limit && visibleFiles >= limit) RemoteResourceSelector.Result.BREAK
+                else RemoteResourceSelector.Result.CONTINUE
+            })
             if (keepGoing()) ChildCounts(directories, files, visibleDirectories, visibleFiles) else null
         }
     }

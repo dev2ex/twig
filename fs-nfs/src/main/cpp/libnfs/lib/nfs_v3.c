@@ -884,9 +884,9 @@ finished:
 		return;
 	}
 
-        if (nfs->nfsi->nfsport) {
+        if (nfs_nfsport(nfs)) {
                 if (rpc_connect_port_async(nfs->rpc, nfs_get_server(nfs),
-                                           nfs->nfsi->nfsport,
+                                           nfs_nfsport(nfs),
                                            NFS_PROGRAM, NFS_V3,
                                            nfs3_mount_5_cb, data) != 0) {
                         nfs_set_error(nfs, "%s: %s", __FUNCTION__,
@@ -1005,9 +1005,9 @@ nfs3_mount_3_cb(struct rpc_context *rpc, int status, void *command_data,
 	 */
 	rpc_disconnect(rpc, "normal disconnect");
 
-        if (nfs->nfsi->nfsport) {
+        if (nfs_nfsport(nfs)) {
                 if (rpc_connect_port_async(nfs->rpc, nfs_get_server(nfs),
-                                           nfs->nfsi->nfsport,
+                                           nfs_nfsport(nfs),
                                            NFS_PROGRAM, NFS_V3,
                                            nfs3_mount_5_cb, data) != 0) {
                         nfs_set_error(nfs, "%s: %s", __FUNCTION__,
@@ -1085,9 +1085,9 @@ nfs3_mount_2_cb(struct rpc_context *rpc, int status, void *command_data,
 
 	rpc_disconnect(rpc, "normal disconnect");
 
-        if (nfs->nfsi->nfsport) {
+        if (nfs_nfsport(nfs)) {
                 if (rpc_connect_port_async(nfs->rpc, nfs_get_server(nfs),
-                                           nfs->nfsi->nfsport,
+                                           nfs_nfsport(nfs),
                                            NFS_PROGRAM, NFS_V3,
                                            nfs3_mount_5_cb, data) != 0) {
                         nfs_set_error(nfs, "%s: %s", __FUNCTION__,
@@ -3815,8 +3815,6 @@ nfs3_fsync_async(struct nfs_context *nfs, struct nfsfh *nfsfh, nfs_cb cb,
 	if (rpc_nfs3_commit_task(nfs->rpc, nfs3_fsync_cb, &args, data) == NULL) {
 		nfs_set_error(nfs, "RPC error: Failed to send COMMIT "
                               "call for %s", data->path);
-		data->cb(-ENOMEM, nfs, nfs_get_error(nfs),
-                         data->private_data);
 		free_nfs_cb_data(data);
 		return -1;
 	}
@@ -4210,6 +4208,7 @@ nfs3_close_async(struct nfs_context *nfs, struct nfsfh *nfsfh, nfs_cb cb,
                  void *private_data)
 {
         struct nfs_cb_data *data;
+        int ret;
 
         if (!nfsfh->is_dirty) {
                 nfs_free_nfsfh(nfsfh);
@@ -4228,7 +4227,10 @@ nfs3_close_async(struct nfs_context *nfs, struct nfsfh *nfsfh, nfs_cb cb,
         data->cb = cb;
         data->private_data = private_data;
 
-        return nfs_fsync_async(nfs, nfsfh, nfs3_close_cb, data);
+        ret = nfs_fsync_async(nfs, nfsfh, nfs3_close_cb, data);
+        if (ret < 0)
+                free_nfs_cb_data(data);
+        return ret;
 }
 
 static void
@@ -4316,6 +4318,9 @@ nfs3_pwrite_mcb(struct rpc_context *rpc, int status, void *command_data,
 		} else  {
 			size_t count = res->WRITE3res_u.resok.count;
 
+			if (count > mdata->count) {
+				count = mdata->count;
+			}
 			if (count < mdata->count) {
 				if (count == 0) {
 					nfs_set_error(nfs, "NFS: Write failed. No bytes written!");
@@ -4521,7 +4526,7 @@ nfs3_pread_cb(struct rpc_context *rpc, int status, void *command_data,
 	struct nfs_cb_data *data = private_data;
 	struct nfs_context *nfs = data->nfs;
 	READ3res *res;
-	int count;
+	uint32_t count;
 
 	assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
@@ -4540,13 +4545,12 @@ nfs3_pread_cb(struct rpc_context *rpc, int status, void *command_data,
 		return;
         }
 
-        count = (int)res->READ3res_u.resok.count;
-        if (data->update_pos) {
-                data->nfsfh->offset = data->offset + count;
-        }
-
+        count = res->READ3res_u.resok.data.data_len;
         if (count > rpc->pdu->requested_read_count) {
                 count = rpc->pdu->requested_read_count;
+        }
+        if (data->update_pos) {
+                data->nfsfh->offset = data->offset + count;
         }
 
 	data->cb(count, nfs, NULL, data->private_data);

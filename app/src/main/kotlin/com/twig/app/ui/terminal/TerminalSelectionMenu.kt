@@ -14,7 +14,7 @@ import com.twig.app.ui.WebSearch
 /** System text actions for Termux's custom view, which has no TextView selection menu. */
 internal object TerminalSelectionMenu {
     fun populate(ctx: Context, menu: Menu, selectedText: () -> String, finish: () -> Unit) {
-        // Pinned Termux terminal-view v0.118.0: 1=Copy, 2=Paste, 3=More (showContextMenu).
+        // Pinned Termux terminal-view v0.118.3: 1=Copy, 2=Paste, 3=More (showContextMenu).
         menu.removeItem(3)
         WebSearch.addSelectionAction(ctx, menu, selectedText, finish)
         if (menu.findItem(R.id.terminal_share_text) == null) {

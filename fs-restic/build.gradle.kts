@@ -13,12 +13,12 @@ kotlin {
 
 dependencies {
     implementation(project(":core-fs"))
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1") // scrypt (same source as sshj, deduplicate)
+    implementation(libs.bcprov.jdk18on) // scrypt (same source as sshj, deduplicate)
 
     // org.json: Android bundles it at runtime; the compile and unit-test classpaths provide it themselves
-    compileOnly("org.json:json:20240303")
+    compileOnly(libs.json)
     testImplementation(project(":fs-local"))
-    testImplementation("org.json:json:20240303")
-    testImplementation("io.airlift:aircompressor:0.25") // pure-Java zstd for tests (usable on the JVM)
+    testImplementation(libs.json)
+    testImplementation(libs.aircompressor) // pure-Java zstd for tests (usable on the JVM)
     testImplementation("junit:junit:4.13.2")
 }

@@ -2,7 +2,7 @@
 
 `termux.c` is an **unmodified upstream copy** of
 
-    termux-app / terminal-emulator/src/main/jni/termux.c   at tag v0.118.0
+    termux-app / terminal-emulator/src/main/jni/termux.c   at tag v0.118.3
     https://github.com/termux/termux-app
 
 which is the exact version of the `terminal-emulator` artifact this app depends
@@ -31,7 +31,7 @@ unavailable.
 ## Keeping it in step
 
 The Java side still comes from the AAR, so **this file must match the version in
-`gradle/libs.versions.toml`**. If the Termux dependency is bumped, re-copy
+`app/build.gradle.kts`**. If the Termux dependency is bumped, re-copy
 `termux.c` from the matching tag and check that `JNI.class` still declares the
 same native methods:
 

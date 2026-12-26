@@ -16,7 +16,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core-fs"))
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation(libs.bcprov.jdk18on)
     api(project(":fs-archive"))
     testImplementation(project(":fs-local"))
     testImplementation("junit:junit:4.13.2")

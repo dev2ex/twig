@@ -172,16 +172,11 @@ Where it goes (compressed entries inside the full `arm64-v8a` APK):
 |---|---|
 | `classes*.dex` (all our code plus every JVM dependency) | 3.60 MiB |
 | `libffmpegJNI.so` | 1.39 MiB |
-| Bouncy Castle data files | 1.18 MiB |
+| Bouncy Castle data files | 30 KiB |
 | Resources (`resources.arsc` + `res`) | 2.18 MiB |
 | `libsamba_jni.so` (libsmb2) | 181 KiB |
 | `libtwig_nfs.so` (libnfs) | 162 KiB |
 | `libtwigzstd` / `libtermux` / `libtwigpty` | 111 KiB |
-
-Of the Bouncy Castle data, 1.16 MiB is three lookup tables for the `picnic`
-post-quantum signature scheme (`lowmcL{1,3,5}.bin.properties`). Twig pulls in the
-full Bouncy Castle only because Android's cut-down build lacks X25519, so this is
-1.16 MiB of pure dead weight — see the roadmap.
 
 Because every source is a separate Gradle module, a build can drop what it does
 not need — omitting media playback and the network sources removes the large
@@ -832,9 +827,8 @@ Supported EVM networks: Ethereum, Base, Arbitrum and BNB Chain.
 
 - `:fs-cloud` — Google Drive / Dropbox / OneDrive over plain REST, no vendor SDKs
 - Global search
-- Size: drop the 1.2 MB of Bouncy Castle `picnic` lookup tables, or replace the
-  whole dependency with Conscrypt — either way it needs on-device verification
-  that the SSH handshake still finds X25519
+- Size: replace the bundled full Bouncy Castle with Conscrypt — needs on-device
+  verification that the SSH handshake still finds X25519
 
 ---
 

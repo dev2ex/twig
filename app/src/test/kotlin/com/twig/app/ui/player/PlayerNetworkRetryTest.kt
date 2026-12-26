@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.twig.app.Connections
 import com.twig.app.R
 import com.twig.app.SavedConnection
+import com.twig.app.ui.fakeExoPlayer
 import com.twig.core.FsException
 import com.twig.core.FsRegistry
 import com.twig.core.RandomSource

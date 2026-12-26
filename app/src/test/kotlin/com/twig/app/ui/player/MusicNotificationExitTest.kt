@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.source.SilenceMediaSource
 import java.time.Duration
 import com.twig.app.PlaylistTrack
 import com.twig.app.R
+import com.twig.app.ui.fakeExoPlayer
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before

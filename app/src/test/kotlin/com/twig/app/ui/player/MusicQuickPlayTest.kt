@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.twig.app.Playlist
 import com.twig.app.PlaylistTrack
+import com.twig.app.ui.fakeExoPlayer
 import com.twig.core.FsRegistry
 import com.twig.fs.local.LocalFileSystem
 import org.junit.Assert.*

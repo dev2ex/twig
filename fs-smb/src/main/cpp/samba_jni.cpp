@@ -9,8 +9,7 @@ extern "C" {
 #include "libsmb2/include/smb2/smb2.h"
 #include "libsmb2/include/smb2/libsmb2.h"
 #include "libsmb2/include/smb2/libsmb2-raw.h"
-#include "libsmb2/include/smb2/libsmb2-dcerpc.h"
-#include "libsmb2/include/smb2/libsmb2-dcerpc-srvsvc.h"
+#include "libsmb2/include/smb2/libsmb2-share-enum.h"
 }
 
 #include <fcntl.h>
@@ -415,35 +414,22 @@ Java_com_twig_fs_smb_NativeSmbClient_nativeListShares(
     if (!handle) return nullptr;
     auto* ctx = reinterpret_cast<smb2_context*>(handle);
 
-    struct srvsvc_NetrShareEnum_rep* rep = smb2_share_enum_sync(ctx, SHARE_INFO_1);
+    struct smb2_share_enum_reply* rep = smb2_share_enum_sync(ctx, SMB2_SHARE_INFO_1);
     if (!rep) {
         LOGE("smb2_share_enum_sync failed: %s", smb2_get_error(ctx));
         return nullptr;
     }
-    if (rep->status != 0) {
-        LOGE("NetrShareEnum status 0x%08x", rep->status);
-        smb2_free_data(ctx, rep);
-        return nullptr;
-    }
 
-    struct srvsvc_SHARE_INFO_1_CONTAINER* ctr = &rep->ses.ShareInfo.Level1;
-    uint32_t count = 0;
-    if (ctr->Buffer) {
-        // EntriesRead is what the server claims; max_count is what the decoder really
-        // allocated. Trusting the former alone would walk off the end of a short reply.
-        count = ctr->EntriesRead < ctr->Buffer->max_count ? ctr->EntriesRead
-                                                          : ctr->Buffer->max_count;
-        if (!ctr->Buffer->share_info_1) count = 0;
-    }
+    uint32_t count = rep->share_info.info_1 ? rep->entries_read : 0;
 
     jclass strClass = env->FindClass("java/lang/String");
     jobjectArray result = strClass ? env->NewObjectArray((jsize) count, strClass, nullptr) : nullptr;
 
     for (uint32_t i = 0; result && i < count; i++) {
-        struct srvsvc_SHARE_INFO_1* si = &ctr->Buffer->share_info_1[i];
+        struct smb2_share_info_1* si = &rep->share_info.info_1[i];
         char suffix[32];
         snprintf(suffix, sizeof(suffix), "\t%u", (unsigned) si->type);
-        if (!setListEntry(env, result, (jsize) i, si->netname.utf8 ? si->netname.utf8 : "", suffix))
+        if (!setListEntry(env, result, (jsize) i, si->netname ? si->netname : "", suffix))
             result = nullptr;
     }
 

@@ -17,14 +17,14 @@ This file inventories every third-party component Twig uses, as of
 ## 1. Third-party source included in this repository (vendored)
 
 These components are redistributed with this repository. The libnfs CMake
-build has local changes to derive version metadata from its autotools files.
+build derives its version and ABI metadata from its autotools files.
 
 | Component | Version | License | Location |
 |---|---|---|---|
-| **libnfs** (NFS-enabled builds) | 18.0.0 | **LGPL-2.1-or-later**; generated RPC protocol files BSD-2-Clause | `fs-nfs/src/main/cpp/libnfs/` |
-| **libsmb2** | 2.3.0 | **LGPL-2.1-or-later** | `fs-smb/src/main/cpp/libsmb2/` |
-| **Zstandard (zstd)** | 1.5.6 | **BSD-3-Clause** or GPL-2.0 (dual; Twig takes BSD-3-Clause) | `fs-zstd/src/main/cpp/zstd/` |
-| **Termux terminal JNI** (`termux.c`) | v0.118.0 | **GPL-3.0-only** | `app/src/main/cpp/termux/` |
+| **libnfs** (NFS-enabled builds) | 8.1.0 | **LGPL-2.1-or-later**; generated RPC protocol files BSD-2-Clause | `fs-nfs/src/main/cpp/libnfs/` |
+| **libsmb2** | 7.0.0 | **LGPL-2.1-or-later** | `fs-smb/src/main/cpp/libsmb2/` |
+| **Zstandard (zstd)** | 1.6.0 | **BSD-3-Clause** or GPL-2.0 (dual; Twig takes BSD-3-Clause) | `fs-zstd/src/main/cpp/zstd/` |
+| **Termux terminal JNI** (`termux.c`) | v0.118.3 | **GPL-3.0-only** | `app/src/main/cpp/termux/` |
 
 **libnfs** — https://github.com/sahlberg/libnfs
 Included only in NFS-enabled builds. The client library uses LGPL-2.1-or-later;
@@ -33,11 +33,14 @@ License texts: `fs-nfs/src/main/cpp/libnfs/COPYING`,
 `LICENCE-LGPL-2.1.txt` and `LICENCE-BSD.txt`. Utilities and examples are not built.
 
 **libsmb2** — https://github.com/sahlberg/libsmb2
-Only the `lib/` and `include/` directories are vendored (LGPL-2.1-or-later); the
-upstream `examples/` directory (2-clause BSD) is not included. License texts ship
-with the source: `fs-smb/src/main/cpp/libsmb2/COPYING` and
+The library source (`lib/`), headers (`include/`) and build metadata are
+vendored (LGPL-2.1-or-later); upstream `examples/` and tests are not included.
+License texts ship with the source: `fs-smb/src/main/cpp/libsmb2/COPYING` and
 `LICENCE-LGPL-2.1.txt`. The build excludes `krb5-wrapper.c` (Kerberos) and
-`aes_apple.c` (macOS-only) — see `fs-smb/src/main/cpp/CMakeLists.txt`.
+`aes_apple.c` (macOS-only) — see `fs-smb/src/main/cpp/CMakeLists.txt`. The
+separate libdcerpc library introduced in 7.0 is not vendored. Twig's local
+modifications are limited to session handling, directory reparse-point
+classification, error reporting and the bounded server-side copy helper.
 
 **zstd** — https://github.com/facebook/zstd
 Only the decompression side is vendored: `common/`, `decompress/` and the public
@@ -45,7 +48,7 @@ headers (no compressor, no CLI). License text:
 `fs-zstd/src/main/cpp/zstd/LICENSE`.
 
 **Termux terminal JNI** — https://github.com/termux/termux-app
-A single file, `terminal-emulator/src/main/jni/termux.c` at tag `v0.118.0`,
+A single file, `terminal-emulator/src/main/jni/termux.c` at tag `v0.118.3`,
 matching the `terminal-emulator` artifact in §2.1. It is compiled here rather
 than taken as the prebuilt `libtermux.so` inside that AAR, because every
 published Termux build links for 4 KB pages and Android 15 refuses to map such a
@@ -62,8 +65,8 @@ still comes from the AAR, so the two must be bumped together; see
 
 | Component | Version | License | Used for |
 |---|---|---|---|
-| **Termux `terminal-emulator`** | v0.118.0 | **GPL-3.0-only** | Terminal emulator core |
-| **Termux `terminal-view`** | v0.118.0 | **GPL-3.0-only** | Terminal rendering view |
+| **Termux `terminal-emulator`** | v0.118.3 | **GPL-3.0-only** | Terminal emulator core |
+| **Termux `terminal-view`** | v0.118.3 | **GPL-3.0-only** | Terminal rendering view |
 | **Jellyfin `media3-ffmpeg-decoder`** | 1.9.0+1 | **GPL-3.0** | FFmpeg audio decoding (AC3/EAC3/DTS/TrueHD) |
 
 - **Termux** — https://github.com/termux/termux-app
@@ -133,8 +136,8 @@ The Classpath Exception on `desugar_jdk_libs` permits linking without the copyle
 |---|---|---|---|
 | AndroidSVG (`com.caverock:androidsvg-aar`) | 1.4 | Apache-2.0 | Static SVG viewer, comparison and thumbnails |
 | PdfBox-Android | 2.0.27.0 | Apache-2.0 | PDF annotation dictionary parsing |
-| Bouncy Castle PKIX and utilities (`bcpkix-jdk18on`, `bcutil-jdk18on`) | 1.78.1 | Bouncy Castle License (MIT-style) | PDF public-key encryption support |
-| Kotlin stdlib | 1.9.24 | Apache-2.0 | — |
+| Bouncy Castle PKIX and utilities (`bcpkix-jdk18on`, `bcutil-jdk18on`) | 1.87 | Bouncy Castle License (MIT-style) | PDF public-key encryption support |
+| Kotlin stdlib | 2.3.21 | Apache-2.0 | — |
 | `kotlinx-coroutines-android` | 1.8.1 | Apache-2.0 | Coroutines |
 | AndroidX `core-ktx` | 1.13.1 | Apache-2.0 | — |
 | AndroidX `appcompat` | 1.7.0 | Apache-2.0 | — |
@@ -146,11 +149,15 @@ The Classpath Exception on `desugar_jdk_libs` permits linking without the copyle
 | AndroidX `lifecycle-*-ktx` | 2.8.4 | Apache-2.0 | ViewModel |
 | AndroidX `media3-exoplayer` | 1.9.0 | Apache-2.0 | Player |
 | Apache Commons Net | 3.10.0 | Apache-2.0 | FTP |
-| Apache Commons Compress | 1.26.2 | Apache-2.0 | 7z |
-| SSHJ | 0.38.0 | Apache-2.0 | SFTP / SSH |
+| Apache Commons Compress | 1.28.0 | Apache-2.0 | 7z |
+| Apache Commons Lang (`commons-lang3`) | 3.18.0 | Apache-2.0 | Transitive via Commons Compress |
+| Apache Commons IO (`commons-io`) | 2.20.0 | Apache-2.0 | Transitive via Commons Compress |
+| Apache Commons Codec (`commons-codec`) | 1.19.0 | Apache-2.0 | Transitive via Commons Compress |
+| Guava (`com.google.guava:guava`) | 33.8.0-android | Apache-2.0 | Transitive via Media3 |
+| SSHJ | 0.50.0 | Apache-2.0 | SFTP / SSH |
 | OkHttp | 4.12.0 | Apache-2.0 | HTTP layer for WebDAV and S3 |
-| SLF4J API | 1.7.36 | MIT | Logging API for network and archive dependencies |
-| Bouncy Castle (`bcprov-jdk18on`) | 1.75 / 1.78.1 | Bouncy Castle License (MIT-style) | X25519 key exchange, scrypt |
+| SLF4J API | 2.0.17 | MIT | Logging API for network and archive dependencies |
+| Bouncy Castle (`bcprov-jdk18on`) | 1.87 | Bouncy Castle License (MIT-style) | X25519 key exchange, scrypt |
 | XZ for Java (`org.tukaani:xz`) | 1.9 | Public Domain | LZMA/LZMA2 for 7z |
 | Shizuku `api` / `provider` | 13.1.5 | MIT | Privileged access without root |
 
@@ -174,15 +181,15 @@ font license is involved.
 | Component | Version | License |
 |---|---|---|
 | JUnit 4 | 4.13.2 | EPL-1.0 |
-| Robolectric | 4.14.1 | MIT |
+| Robolectric | 4.18.1 | MIT |
 | AndroidX Test `core-ktx` | 1.6.1 | Apache-2.0 |
 | `kotlinx-coroutines-test` | 1.8.1 | Apache-2.0 |
 | OkHttp MockWebServer | 4.12.0 | Apache-2.0 |
 | Apache FtpServer | 1.2.0 | Apache-2.0 |
 | Apache MINA SSHD (`sshd-sftp`) | 2.12.1 | Apache-2.0 |
-| `io.airlift:aircompressor` | 0.25 | Apache-2.0 |
-| `org.json:json` | 20240303 | Public Domain |
-| Android Gradle Plugin / Gradle | 8.5.2 / wrapper | Apache-2.0 |
+| `io.airlift:aircompressor` | 2.0.3 | Apache-2.0 |
+| `org.json:json` | 20261213 | Public Domain |
+| Android Gradle Plugin / Gradle | 8.13.2 / 8.13 | Apache-2.0 |
 
 ---
 

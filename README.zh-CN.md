@@ -157,15 +157,11 @@ Jellyfin/Emby 媒体库都就地展开。两侧可以放不同来源:把 SMB 上
 |---|---|
 | `classes*.dex`(自研代码 + 全部 JVM 依赖) | 3.60 MiB |
 | `libffmpegJNI.so` | 1.39 MiB |
-| Bouncy Castle 的数据文件 | 1.18 MiB |
+| Bouncy Castle 的数据文件 | 30 KiB |
 | 资源(`resources.arsc` + `res`) | 2.18 MiB |
 | `libsamba_jni.so`(libsmb2) | 181 KiB |
 | `libtwig_nfs.so`(libnfs) | 162 KiB |
 | `libtwigzstd` / `libtermux` / `libtwigpty` | 111 KiB |
-
-Bouncy Castle 数据中有 1.16 MiB 来自 `picnic` 后量子签名算法的三张查找表
-(`lowmcL{1,3,5}.bin.properties`)。引入完整 Bouncy Castle 只是因为 Android 自带的
-阉割版缺 X25519,所以这 1.16 MiB 是纯粹的死重——见路线图。
 
 每种来源都是独立的 Gradle 模块,所以构建时可以裁掉用不着的部分——去掉媒体播放与
 网络来源,上表中的绝大部分就没了。
@@ -663,8 +659,7 @@ EVM 支持 Ethereum、Base、Arbitrum、BNB Chain。
 
 - `:fs-cloud` —— Google Drive / Dropbox / OneDrive,走纯 REST,不用各家 SDK
 - 全局搜索
-- 体积:干掉 Bouncy Castle 那 1.2 MB 的 `picnic` 查找表,或者整个换成 Conscrypt
-  ——两条路都需要真机验证 SSH 握手仍然找得到 X25519
+- 体积:把内置的完整 Bouncy Castle 换成 Conscrypt——需要真机验证 SSH 握手仍然找得到 X25519
 
 ---
 

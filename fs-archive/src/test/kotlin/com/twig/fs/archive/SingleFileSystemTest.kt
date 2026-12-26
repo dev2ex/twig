@@ -50,7 +50,8 @@ class SingleFileSystemTest {
     private fun gzFile(name: String, content: String = payload, mtime: Long = 0L): File {
         val f = File(tmp, name)
         if (mtime > 0) {
-            GzipCompressorOutputStream(FileOutputStream(f), GzipParameters().apply { modificationTime = mtime })
+            // Since Commons Compress 1.28 GzipParameters.modificationTime is in seconds.
+            GzipCompressorOutputStream(FileOutputStream(f), GzipParameters().apply { modificationTime = mtime / 1000 })
                 .use { it.write(content.toByteArray()) }
         } else {
             GZIPOutputStream(FileOutputStream(f)).use { it.write(content.toByteArray()) }

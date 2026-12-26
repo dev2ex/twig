@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.test.core.app.ApplicationProvider
+import com.twig.app.ui.fakeExoPlayer
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before

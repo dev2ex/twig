@@ -220,6 +220,7 @@ android {
             "META-INF/*.DSA",
             "META-INF/*.RSA",
             "META-INF/BC*",
+            "META-INF/LICENSE.md",
             "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
             "META-INF/DEPENDENCIES",
             "META-INF/INDEX.LIST",
@@ -272,6 +273,11 @@ androidComponents {
 }
 
 dependencies {
+    constraints {
+        // media3-common 1.9.0 still pins Guava 33.3.1-android (CVE-2026-102554).
+        implementation(libs.guava)
+    }
+
     implementation(project(":core-fs"))
     implementation(project(":fs-local"))
     implementation(project(":fs-archive"))
@@ -290,7 +296,7 @@ dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
         exclude(group = "org.bouncycastle")
     }
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+    implementation(libs.bcpkix.jdk18on)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -304,8 +310,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     // SSH terminal: Termux terminal emulator + render view (GPLv3, in-tree)
-    implementation("com.github.termux.termux-app:terminal-view:v0.118.0")
-    implementation("com.github.termux.termux-app:terminal-emulator:v0.118.0")
+    implementation("com.github.termux.termux-app:terminal-view:v0.118.3")
+    implementation("com.github.termux.termux-app:terminal-emulator:v0.118.3")
 
     // Media playback: ExoPlayer (own demuxer, full MKV/MP4) + ffmpeg audio software decode (AC3/EAC3/DTS/TrueHD, etc.)
     implementation(libs.androidx.media3.exoplayer)
@@ -325,12 +331,12 @@ dependencies {
     // scrypt for backup / password encryption (see secure/Secrets.kt).
     // ★ APK delta is 0: bcprov is already bundled via :fs-restic / :fs-network;
     //   this just exposes it to :app at compile time.
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation(libs.bcprov.jdk18on)
 
     // XAPK packing, tree-key codec, sort rules etc. — pure JVM unit tests
     testImplementation("junit:junit:4.13.2")
     // Real restic fixtures in JVM UI tests use this decoder instead of Android JNI.
-    testImplementation("io.airlift:aircompressor:0.25")
+    testImplementation(libs.aircompressor)
 
     // Unit tests for Android-bound classes like PaneViewModel (see PaneViewModelRestoreTest):
     // - robolectric provides a **real** Android framework implementation inside
