@@ -13,6 +13,7 @@ import com.twig.fs.local.LocalFileSystem
 /** App entry point: apply the persisted theme as early as possible to avoid startup flash; also register the base sources that don't depend on user configuration. */
 class TwigApp : Application() {
     internal val instantIndexSearchState = InstantIndexSearchState()
+    internal val editorSearchState = com.twig.app.ui.largeeditor.EditorSearchState()
 
     override fun onCreate() {
         super.onCreate()

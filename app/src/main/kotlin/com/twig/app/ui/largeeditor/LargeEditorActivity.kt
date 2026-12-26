@@ -53,6 +53,12 @@ import com.twig.app.ui.TextViewerActivity
 import com.twig.app.ui.WebSearch
 import com.twig.app.ui.terminal.TermKeyFit
 
+/** Search toggles kept for the lifetime of the app process, not across restarts. */
+internal data class EditorSearchState(
+    var matchCase: Boolean = false,
+    var regex: Boolean = false,
+)
+
 /** Shared native text host; TextViewerActivity retains the public viewer entry contract. */
 open class LargeEditorActivity : TwigActivity() {
     companion object {
@@ -82,7 +88,7 @@ open class LargeEditorActivity : TwigActivity() {
     private var searchScope = SearchScope.FILE
     private lateinit var scopeButton: CheckBox
     private lateinit var caseButton: CheckBox
-    private var searchMatchCase = true
+    private var searchMatchCase = false
     private var found: LargeEditorSession.FoundMatch? = null
     private var searchActive: AtomicBoolean? = null
     private var searchProcess: RegexProcess? = null
@@ -536,11 +542,9 @@ open class LargeEditorActivity : TwigActivity() {
     private fun restoreSearch(savedInstanceState: Bundle?, restoreDocument: Boolean) {
         if (savedInstanceState != null) {
             findField.setText(savedInstanceState.getString("find", "")); replaceField.setText(savedInstanceState.getString("replacement", ""))
-            searchMatchCase = savedInstanceState.getBoolean("searchMatchCase", true)
             previewMatchCase = savedInstanceState.getBoolean("previewMatchCase")
             replacementExpanded = savedInstanceState.getBoolean("replacementExpanded")
             updateSearchOptions()
-            modeButton.isChecked = savedInstanceState.getBoolean("regexEnabled")
             searchScope = SearchScope.entries.firstOrNull { it.name == savedInstanceState.getString("searchScope") } ?: SearchScope.FILE
             if (restoreDocument && savedInstanceState.containsKey("searchStart")) searchRange = savedInstanceState.getLong("searchStart") to savedInstanceState.getLong("searchEnd")
             else if (searchScope == SearchScope.SELECTION) searchScope = SearchScope.FILE
@@ -1166,6 +1170,8 @@ open class LargeEditorActivity : TwigActivity() {
     }
 
     private fun createSearchPanel(root: LinearLayout) {
+        val searchState = (application as com.twig.app.TwigApp).editorSearchState
+        searchMatchCase = searchState.matchCase
         searchPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; visibility = View.GONE
             val bar = android.util.TypedValue()
@@ -1318,12 +1324,13 @@ open class LargeEditorActivity : TwigActivity() {
             setBackgroundResource(R.drawable.search_selection_toggle_bg)
         }
         modeButton = option(".*", R.string.editor_regex).apply {
-            isChecked = false
+            isChecked = searchState.regex
             setOnClickListener {
                 if (busy || !session.initialized || !editor.finishComposition() || pending > 0) {
                     isChecked = !isChecked
                     return@setOnClickListener
                 }
+                searchState.regex = isChecked
                 invalidateSearch()
             }
         }
@@ -1341,6 +1348,7 @@ open class LargeEditorActivity : TwigActivity() {
                     isChecked = searchMatchCase; return@setOnClickListener
                 }
                 searchMatchCase = isChecked
+                searchState.matchCase = searchMatchCase
                 invalidateSearch()
             }
         }
@@ -2249,11 +2257,10 @@ open class LargeEditorActivity : TwigActivity() {
         outState.putBoolean("rendered_preview", previewMode)
         outState.putLong("offset", editor.viewportByte); outState.putLong("caret", editor.caretByte)
         outState.putString("find", findField.text.toString()); outState.putString("replacement", replaceField.text.toString())
-        outState.putBoolean("searchMatchCase", searchMatchCase)
         outState.putBoolean("previewMatchCase", previewMatchCase)
         outState.putBoolean("replacementExpanded", replacementExpanded)
         outState.putString("searchScope", searchScope.name)
-        outState.putBoolean("regexEnabled", modeButton.isChecked); outState.putBoolean("searchOpen", searchPanel.visibility == View.VISIBLE)
+        outState.putBoolean("searchOpen", searchPanel.visibility == View.VISIBLE)
         searchRange?.let { outState.putLong("searchStart", it.first); outState.putLong("searchEnd", it.second) }
         super.onSaveInstanceState(outState)
     }

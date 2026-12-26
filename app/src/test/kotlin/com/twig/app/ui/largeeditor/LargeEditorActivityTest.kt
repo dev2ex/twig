@@ -33,6 +33,7 @@ class LargeEditorActivityTest {
     private val activity get() = controller.get()
     @Before fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        (context.applicationContext as com.twig.app.TwigApp).editorSearchState.apply { matchCase = false; regex = false }
         file = File(context.cacheDir, "large-editor-test-${UUID.randomUUID()}.txt")
         file.writeText("hello\n")
         val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", "file")
@@ -428,21 +429,18 @@ class LargeEditorActivityTest {
 
     @Test fun `case toggle controls find single replacement and replace all`() {
         menu(R.string.editor_search)
-        assertTrue(caseToggle().isChecked)
+        assertFalse(caseToggle().isChecked)
         activity.findField.setText("L")
+        searchButton(R.string.editor_find_next)
+        await { activity.editor.currentSearchMatch == (4L to 6L) }
+        caseToggle().performClick()
+        assertTrue(caseToggle().isChecked)
+        assertNull(activity.editor.currentSearchMatch)
         searchButton(R.string.editor_find_next)
         await { activity.editor.isEnabled }
         assertNull(activity.editor.currentSearchMatch)
         caseToggle().performClick()
         assertFalse(caseToggle().isChecked)
-        searchButton(R.string.editor_find_next)
-        await { activity.editor.currentSearchMatch == (4L to 6L) }
-        caseToggle().performClick()
-        assertNull(activity.editor.currentSearchMatch)
-        searchButton(R.string.editor_find_next)
-        await { activity.editor.isEnabled }
-        assertNull(activity.editor.currentSearchMatch)
-        caseToggle().performClick()
         searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (4L to 6L) }
         activity.replaceField.setText("L")
@@ -456,17 +454,36 @@ class LargeEditorActivityTest {
 
     @Test fun `case toggle persists on rotation and back closes search without a close button`() {
         menu(R.string.editor_search)
-        caseToggle().performClick()
-        activity.findField.setText("HELLO")
-        controller.recreate()
-        await { activity.findField.text.toString() == "HELLO" && activity.editor.isEnabled }
         assertFalse(caseToggle().isChecked)
+        caseToggle().performClick()
+        assertTrue(caseToggle().isChecked)
+        activity.findField.setText("hello")
+        controller.recreate()
+        await { activity.findField.text.toString() == "hello" && activity.editor.isEnabled }
+        assertTrue(caseToggle().isChecked)
         assertTrue(buttons(activity.window.decorView as ViewGroup).none { it.text == "×" })
         searchButton(R.string.editor_find_next)
         await { activity.editor.currentSearchMatch == (0L to 10L) }
         activity.onBackPressed()
         assertFalse(activity.findField.isShown)
         assertFalse(activity.isFinishing)
+    }
+
+    @Test fun `search toggles stay across editors while the app is running`() {
+        val intent = Intent(activity.intent)
+        menu(R.string.editor_search)
+        assertFalse(caseToggle().isChecked)
+        assertFalse(regexToggle().isChecked)
+        caseToggle().performClick()
+        regexToggle().performClick()
+        assertTrue(caseToggle().isChecked)
+        assertTrue(regexToggle().isChecked)
+        controller.pause().stop().destroy()
+        controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+        await { activity.editor.windowEnd == file.length() * 2 }
+        menu(R.string.editor_search)
+        assertTrue(caseToggle().isChecked)
+        assertTrue(regexToggle().isChecked)
     }
 
     @Test fun `toolbar has no duplicate replace all and scope can override selected text`() {
