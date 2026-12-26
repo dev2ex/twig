@@ -40,6 +40,7 @@ import com.twig.app.FileSniff
 import com.twig.app.GitFileSystem
 import com.twig.app.OpenFiles
 import com.twig.app.PlaybackStore
+import com.twig.app.AppTheme
 import com.twig.app.Prefs
 import com.twig.app.Format
 import com.twig.app.R
@@ -1281,7 +1282,7 @@ class FileAdapter(
             b.icon.isLongClickable = false
             b.icon.scaleType = ImageView.ScaleType.FIT_CENTER // thumbnail rows switch to centerCrop when filled in
             b.icon.setPadding(0, 0, 0, 0)
-            b.icon.clearColorFilter() // compare-favorite rows are tinted temporarily; clear before reuse or it leaks to other rows
+            b.icon.clearColorFilter() // some tree icons are tinted temporarily; clear before reuse or it leaks to other rows
             iconVMargin(b.icon, 0)
             b.name.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
             b.name.alpha = 1f
@@ -1329,6 +1330,15 @@ class FileAdapter(
                 is PaneViewModel.CompareNode -> bindCompareFavorite(node)
                 is PaneViewModel.SearchNode -> bindSearch(node)
                 is PaneViewModel.InfoNode -> Unit // routes to InfoVH, never reaches here
+            }
+            val paletteShortcut = when (node) {
+                is PaneViewModel.GroupNode -> node.id == "cmp"
+                is PaneViewModel.FileNode -> node.file.scheme == com.twig.app.AppsFileSystem.SCHEME &&
+                    node.file.path == "/" && node.label != null
+                else -> false
+            }
+            if (paletteShortcut && Prefs.palette(ctx) != AppTheme.Palette.LEAF) {
+                b.icon.setColorFilter(ContextCompat.getColor(ctx, R.color.primary))
             }
             if (node is PaneViewModel.FileNode && !sortingItem) {
                 guardButtonClicks(b.root, b.infoToggle, b.check, b.icon, b.indicator)

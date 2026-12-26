@@ -59,7 +59,8 @@ class AppThemeTest {
 
         Prefs.setPalette(controller.get(), AppTheme.Palette.ORANGE)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(Color.rgb(72, 65, 69), controller.get().getColor(R.color.toolbar))
+        assertEquals(Color.rgb(204, 70, 0), controller.get().getColor(R.color.toolbar))
+        assertEquals(Color.rgb(204, 70, 0), controller.get().getColor(R.color.path_bar))
         assertEquals(Color.rgb(204, 70, 0), controller.get().getColor(R.color.path_bar_active))
         assertEquals(Color.rgb(255, 228, 211), controller.get().getColor(R.color.selected))
 
@@ -70,15 +71,16 @@ class AppThemeTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun `orange tints the active path and separates icons from controls in dark mode`() {
+    @Test fun `orange keeps gray bars and separates icons from controls in dark mode`() {
         Prefs.setThemeMode(app, AppCompatDelegate.MODE_NIGHT_YES)
         Prefs.setPalette(app, AppTheme.Palette.ORANGE)
         val controller = Robolectric.buildActivity(Screen::class.java).setup()
         val activity = controller.get()
         assertEquals(Color.rgb(28, 28, 28), activity.getColor(R.color.toolbar))
-        assertEquals(Color.rgb(136, 60, 22), activity.getColor(R.color.path_bar_active))
-        assertEquals(Color.rgb(234, 161, 112), activity.getColor(R.color.primary))
-        assertEquals(Color.rgb(255, 182, 117), activity.getColor(R.color.accent))
+        assertEquals(Color.rgb(38, 38, 38), activity.getColor(R.color.path_bar))
+        assertEquals(Color.rgb(61, 61, 61), activity.getColor(R.color.path_bar_active))
+        assertEquals(Color.rgb(222, 114, 28), activity.getColor(R.color.primary))
+        assertEquals(Color.rgb(245, 139, 48), activity.getColor(R.color.accent))
         assertEquals(activity.getColor(R.color.accent), activity.getColor(R.color.action_text))
         controller.pause().stop().destroy()
     }
@@ -90,7 +92,7 @@ class AppThemeTest {
         val activity = controller.get()
         assertEquals(Color.BLACK, activity.getColor(R.color.toolbar))
         assertEquals(Color.BLACK, activity.getColor(R.color.path_bar_active))
-        assertEquals(Color.rgb(209, 181, 255), activity.getColor(R.color.accent))
+        assertEquals(Color.rgb(191, 154, 255), activity.getColor(R.color.accent))
 
         val background = activity.resources.getDrawable(R.drawable.row_bg, null)
         background.applyTheme(activity.theme)

@@ -38,7 +38,7 @@ class SharedSourceRowTest {
             val cases = listOf(
                 Triple("Internal-Storage", ctx.getString(R.string.group_internal_storage), R.drawable.ic_storage),
                 Triple("Root", ctx.getString(R.string.group_root), R.drawable.ic_storage_root),
-                Triple("Apps", ctx.getString(R.string.apps_root), R.drawable.ic_file_apk),
+                Triple("Apps", ctx.getString(R.string.apps_root), R.drawable.ic_apps),
                 Triple("Trash", ctx.getString(R.string.trash_title), R.drawable.ic_trash),
                 Triple("SMB-NAS-West", "NAS-West", R.drawable.ic_lan),
             )

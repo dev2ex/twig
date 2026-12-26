@@ -201,7 +201,7 @@ object FileIcons {
         "trash" -> R.drawable.ic_trash
         "git" -> R.drawable.ic_git
         "restic" -> R.drawable.ic_restic
-        com.twig.app.AppsFileSystem.SCHEME -> R.drawable.ic_file_apk
+        com.twig.app.AppsFileSystem.SCHEME -> R.drawable.ic_apps
         // Archive schemes (a mounted archive's own root row), not extensions
         "zip", "7z", "rar", "tar", "gz", "xz", "bz2", "zst" -> R.drawable.ic_file_archive
         else -> R.drawable.ic_storage // local / unknown type
