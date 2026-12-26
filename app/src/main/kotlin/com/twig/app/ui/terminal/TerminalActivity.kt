@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.text.TextPaint
 import android.util.Log
 import android.util.TypedValue
+import android.media.AudioManager
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -609,8 +610,48 @@ class TerminalActivity : TwigActivity() {
         }
     }
 
+    private var volumeUpHeld = false
+    private var functionKeyUsed = false
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_VOLUME_UP) return super.dispatchKeyEvent(event)
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    if (!b.terminal.hasFocus()) return super.dispatchKeyEvent(event)
+                    volumeUpHeld = true
+                    functionKeyUsed = false
+                } else if (volumeUpHeld && !functionKeyUsed) {
+                    raiseVolume()
+                }
+            }
+            KeyEvent.ACTION_UP -> {
+                if (!volumeUpHeld) return super.dispatchKeyEvent(event)
+                volumeUpHeld = false
+                if (!event.isCanceled && !functionKeyUsed) raiseVolume()
+                return true
+            }
+        }
+        return volumeUpHeld || super.dispatchKeyEvent(event)
+    }
+
+    private fun raiseVolume() {
+        getSystemService(AudioManager::class.java).adjustSuggestedStreamVolume(
+            AudioManager.ADJUST_RAISE, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI
+        )
+    }
+
+    private fun sendFunctionKey(digit: Int): Boolean {
+        if (!volumeUpHeld || digit !in 0..9 || b.terminal.mEmulator == null) return false
+        val offset = if (digit == 0) 9 else digit - 1
+        functionKeyUsed = true
+        b.terminal.handleKeyCode(KeyEvent.KEYCODE_F1 + offset, 0)
+        return true
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) volumeUpHeld = false
         resetScreenDim(schedule = hasFocus)
         if (!hasFocus) {
             // Screen off takes the window's focus **before** onPause, and the relayout
@@ -1699,7 +1740,7 @@ class TerminalActivity : TwigActivity() {
         override fun copyModeChanged(copyMode: Boolean) = Unit
         override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
             resetScreenDim()
-            return false
+            return sendFunctionKey(keyCode - KeyEvent.KEYCODE_0)
         }
         override fun onKeyUp(keyCode: Int, e: KeyEvent) = false
         override fun onLongPress(event: MotionEvent) = false
@@ -1710,7 +1751,7 @@ class TerminalActivity : TwigActivity() {
         override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean {
             // Soft-keyboard input can arrive through InputConnection without Activity key events.
             resetScreenDim()
-            return false
+            return sendFunctionKey(codePoint - '0'.code)
         }
         /**
          * termux only calls back here when columns/rows actually change. Font-size pinch zoom is exactly that

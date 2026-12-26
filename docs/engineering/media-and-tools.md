@@ -231,6 +231,9 @@ required file exceeds its 4 MiB read limit or its content is unavailable.
 
 ## Terminal to pane navigation
 
+While the terminal has focus, hold Volume Up and type 1–9 or 0 to send F1–F9 or F10.
+A standalone Volume Up tap raises the volume on release.
+
 The terminal's extra-key rows keep their left-to-right key order in every locale.
 
 **Terminal → pane** (`TerminalActivity.locateCurrentDir`): "Locate current directory" takes one of
