@@ -217,6 +217,7 @@
     <string name="saf_failed">SAF konnte nicht geöffnet werden: %1$s</string>
     <string name="conn_name">Name/Notiz (optional)</string>
     <string name="sftp_pass_hint">Passwort / Schlüsselpassphrase (optional)</string>
+    <string name="sftp_save_pw">Passwort speichern</string>
     <string name="sftp_key">Private Schlüsseldatei (optional)</string>
     <string name="sftp_pick_key">Wählen</string>
     <string name="sftp_key_copied">Privater Schlüssel importiert: %1$s</string>

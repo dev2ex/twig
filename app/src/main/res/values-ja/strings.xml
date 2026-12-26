@@ -225,6 +225,7 @@
     <string name="ftp_port">ポート</string>
     <string name="conn_name">名前／メモ（任意）</string>
     <string name="sftp_pass_hint">パスワード／秘密鍵のパスフレーズ（任意）</string>
+    <string name="sftp_save_pw">パスワードを保存</string>
     <string name="sftp_key">秘密鍵ファイル（任意）</string>
     <string name="sftp_pick_key">選ぶ</string>
     <string name="sftp_key_copied">秘密鍵をインポートしました：%1$s</string>

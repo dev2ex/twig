@@ -161,6 +161,23 @@ class SftpFileSystemTest {
         FsRegistry.register(fs)
     }
 
+    @Test fun interactiveLoginPromptsOnceOnCancellationAndAllowsAnotherAttempt() {
+        var prompts = 0
+        val remote = SftpFileSystem(SftpConfig("localhost", server.port, "u", sessionLogin = { fingerprint, login ->
+            check(fingerprint.isNotEmpty())
+            if (++prompts == 1) throw SftpFileSystem.LoginCancelled()
+            login("p")
+        }))
+        try {
+            assertEquals(SftpFileSystem.LoginCancelled::class.java, runCatching { remote.list(XFile(remote.scheme, "/", true)) }.exceptionOrNull()?.javaClass)
+            assertEquals(1, prompts)
+            remote.list(XFile(remote.scheme, "/", true))
+            assertEquals(2, prompts)
+        } finally {
+            remote.disconnect()
+        }
+    }
+
     @Test
     fun caseOnlyRenameRetriesWhenV3ReportsGenericFailureForAnAlias() {
         caseInsensitiveRename = true

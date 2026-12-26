@@ -63,6 +63,7 @@ data class SftpConfig(
      * [SftpFileSystem.serverPath] translates back.
      */
     val path: String = "",
+    val sessionLogin: ((String, (String) -> Unit) -> Unit)? = null,
 )
 
 /**
@@ -80,6 +81,8 @@ class SftpFileSystem(
 ) : FileSystem, com.twig.core.RandomWrite, PositionedPartialWrite, CopyReadSource, DirectoryCountSource, UnixMetadataSource, UnixMetadataWrite, ServerSideCopy, SizedCopySource {
 
     /** [SftpConfig.path] without the surrounding slashes; "" = rooted at the server root. */
+    val interactiveLogin = config.password.isEmpty() && config.keyPath.isEmpty() && config.sessionLogin != null
+
     private val base = config.path.trim('/')
     override val ownershipDomain = "sftp:${config.host.lowercase()}:${config.port}:${config.user}"
 
@@ -148,9 +151,10 @@ class SftpFileSystem(
         RuntimeException("host key changed: expected $expected, got $actual")
 
     // Cannot be written as a SAM lambda: HostKeyVerifier has two methods (verify + findExistingAlgorithms)
-    private fun hostKeyVerifier() = object : net.schmizz.sshj.transport.verification.HostKeyVerifier {
+    private fun hostKeyVerifier(verified: (String) -> Unit) = object : net.schmizz.sshj.transport.verification.HostKeyVerifier {
         override fun verify(hostname: String?, port: Int, key: java.security.PublicKey): Boolean {
             val fp = fingerprintOf(key)
+            verified(fp)
             val known = config.knownHostKey
             return when {
                 known.isEmpty() -> { config.onLearnHostKey(fp); true } // first encounter: remember it
@@ -204,6 +208,8 @@ class SftpFileSystem(
     }
 
     /** Creates and authenticates a new SSH connection (not reused); used independently by SFTP and the terminal. */
+    class LoginCancelled(cause: Throwable? = null) : FsException("SFTP login failed or cancelled", cause)
+
     private fun newAuthedClient(): SSHClient {
         // Keepalive: mobile networks / NATs silently kill idle connections after a few minutes, especially when
         // the app goes background; periodic keepalives keep the connection alive and let us detect a real
@@ -223,7 +229,8 @@ class SftpFileSystem(
         val cfg = DefaultConfig().apply { keepAliveProvider = KeepAliveProvider.KEEP_ALIVE }
         val s = SSHClient(cfg)
         s.connection.keepAlive.keepAliveInterval = KEEPALIVE_SECONDS
-        s.addHostKeyVerifier(hostKeyVerifier())
+        var fingerprint = ""
+        s.addHostKeyVerifier(hostKeyVerifier { fingerprint = it })
         try {
             s.connect(config.host, config.port)
             if (config.keyPath.isNotEmpty()) {
@@ -233,6 +240,14 @@ class SftpFileSystem(
                     s.loadKeys(config.keyPath)
                 }
                 s.authPublickey(config.user, keys)
+            } else if (interactiveLogin) {
+                checkNotNull(config.sessionLogin).invoke(fingerprint) { password ->
+                    try {
+                        s.authPassword(config.user, password)
+                    } catch (e: net.schmizz.sshj.userauth.UserAuthException) {
+                        throw LoginCancelled(e)
+                    }
+                }
             } else {
                 s.authPassword(config.user, config.password)
             }
@@ -252,6 +267,7 @@ class SftpFileSystem(
                         it,
                     )
                 }
+            if (e is LoginCancelled) throw e
             e.printStackTrace() // logcat W/System.err:twig — debug connection failures with empty e.message
             throw FsException("SFTP connection failed: ${e::class.simpleName}: ${e.message}", e)
         }
@@ -279,6 +295,7 @@ class SftpFileSystem(
     private fun <T> retry(op: (SFTPClient) -> T): T = try {
         op(cli())
     } catch (e: Exception) {
+        if (e is LoginCancelled) throw e
         if (e.isServerAnswer()) throw e.reportSftpFailure()
         disconnect()
         try {
@@ -318,6 +335,7 @@ class SftpFileSystem(
         try {
             op(cli())
         } catch (e: Exception) {
+            if (e is LoginCancelled) throw e
             if (e.isServerAnswer()) throw e.reportSftpFailure()
             disconnect()
             try {

@@ -226,6 +226,7 @@
     <string name="ftp_port">पोर्ट</string>
     <string name="conn_name">नाम/नोट (वैकल्पिक)</string>
     <string name="sftp_pass_hint">पासवर्ड / निजी कुंजी पासफ़्रेज़ (वैकल्पिक)</string>
+    <string name="sftp_save_pw">पासवर्ड सहेजें</string>
     <string name="sftp_key">निजी कुंजी फ़ाइल (वैकल्पिक)</string>
     <string name="sftp_pick_key">चुनें</string>
     <string name="sftp_key_copied">निजी कुंजी आयात हुई: %1$s</string>

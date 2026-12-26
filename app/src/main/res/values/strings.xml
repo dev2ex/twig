@@ -246,6 +246,7 @@
     <string name="ftp_port">Port</string>
     <string name="conn_name">Name/note (optional)</string>
     <string name="sftp_pass_hint">Password / private key passphrase (optional)</string>
+    <string name="sftp_save_pw">Save password</string>
     <string name="sftp_key">Private key file (optional)</string>
     <string name="sftp_pick_key">Choose</string>
     <string name="sftp_key_copied">Private key imported: %1$s</string>

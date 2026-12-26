@@ -226,6 +226,7 @@
     <string name="ftp_port">포트</string>
     <string name="conn_name">이름/메모 (선택)</string>
     <string name="sftp_pass_hint">비밀번호 / 개인 키 암호 (선택)</string>
+    <string name="sftp_save_pw">비밀번호 저장</string>
     <string name="sftp_key">개인 키 파일 (선택)</string>
     <string name="sftp_pick_key">선택</string>
     <string name="sftp_key_copied">개인 키 가져옴: %1$s</string>

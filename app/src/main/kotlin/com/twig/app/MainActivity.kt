@@ -25,6 +25,7 @@ import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.AppCompatImageButton
 import androidx.core.content.ContextCompat
@@ -1278,14 +1279,13 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 )
             }
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(if (edit == null) getString(R.string.action_connect_sftp) else getString(R.string.server_edit))
             .setView(d.root)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.dialog_ok) { _, _ ->
                 val host = d.etHost.text.toString().trim()
                 val user = d.etUser.text.toString().trim()
-                if (host.isEmpty() || user.isEmpty()) return@setPositiveButton
                 saveServer(
                     edit,
                     SavedConnection(
@@ -1304,6 +1304,13 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 )
             }
             .show()
+        val ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        fun validate() {
+            ok.isEnabled = d.etHost.text.isNotBlank() && d.etUser.text.isNotBlank()
+        }
+        d.etHost.doAfterTextChanged { validate() }
+        d.etUser.doAfterTextChanged { validate() }
+        validate()
     }
 
     private fun showWebdavDialog(edit: SavedConnection? = null) {

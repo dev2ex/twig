@@ -226,6 +226,7 @@
     <string name="ftp_port">المنفذ</string>
     <string name="conn_name">اسم/ملاحظة (اختياري)</string>
     <string name="sftp_pass_hint">كلمة المرور / عبارة مرور المفتاح الخاص (اختياري)</string>
+    <string name="sftp_save_pw">حفظ كلمة المرور</string>
     <string name="sftp_key">ملف المفتاح الخاص (اختياري)</string>
     <string name="sftp_pick_key">اختيار</string>
     <string name="sftp_key_copied">تم استيراد المفتاح الخاص: %1$s</string>

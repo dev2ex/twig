@@ -218,6 +218,7 @@
     <string name="saf_failed">Gagal membuka SAF: %1$s</string>
     <string name="conn_name">Nama/catatan (opsional)</string>
     <string name="sftp_pass_hint">Kata sandi / frasa sandi kunci privat (opsional)</string>
+    <string name="sftp_save_pw">Simpan kata sandi</string>
     <string name="sftp_key">File kunci privat (opsional)</string>
     <string name="sftp_pick_key">Pilih</string>
     <string name="sftp_key_copied">Kunci privat diimpor: %1$s</string>

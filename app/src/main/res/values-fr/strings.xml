@@ -219,6 +219,7 @@
     <string name="ftp_host">Hôte</string>
     <string name="conn_name">Nom/note (facultatif)</string>
     <string name="sftp_pass_hint">Mot de passe / phrase de clé privée (facultatif)</string>
+    <string name="sftp_save_pw">Enregistrer le mot de passe</string>
     <string name="sftp_key">Fichier de clé privée (facultatif)</string>
     <string name="sftp_pick_key">Choisir</string>
     <string name="sftp_key_copied">Clé privée importée : %1$s</string>

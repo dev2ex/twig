@@ -219,6 +219,7 @@
     <string name="ftp_port">Porta</string>
     <string name="conn_name">Nome/nota (opcional)</string>
     <string name="sftp_pass_hint">Senha / frase da chave privada (opcional)</string>
+    <string name="sftp_save_pw">Salvar senha</string>
     <string name="sftp_key">Arquivo da chave privada (opcional)</string>
     <string name="sftp_pick_key">Escolher</string>
     <string name="sftp_key_copied">Chave privada importada: %1$s</string>

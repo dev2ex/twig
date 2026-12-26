@@ -224,6 +224,7 @@
     <string name="ftp_port">Cổng</string>
     <string name="conn_name">Tên/ghi chú (tùy chọn)</string>
     <string name="sftp_pass_hint">Mật khẩu / cụm mật khẩu khóa riêng (tùy chọn)</string>
+    <string name="sftp_save_pw">Lưu mật khẩu</string>
     <string name="sftp_key">Tệp khóa riêng (tùy chọn)</string>
     <string name="sftp_pick_key">Chọn</string>
     <string name="sftp_key_copied">Đã nhập khóa riêng: %1$s</string>

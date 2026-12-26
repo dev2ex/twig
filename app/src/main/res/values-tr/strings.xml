@@ -223,6 +223,7 @@
     <string name="ftp_port">Bağlantı noktası</string>
     <string name="conn_name">Ad/not (isteğe bağlı)</string>
     <string name="sftp_pass_hint">Parola / özel anahtar parolası (isteğe bağlı)</string>
+    <string name="sftp_save_pw">Parolayı kaydet</string>
     <string name="sftp_key">Özel anahtar dosyası (isteğe bağlı)</string>
     <string name="sftp_pick_key">Seç</string>
     <string name="sftp_key_copied">Özel anahtar içe aktarıldı: %1$s</string>

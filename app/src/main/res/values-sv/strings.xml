@@ -229,6 +229,7 @@
     <string name="progress_compress">Komprimerar…</string>
     <string name="compress_password_hint">Lösenord (valfritt)</string>
     <string name="archive_save_pw">Spara lösenordet</string>
+    <string name="sftp_save_pw">Spara lösenordet</string>
     <string name="archive_wrong_pw">Fel lösenord</string>
     <string name="archive_locked">%1$s är krypterad</string>
     <string name="conflict_title">En fil med samma namn existerar redan</string>

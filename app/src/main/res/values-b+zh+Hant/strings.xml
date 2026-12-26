@@ -227,6 +227,7 @@
     <string name="ftp_port">連接埠</string>
     <string name="conn_name">名稱/備註(可選)</string>
     <string name="sftp_pass_hint">密碼 / 私鑰通行碼(可空)</string>
+    <string name="sftp_save_pw">儲存密碼</string>
     <string name="sftp_key">私鑰檔案(可選)</string>
     <string name="sftp_pick_key">選擇</string>
     <string name="sftp_key_copied">私鑰已匯入: %1$s</string>

@@ -226,6 +226,7 @@
     <string name="ftp_port">Порт</string>
     <string name="conn_name">Название/примечание (опционально)</string>
     <string name="sftp_pass_hint">Пароль / пароль-фраза приватного ключа (опционально)</string>
+    <string name="sftp_save_pw">Сохранить пароль</string>
     <string name="sftp_key">Файл приватного ключа (опционально)</string>
     <string name="sftp_pick_key">Выбрать</string>
     <string name="sftp_key_copied">Приватный ключ импортирован: %1$s</string>

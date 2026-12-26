@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object ServerCertificateTrust : Application.ActivityLifecycleCallbacks {
     private val main = Handler(Looper.getMainLooper())
     private var foreground = WeakReference<Activity>(null)
+    internal fun foregroundActivity() = foreground.get()
     private var dialog: AlertDialog? = null
     private val promptLock = Any()
 
@@ -94,6 +95,7 @@ object ServerCertificateTrust : Application.ActivityLifecycleCallbacks {
     override fun onActivityPaused(activity: Activity) {
         if (foreground.get() === activity) {
             foreground.clear()
+            SftpPasswords.dismiss()
             dialog?.dismiss()
         }
     }
@@ -101,5 +103,7 @@ object ServerCertificateTrust : Application.ActivityLifecycleCallbacks {
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityStopped(activity: Activity) = Unit
     override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
-    override fun onActivityDestroyed(activity: Activity) = Unit
+    override fun onActivityDestroyed(activity: Activity) {
+        if (activity is MainActivity && activity.isFinishing) SftpPasswords.clear()
+    }
 }
