@@ -30,6 +30,10 @@ internal object UnixFiles {
     } catch (_: java.nio.file.AccessDeniedException) {
         // The ordinary staged writer can still use the configured privileged fallback.
         null
+    } catch (_: java.nio.file.NoSuchFileException) {
+        // Android can hide another app's data directory from the app process.
+        // The staged writer rechecks the directory with privileged access.
+        null
     }
 
     fun hasReadWriteAccess(path: String): Boolean = try {
