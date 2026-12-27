@@ -1562,6 +1562,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                     setColor(color)
                 }, size / 6)
                 if (isSelected) {
+                    val inset = size / 4
+                    setPadding(inset, inset, inset, inset)
                     setImageResource(R.drawable.ic_sel_check)
                     setColorFilter(if (Color.luminance(color) > 0.18f) Color.BLACK else Color.WHITE)
                 }
