@@ -28,6 +28,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.net.BindException
 import java.net.ServerSocket
 import java.nio.file.Files
 
@@ -64,6 +65,19 @@ class ShareDocumentsTest {
     private fun start(config: ShareConfig = cfg): ShareDocuments {
         WebShare.start(app, config, "Shared")
         return requireNotNull(WebShare.session?.documents)
+    }
+
+    private fun startOnFreePort(label: String, config: (Int) -> ShareConfig) {
+        repeat(5) {
+            val port = ServerSocket(0).use { it.localPort }
+            try {
+                WebShare.start(app, config(port), label)
+                return
+            } catch (_: BindException) {
+                // Another socket can take the probed port between close and bind; retry.
+            }
+        }
+        error("Could not bind a free share port")
     }
 
     private fun child(parent: String, name: String): String {
@@ -159,8 +173,10 @@ class ShareDocumentsTest {
     }
 
     @Test fun `all sources exposes local storage and SAF stays read only with writable LAN`() {
-        val port = ServerSocket(0).use { it.localPort }
-        val docs = start(cfg.copy(scope = ShareScope.AllSources, lan = true, readOnly = false, port = port))
+        startOnFreePort("Shared") {
+            cfg.copy(scope = ShareScope.AllSources, lan = true, readOnly = false, port = it)
+        }
+        val docs = requireNotNull(WebShare.session?.documents)
         assertNotNull(WebShare.session!!.server)
         val root = docs.children(docs.resolve(docs.rootId)).first { it.file?.path == "/" }
         assertTrue(provider.isChildDocument(docs.rootId, root.id))
@@ -168,7 +184,7 @@ class ShareDocumentsTest {
         assertThrows(FileNotFoundException::class.java) { provider.openDocument(id, "rw", null) }
         assertEquals(6L, docs.open(id).size())
         WebShare.stop(app)
-        WebShare.start(app, cfg.copy(lan = true, saf = false, port = port), "LAN")
+        startOnFreePort("LAN") { cfg.copy(lan = true, saf = false, port = it) }
         assertEquals(0, provider.queryRoots(null).use { it.count })
         assertThrows(FileNotFoundException::class.java) { provider.queryDocument(id, null) }
     }
