@@ -523,4 +523,52 @@ class AppDetailsCardTest {
         layout(holder)
 
     }
+
+    @Test fun `hash rows copy their exact digest values while hash error rows have no copy action`() {
+        val hashes = listOf(
+            "CRC32" to "a1b2c3d4",
+            "MD5" to "a1b2c3d4".repeat(4),
+            "SHA-1" to "a1b2c3d4".repeat(5),
+            "SHA-256" to "a1b2c3d4".repeat(8),
+        )
+        val original = node()
+        val info = original.copy(tab = original.details!!.sections.size, hashRows = hashes)
+        val adapter = adapter()
+        adapter.submitList(listOf(info))
+        val holder = holder(adapter)
+        adapter.bindViewHolder(holder, 0)
+        val body = holder.itemView.findViewById<TextView>(R.id.info_body)
+        val text = body.text as Spanned
+        val spans = text.getSpans(0, text.length, android.text.style.ClickableSpan::class.java)
+            .sortedBy { text.getSpanStart(it) }
+        assertEquals(hashes.size, spans.size)
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        for ((span, entry) in spans.zip(hashes)) {
+            span.onClick(body)
+            assertEquals(entry.second, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        }
+
+        val errorRow = listOf(app.getString(R.string.err_hash_failed) to "Permission denied")
+        val errorInfo = original.copy(tab = original.details!!.sections.size, hashRows = errorRow)
+        (holder as FileAdapter.InfoVH).bind(errorInfo)
+        val errorText = body.text as Spanned
+        assertTrue(errorText.getSpans(0, errorText.length, android.text.style.ClickableSpan::class.java).isEmpty())
+    }
+
+    @Test @Config(qualifiers = "ar") fun `rtl hash rows keep wrap points and copy the unmodified digest`() {
+        val sha256 = "a1b2c3d4".repeat(8)
+        val original = node()
+        val info = original.copy(tab = original.details!!.sections.size, hashRows = listOf("SHA-256" to sha256))
+        val adapter = adapter()
+        adapter.submitList(listOf(info))
+        val holder = holder(adapter)
+        adapter.bindViewHolder(holder, 0)
+        val body = holder.itemView.findViewById<TextView>(R.id.info_body)
+        val text = body.text as Spanned
+        assertTrue("expected zero-width wrap points in RTL SHA-256", text.toString().contains('\u200B'))
+        val span = text.getSpans(0, text.length, android.text.style.ClickableSpan::class.java).single()
+        span.onClick(body)
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals(sha256, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+    }
 }
