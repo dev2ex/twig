@@ -57,6 +57,8 @@ internal object NfsSupport {
             .setPositiveButton(R.string.dialog_ok, null)
             .create()
         dialog.setOnShowListener {
+            val required = arrayOf(d.etHost, d.etPath, d.etPort, d.etVersion, d.etUser, d.etPass)
+            dialog.enableServerSaveWhen(*required) { required.all { it.text.isNotBlank() } }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val host = d.etHost.text.toString().trim()
                 val export = d.etPath.text.toString().trim()

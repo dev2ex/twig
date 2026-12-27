@@ -25,7 +25,7 @@ import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.core.widget.doAfterTextChanged
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.AppCompatImageButton
 import androidx.core.content.ContextCompat
@@ -1207,7 +1207,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             d.etUser.setText(it.user); d.etPass.setText(it.password); d.etDomain.setText(it.domain)
             d.smb1.isChecked = it.smb1
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(if (edit == null) getString(R.string.action_connect_smb) else getString(R.string.server_edit))
             .setView(d.root)
             .setNegativeButton(R.string.dialog_cancel, null)
@@ -1217,7 +1217,6 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 // server (the root lists every share), "Public/Photos" roots the
                 // connection at that directory. See SmbFileSystem.
                 val share = d.etShare.text.toString().trim().trim('/')
-                if (host.isEmpty()) return@setPositiveButton
                 saveServer(
                     edit,
                     SavedConnection(
@@ -1232,6 +1231,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 )
             }
             .show()
+        dialog.enableServerSaveWhen(d.etHost) {
+            d.etHost.text.isNotBlank()
+        }
     }
 
     private fun showFtpDialog(edit: SavedConnection? = null) {
@@ -1241,13 +1243,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             d.etPath.setText(it.share)
             d.etUser.setText(it.user); d.etPass.setText(it.password)
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(if (edit == null) getString(R.string.action_connect_ftp) else getString(R.string.server_edit))
             .setView(d.root)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.dialog_ok) { _, _ ->
                 val host = d.etHost.text.toString().trim()
-                if (host.isEmpty()) return@setPositiveButton
                 saveServer(
                     edit,
                     SavedConnection(
@@ -1262,6 +1263,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 )
             }
             .show()
+        dialog.enableServerSaveWhen(d.etHost) {
+            d.etHost.text.isNotBlank()
+        }
     }
 
     private fun showSftpDialog(edit: SavedConnection? = null) {
@@ -1304,13 +1308,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 )
             }
             .show()
-        val ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        fun validate() {
-            ok.isEnabled = d.etHost.text.isNotBlank() && d.etUser.text.isNotBlank()
+        dialog.enableServerSaveWhen(d.etHost, d.etUser) {
+            d.etHost.text.isNotBlank() && d.etUser.text.isNotBlank()
         }
-        d.etHost.doAfterTextChanged { validate() }
-        d.etUser.doAfterTextChanged { validate() }
-        validate()
     }
 
     private fun showWebdavDialog(edit: SavedConnection? = null) {
@@ -1319,13 +1319,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             d.etName.setText(it.name); d.etUrl.setText(it.host)
             d.etUser.setText(it.user); d.etPass.setText(it.password)
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(if (edit == null) getString(R.string.action_connect_webdav) else getString(R.string.server_edit))
             .setView(d.root)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.dialog_ok) { _, _ ->
                 val url = d.etUrl.text.toString().trim()
-                if (!url.startsWith("http")) return@setPositiveButton
                 saveServer(
                     edit,
                     SavedConnection(
@@ -1338,6 +1337,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 )
             }
             .show()
+        dialog.enableServerSaveWhen(d.etUrl) {
+            d.etUrl.text.toString().trim().toHttpUrlOrNull() != null
+        }
     }
 
     private fun showS3Dialog(edit: SavedConnection? = null) {
@@ -1348,13 +1350,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             d.etBucket.setText(it.share); d.etRegion.setText(it.region)
             d.cbPathStyle.isChecked = it.pathStyle
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(if (edit == null) getString(R.string.action_connect_s3) else getString(R.string.server_edit))
             .setView(d.root)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.dialog_ok) { _, _ ->
                 val endpoint = d.etEndpoint.text.toString().trim()
-                if (!endpoint.startsWith("http")) return@setPositiveButton
                 saveServer(
                     edit,
                     SavedConnection(
@@ -1370,6 +1371,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 )
             }
             .show()
+        dialog.enableServerSaveWhen(d.etEndpoint, d.etKey, d.etSecret) {
+            d.etEndpoint.text.toString().trim().toHttpUrlOrNull() != null &&
+                d.etKey.text.isNotBlank() && d.etSecret.text.isNotBlank()
+        }
     }
 
     /**
@@ -1390,13 +1395,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         val title =
             if (type == "emby") R.string.action_connect_emby else R.string.action_connect_jellyfin
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(if (edit == null) getString(title) else getString(R.string.server_edit))
             .setView(d.root)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.dialog_ok) { _, _ ->
                 val url = d.etUrl.text.toString().trim().trimEnd('/')
-                if (!url.startsWith("http")) return@setPositiveButton
                 val user = d.etUser.text.toString().trim()
                 val apiKey = d.etApiKey.text.toString().trim()
                 // Address or user changed = new identity; invalidate token/userId together, otherwise
@@ -1417,6 +1421,10 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 )
             }
             .show()
+        dialog.enableServerSaveWhen(d.etUrl, d.etUser, d.etApiKey) {
+            d.etUrl.text.toString().trim().toHttpUrlOrNull() != null &&
+                (d.etUser.text.isNotBlank() || d.etApiKey.text.isNotBlank())
+        }
     }
 
     // ---- Menu ----
