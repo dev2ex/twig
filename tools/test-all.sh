@@ -26,11 +26,28 @@ done
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\033[31mfatal:\033[0m %s\n' "$*" >&2; exit 1; }
 
-JDK=${TWIG_JAVA_HOME:-}
-if [ -z "$JDK" ]; then
-  JDK=$(ls -d /usr/lib/jvm/*21* 2>/dev/null | head -1 || true)
+jdk_major() {
+  "$1/bin/java" -version 2>&1 | awk -F'"' '/version/ {print $2; exit}' | cut -d. -f1
+}
+
+JDK=
+CANDIDATES=()
+[ -z "${TWIG_JAVA_HOME:-}" ] || CANDIDATES+=("$TWIG_JAVA_HOME")
+[ -z "${JAVA_HOME:-}" ] || CANDIDATES+=("$JAVA_HOME")
+while IFS= read -r candidate; do
+  [ -n "$candidate" ] && CANDIDATES+=("$candidate")
+done < <(ls -d /usr/lib/jvm/*21* 2>/dev/null || true)
+if command -v java >/dev/null 2>&1; then
+  java_real=$(readlink -f "$(command -v java)")
+  CANDIDATES+=("$(dirname "$(dirname "$java_real")")")
 fi
-[ -n "$JDK" ] && [ -x "$JDK/bin/java" ] || die 'no JDK 21 found; set TWIG_JAVA_HOME'
+for candidate in "${CANDIDATES[@]}"; do
+  if [ -x "$candidate/bin/java" ] && [ "$(jdk_major "$candidate")" = 21 ]; then
+    JDK=$candidate
+    break
+  fi
+done
+[ -n "$JDK" ] || die 'no JDK 21 found; set TWIG_JAVA_HOME'
 
 mapfile -t MODULES < <(sed -n 's/^include(":\(.*\)")$/\1/p' settings.gradle.kts)
 [ "${#MODULES[@]}" -gt 0 ] || die 'could not read modules from settings.gradle.kts'

@@ -74,7 +74,8 @@ uses cached Gradle dependencies. The script respects the configured signing key 
 uses `tools/verify-apk.py` before publishing. Stable releases use `tools/release.sh`.
 
 `tools/test-all.sh` runs every module's unit tests and `:app:testFullReleaseUnitTest`,
-then prints a per-module summary; full logs stay in `build/test-logs/`.
+then prints a per-module summary; full logs stay in `build/test-logs/`. Pull requests
+run it in `.github/workflows/ci.yml`; pushes to `main` do not trigger CI.
 
 Before a release, `tools/check-reproducibility.sh` builds the libre APK from a fresh
 checkout as a signed reference (the same clean flags as `tools/release.sh`) and again
