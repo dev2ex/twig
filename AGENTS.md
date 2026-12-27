@@ -39,8 +39,20 @@ read it when present. Keep one shared guide rather than per-agent copies.
 
 # Example JVM module tests; choose checks appropriate to the changed modules
 ./gradlew :fs-network:test
+
+# All module unit tests + app full-release suite; logs in build/test-logs/
+tools/test-all.sh
+
+# F-Droid reproducibility check: signed reference vs recipe rebuild; logs in build/repro-logs/
+tools/check-reproducibility.sh
 ```
 
+- `tools/test-all.sh` runs every module's unit tests plus `:app:testFullReleaseUnitTest`,
+  prints a per-module summary and writes full logs to `build/test-logs/`; PR CI runs
+  it. `tools/check-reproducibility.sh` builds the signed libre reference and an
+  unsigned F-Droid-recipe rebuild from fresh checkouts, compares them with
+  `apksigcopier` and verifies the reference; it needs `keystore.properties`, and
+  `--ref <commit-or-tag>` checks an existing release.
 - Never trust a pipeline's exit code alone: a failed build can leave the previous APK.
   Confirm `versionName` is the build just made before installing.
 - Test builds do not bump `versionCode` or `versionName`. Small UI iterations need
