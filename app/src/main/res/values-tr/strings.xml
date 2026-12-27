@@ -105,6 +105,7 @@
     <string name="palette_purple">Mor</string>
     <string name="palette_yellow">Sarı</string>
     <string name="palette_monochrome">Siyah beyaz</string>
+    <string name="palette_random">Rastgele</string>
     <string name="sort_name_az">Ad: A → Z</string>
 
     <!-- Search and history -->

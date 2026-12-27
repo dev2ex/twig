@@ -105,6 +105,7 @@
     <string name="palette_purple">Morado</string>
     <string name="palette_yellow">Amarillo</string>
     <string name="palette_monochrome">Blanco y negro</string>
+    <string name="palette_random">Aleatorio</string>
     <string name="sort_name_az">Nombre: A → Z</string>
 
     <!-- Search and history -->

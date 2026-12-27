@@ -102,6 +102,7 @@
     <string name="palette_purple">Violet</string>
     <string name="palette_yellow">Jaune</string>
     <string name="palette_monochrome">Noir et blanc</string>
+    <string name="palette_random">Aléatoire</string>
     <string name="sort_name_az">Nom : A → Z</string>
 
     <!-- Search and history -->

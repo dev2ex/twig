@@ -106,6 +106,7 @@
     <string name="palette_purple">紫</string>
     <string name="palette_yellow">黄色</string>
     <string name="palette_monochrome">白黒</string>
+    <string name="palette_random">ランダム</string>
     <string name="sort_name_az">名前：A → Z</string>
 
     <!-- Search and history -->

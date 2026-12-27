@@ -285,6 +285,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) AppTheme.shuffleOnLaunch(this)
         super.onCreate(savedInstanceState)
         registerBackHandler { handleBack() }
         safFromVolume = savedInstanceState?.getBoolean("safFromVolume") ?: false
@@ -353,6 +354,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
+            Prefs.paletteChoice(this) == AppTheme.Palette.RANDOM) {
+            val previous = Prefs.palette(this)
+            Prefs.shufflePalette()
+            if (Prefs.palette(this) != previous) AppTheme.changePalette(this)
+        }
         readRevealExtras(intent)
         readMountExtras(intent)
         readLocateExtras(intent)
@@ -1550,7 +1557,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             .setNegativeButton(R.string.dialog_cancel, null)
             .create()
         val size = (48 * resources.displayMetrics.density).toInt()
-        val selected = Prefs.palette(this)
+        val selected = Prefs.paletteChoice(this)
         for (palette in AppTheme.Palette.entries) {
             // Start from the base theme so Green never inherits the current overlay.
             val preview = resources.newTheme().apply {
@@ -1567,13 +1574,18 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 isSelected = palette == selected
                 background = InsetDrawable(GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(color)
+                    if (palette == AppTheme.Palette.RANDOM) {
+                        colors = intArrayOf(0xFFCB5050.toInt(), 0xFF9752BD.toInt(), 0xFF3478C5.toInt(), 0xFF24865B.toInt(), 0xFFE69A24.toInt())
+                        orientation = GradientDrawable.Orientation.TL_BR
+                    } else setColor(color)
                 }, size / 6)
-                if (isSelected) {
+                val random = palette == AppTheme.Palette.RANDOM
+                if (random) androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+                if (isSelected || random) {
                     val inset = size / 4
                     setPadding(inset, inset, inset, inset)
-                    setImageResource(R.drawable.ic_sel_check)
-                    setColorFilter(if (Color.luminance(color) > 0.18f) Color.BLACK else Color.WHITE)
+                    setImageResource(if (isSelected) R.drawable.ic_sel_check else R.drawable.ic_palette_random)
+                    setColorFilter(if (!random && Color.luminance(color) > 0.18f) Color.BLACK else Color.WHITE)
                 }
                 setOnClickListener {
                     dialog.dismiss()

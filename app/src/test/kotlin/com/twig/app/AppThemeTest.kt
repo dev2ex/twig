@@ -49,6 +49,17 @@ class AppThemeTest {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
     }
 
+    @Test fun `random palette keeps the chosen colors across mode changes and can be pinned`() {
+        Prefs.setPalette(app, AppTheme.Palette.RANDOM)
+        val picked = Prefs.palette(app)
+        assertNotEquals(AppTheme.Palette.RANDOM, picked)
+        assertEquals(AppTheme.Palette.RANDOM, Prefs.paletteChoice(app))
+        Prefs.setThemeMode(app, AppTheme.MODE_OLED)
+        assertEquals(picked, Prefs.palette(app))
+        Prefs.setPalette(app, picked)
+        assertEquals(picked, Prefs.paletteChoice(app))
+    }
+
     @Test
     @Config(qualifiers = "notnight")
     fun `palette selection recreates the screen and can restore the default green`() {

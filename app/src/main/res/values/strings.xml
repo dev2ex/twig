@@ -126,6 +126,7 @@
     <string name="palette_purple">Purple</string>
     <string name="palette_yellow">Yellow</string>
     <string name="palette_monochrome">Black and white</string>
+    <string name="palette_random">Random</string>
     <string name="sort_name_az">Name: A → Z</string>
 
     <!-- Search and history -->

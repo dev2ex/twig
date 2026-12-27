@@ -103,6 +103,7 @@
     <string name="palette_purple">Roxo</string>
     <string name="palette_yellow">Amarelo</string>
     <string name="palette_monochrome">Preto e branco</string>
+    <string name="palette_random">Aleatório</string>
     <string name="sort_name_az">Nome: A → Z</string>
 
     <!-- Search and history -->

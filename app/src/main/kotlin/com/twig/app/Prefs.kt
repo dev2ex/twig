@@ -831,13 +831,25 @@ object Prefs {
         return id
     }
 
-    fun palette(ctx: Context): AppTheme.Palette {
+    fun paletteChoice(ctx: Context): AppTheme.Palette {
         val saved = sp(ctx).getString("theme_palette", null)
         return AppTheme.Palette.entries.firstOrNull { it.name == saved } ?: AppTheme.Palette.GREEN
     }
 
+    private var sessionPalette = randomPalette()
+
+    private fun randomPalette() = AppTheme.Palette.entries.filterNot { it == AppTheme.Palette.RANDOM }.random()
+
+    fun palette(ctx: Context): AppTheme.Palette =
+        paletteChoice(ctx).let { if (it == AppTheme.Palette.RANDOM) sessionPalette else it }
+
+    fun shufflePalette() {
+        sessionPalette = randomPalette()
+    }
+
     fun setPalette(ctx: Context, choice: AppTheme.Palette) {
-        if (palette(ctx) == choice) return
+        if (paletteChoice(ctx) == choice) return
+        if (choice == AppTheme.Palette.RANDOM) shufflePalette()
         sp(ctx).edit().putString("theme_palette", choice.name).apply()
         AppTheme.changePalette(ctx)
     }

@@ -107,6 +107,7 @@
     <string name="palette_purple">보라색</string>
     <string name="palette_yellow">노란색</string>
     <string name="palette_monochrome">흑백</string>
+    <string name="palette_random">무작위</string>
     <string name="sort_name_az">이름: A → Z</string>
 
     <!-- Search and history -->

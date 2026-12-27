@@ -105,6 +105,7 @@
     <string name="palette_purple">Tím</string>
     <string name="palette_yellow">Vàng</string>
     <string name="palette_monochrome">Đen trắng</string>
+    <string name="palette_random">Ngẫu nhiên</string>
     <string name="sort_name_az">Tên: A → Z</string>
 
     <!-- Search and history -->

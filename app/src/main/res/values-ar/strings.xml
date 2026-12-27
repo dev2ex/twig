@@ -107,6 +107,7 @@
     <string name="palette_purple">بنفسجي</string>
     <string name="palette_yellow">أصفر</string>
     <string name="palette_monochrome">أبيض وأسود</string>
+    <string name="palette_random">عشوائي</string>
     <string name="sort_name_az">الاسم: A → Z</string>
 
     <!-- Search and history -->

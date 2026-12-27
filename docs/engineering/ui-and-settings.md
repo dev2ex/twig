@@ -36,6 +36,9 @@ resource reference: older `PhoneWindow` versions cannot use an inline color ther
 
 The Theme dialog shows palette swatches below the mode choices. Each swatch uses
 the current mode’s primary icon color and the selected one has a check mark.
+The final multicolor swatch shows a die until selected. Opening a fresh main screen or
+relaunching it from the launcher draws a palette independently, so repeats are possible.
+Only the random choice is saved. Recreation and ordinary resume keep the current draw.
 Palette and mode are independent. Green
 preserves the original colors. In light mode, each palette uses its brand color
 for the toolbar and both path bars. Dark mode keeps the same gray

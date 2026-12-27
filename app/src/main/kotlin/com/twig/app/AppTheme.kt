@@ -23,6 +23,7 @@ object AppTheme : Application.ActivityLifecycleCallbacks {
         PURPLE(R.string.palette_purple, R.style.TwigPalette_Purple),
         YELLOW(R.string.palette_yellow, R.style.TwigPalette_Yellow),
         MONOCHROME(R.string.palette_monochrome, R.style.TwigPalette_Monochrome),
+        RANDOM(R.string.palette_random),
     }
 
     private fun nightMode(choice: Int): Int =
@@ -55,6 +56,12 @@ object AppTheme : Application.ActivityLifecycleCallbacks {
     private fun applyPalette(context: Context, theme: android.content.res.Resources.Theme = context.theme) {
         val overlay = Prefs.palette(context).overlay
         if (overlay != 0) theme.applyStyle(overlay, true)
+    }
+
+    fun shuffleOnLaunch(activity: MainActivity) {
+        if (Prefs.paletteChoice(activity) != Palette.RANDOM) return
+        Prefs.shufflePalette()
+        applyApplicationTheme(activity.applicationContext)
     }
 
     fun changePalette(context: Context) {

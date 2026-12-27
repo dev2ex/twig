@@ -107,6 +107,7 @@
     <string name="palette_purple">बैंगनी</string>
     <string name="palette_yellow">पीला</string>
     <string name="palette_monochrome">काला और सफ़ेद</string>
+    <string name="palette_random">रैंडम</string>
     <string name="sort_name_az">नाम: A → Z</string>
 
     <!-- Search and history -->

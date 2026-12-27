@@ -102,6 +102,7 @@
     <string name="palette_purple">Violett</string>
     <string name="palette_yellow">Gelb</string>
     <string name="palette_monochrome">Schwarzweiß</string>
+    <string name="palette_random">Zufällig</string>
 
     <!-- Search and history -->
     <string name="action_search">Suchen</string>

@@ -103,6 +103,7 @@
     <string name="palette_purple">Ungu</string>
     <string name="palette_yellow">Kuning</string>
     <string name="palette_monochrome">Hitam putih</string>
+    <string name="palette_random">Acak</string>
     <string name="sort_name_az">Nama: A → Z</string>
 
     <!-- Search and history -->

@@ -75,6 +75,7 @@
     <string name="palette_purple">Lila</string>
     <string name="palette_yellow">Gul</string>
     <string name="palette_monochrome">Svartvitt</string>
+    <string name="palette_random">Slumpmässig</string>
 
     <!-- Search and history -->
     <string name="action_search">Sök</string>

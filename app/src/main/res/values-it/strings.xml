@@ -104,6 +104,7 @@
     <string name="palette_purple">Viola</string>
     <string name="palette_yellow">Giallo</string>
     <string name="palette_monochrome">Bianco e nero</string>
+    <string name="palette_random">Casuale</string>
     <string name="sort_name_az">Nome: A → Z</string>
 
     <!-- Search and history -->
