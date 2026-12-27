@@ -358,7 +358,6 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false"
             android:taskAffinity="${applicationId}.website"
-            android:icon="@drawable/ic_website"
             android:documentLaunchMode="intoExisting"
             android:windowSoftInputMode="adjustResize" />
 
