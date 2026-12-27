@@ -257,6 +257,8 @@ The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / St
 - **Keep branches open:** tap a folder icon to pin its branch while opening others; tap it again to collapse and unpin. Display settings can also allow multiple expanded branches without pinning.
 - **Path buttons:** tap the address bar to reveal ancestor buttons; tap a parent to show its direct children. Automatic tree indentation reclaims space as ancestors scroll away. Display settings can hide the toolbar or the single-pane address bar, or place the address bar below the file list.
 - **More storage roots:** internal and removable storage can be hidden or reordered; additional shared-profile storage roots appear beside primary storage when available.
+- **File indexes and instant search:** long-press a supported directory and choose **Generate index**. Browse saved indexes under **Index**, even when the source is offline; use complete indexes for properties and storage usage. Long-press Search to search indexed names as you type alongside the system media library, filter libraries and entry types, or see recently added media when the query is empty. Search is also available from Twig’s launcher shortcuts.
+- **Server-side indexes:** [twig-index](tools/twig-index/README.md) is a standalone Rust CLI that scans a server directory and writes `.twigindex.db` without an Android SDK or database service. Build it and run `twig-index /srv/media`, then long-press that directory in Twig and choose **Import index**. The [twig-index guide](tools/twig-index/README.md) covers ARM64 builds, scheduled updates and its terminal browser, search and space-usage tools.
 - **SQLite:** browse tables and views in the tree, search and filter rows, inspect BLOBs and export CSV. Edit local table rows and confirm SQL changes before applying them. See [SQLite browsing](docs/sqlite-browser.md) for source and size limits.
 - **One complete tree.** Top-level nodes include internal storage, root, private space,
   removable storage, trash, LAN (SMB), FTP, SSH, WebDAV, S3, NFS, media servers, document trees,
@@ -312,6 +314,7 @@ The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / St
 - **Long-press shortcuts** on browser controls: copy/move/compress immediately, create
   a text file, apply numbered renames, open directory sorting or refresh
   selected thumbnails. Terminal and music controls also offer direct actions.
+- **File and folder menus** can be customized in Settings: choose which actions appear and their order. On supported sources, properties also allow editing Unix permissions, UID and GID.
 - **Directory details** include optional direct folder/file counts, with a local-only
   scope by default. Empty local directories hide their expand indicators. Symbolic links
   show badges and target paths; Unix properties and optional permission rows are available
@@ -497,7 +500,8 @@ all work the same way.
 - **Animated images:** GIF and animated WebP play in the image viewer on Android 9+.
 - Text viewer with hand-written syntax highlighting, multiple themes, pinch-to-zoom and
   a Markdown preview mode. Text and Markdown support right-to-left text. Place
-  text line numbers on either side or hide them.
+  text line numbers on either side or hide them. Markdown preview supports additional HTML tags
+  and configurable soft line breaks.
 - **Text encoding is a preference, not a guess**: one decoder (`TextCodec`) tries BOM,
   then strict UTF-8, then the fallbacks you ordered (GB18030 by default). Editing is not
   limited to UTF-8 — a file is written back in the encoding it was read with, and if the
@@ -625,7 +629,8 @@ here, and `org.json` ships with Android.
 
 - `:git-lite` implements `GitRepo`, `ObjectStore`, `IndexFile` and a patience
   `Diff` from scratch
-- Status and history views, side-by-side diff sharing the text viewer's highlighter
+- Status and history views, side-by-side diff sharing the text viewer's highlighter;
+  Git rows show added and deleted line counts
 - Local repositories read directly; SFTP repositories over remote `git` exec
 - **Worktrees and submodules** handled properly, including the case where the
   absolute path recorded in `gitdir:` does not exist on this machine
@@ -636,7 +641,7 @@ here, and `org.json` ships with Android.
 
 A minimal HTTP/1.1 server written directly on `ServerSocket` — no new dependency.
 Point a browser at the device for a file listing with range downloads and
-drag-and-drop upload; the same port also speaks **WebDAV**, so Finder, Windows
+drag-and-drop file and folder uploads with conflict handling; the same port also speaks **WebDAV**, so Finder, Windows
 Explorer or another copy of Twig can mount it. **Read-only by default**, optional
 Basic auth, foreground service with a Wi-Fi lock, and UDP discovery so another
 Twig can find it and save it as a connection.
