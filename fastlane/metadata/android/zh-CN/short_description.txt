@@ -1,1 +1,1 @@
-双面板文件管理器:压缩包、SFTP、SMB、WebDAV、S3、restic、Jellyfin
+双面板文件管理器：SFTP、SMB、WebDAV、S3、NFS、restic、Jellyfin

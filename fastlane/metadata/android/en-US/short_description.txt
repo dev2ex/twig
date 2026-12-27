@@ -1,1 +1,1 @@
-Dual-pane file manager: archives, SFTP, SMB, WebDAV, S3, restic, Jellyfin
+Dual-pane file manager: SFTP, SMB, WebDAV, S3, NFS, restic, Jellyfin

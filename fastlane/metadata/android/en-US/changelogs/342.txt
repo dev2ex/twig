@@ -1,0 +1,4 @@
+Edit large text files with a native editor: search and regex replacement, undo/redo, line jumps, multiple encodings and shortcut keys. Text and Hex editors save changed ranges where supported.
+Edit byte ranges in Hex, jump to offsets, and search or replace matches.
+Access active shares from Android’s file picker, with optional write access.
+Android 16 support, new color palettes, improved preview search and SFTP login.

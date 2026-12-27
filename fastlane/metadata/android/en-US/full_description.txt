@@ -9,22 +9,22 @@ The 1.19.0 libre APK is 11.09 MiB for arm64-v8a + x86_64, including terminal and
 <b>Features</b>
 
 <ul>
-<li>Single/dual panes; cross-directory/range/pattern selection; pinned or independent branches; reorder roots, favorites, sites and actions; OLED theme, folder counts, Unix permissions, per-folder views, natural/alphabetical and files-first sorting</li>
+<li>Single/dual panes; flexible selection; pinned branches; reorder roots and actions; OLED theme, folder counts, Unix permissions and per-folder views</li>
 <li>Same-connection server-side copy/move for SFTP, SMB, WebDAV and S3, and server-side moves for FTP, where supported</li>
-<li>Opposite-pane copy/move targets; optional directory structure for transfers/compression; background transfers, retry and resume; local trash with batch restore/purge</li>
+<li>Opposite-pane transfers, optional directory structure, retry and resume; local trash with batch restore and purge</li>
 <li>Dual-pane file picking and shared file/text saving; cache remote picks and shares</li>
 <li>Batch rename with text/regex replacement, numbering and previews</li>
 <li>Encrypted ZIP/7z, create tar/tar.gz, Extract to… dialog, faster ZIP/7z batch copies, stream tar.gz/tar.xz/tar.bz2/tar.zst</li>
 <li>File comparison and cross-source folder comparison/sync</li>
 <li>SQLite tables and views, search, CSV export, local row editing and confirmed SQL changes</li>
-<li>File indexes for offline browsing, instant search and space analysis; pinch-zoom treemap and tree usage bars; configurable toolbar and transfer notifications</li>
+<li>File indexes for offline browsing, instant search and space analysis; pinch-zoom treemap and tree usage bars; configurable toolbar</li>
 <li>Private space excluded from backups and configuration exports; files are deleted when Twig is uninstalled</li>
-<li>Open as… and default apps; text editor with highlighting, RTL and per-file encoding; external editing for writable local/SAF files; hex, PDF, SVG, image and media viewers; animated GIF/WebP on Android 9+; subtitle styling and configurable video auto-loop</li>
+<li>Open as… and default apps; large-file text editor with highlighting, regex replacement, undo/redo, line jumps and encoding selection; Hex editing and search; text and Hex editors save changed ranges where supported; external editing for writable local/SAF files; PDF, SVG, image and media viewers; animated GIF/WebP on Android 9+; subtitle styling and configurable video auto-loop</li>
 <li>Music playlists, M3U imports, lyrics and background playback</li>
 <li>Git status, history, side-by-side diff, worktrees and submodules for local and remote repositories</li>
 <li>Local, SSH and privileged terminals with sessions, idle dimming and shell-directory navigation</li>
 <li>File, folder, website and terminal shortcuts; path buttons and automatic tree indentation; long-press actions for browsing, music and terminals</li>
-<li>Wi-Fi sharing: Twig becomes an HTTP and WebDAV server, so a desktop can mount it</li>
+<li>Wi-Fi sharing: Twig becomes an HTTP and WebDAV server, so a desktop can mount it; active shares are also available in Android’s file picker with optional write access</li>
 <li>Website bookmarks, home-screen shortcuts, per-site settings, JS/CSS, element hiding, resource blocking and debugging; configurable web search and shared domain settings</li>
 <li>Website downloads and background sessions</li>
 <li>Root/Shizuku access within the local tree; Android/data access through saved SAF grants where Android permits it</li>

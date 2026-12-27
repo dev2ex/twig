@@ -16,7 +16,7 @@ restic are all implemented from scratch.
 
 If you enjoy Twig or find it useful, consider giving it a ⭐ or sharing it.
 
-**Version 1.19.1** (versionCode 338) · minSdk 24 / targetSdk 34 / compileSdk 36 ·
+**Version 1.20.0** (versionCode 342) · minSdk 24 / targetSdk 36 / compileSdk 36 ·
 [GPL-3.0](LICENSE)
 
 [Download](#download) · [Buttons and Gestures](docs/buttons-and-gestures.md) · [Support](#support)
@@ -244,6 +244,13 @@ and copying entries out of ZIP and 7z archives reuse readers to reduce repeated
 parsing and decompression.
 
 The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / Standard / Store level across launches, even if cancelled. Store with tar.gz creates a plain `.tar`. Choose a destination in the opposite pane or save beside the sources. Password-protected 7z encrypts file names by default, with an option to leave them visible. ZIP file names remain visible.
+
+### New in 1.20
+
+- **Large-file editing:** edit text with search, regex replacement, undo/redo, line jumps and encoding selection. Text and Hex editors save changed ranges where supported.
+- **Hex editing:** edit byte ranges, jump to offsets and search or replace matches.
+- **Sharing:** access active shares from the Android file picker, with optional write access.
+- **Other changes:** Android 16 support, new color palettes, improved preview search and SFTP login.
 
 ### New in 1.19
 
