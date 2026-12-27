@@ -116,7 +116,7 @@ S3, NFS, restic repositories and Jellyfin/Emby libraries expand in place. Keep t
 sources side by side: compress an SMB folder into a local zip, or copy a file
 from a remote archive straight to an FTP server.
 
-**Small and resource-conscious.** The 1.19.0 full build's arm64-v8a download measures 9.11 MiB,
+**Small and resource-conscious.** The 1.20.0 full build's arm64-v8a download measures 8.64 MiB,
 including the terminal, network backends and media player. Dependencies are added
 only after their APK cost is measured.
 
@@ -144,7 +144,7 @@ only after their APK cost is measured.
   when ordinary permissions fall short; protected paths can participate in the
   same copy, search and thumbnail workflows as other directories.
 - **Viewers and a dedicated music player.** Read and edit text in its original
-  encoding, inspect bytes in hex, or preview documents and media from the source
+  encoding, edit bytes in Hex, or preview documents and media from the source
   you are browsing. Local and network music can share playlists, with waveform
   seeking, synchronised bilingual lyrics and background playback.
 - **Make websites your own.** Keep a self-hosted dashboard or web player alongside
@@ -156,27 +156,27 @@ only after their APK cost is measured.
 
 ## Size
 
-Measured on the signed 1.19.0 release APKs (R8 + resource shrinking; MiB = 1,048,576 bytes):
+Measured on the signed 1.20.0 release APKs (R8 + resource shrinking; MiB = 1,048,576 bytes):
 
 | | Size |
 |---|---|
-| Full APK (`arm64-v8a` + `x86_64`) | 11.12 MiB |
-| Libre APK (`arm64-v8a` + `x86_64`) | 11.09 MiB |
-| **Full APK, `arm64-v8a` only** | **9.11 MiB** |
-| Full APK, `x86_64` only | 9.23 MiB |
-| Full APK, `armeabi-v7a` only | 8.88 MiB |
+| Full APK (`arm64-v8a` + `x86_64`) | 10.70 MiB |
+| Libre APK (`arm64-v8a` + `x86_64`) | 10.71 MiB |
+| **Full APK, `arm64-v8a` only** | **8.64 MiB** |
+| Full APK, `x86_64` only | 8.78 MiB |
+| Full APK, `armeabi-v7a` only | 8.43 MiB |
 
 Where it goes (compressed entries inside the full `arm64-v8a` APK):
 
 | Component | Size |
 |---|---|
-| `classes*.dex` (all our code plus every JVM dependency) | 3.60 MiB |
+| `classes*.dex` (all our code plus every JVM dependency) | 4.09 MiB |
 | `libffmpegJNI.so` | 1.39 MiB |
 | Bouncy Castle data files | 30 KiB |
-| Resources (`resources.arsc` + `res`) | 2.18 MiB |
-| `libsamba_jni.so` (libsmb2) | 181 KiB |
-| `libtwig_nfs.so` (libnfs) | 162 KiB |
-| `libtwigzstd` / `libtermux` / `libtwigpty` | 111 KiB |
+| Resources (`resources.arsc` + `res`) | 2.36 MiB |
+| `libsamba_jni.so` (libsmb2) | 194 KiB |
+| `libtwig_nfs.so` (libnfs) | 171 KiB |
+| `libtwigzstd` / `libtermux` / `libtwigpty` | 115 KiB |
 
 Because every source is a separate Gradle module, a build can drop what it does
 not need — omitting media playback and the network sources removes the large
@@ -251,16 +251,6 @@ The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / St
 - **Hex editing:** edit byte ranges, jump to offsets and search or replace matches.
 - **Sharing:** access active shares from the Android file picker, with optional write access.
 - **Other changes:** Android 16 support, new color palettes, improved preview search and SFTP login.
-
-### New in 1.19
-
-- **File indexes:** build or import indexes for offline browsing, instant search and space analysis. Use [twig-index](tools/twig-index/README.md) to generate portable indexes on a server.
-- **Instant search:** open it from a home-screen shortcut, find files across indexed libraries, and see recently added media.
-- **SQLite editing:** browse views, edit local table rows, and confirm SQL changes before applying them.
-- **File actions:** customize which file and folder menu items appear and in what order. Edit Unix permissions, UID and GID.
-- **Wi-Fi sharing:** drop folders to upload them and choose how to handle name conflicts.
-- **Other changes:** Git rows show added and deleted line counts, Markdown previews support more HTML tags and configurable soft breaks, and Swedish is available.
-- **RAR:** Libre now uses unrar5j for read-only RAR.
 
 ### Browsing
 
@@ -839,9 +829,6 @@ Supported EVM networks: Ethereum, Base, Arbitrum and BNB Chain.
 ## Roadmap
 
 - `:fs-cloud` — Google Drive / Dropbox / OneDrive over plain REST, no vendor SDKs
-- Global search
-- Size: replace the bundled full Bouncy Castle with Conscrypt — needs on-device
-  verification that the SSH handshake still finds X25519
 
 ---
 
@@ -975,5 +962,8 @@ Supported EVM networks: Ethereum, Base, Arbitrum and BNB Chain.
 - **1.18** — Pinned branches, ancestor path buttons and automatic tree indentation.
   In-tree SQLite browsing and queries, GIF and animated WebP playback on Android 9+,
   on-demand remote RAR reads and initial NFS support.
+- **1.19** — File indexes for offline browsing, instant search and space analysis;
+  SQLite row editing, configurable file actions and Unix metadata editing. Wi-Fi sharing
+  gained folder uploads, and the libre RAR reader switched to unrar5j.
 
 </details>

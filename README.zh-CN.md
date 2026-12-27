@@ -111,7 +111,7 @@ F-Droid 自动跟踪正式版标签，完成构建与仓库发布流程后提供
 Jellyfin/Emby 媒体库都就地展开。两侧可以放不同来源:把 SMB 上的目录压成本地 zip,
 或把远程压缩包里的文件直接复制到 FTP 服务器。
 
-**体积小，资源友好。** 1.19.0 full 构建的 arm64-v8a 单设备下载实测为 9.11 MiB,包含终端、
+**体积小，资源友好。** 1.20.0 full 构建的 arm64-v8a 单设备下载实测为 8.64 MiB,包含终端、
 网络存储后端和媒体播放器。新增依赖前先测量 APK 增量。
 
 **这些工具可以一起用。**
@@ -132,7 +132,7 @@ Jellyfin/Emby 媒体库都就地展开。两侧可以放不同来源:把 SMB 上
 - **特权访问沿用原来的目录树。** 普通权限无法访问时,root 或 Shizuku 可扩展本地访问能力;
   受保护路径同样能参与复制、搜索和缩略图等操作。
 - **内置查看器与独立音乐播放器。** 在正在浏览的来源中查看文件:文本可保留原编码编辑,
-  二进制可用十六进制检查,文档与媒体也能直接预览。本地和网络音乐可放进同一播放列表,
+  二进制可用十六进制查看和编辑,文档与媒体也能直接预览。本地和网络音乐可放进同一播放列表,
   配合波形定位、双语同步歌词与后台播放。
 - **网页也能按自己的习惯改。** 把自建面板、网页播放器放在文件旁边,添加到桌面,
   再用内置调试工具折腾脚本、样式与页面元素;下载也能直接选 Twig 里的存储位置。
@@ -141,27 +141,27 @@ Jellyfin/Emby 媒体库都就地展开。两侧可以放不同来源:把 SMB 上
 
 ## 体积
 
-1.19.0 正式签名 release APK 实测(R8 + 资源裁剪;1 MiB = 1,048,576 字节):
+1.20.0 正式签名 release APK 实测(R8 + 资源裁剪;1 MiB = 1,048,576 字节):
 
 | | 大小 |
 |---|---|
-| Full APK(`arm64-v8a` + `x86_64`) | 11.12 MiB |
-| Libre APK(`arm64-v8a` + `x86_64`) | 11.09 MiB |
-| **Full APK，仅 `arm64-v8a`** | **9.11 MiB** |
-| Full APK，仅 `x86_64` | 9.23 MiB |
-| Full APK，仅 `armeabi-v7a` | 8.88 MiB |
+| Full APK(`arm64-v8a` + `x86_64`) | 10.70 MiB |
+| Libre APK(`arm64-v8a` + `x86_64`) | 10.71 MiB |
+| **Full APK，仅 `arm64-v8a`** | **8.64 MiB** |
+| Full APK，仅 `x86_64` | 8.78 MiB |
+| Full APK，仅 `armeabi-v7a` | 8.43 MiB |
 
 构成(full `arm64-v8a` APK 内条目的压缩后大小):
 
 | 组件 | 大小 |
 |---|---|
-| `classes*.dex`(自研代码 + 全部 JVM 依赖) | 3.60 MiB |
+| `classes*.dex`(自研代码 + 全部 JVM 依赖) | 4.09 MiB |
 | `libffmpegJNI.so` | 1.39 MiB |
 | Bouncy Castle 的数据文件 | 30 KiB |
-| 资源(`resources.arsc` + `res`) | 2.18 MiB |
-| `libsamba_jni.so`(libsmb2) | 181 KiB |
-| `libtwig_nfs.so`(libnfs) | 162 KiB |
-| `libtwigzstd` / `libtermux` / `libtwigpty` | 111 KiB |
+| 资源(`resources.arsc` + `res`) | 2.36 MiB |
+| `libsamba_jni.so`(libsmb2) | 194 KiB |
+| `libtwig_nfs.so`(libnfs) | 171 KiB |
+| `libtwigzstd` / `libtermux` / `libtwigpty` | 115 KiB |
 
 每种来源都是独立的 Gradle 模块,所以构建时可以裁掉用不着的部分——去掉媒体播放与
 网络来源,上表中的绝大部分就没了。
@@ -226,16 +226,6 @@ Jellyfin/Emby 媒体库都就地展开。两侧可以放不同来源:把 SMB 上
 - **Hex 编辑：** 支持编辑字节范围、跳转偏移及查找替换。
 - **共享：** 可从 Android 文件选择器访问正在共享的文件，并按需开启写入。
 - **其他改进：** 适配 Android 16，新增配色，改进预览搜索及 SFTP 登录。
-
-### 1.19 新增功能
-
-- **文件索引：** 可生成或导入索引，用于离线浏览、即时搜索和空间分析。可在服务器上使用 [twig-index](tools/twig-index/README.md) 生成可移植索引。
-- **即时搜索：** 可从桌面快捷方式打开，搜索已建立索引的文件库，并显示最近添加的媒体。
-- **SQLite 编辑：** 可浏览视图、编辑本地表记录，或在确认后执行 SQL 修改。
-- **文件操作：** 可自定义文件与文件夹菜单的项目和顺序，并编辑 Unix 权限、UID 与 GID。
-- **Wi-Fi 共享：** 支持拖放上传文件夹，并在文件重名时选择处理方式。
-- **其他改进：** Git 列表显示增删行数，Markdown 预览支持更多 HTML 标签及软换行设置，新增瑞典语。
-- **RAR：** Libre 改用 unrar5j 只读访问 RAR。
 
 ### 浏览
 
@@ -665,8 +655,6 @@ EVM 支持 Ethereum、Base、Arbitrum、BNB Chain。
 ## 路线图
 
 - `:fs-cloud` —— Google Drive / Dropbox / OneDrive,走纯 REST,不用各家 SDK
-- 全局搜索
-- 体积:把内置的完整 Bouncy Castle 换成 Conscrypt——需要真机验证 SSH 握手仍然找得到 X25519
 
 ---
 
@@ -761,5 +749,7 @@ EVM 支持 Ethereum、Base、Arbitrum、BNB Chain。
 - **1.18** —— 文件夹分支可固定展开，地址栏新增祖先路径按钮和自动树缩进。
   SQLite 可在树内浏览和查询，Android 9+ 支持 GIF 与动态 WebP。
   远程 RAR 可按需读取，并首次支持 NFS。
+- **1.19** —— 文件索引用于离线浏览、即时搜索和空间分析；新增 SQLite 记录编辑、
+  文件操作自定义及 Unix 元数据编辑。Wi-Fi 共享支持上传文件夹，libre RAR 读取器改用 unrar5j。
 
 </details>
