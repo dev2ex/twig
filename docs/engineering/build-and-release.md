@@ -75,7 +75,8 @@ uses `tools/verify-apk.py` before publishing. Stable releases use `tools/release
 
 `tools/test-all.sh` runs every module's unit tests and `:app:testFullReleaseUnitTest`,
 then prints a per-module summary; full logs stay in `build/test-logs/`. Pull requests
-run it in `.github/workflows/ci.yml`; pushes to `main` do not trigger CI.
+and manual `workflow_dispatch` runs execute it via `.github/workflows/ci.yml`;
+pushes to `main` do not trigger CI.
 
 Before a release, `tools/check-reproducibility.sh` builds the libre APK from a fresh
 checkout as a signed reference (the same clean flags as `tools/release.sh`) and again
