@@ -153,7 +153,9 @@ back as a non-animated drawable and takes the static decode path. The content
 sniffer recognizes the AVIF and HEIC brands (`FileSniff`) so extensionless files
 land in the same table.
 An extensionless file recognized as audio opens in the music player with its
-original name. Music inside mounted restic repositories and archives uses an in-memory queue
+original name. Opening an audio file queues music from the same folder by default.
+With “Autoplay music in the same folder” off, only the opened track enters the queue.
+Music inside mounted restic repositories and archives uses an in-memory queue
 (`Playlist.TEMP`), with same-directory siblings and ordinary playback controls.
 These tracks cannot be favorited, saved into playlists or exported; player exit
 clears the queue. Resolve them through the live filesystem, without reopening a

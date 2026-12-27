@@ -362,6 +362,7 @@
     <string name="settings_audio_cache_count">Số bài nhạc mạng lưu đệm</string>
     <string name="settings_audio_cache_n">%1$d bài hát</string>
     <string name="settings_clear_music_cache">Xóa bộ nhớ đệm nhạc</string>
+    <string name="settings_play_folder_music">Tự phát nhạc trong cùng thư mục</string>
     <string name="settings_auto_next">Tự phát tập tiếp</string>
     <string name="settings_auto_next_sum">Khi video kết thúc, phát tập tiếp trong cùng một series</string>
     <string name="settings_date_format">Định dạng ngày</string>

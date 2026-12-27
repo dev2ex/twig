@@ -556,6 +556,12 @@ object Prefs {
      * watching is the default expectation for series; users who don't want it turn
      * it off once, but defaulting off makes the feature invisible to most people.
      */
+    fun playFolderMusic(ctx: Context): Boolean = sp(ctx).getBoolean("play_folder_music", true)
+
+    fun setPlayFolderMusic(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean("play_folder_music", on).apply()
+    }
+
     fun autoNextEpisode(ctx: Context): Boolean = sp(ctx).getBoolean("auto_next_ep", true)
 
     fun setAutoNextEpisode(ctx: Context, on: Boolean) {

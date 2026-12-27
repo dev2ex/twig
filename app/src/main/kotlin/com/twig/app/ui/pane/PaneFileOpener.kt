@@ -115,19 +115,21 @@ internal class PaneFileOpener(
     }
 
     /**
-     * Open audio: same-directory audio files join "Now playing" (ordered by pane), start from the tapped track, launch the background service + main UI.
+     * Open the tapped track, optionally queuing same-directory audio in pane order.
      * Mounted archives/restic use a temporary queue; unsupported sources use MediaPlayerActivity.
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun openAudio(file: XFile) {
         val self = pane.viewModel.trackFrom(file)
         if (self == null) { MediaPlayerActivity.start(pane.requireContext(), file); return }
-        val (siblings, _) = pane.viewModel.audioSiblings(file)
-        val tracks = siblings.mapNotNull { pane.viewModel.trackFrom(it) }
+        val ctx = pane.requireContext()
+        val tracks = if (Prefs.playFolderMusic(ctx)) {
+            val (siblings, _) = pane.viewModel.audioSiblings(file)
+            siblings.mapNotNull { pane.viewModel.trackFrom(it) }.ifEmpty { listOf(self) }
+        } else listOf(self)
         val startIndex = tracks.indexOfFirst { it.id == self.id }.coerceAtLeast(0)
         val dirName = pane.viewModel.parentLabel(file)
-        val ctx = pane.requireContext()
-        val now = com.twig.app.PlaylistStore.setNow(ctx, dirName, tracks.ifEmpty { listOf(self) })
+        val now = com.twig.app.PlaylistStore.setNow(ctx, dirName, tracks)
         MusicEngine.play(ctx, now, startIndex, autoPlay = true)
         pane.startActivity(android.content.Intent(ctx, MusicPlayerActivity::class.java))
     }

@@ -357,6 +357,7 @@
     <string name="settings_audio_cache_count">Numero tracce di rete in cache</string>
     <string name="settings_audio_cache_n">%1$d tracce</string>
     <string name="settings_clear_music_cache">Svuota cache musica</string>
+    <string name="settings_play_folder_music">Riproduci automaticamente la musica nella stessa cartella</string>
     <string name="settings_auto_next">Riproduci automaticamente prossimo episodio</string>
     <string name="settings_auto_next_sum">Alla fine del video, continua con il prossimo episodio della serie</string>
     <string name="settings_date_format">Formato data</string>

@@ -364,6 +364,7 @@
     <string name="settings_audio_cache_count">عدد مقاطع الشبكة المخزنة مؤقتا</string>
     <string name="settings_audio_cache_n">%1$d مقطع</string>
     <string name="settings_clear_music_cache">مسح ذاكرة الموسيقى المؤقتة</string>
+    <string name="settings_play_folder_music">تشغيل موسيقى المجلد نفسه تلقائيًا</string>
     <string name="settings_auto_next">تشغيل الحلقة التالية تلقائيا</string>
     <string name="settings_auto_next_sum">عند انتهاء الفيديو تابع بالحلقة التالية من المسلسل نفسه</string>
     <string name="settings_date_format">صيغة التاريخ</string>

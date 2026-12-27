@@ -364,6 +364,7 @@
     <string name="settings_audio_cache_count">네트워크 음악 캐시 수</string>
     <string name="settings_audio_cache_n">%1$d곡</string>
     <string name="settings_clear_music_cache">음악 캐시 지우기</string>
+    <string name="settings_play_folder_music">같은 폴더의 음악 연속 재생</string>
     <string name="settings_auto_next">다음 에피소드 자동 재생</string>
     <string name="settings_auto_next_sum">영상이 끝나면 같은 시리즈의 다음 에피소드를 재생합니다</string>
     <string name="settings_date_format">날짜 형식</string>

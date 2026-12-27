@@ -351,6 +351,7 @@
     <string name="settings_audio_cache_count">Anzahl Netzwerk-Musiktitel im Cache</string>
     <string name="settings_audio_cache_n">%1$d Titel</string>
     <string name="settings_clear_music_cache">Musikcache leeren</string>
+    <string name="settings_play_folder_music">Musik im selben Ordner automatisch abspielen</string>
     <string name="settings_auto_next">Nächste Folge automatisch abspielen</string>
     <string name="settings_auto_next_sum">Nach Videoende nächste Folge derselben Serie abspielen</string>
     <string name="settings_date_format">Datumsformat</string>

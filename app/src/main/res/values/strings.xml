@@ -394,6 +394,7 @@
     <string name="settings_audio_cache_count">Network music cache count</string>
     <string name="settings_audio_cache_n">%1$d track(s)</string>
     <string name="settings_clear_music_cache">Clear music cache</string>
+    <string name="settings_play_folder_music">Autoplay music in the same folder</string>
     <string name="settings_auto_next">Auto-play next episode</string>
     <string name="settings_auto_next_sum">When a video ends, continue with the next episode in the same series</string>
     <string name="settings_date_format">Date format</string>

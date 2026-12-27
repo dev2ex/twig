@@ -366,6 +366,7 @@
     <string name="settings_audio_cache_count">网络音乐缓存首数</string>
     <string name="settings_audio_cache_n">%1$d 首</string>
     <string name="settings_clear_music_cache">清除音乐缓存</string>
+    <string name="settings_play_folder_music">自动连播同目录音乐</string>
     <string name="settings_auto_next">自动播放下一集</string>
     <string name="settings_auto_next_sum">一集播完后接着播同一部剧的下一集</string>
     <string name="settings_date_format">日期格式</string>

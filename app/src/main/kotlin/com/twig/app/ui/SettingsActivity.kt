@@ -598,6 +598,11 @@ class SettingsActivity : TwigActivity() {
         }
 
         section(getString(R.string.settings_section_music))
+        switchRow(
+            getString(R.string.settings_play_folder_music), null,
+            get = { Prefs.playFolderMusic(this) },
+            set = { Prefs.setPlayFolderMusic(this, it) },
+        )
         val cacheCounts = intArrayOf(3, 5, 8, 10, 15)
         choiceRow(
             getString(R.string.settings_audio_cache_count),

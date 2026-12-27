@@ -359,6 +359,7 @@
     <string name="settings_audio_cache_count">Número de pistas de red en caché</string>
     <string name="settings_audio_cache_n">%1$d pistas</string>
     <string name="settings_clear_music_cache">Vaciar caché de música</string>
+    <string name="settings_play_folder_music">Reproducir automáticamente la música de la misma carpeta</string>
     <string name="settings_auto_next">Reproducir siguiente episodio automáticamente</string>
     <string name="settings_auto_next_sum">Al terminar el vídeo, sigue con el próximo episodio de la serie</string>
     <string name="settings_date_format">Formato de fecha</string>

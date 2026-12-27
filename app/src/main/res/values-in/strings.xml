@@ -351,6 +351,7 @@
     <string name="settings_audio_cache_count">Jumlah musik jaringan di cache</string>
     <string name="settings_audio_cache_n">%1$d trek</string>
     <string name="settings_clear_music_cache">Bersihkan cache musik</string>
+    <string name="settings_play_folder_music">Putar otomatis musik di folder yang sama</string>
     <string name="settings_auto_next">Putar episode berikutnya otomatis</string>
     <string name="settings_auto_next_sum">Setelah video selesai, lanjut ke episode berikutnya dari seri yang sama</string>
     <string name="settings_date_format">Format tanggal</string>

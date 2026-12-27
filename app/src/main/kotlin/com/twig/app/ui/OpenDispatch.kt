@@ -106,7 +106,9 @@ object OpenDispatch {
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun openAudio(ctx: Context, file: XFile) {
-        val siblings = localSiblings(ctx, file) { OpenFiles.isAudio(it) }.ifEmpty { listOf(file) }
+        val siblings = if (Prefs.playFolderMusic(ctx)) {
+            localSiblings(ctx, file) { OpenFiles.isAudio(it) }.ifEmpty { listOf(file) }
+        } else listOf(file)
         val tracks = siblings.map { trackOf(it) }
         val startIndex = siblings.indexOfFirst { it.path == file.path }.coerceAtLeast(0)
         val listName = if (file.scheme == "file") {

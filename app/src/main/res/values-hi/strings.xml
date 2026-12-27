@@ -364,6 +364,7 @@
     <string name="settings_audio_cache_count">नेटवर्क संगीत कैश की संख्या</string>
     <string name="settings_audio_cache_n">%1$d ट्रैक</string>
     <string name="settings_clear_music_cache">संगीत कैश साफ़ करें</string>
+    <string name="settings_play_folder_music">उसी फ़ोल्डर का संगीत अपने आप चलाएँ</string>
     <string name="settings_auto_next">अगला एपिसोड स्वचालित चलाएँ</string>
     <string name="settings_auto_next_sum">वीडियो समाप्त होने पर उसी सीरीज़ का अगला एपिसोड चलाएँ</string>
     <string name="settings_date_format">तारीख का प्रारूप</string>

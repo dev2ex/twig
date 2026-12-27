@@ -365,6 +365,7 @@
     <string name="settings_audio_cache_count">Количество сетевого музыкального кэша</string>
     <string name="settings_audio_cache_n">%1$d треков(а)</string>
     <string name="settings_clear_music_cache">Очистить кэш музыки</string>
+    <string name="settings_play_folder_music">Автовоспроизведение музыки из той же папки</string>
     <string name="settings_auto_next">Автовоспроизведение следующей серии</string>
     <string name="settings_auto_next_sum">По завершении видео перейти к следующей серии того же сериала</string>
     <string name="settings_date_format">Формат даты</string>
