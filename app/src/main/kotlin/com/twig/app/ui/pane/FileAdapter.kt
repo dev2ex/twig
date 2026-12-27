@@ -1801,7 +1801,7 @@ class FileAdapter(
                 when (node.id) {
                     "index" -> R.drawable.ic_file_index
                     "websites" -> R.drawable.ic_website
-                    "fav" -> R.drawable.ic_star
+                    "fav" -> R.drawable.ic_favorites
                     "cmp" -> R.drawable.ic_compare_fav
                     "lan" -> R.drawable.ic_lan
                     "nfs" -> R.drawable.ic_nfs

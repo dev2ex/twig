@@ -5,7 +5,7 @@ object RootItems {
     data class Item(val id: String, val label: Int, val icon: Int, val visibleByDefault: Boolean = true)
 
     val all = listOf(
-        Item("fav", R.string.group_fav, R.drawable.ic_star),
+        Item("fav", R.string.group_fav, R.drawable.ic_favorites),
         Item("internal", R.string.group_internal_storage, R.drawable.ic_storage),
         Item("root", R.string.group_root, R.drawable.ic_storage_root),
         Item("removable", R.string.group_removable_storage, R.drawable.ic_sd_card),
