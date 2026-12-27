@@ -73,6 +73,16 @@ changing Latest. `--notes-file PATH` supplies detailed release notes; `--offline
 uses cached Gradle dependencies. The script respects the configured signing key and
 uses `tools/verify-apk.py` before publishing. Stable releases use `tools/release.sh`.
 
+`tools/test-all.sh` runs every module's unit tests and `:app:testFullReleaseUnitTest`,
+then prints a per-module summary; full logs stay in `build/test-logs/`.
+
+Before a release, `tools/check-reproducibility.sh` builds the libre APK from a fresh
+checkout as a signed reference (the same clean flags as `tools/release.sh`) and again
+with the F-Droid recipe (`fs-archive-rar` removed, unsigned, built from `app/`). It
+compares the unsigned results with `apksigcopier` and verifies the reference with
+`tools/verify-apk.py`; logs stay in `build/repro-logs/`. Use `--ref <commit-or-tag>`
+for an existing release and `--offline` for cached dependencies.
+
 ## Build environment
 
 - API 36 releases use Gradle 8.13, Android Gradle Plugin 8.13.2 with its bundled

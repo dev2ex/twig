@@ -723,9 +723,15 @@ command-line option takes precedence). Published builds should use your own rele
 Tests:
 
 ```bash
-./gradlew :core-fs:test :fs-archive:test :fs-network:test :fs-restic:test :git-lite:test
-./gradlew :app:testFullReleaseUnitTest
+tools/test-all.sh
 ```
+
+The script runs all module unit tests and the app's full-release suite with JDK 21,
+writing logs to `build/test-logs/` and printing a concise summary. To run individual
+tasks, use `./gradlew :fs-network:test` or `./gradlew :app:testFullReleaseUnitTest`.
+
+To verify that a clean libre rebuild matches the F-Droid recipe, run
+`tools/check-reproducibility.sh` (logs in `build/repro-logs/`).
 
 Notes: build-tools are pinned to 36.1.0; only `arm64-v8a` and `x86_64` ABIs are
 built by default. The opt-in ABI split also builds `armeabi-v7a` APKs.
