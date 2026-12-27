@@ -866,7 +866,7 @@ class FileAdapter(
             if (sectionIndex == null) {
                 when {
                     node.hashing -> b.infoBody.text = ctx.getString(R.string.info_hash_computing)
-                    node.hashRows != null -> b.infoBody.text = renderRows(node.hashRows)
+                    node.hashRows != null -> b.infoBody.text = renderRows(node.hashRows, hashRows = true)
                     else -> { // not yet computed (network file / not triggered yet): require a manual button tap
                         b.infoBody.visibility = View.GONE
                         b.btnHash.visibility = View.VISIBLE
@@ -1038,12 +1038,14 @@ class FileAdapter(
         private fun renderRows(
             rows: List<Pair<String, String>>,
             unixEdits: Map<FileInfo.UnixField, Long> = emptyMap(),
+            hashRows: Boolean = false,
             onEdit: (FileInfo.UnixField, Long) -> Unit = { _, _ -> },
         ): CharSequence {
             val ctx = b.root.context
             val label = ContextCompat.getColor(ctx, R.color.text_secondary)
             val linkTarget = ctx.getString(R.string.info_link_target)
             val path = ctx.getString(R.string.info_path)
+            val hashError = ctx.getString(R.string.err_hash_failed)
             val fieldsByLabel = unixEdits.keys.associateBy { ctx.getString(it.label) }
             val copyable = setOf(ctx.getString(R.string.common_name), path, linkTarget)
             val sb = SpannableStringBuilder()
@@ -1074,14 +1076,15 @@ class FileAdapter(
                     }
                 }, s, s + k.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 val indent = kotlin.math.ceil(android.text.Layout.getDesiredWidth(sb, s, sb.length, b.infoBody.paint).toDouble()).toInt()
-                val canCopy = k in copyable && v.isNotEmpty() &&
+                val isHashValue = hashRows && k != hashError
+                val canCopy = (k in copyable || isHashValue) && v.isNotEmpty() &&
                     (k != linkTarget || v != ctx.getString(R.string.info_unavailable))
                 val field = fieldsByLabel[k]
                 val icon = if (field != null) R.drawable.ic_edit else if (canCopy) R.drawable.ic_copy else null
                 val action = if (field != null) { { onEdit(field, unixEdits.getValue(field)) } } else { { copyValue(v) } }
                 val description = field?.let { UnixPropertyEditor.title(ctx, it) }
                 val leadingIcon = rtlLocale && icon != null
-                val hexValue = rtlLocale && !canCopy && plainHex.matches(v)
+                val hexValue = rtlLocale && (!canCopy || isHashValue) && plainHex.matches(v)
                 val fingerprint = rtlLocale && !canCopy && colonSeparatedHex.matches(v)
                 val isolate = leadingIcon || hexValue || fingerprint
                 if (isolate) sb.append('\u2066')
