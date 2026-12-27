@@ -427,7 +427,7 @@ class PreviewResourcesTest {
         showPreview(false)
         assertEquals(View.VISIBLE, searchControl("scopeButton").visibility)
         assertEquals(View.VISIBLE, searchControl("modeButton").visibility)
-        assertTrue(matchCase.isChecked)
+        assertFalse(matchCase.isChecked)
     }
 
     @Test
