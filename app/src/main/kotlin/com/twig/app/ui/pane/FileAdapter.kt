@@ -1331,13 +1331,7 @@ class FileAdapter(
                 is PaneViewModel.SearchNode -> bindSearch(node)
                 is PaneViewModel.InfoNode -> Unit // routes to InfoVH, never reaches here
             }
-            val paletteShortcut = when (node) {
-                is PaneViewModel.GroupNode -> node.id == "cmp"
-                is PaneViewModel.FileNode -> node.file.scheme == com.twig.app.AppsFileSystem.SCHEME &&
-                    node.file.path == "/" && node.label != null
-                else -> false
-            }
-            if (paletteShortcut && Prefs.palette(ctx) != AppTheme.Palette.GREEN) {
+            if (node is PaneViewModel.GroupNode && node.id == "cmp" && Prefs.palette(ctx) != AppTheme.Palette.GREEN) {
                 b.icon.setColorFilter(ContextCompat.getColor(ctx, R.color.primary))
             }
             if (node is PaneViewModel.FileNode && !sortingItem) {

@@ -43,8 +43,8 @@ toolbar and path bars across palettes. Blue and Purple match Green's icon satura
 Yellow icons match folders at night. In light mode, icons use a deeper yellow
 and text uses dark gold. Monochrome uses charcoal icons by day and light gray at night. OLED uses
 the same foreground and selection colors with black bars. In all display modes,
-all palettes except Green tint the Compare and Apps tree shortcuts like other
-source icons. Favorites keeps its gold star. The palette lives in
+Apps uses the same tint as other source icons. Compare keeps its original color
+in Green and follows the source icon tint in other palettes. Favorites keeps its gold star. The palette lives in
 `twig_prefs` and is included in configuration backups. Twig applies it before activity
 creation and recreates open screens when it changes.
 
