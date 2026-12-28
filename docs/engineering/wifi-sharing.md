@@ -21,6 +21,7 @@ entry point sits next to the file tree and the location was already chosen befor
 dialog opened. The configuration dialog has a close icon. While sharing is active,
 the status dialog uses a down chevron to dismiss it while sharing continues.
 Password-protected LAN sessions offer a browser invitation on the primary address.
+The status dialog can copy the invitation or display the same URL as a QR code.
 Anyone with the link gets the current share permissions. After Host validation, a
 root GET exchanges the random invitation for a separate HttpOnly session cookie
 and redirects to a clean root. Only GET/HEAD and CSRF-checked POST use the cookie.

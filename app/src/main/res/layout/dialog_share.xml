@@ -34,6 +34,15 @@
                 android:textSize="13sp"
                 android:visibility="gone" />
 
+            <ImageView
+                android:id="@+id/invite_qr"
+                android:layout_width="180dp"
+                android:layout_height="180dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="6dp"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+
             <Button
                 android:id="@+id/btn_invite"
                 style="?android:attr/buttonBarButtonStyle"

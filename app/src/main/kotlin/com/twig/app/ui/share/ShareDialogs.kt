@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -75,6 +78,14 @@ object ShareDialogs {
             val saf = running.safLabel(ctx)
             b.tvAddress.text = if (running.cfg.lan) urls.firstOrNull() ?: running.primaryUrl() else saf
             running.server?.inviteUrl(b.tvAddress.text.toString())?.let { link ->
+                val code = QRCodeWriter().encode(link, BarcodeFormat.QR_CODE, 0, 0)
+                val pixels = IntArray(code.width * code.height) { i ->
+                    if (code[i % code.width, i / code.width]) 0xff000000.toInt() else -1
+                }
+                val bitmap = Bitmap.createBitmap(pixels, code.width, code.height, Bitmap.Config.ARGB_8888)
+                b.inviteQr.setImageBitmap(bitmap)
+                b.inviteQr.drawable.isFilterBitmap = false
+                b.inviteQr.visibility = View.VISIBLE
                 b.btnInvite.visibility = View.VISIBLE
                 b.btnInvite.setOnClickListener { copyToClipboard(ctx, link, sensitive = true) }
             }

@@ -273,6 +273,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
     constraints {
         // media3-common 1.9.0 still pins Guava 33.3.1-android (CVE-2026-102554).
         implementation(libs.guava)
