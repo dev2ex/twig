@@ -334,6 +334,11 @@ media track details are enumerated with media3's `MetadataRetriever`).
 In RTL locales, property labels start on the right, including rows with LTR values.
 Copy icons sit to the left of their values, with separate spans for text and icon.
 Hex digests read left to right and wrap at invisible boundaries within the value.
+General offers a modification-time pencil for individual native local, SFTP, FTP
+and SMB1 entries with a known timestamp, excluding known symbolic links. The
+picker uses device local time at minute precision. Saving reads the timestamp
+back and refreshes the parent listing. Directory edits affect only the directory.
+
 The Unix tab offers an inline pencil, sized like the path copy icon, beside the
 permission value for eligible local and SFTP entries. Its dialog groups
 `r`, `w`, and `x` by owner, group, and others

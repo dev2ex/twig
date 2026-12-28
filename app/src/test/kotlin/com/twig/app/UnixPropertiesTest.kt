@@ -44,6 +44,7 @@ class UnixPropertiesTest {
             assertEquals(0, stats)
             val details = FileInfo.load(app, file)
             val loaded = rows(details)
+            assertEquals(metadata.modified, details.sections.first().unixEdits[FileInfo.UnixField.MODIFIED])
             assertFalse(details.sections[1].loading)
             val basic = details.sections.first().rows.toMap()
             assertFalse(basic.containsKey(app.getString(R.string.info_permissions)))

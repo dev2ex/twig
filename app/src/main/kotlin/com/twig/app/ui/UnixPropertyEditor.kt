@@ -8,6 +8,8 @@ import android.view.WindowManager
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.NumberPicker
+import java.util.Calendar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -24,6 +26,8 @@ import kotlinx.coroutines.launch
 internal object UnixPropertyEditor {
     fun title(context: Context, field: UnixField): String = if (field == UnixField.PERMISSIONS) {
         context.getString(R.string.info_edit_permissions)
+    } else if (field == UnixField.MODIFIED) {
+        context.getString(field.label)
     } else {
         context.getString(R.string.info_edit_unix_id, context.getString(field.label))
     }
@@ -40,7 +44,53 @@ internal object UnixPropertyEditor {
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        if (field == UnixField.PERMISSIONS) {
+        if (field == UnixField.MODIFIED) {
+            val calendar = Calendar.getInstance().apply { timeInMillis = current }
+            content.setPaddingRelative(0, 0, 0, dp(8))
+            val pickerContext = android.view.ContextThemeWrapper(context, R.style.TwigTimePickerOverlay)
+            val date = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            fun spinner(fieldId: Int, min: Int, max: Int) = NumberPicker(pickerContext).apply {
+                minValue = min
+                maxValue = max
+                value = calendar.get(fieldId)
+            }
+            val year = spinner(Calendar.YEAR, 1970, 2100)
+            val month = spinner(Calendar.MONTH, 0, 11).apply {
+                displayedValues = java.text.DateFormatSymbols(context.resources.configuration.locales[0])
+                    .shortMonths.copyOfRange(0, 12)
+            }
+            val day = spinner(Calendar.DAY_OF_MONTH, 1, calendar.getActualMaximum(Calendar.DAY_OF_MONTH))
+            fun updateDays() {
+                calendar.set(year.value, month.value, 1)
+                day.maxValue = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+            }
+            year.setOnValueChangedListener { _, _, _ -> updateDays() }
+            month.setOnValueChangedListener { _, _, _ -> updateDays() }
+            for (part in android.text.format.DateFormat.getDateFormatOrder(context)) {
+                val picker = when (part) {
+                    'y' -> year
+                    'M' -> month
+                    else -> day
+                }
+                date.addView(picker, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            val time = android.widget.TimePicker(pickerContext).apply {
+                setIs24HourView(android.text.format.DateFormat.is24HourFormat(context))
+                hour = calendar.get(Calendar.HOUR_OF_DAY)
+                minute = calendar.get(Calendar.MINUTE)
+            }
+            content.addView(date, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            content.addView(time, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            showDialog(context, owner, title(context, field), content, error, listOf(year, month, day, time), save) {
+                content.clearFocus()
+                calendar.set(year.value, month.value, day.value, time.hour, time.minute, 0)
+                calendar.set(Calendar.MILLISECOND, 0)
+                calendar.timeInMillis.takeIf { it > 0 } ?: run {
+                    error.visibility = View.VISIBLE
+                    null
+                }
+            }
+        } else if (field == UnixField.PERMISSIONS) {
             showPermissions(context, owner, current.toInt(), content, error, ::dp, save)
         } else {
             val input = EditText(context).apply {

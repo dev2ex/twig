@@ -197,6 +197,27 @@ internal class PaneProperties(
     }
 
     internal suspend fun saveUnixField(file: XFile, field: com.twig.app.FileInfo.UnixField, value: Long): Boolean {
+        if (field == com.twig.app.FileInfo.UnixField.MODIFIED) {
+            val modified = withContext(io) {
+                if (value <= 0 || !com.twig.app.FileInfo.supportsTimeEdit(file)) return@withContext null
+                val fs = FsRegistry.of(file)
+                if (!fs.setModifiedTime(file, value)) return@withContext null
+                fs.stat(file.path)?.lastModified
+            }
+            refreshParent(file)
+            if (modified == null || modified <= 0) return false
+            val key = fileKey(file)
+            infoCache[key]?.let { details ->
+                val label = app.getString(com.twig.app.R.string.info_modified)
+                publishInfo(key, file, details.copy(sections = details.sections.map { section ->
+                    if (field !in section.unixEdits) section else section.copy(
+                        rows = section.rows.map { if (it.first == label) label to com.twig.app.Format.time(modified, app) else it },
+                        unixEdits = mapOf(field to modified)
+                    )
+                }))
+            }
+            return modified / 60000 == value / 60000
+        }
         if (field != com.twig.app.FileInfo.UnixField.PERMISSIONS && value !in 0..com.twig.app.UnixFiles.MAX_OWNERSHIP_ID) return false
         val (section, saved) = withContext(io) {
             val fs = FsRegistry.of(file)
@@ -205,6 +226,7 @@ internal class PaneProperties(
             val current = source.unixMetadata(file, includeContext = false) ?: return@withContext null to false
             if (field !in com.twig.app.FileInfo.unixEdits(file, current)) return@withContext null to false
             val requested = when (field) {
+                com.twig.app.FileInfo.UnixField.MODIFIED -> return@withContext null to false
                 com.twig.app.FileInfo.UnixField.PERMISSIONS ->
                     com.twig.core.TransferAttributes(mode = (current.mode and 0xE00) or (value.toInt() and 0x1FF))
                 com.twig.app.FileInfo.UnixField.UID -> com.twig.core.TransferAttributes(uid = value)

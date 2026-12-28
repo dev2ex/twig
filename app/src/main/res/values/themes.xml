@@ -128,4 +128,7 @@
     <style name="CompactToolbarSubtitle" parent="TextAppearance.Widget.AppCompat.Toolbar.Subtitle">
         <item name="android:textSize">11sp</item>
     </style>
+    <style name="TwigTimePickerOverlay" parent="">
+        <item name="android:colorControlNormal">?attr/twigPrimaryText</item>
+    </style>
 </resources>

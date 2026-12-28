@@ -39,7 +39,7 @@ object FileInfo {
         val unixEdits: Map<UnixField, Long> = emptyMap(),
     )
     enum class UnixField(val label: Int) {
-        PERMISSIONS(R.string.info_permissions), UID(R.string.info_uid), GID(R.string.info_gid),
+        MODIFIED(R.string.info_modified), PERMISSIONS(R.string.info_permissions), UID(R.string.info_uid), GID(R.string.info_gid),
     }
 
     data class Details(val sections: List<Section>, val error: String? = null)
@@ -206,7 +206,18 @@ object FileInfo {
         if (modified > 0) rows += s(ctx, R.string.info_modified) to Format.time(modified, ctx)
         if (trash == null) rows += s(ctx, R.string.info_writable) to
             s(ctx, if (file.isWritable) R.string.info_yes else R.string.info_no)
-        return Section(s(ctx, R.string.info_section_basic), rows)
+        val edits = if (includeContents && modified > 0 && !file.isSymbolicLink && unix?.isSymbolicLink != true &&
+            supportsTimeEdit(file)) mapOf(UnixField.MODIFIED to modified) else emptyMap()
+        return Section(s(ctx, R.string.info_section_basic), rows, unixEdits = edits)
+    }
+
+    internal fun supportsTimeEdit(file: XFile): Boolean {
+        if (file.isSymbolicLink) return false
+        return when (val fs = FsRegistry.of(file)) {
+            is LocalFileSystem -> fs.supportsTimeEdit(file)
+            is SftpFileSystem, is com.twig.fs.network.FtpFileSystem, is com.twig.fs.smb.Smb1FileSystem -> true
+            else -> false
+        }
     }
 
     private fun supportsUnix(file: XFile): Boolean = file.unixMode != null || file.scheme == "file" ||

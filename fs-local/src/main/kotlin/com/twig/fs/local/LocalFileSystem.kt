@@ -472,6 +472,8 @@ class LocalFileSystem(
         return !parent.canRead()
     }
 
+    fun supportsTimeEdit(file: XFile): Boolean = documents(file) == null && readLink(file.path) == null
+
     override fun setModifiedTime(file: XFile, time: Long): Boolean {
         documents(file)?.let { return it.setModifiedTime(file, time) }
         if (file.isSymbolicLink || readLink(file.path) != null) return false
