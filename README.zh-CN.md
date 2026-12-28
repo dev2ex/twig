@@ -4,7 +4,9 @@
 
 <h1 align="center">Twig</h1>
 
-<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
+[隐私政策 · Privacy Policy](/twig/privacy/)
+
+<p align="center"><a href="/twig/">English</a> · <strong>简体中文</strong></p>
 
 一个体积优先的双面板 Android 文件管理器:所有来源都在同一棵树里就地展开,而不是各自
 一个要「进去」的界面。原生 Kotlin + XML View,不引入 Material 库,依赖压到最低。
@@ -233,7 +235,7 @@ Jellyfin/Emby 媒体库都就地展开。两侧可以放不同来源:把 SMB 上
 - **路径按钮：** 点击地址栏展开祖先路径按钮，点击父目录可显示其直接子项。祖先滚出屏幕后，自动树缩进回收横向空间。显示设置可隐藏工具栏或单面板地址栏，也可将地址栏放在文件列表底部。
 - **更多存储入口：** 内部存储与可移动存储可隐藏及排序；可用时，额外的共享配置文件存储入口显示在主存储旁。
 - **文件索引与即时搜索：** 长按支持的目录，选择「生成索引」。在树中的「索引」下浏览已保存的索引，来源离线时也可查看；属性和空间占用可复用完整索引。长按搜索可边输入边搜索索引文件名及系统媒体库，按文件库和类型筛选；输入为空时显示最近加入的媒体。也可从 Twig 的启动器快捷方式打开搜索。
-- **服务器端索引：** [twig-index](tools/twig-index/README.md) 是独立的 Rust 命令行工具，可在服务器扫描目录并生成 `.twigindex.db`，无需 Android SDK 或数据库服务。构建后运行 `twig-index /srv/media`，再在 Twig 中长按该目录选择「导入索引」。[twig-index 使用指南](tools/twig-index/README.md)介绍 ARM64 构建、定时更新，以及终端浏览、搜索和空间占用工具。
+- **服务器端索引：** [twig-index](tools/twig-index//twig/) 是独立的 Rust 命令行工具，可在服务器扫描目录并生成 `.twigindex.db`，无需 Android SDK 或数据库服务。构建后运行 `twig-index /srv/media`，再在 Twig 中长按该目录选择「导入索引」。[twig-index 使用指南](tools/twig-index//twig/)介绍 ARM64 构建、定时更新，以及终端浏览、搜索和空间占用工具。
 - **SQLite：** 在树内浏览表与视图，搜索和筛选记录，查看 BLOB 并导出 CSV。支持编辑本地表记录和确认后执行 SQL 修改。来源及大小限制见 [SQLite 浏览说明](docs/sqlite-browser.md)。
 - **一棵完整的树。** 顶级节点包括内部存储、根目录、私有空间、可移动存储、回收站、
   局域网(SMB)、FTP、SSH、WebDAV、S3、NFS、媒体服务器、文档树、收藏、网站和已安装应用。
