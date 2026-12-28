@@ -546,6 +546,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">Информация об изображении</string>
+    <string name="remove_exif">Удалить EXIF</string>
     <string name="file_info">Свойства</string>
     <string name="info_loading">Загрузка…</string>
     <string name="info_failed">Не удалось прочитать</string>

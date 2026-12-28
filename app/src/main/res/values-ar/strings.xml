@@ -545,6 +545,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">معلومات الصورة</string>
+    <string name="remove_exif">إزالة EXIF</string>
     <string name="file_info">الخصائص</string>
     <string name="info_loading">جارٍ التحميل…</string>
     <string name="info_failed">فشلت القراءة</string>

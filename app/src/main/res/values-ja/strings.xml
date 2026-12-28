@@ -545,6 +545,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">画像情報</string>
+    <string name="remove_exif">EXIF を削除</string>
     <string name="file_info">プロパティ</string>
     <string name="info_loading">読み込み中…</string>
     <string name="info_failed">読み取りに失敗</string>

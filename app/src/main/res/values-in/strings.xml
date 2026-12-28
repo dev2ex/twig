@@ -529,6 +529,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">Info gambar</string>
+    <string name="remove_exif">Hapus EXIF</string>
     <string name="file_info">Properti</string>
     <string name="info_loading">Memuat…</string>
     <string name="info_failed">Gagal membaca</string>

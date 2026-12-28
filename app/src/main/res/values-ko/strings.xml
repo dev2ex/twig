@@ -545,6 +545,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">이미지 정보</string>
+    <string name="remove_exif">EXIF 삭제</string>
     <string name="file_info">속성</string>
     <string name="info_loading">불러오는 중…</string>
     <string name="info_failed">읽기 실패</string>

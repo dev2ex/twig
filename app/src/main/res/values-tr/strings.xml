@@ -540,6 +540,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">Görüntü bilgisi</string>
+    <string name="remove_exif">EXIF’i kaldır</string>
     <string name="file_info">Özellikler</string>
     <string name="info_loading">Yükleniyor…</string>
     <string name="info_failed">Okunamadı</string>

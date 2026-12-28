@@ -533,6 +533,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">Informations sur l’image</string>
+    <string name="remove_exif">Supprimer les EXIF</string>
     <string name="file_info">Propriétés</string>
     <string name="info_loading">Chargement…</string>
     <string name="info_failed">Échec de lecture</string>

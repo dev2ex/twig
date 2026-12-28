@@ -548,6 +548,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">图片信息</string>
+    <string name="remove_exif">移除 EXIF</string>
     <string name="file_info">属性</string>
     <string name="info_loading">读取中…</string>
     <string name="info_failed">读取失败</string>

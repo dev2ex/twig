@@ -1,6 +1,9 @@
 package com.twig.app.ui.player
 
 import android.app.Activity
+import android.widget.Toast
+import com.twig.app.ui.JpegExif
+import java.io.File
 import android.content.Context
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
@@ -14,7 +17,7 @@ import com.twig.app.ui.showNameInput
 
 /** Shared dialogs for the music UI: track info / share / send to playlist (new playlist allowed).
  *  [showInfo] is source-independent (content comes entirely from [FileInfo]); the image viewer
- *  also reuses it, only the title differs. */
+ *  also reuses it for image metadata. */
 object MusicDialogs {
 
     fun showInfo(activity: Activity, file: XFile, titleRes: Int = R.string.music_info) {
@@ -31,7 +34,13 @@ object MusicDialogs {
             .setTitle(titleRes)
             .setMessage(R.string.info_loading)
             .setPositiveButton(android.R.string.ok, null)
-            .show()
+            .create()
+        if (titleRes == R.string.image_info) {
+            dialog.setButton(AlertDialog.BUTTON_NEUTRAL, activity.getString(R.string.remove_exif), null as android.content.DialogInterface.OnClickListener?)
+        }
+        dialog.show()
+        val remove = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+        remove?.visibility = android.view.View.GONE
         val closed = java.util.concurrent.atomic.AtomicBoolean(false)
         dialog.setOnDismissListener { closed.set(true) }
         fun render(details: FileInfo.Details) = details.sections.joinToString("\n\n") { s ->
@@ -48,9 +57,38 @@ object MusicDialogs {
                 // Show listing information before the selected file's full media probe finishes.
                 runCatching { FileInfo.initial(activity, file) }.getOrNull()?.let { update(render(it)) }
             }
+            if (titleRes == R.string.image_info && file?.scheme == "file") {
+                val source = File(file.path)
+                if (runCatching { JpegExif.available(source) }.getOrDefault(false)) {
+                    activity.runOnUiThread {
+                        if (dialog.isShowing && remove != null) {
+                            remove.visibility = android.view.View.VISIBLE
+                            remove.setOnClickListener {
+                                dialog.dismiss()
+                                confirmRemoval(activity, source)
+                            }
+                        }
+                    }
+                }
+            }
             val details = file?.let { runCatching { FileInfo.load(activity, it) }.getOrNull() }
             update(details?.let(::render) ?: file?.name ?: activity.getString(R.string.music_export_source_missing, name))
         }.apply { isDaemon = true }.start()
+    }
+
+    private fun confirmRemoval(activity: Activity, source: File) {
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.remove_exif)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                Thread {
+                    val result = runCatching { JpegExif.remove(source) }
+                    activity.runOnUiThread {
+                        val message = if (result.isSuccess) R.string.msg_done else R.string.err_operation_failed
+                        Toast.makeText(activity.applicationContext, message, Toast.LENGTH_SHORT).show()
+                    }
+                }.start()
+            }.show()
     }
 
     /**

@@ -130,6 +130,11 @@ The text overlay keeps an 8 dp minimum gap above the viewport bottom or visible 
 In best-fit mode its bottom edge can extend at most 1.2 subtitle line heights
 below the picture. This follows the current font size and scale.
 
+Image info offers Remove EXIF for writable local JPEGs with an EXIF APP1 segment.
+After confirmation, replace the original via a sibling temporary file without
+recompressing pixels. Keep only non-default EXIF orientation to preserve rotation and mirroring. XMP and
+other non-EXIF metadata remain.
+
 When paging or playing a slideshow, the image viewer reapplies the current double-tap
 zoom mode (fit, fill, or actual size) to each image. The new image is centered and
 its scale is calculated from its own dimensions, independent of the previous image's

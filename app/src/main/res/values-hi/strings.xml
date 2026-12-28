@@ -545,6 +545,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">छवि की जानकारी</string>
+    <string name="remove_exif">EXIF हटाएँ</string>
     <string name="file_info">गुण</string>
     <string name="info_loading">लोड हो रहा है…</string>
     <string name="info_failed">पढ़ना विफल</string>

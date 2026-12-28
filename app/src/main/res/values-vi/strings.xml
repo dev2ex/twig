@@ -543,6 +543,7 @@
 
     <!-- File info card (FileInfo) -->
     <string name="image_info">Thông tin ảnh</string>
+    <string name="remove_exif">Xóa EXIF</string>
     <string name="file_info">Thuộc tính</string>
     <string name="info_loading">Đang tải…</string>
     <string name="info_failed">Đọc thất bại</string>
