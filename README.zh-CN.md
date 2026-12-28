@@ -1,8 +1,20 @@
+---
+title: Twig
+description: Open-source dual-pane Android file manager for local files, Google Drive and network storage.
+---
 <p align="center">
   <img src="docs/img/logo.png" width="120" alt="">
 </p>
 
 <h1 align="center">Twig</h1>
+
+Twig 是由 dev2ex 开发的开源 Android 文件管理器。你可以在双窗格中并排浏览文件夹、比较目录，在手机和远程存储之间复制或移动文件。管理本地文件无需 Google 账号。
+
+## Twig 如何使用 Google 云端硬盘
+
+你可以自行选择是否连接 Google 云端硬盘。授权后，Twig 使用 Google Drive API 列出文件和文件夹、读取文件信息并预览已有文件。你可以把文档下载到手机，将文件夹上传到云端，或在云端重命名、移动和删除文件。这些操作会作用于你连接的账号。
+
+Twig 仅将 Google API 用于文件管理，不使用这些接口通过 AI 生成或修改图片，也不使用这些接口制作或传播未经当事人同意的 AI 生成私密影像（AI NCII）。
 
 [隐私政策 · Privacy Policy](/twig/privacy/) · [Terms of Service · 服务条款](/twig/terms/)
 

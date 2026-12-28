@@ -16,6 +16,8 @@ Use Twig only with files, devices and services you have permission to access. Re
 
 When you connect Google Drive or another service, that provider’s terms also apply. Review the permissions you grant. You can revoke Google access through [Google Account connections](https://myaccount.google.com/connections). Revoking access does not undo completed transfers or deletions. See our [Privacy Policy](/twig/privacy/) for how Twig handles data.
 
+Using Twig with Google APIs to create or distribute AI-generated intimate imagery of anyone without their consent is prohibited.
+
 ### Protecting your files
 
 Check the source, destination and sharing permissions before you confirm an operation. Moving, overwriting, synchronizing or deleting files can permanently change local or remote data. Keep independent backups of important files and protect your device and credentials.
@@ -41,6 +43,8 @@ For questions about these terms, [contact dev2ex on GitHub](https://github.com/d
 请仅访问你有权使用的文件、设备和服务，遵守适用法律并尊重他人权利。你保留对自己文件的权利，并自行选择连接哪些账号、执行哪些操作。
 
 连接 Google 云端硬盘或其他服务时，相应服务商的条款也适用。请仔细查看授予的权限。你可以在 [Google 账号关联页面](https://myaccount.google.com/connections)撤销授权。撤销授权不会撤回已完成的传输或恢复已删除的文件。有关数据处理方式，请查阅[隐私政策](/twig/privacy/)。
+
+禁止通过 Twig 使用 Google API 制作或传播未经当事人同意的 AI 生成私密影像。
 
 ### 文件保护
 
