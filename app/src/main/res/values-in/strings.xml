@@ -797,6 +797,7 @@
     <string name="share_stop">Hentikan</string>
     <string name="share_stopped">Berbagi dihentikan</string>
     <string name="share_copy_address">Salin alamat</string>
+    <string name="share_copy_invite">Salin tautan tanpa login</string>
     <string name="share_copied">Alamat disalin</string>
     <string name="share_address_more">Juga dapat diakses di: %s</string>
     <string name="share_mode_readonly">hanya baca</string>

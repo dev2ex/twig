@@ -828,6 +828,7 @@
     <string name="share_stop">停止共享</string>
     <string name="share_stopped">已停止共享</string>
     <string name="share_copy_address">複製地址</string>
+    <string name="share_copy_invite">複製免登入連結</string>
     <string name="share_copied">地址已複製</string>
     <string name="share_address_more">其他地址:%s</string>
     <string name="share_mode_readonly">只讀</string>

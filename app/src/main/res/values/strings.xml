@@ -888,6 +888,7 @@
     <string name="share_stop">Stop</string>
     <string name="share_stopped">Sharing stopped</string>
     <string name="share_copy_address">Copy address</string>
+    <string name="share_copy_invite">Copy login-free link</string>
     <string name="share_copied">Address copied</string>
     <string name="share_address_more">Also reachable at: %s</string>
     <string name="share_status">%1$s · %2$s · %3$s</string>

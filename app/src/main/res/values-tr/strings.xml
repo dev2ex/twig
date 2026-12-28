@@ -817,6 +817,7 @@
     <string name="share_stop">Durdur</string>
     <string name="share_stopped">Paylaşım durdu</string>
     <string name="share_copy_address">Adresi kopyala</string>
+    <string name="share_copy_invite">Giriş gerektirmeyen bağlantıyı kopyala</string>
     <string name="share_copied">Adres kopyalandı</string>
     <string name="share_address_more">Şuradan da erişilebilir: %s</string>
     <string name="share_mode_readonly">salt okunur</string>

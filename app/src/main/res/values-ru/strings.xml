@@ -826,6 +826,7 @@
     <string name="share_stop">Стоп</string>
     <string name="share_stopped">Шаринг остановлен</string>
     <string name="share_copy_address">Копировать адрес</string>
+    <string name="share_copy_invite">Скопировать ссылку без входа</string>
     <string name="share_copied">Адрес скопирован</string>
     <string name="share_address_more">Также доступно: %s</string>
     <string name="share_mode_readonly">только для чтения</string>

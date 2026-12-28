@@ -821,6 +821,7 @@
     <string name="share_stop">Dừng</string>
     <string name="share_stopped">Đã dừng chia sẻ</string>
     <string name="share_copy_address">Sao chép địa chỉ</string>
+    <string name="share_copy_invite">Sao chép liên kết không cần đăng nhập</string>
     <string name="share_copied">Đã sao chép địa chỉ</string>
     <string name="share_address_more">Cũng truy cập được tại: %s</string>
     <string name="share_mode_readonly">chỉ đọc</string>

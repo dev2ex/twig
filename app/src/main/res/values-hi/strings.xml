@@ -825,6 +825,7 @@
     <string name="share_stop">रोकें</string>
     <string name="share_stopped">साझाकरण रुका</string>
     <string name="share_copy_address">पता कॉपी करें</string>
+    <string name="share_copy_invite">बिना लॉगिन वाला लिंक कॉपी करें</string>
     <string name="share_copied">पता कॉपी हुआ</string>
     <string name="share_address_more">इस पते पर भी उपलब्ध: %s</string>
     <string name="share_mode_readonly">केवल पढ़ने योग्य</string>

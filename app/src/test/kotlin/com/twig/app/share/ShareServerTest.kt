@@ -133,6 +133,30 @@ class ShareServerTest {
     // ---- Reads ----
 
     @Test
+    fun browserInvitationExpiresWithServer() {
+        start(password = "secret")
+        val path = requireNotNull(server?.inviteUrl(""))
+        assertTrue(Regex("/[?]invite=[A-Za-z0-9_-]{12}").matches(path))
+        assertEquals(401, request("GET", "/").status)
+        assertEquals(401, request("GET", path + "x").status)
+        val login = request("GET", path)
+        assertEquals(303, login.status)
+        assertEquals("/", login.headers["location"])
+        val cookie = login.headers.getValue("set-cookie").substringBefore(';')
+        val session = cookie.removePrefix("twig_share=")
+        assertTrue(Regex("[A-Za-z0-9_-]{22}").matches(session))
+        val headers = listOf("Cookie: other=1; $cookie")
+        assertEquals(200, request("GET", "/", headers).status)
+        assertEquals("hello world", request("GET", "/hello.txt", headers).text)
+        assertEquals(401, request("DELETE", "/hello.txt", headers).status)
+
+        server?.stop()
+        start(password = "secret")
+        assertEquals(401, request("GET", path).status)
+        assertEquals(401, request("GET", "/", headers).status)
+    }
+
+    @Test
     fun `the directory listing page opens`() {
         start()
         val r = request("GET", "/")

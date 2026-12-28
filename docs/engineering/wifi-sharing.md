@@ -20,6 +20,15 @@ bars), and the shared scope defaults to the green-highlighted
 entry point sits next to the file tree and the location was already chosen before the
 dialog opened. The configuration dialog has a close icon. While sharing is active,
 the status dialog uses a down chevron to dismiss it while sharing continues.
+Password-protected LAN sessions offer a browser invitation on the primary address.
+Anyone with the link gets the current share permissions. After Host validation, a
+root GET exchanges the random invitation for a separate HttpOnly session cookie
+and redirects to a clean root. Only GET/HEAD and CSRF-checked POST use the cookie.
+The link ends in `/?invite=<token>` with 9 random bytes encoded as 12 Base64url characters.
+The cookie uses 16 random bytes encoded as 22 unpadded Base64url characters.
+Both secrets live in the server instance and expire on restart. HTTP carries them
+in cleartext, so use this on trusted networks.
+
 A few settled decisions:
 - **Read-only by default**. Each output has its own switch. LAN write checks run through
   `ShareHandler.requireWrite` in one place, not scattered across handlers.

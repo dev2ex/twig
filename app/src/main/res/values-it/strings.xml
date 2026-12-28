@@ -806,6 +806,7 @@
     <string name="share_stop">Ferma</string>
     <string name="share_stopped">Condivisione interrotta</string>
     <string name="share_copy_address">Copia indirizzo</string>
+    <string name="share_copy_invite">Copia link senza accesso</string>
     <string name="share_copied">Indirizzo copiato</string>
     <string name="share_address_more">Accessibile anche su: %s</string>
     <string name="share_mode_readonly">sola lettura</string>

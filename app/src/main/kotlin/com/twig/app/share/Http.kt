@@ -10,6 +10,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -140,6 +141,7 @@ class HttpResponder(private val out: OutputStream) {
             302 -> "Found"
             304 -> "Not Modified"
             400 -> "Bad Request"
+            303 -> "See Other"
             401 -> "Unauthorized"
             403 -> "Forbidden"
             404 -> "Not Found"
@@ -199,6 +201,28 @@ class HttpServer(
             // away at a glance
             return v.trim() == expected
         }
+    }
+
+    // Separate secrets so a browser cookie cannot recreate the invitation URL.
+    private val random by lazy { SecureRandom() }
+
+    private fun newToken(byteCount: Int): String {
+        val bytes = ByteArray(byteCount)
+        random.nextBytes(bytes)
+        return android.util.Base64.encodeToString(
+            bytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
+        )
+    }
+
+    private val invite by lazy { newToken(9) }
+    private val sessionCookie by lazy { "twig_share=" + newToken(16) }
+
+    internal fun inviteUrl(address: String): String? =
+        if (auth != null) "$address/?invite=$invite" else null
+
+    private fun hasSession(req: HttpRequest): Boolean {
+        if (req.method !in listOf("GET", "HEAD", "POST")) return false
+        return req.header("cookie")?.split(';')?.any { it.trim() == sessionCookie } == true
     }
 
     @Volatile private var server: ServerSocket? = null
@@ -292,7 +316,16 @@ class HttpServer(
                 if (!LanPolicy.allowedHost(req.header("host"))) {
                     // Before auth: a DNS-rebound page must not even get to try credentials.
                     res.sendText(403, "Host not allowed; open this share by its IP address")
-                } else if (auth != null && !auth.accepts(req.header("authorization"))) {
+                } else if (auth != null && req.method == "GET" && req.path == "/" &&
+                    req.query.size == 1 && req.query["invite"] == invite
+                ) {
+                    res.send(303, extra = listOf(
+                        "Location: /",
+                        "Set-Cookie: $sessionCookie; Path=/; HttpOnly; SameSite=Lax",
+                        "Cache-Control: no-store",
+                        "Referrer-Policy: no-referrer",
+                    ))
+                } else if (auth != null && !auth.accepts(req.header("authorization")) && !hasSession(req)) {
                     res.send(
                         401, "text/plain; charset=utf-8", "Unauthorized".toByteArray(),
                         listOf("WWW-Authenticate: Basic realm=\"Twig\", charset=\"UTF-8\""),

@@ -812,6 +812,7 @@
     <string name="share_stop">Detener</string>
     <string name="share_stopped">Uso compartido detenido</string>
     <string name="share_copy_address">Copiar dirección</string>
+    <string name="share_copy_invite">Copiar enlace sin inicio de sesión</string>
     <string name="share_copied">Dirección copiada</string>
     <string name="share_address_more">También disponible en: %s</string>
     <string name="share_mode_readonly">solo lectura</string>

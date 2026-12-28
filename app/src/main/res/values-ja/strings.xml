@@ -825,6 +825,7 @@
     <string name="share_stop">停止</string>
     <string name="share_stopped">共有を停止しました</string>
     <string name="share_copy_address">アドレスをコピー</string>
+    <string name="share_copy_invite">ログイン不要のリンクをコピー</string>
     <string name="share_copied">アドレスをコピーしました</string>
     <string name="share_address_more">次のアドレスからも接続できます：%s</string>
     <string name="share_mode_readonly">読み取り専用</string>

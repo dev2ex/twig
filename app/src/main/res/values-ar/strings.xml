@@ -825,6 +825,7 @@
     <string name="share_stop">إيقاف</string>
     <string name="share_stopped">توقفت المشاركة</string>
     <string name="share_copy_address">نسخ العنوان</string>
+    <string name="share_copy_invite">نسخ رابط الدخول دون كلمة مرور</string>
     <string name="share_copied">تم نسخ العنوان</string>
     <string name="share_address_more">متاح أيضا عبر: %s</string>
     <string name="share_mode_readonly">للقراءة فقط</string>

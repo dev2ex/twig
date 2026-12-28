@@ -825,6 +825,7 @@
     <string name="share_stop">중지</string>
     <string name="share_stopped">공유 중지됨</string>
     <string name="share_copy_address">주소 복사</string>
+    <string name="share_copy_invite">로그인 없이 접속할 링크 복사</string>
     <string name="share_copied">주소 복사됨</string>
     <string name="share_address_more">다음 주소에서도 접근 가능: %s</string>
     <string name="share_mode_readonly">읽기 전용</string>

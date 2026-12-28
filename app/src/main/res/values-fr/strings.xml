@@ -800,6 +800,7 @@
     <string name="share_stop">Arrêter</string>
     <string name="share_stopped">Partage arrêté</string>
     <string name="share_copy_address">Copier l’adresse</string>
+    <string name="share_copy_invite">Copier le lien sans authentification</string>
     <string name="share_copied">Adresse copiée</string>
     <string name="share_address_more">Aussi accessible à : %s</string>
     <string name="share_mode_readonly">lecture seule</string>

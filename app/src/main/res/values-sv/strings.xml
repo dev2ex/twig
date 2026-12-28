@@ -389,6 +389,7 @@
     <string name="share_password">Lösenord (tomt = inget lösenord)</string>
     <string name="share_stopped">Utdelningen stoppades</string>
     <string name="share_copy_address">Kopiera adress</string>
+    <string name="share_copy_invite">Kopiera länk utan inloggning</string>
     <string name="share_auth_on">lösenordet är inställt</string>
     <string name="share_auth_off">inget lösenord</string>
     <string name="share_failed">Kunde inte starta utdelning: %s</string>

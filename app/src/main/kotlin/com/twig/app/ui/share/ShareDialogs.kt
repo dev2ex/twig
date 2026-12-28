@@ -74,6 +74,10 @@ object ShareDialogs {
             val urls = running.urls()
             val saf = running.safLabel(ctx)
             b.tvAddress.text = if (running.cfg.lan) urls.firstOrNull() ?: running.primaryUrl() else saf
+            running.server?.inviteUrl(b.tvAddress.text.toString())?.let { link ->
+                b.btnInvite.visibility = View.VISIBLE
+                b.btnInvite.setOnClickListener { copyToClipboard(ctx, link, sensitive = true) }
+            }
             if (urls.size > 1) {
                 b.tvAddressMore.visibility = View.VISIBLE
                 b.tvAddressMore.text = ctx.getString(
@@ -368,9 +372,15 @@ object ShareDialogs {
 
     // ---- Misc ----
 
-    private fun copyToClipboard(ctx: Context, text: String) {
+    private fun copyToClipboard(ctx: Context, text: String, sensitive: Boolean = false) {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("twig", text))
+        val clip = ClipData.newPlainText("twig", text)
+        if (sensitive && Build.VERSION.SDK_INT >= 24) {
+            clip.description.extras = android.os.PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+        }
+        cm.setPrimaryClip(clip)
         Toast.makeText(ctx, R.string.share_copied, Toast.LENGTH_SHORT).show()
     }
 

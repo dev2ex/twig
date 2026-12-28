@@ -798,6 +798,7 @@
     <string name="share_stop">Stoppen</string>
     <string name="share_stopped">Freigabe beendet</string>
     <string name="share_copy_address">Adresse kopieren</string>
+    <string name="share_copy_invite">Link ohne Anmeldung kopieren</string>
     <string name="share_copied">Adresse kopiert</string>
     <string name="share_address_more">Auch erreichbar unter: %s</string>
     <string name="share_mode_readonly">schreibgeschützt</string>
