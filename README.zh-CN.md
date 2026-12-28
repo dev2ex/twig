@@ -4,7 +4,7 @@
 
 <h1 align="center">Twig</h1>
 
-[隐私政策 · Privacy Policy](/twig/privacy/)
+[隐私政策 · Privacy Policy](/twig/privacy/) · [Terms of Service · 服务条款](/twig/terms/)
 
 <p align="center"><a href="/twig/">English</a> · <strong>简体中文</strong></p>
 

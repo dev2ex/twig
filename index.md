@@ -4,7 +4,7 @@
 
 <h1 align="center">Twig</h1>
 
-[Privacy Policy · 隐私政策](/twig/privacy/)
+[Privacy Policy · 隐私政策](/twig/privacy/) · [Terms of Service · 服务条款](/twig/terms/)
 
 Twig is an Android file manager. With a connected Google Drive account, you can browse folders, preview files and transfer files between Drive and your device.
 
