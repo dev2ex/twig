@@ -63,6 +63,8 @@ class PdfStripView @JvmOverloads constructor(
 
     /** Single tap — the activity uses it to toggle its chrome. */
     var onTap: (() -> Unit)? = null
+    internal var slidingToolbar: SlidingToolbar? = null
+    private var draggingToolbar = false
     internal var onCommentTap: ((PdfComment) -> Unit)? = null
     internal var onCommentsChanged: (() -> Unit)? = null
     private var tapGeneration = 0
@@ -704,6 +706,10 @@ class PdfStripView @JvmOverloads constructor(
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             when (scrollAxis.update(dx, dy)) {
                 ScrollAxisLock.Axis.VERTICAL -> {
+                    if (e2.pointerCount == 1 && slidingToolbar != null) {
+                        draggingToolbar = true
+                        slidingToolbar?.drag(-dy, scrollFraction() < 1f && scrollable())
+                    }
                     ty -= dy
                     if (pageMode) crossPageIfPastEdge(dy)
                 }
@@ -780,6 +786,10 @@ class PdfStripView @JvmOverloads constructor(
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragHandle = 0
             }
             return true
+        }
+        if (draggingToolbar && event.actionMasked != MotionEvent.ACTION_MOVE) {
+            draggingToolbar = false
+            slidingToolbar?.release(scrollFraction() > 0f)
         }
         scaleGesture.onTouchEvent(event)
         if (!scaleGesture.isInProgress) gesture.onTouchEvent(event)

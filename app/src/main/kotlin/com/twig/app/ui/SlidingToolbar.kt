@@ -29,6 +29,7 @@ internal class SlidingToolbar(private val bar: View) {
     }
 
     fun show() = settle(0)
+    fun hide() = settle(-bar.height)
 
     fun reset() {
         animator?.cancel()

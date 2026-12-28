@@ -112,6 +112,7 @@ class PdfViewerActivity : TwigActivity() {
             }
         }
         b.strip.pageMode = Prefs.pdfPageMode(this)
+        b.strip.slidingToolbar = SlidingToolbar(b.toolbar)
         b.strip.onTap = { toggleChrome() }
         b.strip.onCommentTap = { showComment(it) }
         b.strip.onCommentsChanged = { updateCommentAction() }
@@ -405,8 +406,8 @@ class PdfViewerActivity : TwigActivity() {
     }
 
     private fun toggleChrome() {
-        val show = b.toolbar.visibility != View.VISIBLE
-        b.toolbar.visibility = if (show) View.VISIBLE else View.GONE
+        val bar = b.strip.slidingToolbar ?: return
+        if (bar.collapsed) bar.show() else bar.hide()
     }
 
     override fun onDestroy() {

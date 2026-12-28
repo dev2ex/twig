@@ -16,6 +16,10 @@ The default text route also recognizes formats such as vCard (`.vcf`), iCalendar
 such as `README`, `Dockerfile` and `.editorconfig` skip extensionless content
 sniffing. Saved default apps take precedence.
 
+Vertical PDF drags slide the floating toolbar out of view when reading forward
+and bring it back when scrolling up. Tapping the page toggles the toolbar. The
+page strip keeps its viewport size throughout the gesture.
+
 On Android 15 and later, the built-in PDF viewer requests text and highlight
 annotations from the platform renderer for page previews, zoom tiles and
 content-width detection. Annotation coverage depends on the platform renderer.
