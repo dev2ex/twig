@@ -86,6 +86,7 @@
     <string name="action_theme">Thème</string>
     <string name="action_language">Langue</string>
     <string name="language_system">Langue du système</string>
+    <string name="settings_group_list_thumbs">Regrouper les miniatures</string>
     <string name="action_view_mode">Affichage</string>
     <string name="action_thumbs">Miniatures</string>
     <string name="view_mode_compact">Liste · Compacte</string>

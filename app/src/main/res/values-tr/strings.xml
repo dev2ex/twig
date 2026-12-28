@@ -88,6 +88,7 @@
     <string name="action_theme">Tema</string>
     <string name="action_language">Dil</string>
     <string name="language_system">Sistem dili</string>
+    <string name="settings_group_list_thumbs">Küçük resimleri grupla</string>
     <string name="action_view_mode">Görünüm</string>
     <string name="action_thumbs">Küçük resimler</string>
     <string name="view_mode_compact">Liste · Kompakt</string>

@@ -568,6 +568,11 @@ object Prefs {
         sp(ctx).edit().putBoolean("auto_next_ep", on).apply()
     }
 
+    fun groupListThumbs(ctx: Context): Boolean = sp(ctx).getBoolean("group_list_thumbs", true)
+    fun setGroupListThumbs(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean("group_list_thumbs", on).apply()
+    }
+
     fun thumbs(ctx: Context): Boolean = sp(ctx).getBoolean("thumbs_on", false)
 
     fun setThumbs(ctx: Context, on: Boolean) {
@@ -767,7 +772,7 @@ object Prefs {
     /** Signature of preferences that affect main UI layout; when it changes after
      * returning from settings, MainActivity recreates. */
     fun uiSignature(ctx: Context): String = listOf(
-        palette(ctx), density(ctx), textSize(ctx), thumbs(ctx), thumbsGrid(ctx), thumbsGridNames(ctx), gridCell(ctx), thumbsPlaybackProgress(ctx),
+        palette(ctx), density(ctx), textSize(ctx), thumbs(ctx), groupListThumbs(ctx), thumbsGrid(ctx), thumbsGridNames(ctx), gridCell(ctx), thumbsPlaybackProgress(ctx),
         showHidden(ctx), currentUserInternalStorageOnly(ctx), rowDivider(ctx), autoTreeIndent(ctx), allowMultipleExpandedNodes(ctx), paneLayout(ctx), tapRowToSelect(ctx), sniffTypes(ctx), dateFormat(ctx), folderCounts(ctx), folderCountsLocalOnly(ctx), unixPermissions(ctx), unixPermissionsOctal(ctx), trashEnabled(ctx), toolbarAtBottom(ctx), hideTitleBarPortrait(ctx), hidePathBarSinglePane(ctx), pathBarAtBottom(ctx),
     ).joinToString(",")
 

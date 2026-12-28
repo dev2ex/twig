@@ -90,6 +90,7 @@
     <string name="action_theme">المظهر</string>
     <string name="action_language">اللغة</string>
     <string name="language_system">لغة النظام</string>
+    <string name="settings_group_list_thumbs">تجميع المصغرات</string>
     <string name="action_view_mode">العرض</string>
     <string name="action_thumbs">المصغرات</string>
     <string name="view_mode_compact">قائمة · مضغوطة</string>

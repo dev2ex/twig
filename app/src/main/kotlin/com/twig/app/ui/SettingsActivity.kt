@@ -324,6 +324,11 @@ class SettingsActivity : TwigActivity() {
             get = { Prefs.thumbsGrid(this) },
             set = { Prefs.setThumbsGrid(this, it) },
         )
+        switchRow(
+            getString(R.string.settings_group_list_thumbs), null,
+            get = { Prefs.groupListThumbs(this) },
+            set = { Prefs.setGroupListThumbs(this, it) },
+        )
         // Cell size, not column count: the column count is this divided into the pane's width, so one tier
         // reads the same on a phone and on a tablet. Settings page only -- it is set once, and the top-bar
         // menu is reserved for what gets flipped several times a day.

@@ -91,6 +91,7 @@
     <string name="action_theme">主题</string>
     <string name="action_language">语言</string>
     <string name="language_system">跟随系统</string>
+    <string name="settings_group_list_thumbs">缩略图分组</string>
     <string name="action_view_mode">视图</string>
     <string name="action_thumbs">缩略图</string>
     <string name="view_mode_compact">列表 · 紧凑</string>

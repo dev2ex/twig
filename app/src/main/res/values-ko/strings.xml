@@ -90,6 +90,7 @@
     <string name="action_theme">테마</string>
     <string name="action_language">언어</string>
     <string name="language_system">시스템 설정 따르기</string>
+    <string name="settings_group_list_thumbs">미리보기 그룹화</string>
     <string name="action_view_mode">보기</string>
     <string name="action_thumbs">미리보기</string>
     <string name="view_mode_compact">목록 · 간결하게</string>

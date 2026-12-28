@@ -18,6 +18,8 @@ internal class PaneDirectoryViews(
     var sort = SortSpec.load(app)
     private var directoryViews = DirectoryViewStore.load(app)
     private var defaultGridMode = Prefs.thumbsGrid(app)
+    private var groupThumbs = Prefs.groupListThumbs(app)
+    private var thumbnails = Prefs.thumbs(app)
     // Only opaque directories need stored parent links; ordinary paths compute their own ancestors.
     private val directoryViewParents = HashMap<String, XFile>()
 
@@ -32,28 +34,25 @@ internal class PaneDirectoryViews(
         val nextSort = SortSpec.load(app)
         val nextViews = DirectoryViewStore.load(app)
         val nextGrid = Prefs.thumbsGrid(app)
-        if (sort == nextSort && directoryViews == nextViews && defaultGridMode == nextGrid) return false
+        val nextGrouping = Prefs.groupListThumbs(app)
+        val nextThumbs = Prefs.thumbs(app)
+        if (sort == nextSort && directoryViews == nextViews && defaultGridMode == nextGrid &&
+            groupThumbs == nextGrouping && thumbnails == nextThumbs) return false
         sort = nextSort
         directoryViews = nextViews
         defaultGridMode = nextGrid
+        groupThumbs = nextGrouping
+        thumbnails = nextThumbs
         return true
     }
 
     fun reload() {
         directoryViews = DirectoryViewStore.load(app)
         defaultGridMode = Prefs.thumbsGrid(app)
+        groupThumbs = Prefs.groupListThumbs(app)
+        thumbnails = Prefs.thumbs(app)
     }
 
-    /**
-     * Files that can produce a thumbnail are grouped right after directories, with
-     * the tree list and the grid treated alike — when thumbnails are on, image and
-     * text rows mixed together are hard to scan; grouping them feels more like a
-     * gallery. In grid mode this grouping still happens even with thumbnails off
-     * (cells show large icons then), otherwise cells and full-width rows mixed
-     * together would be even messier. When both are off (tree list + no thumbnails)
-     * we keep the original sort, matching the long-standing behavior. Compact list
-     * always keeps that sort and uses icon-sized thumbnails.
-     */
     fun sortList(dir: XFile?, server: XFile?, list: List<XFile>): List<XFile> {
         if (dir != null && (!dir.path.startsWith("/") || dir.path == "/")) list.forEach {
             if (it.isDir && it.scheme == dir.scheme && !it.path.startsWith("/")) {
@@ -73,14 +72,21 @@ internal class PaneDirectoryViews(
             else file.lastModified
         }
         val grid = view.gridMode ?: defaultGridMode
-        // Compact rows preserve the selected sort even with thumbnails enabled.
-        if (grid == 3 || (!Prefs.thumbs(app) && grid == 0)) return SortRules.sorted(list, cmp, null)
+        val groupMedia = when (grid) {
+            0 -> thumbnails && groupThumbs
+            1 -> true // Media cells would otherwise be interleaved with full-width rows.
+            2 -> groupThumbs
+            else -> false
+        }
+        if (!groupMedia && grid != 2) {
+            return SortRules.sorted(list, cmp, null)
+        }
         // Grid "All files" mode: archives, like directories, render as full expandable rows;
         // wedged between cells they'd split the grid, so they cluster at the start of the file group;
         // in other modes an archive is a normal row and doesn't deserve its own group.
         val archivesFirst = grid == 2
         return SortRules.sorted(list, cmp) { f ->
-            SortRules.groupOf(f.isDir, expandable(f), Thumbs.canThumb(f), archivesFirst, spec.filesFirst)
+            SortRules.groupOf(f.isDir, expandable(f), groupMedia && Thumbs.canThumb(f), archivesFirst, spec.filesFirst)
         }
     }
 

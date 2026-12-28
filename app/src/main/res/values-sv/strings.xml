@@ -63,6 +63,7 @@
     <string name="action_theme">Tema</string>
     <string name="action_language">Språk</string>
     <string name="language_system">Följ systemet</string>
+    <string name="settings_group_list_thumbs">Gruppera miniatyrbilder</string>
     <string name="action_view_mode">Vy</string>
     <string name="action_thumbs">Miniatyrbilder</string>
     <string name="theme_system">Följ systemet</string>

@@ -299,13 +299,12 @@ Grid view (independent of the thumbnail preference): the same RecyclerView switc
 a `GridLayoutManager` and mixes spans — ordinary rows take a full span, file cells take
 one column, and the column count adapts to the pane width / 96dp. Directories and
 expandable items (archives) always take a full row, and tree expansion logic is
-unchanged. Group sorting lives in `PaneDirectoryViews.sortFiles` and applies when the
-thumbnail master switch is on or grid view is on, except in List · Compact:
-the folder group follows the chosen position, and files are grouped as
-expandable archives (in the "All files" grid), files with thumbnail support, then
-other files, with the chosen sort inside each group. Archives get their own group only in the "All files" grid — there they are the
-only full-width row in a sea of cells, and leaving one in the middle would cut the grid
-in half.
+unchanged. In `PaneDirectoryViews.sortFiles`, Group thumbnails defaults to on and applies
+to the regular list with thumbnails enabled and to the All files grid even with
+thumbnail loading off. Turning it off mixes file types in the chosen sort order.
+The media grid always groups thumbnail cells together to avoid intervening full-width
+rows. The All files grid always places expandable archives first among files because
+they occupy full rows. Folder position follows the selected sort in every mode.
 
 List · Compact (view value `3`) keeps the selected file/folder sorting without media
 grouping. Thumbnails and directory covers stay in the regular square icon slot,

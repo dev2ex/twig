@@ -109,6 +109,7 @@
     <string name="language_sv" translatable="false">Svenska (Swedish)</string>
     <string name="language_tr" translatable="false">Türkçe (Turkish)</string>
     <string name="language_vi" translatable="false">Tiếng Việt (Vietnamese)</string>
+    <string name="settings_group_list_thumbs">Group thumbnails</string>
     <string name="action_view_mode">View</string>
     <string name="action_thumbs">Thumbnails</string>
     <string name="view_mode_compact">List · Compact</string>

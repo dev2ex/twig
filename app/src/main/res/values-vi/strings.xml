@@ -88,6 +88,7 @@
     <string name="action_theme">Giao diện</string>
     <string name="action_language">Ngôn ngữ</string>
     <string name="language_system">Theo hệ thống</string>
+    <string name="settings_group_list_thumbs">Nhóm hình thu nhỏ</string>
     <string name="action_view_mode">Chế độ xem</string>
     <string name="action_thumbs">Ảnh thu nhỏ</string>
     <string name="view_mode_compact">Danh sách · Thu gọn</string>

@@ -86,6 +86,7 @@
     <string name="action_theme">Tema</string>
     <string name="action_language">Bahasa</string>
     <string name="language_system">Ikuti sistem</string>
+    <string name="settings_group_list_thumbs">Kelompokkan thumbnail</string>
     <string name="action_view_mode">Tampilan</string>
     <string name="action_thumbs">Thumbnail</string>
     <string name="view_mode_compact">Daftar · Ringkas</string>

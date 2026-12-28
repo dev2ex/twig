@@ -90,6 +90,7 @@
     <string name="action_theme">थीम</string>
     <string name="action_language">भाषा</string>
     <string name="language_system">सिस्टम के अनुसार</string>
+    <string name="settings_group_list_thumbs">थंबनेल समूह में रखें</string>
     <string name="action_view_mode">दृश्य</string>
     <string name="action_thumbs">थंबनेल</string>
     <string name="view_mode_compact">सूची · संक्षिप्त</string>

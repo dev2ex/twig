@@ -89,6 +89,7 @@
     <string name="action_theme">テーマ</string>
     <string name="action_language">言語</string>
     <string name="language_system">システムに従う</string>
+    <string name="settings_group_list_thumbs">サムネイルをグループ化</string>
     <string name="action_view_mode">表示</string>
     <string name="action_thumbs">サムネイル</string>
     <string name="view_mode_compact">リスト · コンパクト</string>

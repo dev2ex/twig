@@ -90,6 +90,7 @@
     <string name="action_theme">Тема</string>
     <string name="action_language">Язык</string>
     <string name="language_system">Как в системе</string>
+    <string name="settings_group_list_thumbs">Группировать миниатюры</string>
     <string name="action_view_mode">Режим просмотра</string>
     <string name="action_thumbs">Миниатюры</string>
     <string name="view_mode_compact">Список · Компактный</string>
