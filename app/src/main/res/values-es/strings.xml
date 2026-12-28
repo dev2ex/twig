@@ -769,6 +769,9 @@
     <string name="viewer_save_as_utf8">Guardar como UTF-8</string>
     <string name="err_saved_but_rename_failed">Se escribió %1$s, pero falló renombrar a %2$s: %3$s</string>
     <string name="pdf_page_mode">Una página por pantalla</string>
+    <string name="epub_contents">Índice</string>
+    <string name="epub_prev">Capítulo anterior</string>
+    <string name="epub_next">Capítulo siguiente</string>
     <string name="pdf_open_failed">No se puede abrir este PDF</string>
     <string name="pdf_password">Contraseña del PDF</string>
     <string name="pdf_password_retry">La contraseña no se ha aceptado o el PDF usa un cifrado no compatible.</string>

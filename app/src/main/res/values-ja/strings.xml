@@ -782,6 +782,9 @@
     <string name="viewer_save_as_utf8">UTF-8で保存</string>
     <string name="err_saved_but_rename_failed">%1$s に書き込みましたが、%2$s への名前復元に失敗：%3$s</string>
     <string name="pdf_page_mode">1画面に1ページ</string>
+    <string name="epub_contents">目次</string>
+    <string name="epub_prev">前の章</string>
+    <string name="epub_next">次の章</string>
     <string name="pdf_open_failed">PDFを開けません</string>
     <string name="pdf_password">PDF のパスワード</string>
     <string name="pdf_password_retry">パスワードが正しくないか、PDF の暗号化方式に対応していません。</string>

@@ -844,6 +844,10 @@
     <string name="viewer_save_as_utf8">Save as UTF-8</string>
     <string name="err_saved_but_rename_failed">Wrote %1$s but renaming back to %2$s failed: %3$s</string>
     <string name="pdf_page_mode">One page per screen</string>
+    <string name="epub" translatable="false">EPUB</string>
+    <string name="epub_contents">Contents</string>
+    <string name="epub_prev">Previous chapter</string>
+    <string name="epub_next">Next chapter</string>
     <string name="pdf_open_failed">Cannot open this PDF</string>
     <string name="pdf_password">PDF password</string>
     <string name="pdf_password_retry">The password was not accepted, or this PDF uses unsupported encryption.</string>

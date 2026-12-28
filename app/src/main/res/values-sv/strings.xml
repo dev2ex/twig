@@ -525,4 +525,7 @@
     <string name="share_add_server_hint">Lägg först till en server av den här typen på huvudskärmen.</string>
     <string name="hex_input_invalid">Ange hela hexadecimala byte, t.ex. 00 FF 1A.</string>
     <string name="hex_input_too_long">Hexadecimal inmatning får innehålla högst 262 144 tecken.</string>
+    <string name="epub_contents">Innehåll</string>
+    <string name="epub_prev">Föregående kapitel</string>
+    <string name="epub_next">Nästa kapitel</string>
 </resources>

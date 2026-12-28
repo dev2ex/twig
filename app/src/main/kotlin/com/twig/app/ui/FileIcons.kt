@@ -86,6 +86,7 @@ object FileIcons {
         OpenFiles.isPlaylist(file) -> R.drawable.ic_md_playlist
         OpenFiles.isAudio(file) -> R.drawable.ic_file_audio
         OpenFiles.isImage(file) -> R.drawable.ic_file_image
+        file.extension == "epub" -> R.drawable.ic_file_epub
         file.extension == "pdf" -> R.drawable.ic_file_pdf
         OpenFiles.isDoc(file) || OpenFiles.isText(file) -> R.drawable.ic_file_doc
         OpenFiles.isArchive(file) -> R.drawable.ic_file_archive

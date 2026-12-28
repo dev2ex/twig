@@ -785,6 +785,9 @@
     <string name="viewer_save_as_utf8">轉成 UTF-8 儲存</string>
     <string name="err_saved_but_rename_failed">已寫入 %1$s,但改名回 %2$s 失敗: %3$s</string>
     <string name="pdf_page_mode">單頁模式</string>
+    <string name="epub_contents">目錄</string>
+    <string name="epub_prev">上一章</string>
+    <string name="epub_next">下一章</string>
     <string name="pdf_open_failed">無法開啟該 PDF</string>
     <string name="pdf_password">PDF 密碼</string>
     <string name="pdf_password_retry">密碼未被接受，或此 PDF 使用了不支援的加密方式。</string>

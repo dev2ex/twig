@@ -778,6 +778,9 @@
     <string name="viewer_save_as_utf8">Lưu dạng UTF-8</string>
     <string name="err_saved_but_rename_failed">Đã ghi %1$s nhưng không đổi tên lại thành %2$s: %3$s</string>
     <string name="pdf_page_mode">Mỗi màn hình một trang</string>
+    <string name="epub_contents">Mục lục</string>
+    <string name="epub_prev">Chương trước</string>
+    <string name="epub_next">Chương sau</string>
     <string name="pdf_open_failed">Không mở được PDF này</string>
     <string name="pdf_password">Mật khẩu PDF</string>
     <string name="pdf_password_retry">Mật khẩu không được chấp nhận hoặc PDF dùng kiểu mã hóa không được hỗ trợ.</string>

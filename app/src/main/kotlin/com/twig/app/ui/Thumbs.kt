@@ -317,7 +317,7 @@ object Thumbs {
             hasCover(f)
         } else {
             OpenFiles.isImage(f) || OpenFiles.isVideo(f) || OpenFiles.isAudio(f) ||
-                f.extension == "pdf" || hasCover(f)
+                f.extension == "pdf" || f.extension == "epub" || hasCover(f)
         }
     }
 
@@ -373,6 +373,7 @@ object Thumbs {
             OpenFiles.isVideo(file) -> localish || Prefs.thumbsNetwork(ctx)
             OpenFiles.isAudio(file) -> localish || Prefs.thumbsNetwork(ctx)
             file.extension == "pdf" -> localish
+            file.extension == "epub" -> localish || Prefs.thumbsNetwork(ctx)
             else -> false
         }
     }
@@ -745,8 +746,14 @@ object Thumbs {
         OpenFiles.isVideo(file) -> genVideo(ctx, file)
         OpenFiles.isAudio(file) -> genAudio(file)
         file.extension == "pdf" -> genPdf(ctx, file)
+        file.extension == "epub" -> genEpub(file)
         else -> null
     }
+
+    internal fun genEpub(file: XFile): Bitmap? = runCatching {
+        val bytes = EpubBook(file).use { it.cover() } ?: return null
+        decodeSampled { ByteArrayInputStream(bytes) }
+    }.getOrNull()
 
     private fun genImage(ctx: Context, file: XFile): Bitmap? {
         val localish = file.scheme == "file" || file.scheme == "saf"

@@ -755,6 +755,9 @@
     <string name="viewer_save_as_utf8">Simpan sebagai UTF-8</string>
     <string name="err_saved_but_rename_failed">%1$s ditulis, tetapi gagal mengubah nama kembali ke %2$s: %3$s</string>
     <string name="pdf_page_mode">Satu halaman per layar</string>
+    <string name="epub_contents">Daftar isi</string>
+    <string name="epub_prev">Bab sebelumnya</string>
+    <string name="epub_next">Bab berikutnya</string>
     <string name="pdf_open_failed">Tidak dapat membuka PDF ini</string>
     <string name="pdf_password">Kata sandi PDF</string>
     <string name="pdf_password_retry">Kata sandi ditolak, atau PDF menggunakan enkripsi yang tidak didukung.</string>

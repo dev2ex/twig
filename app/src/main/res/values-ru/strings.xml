@@ -783,6 +783,9 @@
     <string name="viewer_save_as_utf8">Сохранить как UTF-8</string>
     <string name="err_saved_but_rename_failed">Записано %1$s, но переименование обратно в %2$s не удалось: %3$s</string>
     <string name="pdf_page_mode">По одной странице на экран</string>
+    <string name="epub_contents">Оглавление</string>
+    <string name="epub_prev">Предыдущая глава</string>
+    <string name="epub_next">Следующая глава</string>
     <string name="pdf_open_failed">Не удаётся открыть этот PDF</string>
     <string name="pdf_password">Пароль PDF</string>
     <string name="pdf_password_retry">Пароль не принят или шифрование PDF не поддерживается.</string>

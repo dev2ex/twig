@@ -782,6 +782,9 @@
     <string name="viewer_save_as_utf8">حفظ كـ UTF-8</string>
     <string name="err_saved_but_rename_failed">تمت كتابة %1$s لكن تعذرت إعادة تسميته إلى %2$s: %3$s</string>
     <string name="pdf_page_mode">صفحة واحدة لكل شاشة</string>
+    <string name="epub_contents">المحتويات</string>
+    <string name="epub_prev">الفصل السابق</string>
+    <string name="epub_next">الفصل التالي</string>
     <string name="pdf_open_failed">تعذر فتح PDF</string>
     <string name="pdf_password">كلمة مرور PDF</string>
     <string name="pdf_password_retry">لم تُقبل كلمة المرور، أو أن الملف يستخدم تشفيرًا غير مدعوم.</string>

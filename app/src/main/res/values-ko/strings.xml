@@ -782,6 +782,9 @@
     <string name="viewer_save_as_utf8">UTF-8로 저장</string>
     <string name="err_saved_but_rename_failed">%1$s에 썼지만 %2$s(으)로 이름 복원 실패: %3$s</string>
     <string name="pdf_page_mode">화면당 한 페이지</string>
+    <string name="epub_contents">목차</string>
+    <string name="epub_prev">이전 장</string>
+    <string name="epub_next">다음 장</string>
     <string name="pdf_open_failed">PDF를 열 수 없습니다</string>
     <string name="pdf_password">PDF 비밀번호</string>
     <string name="pdf_password_retry">비밀번호가 올바르지 않거나 지원하지 않는 암호화 방식입니다.</string>

@@ -756,6 +756,9 @@
     <string name="viewer_save_as_utf8">Als UTF-8 speichern</string>
     <string name="err_saved_but_rename_failed">%1$s geschrieben, aber Rückbenennung nach %2$s fehlgeschlagen: %3$s</string>
     <string name="pdf_page_mode">Eine Seite pro Bildschirm</string>
+    <string name="epub_contents">Inhalt</string>
+    <string name="epub_prev">Vorheriges Kapitel</string>
+    <string name="epub_next">Nächstes Kapitel</string>
     <string name="pdf_open_failed">PDF kann nicht geöffnet werden</string>
     <string name="pdf_password">PDF-Passwort</string>
     <string name="pdf_password_retry">Das Passwort wurde nicht akzeptiert oder die Verschlüsselung wird nicht unterstützt.</string>

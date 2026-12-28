@@ -17,6 +17,7 @@ import com.twig.app.ui.ImageViewerActivity
 import com.twig.app.ui.MenuAct
 import com.twig.app.ui.OpenDispatch
 import com.twig.app.ui.OpenType
+import com.twig.app.ui.EpubViewerActivity
 import com.twig.app.ui.PdfViewerActivity
 import com.twig.app.ui.TextViewerActivity
 import com.twig.app.ui.compare.DiffActivity
@@ -56,6 +57,7 @@ internal class PaneFileOpener(
             return
         }
         when (OpenDispatch.builtIn(file)) {
+            OpenDispatch.BuiltIn.EPUB -> EpubViewerActivity.start(pane.requireContext(), file)
             OpenDispatch.BuiltIn.PDF -> PdfViewerActivity.start(pane.requireContext(), file)
             OpenDispatch.BuiltIn.TEXT -> TextViewerActivity.start(pane.requireContext(), file)
             OpenDispatch.BuiltIn.IMAGE -> {
@@ -102,6 +104,7 @@ internal class PaneFileOpener(
             }
             val typed = ext?.let { com.twig.app.FileSniff.typedTwin(file, it) }
             when (typed?.let(OpenDispatch::builtIn)) {
+                OpenDispatch.BuiltIn.EPUB -> EpubViewerActivity.start(ctx, file)
                 OpenDispatch.BuiltIn.PDF -> PdfViewerActivity.start(ctx, file)
                 OpenDispatch.BuiltIn.TEXT -> TextViewerActivity.start(ctx, file)
                 OpenDispatch.BuiltIn.IMAGE -> {

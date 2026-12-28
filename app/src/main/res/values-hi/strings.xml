@@ -782,6 +782,9 @@
     <string name="viewer_save_as_utf8">UTF-8 में सहेजें</string>
     <string name="err_saved_but_rename_failed">%1$s लिखा गया पर %2$s में वापस नाम बदलना विफल: %3$s</string>
     <string name="pdf_page_mode">प्रति स्क्रीन एक पेज</string>
+    <string name="epub_contents">विषय सूची</string>
+    <string name="epub_prev">पिछला अध्याय</string>
+    <string name="epub_next">अगला अध्याय</string>
     <string name="pdf_open_failed">यह PDF नहीं खोल सकते</string>
     <string name="pdf_password">PDF पासवर्ड</string>
     <string name="pdf_password_retry">पासवर्ड स्वीकार नहीं हुआ, या PDF का एन्क्रिप्शन समर्थित नहीं है।</string>

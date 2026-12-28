@@ -35,6 +35,26 @@ mark, or a note opens its thread. Replies follow the PDF's reply
 references and rich-text strings fall back to plain text. Comment hit testing
 shares the page transform used by the annotation overlay.
 
+EPUB opens in a read-only WebView. A per-book ZIP read batch serves manifest
+resources on a random HTTPS origin with network, script, file and content access
+disabled. Metadata documents are limited to 2 MiB each and chapter resources to
+16 MiB each. HTML chapters use a device-width viewport with 3% side margins,
+wrapping text and proportional image scaling. Images use their intrinsic width
+instead of stretching to percentage widths. Images and common image wrappers
+do not float, so captions can wrap below wide illustrations. Images keep inline
+em heights. Use overflow-wrap: break-word so long strings can wrap without
+reducing the intrinsic minimum width of short table labels to one character. Wide tables scroll horizontally within the page.
+Preformatted blocks preserve line breaks and scroll horizontally as a unit.
+For listings split into sibling divs, external stylesheets supply monospace
+classes to identify groups of lines with a shared horizontal scrollbar.
+The toolbar follows the OPF spine and lists EPUB 3 navigation links
+or EPUB 2 NCX entries, falling back to spine filenames. Vertical drags slide the toolbar.
+A fresh upward swipe at the bottom opens the next chapter, and a downward swipe
+at the top opens the previous chapter at its beginning. Pinching changes WebView text
+zoom (50–300%) and reflows the chapter around the approximate reading position.
+Chapter index, text zoom and vertical scroll offset are saved by source and path. DRM and fixed-layout pagination are
+outside this viewer.
+
 HTML opens in the built-in preview by default. WebView streams the full document
 directly from its filesystem backend. With automatic encoding, Twig samples up to
 8 KiB from that same stream. The pencil prepares the source view on demand,
@@ -256,6 +276,10 @@ Where the directory itself comes from is its own problem, see
 Thumbnails: `Thumbs` (the engine). Two cache layers: an in-memory LruCache and a
 100 MB disk LRU under `cacheDir/thumbs`. Most file thumbnails use the path-independent
 key md5(name:size:mtime), so moving or remounting can reuse them.
+EPUB thumbnails read only the container, package and declared cover image (up to
+8 MiB). EPUB 3 cover-image takes precedence over EPUB 2 cover metadata. Network
+books follow the network thumbnail preference. Missing or unreadable covers
+leave the file icon in place.
 HTML thumbnails come from the WebView favicon callback when the user opens the
 page. WebView handles inline image URLs directly. The cache key includes source,
 path, size and modification time because relative icons can differ across directories. Rows read this cache without opening

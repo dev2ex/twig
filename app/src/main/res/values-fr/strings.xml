@@ -758,6 +758,9 @@
     <string name="viewer_save_as_utf8">Enregistrer en UTF-8</string>
     <string name="err_saved_but_rename_failed">%1$s écrit, mais renommage vers %2$s impossible : %3$s</string>
     <string name="pdf_page_mode">Une page par écran</string>
+    <string name="epub_contents">Sommaire</string>
+    <string name="epub_prev">Chapitre précédent</string>
+    <string name="epub_next">Chapitre suivant</string>
     <string name="pdf_open_failed">Impossible d’ouvrir ce PDF</string>
     <string name="pdf_password">Mot de passe du PDF</string>
     <string name="pdf_password_retry">Le mot de passe a été refusé ou le chiffrement du PDF est incompatible.</string>
