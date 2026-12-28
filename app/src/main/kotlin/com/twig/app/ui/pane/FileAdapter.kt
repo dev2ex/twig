@@ -1387,7 +1387,7 @@ class FileAdapter(
                 when (fav.kind) {
                     "restic" -> R.drawable.ic_restic
                     // The type table lives only in FileIcons (the path bar, recents, and copy-target rows all use this same set)
-                    "conn" -> node.conn?.type?.let { FileIcons.sourceIconOfType(it) }
+                    "conn" -> node.conn?.let(FileIcons::connectionIcon)
                         ?: R.drawable.ic_star // connection was deleted, type unknown
                     "local" -> if (fav.path == com.twig.app.PrivateSpace.directory(ctx).path)
                         R.drawable.ic_private_space else FileIcons.storageRootIconRes(localDir!!)
@@ -1827,10 +1827,13 @@ class FileAdapter(
 
         private fun bindServer(node: PaneViewModel.ServerNode) {
             val ctx = b.root.context
+            val dropbox = node.conn.type == "cloud" && node.conn.domain == "dropbox"
             b.name.text = node.conn.displayLabel()
             setMeta(
                 if (node.connecting) {
                     ctx.getString(R.string.ftp_connecting)
+                } else if (dropbox) {
+                    node.info
                 } else {
                     // When a custom name is set, the subtitle gives the full address; then append connection info (e.g. SMB version)
                     val addr = if (node.conn.name.isNotEmpty()) node.conn.label() else node.conn.host
@@ -1840,7 +1843,7 @@ class FileAdapter(
             // Media servers use their dedicated source icons; ordinary connections,
             // including NFS, keep the generic server icon below their protocol group.
             b.icon.setImageResource(
-                if (node.conn.isMediaServer()) FileIcons.sourceIconOfType(node.conn.type)
+                if (node.conn.isMediaServer() || node.conn.type == "cloud") FileIcons.connectionIcon(node.conn)
                 else R.drawable.ic_server,
             )
             setIndicator(node.expanded)

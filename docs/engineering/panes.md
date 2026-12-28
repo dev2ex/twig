@@ -389,6 +389,9 @@ ordinary tree construction. Search separately caps matched results at 5,000.
 
 Local internal/removable/root shortcuts read available/total capacity asynchronously,
 with independent in-flight reads and a ten-second success/failure cooldown. Connected
+Dropbox server rows display the custom name, Dropbox display name or “Dropbox” and the cached free/total
+space refreshed when listing the root. A quota failure leaves the listing usable.
+
 WebDAV server rows and their immediate top-level directories render `StorageSpaceSource`
 listing snapshots using the same capacity format; deeper folders retain ordinary metadata,
 including when pinned. Unsupported servers retain ordinary metadata.

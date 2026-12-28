@@ -275,6 +275,10 @@
 
     <!-- Tree / root nodes -->
     <string name="action_add_cloud">クラウドドライブを追加</string>
+    <string name="cloud_received">認証情報を受け取りました</string>
+    <string name="cloud_canceled">認証をキャンセルしました</string>
+    <string name="cloud_return">Twig に戻る</string>
+    <string name="dropbox_key">App key (http://127.0.0.1:53682/)（任意）</string>
     <string name="cloud_provider">サービスを選択</string>
     <string name="group_cloud">クラウドドライブ</string>
     <string name="group_fav">お気に入り</string>

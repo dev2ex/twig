@@ -274,6 +274,10 @@
 
     <!-- Tree / root nodes -->
     <string name="action_add_cloud">Thêm ổ đĩa đám mây</string>
+    <string name="cloud_received">Đã nhận ủy quyền</string>
+    <string name="cloud_canceled">Đã hủy ủy quyền</string>
+    <string name="cloud_return">Quay lại Twig</string>
+    <string name="dropbox_key">App key (http://127.0.0.1:53682/) (tùy chọn)</string>
     <string name="cloud_provider">Chọn nhà cung cấp</string>
     <string name="group_cloud">Ổ đĩa đám mây</string>
     <string name="group_fav">Yêu thích</string>

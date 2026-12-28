@@ -277,6 +277,10 @@
 
     <!-- Tree / root nodes -->
     <string name="action_add_cloud">Добавить облачный диск</string>
+    <string name="cloud_received">Авторизация получена</string>
+    <string name="cloud_canceled">Авторизация отменена</string>
+    <string name="cloud_return">Вернуться в Twig</string>
+    <string name="dropbox_key">App key (http://127.0.0.1:53682/) (опционально)</string>
     <string name="cloud_provider">Выберите провайдера</string>
     <string name="group_cloud">Облачные диски</string>
     <string name="group_fav">Избранное</string>

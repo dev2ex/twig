@@ -117,7 +117,12 @@ object FileIcons {
      * and stripping the hash via [Format.schemeLabel] gives the type; no need to look up the connection in
      * ConnectionStore (even a deleted connection is still recognizable).
      */
-    fun sourceIconRes(scheme: String): Int = sourceIconOfType(Format.schemeLabel(scheme))
+    fun sourceIconRes(scheme: String): Int =
+        com.twig.app.Connections.ofScheme(scheme)?.let(::connectionIcon) ?: sourceIconOfType(Format.schemeLabel(scheme))
+
+    fun connectionIcon(conn: com.twig.app.SavedConnection): Int =
+        if (conn.type == "cloud" && conn.domain == "dropbox") R.drawable.ic_dropbox
+        else sourceIconOfType(conn.type)
 
     /** Standard local directory names; SAF supplies its display name separately from the URI. */
     fun directoryIconRes(file: XFile): Int? {

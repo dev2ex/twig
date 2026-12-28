@@ -68,6 +68,7 @@ data class SavedConnection(
     val nfsGid: Int = 65534,
     /** Independent of [port], which early NFS records saved as the unused FTP default. */
     val nfsPort: Int = 2049,
+    val accountName: String = "",
 ) {
     /** Whether it is a media server (Jellyfin / Emby): these two types behave identically everywhere, judgement centralised here. */
     fun isMediaServer(): Boolean = type == "jellyfin" || type == "emby"
@@ -84,7 +85,7 @@ data class SavedConnection(
         "smb" -> "smb://$host/$share"
         "sftp" -> "sftp://${user.ifEmpty { "root" }}@$host:$port" + rootSuffix()
         "webdav" -> host
-        "cloud" -> "cloud://$host"
+        "cloud" -> if (domain == "dropbox") "cloud://dropbox/$host/$user" else "cloud://$host"
         // Different buckets on the same endpoint are independent connections, the bucket name must be in the identifier
         "s3" -> "s3://${host.substringAfter("://").trimEnd('/')}/$share"
         // Different users on the same server see entirely different "Continue watching", so they are independent connections
@@ -96,7 +97,10 @@ data class SavedConnection(
     private fun rootSuffix(): String = if (share.isEmpty()) "" else "/${share.trim('/')}"
 
     /** Name shown in the tree: custom name preferred, otherwise [label]. */
-    fun displayLabel(): String = name.ifEmpty { label() }
+    fun displayLabel(): String = name.ifEmpty { dropboxName() ?: label() }
+
+    private fun dropboxName(): String? =
+        if (type == "cloud" && domain == "dropbox") accountName.ifBlank { "Dropbox" } else null
 
     /**
      * Short server name used in the path bar / recent locations: custom name preferred,
@@ -112,7 +116,7 @@ data class SavedConnection(
      * locatable raw address, and the alias belongs on the name side; mixing the two means
      * you can't tell which server a given line points at.
      */
-    fun rawShortLabel(): String = when (type) {
+    fun rawShortLabel(): String = dropboxName() ?: when (type) {
         "nfs" -> "${nfsAuthority()}/${share.trim('/')}"
         "smb" -> if (share.isEmpty()) host else "$host/$share"
         "webdav" -> host.substringAfter("://").trimEnd('/')
@@ -127,6 +131,7 @@ data class SavedConnection(
         put("share", share); put("user", user); put("password", password); put("domain", domain)
         put("name", name); put("keyPath", keyPath); put("hostKey", hostKey)
         put("region", region); put("pathStyle", pathStyle)
+        if (accountName.isNotEmpty()) put("accountName", accountName)
         put("apiKey", apiKey); put("token", token); put("userId", userId)
         put("smb1", smb1)
         if (type == "nfs") {
@@ -152,6 +157,7 @@ data class SavedConnection(
             pathStyle = o.optBoolean("pathStyle", true),
             apiKey = o.optString("apiKey", ""),
             token = o.optString("token", ""),
+            accountName = o.optString("accountName", ""),
             userId = o.optString("userId", ""),
             smb1 = o.optBoolean("smb1", false),
             nfsVersion = o.optInt("nfsVersion", 3),

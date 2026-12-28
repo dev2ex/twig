@@ -269,6 +269,10 @@
 
     <!-- Tree / root nodes -->
     <string name="action_add_cloud">Adicionar disco na nuvem</string>
+    <string name="cloud_received">Autorização recebida</string>
+    <string name="cloud_canceled">Autorização cancelada</string>
+    <string name="cloud_return">Voltar ao Twig</string>
+    <string name="dropbox_key">App key (http://127.0.0.1:53682/) (opcional)</string>
     <string name="cloud_provider">Escolher provedor</string>
     <string name="group_cloud">Discos na nuvem</string>
     <string name="group_fav">Favoritos</string>

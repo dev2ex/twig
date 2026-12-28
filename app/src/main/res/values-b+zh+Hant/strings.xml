@@ -278,6 +278,10 @@
 
     <!-- Tree / root nodes -->
     <string name="action_add_cloud">新增雲端硬碟</string>
+    <string name="cloud_received">已收到授權</string>
+    <string name="cloud_canceled">已取消授權</string>
+    <string name="cloud_return">返回 Twig</string>
+    <string name="dropbox_key">App key (http://127.0.0.1:53682/)(可選)</string>
     <string name="cloud_provider">選擇服務商</string>
     <string name="group_cloud">雲端硬碟</string>
     <string name="group_fav">收藏</string>

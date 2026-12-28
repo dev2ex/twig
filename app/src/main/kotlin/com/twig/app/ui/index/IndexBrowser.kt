@@ -55,7 +55,7 @@ internal class IndexBrowser(
             library.source to FileNode(library.root, 1, true, false,
                 label = label, keyPrefix = "index:source:${library.source.id}:", indexLibrary = library.source,
                 indexBrowse = true, indexRecords = true, sourceConnection = connection,
-                sourceIcon = connection?.type?.let(FileIcons::sourceIconOfType) ?: R.drawable.ic_storage_root)
+                sourceIcon = connection?.let(FileIcons::connectionIcon) ?: R.drawable.ic_storage_root)
         }
     }
 

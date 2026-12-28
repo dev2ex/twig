@@ -273,6 +273,10 @@
 
     <!-- Tree / root nodes -->
     <string name="action_add_cloud">Añadir unidad en la nube</string>
+    <string name="cloud_received">Autorización recibida</string>
+    <string name="cloud_canceled">Autorización cancelada</string>
+    <string name="cloud_return">Volver a Twig</string>
+    <string name="dropbox_key">App key (http://127.0.0.1:53682/) (opcional)</string>
     <string name="cloud_provider">Elegir proveedor</string>
     <string name="group_cloud">Unidades en la nube</string>
     <string name="group_fav">Favoritos</string>

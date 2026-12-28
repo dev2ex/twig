@@ -55,7 +55,8 @@ internal object HistoryDialog {
                     entry.kind == "restic" -> R.drawable.ic_restic
                     entry.kind == "git" -> R.drawable.ic_git
                     entry.connLabel.isEmpty() -> FileIcons.sourceIconOfType("file")
-                    else -> FileIcons.sourceIconOfType(conn?.type ?: entry.connLabel.substringBefore("://"))
+                    conn != null -> FileIcons.connectionIcon(conn)
+                    else -> FileIcons.sourceIconOfType(entry.connLabel.substringBefore("://"))
                 })
                 row.detail.visibility = View.GONE
                 return row.root

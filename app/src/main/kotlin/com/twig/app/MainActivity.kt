@@ -56,6 +56,7 @@ import com.twig.core.isWritableDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -1352,61 +1353,84 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     }
 
     private fun showCloudProviders() {
-        val row = android.widget.TextView(this).apply {
-            val padding = (20 * resources.displayMetrics.density).toInt()
-            setPadding(padding, padding, padding, padding)
-            compoundDrawablePadding = padding
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_google_drive, 0, 0, 0)
-            setText(R.string.google_drive)
-            textSize = 16f
+        val rows = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
         }
         val picker = AlertDialog.Builder(this).setTitle(R.string.cloud_provider)
-            .setView(row).setNegativeButton(R.string.dialog_cancel, null).show()
-        row.setOnClickListener {
-            picker.dismiss()
-            showCloudDialog(null)
+            .setView(rows).setNegativeButton(R.string.dialog_cancel, null).create()
+        fun provider(title: Int, icon: Int, dropbox: Boolean) {
+            rows.addView(android.widget.TextView(this).apply {
+                val padding = (20 * resources.displayMetrics.density).toInt()
+                setPadding(padding, padding, padding, padding)
+                compoundDrawablePadding = padding
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+                setText(title)
+                textSize = 16f
+                setOnClickListener {
+                    picker.dismiss()
+                    showCloudDialog(null, dropbox)
+                }
+            })
         }
+        provider(R.string.google_drive, R.drawable.ic_google_drive, false)
+        provider(R.string.dropbox, R.drawable.ic_dropbox, true)
+        picker.show()
     }
 
-    private fun showCloudDialog(edit: SavedConnection?) {
+    private val dropboxAppKey = "fqoj0zaspjpynqk"
+
+    private fun showCloudDialog(edit: SavedConnection?, dropbox: Boolean = edit?.domain == "dropbox") {
         val d = com.twig.app.databinding.DialogDriveBinding.inflate(layoutInflater)
+        if (dropbox) {
+            d.etClientSecret.visibility = android.view.View.GONE
+            d.etClientId.hint = getString(R.string.dropbox_key)
+            d.etClientId.setHorizontallyScrolling(false)
+            d.etClientId.maxLines = 2
+        }
         edit?.let {
             d.etName.setText(it.name)
-            d.etClientId.setText(it.user)
+            if (!dropbox || it.user != dropboxAppKey) d.etClientId.setText(it.user)
             d.etClientSecret.setText(it.password)
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.google_drive)
+            .setTitle(if (dropbox) R.string.dropbox else R.string.google_drive)
             .setView(d.root)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.conn_connect) { _, _ ->
                 val name = d.etName.text.toString().trim()
-                val id = d.etClientId.text.toString().trim()
+                val id = d.etClientId.text.toString().trim().ifEmpty { if (dropbox) dropboxAppKey else "" }
                 val secret = d.etClientSecret.text.toString().trim()
                 if (edit != null && edit.user == id && edit.password == secret && edit.apiKey.isNotBlank()) {
                     saveServer(edit, edit.copy(name = name), "cloud")
                 } else {
-                    connectDrive(edit, id, secret, name)
+                    connectDrive(edit, id, secret, name, dropbox)
                 }
             }.show()
         dialog.enableServerSaveWhen(d.etClientId, d.etClientSecret) {
-            d.etClientId.text.isNotBlank() && d.etClientSecret.text.isNotBlank()
+            dropbox || (d.etClientId.text.isNotBlank() && d.etClientSecret.text.isNotBlank())
         }
     }
 
-    private fun connectDrive(edit: SavedConnection?, id: String, secret: String, name: String) {
-        lifecycleScope.launch {
+    private fun connectDrive(edit: SavedConnection?, id: String, secret: String, name: String, dropbox: Boolean) {
+        val previous = if (dropbox) pendingDropboxLogin else null
+        previous?.cancel()
+        val login = lifecycleScope.launch {
+            if (previous != null) withContext(kotlinx.coroutines.NonCancellable) { previous.join() }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             try {
-                val account = authorizeDrive(this@MainActivity, id, secret, name)
+                val account = authorizeDrive(this@MainActivity, id, secret, name, dropbox)
                 saveServer(edit, account, "cloud")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (!isFinishing && !isDestroyed) {
-                    AlertDialog.Builder(this@MainActivity).setTitle(R.string.google_drive)
+                    AlertDialog.Builder(this@MainActivity).setTitle(if (dropbox) R.string.dropbox else R.string.google_drive)
                         .setMessage(e.message).setPositiveButton(android.R.string.ok, null).show()
                 }
             }
         }
+        if (dropbox) pendingDropboxLogin = login.takeIf { it.isActive }
     }
 
     private fun showS3Dialog(edit: SavedConnection? = null) {

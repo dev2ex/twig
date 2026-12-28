@@ -276,6 +276,10 @@
 
     <!-- Tree / root nodes -->
     <string name="action_add_cloud">إضافة محرك أقراص سحابي</string>
+    <string name="cloud_received">تم استلام التفويض</string>
+    <string name="cloud_canceled">تم إلغاء التفويض</string>
+    <string name="cloud_return">العودة إلى Twig</string>
+    <string name="dropbox_key">App key (http://127.0.0.1:53682/) (اختياري)</string>
     <string name="cloud_provider">اختيار مزوّد الخدمة</string>
     <string name="group_cloud">محركات الأقراص السحابية</string>
     <string name="group_fav">المفضلة</string>

@@ -297,9 +297,14 @@
 
     <!-- Tree / root nodes -->
     <string name="google_drive" translatable="false">Google Drive</string>
+    <string name="dropbox" translatable="false">Dropbox</string>
+    <string name="dropbox_key">App key (http://127.0.0.1:53682/) (optional)</string>
     <string name="drive_client_id" translatable="false">Client ID</string>
     <string name="drive_client_secret" translatable="false">Client Secret</string>
     <string name="action_add_cloud">Add cloud drive</string>
+    <string name="cloud_received">Authorization received</string>
+    <string name="cloud_canceled">Authorization canceled</string>
+    <string name="cloud_return">Return to Twig</string>
     <string name="cloud_provider">Choose a provider</string>
     <string name="group_cloud">Cloud drives</string>
     <string name="group_fav">Favorites</string>

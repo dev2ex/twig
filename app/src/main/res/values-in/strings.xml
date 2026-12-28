@@ -266,6 +266,10 @@
 
     <!-- Tree / root nodes -->
     <string name="action_add_cloud">Tambahkan drive cloud</string>
+    <string name="cloud_received">Otorisasi diterima</string>
+    <string name="cloud_canceled">Otorisasi dibatalkan</string>
+    <string name="cloud_return">Kembali ke Twig</string>
+    <string name="dropbox_key">App key (http://127.0.0.1:53682/) (opsional)</string>
     <string name="cloud_provider">Pilih penyedia</string>
     <string name="group_cloud">Drive cloud</string>
     <string name="group_fav">Favorit</string>
