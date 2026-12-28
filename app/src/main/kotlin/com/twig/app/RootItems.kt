@@ -15,6 +15,7 @@ object RootItems {
         Item("ftp", R.string.group_ftp, R.drawable.ic_ftp),
         Item("sftp", R.string.group_sftp, R.drawable.ic_sftp),
         Item("dav", R.string.group_webdav, R.drawable.ic_webdav),
+        Item("cloud", R.string.group_cloud, R.drawable.ic_cloud),
         Item("s3", R.string.group_s3, R.drawable.ic_s3),
         Item("media", R.string.group_media, R.drawable.ic_media_server),
         Item("saf", R.string.group_saf, R.drawable.ic_document_tree),

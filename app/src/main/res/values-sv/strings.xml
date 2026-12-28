@@ -160,6 +160,9 @@
     <string name="restic_wrong_pw">Fel lösenord eller oläsbar: %1$s</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">Lägg till molnenhet</string>
+    <string name="cloud_provider">Välj leverantör</string>
+    <string name="group_cloud">Molnenheter</string>
     <string name="group_fav">Favoriter</string>
     <string name="group_internal_storage">Intern lagringsplats</string>
     <string name="group_lan">Lokalt nätverk (SMB)</string>

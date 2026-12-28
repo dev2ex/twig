@@ -272,6 +272,9 @@
     <string name="restic_location_snapshot">Anlık görüntü</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">Bulut sürücüsü ekle</string>
+    <string name="cloud_provider">Sağlayıcı seç</string>
+    <string name="group_cloud">Bulut sürücüleri</string>
     <string name="group_fav">Sık kullanılanlar</string>
     <string name="group_internal_storage">Dahili depolama</string>
     <string name="group_removable_storage">Çıkarılabilir depolama (SD / USB)</string>

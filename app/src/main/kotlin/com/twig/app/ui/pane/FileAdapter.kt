@@ -1804,6 +1804,7 @@ class FileAdapter(
                     "nfs" -> R.drawable.ic_nfs
                     "ftp" -> R.drawable.ic_ftp
                     "dav" -> R.drawable.ic_webdav
+                    "cloud" -> R.drawable.ic_cloud
                     "s3" -> R.drawable.ic_s3
                     "saf" -> R.drawable.ic_document_tree
                     // The group id "media" is shared by Jellyfin / Emby (the other two names exist only as defensive aliases), so

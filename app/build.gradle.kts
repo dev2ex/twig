@@ -284,6 +284,7 @@ dependencies {
     implementation(project(":fs-archive"))
     "fullImplementation"(project(":fs-archive-rar"))
     "libreImplementation"(project(":fs-archive-unrar5j"))
+    implementation(project(":fs-cloud"))
     implementation(project(":fs-network"))
     implementation(libs.okhttp) // Already shipped by fs-network; website downloads share its TLS policy.
     implementation(project(":fs-smb"))

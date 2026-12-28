@@ -277,6 +277,9 @@
     <string name="restic_location_snapshot">快照</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">添加云盘</string>
+    <string name="cloud_provider">选择服务商</string>
+    <string name="group_cloud">云盘</string>
     <string name="group_fav">收藏</string>
     <string name="group_internal_storage">内部存储</string>
     <string name="group_removable_storage">可移动存储（SD 卡 / USB）</string>

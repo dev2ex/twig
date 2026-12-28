@@ -274,6 +274,9 @@
     <string name="restic_location_snapshot">スナップショット</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">クラウドドライブを追加</string>
+    <string name="cloud_provider">サービスを選択</string>
+    <string name="group_cloud">クラウドドライブ</string>
     <string name="group_fav">お気に入り</string>
     <string name="group_internal_storage">内部ストレージ</string>
     <string name="group_removable_storage">外部ストレージ（SD / USB）</string>

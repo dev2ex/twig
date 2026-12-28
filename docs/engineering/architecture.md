@@ -123,6 +123,7 @@ its listing size must still describe the followed stream for copy/resume checks.
 | `:fs-archive` | `ArchiveFileSystem` base + Zip (read/write, auto-detects GBK) / 7z (read-only) / tar (read-only, entries read by offset slicing) / gz·xz·bz2·zst (`SingleFileSystem`, one entry, stacks into tar.gz; zstd's decoder is injected by `:app` because this module is plain JVM); `ArchiveWriter` packing (zip/7z/tar.gz) across backends; encrypted archives (`ZipAes`/`ZipCrypto`/`ZipWriter`) |
 | `:fs-archive-rar` | Read-only RAR4 + RAR5 through junrar, full only |
 | `:fs-archive-unrar5j` | Read-only, single-volume RAR4 + RAR5 through unrar5j, libre only. Supports seekable remote sources, solid entries and encryption. Supports RAR4 PPMd and legacy filters. |
+| `:fs-cloud` | Google Drive over plain REST, no vendor SDKs |
 | `:fs-network` | `FtpFileSystem` / `SftpFileSystem` (SSHJ) / `WebDavFileSystem` (hand-written PROPFIND) / `S3FileSystem` (hand-written SigV4 + REST) / `JellyfinFileSystem` (Jellyfin + Emby, read-only virtual tree) |
 | `:fs-smb` | `SmbFileSystem` — libsmb2 via NDK/JNI, read/write |
 | `:fs-restic` | Read-only decrypting reader for restic repositories (pure Kotlin) |
@@ -162,3 +163,16 @@ size, time, display name, or null. Its default lists the parent and matches **by
 (a media server's name is a title, a SAF path is a URI), and local / archives / restic /
 SFTP / WebDAV / SAF override it with a real stat. ★ For many entries of one directory, list
 that directory once instead (`MusicEngine` and `CompareActivity.statSides` batch on purpose).
+
+## Cloud drives
+
+The JVM module `:fs-cloud` implements provider filesystems and REST calls without vendor SDKs.
+Android browser launch and connection persistence live in `:app`.
+The Cloud drives group currently mounts Google Drive My Drive. Enable Drive API
+and enter a Desktop OAuth client ID and secret in the Google Drive dialog.
+Browser authorization uses PKCE and a temporary HTTP listener on 127.0.0.1.
+The saved connection stores the account email as host, client ID as user,
+client secret as password and refresh token as apiKey. Both secrets use
+ConnectionStore encryption. Uploads stage in app cache until close. Duplicate sibling names and names with
+slashes fail listing because Twig identifies entries by path. Native Google
+Docs export and shared drives are unsupported.

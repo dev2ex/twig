@@ -265,6 +265,9 @@
     <string name="restic_location_snapshot">Schnappschuss</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">Cloud-Speicher hinzufügen</string>
+    <string name="cloud_provider">Anbieter auswählen</string>
+    <string name="group_cloud">Cloud-Speicher</string>
     <string name="group_fav">Favoriten</string>
     <string name="group_internal_storage">Interner Speicher</string>
     <string name="group_removable_storage">Wechselspeicher (SD / USB)</string>

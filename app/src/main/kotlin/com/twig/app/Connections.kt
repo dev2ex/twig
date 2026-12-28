@@ -2,6 +2,8 @@ package com.twig.app
 
 import android.content.Context
 import com.twig.core.FsRegistry
+import com.twig.fs.cloud.drive.DriveClient
+import com.twig.fs.cloud.drive.GoogleDrive
 import com.twig.fs.network.DavConfig
 import com.twig.fs.network.FtpConfig
 import com.twig.fs.network.FtpFileSystem
@@ -147,6 +149,7 @@ object Connections {
                     s,
                 ),
             )
+            "cloud" -> FsRegistry.register(GoogleDrive(DriveClient(conn.user, conn.password), s, conn.apiKey, ctx.cacheDir))
             "s3" -> FsRegistry.register(
                 S3FileSystem(
                     S3Config(

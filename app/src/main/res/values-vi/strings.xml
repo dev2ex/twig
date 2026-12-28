@@ -273,6 +273,9 @@
     <string name="restic_location_snapshot">Bản chụp</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">Thêm ổ đĩa đám mây</string>
+    <string name="cloud_provider">Chọn nhà cung cấp</string>
+    <string name="group_cloud">Ổ đĩa đám mây</string>
     <string name="group_fav">Yêu thích</string>
     <string name="group_internal_storage">Bộ nhớ trong</string>
     <string name="group_removable_storage">Bộ nhớ di động (SD / USB)</string>

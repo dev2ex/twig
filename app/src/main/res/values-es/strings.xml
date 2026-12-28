@@ -272,6 +272,9 @@
     <string name="restic_location_snapshot">Instantánea</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">Añadir unidad en la nube</string>
+    <string name="cloud_provider">Elegir proveedor</string>
+    <string name="group_cloud">Unidades en la nube</string>
     <string name="group_fav">Favoritos</string>
     <string name="group_internal_storage">Almacenamiento interno</string>
     <string name="group_removable_storage">Almacenamiento extraíble (SD / USB)</string>

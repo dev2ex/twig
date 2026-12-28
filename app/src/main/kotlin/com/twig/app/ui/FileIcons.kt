@@ -200,6 +200,7 @@ object FileIcons {
         "sftp" -> R.drawable.ic_sftp
         "ftp" -> R.drawable.ic_ftp
         "webdav", "dav" -> R.drawable.ic_webdav
+        "cloud" -> R.drawable.ic_google_drive
         "s3" -> R.drawable.ic_s3
         "saf" -> R.drawable.ic_document_tree
         // Jellyfin / Emby: the same self-drawn play-button shape, differentiated by **each one's official colours**.

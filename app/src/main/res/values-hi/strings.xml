@@ -275,6 +275,9 @@
     <string name="restic_location_snapshot">स्नैपशॉट</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">क्लाउड ड्राइव जोड़ें</string>
+    <string name="cloud_provider">प्रदाता चुनें</string>
+    <string name="group_cloud">क्लाउड ड्राइव</string>
     <string name="group_fav">पसंदीदा</string>
     <string name="group_internal_storage">आंतरिक स्टोरेज</string>
     <string name="group_removable_storage">हटाने योग्य स्टोरेज (SD / USB)</string>

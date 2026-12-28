@@ -268,6 +268,9 @@
     <string name="restic_location_snapshot">Instantâneo</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">Adicionar disco na nuvem</string>
+    <string name="cloud_provider">Escolher provedor</string>
+    <string name="group_cloud">Discos na nuvem</string>
     <string name="group_fav">Favoritos</string>
     <string name="group_internal_storage">Armazenamento interno</string>
     <string name="group_removable_storage">Armazenamento removível (SD / USB)</string>

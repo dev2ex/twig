@@ -84,6 +84,7 @@ data class SavedConnection(
         "smb" -> "smb://$host/$share"
         "sftp" -> "sftp://${user.ifEmpty { "root" }}@$host:$port" + rootSuffix()
         "webdav" -> host
+        "cloud" -> "cloud://$host"
         // Different buckets on the same endpoint are independent connections, the bucket name must be in the identifier
         "s3" -> "s3://${host.substringAfter("://").trimEnd('/')}/$share"
         // Different users on the same server see entirely different "Continue watching", so they are independent connections

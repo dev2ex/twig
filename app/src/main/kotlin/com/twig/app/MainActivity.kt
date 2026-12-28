@@ -1153,6 +1153,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         "ftp" -> showFtpDialog()
         "sftp" -> showSftpDialog()
         "webdav" -> showWebdavDialog()
+        "cloud" -> showCloudProviders()
         "s3" -> showS3Dialog()
         "jellyfin", "emby" -> showMediaDialog(type)
         // Scanned Twig shares are stored as WebDAV connections, so the entry lives in the WebDAV group
@@ -1180,6 +1181,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         "ftp" -> showFtpDialog(conn)
         "sftp" -> showSftpDialog(conn)
         "webdav" -> showWebdavDialog(conn)
+        "cloud" -> showCloudDialog(conn)
         "s3" -> showS3Dialog(conn)
         "jellyfin", "emby" -> showMediaDialog(conn.type, conn)
         else -> Unit
@@ -1346,6 +1348,64 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             .show()
         dialog.enableServerSaveWhen(d.etUrl) {
             d.etUrl.text.toString().trim().toHttpUrlOrNull() != null
+        }
+    }
+
+    private fun showCloudProviders() {
+        val row = android.widget.TextView(this).apply {
+            val padding = (20 * resources.displayMetrics.density).toInt()
+            setPadding(padding, padding, padding, padding)
+            compoundDrawablePadding = padding
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_google_drive, 0, 0, 0)
+            setText(R.string.google_drive)
+            textSize = 16f
+        }
+        val picker = AlertDialog.Builder(this).setTitle(R.string.cloud_provider)
+            .setView(row).setNegativeButton(R.string.dialog_cancel, null).show()
+        row.setOnClickListener {
+            picker.dismiss()
+            showCloudDialog(null)
+        }
+    }
+
+    private fun showCloudDialog(edit: SavedConnection?) {
+        val d = com.twig.app.databinding.DialogDriveBinding.inflate(layoutInflater)
+        edit?.let {
+            d.etName.setText(it.name)
+            d.etClientId.setText(it.user)
+            d.etClientSecret.setText(it.password)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.google_drive)
+            .setView(d.root)
+            .setNegativeButton(R.string.dialog_cancel, null)
+            .setPositiveButton(R.string.conn_connect) { _, _ ->
+                val name = d.etName.text.toString().trim()
+                val id = d.etClientId.text.toString().trim()
+                val secret = d.etClientSecret.text.toString().trim()
+                if (edit != null && edit.user == id && edit.password == secret && edit.apiKey.isNotBlank()) {
+                    saveServer(edit, edit.copy(name = name), "cloud")
+                } else {
+                    connectDrive(edit, id, secret, name)
+                }
+            }.show()
+        dialog.enableServerSaveWhen(d.etClientId, d.etClientSecret) {
+            d.etClientId.text.isNotBlank() && d.etClientSecret.text.isNotBlank()
+        }
+    }
+
+    private fun connectDrive(edit: SavedConnection?, id: String, secret: String, name: String) {
+        lifecycleScope.launch {
+            try {
+                val account = authorizeDrive(this@MainActivity, id, secret, name)
+                saveServer(edit, account, "cloud")
+            } catch (e: Exception) {
+                if (!isFinishing && !isDestroyed) {
+                    AlertDialog.Builder(this@MainActivity).setTitle(R.string.google_drive)
+                        .setMessage(e.message).setPositiveButton(android.R.string.ok, null).show()
+                }
+            }
         }
     }
 

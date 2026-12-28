@@ -269,6 +269,9 @@
     <string name="restic_location_snapshot">Istantanea</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">Aggiungi unità cloud</string>
+    <string name="cloud_provider">Scegli fornitore</string>
+    <string name="group_cloud">Unità cloud</string>
     <string name="group_fav">Preferiti</string>
     <string name="group_internal_storage">Memoria interna</string>
     <string name="group_removable_storage">Memoria rimovibile (SD / USB)</string>

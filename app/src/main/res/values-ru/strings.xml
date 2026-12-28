@@ -276,6 +276,9 @@
     <string name="restic_location_snapshot">Снимок</string>
 
     <!-- Tree / root nodes -->
+    <string name="action_add_cloud">Добавить облачный диск</string>
+    <string name="cloud_provider">Выберите провайдера</string>
+    <string name="group_cloud">Облачные диски</string>
     <string name="group_fav">Избранное</string>
     <string name="group_internal_storage">Внутренний накопитель</string>
     <string name="group_removable_storage">Съёмный накопитель (SD / USB)</string>

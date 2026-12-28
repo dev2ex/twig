@@ -3086,7 +3086,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val connectionGroups = setOf("lan", "nfs", "ftp", "sftp", "dav", "s3", "media")
+    private val connectionGroups = setOf("lan", "nfs", "ftp", "sftp", "dav", "cloud", "s3", "media")
     private var sortingGroup: String? = null
     private var pendingItemOrder: List<String>? = null
     val sortingItems: Boolean get() = sortingGroup != null
@@ -3804,6 +3804,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
                     "nfs" -> rows += ActionNode("add_nfs", str(R.string.action_add_nfs))
                     "ftp" -> rows += ActionNode("add_ftp", str(R.string.action_add_ftp))
                     "sftp" -> rows += ActionNode("add_sftp", str(R.string.action_add_sftp))
+                    "cloud" -> rows += ActionNode("add_cloud", str(R.string.action_add_cloud))
                     "s3" -> rows += ActionNode("add_s3", str(R.string.action_add_s3))
                     "dav" -> {
                         rows += ActionNode("add_webdav", str(R.string.action_add_webdav))

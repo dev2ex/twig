@@ -296,6 +296,12 @@
     <string name="restic_location_snapshot">Snapshot</string>
 
     <!-- Tree / root nodes -->
+    <string name="google_drive" translatable="false">Google Drive</string>
+    <string name="drive_client_id" translatable="false">Client ID</string>
+    <string name="drive_client_secret" translatable="false">Client Secret</string>
+    <string name="action_add_cloud">Add cloud drive</string>
+    <string name="cloud_provider">Choose a provider</string>
+    <string name="group_cloud">Cloud drives</string>
     <string name="group_fav">Favorites</string>
     <string name="group_internal_storage">Internal Storage</string>
     <string name="group_removable_storage">Removable storage (SD / USB)</string>
