@@ -77,6 +77,16 @@ object FileIcons {
         return if (sniffed.isNullOrEmpty()) byName(file) else byName(com.twig.app.FileSniff.typedTwin(file, sniffed))
     }
 
+    fun bindBase(view: ImageView, file: XFile, base: Int = baseIconRes(file)) {
+        if (base == R.drawable.ic_file_doc) {
+            DocumentIcons.icon(view.resources, file.extension)?.let {
+                view.setImageBitmap(it)
+                return
+            }
+        }
+        view.setImageResource(base)
+    }
+
     private fun byName(file: XFile): Int = when {
         // Entries in the "Apps" tree (.apk / .xapk for split APKs) uniformly use the apk icon as the base,
         // the real app icon is fetched live from PackageManager below by "pkg:" key (filled in async, doesn't go through the thumbnail pipeline)
@@ -88,6 +98,8 @@ object FileIcons {
         OpenFiles.isImage(file) -> R.drawable.ic_file_image
         file.extension == "epub" -> R.drawable.ic_file_epub
         file.extension == "pdf" -> R.drawable.ic_file_pdf
+        Thumbs.isHtml(file) -> R.drawable.ic_file_html
+        file.extension == "md" || file.extension == "markdown" -> R.drawable.ic_file_markdown
         OpenFiles.isDoc(file) || OpenFiles.isText(file) -> R.drawable.ic_file_doc
         OpenFiles.isArchive(file) -> R.drawable.ic_file_archive
         OpenFiles.isApk(file) -> R.drawable.ic_file_apk
@@ -225,7 +237,7 @@ object FileIcons {
     fun bind(view: ImageView, file: XFile, onTyped: (() -> Unit)? = null, useSavedDefault: Boolean = false) {
         if (!view.canShowIcon()) return
         val base = baseIconRes(file)
-        view.setImageResource(base)
+        bindBase(view, file, base)
         if (useSavedDefault) {
             val target = DefaultApps.configured(view.context, file)
             if (target != null) {
@@ -292,7 +304,7 @@ object FileIcons {
             val res = baseIconRes(file)
             main.post {
                 if (view.iconRequest != key || !view.canShowIcon()) return@post
-                view.setImageResource(res)
+                bindBase(view, file, res)
                 onTyped?.invoke()
             }
         }

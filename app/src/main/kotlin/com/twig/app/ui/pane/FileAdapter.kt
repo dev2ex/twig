@@ -752,7 +752,7 @@ class FileAdapter(
             }
             node as PaneViewModel.FileNode
             if (node.indexBrowse) {
-                b.thumb.setImageResource(FileIcons.baseIconRes(node.file))
+                FileIcons.bindBase(b.thumb, node.file)
                 if (thumbs) Thumbs.bind(b.thumb, node.file, indexed = true)
             } else {
                 if (gridNames) LinkTargets.bind(b.linkTarget, node.file)
@@ -1693,8 +1693,8 @@ class FileAdapter(
                 // A picker locked to a server still uses that server's source icon.
                 node.sourceIcon != null -> b.icon.setImageResource(node.sourceIcon)
                 node.indexBrowse -> {
-                    b.icon.setImageResource(if (file.isDir)
-                        FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder else FileIcons.baseIconRes(file))
+                    if (file.isDir) b.icon.setImageResource(FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder)
+                    else FileIcons.bindBase(b.icon, file)
                     if (thumbs && Thumbs.isHtml(file)) {
                         Thumbs.bind(b.icon, file, indexed = true)
                     } else if (thumbs && Thumbs.canThumbIndexed(file)) {

@@ -108,8 +108,8 @@ internal class InstantIndexSearchAdapter(
         holder.icon.apply {
             setPadding(dp(7), dp(7), dp(7), dp(7))
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setImageResource(if (file.isDir) FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder
-                else FileIcons.baseIconRes(file))
+            if (file.isDir) setImageResource(FileIcons.directoryIconRes(file) ?: R.drawable.ic_folder)
+            else FileIcons.bindBase(this, file)
         }
         holder.title.bindName(file.name, matcher?.nameQuery?.keywords.orEmpty())
         holder.source.text = hit.library?.source?.let(labels::get)

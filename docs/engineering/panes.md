@@ -126,6 +126,10 @@ Collapse All prevents pending loads from reopening hidden branches. Disabling it
 restores accordion folding on the next expansion. Path buttons still collapse the
 selected directory’s descendants. The setting participates in `uiSignature` and
 configuration backups through `twig_prefs`.
+Generic document icons in lists, grids and index results carry a short extension
+label. The bitmap cache is keyed by density and label. Dedicated format icons,
+saved app choices and loaded thumbnails take precedence.
+
 Tapping a row's **icon** (not its name or chevron) is the "keep this branch"
 gesture: a small pin at the icon’s upper-left marks that row as protected from the
 accordion, so expanding another node does not fold it away (`PaneViewModel.keptOpen` / `toggleKeepingOpen`). The
