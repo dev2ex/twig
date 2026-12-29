@@ -1367,14 +1367,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             .setView(android.widget.ScrollView(this).apply { addView(rows) })
             .setNegativeButton(R.string.dialog_cancel, null).create()
         fun provider(title: Int, icon: Int, open: () -> Unit) {
-            rows.addView(android.widget.TextView(this).apply {
-                val padding = (20 * resources.displayMetrics.density).toInt()
-                setPadding(padding, padding, padding, padding)
-                compoundDrawablePadding = padding
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
-                setText(title)
-                textSize = 16f
+            rows.addView(layoutInflater.inflate(R.layout.item_menu_action, rows, false).apply {
+                findViewById<android.widget.ImageView>(R.id.icon).setImageResource(icon)
+                findViewById<android.widget.TextView>(R.id.label).setText(title)
                 setOnClickListener {
                     picker.dismiss()
                     open()
