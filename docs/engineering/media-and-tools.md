@@ -197,6 +197,9 @@ foreground service, notification and media session available. Play from the end 
 at the first track in the current playback order. Previous from the ended position
 selects the preceding track, or restarts a single track. Skipping or seeking from the
 end leaves playback paused until Play.
+PlaylistStore reuses one parsed snapshot while the serialized preference matches.
+Keep favorite checks read-only and defer hidden drawer updates until opening.
+
 Network music uses `AudioCache` to share disk blocks between playback, waveform
 reads and prefetch. Entry locks protect state only: remote open/close runs outside
 those locks. Eviction, retention changes and cache clearing invalidate entries and

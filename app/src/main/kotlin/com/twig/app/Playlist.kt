@@ -159,16 +159,23 @@ object PlaylistStore {
     private const val KEY = "list"
     @Volatile private var temporaryQueue: Playlist? = null
 
+    private data class Snapshot(val raw: String, val lists: List<Playlist>)
+    @Volatile private var snapshot: Snapshot? = null
+
     fun clearTemporary() { temporaryQueue = null }
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     fun all(ctx: Context): List<Playlist> {
         val raw = sp(ctx).getString(KEY, null) ?: return emptyList()
-        return runCatching {
+        // Check the preference itself so restores and external edits invalidate the snapshot.
+        snapshot?.let { if (it.raw == raw) return it.lists }
+        val lists = runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { Playlist.fromJson(arr.getJSONObject(it)) }
         }.getOrDefault(emptyList())
+        snapshot = Snapshot(raw, lists)
+        return lists
     }
 
     fun get(ctx: Context, id: String): Playlist? =
@@ -268,7 +275,7 @@ object PlaylistStore {
     }
 
     fun isFav(ctx: Context, trackId: String): Boolean =
-        fav(ctx).tracks.any { it.id == trackId }
+        get(ctx, Playlist.FAV)?.tracks?.any { it.id == trackId } == true
 
     /** Called by the background MMR after metadata backfill: writes back (matched by
      * track.id; only persists if content changed). */
@@ -292,6 +299,12 @@ object PlaylistStore {
     private fun persist(ctx: Context, list: List<Playlist>) {
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
-        sp(ctx).edit().putString(KEY, arr.toString()).apply()
+        val raw = arr.toString()
+        // Detach caller-owned lists and keep the localized favorites label out of storage.
+        val saved = list.map { pl ->
+            pl.copy(name = if (pl.isFav) "" else pl.name, tracks = pl.tracks.toList())
+        }
+        sp(ctx).edit().putString(KEY, raw).apply()
+        snapshot = Snapshot(raw, saved)
     }
 }
