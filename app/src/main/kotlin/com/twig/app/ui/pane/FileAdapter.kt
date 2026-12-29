@@ -1828,7 +1828,9 @@ class FileAdapter(
         private fun bindServer(node: PaneViewModel.ServerNode) {
             val ctx = b.root.context
             val showQuota = node.conn.type == "cloud" && node.conn.domain in listOf("dropbox", "mega", "mediafire")
-            b.name.text = node.conn.displayLabel()
+            val conn = node.conn
+            b.name.text = if (conn.isDavCloud && conn.name.isBlank()) conn.user.ifBlank { conn.host }
+                else conn.displayLabel()
             setMeta(
                 if (node.connecting) {
                     ctx.getString(R.string.ftp_connecting)
@@ -1836,7 +1838,8 @@ class FileAdapter(
                     node.info
                 } else {
                     // When a custom name is set, the subtitle gives the full address; then append connection info (e.g. SMB version)
-                    val addr = if (node.conn.name.isNotEmpty()) node.conn.label() else node.conn.host
+                    val address = if (conn.isDavCloud) conn.host else conn.label()
+                    val addr = address.takeIf { conn.name.isNotBlank() && it != b.name.text.toString() }
                     listOfNotNull(addr, node.info).joinToString("  ")
                 },
             )
