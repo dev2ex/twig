@@ -397,6 +397,9 @@ WebDAV server rows render `StorageSpaceSource` listing snapshots using the same 
 format. Immediate source directories in a Twig all-sources share retain their capacity labels.
 Other directories retain ordinary metadata, including when pinned. Unlimited, unsupported
 and unknown quotas retain ordinary metadata.
+SMB connections with a configured share show its available/total space after
+connection. A whole-server connection shows capacity for each share, rather than an
+aggregate. Reads run asynchronously with a ten-second success/failure cooldown.
 Remote labels update on listing/refresh. See [WiFi sharing](wifi-sharing.md#storage-capacity-over-webdav)
 for quota semantics and protocol behavior.
 

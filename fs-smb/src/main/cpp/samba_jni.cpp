@@ -110,6 +110,26 @@ Java_com_twig_fs_smb_NativeSmbClient_nativeDestroy(
     LOGI("Destroyed (no logoff)");
 }
 
+extern "C"
+JNIEXPORT jlongArray JNICALL
+Java_com_twig_fs_smb_NativeSmbClient_nativeStorageSpace(
+        JNIEnv* env, jobject /*thiz*/, jlong handle, jstring jPath) {
+    if (!handle) return nullptr;
+    auto* ctx = reinterpret_cast<smb2_context*>(handle);
+    const char* path = jstr(env, jPath);
+    if (!path) return nullptr;
+    struct smb2_statvfs st = {};
+    int rc = smb2_statvfs(ctx, path, &st);
+    reljstr(env, jPath, path);
+    if (rc < 0 || st.f_frsize == 0 || st.f_bavail > st.f_blocks ||
+        st.f_blocks > INT64_MAX / st.f_frsize) return nullptr;
+    jlong values[2] = {static_cast<jlong>(st.f_bavail * st.f_frsize),
+                       static_cast<jlong>(st.f_blocks * st.f_frsize)};
+    jlongArray result = env->NewLongArray(2);
+    if (result) env->SetLongArrayRegion(result, 0, 2, values);
+    return result;
+}
+
 // ── directory listing ─────────────────────────────────────────────────────────
 // Each entry encoded as "name\tisDir\tsize\tmtime" (\t = 0x09; file names almost never contain one).
 

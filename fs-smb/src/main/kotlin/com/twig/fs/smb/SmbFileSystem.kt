@@ -34,7 +34,7 @@ class SmbFileSystem(
     private val config: SmbConfig,
     /** Supports mounting multiple servers simultaneously: each instance gets a unique scheme (e.g. "smb1a2b"). */
     override val scheme: String = SCHEME,
-) : FileSystem, com.twig.core.ResumableWrite, com.twig.core.RandomWrite, ServerSideCopy, SizedCopySource {
+) : FileSystem, com.twig.core.ResumableWrite, com.twig.core.RandomWrite, ServerSideCopy, SizedCopySource, com.twig.core.StorageSpaceSource {
 
     /** The share name alone — the first segment of [SmbConfig.share], which may carry a path. */
     private val share = config.share.trim('/').substringBefore('/')
@@ -77,6 +77,21 @@ class SmbFileSystem(
     override fun root(): XFile = XFile(scheme, "/", isDir = true)
 
     override fun resolve(path: String): XFile = XFile(scheme, path, isDir = true)
+
+    /** Capacity belongs on the configured root or on a share in server mode. */
+    fun isCapacityEntry(file: XFile): Boolean {
+        val path = file.path.trim('/')
+        return if (serverMode) path.isNotEmpty() && '/' !in path else path.isEmpty()
+    }
+
+    override fun storageSpace(dir: XFile): com.twig.core.StorageSpace? {
+        val loc = locOf(dir.path) ?: return null
+        val values = client(loc.share).storageSpace(loc.path) ?: return null
+        val available = values[0]
+        val total = values[1]
+        return if (available >= 0 && total >= available)
+            com.twig.core.StorageSpace(available, total - available) else null
+    }
 
     override fun list(dir: XFile): List<XFile> {
         val loc = locOf(dir.path) ?: return listShares()

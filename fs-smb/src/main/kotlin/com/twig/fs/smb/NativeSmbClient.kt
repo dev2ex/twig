@@ -163,6 +163,11 @@ class NativeSmbClient : AutoCloseable {
         io.shutdownNow()
     }
 
+    fun storageSpace(path: String): LongArray? = exec {
+        ensureConnected()
+        nativeStorageSpace(handle, path)
+    }
+
     fun list(path: String): List<Entry> = exec {
         ensureConnected()
         val lines = request("SMB list ($path)", { it == null }) {
@@ -437,6 +442,7 @@ class NativeSmbClient : AutoCloseable {
     private external fun nativeDialect(handle: Long): Int
     private external fun nativeDisconnect(handle: Long)
     private external fun nativeDestroy(handle: Long)
+    private external fun nativeStorageSpace(handle: Long, path: String): LongArray?
     private external fun nativeListDirectory(handle: Long, path: String): Array<String>?
     private external fun nativeListShares(handle: Long): Array<String>?
     private external fun nativeOpenFile(handle: Long, path: String): Long
