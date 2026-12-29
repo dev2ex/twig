@@ -1358,7 +1358,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
         val picker = AlertDialog.Builder(this).setTitle(R.string.cloud_provider)
             .setView(rows).setNegativeButton(R.string.dialog_cancel, null).create()
-        fun provider(title: Int, icon: Int, dropbox: Boolean) {
+        fun provider(title: Int, icon: Int, dropbox: Boolean, oneDrive: Boolean = false) {
             rows.addView(android.widget.TextView(this).apply {
                 val padding = (20 * resources.displayMetrics.density).toInt()
                 setPadding(padding, padding, padding, padding)
@@ -1369,68 +1369,75 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 textSize = 16f
                 setOnClickListener {
                     picker.dismiss()
-                    showCloudDialog(null, dropbox)
+                    showCloudDialog(null, dropbox, oneDrive)
                 }
             })
         }
         provider(R.string.google_drive, R.drawable.ic_google_drive, false)
+        provider(R.string.onedrive, R.drawable.ic_onedrive, false, true)
         provider(R.string.dropbox, R.drawable.ic_dropbox, true)
         picker.show()
     }
 
+    private val oneDriveClientId = "5af61c75-5e83-4d0f-a929-c903a54c0cb5"
     private val dropboxAppKey = "fqoj0zaspjpynqk"
 
-    private fun showCloudDialog(edit: SavedConnection?, dropbox: Boolean = edit?.domain == "dropbox") {
+    private fun showCloudDialog(edit: SavedConnection?, dropbox: Boolean = edit?.domain == "dropbox", oneDrive: Boolean = edit?.domain == "onedrive") {
         val d = com.twig.app.databinding.DialogDriveBinding.inflate(layoutInflater)
-        if (dropbox) {
+        val defaultId = when {
+            oneDrive -> oneDriveClientId
+            dropbox -> dropboxAppKey
+            else -> ""
+        }
+        if (defaultId.isNotEmpty()) {
             d.etClientSecret.visibility = android.view.View.GONE
-            d.etClientId.hint = getString(R.string.dropbox_key)
+            d.etClientId.hint = getString(if (oneDrive) R.string.onedrive_client_id else R.string.dropbox_key)
             d.etClientId.setHorizontallyScrolling(false)
             d.etClientId.maxLines = 2
         }
         edit?.let {
             d.etName.setText(it.name)
-            if (!dropbox || it.user != dropboxAppKey) d.etClientId.setText(it.user)
+            if (it.user != defaultId) d.etClientId.setText(it.user)
             d.etClientSecret.setText(it.password)
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(if (dropbox) R.string.dropbox else R.string.google_drive)
+            .setTitle(if (oneDrive) R.string.onedrive else if (dropbox) R.string.dropbox else R.string.google_drive)
             .setView(d.root)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.conn_connect) { _, _ ->
                 val name = d.etName.text.toString().trim()
-                val id = d.etClientId.text.toString().trim().ifEmpty { if (dropbox) dropboxAppKey else "" }
+                val id = d.etClientId.text.toString().trim().ifEmpty { defaultId }
                 val secret = d.etClientSecret.text.toString().trim()
                 if (edit != null && edit.user == id && edit.password == secret && edit.apiKey.isNotBlank()) {
                     saveServer(edit, edit.copy(name = name), "cloud")
                 } else {
-                    connectDrive(edit, id, secret, name, dropbox)
+                    connectDrive(edit, id, secret, name, dropbox, oneDrive)
                 }
             }.show()
         dialog.enableServerSaveWhen(d.etClientId, d.etClientSecret) {
-            dropbox || (d.etClientId.text.isNotBlank() && d.etClientSecret.text.isNotBlank())
+            defaultId.isNotEmpty() || (d.etClientId.text.isNotBlank() && d.etClientSecret.text.isNotBlank())
         }
     }
 
-    private fun connectDrive(edit: SavedConnection?, id: String, secret: String, name: String, dropbox: Boolean) {
-        val previous = if (dropbox) pendingDropboxLogin else null
+    private fun connectDrive(edit: SavedConnection?, id: String, secret: String, name: String, dropbox: Boolean, oneDrive: Boolean) {
+        val previous = if (dropbox || oneDrive) pendingLoopbackLogin else null
         previous?.cancel()
         val login = lifecycleScope.launch {
             if (previous != null) withContext(kotlinx.coroutines.NonCancellable) { previous.join() }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             try {
-                val account = authorizeDrive(this@MainActivity, id, secret, name, dropbox)
+                val account = authorizeDrive(this@MainActivity, id, secret, name, dropbox, oneDrive)
                 saveServer(edit, account, "cloud")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (!isFinishing && !isDestroyed) {
-                    AlertDialog.Builder(this@MainActivity).setTitle(if (dropbox) R.string.dropbox else R.string.google_drive)
+                    AlertDialog.Builder(this@MainActivity).setTitle(if (oneDrive) R.string.onedrive else if (dropbox) R.string.dropbox else R.string.google_drive)
                         .setMessage(e.message).setPositiveButton(android.R.string.ok, null).show()
                 }
             }
         }
-        if (dropbox) pendingDropboxLogin = login.takeIf { it.isActive }
+        if (dropbox || oneDrive) pendingLoopbackLogin = login.takeIf { it.isActive }
     }
 
     private fun showS3Dialog(edit: SavedConnection? = null) {

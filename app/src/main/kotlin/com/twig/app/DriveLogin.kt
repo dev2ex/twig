@@ -17,16 +17,16 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 // Accessed on the main thread across activity recreation.
-internal var pendingDropboxLogin: Job? = null
+internal var pendingLoopbackLogin: Job? = null
 
 internal suspend fun authorizeDrive(
     activity: MainActivity,
     clientId: String,
     clientSecret: String,
     name: String,
-    dropbox: Boolean
+    dropbox: Boolean, oneDrive: Boolean
 ): SavedConnection = withContext(Dispatchers.IO) {
-    val endpoint = if (dropbox) "https://www.dropbox.com/oauth2/authorize" else "https://accounts.google.com/o/oauth2/v2/auth"
+    val endpoint = if (oneDrive) "https://login.microsoftonline.com/common/oauth2/v2.0/authorize" else if (dropbox) "https://www.dropbox.com/oauth2/authorize" else "https://accounts.google.com/o/oauth2/v2/auth"
     fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     val random = SecureRandom()
     val state = encode(random.generateSeed(32))
@@ -34,13 +34,14 @@ internal suspend fun authorizeDrive(
     val challenge = encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
     ServerSocket().use { server ->
         server.reuseAddress = true
-        server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), if (dropbox) 53682 else 0), 1)
+        server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), if (dropbox || oneDrive) 53682 else 0), 1)
         val redirect = "http://127.0.0.1:${server.localPort}/"
         val url = Uri.parse(endpoint).buildUpon()
             .appendQueryParameter("client_id", clientId)
             .appendQueryParameter("redirect_uri", redirect)
             .apply {
-                if (dropbox) appendQueryParameter("token_access_type", "offline")
+                if (oneDrive) appendQueryParameter("scope", "offline_access Files.ReadWrite")
+                else if (dropbox) appendQueryParameter("token_access_type", "offline")
                 else appendQueryParameter("scope", "https://www.googleapis.com/auth/drive")
             .appendQueryParameter("access_type", "offline")
             .appendQueryParameter("prompt", "consent select_account")
@@ -73,26 +74,27 @@ internal suspend fun authorizeDrive(
             val callback = Uri.parse(redirect + path.removePrefix("/"))
             require(callback.getQueryParameter("state") == state)
             val result = callback.getQueryParameter("code")?.takeIf { it.isNotBlank() }
-            val page = callbackPage(activity, dropbox, result != null)
+            val page = callbackPage(activity, dropbox, oneDrive, result != null)
             socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
                 "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n$page").toByteArray())
             requireNotNull(result) { activity.getString(R.string.cloud_canceled) }
         }
-        val (email, refresh, accountName) = if (dropbox) DropboxClient(clientId).authorize(code, redirect, verifier)
+        val (email, refresh, accountName) = if (oneDrive) com.twig.fs.cloud.drive.OneDriveClient(clientId).authorize(code, redirect, verifier)
+            else if (dropbox) DropboxClient(clientId).authorize(code, redirect, verifier)
             else DriveClient(clientId, clientSecret).authorize(code, redirect, verifier).let { Triple(it.first, it.second, "") }
         SavedConnection("cloud", email, name = name, user = clientId, password = clientSecret, apiKey = refresh,
-            accountName = accountName, domain = if (dropbox) "dropbox" else "")
+            accountName = accountName, domain = if (oneDrive) "onedrive" else if (dropbox) "dropbox" else "")
     }
 }
 
 // The browser has handed off the code. Token exchange may still fail in Twig.
-private fun callbackPage(activity: MainActivity, dropbox: Boolean, received: Boolean): String {
+private fun callbackPage(activity: MainActivity, dropbox: Boolean, oneDrive: Boolean, received: Boolean): String {
     fun label(id: Int) = android.text.TextUtils.htmlEncode(activity.getString(id))
     fun css(color: Int) = "#%06X".format(color and 0xFFFFFF)
     val background = activity.getColor(R.color.bg)
     val accent = activity.getColor(R.color.action_text)
     val buttonText = if (android.graphics.Color.luminance(accent) > 0.18f) "black" else "white"
-    val provider = label(if (dropbox) R.string.dropbox else R.string.google_drive)
+    val provider = label(if (oneDrive) R.string.onedrive else if (dropbox) R.string.dropbox else R.string.google_drive)
     val status = label(if (received) R.string.cloud_received else R.string.cloud_canceled)
     val link = "intent://return#Intent;scheme=twig;package=${activity.packageName};launchFlags=0x30000000;end"
     return """

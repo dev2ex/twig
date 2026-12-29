@@ -168,10 +168,14 @@ that directory once instead (`MusicEngine` and `CompareActivity.statSides` batch
 
 The JVM module `:fs-cloud` implements provider filesystems and REST calls without vendor SDKs.
 Android browser launch and connection persistence live in `:app`.
-The Cloud drives group mounts Dropbox and Google Drive My Drive. Enable Drive API
+The Cloud drives group mounts Dropbox, OneDrive and Google Drive My Drive.
+OneDrive uses the built-in client ID when the field is blank. To override it, register a public mobile and desktop client in Microsoft Entra
+with redirect URI `http://127.0.0.1:53682/` (use the manifest for HTTP loopback),
+delegated Files.ReadWrite and offline_access. Enter the custom application ID in the OneDrive dialog.
+Twig uses the default drive ID as host and uploads large files in 10 MiB chunks. Enable Drive API
 and enter a Desktop OAuth client ID and secret in the Google Drive dialog.
 Browser authorization uses PKCE and a temporary HTTP listener on 127.0.0.1.
-The saved connection stores the account email as host, client ID as user,
+The saved connection stores the account email or drive ID as host, client ID as user,
 client secret as password and refresh token as apiKey. Both secrets use
 ConnectionStore encryption. Uploads stage in app cache until close. Duplicate sibling names and names with
 slashes fail listing because Twig identifies entries by path. Native Google

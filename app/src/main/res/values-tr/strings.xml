@@ -277,6 +277,7 @@
     <string name="cloud_canceled">Yetkilendirme iptal edildi</string>
     <string name="cloud_return">Twig’e dön</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (isteğe bağlı)</string>
+    <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (isteğe bağlı)</string>
     <string name="cloud_provider">Sağlayıcı seç</string>
     <string name="group_cloud">Bulut sürücüleri</string>
     <string name="group_fav">Sık kullanılanlar</string>

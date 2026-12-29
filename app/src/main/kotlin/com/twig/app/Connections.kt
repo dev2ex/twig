@@ -152,7 +152,8 @@ object Connections {
                 ),
             )
             "cloud" -> FsRegistry.register(
-                if (conn.domain == "dropbox") Dropbox(DropboxClient(conn.user), s, conn.apiKey, ctx.cacheDir)
+                if (conn.domain == "onedrive") com.twig.fs.cloud.drive.OneDrive(com.twig.fs.cloud.drive.OneDriveClient(conn.user), s, conn.apiKey, ctx.cacheDir)
+                else if (conn.domain == "dropbox") Dropbox(DropboxClient(conn.user), s, conn.apiKey, ctx.cacheDir)
                 else GoogleDrive(DriveClient(conn.user, conn.password), s, conn.apiKey, ctx.cacheDir)
             )
             "s3" -> FsRegistry.register(

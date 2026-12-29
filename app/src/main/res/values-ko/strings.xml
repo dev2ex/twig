@@ -280,6 +280,7 @@
     <string name="cloud_canceled">인증이 취소되었습니다</string>
     <string name="cloud_return">Twig로 돌아가기</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (선택)</string>
+    <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (선택)</string>
     <string name="cloud_provider">서비스 제공업체 선택</string>
     <string name="group_cloud">클라우드 드라이브</string>
     <string name="group_fav">즐겨찾기</string>

@@ -121,7 +121,8 @@ object FileIcons {
         com.twig.app.Connections.ofScheme(scheme)?.let(::connectionIcon) ?: sourceIconOfType(Format.schemeLabel(scheme))
 
     fun connectionIcon(conn: com.twig.app.SavedConnection): Int =
-        if (conn.type == "cloud" && conn.domain == "dropbox") R.drawable.ic_dropbox
+        if (conn.type == "cloud" && conn.domain == "onedrive") R.drawable.ic_onedrive
+        else if (conn.type == "cloud" && conn.domain == "dropbox") R.drawable.ic_dropbox
         else sourceIconOfType(conn.type)
 
     /** Standard local directory names; SAF supplies its display name separately from the URI. */

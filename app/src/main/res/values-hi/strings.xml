@@ -280,6 +280,7 @@
     <string name="cloud_canceled">अनुमति रद्द की गई</string>
     <string name="cloud_return">Twig पर लौटें</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (वैकल्पिक)</string>
+    <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (वैकल्पिक)</string>
     <string name="cloud_provider">प्रदाता चुनें</string>
     <string name="group_cloud">क्लाउड ड्राइव</string>
     <string name="group_fav">पसंदीदा</string>

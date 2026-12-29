@@ -1,0 +1,201 @@
+package com.twig.fs.cloud.drive
+
+import com.twig.core.FileSystem
+import com.twig.core.XFile
+import com.twig.core.StorageSpace
+import com.twig.core.StorageSpaceSource
+import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.*
+import java.time.Instant
+
+private val http = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false).build()
+private val binary = "application/octet-stream".toMediaType()
+
+private const val graph = "https://graph.microsoft.com/v1.0/me/drive"
+private const val login = "https://login.microsoftonline.com/common/oauth2/v2.0"
+
+private fun execute(request: Request): Response {
+    val response = http.newCall(request).execute()
+    if (response.isSuccessful) return response
+    response.close()
+    if (response.code == 404) throw FileNotFoundException("OneDrive HTTP 404")
+    throw IOException("OneDrive HTTP ${response.code}")
+}
+
+private fun Response.json() = use { JSONObject(it.body!!.string()) }
+
+class OneDriveClient(private val id: String) {
+    private fun exchange(grant: String, vararg fields: Pair<String, String>): JSONObject {
+        val form = FormBody.Builder().add("client_id", id).add("grant_type", grant)
+        for ((key, value) in fields) form.add(key, value)
+        return execute(Request.Builder().url("$login/token").post(form.build()).build()).json()
+    }
+
+    fun authorize(code: String, redirect: String, verifier: String): Triple<String, String, String> {
+        val auth = exchange("authorization_code", "code" to code, "redirect_uri" to redirect, "code_verifier" to verifier)
+        val drive = execute(Request.Builder().url(graph)
+            .header("Authorization", "Bearer " + auth.getString("access_token")).build()).json()
+        return Triple(drive.getString("id"), auth.getString("refresh_token"),
+            drive.optJSONObject("owner")?.optJSONObject("user")?.optString("displayName").orEmpty())
+    }
+
+    internal fun refresh(token: String) = exchange("refresh_token", "refresh_token" to token)
+}
+
+class OneDrive(
+    private val client: OneDriveClient,
+    override val scheme: String,
+    private var refresh: String,
+    private val cache: File
+) : FileSystem, StorageSpaceSource {
+    @Volatile private var space: StorageSpace? = null
+    override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
+
+    override fun storageSpace(dir: XFile): StorageSpace? {
+        val quota = request(graph).json().optJSONObject("quota") ?: return null
+        val total = quota.optLong("total")
+        val remaining = quota.optLong("remaining", -1)
+        if (total <= 0 || remaining !in 0..total) return null
+        return StorageSpace(remaining, total - remaining).also { space = it }
+    }
+
+    override val displayName = "OneDrive"
+    override fun root() = XFile(scheme, "/", true)
+    private var access = ""
+    private var expires = 0L
+
+    @Synchronized private fun token(): String {
+        if (System.currentTimeMillis() >= expires) {
+            val auth = client.refresh(refresh)
+            refresh = auth.optString("refresh_token").ifBlank { refresh }
+            access = auth.getString("access_token")
+            expires = System.currentTimeMillis() + (auth.getLong("expires_in") - 60) * 1000
+        }
+        return access
+    }
+
+    private fun request(url: String, method: String = "GET", data: JSONObject? = null): Response {
+        require(url.startsWith("https://graph.microsoft.com/"))
+        return execute(Request.Builder().url(url).header("Authorization", "Bearer " + token())
+            .method(method, data?.toString()?.toRequestBody("application/json".toMediaType())).build())
+    }
+
+    private fun item(path: String, action: String = ""): String {
+        require(path.startsWith('/'))
+        if (path == "/") return "$graph/root$action"
+        val encoded = path.drop(1).split('/').joinToString("/") {
+            require(it.isNotEmpty() && it != "." && it != "..")
+            java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+        }
+        return "$graph/root:/$encoded" + if (action.isEmpty()) "" else ":$action"
+    }
+
+    private fun entry(data: JSONObject, parent: String): XFile {
+        val directory = data.has("folder") || data.has("package")
+        return XFile(scheme, child(parent, data.getString("name")), directory, data.optLong("size"),
+            Instant.parse(data.getString("lastModifiedDateTime")).toEpochMilli())
+    }
+
+    override fun list(dir: XFile): List<XFile> {
+        val files = mutableListOf<XFile>()
+        var url = item(dir.path, "/children")
+        while (url.isNotEmpty()) {
+            val page = request(url).json()
+            val entries = page.getJSONArray("value")
+            for (i in 0 until entries.length()) files += entry(entries.getJSONObject(i), dir.path)
+            url = page.optString("@odata.nextLink")
+        }
+        if (dir.path == "/") runCatching { storageSpace(dir) }
+        return files
+    }
+
+    override fun resolve(path: String) = XFile(scheme, path, path == "/")
+    override fun exists(file: XFile) = stat(file.path) != null
+    override fun stat(path: String): XFile? {
+        if (path == "/") return root()
+        return try {
+            entry(request(item(path)).json(), path.substringBeforeLast('/'))
+        } catch (_: FileNotFoundException) {
+            null
+        }
+    }
+
+    override fun openInput(file: XFile): InputStream {
+        val url = request(item(file.path)).json().getString("@microsoft.graph.downloadUrl")
+        require(url.startsWith("https://"))
+        return execute(Request.Builder().url(url).build()).body!!.byteStream()
+    }
+
+    override fun mkdir(parent: XFile, name: String): XFile {
+        child(parent.path, name)
+        val data = JSONObject().put("name", name).put("folder", JSONObject())
+            .put("@microsoft.graph.conflictBehavior", "fail")
+        return entry(request(item(parent.path, "/children"), "POST", data).json(), parent.path)
+    }
+
+    private fun child(parent: String, name: String): String {
+        require(name.isNotEmpty() && '/' !in name && name != "." && name != "..")
+        return parent.trimEnd('/') + "/" + name
+    }
+
+    override fun rename(file: XFile, newName: String): XFile {
+        require(file.path != "/")
+        val path = child(file.parentPath, newName)
+        request(item(file.path), "PATCH", JSONObject().put("name", newName)).close()
+        return file.copy(path = path)
+    }
+
+    override fun delete(file: XFile) {
+        require(file.path != "/")
+        request(item(file.path), "DELETE").close()
+    }
+
+    override fun openOutput(file: XFile, append: Boolean): OutputStream {
+        require(!append && file.path != "/")
+        val temp = File.createTempFile("onedrive", ".tmp", cache)
+        return object : FileOutputStream(temp) {
+            private var done = false
+            override fun close() {
+                if (done) return
+                done = true
+                try {
+                    super.close()
+                    upload(temp, file.path)
+                } finally {
+                    temp.delete()
+                }
+            }
+        }
+    }
+
+    private fun upload(temp: File, path: String) {
+        val chunk = 10 * 1024 * 1024
+        if (temp.length() <= chunk) {
+            execute(Request.Builder().url(item(path, "/content")).header("Authorization", "Bearer " + token())
+                .put(temp.asRequestBody(binary)).build()).close()
+            return
+        }
+        val data = JSONObject().put("item", JSONObject().put("@microsoft.graph.conflictBehavior", "replace"))
+        val url = request(item(path, "/createUploadSession"), "POST", data).json().getString("uploadUrl")
+        require(url.startsWith("https://"))
+        DataInputStream(temp.inputStream()).use { input ->
+            val bytes = ByteArray(chunk)
+            var offset = 0L
+            while (offset < temp.length()) {
+                val count = minOf(temp.length() - offset, chunk.toLong()).toInt()
+                input.readFully(bytes, 0, count)
+                val end = offset + count
+                execute(Request.Builder().url(url)
+                    .header("Content-Range", "bytes $offset-${end - 1}/${temp.length()}")
+                    .put(bytes.toRequestBody(binary, 0, count)).build()).use {
+                    if ((it.code == 202) != (end < temp.length())) throw IOException("Unexpected upload status ${it.code}")
+                }
+                offset = end
+            }
+        }
+    }
+}
