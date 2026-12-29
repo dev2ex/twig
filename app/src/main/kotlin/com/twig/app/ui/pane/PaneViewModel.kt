@@ -3910,7 +3910,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         val exp = expanded.contains(key)
         val dir = keyFile[key]
         val capacity = dir?.let { remoteCapacity(it) }
-        rows += ServerNode(conn, exp && !reordering, busy(key) && !reordering,
+        val profile = if (conn.type == "cloud" && conn.domain == "mediafire" && conn.name.isBlank() && dir != null)
+            (runCatching { FsRegistry.of(dir) }.getOrNull() as? com.twig.fs.cloud.drive.MediaFire)?.accountName
+        else null
+        val row = if (!profile.isNullOrBlank() && profile != conn.accountName) conn.copy(accountName = profile) else conn
+        rows += ServerNode(row, exp && !reordering, busy(key) && !reordering,
             listOfNotNull(serverInfo[conn.label()], capacity).takeIf { it.isNotEmpty() }?.joinToString("  "),
             reordering = reordering)
         if (reordering) return

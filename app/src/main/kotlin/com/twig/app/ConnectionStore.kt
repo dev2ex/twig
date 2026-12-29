@@ -107,7 +107,7 @@ data class SavedConnection(
         "smb" -> "smb://$host/$share"
         "sftp" -> "sftp://${user.ifEmpty { "root" }}@$host:$port" + rootSuffix()
         "webdav" -> host
-        "cloud" -> if (isDavCloud || domain in listOf("dropbox", "onedrive", "mega")) "cloud://$domain/$host/$user" else "cloud://$host"
+        "cloud" -> if (isDavCloud || domain in listOf("dropbox", "onedrive", "mega", "mediafire")) "cloud://$domain/$host/$user" else "cloud://$host"
         // Different buckets on the same endpoint are independent connections, the bucket name must be in the identifier
         "s3" -> "s3://${host.substringAfter("://").trimEnd('/')}/$share"
         // Different users on the same server see entirely different "Continue watching", so they are independent connections
@@ -126,6 +126,7 @@ data class SavedConnection(
 
     private fun cloudName(): String? =
         if (isDavCloud) "$user@${host.substringAfter("://")}"
+        else if (type == "cloud" && domain == "mediafire") accountName.ifBlank { "MediaFire · $host" }
         else if (type == "cloud" && domain == "mega") accountName.ifBlank { "MEGA · $host" }
         else if (type == "cloud" && domain == "onedrive") accountName.ifBlank { "OneDrive" }
         else if (type == "cloud" && domain == "dropbox") accountName.ifBlank { "Dropbox" } else null

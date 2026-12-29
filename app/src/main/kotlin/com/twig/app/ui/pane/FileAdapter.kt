@@ -1827,7 +1827,7 @@ class FileAdapter(
 
         private fun bindServer(node: PaneViewModel.ServerNode) {
             val ctx = b.root.context
-            val showQuota = node.conn.type == "cloud" && node.conn.domain in listOf("dropbox", "mega")
+            val showQuota = node.conn.type == "cloud" && node.conn.domain in listOf("dropbox", "mega", "mediafire")
             b.name.text = node.conn.displayLabel()
             setMeta(
                 if (node.connecting) {

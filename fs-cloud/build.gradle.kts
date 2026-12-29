@@ -16,5 +16,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.bcprov.jdk18on)
     compileOnly(libs.json)
+    testImplementation(libs.json)
     testImplementation("junit:junit:4.13.2")
 }

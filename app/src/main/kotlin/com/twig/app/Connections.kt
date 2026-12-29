@@ -156,6 +156,8 @@ object Connections {
                     DavConfig(DavCloud.endpoint(conn.host, conn.user), conn.user, conn.password,
                         ServerCertificateTrust.forApp(ctx)), s,
                 )
+                else if (conn.domain == "mediafire") com.twig.fs.cloud.drive.MediaFire(
+                    s, conn.token, ctx.cacheDir)
                 else if (conn.domain == "mega") com.twig.fs.cloud.drive.Mega(s, conn.apiKey, ctx.cacheDir)
                 else if (conn.domain == "onedrive") com.twig.fs.cloud.drive.OneDrive(com.twig.fs.cloud.drive.OneDriveClient(conn.user), s, conn.apiKey, ctx.cacheDir)
                 else if (conn.domain == "dropbox") Dropbox(DropboxClient(conn.user), s, conn.apiKey, ctx.cacheDir)

@@ -122,6 +122,7 @@ object FileIcons {
 
     fun connectionIcon(conn: com.twig.app.SavedConnection): Int =
         if (conn.isDavCloud) R.drawable.ic_nextcloud
+        else if (conn.type == "cloud" && conn.domain == "mediafire") R.drawable.ic_mediafire
         else if (conn.type == "cloud" && conn.domain == "mega") R.drawable.ic_mega
         else if (conn.type == "cloud" && conn.domain == "onedrive") R.drawable.ic_onedrive
         else if (conn.type == "cloud" && conn.domain == "dropbox") R.drawable.ic_dropbox

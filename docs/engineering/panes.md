@@ -389,8 +389,8 @@ ordinary tree construction. Search separately caps matched results at 5,000.
 
 Local internal/removable/root shortcuts read available/total capacity asynchronously,
 with independent in-flight reads and a ten-second success/failure cooldown. Connected
-Dropbox and MEGA server rows show cached available/total space in place of the account
-address on the right. MEGA uses the account profile name when the custom label is blank,
+Dropbox, MEGA and MediaFire server rows show cached available/total space in place of the account
+address on the right. MEGA and MediaFire use the account profile name when the custom label is blank,
 falling back to the account email if the profile has no name. Listing the drive root refreshes the quota. A quota failure leaves the listing usable.
 
 WebDAV server rows render `StorageSpaceSource` listing snapshots using the same capacity

@@ -1183,6 +1183,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         "sftp" -> showSftpDialog(conn)
         "webdav" -> showWebdavDialog(conn)
         "cloud" -> if (conn.isDavCloud) showWebdavDialog(conn, cloud = true)
+            else if (conn.domain == "mediafire") showMediaFireDialog(conn)
             else if (conn.domain == "mega") showMegaDialog(conn) else showCloudDialog(conn)
         "s3" -> showS3Dialog(conn)
         "jellyfin", "emby" -> showMediaDialog(conn.type, conn)
@@ -1383,9 +1384,79 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         provider(R.string.google_drive, R.drawable.ic_google_drive) { showCloudDialog(null) }
         provider(R.string.onedrive, R.drawable.ic_onedrive) { showCloudDialog(null, oneDrive = true) }
         provider(R.string.dropbox, R.drawable.ic_dropbox) { showCloudDialog(null, dropbox = true) }
+        provider(R.string.mediafire, R.drawable.ic_mediafire) { showMediaFireDialog(null) }
         provider(R.string.mega, R.drawable.ic_mega) { showMegaDialog(null) }
         provider(R.string.nextcloud_owncloud, R.drawable.ic_nextcloud) { showWebdavDialog(cloud = true) }
         picker.show()
+    }
+
+    private fun showMediaFireDialog(edit: SavedConnection?) {
+        val web = android.webkit.WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                    val url = request.url
+                    return url.scheme != "https" || (url.host != "mediafire.com" && url.host?.endsWith(".mediafire.com") != true)
+                }
+            }
+        }
+        // A signed-in page can report zero content height during its initial redirect.
+        val metrics = resources.displayMetrics
+        val height = minOf(metrics.heightPixels * 0.55f, 480 * metrics.density).toInt()
+        val content = android.widget.FrameLayout(this).apply {
+            addView(web, LinearLayout.LayoutParams.MATCH_PARENT, height)
+        }
+        val title = com.twig.app.ui.ClosableDialogTitle(this, R.string.mediafire).apply {
+            hideAction()
+            minimumHeight = (56 * metrics.density).toInt()
+            setPaddingRelative(paddingStart, 0, paddingStart, 0)
+        }
+        val dialog = AlertDialog.Builder(this).setCustomTitle(title).setView(content)
+            .setPositiveButton(R.string.conn_connect, null)
+            .setNegativeButton(R.string.dialog_cancel, null).create()
+        var login: kotlinx.coroutines.Job? = null
+        dialog.setOnDismissListener {
+            login?.cancel()
+            web.stopLoading()
+            (web.parent as? android.view.ViewGroup)?.removeView(web)
+            web.destroy()
+        }
+        dialog.show()
+        dialog.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        val connect = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+        web.loadUrl("https://www.mediafire.com/login/")
+        connect.setOnClickListener {
+            val cookies = android.webkit.CookieManager.getInstance().getCookie(
+                "https://www.mediafire.com/application/get_session_token.php").orEmpty()
+            val agent = web.settings.userAgentString
+            connect.isEnabled = false
+            login = lifecycleScope.launch {
+                try {
+                    val account = withContext(Dispatchers.IO) {
+                        val token = com.twig.fs.cloud.drive.MediaFire.webSession(cookies, agent)
+                        val drive = com.twig.fs.cloud.drive.MediaFire("mediafire", token, cacheDir)
+                        val email = drive.accountEmail()
+                        drive.list(drive.root())
+                        SavedConnection("cloud", email, domain = "mediafire", name = edit?.name.orEmpty(),
+                            accountName = drive.accountName, token = token)
+                    }
+                    if (dialog.isShowing) {
+                        saveServer(edit, account, "cloud")
+                        dialog.dismiss()
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    connect.isEnabled = true
+                    if (dialog.isShowing) AlertDialog.Builder(this@MainActivity).setTitle(R.string.mediafire)
+                        .setMessage(e.message).setPositiveButton(android.R.string.ok, null).show()
+                }
+            }
+        }
     }
 
     private fun showMegaDialog(edit: SavedConnection?) {
