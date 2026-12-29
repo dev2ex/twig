@@ -269,6 +269,7 @@
     <string name="cloud_received">Autorisierung erhalten</string>
     <string name="cloud_canceled">Autorisierung abgebrochen</string>
     <string name="cloud_return">Zurück zu Twig</string>
+    <string name="mega_code">2FA-Code (optional)</string>
     <string name="cloud_provider">Anbieter auswählen</string>
     <string name="group_cloud">Cloud-Speicher</string>
     <string name="group_fav">Favoriten</string>

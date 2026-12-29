@@ -1182,7 +1182,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         "ftp" -> showFtpDialog(conn)
         "sftp" -> showSftpDialog(conn)
         "webdav" -> showWebdavDialog(conn)
-        "cloud" -> showCloudDialog(conn)
+        "cloud" -> if (conn.domain == "mega") showMegaDialog(conn) else showCloudDialog(conn)
         "s3" -> showS3Dialog(conn)
         "jellyfin", "emby" -> showMediaDialog(conn.type, conn)
         else -> Unit
@@ -1369,14 +1369,77 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 textSize = 16f
                 setOnClickListener {
                     picker.dismiss()
-                    showCloudDialog(null, dropbox, oneDrive)
+                    if (title == R.string.mega) showMegaDialog(null) else showCloudDialog(null, dropbox, oneDrive)
                 }
             })
         }
         provider(R.string.google_drive, R.drawable.ic_google_drive, false)
         provider(R.string.onedrive, R.drawable.ic_onedrive, false, true)
         provider(R.string.dropbox, R.drawable.ic_dropbox, true)
+        provider(R.string.mega, R.drawable.ic_mega, false)
         picker.show()
+    }
+
+    private fun showMegaDialog(edit: SavedConnection?) {
+        val d = com.twig.app.databinding.DialogDriveBinding.inflate(layoutInflater)
+        d.etName.setText(edit?.name)
+        if (!edit?.accountName.isNullOrBlank()) d.etName.hint = edit.accountName
+        d.etClientId.hint = getString(R.string.common_username)
+        d.etClientId.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        d.etClientId.setText(edit?.host)
+        d.etClientSecret.hint = getString(R.string.common_password)
+        val code = android.widget.EditText(this).apply {
+            setHint(R.string.mega_code)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        (d.etClientSecret.parent as android.widget.LinearLayout).addView(code)
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.mega).setView(d.root)
+            .setNegativeButton(R.string.dialog_cancel, null)
+            .setPositiveButton(R.string.conn_connect, null).show()
+        val connect = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+        connect.setOnClickListener {
+            val email = d.etClientId.text.toString().trim().lowercase()
+            val password = d.etClientSecret.text.toString()
+            val otp = code.text.toString()
+            val name = d.etName.text.toString().trim()
+            val reuse = edit?.takeIf { email == it.host && password.isEmpty() }
+            if (reuse != null && (name.isNotEmpty() || reuse.accountName.isNotBlank())) {
+                dialog.dismiss()
+                saveServer(edit, reuse.copy(name = name), "cloud")
+                return@setOnClickListener
+            }
+            if (email.isBlank() || (reuse == null && password.isEmpty())) return@setOnClickListener
+            connect.isEnabled = false
+            code.text.clear()
+            lifecycleScope.launch {
+                try {
+                    val account = withContext(Dispatchers.IO) {
+                        if (reuse != null) {
+                            reuse.copy(name = name, accountName = com.twig.fs.cloud.drive.megaAccountName(reuse.apiKey))
+                        } else {
+                            val (session, username) = com.twig.fs.cloud.drive.megaLogin(email, password, otp)
+                            SavedConnection(type = "cloud", domain = "mega", host = email,
+                                name = name, apiKey = session, accountName = username)
+                        }
+                    }
+                    if (dialog.isShowing) {
+                        dialog.dismiss()
+                        saveServer(edit, account, "cloud")
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    connect.isEnabled = true
+                    if (dialog.isShowing) {
+                        if (e.message in listOf("MEGA -26", "MEGA -27")) {
+                            code.error = getString(R.string.mega_code).substringBefore('(').substringBefore('（')
+                            code.requestFocus()
+                        } else d.etClientSecret.error = e.message
+                    }
+                }
+            }
+        }
     }
 
     private val oneDriveClientId = "5af61c75-5e83-4d0f-a929-c903a54c0cb5"

@@ -1827,12 +1827,12 @@ class FileAdapter(
 
         private fun bindServer(node: PaneViewModel.ServerNode) {
             val ctx = b.root.context
-            val dropbox = node.conn.type == "cloud" && node.conn.domain == "dropbox"
+            val showQuota = node.conn.type == "cloud" && node.conn.domain in listOf("dropbox", "mega")
             b.name.text = node.conn.displayLabel()
             setMeta(
                 if (node.connecting) {
                     ctx.getString(R.string.ftp_connecting)
-                } else if (dropbox) {
+                } else if (showQuota) {
                     node.info
                 } else {
                     // When a custom name is set, the subtitle gives the full address; then append connection info (e.g. SMB version)

@@ -123,7 +123,7 @@ its listing size must still describe the followed stream for copy/resume checks.
 | `:fs-archive` | `ArchiveFileSystem` base + Zip (read/write, auto-detects GBK) / 7z (read-only) / tar (read-only, entries read by offset slicing) / gz·xz·bz2·zst (`SingleFileSystem`, one entry, stacks into tar.gz; zstd's decoder is injected by `:app` because this module is plain JVM); `ArchiveWriter` packing (zip/7z/tar.gz) across backends; encrypted archives (`ZipAes`/`ZipCrypto`/`ZipWriter`) |
 | `:fs-archive-rar` | Read-only RAR4 + RAR5 through junrar, full only |
 | `:fs-archive-unrar5j` | Read-only, single-volume RAR4 + RAR5 through unrar5j, libre only. Supports seekable remote sources, solid entries and encryption. Supports RAR4 PPMd and legacy filters. |
-| `:fs-cloud` | Google Drive and Dropbox over plain REST, no vendor SDKs |
+| `:fs-cloud` | Google Drive, OneDrive, Dropbox and MEGA over HTTPS, no vendor SDKs |
 | `:fs-network` | `FtpFileSystem` / `SftpFileSystem` (SSHJ) / `WebDavFileSystem` (hand-written PROPFIND) / `S3FileSystem` (hand-written SigV4 + REST) / `JellyfinFileSystem` (Jellyfin + Emby, read-only virtual tree) |
 | `:fs-smb` | `SmbFileSystem` — libsmb2 via NDK/JNI, read/write |
 | `:fs-restic` | Read-only decrypting reader for restic repositories (pure Kotlin) |
@@ -168,7 +168,14 @@ that directory once instead (`MusicEngine` and `CompareActivity.statSides` batch
 
 The JVM module `:fs-cloud` implements provider filesystems and REST calls without vendor SDKs.
 Android browser launch and connection persistence live in `:app`.
-The Cloud drives group mounts Dropbox, OneDrive and Google Drive My Drive.
+The Cloud drives group mounts Dropbox, OneDrive, Google Drive My Drive and MEGA.
+MEGA mounts the personal Cloud Drive. Fixed-length uploads encrypt growing chunks
+and publish the node only after the producer succeeds. Unknown-length streams stage
+in the app cache. Same-directory renames preserve attributes, same-name moves use
+the server and deletion moves nodes to the MEGA Rubbish Bin. Version 2 accounts sign in with email,
+password and optional authenticator code. Only the session ID and master key are
+persisted in the encrypted apiKey field. Edit the connection and enter the password
+again to renew a session. Each listing fetches the account tree and rejects ambiguous paths.
 OneDrive uses the built-in client ID when the field is blank. To override it, register a public mobile and desktop client in Microsoft Entra
 with redirect URI `http://127.0.0.1:53682/` (use the manifest for HTTP loopback),
 delegated Files.ReadWrite and offline_access. Enter the custom application ID in the OneDrive dialog.

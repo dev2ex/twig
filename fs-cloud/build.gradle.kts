@@ -14,5 +14,7 @@ kotlin {
 dependencies {
     implementation(project(":core-fs"))
     implementation(libs.okhttp)
+    implementation(libs.bcprov.jdk18on)
     compileOnly(libs.json)
+    testImplementation("junit:junit:4.13.2")
 }

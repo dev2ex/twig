@@ -275,6 +275,7 @@
     <string name="cloud_return">Torna a Twig</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (facoltativo)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (facoltativo)</string>
+    <string name="mega_code">Codice 2FA (facoltativo)</string>
     <string name="cloud_provider">Scegli fornitore</string>
     <string name="group_cloud">Unità cloud</string>
     <string name="group_fav">Preferiti</string>

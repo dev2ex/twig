@@ -283,6 +283,7 @@
     <string name="cloud_return">返回 Twig</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/)(可選)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/)(可選)</string>
+    <string name="mega_code">兩步驗證碼（選填）</string>
     <string name="cloud_provider">選擇服務商</string>
     <string name="group_cloud">雲端硬碟</string>
     <string name="group_fav">收藏</string>
