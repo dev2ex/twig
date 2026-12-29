@@ -121,7 +121,8 @@ object FileIcons {
         com.twig.app.Connections.ofScheme(scheme)?.let(::connectionIcon) ?: sourceIconOfType(Format.schemeLabel(scheme))
 
     fun connectionIcon(conn: com.twig.app.SavedConnection): Int =
-        if (conn.type == "cloud" && conn.domain == "mega") R.drawable.ic_mega
+        if (conn.isDavCloud) R.drawable.ic_nextcloud
+        else if (conn.type == "cloud" && conn.domain == "mega") R.drawable.ic_mega
         else if (conn.type == "cloud" && conn.domain == "onedrive") R.drawable.ic_onedrive
         else if (conn.type == "cloud" && conn.domain == "dropbox") R.drawable.ic_dropbox
         else sourceIconOfType(conn.type)

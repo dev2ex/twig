@@ -393,9 +393,10 @@ Dropbox and MEGA server rows show cached available/total space in place of the a
 address on the right. MEGA uses the account profile name when the custom label is blank,
 falling back to the account email if the profile has no name. Listing the drive root refreshes the quota. A quota failure leaves the listing usable.
 
-WebDAV server rows and their immediate top-level directories render `StorageSpaceSource`
-listing snapshots using the same capacity format; deeper folders retain ordinary metadata,
-including when pinned. Unsupported servers retain ordinary metadata.
+WebDAV server rows render `StorageSpaceSource` listing snapshots using the same capacity
+format. Immediate source directories in a Twig all-sources share retain their capacity labels.
+Other directories retain ordinary metadata, including when pinned. Unlimited, unsupported
+and unknown quotas retain ordinary metadata.
 Remote labels update on listing/refresh. See [WiFi sharing](wifi-sharing.md#storage-capacity-over-webdav)
 for quota semantics and protocol behavior.
 

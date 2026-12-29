@@ -1182,7 +1182,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         "ftp" -> showFtpDialog(conn)
         "sftp" -> showSftpDialog(conn)
         "webdav" -> showWebdavDialog(conn)
-        "cloud" -> if (conn.domain == "mega") showMegaDialog(conn) else showCloudDialog(conn)
+        "cloud" -> if (conn.isDavCloud) showWebdavDialog(conn, cloud = true)
+            else if (conn.domain == "mega") showMegaDialog(conn) else showCloudDialog(conn)
         "s3" -> showS3Dialog(conn)
         "jellyfin", "emby" -> showMediaDialog(conn.type, conn)
         else -> Unit
@@ -1323,14 +1324,14 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         }
     }
 
-    private fun showWebdavDialog(edit: SavedConnection? = null) {
+    private fun showWebdavDialog(edit: SavedConnection? = null, cloud: Boolean = false) {
         val d = DialogWebdavBinding.inflate(layoutInflater)
         edit?.let {
             d.etName.setText(it.name); d.etUrl.setText(it.host)
             d.etUser.setText(it.user); d.etPass.setText(it.password)
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(if (edit == null) getString(R.string.action_connect_webdav) else getString(R.string.server_edit))
+            .setTitle(if (cloud) R.string.nextcloud_owncloud else if (edit == null) R.string.action_connect_webdav else R.string.server_edit)
             .setView(d.root)
             .setNegativeButton(R.string.dialog_cancel, null)
             .setPositiveButton(R.string.dialog_ok) { _, _ ->
@@ -1338,17 +1339,22 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 saveServer(
                     edit,
                     SavedConnection(
-                        "webdav", url,
+                        if (!cloud) "webdav" else "cloud",
+                        if (!cloud) url else requireNotNull(DavCloud.serverRoot(url)),
+                        domain = if (cloud) edit?.domain ?: DavCloud.DOMAIN else "",
                         user = d.etUser.text.toString().trim(),
                         password = d.etPass.text.toString(),
                         name = d.etName.text.toString().trim(),
                     ),
-                    "dav",
+                    if (!cloud) "dav" else "cloud",
                 )
             }
             .show()
-        dialog.enableServerSaveWhen(d.etUrl) {
-            d.etUrl.text.toString().trim().toHttpUrlOrNull() != null
+        dialog.enableServerSaveWhen(d.etUrl, d.etUser, d.etPass) {
+            val url = d.etUrl.text.toString().trim()
+            if (!cloud) url.toHttpUrlOrNull() != null
+            else DavCloud.serverRoot(url) != null && DavCloud.validUser(d.etUser.text.toString().trim()) &&
+                d.etPass.text.isNotEmpty()
         }
     }
 
@@ -1357,8 +1363,9 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             orientation = android.widget.LinearLayout.VERTICAL
         }
         val picker = AlertDialog.Builder(this).setTitle(R.string.cloud_provider)
-            .setView(rows).setNegativeButton(R.string.dialog_cancel, null).create()
-        fun provider(title: Int, icon: Int, dropbox: Boolean, oneDrive: Boolean = false) {
+            .setView(android.widget.ScrollView(this).apply { addView(rows) })
+            .setNegativeButton(R.string.dialog_cancel, null).create()
+        fun provider(title: Int, icon: Int, open: () -> Unit) {
             rows.addView(android.widget.TextView(this).apply {
                 val padding = (20 * resources.displayMetrics.density).toInt()
                 setPadding(padding, padding, padding, padding)
@@ -1369,14 +1376,15 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 textSize = 16f
                 setOnClickListener {
                     picker.dismiss()
-                    if (title == R.string.mega) showMegaDialog(null) else showCloudDialog(null, dropbox, oneDrive)
+                    open()
                 }
             })
         }
-        provider(R.string.google_drive, R.drawable.ic_google_drive, false)
-        provider(R.string.onedrive, R.drawable.ic_onedrive, false, true)
-        provider(R.string.dropbox, R.drawable.ic_dropbox, true)
-        provider(R.string.mega, R.drawable.ic_mega, false)
+        provider(R.string.google_drive, R.drawable.ic_google_drive) { showCloudDialog(null) }
+        provider(R.string.onedrive, R.drawable.ic_onedrive) { showCloudDialog(null, oneDrive = true) }
+        provider(R.string.dropbox, R.drawable.ic_dropbox) { showCloudDialog(null, dropbox = true) }
+        provider(R.string.mega, R.drawable.ic_mega) { showMegaDialog(null) }
+        provider(R.string.nextcloud_owncloud, R.drawable.ic_nextcloud) { showWebdavDialog(cloud = true) }
         picker.show()
     }
 

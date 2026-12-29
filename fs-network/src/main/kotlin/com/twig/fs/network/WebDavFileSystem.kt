@@ -59,6 +59,7 @@ class WebDavFileSystem(
 ) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy, WriteEntryLookup, FixedLengthUpload, SizedCopySource {
 
     @Volatile private var allSources = false
+    override val hasSharedSources: Boolean get() = allSources
 
     override fun sourcePresentation(file: XFile): SourcePresentation? {
         if (!allSources || !file.isDir || file.scheme != scheme || file.parentPath != "/" || file.path == "/") return null

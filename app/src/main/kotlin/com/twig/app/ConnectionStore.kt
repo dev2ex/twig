@@ -3,8 +3,30 @@ package com.twig.app
 import android.content.Context
 import com.twig.app.secure.Secrets
 import com.twig.app.index.FileIndexSource
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal object DavCloud {
+    const val DOMAIN = "nextcloud"
+
+    fun serverRoot(input: String): String? {
+        val url = input.trim().toHttpUrlOrNull() ?: return null
+        if (url.username.isNotEmpty() || url.password.isNotEmpty() ||
+            url.query != null || url.fragment != null || "remote.php" in url.pathSegments
+        ) return null
+        return url.toString().trimEnd('/')
+    }
+
+    fun endpoint(host: String, user: String): String {
+        require(validUser(user))
+        return requireNotNull(serverRoot(host)?.toHttpUrlOrNull()).newBuilder()
+            .addPathSegments("remote.php/dav/files").addPathSegment(user).build().toString()
+    }
+
+    fun validUser(user: String) = user.isNotBlank() && user != "." && user != ".." &&
+        '/' !in user && '\\' !in user
+}
 
 /** A saved remote connection (FTP / SMB / SFTP / WebDAV / S3 / Jellyfin / Emby). */
 data class SavedConnection(
@@ -85,7 +107,7 @@ data class SavedConnection(
         "smb" -> "smb://$host/$share"
         "sftp" -> "sftp://${user.ifEmpty { "root" }}@$host:$port" + rootSuffix()
         "webdav" -> host
-        "cloud" -> if (domain in listOf("dropbox", "onedrive", "mega")) "cloud://$domain/$host/$user" else "cloud://$host"
+        "cloud" -> if (isDavCloud || domain in listOf("dropbox", "onedrive", "mega")) "cloud://$domain/$host/$user" else "cloud://$host"
         // Different buckets on the same endpoint are independent connections, the bucket name must be in the identifier
         "s3" -> "s3://${host.substringAfter("://").trimEnd('/')}/$share"
         // Different users on the same server see entirely different "Continue watching", so they are independent connections
@@ -94,13 +116,17 @@ data class SavedConnection(
     }
 
     /** `/sub/dir` when the connection is rooted below the top, otherwise nothing. */
+    internal val isDavCloud: Boolean
+        get() = type == "cloud" && (domain == DavCloud.DOMAIN || domain == "owncloud")
+
     private fun rootSuffix(): String = if (share.isEmpty()) "" else "/${share.trim('/')}"
 
     /** Name shown in the tree: custom name preferred, otherwise [label]. */
     fun displayLabel(): String = name.ifEmpty { cloudName() ?: label() }
 
     private fun cloudName(): String? =
-        if (type == "cloud" && domain == "mega") accountName.ifBlank { "MEGA · $host" }
+        if (isDavCloud) "$user@${host.substringAfter("://")}"
+        else if (type == "cloud" && domain == "mega") accountName.ifBlank { "MEGA · $host" }
         else if (type == "cloud" && domain == "onedrive") accountName.ifBlank { "OneDrive" }
         else if (type == "cloud" && domain == "dropbox") accountName.ifBlank { "Dropbox" } else null
 

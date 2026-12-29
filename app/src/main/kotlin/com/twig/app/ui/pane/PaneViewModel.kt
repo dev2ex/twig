@@ -3928,10 +3928,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     private fun str(id: Int, vararg args: Any): String = LanguagePref.appContext(getApplication()).getString(id, *args)
 
     private fun remoteCapacity(file: XFile): String? {
-        // The endpoint and its immediate source/drive directories are capacity entry points.
+        // The endpoint and immediate shared Twig sources are capacity entry points.
         // Use backend paths so expanding or pinning a deeper folder cannot promote its label.
         if (!file.isDir || '/' in file.path.trim('/')) return null
-        val source = runCatching { FsRegistry.of(file) }.getOrNull() as? StorageSpaceSource
+        val fs = runCatching { FsRegistry.of(file) }.getOrNull() ?: return null
+        if (file.path.trim('/').isNotEmpty() &&
+            (fs as? com.twig.core.SourcePresentationSource)?.hasSharedSources != true) return null
+        val source = fs as? StorageSpaceSource
         val space = source?.knownStorageSpace(file) ?: return null
         return str(R.string.capacity_format, Format.size(space.available), Format.size(space.total))
     }

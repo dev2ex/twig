@@ -168,7 +168,11 @@ that directory once instead (`MusicEngine` and `CompareActivity.statSides` batch
 
 The JVM module `:fs-cloud` implements provider filesystems and REST calls without vendor SDKs.
 Android browser launch and connection persistence live in `:app`.
-The Cloud drives group mounts Dropbox, OneDrive, Google Drive My Drive and MEGA.
+The Cloud drives group mounts Dropbox, OneDrive, Google Drive My Drive, MEGA,
+Nextcloud and ownCloud Server. The shared Nextcloud / ownCloud entry accepts the installation URL
+(including any subdirectory), user ID and app password. Twig builds `remote.php/dav/files/{user}` with
+one encoded user segment at mount time. File operations use the WebDAV backend
+in `:fs-network`. Use the separate WebDAV group for custom DAV URLs.
 MEGA mounts the personal Cloud Drive. Fixed-length uploads encrypt growing chunks
 and publish the node only after the producer succeeds. Unknown-length streams stage
 in the app cache. Same-directory renames preserve attributes, same-name moves use
