@@ -15,8 +15,10 @@ import java.time.Instant
 private val http = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false).build()
 private val binary = "application/octet-stream".toMediaType()
 
-private fun execute(request: Request, metadata: Boolean = false): Response {
-    val response = http.newCall(request).execute()
+private fun execute(request: Request, metadata: Boolean = false, transport: OkHttpClient = http): Response {
+    val response = if (metadata || request.url.encodedPath.contains("/files/list_folder")) {
+        transport.readWithBackoff(request)
+    } else transport.newCall(request).execute()
     if (response.isSuccessful) return response
     response.use {
         if (metadata && it.code == 409) {
@@ -34,12 +36,12 @@ private fun rpc(token: String, method: String, args: JSONObject? = null): JSONOb
     return execute(request, method == "files/get_metadata").use { JSONObject(it.body!!.string()) }
 }
 
-class DropboxClient(private val key: String) {
+class DropboxClient(private val key: String, internal val transport: OkHttpClient = http) {
     private fun exchange(grant: String, vararg fields: Pair<String, String>): JSONObject {
         val form = FormBody.Builder().add("client_id", key).add("grant_type", grant)
         for ((name, value) in fields) form.add(name, value)
         val request = Request.Builder().url("https://api.dropboxapi.com/oauth2/token").post(form.build()).build()
-        return execute(request).use { JSONObject(it.body!!.string()) }
+        return execute(request, transport = transport).use { JSONObject(it.body!!.string()) }
     }
 
     fun authorize(code: String, redirect: String, verifier: String): Triple<String, String, String> {
@@ -121,20 +123,31 @@ class Dropbox(
         }
     }
 
-    private fun content(method: String, data: JSONObject, body: RequestBody): Response {
+    private fun contentRequest(method: String, data: JSONObject, body: RequestBody): Request {
         val header = buildString {
             for (c in data.toString()) {
                 if (c.code in 32..126) append(c)
                 else append("\\u").append(c.code.toString(16).padStart(4, '0'))
             }
         }
-        val request = Request.Builder().url("https://content.dropboxapi.com/2/files/$method")
+        return Request.Builder().url("https://content.dropboxapi.com/2/files/$method")
             .header("Authorization", "Bearer " + token()).header("Dropbox-API-Arg", header).post(body).build()
-        return execute(request)
     }
 
-    override fun openInput(file: XFile) =
-        content("download", args(file.path), ByteArray(0).toRequestBody()).body!!.byteStream()
+    private fun download(file: XFile, range: String? = null): Response {
+        val builder = contentRequest("download", args(file.path), ByteArray(0).toRequestBody()).newBuilder()
+        if (range != null) builder.header("Range", range).header("Accept-Encoding", "identity")
+        val response = client.transport.readWithBackoff(builder.build())
+        if (response.isSuccessful || range != null && response.code == 416) return response
+        response.close()
+        throw IOException("Dropbox download HTTP ${response.code}")
+    }
+
+    override fun openInput(file: XFile) = download(file).body!!.byteStream()
+
+    override fun randomAccessEfficient() = true
+
+    override fun openRandom(file: XFile): com.twig.core.RandomSource = CloudRangeSource(file.size, displayName) { download(file, it) }
 
     override fun mkdir(parent: XFile, name: String): XFile {
         val path = child(parent.path, name)
@@ -162,7 +175,7 @@ class Dropbox(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append && file.path != "/")
         val temp = File.createTempFile("dropbox", ".tmp", cache)
-        return object : FileOutputStream(temp) {
+        return object : FileOutputStream(temp), com.twig.core.DeferredUpload {
             private var done = false
             override fun close() {
                 if (done) return
@@ -181,25 +194,62 @@ class Dropbox(
         val commit = args(path).put("mode", "overwrite")
         val chunk = 8 * 1024 * 1024
         if (temp.length() <= chunk) {
-            content("upload", commit, temp.asRequestBody(binary)).close()
+            execute(contentRequest("upload", commit, temp.asRequestBody(binary)), transport = client.transport).close()
             return
         }
-        val session = content("upload_session/start", JSONObject(), ByteArray(0).toRequestBody(binary)).use {
+        val empty = ByteArray(0).toRequestBody(binary)
+        val start = contentRequest("upload_session/start", JSONObject(), empty)
+        val session = execute(start, transport = client.transport).use {
             JSONObject(it.body!!.string()).getString("session_id")
         }
         val cursor = JSONObject().put("session_id", session)
-        temp.inputStream().use { input ->
-            val bytes = ByteArray(chunk)
-            var offset = 0L
-            while (offset < temp.length()) {
-                val count = input.read(bytes)
-                if (count <= 0) throw EOFException()
-                val data = JSONObject().put("cursor", cursor.put("offset", offset))
-                offset += count
-                val finish = offset == temp.length()
-                if (finish) data.put("commit", commit)
-                val method = if (finish) "finish" else "append_v2"
-                content("upload_session/$method", data, bytes.toRequestBody(binary, 0, count)).close()
+        appendDropboxChunks(temp, client.transport) { offset, body ->
+            val data = JSONObject().put("cursor", cursor.put("offset", offset))
+            contentRequest("upload_session/append_v2", data, body)
+        }
+        // Only finish publishes a file. Never replay it after an ambiguous response.
+        val finish = JSONObject().put("cursor", cursor.put("offset", temp.length())).put("commit", commit)
+        execute(contentRequest("upload_session/finish", finish, empty), transport = client.transport).close()
+    }
+}
+
+internal fun appendDropboxChunks(file: File, transport: OkHttpClient, wait: (Int, String?) -> Unit = ::backoff,
+    build: (Long, RequestBody) -> Request) {
+    val bytes = ByteArray(8 * 1024 * 1024)
+    val size = file.length()
+    var offset = 0L
+    var retries = 0
+    RandomAccessFile(file, "r").use { input ->
+        while (offset < size) {
+            val count = minOf(bytes.size.toLong(), size - offset).toInt()
+            input.seek(offset)
+            input.readFully(bytes, 0, count)
+            val request = build(offset, bytes.toRequestBody(binary, 0, count))
+            val response = try {
+                transport.newCall(request).execute()
+            } catch (e: IOException) {
+                if (retries >= 4 || Thread.currentThread().isInterrupted) throw e
+                wait(retries++, null)
+                continue
+            }
+            response.use chunk@{
+                when {
+                    it.isSuccessful -> offset += count
+                    it.code == 409 -> {
+                        val error = JSONObject(it.body!!.string()).getJSONObject("error")
+                        if (error.optString(".tag") != "incorrect_offset") throw IOException("Dropbox upload conflict")
+                        val next = error.optJSONObject("incorrect_offset")?.optLong("correct_offset", -1)
+                            ?: error.optLong("correct_offset", -1)
+                        if (next <= offset || next > offset + count) throw IOException("Invalid Dropbox upload offset")
+                        offset = next
+                    }
+                    (it.code == 429 || it.code in 500..599) && retries < 4 -> {
+                        wait(retries++, it.header("Retry-After"))
+                        return@chunk
+                    }
+                    else -> throw IOException("Dropbox upload HTTP ${it.code}")
+                }
+                retries = 0
             }
         }
     }

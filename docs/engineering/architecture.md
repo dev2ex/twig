@@ -196,6 +196,9 @@ the server and deletion moves nodes to the MEGA Rubbish Bin. Version 2 accounts 
 password and optional authenticator code. Only the session ID and master key are
 persisted in the encrypted apiKey field. Edit the connection and enter the password
 again to renew a session. Each listing fetches the account tree and rejects ambiguous paths.
+Dropbox reads bounded ranges from files/download. Large uploads append 8 MiB
+chunks to a live session before one empty finish call. An incorrect offset can
+confirm a lost append response. Never replay an ambiguous final commit.
 OneDrive uses the built-in client ID when the field is blank. To override it, register a public mobile and desktop client in Microsoft Entra
 with redirect URI `http://127.0.0.1:53682/` (use the manifest for HTTP loopback),
 delegated Files.ReadWrite and offline_access. Enter the custom application ID in the OneDrive dialog.
