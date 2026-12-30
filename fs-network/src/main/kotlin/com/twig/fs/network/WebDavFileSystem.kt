@@ -42,6 +42,8 @@ data class DavConfig(
     val user: String = "",
     val password: String = "",
     val certificateTrust: CertificateTrust? = null,
+    /** Only set on dedicated Nextcloud / ownCloud mounts. */
+    val chunkedDav: Boolean = false,
 )
 
 /**
@@ -228,6 +230,7 @@ class WebDavFileSystem(
                 closed = true
                 try {
                     super.close()
+                    if (chunkUpload(url, tmp.length()) { out -> tmp.inputStream().use { it.copyTo(out) } }) return
                     val started = System.nanoTime()
                     http.newCall(request(url).put(tmp.asRequestBody(null)).build()).execute().use {
                         logRequest("PUT", it.code, started)
@@ -241,6 +244,7 @@ class WebDavFileSystem(
     }
 
     override fun upload(file: XFile, size: Long, write: (OutputStream) -> Unit) {
+        if (chunkUpload(urlOf(file.path), size, write)) return
         val body = object : RequestBody() {
             override fun contentType(): okhttp3.MediaType? = null
             override fun contentLength() = size
@@ -251,6 +255,63 @@ class WebDavFileSystem(
         mutationHttp.newCall(request(urlOf(file.path)).put(body).build()).execute().use {
             logRequest("PUT", it.code, started)
             if (!it.isSuccessful) throw FsException("PUT failed: HTTP ${it.code}")
+        }
+    }
+
+    private fun chunkUpload(destination: String, size: Long, write: (OutputStream) -> Unit): Boolean {
+        if (!config.chunkedDav || size <= DAV_CHUNK || size > DAV_CHUNK * 10000L) return false
+        val base = config.baseUrl.trimEnd('/')
+        val files = "/remote.php/dav/files/"
+        val user = base.substringAfterLast(files, "")
+        if (user.isEmpty() || '/' in user) return false
+        val session = base.substringBeforeLast(files) + "/remote.php/dav/uploads/$user/" + java.util.UUID.randomUUID()
+        fun part(path: String) = request("$session/$path")
+            .header("Destination", destination).header("OC-Total-Length", size.toString())
+        mutationHttp.newCall(part("").method("MKCOL", null).build()).execute().use {
+            // Fall back only before consuming any input and without touching an existing collection.
+            if (it.code in listOf(404, 405, 501)) return false
+            if (it.code != 201) throw FsException("Upload MKCOL failed: HTTP ${it.code}")
+        }
+        try {
+            val stream = DavChunks(size) { number, bytes, count ->
+                val name = number.toString().padStart(5, '0')
+                val put = part(name).put(bytes.toRequestBody(null, 0, count)).build()
+                putChunk(put)
+            }
+            write(stream)
+            stream.finish()
+            // MOVE publishes the assembled file. The server may have committed a lost reply.
+            mutationHttp.newCall(part(".file").method("MOVE", null).build()).execute().use {
+                if (it.code !in 201..204) throw FsException("Upload MOVE failed: HTTP ${it.code}")
+            }
+            return true
+        } catch (failure: Throwable) {
+            runCatching { mutationHttp.newCall(request("$session/").delete().build()).execute().close() }
+            throw failure
+        }
+    }
+
+    private fun putChunk(put: Request) {
+        var retries = 0
+        while (true) {
+            val response = try {
+                mutationHttp.newCall(put).execute()
+            } catch (e: java.io.IOException) {
+                if (retries >= 3 || Thread.currentThread().isInterrupted) throw e
+                null
+            }
+            val delay = response?.use {
+                if (it.code == 201 || it.code == 204) return
+                if (retries >= 3 || it.code != 429 && it.code !in 500..599)
+                    throw FsException("Upload chunk PUT failed: HTTP ${it.code}")
+                it.header("Retry-After")?.toLongOrNull()?.coerceIn(0, 120)
+            } ?: 0L
+            try {
+                Thread.sleep(maxOf(delay * 1000, (1000L shl retries++) + kotlin.random.Random.nextLong(1000)))
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw java.io.InterruptedIOException()
+            }
         }
     }
 
@@ -503,5 +564,50 @@ class WebDavFileSystem(
         private val LIST_BODY = PROPFIND_BODY.replace("<d:resourcetype/>",
             "<d:resourcetype/><d:quota-available-bytes/><d:quota-used-bytes/>" +
                 "<t:scope xmlns:t=\"${TwigDavSources.NAMESPACE}\"/>")
+    }
+}
+
+
+private const val DAV_CHUNK = 8 * 1024 * 1024
+
+/** Buffer one replayable part. Only a successful producer may request assembly. */
+private class DavChunks(
+    private val size: Long,
+    private val send: (Int, ByteArray, Int) -> Unit,
+) : OutputStream() {
+    private val buffer = ByteArray(DAV_CHUNK)
+    private var used = 0
+    private var received = 0L
+    private var number = 1
+
+    override fun write(value: Int) {
+        if (received >= size) throw FsException("Excess WebDAV upload data")
+        buffer[used++] = value.toByte()
+        received++
+        if (used == buffer.size) flushPart()
+    }
+
+    override fun write(bytes: ByteArray, off: Int, len: Int) {
+        require(off >= 0 && len >= 0 && off <= bytes.size - len)
+        if (len > size - received) throw FsException("Excess WebDAV upload data")
+        var position = off
+        while (position < off + len) {
+            val count = minOf(buffer.size - used, off + len - position)
+            bytes.copyInto(buffer, used, position, position + count)
+            position += count
+            used += count
+            received += count
+            if (used == buffer.size) flushPart()
+        }
+    }
+
+    private fun flushPart() {
+        send(number++, buffer, used)
+        used = 0
+    }
+
+    fun finish() {
+        if (received != size) throw FsException("Incomplete WebDAV upload")
+        if (used > 0) flushPart()
     }
 }

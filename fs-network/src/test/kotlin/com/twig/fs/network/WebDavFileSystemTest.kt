@@ -35,6 +35,67 @@ class WebDavFileSystemTest {
         server.shutdown()
     }
 
+    private fun cloudDav() = WebDavFileSystem(DavConfig(
+        server.url("/sub/remote.php/dav/files/u").toString(), "u", "p", chunkedDav = true))
+
+    @Test fun cloudChunksRetryOnlyTheRejectedPartBeforeAssembly() {
+        val mount = cloudDav()
+        val size = 8 * 1024 * 1024 + 2
+        server.bodyLimit = 16
+        for (code in listOf(201, 201, 503, 204, 201)) server.enqueue(MockResponse().setResponseCode(code))
+        mount.upload(mount.resolve("/a b"), size.toLong()) {
+            it.write(ByteArray(size - 2))
+            it.write(42)
+            it.write(43)
+        }
+        val create = server.takeRequest()
+        assertEquals("MKCOL", create.method)
+        assertTrue(create.path!!.startsWith("/sub/remote.php/dav/uploads/u/"))
+        val first = server.takeRequest()
+        assertEquals(create.path + "00001", first.path)
+        assertEquals(8388608L, first.bodySize)
+        repeat(2) {
+            val last = server.takeRequest()
+            assertEquals(create.path + "00002", last.path)
+            assertEquals("PUT", last.method)
+            assertEquals(listOf<Byte>(42,43), last.body.readByteArray().toList())
+        }
+        val move = server.takeRequest()
+        assertEquals("MOVE", move.method)
+        assertEquals(create.path + ".file", move.path)
+        assertEquals(server.url("/sub/remote.php/dav/files/u/a%20b").toString(), move.getHeader("Destination"))
+        assertEquals(size.toString(), move.getHeader("OC-Total-Length"))
+    }
+
+    @Test fun missingUploadEndpointFallsBackBeforeReadingSource() {
+        val mount = cloudDav()
+        val size = 8 * 1024 * 1024 + 1
+        server.bodyLimit = 16
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(201))
+        var reads = 0
+        mount.upload(mount.resolve("/test"), size.toLong()) { reads++; it.write(ByteArray(size)) }
+        assertEquals(1, reads)
+        assertEquals("MKCOL", server.takeRequest().method)
+        val put = server.takeRequest()
+        assertEquals("/sub/remote.php/dav/files/u/test", put.path)
+        assertEquals(size.toLong(), put.bodySize)
+    }
+
+    @Test fun failedProducerOnlyCleansItsOwnCollection() {
+        val mount = cloudDav()
+        server.enqueue(MockResponse().setResponseCode(201))
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertThrows(java.io.IOException::class.java) {
+            mount.upload(mount.resolve("/target"), 12000000L) { throw java.io.IOException("cancelled") }
+        }
+        val session = server.takeRequest()
+        val cleanup = server.takeRequest()
+        assertEquals("DELETE", cleanup.method)
+        assertEquals(session.path, cleanup.path)
+        assertEquals(2, server.requestCount)
+    }
+
     @Test fun seeksUseBoundedRangesAndRejectWrongOffsets() {
         server.enqueue(MockResponse().setResponseCode(206).addHeader("Content-Range", "bytes 999999-999999/1000000").setBody("x"))
         server.enqueue(MockResponse().setResponseCode(206).addHeader("Content-Range", "bytes 0-0/1000000").setBody("y"))

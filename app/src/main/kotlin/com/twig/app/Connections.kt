@@ -154,7 +154,7 @@ object Connections {
             "cloud" -> FsRegistry.register(
                 if (conn.isDavCloud) WebDavFileSystem(
                     DavConfig(DavCloud.endpoint(conn.host, conn.user), conn.user, conn.password,
-                        ServerCertificateTrust.forApp(ctx)), s,
+                        ServerCertificateTrust.forApp(ctx), chunkedDav = true), s,
                 )
                 else if (conn.domain == "mediafire") com.twig.fs.cloud.drive.MediaFire(
                     s, conn.token, ctx.cacheDir)

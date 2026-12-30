@@ -181,6 +181,10 @@ one encoded user segment at mount time. File operations use the WebDAV backend
 in `:fs-network`. Use the separate WebDAV group for custom DAV URLs.
 WebDAV seeks start with a 64 KiB range and grow sequential windows up to 4 MiB.
 Servers returning the whole response fall back to a sequential skip.
+Dedicated Nextcloud / ownCloud Server mounts try DAV upload collections for files
+over 8 MiB (up to 10000 parts). Numbered PUTs retry in the current session, and a
+single MOVE assembles the file. An unsupported MKCOL (404, 405 or 501) falls back
+to ordinary PUT before consuming input. Generic WebDAV always uses PUT.
 MediaFire opens the official login page in the shared WebView profile. Connect exchanges
 the current website cookies for a session and checks account identity and root listing.
 The encrypted connection token contains the cookie snapshot, user agent and session.
