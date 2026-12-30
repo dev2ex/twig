@@ -1,0 +1,63 @@
+package com.twig.fs.cloud.drive
+
+import okhttp3.*
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+
+internal fun fakeCloud(reply: (Request, Response.Builder) -> Unit) = OkHttpClient.Builder()
+    .followRedirects(false).addInterceptor { chain ->
+        val response = Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+            .code(200).message("test").body("".toResponseBody())
+        reply(chain.request(), response)
+        response.build()
+    }.build()
+
+class OneDriveTest {
+    @Test fun seeksReuseLinkAndRefreshExpiredLinkWithoutCredentials() {
+        var links = 0
+        val ranges = mutableListOf<String>()
+        val http = fakeCloud { req, res ->
+            when (req.url.host) {
+                "login.microsoftonline.com" -> res.body("""{"access_token":"test","expires_in":3600}""".toResponseBody())
+                "graph.microsoft.com" -> res.body("""{"@microsoft.graph.downloadUrl":"https://download.test/${++links}"}""".toResponseBody())
+                else -> {
+                    assertNull(req.header("Authorization"))
+                    ranges += req.header("Range")!!
+                    if (ranges.size == 2) res.code(403)
+                    else {
+                        val start = ranges.last().substringAfter('=').substringBefore('-')
+                        res.code(206).header("Content-Range", "bytes $start-$start/1000000").body("x".toResponseBody())
+                    }
+                }
+            }
+        }
+        val fs = OneDrive(OneDriveClient("id", http), "one", "refresh", File("."))
+        fs.openRandom(fs.resolve("/a")).use {
+            for (pos in listOf(500000L, 10L)) assertEquals(1, it.readAt(pos, ByteArray(1), 0, 1))
+        }
+        assertEquals(2, links)
+        assertEquals(listOf("bytes=500000-565535", "bytes=10-65545", "bytes=10-65545"), ranges)
+    }
+
+    @Test fun lostChunkReplyChecksServerBeforeContinuing() {
+        val file = File.createTempFile("one", ".tmp")
+        try {
+            file.writeBytes(byteArrayOf(1, 2, 3, 4))
+            val sent = mutableListOf<String>()
+            val http = fakeCloud { req, res ->
+                sent += req.header("Content-Range") ?: req.method
+                when (sent.size) {
+                    1 -> throw IOException("lost")
+                    2 -> res.body("""{"nextExpectedRanges":["2-"]}""".toResponseBody())
+                    3 -> res.code(201)
+                    else -> fail()
+                }
+            }
+            uploadOneDriveSession(file, "https://upload.test/session", http) { _, _ -> }
+            assertEquals(listOf("bytes 0-3/4", "GET", "bytes 2-3/4"), sent)
+        } finally { file.delete() }
+    }
+}

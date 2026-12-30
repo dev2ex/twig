@@ -199,7 +199,12 @@ again to renew a session. Each listing fetches the account tree and rejects ambi
 OneDrive uses the built-in client ID when the field is blank. To override it, register a public mobile and desktop client in Microsoft Entra
 with redirect URI `http://127.0.0.1:53682/` (use the manifest for HTTP loopback),
 delegated Files.ReadWrite and offline_access. Enter the custom application ID in the OneDrive dialog.
-Twig uses the default drive ID as host and uploads large files in 10 MiB chunks. Google Drive keeps up to
+Twig uses the default drive ID as host. OneDrive range reads reuse the preauthenticated
+download URL per source and refresh expired links once. Large uploads use 10 MiB
+chunks and query the live session for the next expected offset after transient failures.
+Session URLs remain in memory. An expired session fails the transfer.
+
+Google Drive keeps up to
 8192 path-to-ID mappings per mount for one minute. Downloads reuse listed IDs and
 resolve the path once on HTTP 404. Random reads request bounded HTTP ranges.
 Seeks reset the window to 64 KiB. Consecutive windows double up to 4 MiB.

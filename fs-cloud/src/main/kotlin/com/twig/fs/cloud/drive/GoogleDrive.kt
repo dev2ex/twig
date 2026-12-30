@@ -255,66 +255,12 @@ class GoogleDrive(
 
     override fun randomAccessEfficient() = true
 
-    override fun openRandom(file: XFile): RandomSource = object : RandomSource {
-        private var stream: InputStream? = null
-        private var targetId: String? = null
-        private var cursor = 0L
-        private var endExclusive = 0L
-        private var window = 64 * 1024
-        private var closed = false
-
-        override fun length() = file.size
-
-        @Synchronized override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
-            if (closed) throw IOException("Source is closed")
-            require(position >= 0 && offset >= 0 && length >= 0 && offset <= buffer.size - length)
-            if (length == 0) return 0
-            if (file.size > 0 && position >= file.size) return -1
-            if (stream == null || position != cursor) {
-                release()
-                // A jump usually needs just one editor page. Grow only on consecutive windows.
-                window = if (position == cursor && cursor == endExclusive && cursor > 0)
-                    minOf(window * 2, 4 * 1024 * 1024) else 64 * 1024
-                val limit = if (file.size > 0) file.size else Long.MAX_VALUE
-                val end = position + minOf(limit - position, window.toLong()) - 1
-                val response = download(file, "bytes=$position-$end", targetId)
-                if (response.code == 416) {
-                    response.close()
-                    return -1
-                }
-                val range = response.header("Content-Range")
-                val last = range?.substringBefore('/')?.substringAfter("bytes $position-", "")?.toLongOrNull()
-                if (response.code != 206 || range?.startsWith("bytes $position-") != true ||
-                    last == null || last !in position..end) {
-                    response.close()
-                    throw IOException("Google Drive HTTP ${response.code}: unexpected byte range")
-                }
-                targetId = response.request.url.pathSegments.last()
-                stream = response.body!!.byteStream()
-                cursor = position
-                endExclusive = last + 1
+    override fun openRandom(file: XFile): RandomSource {
+        var targetId: String? = null
+        return CloudRangeSource(file.size, displayName) { range ->
+            download(file, range, targetId).also {
+                if (it.code == 206) targetId = it.request.url.pathSegments.last()
             }
-            try {
-                val count = stream!!.read(buffer, offset, minOf(length.toLong(), endExclusive - cursor).toInt())
-                if (count < 0) throw EOFException("Truncated Google Drive range")
-                cursor += count
-                if (cursor == endExclusive) release()
-                return count
-            } catch (e: IOException) {
-                release()
-                throw e
-            }
-        }
-
-        private fun release() {
-            val previous = stream
-            stream = null
-            previous?.close()
-        }
-
-        @Synchronized override fun close() {
-            closed = true
-            release()
         }
     }
 

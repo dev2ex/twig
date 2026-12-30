@@ -18,8 +18,8 @@ private val binary = "application/octet-stream".toMediaType()
 private const val graph = "https://graph.microsoft.com/v1.0/me/drive"
 private const val login = "https://login.microsoftonline.com/common/oauth2/v2.0"
 
-private fun execute(request: Request): Response {
-    val response = http.newCall(request).execute()
+private fun execute(request: Request, transport: OkHttpClient = http): Response {
+    val response = if (request.method == "GET") transport.readWithBackoff(request) else transport.newCall(request).execute()
     if (response.isSuccessful) return response
     response.close()
     if (response.code == 404) throw FileNotFoundException("OneDrive HTTP 404")
@@ -28,11 +28,11 @@ private fun execute(request: Request): Response {
 
 private fun Response.json() = use { JSONObject(it.body!!.string()) }
 
-class OneDriveClient(private val id: String) {
+class OneDriveClient(private val id: String, internal val transport: OkHttpClient = http) {
     private fun exchange(grant: String, vararg fields: Pair<String, String>): JSONObject {
         val form = FormBody.Builder().add("client_id", id).add("grant_type", grant)
         for ((key, value) in fields) form.add(key, value)
-        return execute(Request.Builder().url("$login/token").post(form.build()).build()).json()
+        return execute(Request.Builder().url("$login/token").post(form.build()).build(), transport).json()
     }
 
     fun authorize(code: String, redirect: String, verifier: String): Triple<String, String, String> {
@@ -81,7 +81,7 @@ class OneDrive(
     private fun request(url: String, method: String = "GET", data: JSONObject? = null): Response {
         require(url.startsWith("https://graph.microsoft.com/"))
         return execute(Request.Builder().url(url).header("Authorization", "Bearer " + token())
-            .method(method, data?.toString()?.toRequestBody("application/json".toMediaType())).build())
+            .method(method, data?.toString()?.toRequestBody("application/json".toMediaType())).build(), client.transport)
     }
 
     private fun item(path: String, action: String = ""): String {
@@ -124,10 +124,29 @@ class OneDrive(
         }
     }
 
-    override fun openInput(file: XFile): InputStream {
+    private fun downloadUrl(file: XFile): String {
         val url = request(item(file.path)).json().getString("@microsoft.graph.downloadUrl")
         require(url.startsWith("https://"))
-        return execute(Request.Builder().url(url).build()).body!!.byteStream()
+        return url
+    }
+
+    override fun openInput(file: XFile): InputStream =
+        execute(Request.Builder().url(downloadUrl(file)).build(), client.transport).body!!.byteStream()
+
+    override fun randomAccessEfficient() = true
+
+    override fun openRandom(file: XFile): com.twig.core.RandomSource {
+        var link: String? = null
+        return CloudRangeSource(file.size, displayName) { range ->
+            fun fetch(url: String): Response = client.transport.readWithBackoff(Request.Builder().url(url)
+                .header("Range", range).header("Accept-Encoding", "identity").build())
+            // Preauthenticated links are short lived and must never receive the Graph bearer token.
+            val result = fetch(link ?: downloadUrl(file).also { link = it })
+            if (result.code in listOf(401, 403, 404)) {
+                result.close()
+                fetch(downloadUrl(file).also { link = it })
+            } else result
+        }
     }
 
     override fun mkdir(parent: XFile, name: String): XFile {
@@ -182,19 +201,59 @@ class OneDrive(
         val data = JSONObject().put("item", JSONObject().put("@microsoft.graph.conflictBehavior", "replace"))
         val url = request(item(path, "/createUploadSession"), "POST", data).json().getString("uploadUrl")
         require(url.startsWith("https://"))
-        DataInputStream(temp.inputStream()).use { input ->
-            val bytes = ByteArray(chunk)
-            var offset = 0L
-            while (offset < temp.length()) {
-                val count = minOf(temp.length() - offset, chunk.toLong()).toInt()
+        uploadOneDriveSession(temp, url, client.transport)
+    }
+}
+
+internal fun uploadOneDriveSession(file: File, url: String, transport: OkHttpClient, wait: (Int, String?) -> Unit = ::backoff) {
+    val size = file.length()
+    val bytes = ByteArray(10 * 1024 * 1024)
+    var offset = 0L
+    var probe = false
+    var retries = 0
+    RandomAccessFile(file, "r").use { input ->
+        while (offset < size) {
+            val builder = Request.Builder().url(url)
+            val count = minOf(size - offset, bytes.size.toLong()).toInt()
+            if (!probe) {
+                input.seek(offset)
                 input.readFully(bytes, 0, count)
-                val end = offset + count
-                execute(Request.Builder().url(url)
-                    .header("Content-Range", "bytes $offset-${end - 1}/${temp.length()}")
-                    .put(bytes.toRequestBody(binary, 0, count)).build()).use {
-                    if ((it.code == 202) != (end < temp.length())) throw IOException("Unexpected upload status ${it.code}")
+                builder.header("Content-Range", "bytes $offset-${offset + count - 1}/$size")
+                    .put(bytes.toRequestBody(binary, 0, count))
+            }
+            val response = try {
+                transport.newCall(builder.build()).execute()
+            } catch (e: IOException) {
+                if (retries >= 4 || Thread.currentThread().isInterrupted) throw e
+                wait(retries++, null)
+                probe = true
+                continue
+            }
+            response.use {
+                when {
+                    it.code == 429 || it.code in 500..599 || (!probe && it.code == 416) -> {
+                        if (retries >= 4) throw IOException("OneDrive upload HTTP ${it.code}")
+                        wait(retries++, it.header("Retry-After"))
+                        probe = true
+                    }
+                    !probe && it.code in 200..201 -> {
+                        if (offset + count != size) throw IOException("Unexpected OneDrive completion")
+                        return
+                    }
+                    it.code == 202 || probe && it.code == 200 -> {
+                        val ranges = JSONObject(it.body!!.string()).getJSONArray("nextExpectedRanges")
+                        val next = ranges.getString(0).substringBefore('-').toLong()
+                        if (next !in offset until size || next > offset + count) throw IOException("Invalid OneDrive upload offset")
+                        if (next > offset) retries = 0
+                        else if (!probe) {
+                            if (retries >= 4) throw IOException("OneDrive upload stalled")
+                            wait(retries++, null)
+                        }
+                        offset = next
+                        probe = false
+                    }
+                    else -> throw IOException("OneDrive upload HTTP ${it.code}")
                 }
-                offset = end
             }
         }
     }
