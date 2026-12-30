@@ -3,6 +3,8 @@ package com.twig.fs.cloud.drive
 import com.twig.core.DeferredUpload
 import com.twig.core.FileSystem
 import com.twig.core.RandomSource
+import com.twig.core.StorageSpace
+import com.twig.core.StorageSpaceSource
 import com.twig.core.XFile
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -70,13 +72,13 @@ internal fun driveReason(body: String): String? {
 private fun Request.json(http: OkHttpClient = driveHttp) = checked(http).use { JSONObject(it.body!!.string()) }
 
 class DriveClient(private val clientId: String, private val clientSecret: String, internal val http: OkHttpClient = driveHttp) {
-    fun authorize(code: String, redirect: String, verifier: String): Pair<String, String> {
+    fun authorize(code: String, redirect: String, verifier: String): Triple<String, String, String> {
         val auth = exchange("code" to code, "redirect_uri" to redirect, "code_verifier" to verifier,
             "grant_type" to "authorization_code")
-        val email = Request.Builder().url("$api/about?fields=user(emailAddress)")
+        val user = Request.Builder().url("$api/about?fields=user(emailAddress,displayName)")
             .header("Authorization", "Bearer " + auth.getString("access_token")).build().json(http)
-            .getJSONObject("user").getString("emailAddress")
-        return email to auth.getString("refresh_token")
+            .getJSONObject("user")
+        return Triple(user.getString("emailAddress"), auth.getString("refresh_token"), user.optString("displayName"))
     }
 
     internal fun refresh(token: String) = exchange("grant_type" to "refresh_token", "refresh_token" to token)
@@ -94,7 +96,23 @@ class GoogleDrive(
     override val scheme: String,
     private val refresh: String,
     private val cache: File
-) : FileSystem {
+) : FileSystem, StorageSpaceSource {
+    @Volatile private var space: StorageSpace? = null
+
+    override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
+
+    override fun storageSpace(dir: XFile): StorageSpace? {
+        val quota = request("$api/about?fields=storageQuota(limit,usage)").build().json(http)
+            .optJSONObject("storageQuota")
+        val total = quota?.optLong("limit", -1) ?: -1L
+        val used = quota?.optLong("usage", -1) ?: -1L
+        // Drive, Gmail and Photos share the quota. Unlimited accounts omit the limit.
+        space = if (total > 0 && used >= 0) {
+            StorageSpace((total - used).coerceAtLeast(0), used.coerceAtMost(total))
+        } else null
+        return space
+    }
+
     private val http = client.http
     override val displayName = "Google Drive"
     override fun root() = XFile(scheme, "/", true)
@@ -175,7 +193,11 @@ class GoogleDrive(
     }
 
     private fun id(file: XFile) = lookup(file.path, true)?.id ?: throw FileNotFoundException(file.path)
-    override fun list(dir: XFile) = children(dir.path).map { it.file }
+    override fun list(dir: XFile): List<XFile> {
+        val files = children(dir.path).map { it.file }
+        if (dir.path == "/") runCatching { storageSpace(dir) }
+        return files
+    }
     // Editor conflict checks need fresh metadata. Verify each cached path component
     // by ID so a remote move or rename cannot make an old path look valid.
     override fun stat(path: String): XFile? = synchronized(indexLock) {

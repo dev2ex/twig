@@ -81,7 +81,7 @@ internal suspend fun authorizeDrive(
         }
         val (email, refresh, accountName) = if (oneDrive) com.twig.fs.cloud.drive.OneDriveClient(clientId).authorize(code, redirect, verifier)
             else if (dropbox) DropboxClient(clientId).authorize(code, redirect, verifier)
-            else DriveClient(clientId, clientSecret).authorize(code, redirect, verifier).let { Triple(it.first, it.second, "") }
+            else DriveClient(clientId, clientSecret).authorize(code, redirect, verifier)
         SavedConnection("cloud", email, name = name, user = clientId, password = clientSecret, apiKey = refresh,
             accountName = accountName, domain = if (oneDrive) "onedrive" else if (dropbox) "dropbox" else "")
     }

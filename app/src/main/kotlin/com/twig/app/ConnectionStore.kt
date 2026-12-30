@@ -129,6 +129,7 @@ data class SavedConnection(
         else if (type == "cloud" && domain == "mediafire") accountName.ifBlank { "MediaFire · $host" }
         else if (type == "cloud" && domain == "mega") accountName.ifBlank { "MEGA · $host" }
         else if (type == "cloud" && domain == "onedrive") accountName.ifBlank { "OneDrive" }
+        else if (type == "cloud" && domain.isEmpty()) accountName.ifBlank { host }
         else if (type == "cloud" && domain == "dropbox") accountName.ifBlank { "Dropbox" } else null
 
     /**

@@ -1533,6 +1533,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
             d.etClientId.maxLines = 2
         }
         edit?.let {
+            if (it.accountName.isNotBlank()) d.etName.hint = it.accountName
             d.etName.setText(it.name)
             if (it.user != defaultId) d.etClientId.setText(it.user)
             d.etClientSecret.setText(it.password)

@@ -12,6 +12,7 @@ import java.io.File
 
 class DriveReadTest {
     private var lists = 0
+    private var quota = """{"limit":"1000","usage":"400","usageInDrive":"123"}"""
     private val metadata = mutableListOf<String>()
     private val ranges = mutableListOf<String>()
     private var ignoreRange = false
@@ -23,7 +24,10 @@ class DriveReadTest {
         var contentRange: String? = null
         val range = request.header("Range")
         val body = when {
-            url.host == "oauth2.googleapis.com" -> """{"access_token":"test","expires_in":3600}"""
+            url.host == "oauth2.googleapis.com" -> """{"access_token":"test","expires_in":3600,"refresh_token":"refresh"}"""
+            url.pathSegments.last() == "about" -> {
+                """{"user":{"emailAddress":"test@example.org","displayName":"Tester"},"storageQuota":$quota}"""
+            }
             range != null -> {
                 ranges += range
                 val start = range.removePrefix("bytes=").substringBefore('-').toInt()
@@ -67,6 +71,19 @@ class DriveReadTest {
             .body(body.toResponseBody()).build()
     }.build()
     private val drive = GoogleDrive(DriveClient("id", "secret", http), "cloud", "refresh", File("."))
+
+    @Test fun accountNameAndSharedQuota() {
+        val account = DriveClient("id", "secret", http).authorize("code", "redirect", "verifier")
+        assertEquals(Triple("test@example.org", "refresh", "Tester"), account)
+        val root = drive.root()
+        val dir = drive.list(root).single()
+        assertEquals(600L, drive.knownStorageSpace(root)?.available)
+        assertEquals(1000L, drive.knownStorageSpace(root)?.total)
+        assertEquals(null, drive.knownStorageSpace(dir))
+        quota = """{"usage":"400"}"""
+        assertEquals(null, drive.storageSpace(root))
+        assertEquals(null, drive.knownStorageSpace(root))
+    }
 
     @Test fun editorMetadataAndSeeksDoNotRelistBrowsedDirectories() {
         val file = drive.list(drive.list(drive.root()).single()).single()
