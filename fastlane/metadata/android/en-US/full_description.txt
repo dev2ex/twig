@@ -4,7 +4,7 @@ Browse local storage, archives, FTP, SFTP, SMB, WebDAV, S3, NFSv3/v4, restic and
 
 <b>Small and resource-conscious</b>
 
-The 1.19.0 libre APK is 11.09 MiB for arm64-v8a + x86_64, including terminal and media player.
+The 1.19.0 libre APK is 11.09 MiB for arm64-v8a + x86_64, with terminal and player.
 
 <b>Features</b>
 
@@ -19,7 +19,7 @@ The 1.19.0 libre APK is 11.09 MiB for arm64-v8a + x86_64, including terminal and
 <li>SQLite tables and views, search, CSV export, local row editing and confirmed SQL changes</li>
 <li>File indexes for offline browsing, instant search and space analysis; pinch-zoom treemap and tree usage bars; configurable toolbar</li>
 <li>Private space excluded from backups and configuration exports; files are deleted when Twig is uninstalled</li>
-<li>Open as… and default apps; large-file text editor with highlighting, regex replacement, undo/redo, line jumps and encoding selection; Hex editing and search; text and Hex editors save changed ranges where supported; external editing for writable local/SAF files; PDF, SVG, image and media viewers; animated GIF/WebP on Android 9+; subtitle styling and configurable video auto-loop</li>
+<li>Open as… and default apps; large-file text editor with highlighting, regex replacement, undo/redo, line jumps and encoding selection; Hex editing and search; text and Hex editors save changed ranges where supported; external editing for writable local/SAF files; EPUB, PDF, SVG, image and media viewers; animated GIF/WebP on Android 9+; subtitle styling and configurable video auto-loop</li>
 <li>Music playlists, M3U imports, lyrics and background playback</li>
 <li>Git status, history, side-by-side diff, worktrees and submodules for local and remote repositories</li>
 <li>Local, SSH and privileged terminals with sessions, idle dimming and shell-directory navigation</li>
