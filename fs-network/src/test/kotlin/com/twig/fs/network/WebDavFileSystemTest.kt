@@ -49,7 +49,7 @@ class WebDavFileSystemTest {
                         assertEquals("/dav/a%20b.txt", request.path)
                         assertEquals("F", request.getHeader("Overwrite"))
                         stage = request.getHeader("Destination")!!.substringAfter("/dav")
-                        assertTrue(stage.startsWith("/target/.") && stage.endsWith(".twigpart"))
+                        assertTrue(stage.startsWith("/target/twig-") && stage.endsWith(".twigpart"))
                         MockResponse().setResponseCode(201)
                     }
                     "MOVE" -> {
@@ -100,7 +100,7 @@ class WebDavFileSystemTest {
             val requests = List(server.requestCount) { server.takeRequest() }
             assertEquals(listOf("PROPFIND", "PUT", "PROPFIND", "PROPFIND", "MOVE"), requests.map { it.method })
             val put = requests[1]
-            assertTrue(put.path!!.startsWith("/dav/target/.") && put.path!!.endsWith(".twigpart"))
+            assertTrue(put.path!!.startsWith("/dav/target/twig-") && put.path!!.endsWith(".twigpart"))
             assertEquals("5", put.getHeader("Content-Length"))
             assertEquals("hello", put.body.readUtf8())
             assertEquals(put.path, requests.last().path)
