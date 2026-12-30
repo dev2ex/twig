@@ -972,7 +972,7 @@ open class LargeEditorActivity : TwigActivity() {
         label("▶") { command(KeyEvent.KEYCODE_DPAD_RIGHT) }
         key(R.drawable.ic_editor_move, R.string.editor_move_down, flip = true) { lineAction(false, true) }
 
-        for (keys in listOf("(){}[]<>", "'|-/;=!*")) {
+        for (keys in listOf("(){}[]<>", "'/|-;=!*")) {
             current = row(symbols)
             for (ch in keys) {
                 val close = when (ch) {
