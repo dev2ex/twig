@@ -14,6 +14,12 @@ Multiple servers of the same kind each get a unique scheme.
 `ReadBatchSource` optionally supplies a task-owned `ReadBatch` filesystem for repeated
 reads. `CopyEngine` uses it for copying across different schemes, closes it on success,
 cancellation or failure, and retains ordinary readers for moves and same-scheme writes.
+Remote ZIP browsing shares the parsed central directory across password probes,
+listings and individual STORED/DEFLATED reads. The four most recently used indexes
+are keyed by host scheme, path, size, modification time and filename encodings.
+Each stream owns its channel and decoder. Local ZIPs and extraction batches open
+fresh readers. Other compression methods use Commons Compress directly.
+
 Archive batches retain one listing/index per archive; ZIP shares its parsed names and
 seekable reader, and 7z shares its decoder. Distinct 7z siblings use physical archive
 order to reduce decoder rewinds; interleaved directory trees or backward reads can

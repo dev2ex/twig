@@ -8,6 +8,7 @@ import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.Charset
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -44,7 +45,40 @@ class ZipFileSystem(
     }
 
     override fun entryCacheKey(archivePath: String): String =
-        archivePath + ":" + preferredCharsets().joinToString(",") { it.name() }
+        hostOf(archivePath).let { host ->
+            val identity = if (host.scheme == HOST_SCHEME) archivePath else "${host.scheme}:${stampOf(archivePath)}"
+            identity + ":" + preferredCharsets().joinToString(",") { it.name() }
+        }
+
+    // Retain only parsed metadata. Each image owns its channel and decompressor.
+    private class Index(val entries: List<ArchiveEntry>, val files: Map<String, ZipArchiveEntry>, val encrypted: String?)
+    private val indexes = LinkedHashMap<String, Lazy<Index>>(4, 0.75f, true)
+
+    private fun remoteIndex(path: String): Index? {
+        if (hostOf(path).scheme == HOST_SCHEME) return null
+        val key = entryCacheKey(path)
+        val pending = synchronized(indexes) {
+            indexes.getOrPut(key) {
+                lazy {
+                    openZip(path).use { zip ->
+                        val files = LinkedHashMap<String, ZipArchiveEntry>()
+                        var encrypted: String? = null
+                        for (entry in zip.entries) {
+                            if (entry.isDirectory) continue
+                            val name = zip.names[entry]
+                            if (encrypted == null && entry.generalPurposeBit.usesEncryption()) encrypted = name
+                            val inner = name.replace('\\', '/').trimEnd('/')
+                            if (inner !in files) files[inner] = entry
+                        }
+                        Index(archiveEntries(zip), files, encrypted)
+                    }
+                }
+            }.also {
+                if (indexes.size > 4) indexes.remove(indexes.keys.first())
+            }
+        }
+        return pending.value
+    }
 
     private fun openZip(archivePath: String): OpenZip {
         val channel = openChannel(archivePath)
@@ -69,6 +103,7 @@ class ZipFileSystem(
     }
 
     override fun readEntries(archivePath: String): List<ArchiveEntry> {
+        remoteIndex(archivePath)?.let { return it.entries }
         openZip(archivePath).use { zf ->
             return archiveEntries(zf)
         }
@@ -159,6 +194,25 @@ class ZipFileSystem(
     }
 
     override fun openEntry(archivePath: String, inner: String): InputStream {
+        remoteIndex(archivePath)?.let { index ->
+            val entry = index.files[inner] ?: throw FsException("No such file in archive: $inner")
+            if (entry.generalPurposeBit.usesEncryption()) {
+                return openEncrypted(archivePath, entry, requirePassword(archivePath))
+            }
+            when (entry.method) {
+                ZipEntry.STORED -> return openRawData(archivePath, entry).stream
+                ZipEntry.DEFLATED -> {
+                    val raw = openRawData(archivePath, entry).stream
+                    val inflater = java.util.zip.Inflater(true)
+                    return object : java.util.zip.InflaterInputStream(raw, inflater, 8192) {
+                        override fun close() {
+                            try { super.close() } finally { inflater.end() }
+                        }
+                    }
+                }
+            }
+            // Less common methods still use Commons Compress's decoders.
+        }
         val zf = openZip(archivePath)
         val entry = zf.entries.asSequence()
             .firstOrNull { !it.isDirectory && zf.names[it].replace('\\', '/').trimEnd('/') == inner }
@@ -184,6 +238,9 @@ class ZipFileSystem(
     private val encCache = HashMap<String, String?>()
 
     private fun firstEncrypted(archivePath: String): String? {
+        if (hostOf(archivePath).scheme != HOST_SCHEME) {
+            return runCatching { remoteIndex(archivePath)?.encrypted }.getOrNull()
+        }
         val key = entryCacheKey(archivePath) + stampOf(archivePath) // automatically invalidated when a same-named file is swapped out
         synchronized(encCache) { if (encCache.containsKey(key)) return encCache[key] }
         val name = runCatching {
@@ -207,7 +264,9 @@ class ZipFileSystem(
         val inner = firstEncrypted(archivePath) ?: return true
         // Only catch "wrong password"; a broken / unreadable archive is a different matter, so rethrow instead of calling it a wrong password
         return try {
-            openZip(archivePath).use { zf ->
+            val cached = remoteIndex(archivePath)?.files?.get(inner.replace('\\', '/').trimEnd('/'))
+            if (cached != null) openEncrypted(archivePath, cached, password).close()
+            else openZip(archivePath).use { zf ->
                 val e = zf.entries.asSequence().first { zf.names[it] == inner }
                 openEncrypted(archivePath, e, password).close()
             }
