@@ -106,7 +106,7 @@ object OpenFiles {
      * — except a third-party reader seeking around a compressed archive entry has no
      * materialize fallback, and just never opens (see docs/lessons/archives.md). Meanwhile the
      * user had to pick an app for a file type we render ourselves.
-     * [com.twig.app.ui.PdfDoc.open] now covers the gap for every source: a seekable fd when one
+     * [com.twig.app.ui.PdfDoc.OpenSession] now covers the gap for every source: a seekable fd when one
      * exists (local, SAF, another app's provider, or our own proxy fd for SMB/WebDAV-class
      * sources with real positional reads), and one bounded copy to the cache when it doesn't.
      *

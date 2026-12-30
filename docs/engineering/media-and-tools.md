@@ -20,6 +20,10 @@ Vertical PDF drags slide the floating toolbar out of view when reading forward
 and bring it back when scrolling up. Tapping the page toggles the toolbar. The
 page strip keeps its viewport size throughout the gesture.
 
+For incoming PDF attachments, the viewer retains a seekable descriptor across
+password prompts and gives each renderer a duplicate. Pipes are copied once to
+an unlinked temporary file. Closing the viewer releases any pending descriptor.
+
 On Android 15 and later, the built-in PDF viewer requests text and highlight
 annotations from the platform renderer for page previews, zoom tiles and
 content-width detection. Annotation coverage depends on the platform renderer.

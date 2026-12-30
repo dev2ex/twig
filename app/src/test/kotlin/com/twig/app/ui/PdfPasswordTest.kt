@@ -130,13 +130,30 @@ class PdfPasswordTest {
         }
     }
 
+    @Test fun `attachment password retries consume a single provider stream`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val uri = android.net.Uri.parse("content://attachment.test/once.pdf")
+        var reads = 0
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStreamSupplier(uri) {
+            check(++reads == 1)
+            "%PDF-test".byteInputStream()
+        }
+        PdfDoc.OpenSession(XFile("share", uri.toString(), false)).use { session ->
+            for (password in listOf(null, "wrong")) {
+                assertThrows(PdfDoc.PasswordRequired::class.java) { session.open(app, password) }
+            }
+        }
+        assertEquals(1, reads)
+        assertEquals(2, RejectingRenderer.attempts)
+    }
+
     @Test fun `encrypted document preserves failure closes fd and does not retry through a cached copy`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val file = File(app.cacheDir, "password-test.pdf").apply { writeText("%PDF-test") }
         RejectingRenderer.attempts = 0
         RejectingRenderer.suppliedPassword = null
         try {
-            PdfDoc.open(app, XFile("file", file.path, false), "secret")
+            PdfDoc.OpenSession(XFile("file", file.path, false)).use { it.open(app, "secret") }
             fail("encrypted PDFs must report the password requirement")
         } catch (_: PdfDoc.PasswordRequired) {
             assertEquals(1, RejectingRenderer.attempts)
