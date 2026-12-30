@@ -302,7 +302,7 @@ open class LargeEditorActivity : TwigActivity() {
         fastScroll = FastScrollBar(this).apply { contentDescription = getString(R.string.editor_scroll) }
         horizontalScroll = FastScrollBar(this).apply {
             horizontal = true; isEnabled = false; contentDescription = getString(R.string.editor_scroll)
-            onDrag = { fraction, _ -> seekTo(fraction, horizontal = true) }
+            onDrag = { fraction, released -> dragSeek(fraction, released, horizontal = true) }
         }
         val body = FrameLayout(this)
         body.addView(editor, FrameLayout.LayoutParams(-1, -1))
@@ -443,7 +443,7 @@ open class LargeEditorActivity : TwigActivity() {
             }
         }
         preview?.addActions(toolbar.menu)
-        fastScroll.onDrag = { fraction, _ -> seekTo(fraction) }
+        fastScroll.onDrag = { fraction, released -> dragSeek(fraction, released) }
         editor.onViewportChanged = { updateSelectionSize(); syncScrollBar(); updateFollowingRows(); updateSearchHighlights(); updateScopeButton() }
         editor.onDelta = { start, end, text ->
             adjustSearchRange(start, end, TextCodec.encode(text, session.documentCharset)!!.size.toLong())
@@ -509,13 +509,14 @@ open class LargeEditorActivity : TwigActivity() {
         val file = intentFile()
         val preferred = selectedCharset
         run({
+            val firstOpen = !sourceReady
             openUnified(file, preferred)
             val pendingInput = restoreDocument && savedInstanceState!!.getBoolean("pending_document_input")
             val caret = if (restoreDocument && !pendingInput) savedInstanceState!!.getLong("caret").coerceIn(documentBom.toLong(), document.size) else cursor
             val at = if (intent.hasExtra("reload_offset") && !restoreDocument) intent.getLongExtra("reload_offset", 0).coerceIn(documentBom.toLong(), document.size)
                 else if (restoreDocument && !pendingInput) savedInstanceState!!.getLong("offset")
                 else (caret - TextWindow.WINDOW_BYTES / 2).coerceAtLeast(documentBom.toLong())
-            Triple(if (sourceConflict && conflictWindow != null) conflictWindow!! else window(at), document.size, caret)
+            Triple(if (sourceConflict && conflictWindow != null) conflictWindow!! else window(at, opening = firstOpen), document.size, caret)
         }) { (window, size, caret) ->
             fileSize = size; uiDirty = session.document.dirty
             if (openEditor) {
@@ -1622,6 +1623,16 @@ open class LargeEditorActivity : TwigActivity() {
             seekPending = null; seekTo(value.fraction, value.horizontal, value.anchor)
         }
     }
+    private fun dragSeek(fraction: Float, released: Boolean, horizontal: Boolean = false) {
+        // The thumb already tracks the finger. Do not put intermediate remote windows
+        // (or long-line scans) ahead of the final destination in the session queue.
+        if (!released && session.remote && !session.fullText) {
+            editor.stopScrolling()
+            return
+        }
+        seekTo(fraction, horizontal)
+    }
+
     private fun seekTo(fraction: Float, horizontal: Boolean = false, anchor: Long? = null) {
         if (readOnlyVisible || !session.initialized || (horizontal && editor.wrap)) return
         val request = SeekRequest(fraction.coerceIn(0f, 1f), horizontal,

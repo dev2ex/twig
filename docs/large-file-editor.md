@@ -56,7 +56,11 @@ and Move keep the current viewport when possible and scroll as needed to reveal 
   network sources. Keep Unicode content internally as UTF-16LE in the shared byte rope.
   Runtime-supported encodings such as Big5, Shift-JIS and ISO-2022-JP are editable without
   implementing random access in those original encodings. Full-document selection is available.
-- **Larger sources:** keep original encoded bytes behind lazy positional readers. Editable
+- **Larger sources:** keep original encoded bytes behind lazy positional readers.
+  Known-size remote sources above 1 MiB sample one 64 KiB page for encoding,
+  line counts and the initial viewport. Reuse the fresh size probe as the opening
+  version and recheck metadata after reading. Restored distant windows still
+  perform their own version checks. Editable
   encodings remain UTF-8, explicit-endian UTF-16, GBK/GB18030 and ASCII-compatible single-byte
   encodings. Other decoders use sequential read-only recovery and strict UTF-8-copy conversion.
 - The mode is fixed for the session. A growing small document stays in Unicode mode, capped
@@ -86,7 +90,9 @@ Scrolling carries existing syntax colors across overlapping windows and retained
 while the background lexer fills in newly loaded text. Unchanged color runs keep their spans
 and drawing caches. Line duplication and movement keep lexer checkpoints before the edit
 and publish the new window with its colors when one bounded worker turn can resolve them,
-so the background pass can skip that window.
+so the background pass can skip that window. For large remote sources a lexer
+checkpoint may advance through cached pages only. A distant jump stays plain
+when determining the correct lexical state would download a missing prefix.
 Viewing and editing color each logical
 row's first 2,048 UTF-16 units and at most 256 runs within that prefix; only the excess
 stays plain. Clipping never splits a surrogate pair. Each new row gets its own budget,
@@ -146,7 +152,8 @@ The right-edge scrollbar grows in proportion to the visible content, with a 44 d
 for long documents. Fully loaded windows use exact layout height; partial windows use known
 indexed total lines and the window’s average laid-out line height. Unknown totals retain
 the minimum, without fetching source bytes for scrollbar sizing. Thumb length stays fixed
-during each drag. The right-edge fast scrollbar preserves the editing caret and conflates pending requests,
+during each drag. On large remote sources both thumbs track the gesture locally
+and only request the released destination. The right-edge fast scrollbar preserves the editing caret and conflates pending requests,
 including seeks received while an edit is being applied. A viewport containing the entire
 document uses exact pixel scrolling; other positions use internal-byte proportions.
 Vertical seeks retain the horizontal position, including at EOF; a byte target inside
@@ -174,8 +181,8 @@ completed blocks and leaves the viewport unchanged. Build line index still scans
 the whole source explicitly. Remote jumps require confirmation before scanning
 unknown original blocks. Remote full indexing also requires confirmation;
 small Unicode documents can index their already resident baseline without further network IO.
-The gutter starts at the digits needed for the complete small document, or the first 1 MiB
-of a larger source (downloaded once on opening). Later line counts may widen it; navigation,
+The gutter starts at the digits needed for the complete small document or the opening
+sample (1 MiB for large local files, 64 KiB for large remote files). Later line counts may widen it; navigation,
 deletion, Undo and toggling line numbers never reduce the reserved digit count in that session.
 `LineIndex` caches immutable source-block counts and rope-subtree sums, so edits and Undo/Redo
 reuse unchanged counts. Unknown prefixes display `…`; wrapped continuations do not repeat numbers.

@@ -137,7 +137,8 @@ internal class WindowHighlighter(private val charset: Charset, private val bom: 
         lastHighlight = null
         revision = newRevision
     }
-    fun step(source: ByteReader, currentRevision: Long, start: Long, text: String, name: String): List<CodeHighlighter.Token>? {
+    fun step(source: ByteReader, currentRevision: Long, start: Long, text: String, name: String,
+        canRead: (Long, Long) -> Boolean = { _, _ -> true }): List<CodeHighlighter.Token>? {
         val lang = CodeHighlighter.langFor(name) ?: return emptyList()
         if (revision != currentRevision || language !== lang) {
             invalidate(bom.toLong(), currentRevision)
@@ -151,6 +152,10 @@ internal class WindowHighlighter(private val charset: Charset, private val bom: 
         var at = checkpoint.key; var state = checkpoint.value
         val begin = at
         while (at < start && at - begin < 256 * 1024) {
+            // Unknown lexical state is safer than guessing inside a multiline comment.
+            // A remote seek must not fetch the skipped prefix just to color this page.
+            val count = minOf(source.size - at, TextWindow.WINDOW_BYTES + 4L)
+            if (!canRead(at, count)) return emptyList()
             val page = TextWindow.load(source, at, charset, bom, TextCodec::strict)
             var limit = if (start <= page.end) page.indexAt(start) else page.text.length
             if (page.end < source.size) limit = minOf(limit, (page.text.length - 64).coerceAtLeast(1))

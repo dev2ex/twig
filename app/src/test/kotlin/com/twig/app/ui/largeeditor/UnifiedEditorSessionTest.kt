@@ -55,13 +55,18 @@ class UnifiedEditorSessionTest {
         }
     }
 
-    @Test fun `large remote documents seed gutter width from only the first MiB`() {
+    @Test fun `remote opening and distant highlighting never fetch skipped pages`() {
         val prefix = "\n".repeat(100) + "x".repeat(EditorLimits.SMALL_FILE_BYTES.toInt() - 100)
         file.writeText(prefix + "\n".repeat(10000))
         var downloaded = 0L
+        var stats = 0
         val local = LocalFileSystem()
         FsRegistry.register(object : FileSystem by local {
             override val scheme = "unified-network"
+            override fun stat(path: String): XFile? {
+                stats++
+                return local.stat(path)
+            }
             override fun openRandom(file: XFile): RandomSource {
                 val reader = local.openRandom(file)
                 return object : RandomSource by reader {
@@ -74,9 +79,17 @@ class UnifiedEditorSessionTest {
             openUnified(XFile("unified-network", file.path, false), Charsets.UTF_8)
             assertFalse(fullText)
             assertEquals(101L, lineNumberWidthHint)
-            assertEquals(EditorLimits.SMALL_FILE_BYTES, downloaded)
+            assertEquals(65536L, downloaded)
+            window(0, opening = true)
+            assertEquals(2, stats)
             lineLocation(0)
-            assertEquals(EditorLimits.SMALL_FILE_BYTES, downloaded)
+            assertEquals(65536L, downloaded)
+            assertNull(lineLocation(document.size).number)
+            val page = window(document.size - 8192)
+            val viewed = downloaded
+            assertTrue(viewed < file.length())
+            assertNotNull(highlight(page.start, page.text, "sample.kt"))
+            assertEquals(viewed, downloaded)
             assertNull(lineLocation(document.size).number)
         }
     }
@@ -314,7 +327,10 @@ class UnifiedEditorSessionTest {
         val entries = recovery()
         val manifest = entries.getValue("manifest.txt").toString(Charsets.UTF_8)
         assertTrue(manifest.contains("MISSING"))
-        assertTrue(entries.filterKeys { it.startsWith("payload/") }.values.sumOf { it.size } > 1000000)
+        // The eight replacement bytes and every remaining byte of the viewed prefix survive.
+        val retained = entries.filterKeys { it.startsWith("payload/") }.values.sumOf { it.size.toLong() }
+        assertTrue(fetched >= 65536L)
+        assertEquals(fetched, retained)
         assertEquals(fetched, downloaded)
     }
     @Test fun `remote recovery needs only referenced original pages and can explicitly replace`() {

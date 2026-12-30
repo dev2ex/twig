@@ -15,8 +15,12 @@ import java.util.UUID
  */
 class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
     private val initialBytes: ByteArray? = null, knownSize: Long? = null,
-    private val initialSource: ByteReader? = null, private val parent: XFile? = null) : EditTarget {
-    var file: XFile = (metadata(file.path) ?: throw FsException("Cannot read file metadata: ${file.path}")).let {
+    private val initialSource: ByteReader? = null, private val parent: XFile? = null,
+    openingMetadata: XFile? = null) : EditTarget {
+    // Reuse the editor's fresh size probe. Keep the server stamp independent of a probed stream size.
+    private val firstMetadata = openingMetadata ?: metadata(file.path) ?: throw FsException("Cannot read file metadata: ${file.path}")
+    val openingStamp = version(firstMetadata)
+    var file: XFile = firstMetadata.let {
         if (knownSize != null) it.copy(size = knownSize) else it
     }
         private set
@@ -66,10 +70,12 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
         if (cachedOnly && ownsInitial()) return readOriginal(position, buffer, offset, length)
         return cache.read(position, buffer, offset, length)
     }
+    private fun version(entry: XFile) = "${entry.path}:${entry.size}:${entry.lastModified}"
+
     override fun stamp(): String {
         check(!uncertain) { "Remote save outcome is uncertain; reopen the file before saving again" }
         val current = metadata(file.path) ?: throw FsException("Cannot read file metadata: ${file.path}")
-        return "${current.path}:${current.size}:${current.lastModified}"
+        return version(current)
     }
     override fun write(position: Long, bytes: ByteArray, offset: Int, length: Int): Int = error("Remote positional writes are unsupported")
     override fun truncate(length: Long): Unit = error("Remote truncation is unsupported")

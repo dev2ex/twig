@@ -584,6 +584,50 @@ class LargeEditorScrollTest {
         } finally { controller.pause().stop().destroy(); file.delete() }
     }
 
+    @Test fun `large remote scrollbar loads only the released destination`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.cacheDir, "remote-scroll-${UUID.randomUUID()}.kt")
+        file.writeText("val x = 12345\n".repeat(180000))
+        val local = com.twig.fs.local.LocalFileSystem()
+        val pages = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val remote = object : com.twig.core.FileSystem by local {
+            override val scheme = "remote-editor-seek"
+            override fun openRandom(file: com.twig.core.XFile): com.twig.core.RandomSource {
+                val reader = local.openRandom(file)
+                return object : com.twig.core.RandomSource by reader {
+                    override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                        pages.add(position)
+                        return reader.readAt(position, buffer, offset, length)
+                    }
+                }
+            }
+        }
+        com.twig.core.FsRegistry.register(remote)
+        try {
+            val intent = Intent(context, LargeEditorActivity::class.java).putExtra("scheme", remote.scheme)
+                .putExtra("path", file.path).putExtra("name", file.name)
+            val controller = Robolectric.buildActivity(LargeEditorActivity::class.java, intent).setup().visible()
+            try {
+                val activity = controller.get()
+                val view = activity.editor
+                await { view.windowEnd > 0 }
+                view.layout(0, 0, 360, 640)
+                val drag = activity.fastScroll.onDrag!!
+                for (step in 1..9) drag(step / 10f, false)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(listOf(0L), pages.toList())
+                drag(1f, true)
+                await { view.windowEnd == file.length() }
+                assertEquals(listOf(0L, file.length() / 65536 * 65536), pages.toList())
+            } finally {
+                controller.pause().stop().destroy()
+            }
+        } finally {
+            com.twig.core.FsRegistry.unregister(remote.scheme)
+            file.delete()
+        }
+    }
+
     @Test fun `right scrollbar conflates drag requests reaches EOF and preserves editing caret`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = File(context.cacheDir, "scroll-${UUID.randomUUID()}.txt")

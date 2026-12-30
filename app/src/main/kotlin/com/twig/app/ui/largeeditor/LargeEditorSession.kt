@@ -163,17 +163,18 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     private fun openRouted(entry: XFile, preferred: Charset?, preloadSmall: Boolean) {
         if (sourceReady) { encodingIssue?.let { throw EncodingProblem(it) }; return }
         // A failed length probe must not seed a later lazy open with stale bytes.
-        prefetched = null; knownSourceSize = null; unknownSource = null; openingVersion = null
+        prefetched = null; knownSourceSize = null; unknownSource = null
         unified = preloadSmall
         if (entry.scheme == "file") {
             val routed = runCatching { FsRegistry.of(entry).stat(entry.path) }.getOrNull()
             if (routed != null && routed.scheme != "file") { openRouted(routed, preferred, preloadSmall); return }
         }
+        var openingMetadata: XFile? = null
         if (entry.scheme != "file") {
             val fs = FsRegistry.of(entry)
             fun version(file: XFile?) = file?.let { "${it.path}:${it.size}:${it.lastModified}" }
             val before = fs.stat(entry.path)
-            openingVersion = version(before)
+            openingMetadata = before
             val size = before?.size ?: entry.size
             if (size <= 0 || (preloadSmall && size <= EditorLimits.SMALL_FILE_BYTES)) {
                 fs.openInput(entry).use { input ->
@@ -197,12 +198,11 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
                 }
                 val after = fs.stat(entry.path)
                 if (version(before) != version(after)) throw SourceChanged()
-                openingVersion = version(after)
+                openingMetadata = after
             }
         }
-        open(entry, preferred)
+        openDocument(entry, preferred, openingMetadata)
     }
-    private var openingVersion: String? = null
     private var unknownSource: ByteReader? = null
     private var sourceEntry: XFile? = null
     private var sourceParent: XFile? = null
@@ -421,7 +421,10 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
     fun stopLineScan() { lineScanJob?.cancel() }
     fun highlight(start: Long, text: String, name: String): List<com.twig.app.ui.CodeHighlighter.Token>? {
         val engine = highlighter ?: WindowHighlighter(documentCharset, documentBom).also { highlighter = it }
-        return engine.step(document.snapshot(), document.revision, start, text, name)
+        val snapshot = document.snapshot()
+        return engine.step(snapshot, document.revision, start, text, name) { at, count ->
+            !remote || fullText || snapshot.ranges(at, count).all(::rangeAvailable)
+        }
     }
     private fun message(id: Int) = getApplication<Application>().getString(id)
 
@@ -485,10 +488,16 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         open(XFile("file", path, false), preferred)
     }
 
-    fun open(entry: XFile, preferred: Charset?) {
+    fun open(entry: XFile, preferred: Charset?) = openDocument(entry, preferred, null)
+
+    private fun openDocument(entry: XFile, preferred: Charset?, openingMetadata: XFile?) {
         if (sourceReady) { encodingIssue?.let { throw EncodingProblem(it) }; return }
         val localFile = if (entry.scheme == "file") File(entry.path).canonicalFile else null
-        val sampleLimit = if (binary) 0L else if (unified) EditorLimits.SMALL_FILE_BYTES else 64 * 1024L
+        val sampleLimit = when {
+            binary -> 0L
+            !unified || (openingMetadata?.size ?: 0L) > EditorLimits.SMALL_FILE_BYTES -> 64 * 1024L
+            else -> EditorLimits.SMALL_FILE_BYTES
+        }
         val sample = if (localFile != null && localFile.isFile && localFile.canRead()) {
             val writable = localFile.canWrite()
             try {
@@ -499,7 +508,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
             }
         } else {
             readOpeningSample(RemoteEditFile(FsRegistry.of(entry), entry, scratch, prefetched,
-                knownSourceSize, unknownSource), sampleLimit)
+                knownSourceSize, unknownSource, openingMetadata = openingMetadata), sampleLimit)
         }
         sourceEntry = entry; sourceSize = target.size
         val add = EditSpool(scratch).also { resources.add(it) }
@@ -552,8 +561,7 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
 
     private fun readOpeningSample(opened: EditTarget, limit: Long): ByteArray {
         try {
-            val stamp = opened.stamp()
-            if (openingVersion != null && openingVersion != stamp) throw SourceChanged()
+            val stamp = if (opened is RemoteEditFile) opened.openingStamp else opened.stamp()
             val sample = ByteArray(minOf(opened.size, limit).toInt())
             try {
                 (unknownSource ?: opened).readFully(0, sample)
@@ -794,12 +802,16 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         }
     }
 
-    fun window(at: Long): TextWindow {
+    fun window(at: Long, opening: Boolean = false): TextWindow {
         editFailure?.let { throw IllegalStateException(message(R.string.editor_edit_failed), it) }
-        checkDocumentSource()
+        // The sample just passed the post-read version check and contains the first window.
+        val sampled = opening && remote && !fullText && at == documentBom.toLong() &&
+            !sourceConflict && document.revision == 0L && (target as RemoteEditFile).retained(
+                0, minOf(target.size, documentBom + TextWindow.WINDOW_BYTES + 4L))
+        if (!sampled) checkDocumentSource()
         try {
             return TextWindow.load(document.snapshot(), at, documentCharset, documentBom, TextCodec::strict,
-                active = { viewModelScope.coroutineContext[Job]?.isActive == true }).also { checkDocumentSource() }
+                active = { viewModelScope.coroutineContext[Job]?.isActive == true }).also { if (!sampled) checkDocumentSource() }
         } catch (e: java.nio.charset.CharacterCodingException) {
             // The UI blocks further input, then queues the mode change after already accepted edits.
             throw EncodingProblem(EncodingIssue.INVALID)
