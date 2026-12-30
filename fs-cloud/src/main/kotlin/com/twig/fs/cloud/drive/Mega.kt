@@ -1,6 +1,7 @@
 package com.twig.fs.cloud.drive
 
 import com.twig.core.FileSystem
+import com.twig.core.RandomSource
 import com.twig.core.FixedLengthUpload
 import com.twig.core.DeferredUpload
 import com.twig.core.XFile
@@ -179,21 +180,21 @@ class Mega(
     override fun stat(path: String) = nodes()[path]?.file
     override fun exists(file: XFile) = nodes(fresh = true)[file.path] != null
 
-    override fun openInput(file: XFile): InputStream {
+    private fun downloadNode(file: XFile): MegaNode {
         val node = nodes()[file.path] ?: nodes(fresh = true)[file.path] ?: throw FileNotFoundException(file.path)
         if (node.file.isDir) throw IOException("MEGA: directory")
-        if (node.file.size == 0L) return ByteArrayInputStream(byteArrayOf())
-        val url = api("g", sid, "g" to 1, "n" to node.handle, "ssl" to 2).getString("g")
-        if (!url.startsWith("https://")) throw IOException("MEGA: HTTPS required")
-        val cipher = aes(contentKey(node.key), "CTR", Cipher.DECRYPT_MODE, node.key.copyOfRange(16, 24).copyOf(16))
-        val request = Request.Builder().url("$url/0-${node.file.size - 1}").build()
-        val response = megaHttp.newCall(request).execute()
-        if (!response.isSuccessful) {
-            response.close()
-            throw IOException("MEGA HTTP ${response.code}")
-        }
-        return MegaInput(CipherInputStream(response.body!!.byteStream(), cipher), node.key, node.file.size)
+        return node
     }
+
+    private fun download(node: MegaNode) = MegaDownload(node.file.size, node.key, megaHttp) {
+        api("g", sid, "g" to 1, "n" to node.handle, "ssl" to 2).getString("g")
+    }
+
+    override fun openInput(file: XFile): InputStream = download(downloadNode(file)).input()
+
+    override fun randomAccessEfficient() = true
+
+    override fun openRandom(file: XFile): RandomSource = download(downloadNode(file)).random()
 
     private fun wrap(key: ByteArray) = aes(master, "ECB", Cipher.ENCRYPT_MODE).doFinal(key).encode()
 
@@ -329,31 +330,140 @@ private fun contentKey(key: ByteArray): ByteArray {
     return ByteArray(16) { (key[it].toInt() xor key[it + 16].toInt()).toByte() }
 }
 
+/** A short-lived download URL belongs to one open node, including all of its seeks. */
+internal class MegaDownload(
+    private val size: Long,
+    private val key: ByteArray,
+    private val http: OkHttpClient,
+    private val link: () -> String,
+) {
+    private var url: String? = null
+
+    private fun encrypted(start: Long, end: Long): InputStream {
+        val reuse = url != null
+        for (attempt in 0..1) {
+            val base = url ?: link().also {
+                if (!it.startsWith("https://")) throw IOException("MEGA: HTTPS required")
+                url = it
+            }
+            val request = Request.Builder().url("$base/$start-$end").header("Accept-Encoding", "identity").build()
+            val response = http.readWithBackoff(request)
+            if (reuse && attempt == 0 && response.code in listOf(401, 403, 404, 410)) {
+                response.close()
+                url = null
+            } else {
+                val body = response.body!!
+                val length = body.contentLength()
+                val range = response.header("Content-Range")
+                if (response.code !in setOf(200, 206) || (length >= 0 && length != end - start + 1) ||
+                    (range != null && range != "bytes $start-$end/$size")) {
+                    response.close()
+                    throw IOException("MEGA HTTP ${response.code}: invalid download range")
+                }
+                return body.byteStream()
+            }
+        }
+        throw IOException("MEGA: expired link")
+    }
+
+    private fun decryptAt(start: Long): Cipher {
+        // The high half is the file nonce. The low half counts 16-byte blocks, big-endian.
+        val iv = java.nio.ByteBuffer.allocate(16).put(key, 16, 8).putLong(start / 16).array()
+        return aes(contentKey(key), "CTR", Cipher.DECRYPT_MODE, iv)
+    }
+
+    fun input(): InputStream {
+        if (size == 0L) return ByteArrayInputStream(byteArrayOf())
+        val cipher = decryptAt(0)
+        return MegaInput(CipherInputStream(encrypted(0, size - 1), cipher), key, size)
+    }
+
+    fun random(): RandomSource = object : RandomSource {
+        private var page = ByteArray(0)
+        private var begin = 0L
+        private var end = 0L
+        private var window = 64 * 1024
+        private var closed = false
+        private var verifier: MegaVerifier? = null
+
+        override fun length() = size
+
+        @Synchronized override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+            if (closed) throw IOException("Source is closed")
+            require(position >= 0 && offset >= 0 && length >= 0 && offset <= buffer.size - length)
+            if (length == 0) return 0
+            if (position >= size) return -1
+            if (position !in begin until end) load(position)
+            val count = minOf(length.toLong(), end - position).toInt()
+            val from = (position - begin).toInt()
+            page.copyInto(buffer, offset, from, from + count)
+            return count
+        }
+
+        private fun load(position: Long) {
+            // Preserve MAC verification for uninterrupted reads starting at zero.
+            // A disjoint range alone cannot authenticate the file-wide MAC.
+            if (position == 0L) verifier = MegaVerifier(key)
+            else if (position != end) verifier = null
+            val check = verifier
+            window = check?.nextSize() ?: if (position == end && end > 0)
+                minOf(1024 * 1024, window * 2) else 64 * 1024
+            val start = position - position % 16
+            val count = minOf(size - start, window.toLong()).toInt()
+            val next = start + count
+            val cipher = decryptAt(start)
+            // Drop the old window before filling so a failed read cannot expose partial bytes.
+            begin = 0
+            end = 0
+            val padded = (count + 15) and -16
+            if (page.size < padded) page = ByteArray(padded)
+            encrypted(start, next - 1).use { DataInputStream(it).readFully(page, 0, count) }
+            if (cipher.doFinal(page, 0, count, page, 0) != count) throw IOException("MEGA: short range")
+            check?.verify(page, count, next == size)
+            begin = start
+            end = next
+        }
+
+        @Synchronized override fun close() {
+            closed = true
+            page = ByteArray(0)
+            verifier = null
+        }
+    }
+}
+
 // MEGA authenticates growing chunks (128 KiB through 1 MiB), then folds their MACs.
-internal class MegaInput(private val source: InputStream, key: ByteArray, private var remaining: Long) : InputStream() {
+private class MegaVerifier(key: ByteArray) {
     private val verifier = MegaMac(contentKey(key), key.copyOfRange(16, 24))
     private val expected = key.copyOfRange(24, 32)
-    private val chunk = ByteArray(1024 * 1024)
     private var chunkSize = 0
+
+    fun nextSize() = minOf(1024 * 1024, chunkSize + 128 * 1024)
+
+    fun verify(chunk: ByteArray, length: Int, last: Boolean) {
+        chunkSize = nextSize()
+        verifier.update(chunk, length)
+        if (last && !java.security.MessageDigest.isEqual(expected, verifier.digest())) {
+            throw IOException("MEGA: MAC mismatch")
+        }
+    }
+}
+
+internal class MegaInput(private val source: InputStream, key: ByteArray, private var remaining: Long) : InputStream() {
+    private val verifier = MegaVerifier(key)
+    private val chunk = ByteArray(1024 * 1024)
     private var position = 0
     private var limit = 0
 
     private fun availableChunk(): Boolean {
         if (position < limit) return true
         if (remaining == 0L) return false
-        chunkSize = minOf(chunk.size, chunkSize + 128 * 1024)
-        limit = minOf(remaining, chunkSize.toLong()).toInt()
+        limit = minOf(remaining, verifier.nextSize().toLong()).toInt()
         DataInputStream(source).readFully(chunk, 0, limit)
         remaining -= limit
+        position = limit
+        verifier.verify(chunk, limit, remaining == 0L)
         position = 0
-        verifier.update(chunk, limit)
-        if (remaining == 0L) {
-            val actual = verifier.digest()
-            if (!java.security.MessageDigest.isEqual(expected, actual)) {
-                position = limit
-                throw IOException("MEGA: MAC mismatch")
-            }
-        }
         return true
     }
 

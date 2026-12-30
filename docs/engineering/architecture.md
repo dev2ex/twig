@@ -208,7 +208,11 @@ again to renew a session. A mount shares its account tree for 15 seconds across
 child listings, metadata and downloads. Root refresh and mutation checks fetch a
 fresh tree. Mutations invalidate it even on uncertain outcomes. An interrupted
 encrypted chunk retries at its original offset. Node publication is never replayed.
-Full reads retain the whole-file MAC check.
+MEGA seeks reuse one temporary HTTPS link per reader and renew it once on
+expiry. A jump fetches a 64 KiB window from the preceding AES block boundary.
+Consecutive windows grow up to 1 MiB. Sequential reads starting at zero follow
+the native chunk boundaries and check the whole-file MAC at EOF, including
+through RandomSource. Disjoint reads cannot verify the whole-file MAC.
 Dropbox reads bounded ranges from files/download. Large uploads append 8 MiB
 chunks to a live session before one empty finish call. An incorrect offset can
 confirm a lost append response. Never replay an ambiguous final commit.
