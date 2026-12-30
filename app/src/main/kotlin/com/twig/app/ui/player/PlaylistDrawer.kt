@@ -65,6 +65,8 @@ class PlaylistDrawer(
         }
     }
 
+    private var pendingReload = true
+
     init {
         activity.savedStateRegistry.unregisterSavedStateProvider(EXPORT_STATE)
         activity.savedStateRegistry.registerSavedStateProvider(EXPORT_STATE) {
@@ -72,10 +74,26 @@ class PlaylistDrawer(
         }
         list.layoutManager = LinearLayoutManager(activity)
         list.adapter = adapter
+        drawer.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
+                if (slideOffset > 0f) loadPending()
+            }
+
+            override fun onDrawerOpened(drawerView: View) = loadPending()
+        })
         exitRow.setOnClickListener { MusicUi.exit(activity) }
     }
 
-    fun reload() = adapter.reload()
+    fun reload() {
+        pendingReload = true
+        if (drawer.isDrawerVisible(android.view.Gravity.START)) loadPending()
+    }
+
+    private fun loadPending() {
+        if (!pendingReload) return
+        pendingReload = false
+        adapter.reload()
+    }
 
     private inner class Adapter : RecyclerView.Adapter<VH>() {
         private var rows: List<Playlist?> = emptyList() // null = "new playlist" row

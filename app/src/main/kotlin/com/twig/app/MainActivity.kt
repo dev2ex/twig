@@ -762,7 +762,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                     setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.white))
                     setImageResource(item.icon)
                     setOnClickListener { anchor ->
-                        if (item.canHide) action.performClick() else showStripOverflow(anchor)
+                        if (item.canHide) action.callOnClick() else showStripOverflow(anchor)
                     }
                     setOnLongClickListener { action.performLongClick() }
                 }

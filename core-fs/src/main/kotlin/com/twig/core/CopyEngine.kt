@@ -195,6 +195,8 @@ object CopyEngine {
         }
     }
 
+    private fun partialName(): String = "twig-${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}"
+
     /** Existing entries of a destination directory (cached; newly created entries are added for later conflict / same-name checks). */
     private fun childrenOf(task: Task, destFs: FileSystem, destDir: XFile): MutableMap<String, XFile> =
         task.listed.getOrPut(destDir.toUri()) {
@@ -452,7 +454,7 @@ object CopyEngine {
             direct ?: if (checkpoint != null && key != null && destFs is ResumableWrite && destFs.canResumeWrites(destDir) && src.size > 0 && src.lastModified > 0) {
                 val previous = checkpoint.partials[key]
                 val partial = if (previous == null) {
-                    val tmp = destFs.createFile(destDir, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}")
+                    val tmp = destFs.createFile(destDir, partialName())
                     TransferCheckpoint.Partial(tmp, name, replacing)
                 } else previous.copy(name = name, replacing = replacing)
                 checkpoint.partial(key, partial)
@@ -585,7 +587,7 @@ object CopyEngine {
         replacing: XFile?,
         task: Task,
     ): XFile? {
-        val partial = fs.createFile(directory, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}")
+        val partial = fs.createFile(directory, partialName())
         fun checkCancelled() {
             if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
         }
@@ -607,7 +609,7 @@ object CopyEngine {
         backend: FixedLengthUpload, source: XFile, srcFs: FileSystem, fs: FileSystem,
         directory: XFile, name: String, replacing: XFile?, task: Task,
     ): XFile? {
-        val partial = fs.createFile(directory, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}")
+        val partial = fs.createFile(directory, partialName())
         fun checkCancelled() {
             if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
         }
@@ -682,7 +684,7 @@ object CopyEngine {
         }
         attempt.targetName = name
         task.listener?.onFile(src)
-        val temporary = writer.createSymbolicLink(destDir, ".${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}", target)
+        val temporary = writer.createSymbolicLink(destDir, partialName(), target)
         val output = try {
             if (task.cancelled.isCancelled()) { destFs.delete(temporary); return false }
             siblings[name]?.let { destFs.delete(it) }

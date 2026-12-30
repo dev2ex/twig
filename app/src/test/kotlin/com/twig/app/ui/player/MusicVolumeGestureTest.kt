@@ -65,6 +65,23 @@ class MusicVolumeGestureTest {
         }
     }
 
+    @Test fun `cached cover bound before layout stays visible after layout`() {
+        val screen = Screen()
+        val cover = screen.binding.cover
+        cover.layout(0, 0, 0, 0)
+        val bitmap = android.graphics.Bitmap.createBitmap(80, 40, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.RED)
+        ReflectionHelpers.callInstanceMethod<Unit>(screen.activity, "setRoundedCover",
+            ReflectionHelpers.ClassParameter.from(android.graphics.Bitmap::class.java, bitmap))
+        assertFalse(cover.clipToOutline)
+        assertSame(bitmap, (cover.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+        cover.layout(0, 0, 200, 200)
+        val rendered = (cover.drawable as android.graphics.drawable.BitmapDrawable).bitmap
+        assertEquals(200, rendered.width)
+        assertEquals(200, rendered.height)
+        assertFalse(cover.clipToOutline)
+    }
+
     @Test fun `vertical cover drags increase and decrease music volume with bounds`() {
         val s = Screen()
         s.touch(MotionEvent.ACTION_DOWN, 200f, 300f)

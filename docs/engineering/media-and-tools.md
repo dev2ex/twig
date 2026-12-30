@@ -20,6 +20,10 @@ Vertical PDF drags slide the floating toolbar out of view when reading forward
 and bring it back when scrolling up. Tapping the page toggles the toolbar. The
 page strip keeps its viewport size throughout the gesture.
 
+For incoming PDF attachments, the viewer retains a seekable descriptor across
+password prompts and gives each renderer a duplicate. Pipes are copied once to
+an unlinked temporary file. Closing the viewer releases any pending descriptor.
+
 On Android 15 and later, the built-in PDF viewer requests text and highlight
 annotations from the platform renderer for page previews, zoom tiles and
 content-width detection. Annotation coverage depends on the platform renderer.
@@ -197,6 +201,9 @@ foreground service, notification and media session available. Play from the end 
 at the first track in the current playback order. Previous from the ended position
 selects the preceding track, or restarts a single track. Skipping or seeking from the
 end leaves playback paused until Play.
+PlaylistStore reuses one parsed snapshot while the serialized preference matches.
+Keep favorite checks read-only and defer hidden drawer updates until opening.
+
 Network music uses `AudioCache` to share disk blocks between playback, waveform
 reads and prefetch. Entry locks protect state only: remote open/close runs outside
 those locks. Eviction, retention changes and cache clearing invalidate entries and
@@ -261,6 +268,12 @@ Binary files contribute no lines. The embedded reader omits the summary when a
 required file exceeds its 4 MiB read limit or its content is unavailable.
 
 ## Terminal to pane navigation
+
+Swipe the two-row quick bar horizontally for symbols. The first page keeps slash,
+pipe and hyphen. The symbol page uses backtick, dollar and tilde in those positions.
+Hold a key for its corner symbol. Shift swaps the two actions and stays active across inputs and pages until tapped again.
+Tap a bracket pair to place the cursor inside it or hold for the opening bracket. The floating chevron toggles both pages together.
+
 
 While the terminal has focus, hold Volume Up and type 1–9 or 0 to send F1–F9 or F10.
 A standalone Volume Up tap raises the volume on release.

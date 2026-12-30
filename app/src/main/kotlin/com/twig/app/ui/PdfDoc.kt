@@ -14,6 +14,8 @@ import android.graphics.pdf.models.selection.SelectionBoundary
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import androidx.annotation.RequiresApi
 import com.twig.app.OpenFiles
@@ -385,6 +387,71 @@ class PdfDoc private constructor(
         }
     }
 
+    /** Keep the original attachment across password prompts. PdfRenderer owns each duplicate.
+     * Only descriptor handoff is synchronized so destruction never waits for provider I/O.
+     */
+    class OpenSession(private val file: XFile) : AutoCloseable {
+        private var pending: ParcelFileDescriptor? = null
+        private var closed = false
+
+        override fun close() {
+            val fd = synchronized(this) {
+                closed = true
+                pending.also { pending = null }
+            }
+            runCatching { fd?.close() }
+        }
+
+        fun open(ctx: Context, password: String?): PdfDoc? {
+            if (file.scheme != ShareSourceFileSystem.SCHEME) {
+                fromFd(ctx, fdOf(ctx, file), password)?.let { return it }
+                return fromFd(ctx, cachedFd(ctx, file), password)
+            }
+            val retained = synchronized(this) {
+                if (closed) return null
+                pending.also { pending = null }
+            }
+            val original = retained ?: runCatching { prepare(ctx) }
+                .onFailure { Log.w(TAG, "Cannot prepare PDF attachment", it) }.getOrNull() ?: return null
+            var keep = false
+            try {
+                // Duplicates share the current offset with the previous renderer.
+                Os.lseek(original.fileDescriptor, 0, OsConstants.SEEK_SET)
+                return fromFd(ctx, original.dup(), password)
+            } catch (e: PasswordRequired) {
+                synchronized(this) {
+                    if (!closed) {
+                        pending = original
+                        keep = true
+                    }
+                }
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Cannot read PDF attachment", e)
+                return null
+            } finally {
+                if (!keep) runCatching { original.close() }
+            }
+        }
+
+        private fun prepare(ctx: Context): ParcelFileDescriptor? {
+            val fd = fdOf(ctx, file) ?: return cachedFd(ctx, file)
+            if (runCatching { Os.lseek(fd.fileDescriptor, 0, OsConstants.SEEK_SET) }.isSuccess) return fd
+
+            // Consume a pipe directly. Reopening its URI may fail even on the first password prompt.
+            return ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
+                val temp = File.createTempFile("pdf-", ".pdf", ctx.cacheDir)
+                try {
+                    temp.outputStream().use { input.copyTo(it) }
+                    ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY)
+                } finally {
+                    // The open descriptor keeps the bytes alive until the last reader closes.
+                    temp.delete()
+                }
+            }
+        }
+    }
+
     companion object {
         /** Width in px each page is rendered at for margin detection — enough to separate a glyph from the margin, small enough to be free. */
         private const val SCAN_WIDTH = 160
@@ -412,39 +479,13 @@ class PdfDoc private constructor(
         val PASSWORD_SUPPORTED: Boolean
             get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
 
-        /**
-         * Open [file] for rendering, from **any** source. **Blocking** — call from a worker
-         * thread. Returns null only when the bytes turn out not to be a readable PDF, or the
-         * source could not be read at all. Throws [PasswordRequired] when the renderer rejects
-         * the document for a missing/incorrect password or unsupported encryption.
-         *
-         * Two steps, in this order:
-         *  1. a seekable fd if one can be had ([fdOf]) — a local file, SAF, another app's
-         *     provider, or our own [StreamProvider] proxy fd for sources with real positional
-         *     reads (SMB/WebDAV/FTP/SFTP), which lets PdfRenderer seek without downloading;
-         *  2. otherwise one bounded copy into the cache ([OpenFiles.materialize]).
-         *
-         * ★ Step 2 is not a rare edge case, it is the whole reason in-archive PDFs work: an
-         * entry inside a *compressed* archive has no positional read at all (openRandom
-         * degrades to "reopen and decompress from byte 0"), and a PDF reader seeks constantly —
-         * the trailer first, then all over the object table. One copy beats an unbounded number
-         * of full decompressions; see docs/lessons/archives.md.
-         *
-         * ★ Every failure is logged rather than swallowed. This used to return null through
-         * three silent `runCatching`s, and a PDF that would not open told nobody why.
-         */
-        fun open(ctx: Context, file: XFile, password: String? = null): PdfDoc? {
-            fromFd(ctx, fdOf(ctx, file), password)?.let { return it }
+        private fun cachedFd(ctx: Context, file: XFile): ParcelFileDescriptor? {
             val local = runCatching { OpenFiles.materialize(ctx, file) }
                 .onFailure { Log.w(TAG, "materialize failed: ${file.scheme}:${file.path}", it) }
                 .getOrNull() ?: return null
-            return fromFd(
-                ctx,
-                runCatching {
-                    ParcelFileDescriptor.open(local, ParcelFileDescriptor.MODE_READ_ONLY)
-                }.onFailure { Log.w(TAG, "cannot open the cached copy $local", it) }.getOrNull(),
-                password,
-            )
+            return runCatching {
+                ParcelFileDescriptor.open(local, ParcelFileDescriptor.MODE_READ_ONLY)
+            }.onFailure { Log.w(TAG, "cannot open the cached copy $local", it) }.getOrNull()
         }
 
         /**

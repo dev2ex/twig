@@ -43,6 +43,7 @@ class PdfViewerActivity : TwigActivity() {
     private lateinit var file: XFile
     private var modeItem: MenuItem? = null
     private var doc: PdfDoc? = null
+    private var session: PdfDoc.OpenSession? = null
     private var passwordDialog: AlertDialog? = null
     private var commentDialog: AlertDialog? = null
     private lateinit var commentItem: MenuItem
@@ -128,6 +129,7 @@ class PdfViewerActivity : TwigActivity() {
         NavBarTint.apply(this, getColor(R.color.surface))
         SecurityUi.gate(this) {
             val saved = if (PdfDoc.PASSWORD_SUPPORTED) Prefs.pdfPassword(this, passwordKey) else null
+            session = PdfDoc.OpenSession(file)
             load(saved, fromSaved = saved != null)
         }
     }
@@ -167,12 +169,13 @@ class PdfViewerActivity : TwigActivity() {
     }
 
     private fun load(password: String? = null, remember: Boolean = false, fromSaved: Boolean = false) {
+        val source = session ?: return
         b.loading.visibility = View.VISIBLE
         lifecycleScope.launch {
             var opened: PdfDoc? = null
             val doc = try {
                 withContext(Dispatchers.IO) {
-                    PdfDoc.open(this@PdfViewerActivity, file, password).also { opened = it }
+                    source.open(this@PdfViewerActivity, password).also { opened = it }
                 }
             } catch (e: CancellationException) {
                 opened?.close()
@@ -413,6 +416,7 @@ class PdfViewerActivity : TwigActivity() {
     override fun onDestroy() {
         super.onDestroy()
         commentDialog?.dismiss()
+        session?.close()
         passwordDialog?.dismiss()
         searchToken++
         actionMode?.finish()

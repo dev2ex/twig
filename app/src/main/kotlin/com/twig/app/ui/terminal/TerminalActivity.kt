@@ -1,5 +1,7 @@
 package com.twig.app.ui.terminal
 
+import com.twig.app.ui.QuickKeys
+import com.twig.app.ui.SymbolButton
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
@@ -260,7 +262,7 @@ class TerminalActivity : TwigActivity() {
 
     private var ctrlPending = false
     private var altPending = false
-    private var shiftPending = false
+    private var shiftLocked = false
 
     /** Currently displayed session (the one bound to the view). */
     private var displayed: TermSession? = null
@@ -357,6 +359,12 @@ class TerminalActivity : TwigActivity() {
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
         }
         buildExtraKeys()
+        var open = savedInstanceState?.getBoolean("keysOpen", true) ?: true
+        keyToggle = QuickKeys.toggle(b.terminalBox, keyRing) {
+            open = !open
+            QuickKeys.show(b.extraKeys, keyToggle, open)
+        }
+        QuickKeys.show(b.extraKeys, keyToggle, open)
         applyColors()
         // Layout changes (soft keyboard show/hide, orientation flip) cause the termux-view to alter the local emulator's row/column;
         // after debouncing, sync the new size to the remote PTY to fix the blank padding that full-screen programs like htop leave when the keyboard retracts.
@@ -421,9 +429,12 @@ class TerminalActivity : TwigActivity() {
         // living in applyColors means it changes together with the terminal scheme.
         NavBarTint.apply(this, TermColors.keyBarBg())
         for (btn in extraKeyButtons) btn.setTextColor(TermColors.fg())
+        symbolButtons.forEach { it.setTextColor(TermColors.fg()) }
+        keyToggle.setColorFilter(TermColors.fg())
+        keyRing.setStroke(resources.displayMetrics.density.toInt().coerceAtLeast(1), TermColors.fg())
         markMod(ctrlBtn, ctrlPending)
         markMod(altBtn, altPending)
-        markMod(shiftBtn, shiftPending)
+        markMod(shiftBtn, shiftLocked)
         b.terminal.onScreenUpdated()
     }
 
@@ -1746,7 +1757,7 @@ class TerminalActivity : TwigActivity() {
         override fun onLongPress(event: MotionEvent) = false
         override fun readControlKey(): Boolean = ctrlPending.also { if (it) main.post { setCtrl(false) } }
         override fun readAltKey(): Boolean = altPending.also { if (it) main.post { setAlt(false) } }
-        override fun readShiftKey(): Boolean = shiftPending.also { if (it) main.post { setShift(false) } }
+        override fun readShiftKey(): Boolean = shiftLocked
         override fun readFnKey() = false
         override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean {
             // Soft-keyboard input can arrive through InputConnection without Activity key events.
@@ -1778,6 +1789,15 @@ class TerminalActivity : TwigActivity() {
     // ---- Extra key bar ----
 
     /** All extra-key buttons — text colour is changed in one place when re-colouring. */
+    private val symbolButtons = mutableListOf<SymbolButton>()
+    private val keyRing = android.graphics.drawable.GradientDrawable()
+    private lateinit var keyToggle: android.widget.ImageButton
+
+    override fun onSaveInstanceState(outState: android.os.Bundle) {
+        if (::keyToggle.isInitialized) outState.putBoolean("keysOpen", keyToggle.isSelected)
+        super.onSaveInstanceState(outState)
+    }
+
     private val extraKeyButtons = ArrayList<Button>()
 
     private var ctrlBtn: Button? = null
@@ -1795,7 +1815,8 @@ class TerminalActivity : TwigActivity() {
     }
 
     private fun setShift(on: Boolean) {
-        shiftPending = on
+        shiftLocked = on
+        symbolButtons.forEach { it.update(on) }
         markMod(shiftBtn, on)
     }
 
@@ -1842,14 +1863,13 @@ class TerminalActivity : TwigActivity() {
                 }
             }
 
-        // pending modifier states are only consumed by the soft keyboard via readControlKey/...; virtual keys
-        // must take and clear them themselves, otherwise combinations like SHIFT+TAB would never go out
+        // Virtual keys consume Ctrl and Alt like the soft keyboard. Shift stays locked until tapped again.
         fun takeMods(): Int {
             var m = 0
             if (ctrlPending) m = m or KeyHandler.KEYMOD_CTRL
             if (altPending) m = m or KeyHandler.KEYMOD_ALT
-            if (shiftPending) m = m or KeyHandler.KEYMOD_SHIFT
-            if (m != 0) { setCtrl(false); setAlt(false); setShift(false) }
+            if (shiftLocked) m = m or KeyHandler.KEYMOD_SHIFT
+            if (m != 0) { setCtrl(false); setAlt(false) }
             return m
         }
         fun sendKey(code: Int) {
@@ -1879,7 +1899,7 @@ class TerminalActivity : TwigActivity() {
         val row2 = listOf<Pair<String, (View) -> Unit>>(
             "TAB" to { _ -> sendKey(KeyEvent.KEYCODE_TAB) },
             "CTRL" to { _ -> setCtrl(!ctrlPending) },
-            "SHIFT" to { _ -> setShift(!shiftPending) },
+            "SHIFT" to { _ -> setShift(!shiftLocked) },
             "ALT" to { _ -> setAlt(!altPending) },
             "◀" to { _ -> sendKey(KeyEvent.KEYCODE_DPAD_LEFT) },
             "▼" to { _ -> sendKey(KeyEvent.KEYCODE_DPAD_DOWN) },
@@ -1887,6 +1907,7 @@ class TerminalActivity : TwigActivity() {
             "PGDN" to { _ -> sendKey(KeyEvent.KEYCODE_PAGE_DOWN) },
         )
 
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun addRow(keys: List<Pair<String, (View) -> Unit>>) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1902,10 +1923,21 @@ class TerminalActivity : TwigActivity() {
                 extraKeyButtons += btn
                 row.addView(btn)
             }
-            b.extraKeys.addView(row)
+            page.addView(row)
         }
         addRow(row1)
         addRow(row2)
+        val symbols = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        QuickKeys.symbols(symbols, terminal = true, shifted = { shiftLocked }, ready = { true },
+            configure = {
+                it.background = null
+                it.setTextColor(TermColors.fg())
+                symbolButtons += it
+            }) { value, pair ->
+            sendBytes(value)
+            if (pair) sendKey(KeyEvent.KEYCODE_DPAD_LEFT)
+        }
+        QuickKeys.bind(b.extraKeys, page, symbols)
         // The cell width is only known after layout, and it changes on rotation.
         b.extraKeys.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitExtraKeyText() }
     }
