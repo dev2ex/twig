@@ -9,6 +9,7 @@ import java.io.InputStream
 internal class CloudRangeSource(
     private val size: Long,
     private val provider: String,
+    private val allowSequentialFallback: Boolean = false,
     private val fetch: (String) -> Response,
 ) : RandomSource {
     private var stream: InputStream? = null
@@ -36,19 +37,44 @@ internal class CloudRangeSource(
                 response.close()
                 return -1
             }
-            val range = response.header("Content-Range")
-            val last = range?.substringBefore('/')?.substringAfter("bytes $position-", "")?.toLongOrNull()
-            if (response.code != 206 || range?.startsWith("bytes $position-") != true ||
-                last == null || last !in position..end) {
-                response.close()
-                throw IOException("$provider HTTP ${response.code}: unexpected byte range")
+            if (response.code == 200 && allowSequentialFallback) {
+                val input = response.body!!.byteStream()
+                try {
+                    var left = position
+                    while (left > 0) {
+                        val skipped = input.skip(left)
+                        if (skipped > 0) left -= skipped
+                        else if (input.read() < 0) {
+                            response.close()
+                            return -1
+                        } else left--
+                    }
+                } catch (e: IOException) {
+                    response.close()
+                    throw e
+                }
+                endExclusive = if (size > 0) size else Long.MAX_VALUE
+                stream = input
+            } else {
+                val range = response.header("Content-Range")
+                val last = range?.substringBefore('/')?.substringAfter("bytes $position-", "")?.toLongOrNull()
+                if (response.code != 206 || range?.startsWith("bytes $position-") != true ||
+                    last == null || last !in position..end) {
+                    response.close()
+                    throw IOException("$provider HTTP ${response.code}: unexpected byte range")
+                }
+                endExclusive = last + 1
+                stream = response.body!!.byteStream()
             }
-            stream = response.body!!.byteStream()
             cursor = position
-            endExclusive = last + 1
+
         }
         try {
             val count = stream!!.read(buffer, offset, minOf(length.toLong(), endExclusive - cursor).toInt())
+            if (count < 0 && endExclusive == Long.MAX_VALUE) {
+                release()
+                return -1
+            }
             if (count < 0) throw EOFException("Truncated $provider range")
             cursor += count
             if (cursor == endExclusive) release()

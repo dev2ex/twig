@@ -21,13 +21,13 @@ import org.json.JSONObject
 import java.io.IOException
 
 private val mediaHttp = OkHttpClient.Builder().retryOnConnectionFailure(false).followRedirects(false).build()
-private val downloads = mediaHttp.newBuilder().followRedirects(true).followSslRedirects(false).build()
 
 class MediaFire(
     override val scheme: String,
     credentials: String,
     private val cache: File,
-    private val client: OkHttpClient = mediaHttp
+    private val client: OkHttpClient = mediaHttp,
+    private val waitForRetry: (Int, String?) -> Unit = ::backoff
 ) : FileSystem, StorageSpaceSource {
     companion object {
         private const val SITE = "https://www.mediafire.com"
@@ -48,6 +48,7 @@ class MediaFire(
         }
     }
 
+    private val downloads = client.newBuilder().followRedirects(true).followSslRedirects(false).build()
     private val auth = JSONObject(credentials)
     private val cookies = auth.getString("cookies")
     private val agent = auth.getString("agent")
@@ -125,6 +126,9 @@ class MediaFire(
 
     private fun execute(request: Request, method: String): JSONObject {
         return client.newCall(request).execute().use {
+            if (method == "upload/resumable" && (it.code == 429 || it.code in 500..599)) {
+                throw IOException("MediaFire upload HTTP ${it.code}")
+            }
             val reply = try {
                 JSONObject(it.body!!.string()).getJSONObject("response")
             } catch (e: org.json.JSONException) {
@@ -257,20 +261,50 @@ class MediaFire(
         changed()
     }
 
-    override fun openInput(file: XFile): java.io.InputStream {
+    private fun directLink(file: XFile): okhttp3.HttpUrl {
         val entry = lookup(file.path) ?: throw java.io.FileNotFoundException()
         val link = api("file/get_links", "quick_key" to entry.id,
             "link_type" to "direct_download").getJSONArray("links").getJSONObject(0)
             .getString("direct_download").toHttpUrl()
         if (!link.isHttps || !link.host.endsWith(".mediafire.com")) throw IOException("Invalid MediaFire link")
+        return link
+    }
+
+    private fun download(link: okhttp3.HttpUrl, range: String? = null): okhttp3.Response {
         val request = Request.Builder().url(link).header("User-Agent", agent)
             .header("Referer", "https://app.mediafire.com/").header("Origin", "https://app.mediafire.com")
-        val response = downloads.newCall(request.build()).execute()
+        if (range != null) request.header("Range", range).header("Accept-Encoding", "identity")
+        return downloads.readWithBackoff(request.build())
+    }
+
+    override fun openInput(file: XFile): java.io.InputStream {
+        val response = download(directLink(file))
         if (!response.isSuccessful || response.body!!.contentType()?.subtype == "html") {
             response.close()
             throw IOException("MediaFire download HTTP ${response.code}")
         }
         return response.body!!.byteStream()
+    }
+
+    @Volatile private var rangesConfirmed = false
+    override fun randomAccessEfficient() = rangesConfirmed
+
+    override fun openRandom(file: XFile): com.twig.core.RandomSource {
+        var link: okhttp3.HttpUrl? = null
+        return CloudRangeSource(file.size, displayName, allowSequentialFallback = true) { range ->
+            var response = download(link ?: directLink(file).also { link = it }, range)
+            if (response.code in listOf(401, 403, 404) || response.body!!.contentType()?.subtype == "html") {
+                response.close()
+                response = download(directLink(file).also { link = it }, range)
+            }
+            if (response.body!!.contentType()?.subtype == "html") {
+                response.close()
+                throw IOException("MediaFire: invalid download")
+            }
+            rangesConfirmed = response.code == 206 && response.header("Content-Range")
+                ?.startsWith("bytes ${range.substringAfter('=').substringBefore('-')}-") == true
+            response
+        }
     }
 
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
@@ -315,10 +349,11 @@ class MediaFire(
         val size = temp.length()
         val action = api("user/get_action_token", "type" to "upload", "lifespan" to "1440")
             .getString("action_token")
-        val check = checked("upload/check", request("upload/check", action, arrayOf(
+        fun checkUpload() = checked("upload/check", request("upload/check", action, arrayOf(
             "filename" to file.name, "size" to size.toString(), "hash" to hash,
             "folder_key" to parent.id, "resumable" to "yes"
         )))
+        val check = checkUpload()
         fun verifyUpload(id: String) {
             changed()
             val stored = children(parent).find { it.file.path == file.path }
@@ -345,38 +380,62 @@ class MediaFire(
             return
         }
         // A new upload can have only the unit layout. The server issues its key on POST.
-        val layout = check.getJSONObject("resumable_upload")
-        val key = layout.optString("upload_key").takeUnless { it == "null" }.orEmpty()
-        var pollKey = key
-        if (layout.optString("all_units_ready") != "yes") {
-            val unit = layout.getInt("unit_size")
-            val count = layout.getInt("number_of_units")
-            if (unit !in 1..(32 * 1024 * 1024) || count < 0 ||
-                (size == 0L && count > 1) || (size > 0 && count.toLong() != (size - 1) / unit + 1))
-                throw IOException("Invalid MediaFire upload units")
-            val words = layout.optJSONObject("bitmap")?.optJSONArray("words")
-            val bytes = ByteArray(minOf(unit.toLong(), size).toInt())
-            RandomAccessFile(temp, "r").use { input ->
-                for (index in 0 until count) {
-                    val word = words?.optLong(index / 16) ?: 0L
-                    if ((word ushr (index % 16)) and 1L != 0L) continue
-                    val offset = index.toLong() * unit
-                    val length = minOf(unit.toLong(), size - offset).toInt()
-                    input.seek(offset)
-                    input.readFully(bytes, 0, length)
-                    val url = "$SITE/api/1.5/upload/resumable.php".toHttpUrl().newBuilder()
-                        .addQueryParameter("session_token", action).addQueryParameter("key", key)
-                        .addQueryParameter("folder_key", parent.id).addQueryParameter("response_format", "json")
-                        .build()
-                    val request = Request.Builder().url(url)
-                        .header("User-Agent", agent).header("Cookie", cookies)
-                        .header("x-filehash", hash).header("x-filesize", size.toString())
-                        .header("x-unit-id", index.toString()).header("x-unit-size", length.toString())
-                        .header("x-unit-hash", bytes.sha256(length))
-                        .header("x-filename", java.net.URLEncoder.encode(file.name, "UTF-8").replace("+", "%20"))
-                        .post(bytes.toRequestBody("application/octet-stream".toMediaType(), 0, length)).build()
-                    val result = checked("upload/resumable", execute(request, "upload/resumable"))
-                    pollKey = result.getJSONObject("doupload").optString("key").ifBlank { pollKey }
+        var pollKey = ""
+        fun sendMissing(state: JSONObject, attempt: Int): Boolean {
+            val layout = state.getJSONObject("resumable_upload")
+            val key = layout.optString("upload_key").takeUnless { it == "null" }.orEmpty()
+            if (key.isNotBlank()) pollKey = key
+            if (layout.optString("all_units_ready") != "yes") {
+                val unit = layout.getInt("unit_size")
+                val count = layout.getInt("number_of_units")
+                if (unit !in 1..(32 * 1024 * 1024) || count < 0 ||
+                    (size == 0L && count > 1) || (size > 0 && count.toLong() != (size - 1) / unit + 1))
+                    throw IOException("Invalid MediaFire upload units")
+                val words = layout.optJSONObject("bitmap")?.optJSONArray("words")
+                val bytes = ByteArray(minOf(unit.toLong(), size).toInt())
+                RandomAccessFile(temp, "r").use { input ->
+                    for (index in 0 until count) {
+                        val word = words?.optLong(index / 16) ?: 0L
+                        if ((word ushr (index % 16)) and 1L != 0L) continue
+                        val offset = index.toLong() * unit
+                        val length = minOf(unit.toLong(), size - offset).toInt()
+                        input.seek(offset)
+                        input.readFully(bytes, 0, length)
+                        val url = "$SITE/api/1.5/upload/resumable.php".toHttpUrl().newBuilder()
+                            .addQueryParameter("session_token", action).addQueryParameter("key", key)
+                            .addQueryParameter("folder_key", parent.id).addQueryParameter("response_format", "json")
+                            .build()
+                        val request = Request.Builder().url(url)
+                            .header("User-Agent", agent).header("Cookie", cookies)
+                            .header("x-filehash", hash).header("x-filesize", size.toString())
+                            .header("x-unit-id", index.toString()).header("x-unit-size", length.toString())
+                            .header("x-unit-hash", bytes.sha256(length))
+                            .header("x-filename", java.net.URLEncoder.encode(file.name, "UTF-8").replace("+", "%20"))
+                            .post(bytes.toRequestBody("application/octet-stream".toMediaType(), 0, length)).build()
+                        val reply = try {
+                            execute(request, "upload/resumable")
+                        } catch (e: IOException) {
+                            if (attempt >= 3 || Thread.currentThread().isInterrupted) throw e
+                            waitForRetry(attempt, null)
+                            return false
+                        }
+                        val result = checked("upload/resumable", reply)
+                        pollKey = result.getJSONObject("doupload").optString("key").ifBlank { pollKey }
+                    }
+                }
+            }
+            return true
+        }
+        var state = check
+        var attempt = 0
+        while (!sendMissing(state, attempt++)) {
+            // A lost reply may already have set the unit bit. Recheck before sending more.
+            state = checkUpload()
+            if (state.optString("hash_exists") == "yes" && state.optString("in_account") == "yes") {
+                val stored = children(parent).find { it.file.path == file.path }
+                if (stored != null && stored.hash.equals(hash, true)) {
+                    verifyUpload(stored.id)
+                    return
                 }
             }
         }

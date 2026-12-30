@@ -42,11 +42,54 @@ class MediaFireTest {
         assertEquals(space, drive.knownStorageSpace(root))
     }
 
+    @Test fun directRangesReuseLinkAndHandleIgnoredRange() {
+        var links = 0
+        val client = fakeCloud { req, res ->
+            if (req.url.host == "download.mediafire.com") {
+                assertNull(req.header("Cookie"))
+                when (req.header("Range")) {
+                    "bytes=3-5" -> res.code(206).header("Content-Range", "bytes 3-5/6").body("def".toResponseBody())
+                    "bytes=1-5" -> res.body("abcdef".toResponseBody())
+                    else -> fail()
+                }
+            } else {
+                val result = when (req.url.encodedPath.substringAfter("/1.5/")) {
+                    "folder/get_content.php" -> {
+                        val form = req.body as FormBody
+                        val type = (0 until form.size).associate { form.name(it) to form.value(it) }.getValue("content_type")
+                        val item = if (type == "files") """{"filename":"pic","quickkey":"id","size":"6"}""" else ""
+                        """"folder_content":{"$type":[$item],"more_chunks":"no"}"""
+                    }
+                    "file/get_links.php" -> {
+                        links++
+                        """"links":[{"direct_download":"https://download.mediafire.com/pic"}]"""
+                    }
+                    else -> error("Unexpected request")
+                }
+                res.body("""{"response":{"result":"Success",$result}}""".toResponseBody())
+            }
+        }
+        val drive = MediaFire("test", """{"cookies":"test","session":"test","agent":"test"}""", cache.root, client)
+        val buf = ByteArray(1)
+        drive.openRandom(drive.resolve("/pic").copy(size = 6)).use {
+            assertEquals(1, it.readAt(3, buf, 0, 1))
+            assertEquals(100, buf[0].toInt())
+            assertTrue(drive.randomAccessEfficient())
+            assertEquals(1, it.readAt(1, buf, 0, 1))
+            assertEquals(98, buf[0].toInt())
+            assertFalse(drive.randomAccessEfficient())
+        }
+        assertEquals(1, links)
+    }
+
+    @Test fun lostReplyChecksBitmapBeforeSendingAnotherUnit() = upload("key", true)
+
     @Test fun uploadSkipsCompletedUnitsAndChecksDestination() = upload("key")
 
     @Test fun firstUploadGetsPollKeyFromUnitResponse() = upload(null)
 
-    private fun upload(initialKey: String?) {
+    private fun upload(initialKey: String?, loseReply: Boolean = false) {
+        var checks = 0
         val keyField = initialKey?.let { "\"upload_key\":\"$it\"," }.orEmpty()
         val sent = mutableListOf<Int>()
         var complete = false
@@ -61,12 +104,16 @@ class MediaFireTest {
                     """"folder_content":{"$type":[$items],"more_chunks":"no"}"""
                 }
                 "user/get_action_token.php" -> """"action_token":"test""""
-                "upload/check.php" -> """"resumable_upload":{${keyField}"unit_size":"1",
-                    "number_of_units":"18","bitmap":{"words":["65534","1"]}}"""
+                "upload/check.php" -> {
+                    val bitmap = if (++checks == 1) "65534" else "65535"
+                    """"resumable_upload":{${keyField}"unit_size":"1",
+                    "number_of_units":"18","bitmap":{"words":["$bitmap","1"]}}"""
+                }
                 "upload/resumable.php" -> {
                     assertEquals(initialKey.orEmpty(), request.url.queryParameter("key"))
                     val index = request.header("x-unit-id")!!.toInt()
                     sent.add(index)
+                    if (loseReply && sent.size == 1) throw java.io.IOException("lost")
                     val buffer = Buffer()
                     request.body!!.writeTo(buffer)
                     assertEquals(index, buffer.readByte().toInt())
@@ -85,8 +132,10 @@ class MediaFireTest {
         }.build()
         val drive = MediaFire("test", """{"cookies":"test","session":"test","agent":"test"}""", cache.root, client)
         val target = drive.resolve("/sample")
+        assertEquals(0, checks)
         drive.openOutput(target).use { it.write(ByteArray(18) { index -> index.toByte() }) }
         assertEquals(listOf(0, 17), sent)
+        assertEquals(if (loseReply) 2 else 1, checks)
         assertThrows(NameConflictException::class.java) { drive.mkdir(drive.root(), "sample") }
         assertTrue(cache.root.listFiles()!!.isEmpty())
     }

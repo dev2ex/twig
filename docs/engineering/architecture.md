@@ -188,7 +188,10 @@ Folder creation, rename, same-name moves and trash use provider keys. Uploads sp
 app cache for SHA-256 and indexed units, then poll for a file key and check its path and size.
 When the account already owns the hash, upload/instant creates the destination entry
 with duplicate handling set to skip. Verify its key and size before reporting success.
-The upload bitmap uses 16 units per word. Quota comes from user/get_info.
+The upload bitmap uses 16 units per word. A lost unit response triggers a fresh
+bitmap check before retrying. Direct links are scoped to an open reader. Seek uses
+bounded Range requests, falling back to sequential skipping on a full response.
+Only a confirmed partial response enables efficient seeking. Quota comes from user/get_info.
 MEGA mounts the personal Cloud Drive. Fixed-length uploads encrypt growing chunks
 and publish the node only after the producer succeeds. Unknown-length streams stage
 in the app cache. Same-directory renames preserve attributes, same-name moves use
