@@ -10,7 +10,8 @@ import com.twig.app.ui.NavBarTint
 import android.os.Bundle
 import com.twig.app.ui.SlidingToolbar
 import android.view.KeyEvent
-import androidx.recyclerview.widget.RecyclerView
+import com.twig.app.ui.QuickKeys
+import com.twig.app.ui.SymbolButton
 import androidx.viewpager2.widget.ViewPager2
 import android.view.View
 import android.view.Gravity
@@ -791,11 +792,8 @@ open class LargeEditorActivity : TwigActivity() {
     private fun updateActions() {
         val available = editMode && editor.editable && !previewMode && !readOnlyVisible &&
             searchPanel.visibility != View.VISIBLE
-        actionsToggle.visibility = if (available) View.VISIBLE else View.GONE
-        actions.visibility = if (available && actionsOpen) View.VISIBLE else View.GONE
         updateNavigationColor()
-        actionsToggle.rotation = if (actionsOpen) 0f else 180f
-        actionsToggle.isSelected = actionsOpen
+        QuickKeys.show(actions, actionsToggle, actionsOpen, available)
         updateHistoryActions()
     }
 
@@ -830,29 +828,10 @@ open class LargeEditorActivity : TwigActivity() {
             visibility = View.GONE
         }
         root.addView(actions, LinearLayout.LayoutParams(-1, dp(80)))
-        actionsToggle = ImageButton(this).apply {
-            visibility = View.GONE
-            background = android.graphics.drawable.InsetDrawable(
-                toggleRing.apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(android.graphics.Color.TRANSPARENT)
-                },
-                dp(8)
-            )
-            setPadding(0, 0, 0, 0)
-            setImageResource(R.drawable.ic_chevron_down)
-            alpha = 0.55f
-            contentDescription = getString(R.string.editor_actions)
-            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
-            setOnClickListener {
-                actionsOpen = !actionsOpen
-                updateActions()
-            }
+        actionsToggle = QuickKeys.toggle(body, toggleRing) {
+            actionsOpen = !actionsOpen
+            updateActions()
         }
-        body.addView(actionsToggle, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.RIGHT).apply {
-            rightMargin = dp(24)
-            bottomMargin = dp(24)
-        })
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val symbols = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun row(parent: LinearLayout) = LinearLayout(this).also {
@@ -915,34 +894,6 @@ open class LargeEditorActivity : TwigActivity() {
         fun toggle(mask: Int) {
             editor.quickModifiers = editor.quickModifiers xor mask
         }
-        class SymbolButton(val primary: String, val alternate: String) : Button(this@LargeEditorActivity) {
-            private val hintPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                textAlign = android.graphics.Paint.Align.RIGHT
-            }
-            private var corner = ""
-
-            init {
-                isAllCaps = false
-                maxLines = 1
-                minWidth = 0
-                minHeight = 0
-                textSize = 17f
-            }
-
-            fun update(shift: Boolean) {
-                text = if (shift) alternate else primary
-                corner = if (shift) primary else alternate
-                invalidate()
-            }
-
-            override fun onDraw(canvas: android.graphics.Canvas) {
-                super.onDraw(canvas)
-                hintPaint.color = currentTextColor
-                hintPaint.alpha = 115
-                hintPaint.textSize = minOf(textSize * 0.65f, height * 0.32f, width * 0.28f)
-                canvas.drawText(corner, width - dp(8).toFloat(), dp(5) - hintPaint.ascent(), hintPaint)
-            }
-        }
         val symbolButtons = mutableListOf<SymbolButton>()
         fun shifted() = editor.quickModifiers and KeyEvent.META_SHIFT_ON != 0
         editor.onModifiersChanged = { flags ->
@@ -972,66 +923,15 @@ open class LargeEditorActivity : TwigActivity() {
         label("▶") { command(KeyEvent.KEYCODE_DPAD_RIGHT) }
         key(R.drawable.ic_editor_move, R.string.editor_move_down, flip = true) { lineAction(false, true) }
 
-        for (keys in listOf("(){}[]<>", "'/|-;=!*")) {
-            current = row(symbols)
-            for (ch in keys) {
-                val close = when (ch) {
-                    '(' -> ')'
-                    '{' -> '}'
-                    '[' -> ']'
-                    '\'' -> ch
-                    else -> null
-                }
-                val alternate = when (ch) {
-                    ')' -> '@'
-                    '}' -> '#'
-                    ']' -> '^'
-                    '|' -> '&'
-                    '<' -> ','
-                    '>' -> '.'
-                    '\'' -> '"'
-                    '-' -> '_'
-                    '/' -> '\\'
-                    ';' -> ':'
-                    '=' -> '+'
-                    '!' -> '?'
-                    '*' -> '%'
-                    else -> ch
-                }
-                fun insert(value: String, pair: Boolean = false) {
-                    if (editor.insertSymbol(value)) return
-                    val at = editor.caretByte
-                    replaceRange(editor.selectedBytes ?: (at to at), value, keepEditPosition = true, paired = pair)
-                }
-                val value = if (close == null) ch.toString() else "$ch$close"
-                val caption = if (ch == '\'') ch.toString() else value
-                val button = SymbolButton(caption, alternate.toString())
-                symbolButtons += button
-                button.update(shifted())
-                fun typeSymbol(useAlternate: Boolean) {
-                    if (useAlternate) insert(button.alternate)
-                    else insert(value, pair = close != null)
-                }
-                add(button) { typeSymbol(shifted()) }
-                button.setOnLongClickListener {
-                    if (ready()) typeSymbol(!shifted())
-                    true
-                }
+        QuickKeys.symbols(symbols, terminal = false, shifted = ::shifted, ready = ::ready,
+            configure = { symbolButtons += it; actionKeys += it }) { value, pair ->
+            if (!editor.insertSymbol(value)) {
+                val at = editor.caretByte
+                replaceRange(editor.selectedBytes ?: (at to at), value, keepEditPosition = true, paired = pair)
             }
         }
         applyActionTheme()
-        val pages = listOf(page, symbols)
-        actions.offscreenPageLimit = 1
-        actions.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            override fun getItemCount() = pages.size
-            override fun getItemViewType(position: Int) = position
-            override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-                val view = pages[viewType]
-                view.layoutParams = RecyclerView.LayoutParams(-1, -1)
-                return object : RecyclerView.ViewHolder(view) {}
-            }
-            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
-        }
+        QuickKeys.bind(actions, page, symbols)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

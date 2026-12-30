@@ -269,6 +269,12 @@ required file exceeds its 4 MiB read limit or its content is unavailable.
 
 ## Terminal to pane navigation
 
+Swipe the two-row quick bar horizontally for symbols. The first page keeps slash,
+pipe and hyphen. The symbol page uses backtick, dollar and tilde in those positions.
+Hold a key for its corner symbol. Shift swaps the two actions and stays active across inputs and pages until tapped again.
+Tap a bracket pair to place the cursor inside it or hold for the opening bracket. The floating chevron toggles both pages together.
+
+
 While the terminal has focus, hold Volume Up and type 1–9 or 0 to send F1–F9 or F10.
 A standalone Volume Up tap raises the volume on release.
 
