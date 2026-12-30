@@ -14,23 +14,47 @@ private val driveHttp = OkHttpClient.Builder().followRedirects(false).build()
 private const val api = "https://www.googleapis.com/drive/v3"
 private const val folder = "application/vnd.google-apps.folder"
 
-private fun Request.checked(): Response {
-    val response = driveHttp.newCall(this).execute()
+private class DriveNotFound : IOException("Google Drive HTTP 404")
+
+private fun Request.checked(http: OkHttpClient = driveHttp): Response {
+    val response = http.newCall(this).execute()
     if (!response.isSuccessful) {
-        response.close()
-        throw IOException("Google Drive HTTP ${response.code}")
+        response.use {
+            if (response.code == 404) throw DriveNotFound()
+            val detail = if (url.host == "www.googleapis.com" && response.code == 403) {
+                val operation = when {
+                    url.queryParameter("alt") == "media" -> "download"
+                    method == "GET" && url.pathSegments.last() == "files" -> "list"
+                    else -> method
+                }
+                driveForbiddenDetail(operation, response.peekBody(16384).string())
+            } else ""
+            throw IOException("Google Drive HTTP ${response.code}$detail")
+        }
     }
     return response
 }
 
-private fun Request.json() = checked().use { JSONObject(it.body!!.string()) }
+// Only expose the API reason code. Messages can contain account or file identifiers.
+internal fun driveForbiddenDetail(operation: String, body: String): String {
+    val error = try {
+        JSONObject(body).optJSONObject("error")
+    } catch (_: org.json.JSONException) {
+        null
+    }
+    val reason = error?.optJSONArray("errors")?.optJSONObject(0)?.optString("reason")
+        ?.takeIf { it.matches(Regex("[a-zA-Z0-9_]{1,80}")) }
+    return if (reason == null) " ($operation)" else " ($operation, $reason)"
+}
 
-class DriveClient(private val clientId: String, private val clientSecret: String) {
+private fun Request.json(http: OkHttpClient = driveHttp) = checked(http).use { JSONObject(it.body!!.string()) }
+
+class DriveClient(private val clientId: String, private val clientSecret: String, internal val http: OkHttpClient = driveHttp) {
     fun authorize(code: String, redirect: String, verifier: String): Pair<String, String> {
         val auth = exchange("code" to code, "redirect_uri" to redirect, "code_verifier" to verifier,
             "grant_type" to "authorization_code")
         val email = Request.Builder().url("$api/about?fields=user(emailAddress)")
-            .header("Authorization", "Bearer " + auth.getString("access_token")).build().json()
+            .header("Authorization", "Bearer " + auth.getString("access_token")).build().json(http)
             .getJSONObject("user").getString("emailAddress")
         return email to auth.getString("refresh_token")
     }
@@ -41,7 +65,7 @@ class DriveClient(private val clientId: String, private val clientSecret: String
         val form = FormBody.Builder().add("client_id", clientId)
             .add("client_secret", clientSecret)
         for ((key, value) in params) form.add(key, value)
-        return Request.Builder().url("https://oauth2.googleapis.com/token").post(form.build()).build().json()
+        return Request.Builder().url("https://oauth2.googleapis.com/token").post(form.build()).build().json(http)
     }
 }
 
@@ -51,6 +75,7 @@ class GoogleDrive(
     private val refresh: String,
     private val cache: File
 ) : FileSystem {
+    private val http = client.http
     override val displayName = "Google Drive"
     override fun root() = XFile(scheme, "/", true)
     private var token = ""
@@ -66,8 +91,31 @@ class GoogleDrive(
     }
 
     private data class Entry(val id: String, val file: XFile)
-    private fun children(path: String): List<Entry> {
-        val parent = lookup(path)?.id ?: throw FileNotFoundException(path)
+    // Keep only IDs for reads. Metadata checks and mutations resolve against fresh listings.
+    private val indexLock = Any()
+    private class ReadId(val id: String, val listedAt: Long)
+    private val readIds = object : LinkedHashMap<String, ReadId>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ReadId>) = size > 8192
+    }
+
+    private fun invalidate(path: String, includeSelf: Boolean = true) = synchronized(indexLock) {
+        val prefix = path.trimEnd('/') + "/"
+        val iterator = readIds.keys.iterator()
+        while (iterator.hasNext()) {
+            val key = iterator.next()
+            if ((includeSelf && key == path) || key.startsWith(prefix)) iterator.remove()
+        }
+    }
+
+    private fun readId(path: String): String = synchronized(indexLock) {
+        if (path == "/") return "root"
+        val cached = readIds[path]
+        if (cached != null && System.nanoTime() - cached.listedAt < 60_000_000_000L) return cached.id
+        return lookup(path)?.id ?: throw FileNotFoundException(path)
+    }
+
+    private fun children(path: String, fresh: Boolean = false): List<Entry> = synchronized(indexLock) {
+        val parent = if (fresh) lookup(path, true)?.id ?: throw FileNotFoundException(path) else readId(path)
         val entries = mutableListOf<Entry>()
         var page = ""
         do {
@@ -76,7 +124,7 @@ class GoogleDrive(
                 .addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size,modifiedTime)")
                 .addQueryParameter("pageSize", "1000")
             if (page.isNotEmpty()) url.addQueryParameter("pageToken", page)
-            val result = request(url.build().toString()).build().json()
+            val result = request(url.build().toString()).build().json(http)
             val files = result.getJSONArray("files")
             for (i in 0 until files.length()) {
                 val item = files.getJSONObject(i)
@@ -89,31 +137,48 @@ class GoogleDrive(
             page = result.optString("nextPageToken")
         } while (page.isNotEmpty())
         if (entries.distinctBy { it.file.path }.size != entries.size) throw IOException("Google Drive: $path")
+        invalidate(path, includeSelf = false)
+        val now = System.nanoTime()
+        for (entry in entries) readIds[entry.file.path] = ReadId(entry.id, now)
         return entries
     }
 
-    private fun lookup(path: String): Entry? {
+    private fun lookup(path: String, fresh: Boolean = false): Entry? {
         if (path == "/") return Entry("root", root())
         val parent = path.substringBeforeLast('/').ifEmpty { "/" }
-        return children(parent).find { it.file.path == path }
+        return children(parent, fresh).find { it.file.path == path }
     }
 
-    private fun id(file: XFile) = lookup(file.path)?.id ?: throw FileNotFoundException(file.path)
+    private fun id(file: XFile) = lookup(file.path, true)?.id ?: throw FileNotFoundException(file.path)
     override fun list(dir: XFile) = children(dir.path).map { it.file }
-    override fun stat(path: String) = lookup(path)?.file
+    override fun stat(path: String) = lookup(path, true)?.file
     override fun resolve(path: String) = XFile(scheme, path, path == "/")
     override fun exists(file: XFile) = stat(file.path) != null
-    override fun openInput(file: XFile) =
-        request("$api/files/${id(file)}?alt=media").build().checked().body!!.byteStream()
+    override fun openInput(file: XFile): InputStream {
+        fun download(target: String) =
+            request("$api/files/$target?alt=media").build().checked(http).body!!.byteStream()
+
+        val target = readId(file.path)
+        return try {
+            download(target)
+        } catch (e: DriveNotFound) {
+            invalidate(file.path)
+            val current = id(file)
+            if (current == target) throw e
+            download(current)
+        }
+    }
 
     private fun update(url: String, data: JSONObject, method: String) =
-        request(url).method(method, data.toString().toRequestBody("application/json".toMediaType())).build().json()
+        request(url).method(method, data.toString().toRequestBody("application/json".toMediaType())).build().json(http)
 
     private fun create(parent: XFile, name: String, directory: Boolean): String {
         require(name.isNotEmpty() && '/' !in name && name != "." && name != "..")
         val data = JSONObject().put("name", name).put("parents", org.json.JSONArray().put(id(parent)))
         if (directory) data.put("mimeType", folder)
-        return update("$api/files", data, "POST").getString("id")
+        val created = update("$api/files", data, "POST").getString("id")
+        invalidate(parent.path.trimEnd('/') + "/" + name)
+        return created
     }
 
     override fun mkdir(parent: XFile, name: String): XFile {
@@ -131,9 +196,9 @@ class GoogleDrive(
                 done = true
                 try {
                     super.close()
-                    val target = lookup(file.path)?.id ?: create(resolve(file.parentPath), file.path.substringAfterLast('/'), false)
+                    val target = lookup(file.path, true)?.id ?: create(resolve(file.parentPath), file.path.substringAfterLast('/'), false)
                     request("https://www.googleapis.com/upload/drive/v3/files/$target?uploadType=media")
-                        .patch(temp.asRequestBody("application/octet-stream".toMediaType())).build().checked().close()
+                        .patch(temp.asRequestBody("application/octet-stream".toMediaType())).build().checked(http).close()
                 } finally {
                     temp.delete()
                 }
@@ -144,11 +209,15 @@ class GoogleDrive(
     override fun delete(file: XFile) {
         require(file.path != "/")
         update("$api/files/${id(file)}", JSONObject().put("trashed", true), "PATCH")
+        invalidate(file.path)
     }
 
     override fun rename(file: XFile, newName: String): XFile {
         require(file.path != "/" && newName.isNotEmpty() && '/' !in newName && newName !in listOf(".", ".."))
         update("$api/files/${id(file)}", JSONObject().put("name", newName), "PATCH")
-        return file.copy(path = file.parentPath.trimEnd('/') + "/" + newName)
+        val renamed = file.copy(path = file.parentPath.trimEnd('/') + "/" + newName)
+        invalidate(file.path)
+        invalidate(renamed.path)
+        return renamed
     }
 }

@@ -193,8 +193,10 @@ again to renew a session. Each listing fetches the account tree and rejects ambi
 OneDrive uses the built-in client ID when the field is blank. To override it, register a public mobile and desktop client in Microsoft Entra
 with redirect URI `http://127.0.0.1:53682/` (use the manifest for HTTP loopback),
 delegated Files.ReadWrite and offline_access. Enter the custom application ID in the OneDrive dialog.
-Twig uses the default drive ID as host and uploads large files in 10 MiB chunks. Enable Drive API
-and enter a Desktop OAuth client ID and secret in the Google Drive dialog.
+Twig uses the default drive ID as host and uploads large files in 10 MiB chunks. Google Drive keeps up to
+8192 path-to-ID mappings per mount for one minute. Downloads reuse listed IDs and
+resolve the path once on HTTP 404. Metadata checks and mutations use fresh listings.
+Enable Drive API and enter a Desktop OAuth client ID and secret in the Google Drive dialog.
 Browser authorization uses PKCE and a temporary HTTP listener on 127.0.0.1.
 The saved connection stores the account email or drive ID as host, client ID as user,
 client secret as password and refresh token as apiKey. Both secrets use
