@@ -35,6 +35,21 @@ class WebDavFileSystemTest {
         server.shutdown()
     }
 
+    @Test fun seeksUseBoundedRangesAndRejectWrongOffsets() {
+        server.enqueue(MockResponse().setResponseCode(206).addHeader("Content-Range", "bytes 999999-999999/1000000").setBody("x"))
+        server.enqueue(MockResponse().setResponseCode(206).addHeader("Content-Range", "bytes 0-0/1000000").setBody("y"))
+        server.enqueue(MockResponse().setBody("abcd"))
+        fs.openRandom(fs.resolve("/sample").copy(size = 1000000)).use { reader ->
+            val buf = ByteArray(1)
+            assertEquals(1, reader.readAt(999999, buf, 0, 1))
+            assertEquals("bytes=999999-999999", server.takeRequest().getHeader("Range"))
+            assertThrows(FsException::class.java) { reader.readAt(12, buf, 0, 1) }
+            assertEquals("bytes=12-65547", server.takeRequest().getHeader("Range"))
+            assertEquals(1, reader.readAt(2, buf, 0, 1))
+            assertEquals(99, buf[0].toInt())
+        }
+    }
+
     @Test
     fun sameConnectionCopyStagesAndCommitsWithoutDownloading() {
         FsRegistry.register(fs)

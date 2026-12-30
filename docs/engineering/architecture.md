@@ -179,6 +179,8 @@ Nextcloud and ownCloud Server. The shared Nextcloud / ownCloud entry accepts the
 (including any subdirectory), user ID and app password. Twig builds `remote.php/dav/files/{user}` with
 one encoded user segment at mount time. File operations use the WebDAV backend
 in `:fs-network`. Use the separate WebDAV group for custom DAV URLs.
+WebDAV seeks start with a 64 KiB range and grow sequential windows up to 4 MiB.
+Servers returning the whole response fall back to a sequential skip.
 MediaFire opens the official login page in the shared WebView profile. Connect exchanges
 the current website cookies for a session and checks account identity and root listing.
 The encrypted connection token contains the cookie snapshot, user agent and session.

@@ -209,9 +209,9 @@ class WebDavFileSystem(
     override fun randomAccessEfficient(): Boolean = true // HTTP Range positioned reads
 
     /** HTTP Range positioned read; the stream-pool logic is identical to S3, see [HttpRangeSource]. */
-    override fun openRandom(file: XFile): RandomSource = HttpRangeSource(file.size) { position ->
+    override fun openRandom(file: XFile): RandomSource = HttpRangeSource(file.size) { position, end ->
         http.newCall(
-            request(urlOf(file.path)).header("Range", "bytes=$position-").get().build(),
+            request(urlOf(file.path)).header("Range", "bytes=$position-$end").header("Accept-Encoding", "identity").get().build(),
         ).execute()
     }
 
