@@ -198,8 +198,9 @@ The upload bitmap uses 16 units per word. A lost unit response triggers a fresh
 bitmap check before retrying. Direct links are scoped to an open reader. Seek uses
 bounded Range requests, falling back to sequential skipping on a full response.
 Only a confirmed partial response enables efficient seeking. Quota comes from user/get_info.
-MEGA mounts the personal Cloud Drive. Fixed-length uploads encrypt growing chunks
-and publish the node only after the producer succeeds. Unknown-length streams stage
+MEGA mounts the personal Cloud Drive. Fixed-length uploads preserve native
+128 KiB to 1 MiB MAC chunks, packing complete encrypted chunks into HTTPS
+requests of at most 8 MiB. Only a successful producer can publish the node. Unknown-length streams stage
 in the app cache. Same-directory renames preserve attributes, same-name moves use
 the server and deletion moves nodes to the MEGA Rubbish Bin. Version 2 accounts sign in with email,
 password and optional authenticator code. Only the session ID and master key are
@@ -207,7 +208,7 @@ persisted in the encrypted apiKey field. Edit the connection and enter the passw
 again to renew a session. A mount shares its account tree for 15 seconds across
 child listings, metadata and downloads. Root refresh and mutation checks fetch a
 fresh tree. Mutations invalidate it even on uncertain outcomes. An interrupted
-encrypted chunk retries at its original offset. Node publication is never replayed.
+batch retries the same ciphertext at its original offset. Node publication is never replayed.
 MEGA seeks reuse one temporary HTTPS link per reader and renew it once on
 expiry. A jump fetches a 64 KiB window from the preceding AES block boundary.
 Consecutive windows grow up to 1 MiB. Sequential reads starting at zero follow

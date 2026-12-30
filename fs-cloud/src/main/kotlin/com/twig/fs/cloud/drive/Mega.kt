@@ -504,6 +504,8 @@ private class MegaMac(secret: ByteArray, private val nonce: ByteArray) {
     }
 }
 
+private const val MAX_UPLOAD_BATCH = 8 * 1024 * 1024
+
 internal class MegaOutput(
     private val size: Long,
     private val send: (Long, ByteArray, Int) -> ByteArray
@@ -512,33 +514,53 @@ internal class MegaOutput(
     private val nonce = randomBytes(8)
     private val mac = MegaMac(secret, nonce)
     private val cipher = aes(secret, "CTR", Cipher.ENCRYPT_MODE, nonce.copyOf(16))
-    private val buffer = ByteArray(1024 * 1024)
+    // MAC boundaries are fixed by MEGA. The HTTP request can carry multiple complete chunks.
+    // The last MAC pads its input to a full AES block, even for a one-byte file.
+    private val buffer = ByteArray((minOf(size, 1024L * 1024).toInt() + 15) and -16)
+    private val batch = ByteArray(minOf(size, MAX_UPLOAD_BATCH.toLong()).toInt())
     private var limit = 128 * 1024
     private var used = 0
+    private var pending = 0
     private var offset = 0L
     private var handle: String? = null
 
     override fun write(value: Int) {
-        write(byteArrayOf(value.toByte()), 0, 1)
+        if (size - offset - pending <= used) throw IOException("MEGA: excess data")
+        buffer[used++] = value.toByte()
+        if (used == limit || offset + pending + used == size) encryptChunk()
     }
 
     override fun write(bytes: ByteArray, off: Int, len: Int) {
-        if (len > size - offset - used) throw IOException("MEGA: excess data")
+        require(off >= 0 && len >= 0 && off <= bytes.size - len)
+        if (len > size - offset - pending - used) throw IOException("MEGA: excess data")
         var copied = 0
         while (copied < len) {
             val count = minOf(limit - used, len - copied)
             bytes.copyInto(buffer, used, off + copied, off + copied + count)
             used += count
             copied += count
-            if (used == limit || offset + used == size) sendChunk()
+            if (used == limit || offset + pending + used == size) encryptChunk()
         }
     }
 
-    private fun sendChunk() {
-        val last = offset + used == size
-        if (used > 0) mac.update(buffer, used)
-        val encrypted = if (last) cipher.doFinal(buffer, 0, used) else cipher.update(buffer, 0, used)
-        val response = send(offset, encrypted, used)
+    private fun encryptChunk() {
+        val last = offset + pending + used == size
+        mac.update(buffer, used)
+        val written = if (last) {
+            cipher.doFinal(buffer, 0, used, batch, pending)
+        } else {
+            cipher.update(buffer, 0, used, batch, pending)
+        }
+        if (written != used) throw IOException("MEGA: incomplete encrypted chunk")
+        pending += written
+        used = 0
+        limit = minOf(1024 * 1024, limit + 128 * 1024)
+        val next = minOf(size - offset - pending, limit.toLong())
+        if (last || next > batch.size - pending) sendBatch(last)
+    }
+
+    private fun sendBatch(last: Boolean) {
+        val response = send(offset, batch, pending)
         if (last && response.size == 36) {
             // Legacy upload servers return an already encoded handle.
             val token = response.toString(Charsets.US_ASCII)
@@ -546,13 +568,12 @@ internal class MegaOutput(
         } else if (last || response.isNotEmpty()) {
             throw IOException("MEGA: invalid upload response")
         }
-        offset += used
-        used = 0
-        limit = minOf(buffer.size, limit + 128 * 1024)
+        offset += pending
+        pending = 0
     }
 
     fun finish(): Pair<String, ByteArray> {
-        if (size == 0L) sendChunk()
+        if (size == 0L && handle == null) sendBatch(last = true)
         val completion = handle ?: throw EOFException("MEGA: incomplete upload")
         val tail = nonce + mac.digest()
         val head = ByteArray(16) { (secret[it].toInt() xor tail[it].toInt()).toByte() }

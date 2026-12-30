@@ -40,6 +40,72 @@ class MegaInputTest {
         }
     }
 
+    @Test fun batchesRespectNativeBoundariesAndRoundTripAcrossRequests() {
+        val mib = 1024 * 1024
+        val size = 16 * mib + 37
+        val source = ByteArray(size) { (it * 73 + it / 4093).toByte() }
+        val ciphertext = ByteArray(size)
+        val requests = mutableListOf<Int>()
+        var sent = 0
+        val output = MegaOutput(size.toLong()) { offset, bytes, count ->
+            assertEquals(sent.toLong(), offset)
+            assertTrue(count in 1..8 * mib)
+            requests += count
+            bytes.copyInto(ciphertext, sent, 0, count)
+            sent += count
+            if (sent == size) ByteArray(36) else byteArrayOf()
+        }
+        output.write(source[0].toInt())
+        output.write(source, 1, 131071)
+        assertTrue(requests.isEmpty())
+        source.inputStream(131072, size - 131072).copyTo(output, 7733)
+        val key = output.finish().second
+        assertEquals(listOf(7 * mib + mib / 2, 8 * mib, mib / 2 + 37), requests)
+        val secret = ByteArray(16) { (key[it].toInt() xor key[it + 16].toInt()).toByte() }
+        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(secret, "AES"),
+            IvParameterSpec(key.copyOfRange(16, 24).copyOf(16)))
+        val decoded = javax.crypto.CipherInputStream(ciphertext.inputStream(), cipher)
+        MegaInput(decoded, key, size.toLong()).use { input ->
+            val buffer = ByteArray(32768)
+            var pos = 0
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                assertArrayEquals(source.copyOfRange(pos, pos + n), buffer.copyOf(n))
+                pos += n
+            }
+            assertEquals(size, pos)
+        }
+    }
+
+    @Test fun exactBatchAndSmallTailFitOneRequest() {
+        for (size in listOf(131073, 8 * 1024 * 1024)) {
+            val calls = mutableListOf<Int>()
+            val output = MegaOutput(size.toLong()) { offset, _, count ->
+                assertEquals(0L, offset)
+                calls += count
+                ByteArray(36)
+            }
+            output.write(ByteArray(size))
+            assertThrows(IOException::class.java) { output.write(1) }
+            output.finish()
+            assertEquals(listOf(size), calls)
+        }
+    }
+
+    @Test fun failedBatchCannotPublishOrBeFlushedAgain() {
+        val size = 9 * 1024 * 1024
+        var calls = 0
+        val output = MegaOutput(size.toLong()) { _, _, _ ->
+            calls++
+            throw IOException("interrupted")
+        }
+        assertThrows(IOException::class.java) { output.write(ByteArray(size)) }
+        assertThrows(IOException::class.java) { output.finish() }
+        assertEquals(1, calls)
+    }
+
     @Test fun incompleteUploadCannotPublish() {
         val output = MegaOutput(16) { _, _, _ -> error("unexpected request") }
         output.write(1)
