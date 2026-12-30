@@ -195,7 +195,11 @@ in the app cache. Same-directory renames preserve attributes, same-name moves us
 the server and deletion moves nodes to the MEGA Rubbish Bin. Version 2 accounts sign in with email,
 password and optional authenticator code. Only the session ID and master key are
 persisted in the encrypted apiKey field. Edit the connection and enter the password
-again to renew a session. Each listing fetches the account tree and rejects ambiguous paths.
+again to renew a session. A mount shares its account tree for 15 seconds across
+child listings, metadata and downloads. Root refresh and mutation checks fetch a
+fresh tree. Mutations invalidate it even on uncertain outcomes. An interrupted
+encrypted chunk retries at its original offset. Node publication is never replayed.
+Full reads retain the whole-file MAC check.
 Dropbox reads bounded ranges from files/download. Large uploads append 8 MiB
 chunks to a live session before one empty finish call. An incorrect offset can
 confirm a lost append response. Never replay an ambiguous final commit.

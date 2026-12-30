@@ -93,7 +93,12 @@ fun megaLogin(email: String, password: String, otp: String): Pair<String, String
 
 private data class MegaNode(val file: XFile, val handle: String, val key: ByteArray, val attributes: JSONObject = JSONObject())
 
-class Mega(override val scheme: String, session: String, private val cache: File) : FileSystem, FixedLengthUpload, StorageSpaceSource {
+class Mega(
+    override val scheme: String,
+    session: String,
+    private val cache: File,
+    private val fetchTree: () -> JSONArray = { api("f", session.substringBefore('.'), "c" to 1).getJSONArray("f") }
+) : FileSystem, FixedLengthUpload, StorageSpaceSource {
     @Volatile private var space: StorageSpace? = null
 
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
@@ -124,8 +129,16 @@ class Mega(override val scheme: String, session: String, private val cache: File
         }
     }
 
-    private fun nodes(): Tree {
-        val items = api("f", sid, "c" to 1).getJSONArray("f")
+    private var snapshot: Tree? = null
+    private var fetchedAt = 0L
+
+    // Share the expensive account tree across thumbnail reads. Explicit root refresh
+    // and destination checks always hit the server. Never cache a failed fetch.
+    @Synchronized private fun nodes(fresh: Boolean = false): Tree {
+        val cached = snapshot
+        if (!fresh && cached != null && System.nanoTime() - fetchedAt < 15_000_000_000L) return cached
+        snapshot = null
+        val items = fetchTree()
         val children = (0 until items.length()).map { items.getJSONObject(it) }.groupBy { it.optString("p") }
         val root = children.values.flatten().first { it.getInt("t") == 2 }
         val result = mutableMapOf("/" to MegaNode(root(), root.getString("h"), byteArrayOf()))
@@ -150,21 +163,24 @@ class Mega(override val scheme: String, session: String, private val cache: File
             }
         }
         val trash = children.values.flatten().first { it.getInt("t") == 4 }
-        return Tree(trash.getString("h"), result)
+        return Tree(trash.getString("h"), result).also {
+            snapshot = it
+            fetchedAt = System.nanoTime()
+        }
     }
 
     override fun list(dir: XFile): List<XFile> {
-        val tree = nodes()
+        val tree = nodes(fresh = dir.path == "/")
         if (tree[dir.path]?.file?.isDir != true) throw FileNotFoundException(dir.path)
         if (dir.path == "/") runCatching { storageSpace(dir) }
         return tree.values.map { it.file }.filter { it.path != "/" && it.parentPath == dir.path }
     }
 
     override fun stat(path: String) = nodes()[path]?.file
-    override fun exists(file: XFile) = stat(file.path) != null
+    override fun exists(file: XFile) = nodes(fresh = true)[file.path] != null
 
     override fun openInput(file: XFile): InputStream {
-        val node = nodes()[file.path] ?: throw FileNotFoundException(file.path)
+        val node = nodes()[file.path] ?: nodes(fresh = true)[file.path] ?: throw FileNotFoundException(file.path)
         if (node.file.isDir) throw IOException("MEGA: directory")
         if (node.file.size == 0L) return ByteArrayInputStream(byteArrayOf())
         val url = api("g", sid, "g" to 1, "n" to node.handle, "ssl" to 2).getString("g")
@@ -187,18 +203,27 @@ class Mega(override val scheme: String, session: String, private val cache: File
         return aes(contentKey(key), "CBC", Cipher.ENCRYPT_MODE, ByteArray(16)).doFinal(padded).encode()
     }
 
+    private fun mutate(action: String, vararg fields: Pair<String, Any>): JSONObject {
+        try {
+            return api(action, sid, *fields)
+        } finally {
+            synchronized(this) { snapshot = null }
+            space = null
+        }
+    }
+
     private fun put(parent: String, name: String, key: ByteArray, handle: String, previous: String? = null) {
         val node = JSONObject().put("h", handle).put("t", if (key.size == 16) 1 else 0)
             .put("a", attributes(key, JSONObject().put("n", name))).put("k", wrap(key))
         if (previous != null) node.put("ov", previous)
-        val created = api("p", sid, "t" to parent, "n" to JSONArray().put(node)).getJSONArray("f")
+        val created = mutate("p", "t" to parent, "n" to JSONArray().put(node)).getJSONArray("f")
         if (created.length() != 1 || created.getJSONObject(0).optString("h").isBlank()) {
             throw IOException("MEGA: missing node")
         }
     }
 
     override fun mkdir(parent: XFile, name: String): XFile {
-        val tree = nodes()
+        val tree = nodes(fresh = true)
         val path = tree.destination(parent.path, name)
         put(tree.node(parent.path).handle, name, randomBytes(16), "xxxxxxxx")
         return XFile(scheme, path, true)
@@ -206,18 +231,18 @@ class Mega(override val scheme: String, session: String, private val cache: File
 
     override fun delete(file: XFile) {
         require(file.path != "/")
-        val tree = nodes()
-        api("m", sid, "n" to tree.node(file.path).handle, "t" to tree.trash)
+        val tree = nodes(fresh = true)
+        mutate("m", "n" to tree.node(file.path).handle, "t" to tree.trash)
     }
 
     override fun rename(file: XFile, newName: String): XFile {
         require(file.path != "/")
-        val tree = nodes()
+        val tree = nodes(fresh = true)
         val node = tree.node(file.path)
         if (newName == node.file.name) return node.file
         val path = tree.destination(file.parentPath, newName)
-        val updated = attributes(node.key, node.attributes.put("n", newName))
-        api("a", sid, "n" to node.handle, "attr" to updated, "k" to wrap(node.key))
+        val updated = attributes(node.key, JSONObject(node.attributes.toString()).put("n", newName))
+        mutate("a", "n" to node.handle, "attr" to updated, "k" to wrap(node.key))
         return node.file.copy(path = path)
     }
 
@@ -231,9 +256,9 @@ class Mega(override val scheme: String, session: String, private val cache: File
         if (destDir.path == src.path || destDir.path.startsWith(src.path + "/")) {
             throw IOException("MEGA: recursive move")
         }
-        val tree = nodes()
+        val tree = nodes(fresh = true)
         tree.destination(destDir.path, newName)
-        api("m", sid, "n" to tree.node(src.path).handle, "t" to tree.node(destDir.path).handle)
+        mutate("m", "n" to tree.node(src.path).handle, "t" to tree.node(destDir.path).handle)
         return true
     }
 
@@ -257,7 +282,7 @@ class Mega(override val scheme: String, session: String, private val cache: File
 
     override fun upload(file: XFile, size: Long, write: (OutputStream) -> Unit) {
         require(size >= 0 && file.path != "/")
-        val tree = nodes()
+        val tree = nodes(fresh = true)
         val parent = tree.node(file.parentPath)
         val previous = tree[file.path]
         if (previous == null) tree.destination(file.parentPath, file.name)
@@ -266,19 +291,36 @@ class Mega(override val scheme: String, session: String, private val cache: File
         if (!url.startsWith("https://")) throw IOException("MEGA: HTTPS required")
         val output = MegaOutput(size) { offset, bytes, length ->
             val request = Request.Builder().url("$url/$offset").post(bytes.toRequestBody(null, 0, length)).build()
-            megaHttp.newCall(request).execute().use {
-                if (!it.isSuccessful) throw IOException("MEGA HTTP ${it.code}")
-                it.body!!.bytes()
-            }
+            sendMegaChunk(request, megaHttp)
         }
         write(output)
         val (handle, key) = output.finish()
-        val current = nodes()
+        val current = nodes(fresh = true)
         if (current.node(file.parentPath).handle != parent.handle || current[file.path]?.handle != previous?.handle) {
             throw IOException("MEGA: destination changed")
         }
         put(parent.handle, file.name, key, handle, previous?.handle)
     }
+}
+
+// Only the private upload URL and the exact same encrypted offset are replayable.
+// Publishing the node is a separate mutation and must never be replayed.
+internal fun sendMegaChunk(request: Request, http: OkHttpClient, wait: (Int, String?) -> Unit = ::backoff): ByteArray {
+    for (attempt in 0..3) {
+        val response = try {
+            http.newCall(request).execute()
+        } catch (e: IOException) {
+            if (attempt == 3 || Thread.currentThread().isInterrupted) throw e
+            wait(attempt, null)
+            continue
+        }
+        response.use {
+            if (it.isSuccessful) return it.body!!.bytes()
+            if (attempt == 3 || it.code != 429 && it.code !in 500..599) throw IOException("MEGA HTTP ${it.code}")
+            wait(attempt, it.header("Retry-After"))
+        }
+    }
+    throw IOException("MEGA upload retry limit reached")
 }
 
 private fun contentKey(key: ByteArray): ByteArray {
