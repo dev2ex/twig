@@ -1,6 +1,8 @@
 package com.twig.fs.cloud.drive
 
+import com.twig.core.DeferredUpload
 import com.twig.core.FileSystem
+import com.twig.core.RandomSource
 import com.twig.core.XFile
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -17,7 +19,23 @@ private const val folder = "application/vnd.google-apps.folder"
 private class DriveNotFound : IOException("Google Drive HTTP 404")
 
 private fun Request.checked(http: OkHttpClient = driveHttp): Response {
-    val response = http.newCall(this).execute()
+    var response = http.newCall(this).execute()
+    var retries = 0
+    while (method == "GET" && url.host == "www.googleapis.com" && retries < 3 &&
+        (response.code == 429 || response.code == 403 &&
+            driveReason(response.peekBody(16384).string()) in setOf("rateLimitExceeded", "userRateLimitExceeded"))) {
+        val retryAfter = response.header("Retry-After")?.toLongOrNull()?.coerceIn(0, 120) ?: 0L
+        response.close()
+        val delay = (1000L shl retries++) + kotlin.random.Random.nextLong(1000)
+        try {
+            Thread.sleep(maxOf(delay, retryAfter * 1000))
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException()
+        }
+        response = http.newCall(this).execute()
+    }
+    if (response.code == 416 && header("Range") != null) return response
     if (!response.isSuccessful) {
         response.use {
             if (response.code == 404) throw DriveNotFound()
@@ -36,15 +54,17 @@ private fun Request.checked(http: OkHttpClient = driveHttp): Response {
 }
 
 // Only expose the API reason code. Messages can contain account or file identifiers.
-internal fun driveForbiddenDetail(operation: String, body: String): String {
+internal fun driveForbiddenDetail(operation: String, body: String): String =
+    driveReason(body)?.let { " ($operation, $it)" } ?: " ($operation)"
+
+internal fun driveReason(body: String): String? {
     val error = try {
         JSONObject(body).optJSONObject("error")
     } catch (_: org.json.JSONException) {
         null
     }
-    val reason = error?.optJSONArray("errors")?.optJSONObject(0)?.optString("reason")
+    return error?.optJSONArray("errors")?.optJSONObject(0)?.optString("reason")
         ?.takeIf { it.matches(Regex("[a-zA-Z0-9_]{1,80}")) }
-    return if (reason == null) " ($operation)" else " ($operation, $reason)"
 }
 
 private fun Request.json(http: OkHttpClient = driveHttp) = checked(http).use { JSONObject(it.body!!.string()) }
@@ -78,6 +98,7 @@ class GoogleDrive(
     private val http = client.http
     override val displayName = "Google Drive"
     override fun root() = XFile(scheme, "/", true)
+    private var rootId: String? = null
     private var token = ""
     private var expires = 0L
 
@@ -114,6 +135,12 @@ class GoogleDrive(
         return lookup(path)?.id ?: throw FileNotFoundException(path)
     }
 
+    private fun entry(path: String, item: JSONObject): Entry {
+        val time = java.time.Instant.parse(item.getString("modifiedTime"))
+        return Entry(item.getString("id"), XFile(scheme, path, item.getString("mimeType") == folder,
+            item.optLong("size"), time.toEpochMilli()))
+    }
+
     private fun children(path: String, fresh: Boolean = false): List<Entry> = synchronized(indexLock) {
         val parent = if (fresh) lookup(path, true)?.id ?: throw FileNotFoundException(path) else readId(path)
         val entries = mutableListOf<Entry>()
@@ -130,9 +157,7 @@ class GoogleDrive(
                 val item = files.getJSONObject(i)
                 val name = item.getString("name")
                 require(name !in listOf("", ".", "..") && '/' !in name) { "Google Drive: $name" }
-                val time = java.time.Instant.parse(item.getString("modifiedTime"))
-                entries += Entry(item.getString("id"), XFile(scheme, path.trimEnd('/') + "/" + name,
-                    item.getString("mimeType") == folder, item.optLong("size"), time.toEpochMilli()))
+                entries += entry(path.trimEnd('/') + "/" + name, item)
             }
             page = result.optString("nextPageToken")
         } while (page.isNotEmpty())
@@ -151,21 +176,123 @@ class GoogleDrive(
 
     private fun id(file: XFile) = lookup(file.path, true)?.id ?: throw FileNotFoundException(file.path)
     override fun list(dir: XFile) = children(dir.path).map { it.file }
-    override fun stat(path: String) = lookup(path, true)?.file
+    // Editor conflict checks need fresh metadata. Verify each cached path component
+    // by ID so a remote move or rename cannot make an old path look valid.
+    override fun stat(path: String): XFile? = synchronized(indexLock) {
+        if (path == "/") return root()
+        val chain = mutableListOf<Pair<String, String>>()
+        var key = path
+        while (key.isNotEmpty() && key != "/") {
+            val cached = readIds[key] ?: return lookup(path, true)?.file
+            chain += key to cached.id
+            key = key.substringBeforeLast('/', "")
+        }
+        var parent = rootId ?: request("$api/files/root?fields=id").build().json(http)
+            .getString("id").also { rootId = it }
+        var result: XFile? = null
+        for ((part, target) in chain.asReversed()) {
+            val item = try {
+                request("$api/files/$target?fields=id,name,parents,trashed,mimeType,size,modifiedTime")
+                    .build().json(http)
+            } catch (_: DriveNotFound) {
+                null
+            }
+            if (item == null || item.optBoolean("trashed") || item.getString("name") != part.substringAfterLast('/') ||
+                item.optJSONArray("parents")?.optString(0) != parent) {
+                invalidate(part)
+                return lookup(path, true)?.file
+            }
+            result = entry(part, item).file
+            readIds[part] = ReadId(target, System.nanoTime())
+            parent = target
+        }
+        result
+    }
     override fun resolve(path: String) = XFile(scheme, path, path == "/")
     override fun exists(file: XFile) = stat(file.path) != null
-    override fun openInput(file: XFile): InputStream {
-        fun download(target: String) =
-            request("$api/files/$target?alt=media").build().checked(http).body!!.byteStream()
+    private fun download(file: XFile, range: String? = null, pinned: String? = null): Response {
+        fun fetch(target: String): Response {
+            val builder = request("$api/files/$target?alt=media")
+            if (range != null) builder.header("Range", range).header("Accept-Encoding", "identity")
+            return builder.build().checked(http)
+        }
 
+        if (pinned != null) return fetch(pinned)
         val target = readId(file.path)
         return try {
-            download(target)
+            fetch(target)
         } catch (e: DriveNotFound) {
             invalidate(file.path)
             val current = id(file)
             if (current == target) throw e
-            download(current)
+            fetch(current)
+        }
+    }
+
+    override fun openInput(file: XFile) = download(file).body!!.byteStream()
+
+    override fun randomAccessEfficient() = true
+
+    override fun openRandom(file: XFile): RandomSource = object : RandomSource {
+        private var stream: InputStream? = null
+        private var targetId: String? = null
+        private var cursor = 0L
+        private var endExclusive = 0L
+        private var window = 64 * 1024
+        private var closed = false
+
+        override fun length() = file.size
+
+        @Synchronized override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+            if (closed) throw IOException("Source is closed")
+            require(position >= 0 && offset >= 0 && length >= 0 && offset <= buffer.size - length)
+            if (length == 0) return 0
+            if (file.size > 0 && position >= file.size) return -1
+            if (stream == null || position != cursor) {
+                release()
+                // A jump usually needs just one editor page. Grow only on consecutive windows.
+                window = if (position == cursor && cursor == endExclusive && cursor > 0)
+                    minOf(window * 2, 4 * 1024 * 1024) else 64 * 1024
+                val limit = if (file.size > 0) file.size else Long.MAX_VALUE
+                val end = position + minOf(limit - position, window.toLong()) - 1
+                val response = download(file, "bytes=$position-$end", targetId)
+                if (response.code == 416) {
+                    response.close()
+                    return -1
+                }
+                val range = response.header("Content-Range")
+                val last = range?.substringBefore('/')?.substringAfter("bytes $position-", "")?.toLongOrNull()
+                if (response.code != 206 || range?.startsWith("bytes $position-") != true ||
+                    last == null || last !in position..end) {
+                    response.close()
+                    throw IOException("Google Drive HTTP ${response.code}: unexpected byte range")
+                }
+                targetId = response.request.url.pathSegments.last()
+                stream = response.body!!.byteStream()
+                cursor = position
+                endExclusive = last + 1
+            }
+            try {
+                val count = stream!!.read(buffer, offset, minOf(length.toLong(), endExclusive - cursor).toInt())
+                if (count < 0) throw EOFException("Truncated Google Drive range")
+                cursor += count
+                if (cursor == endExclusive) release()
+                return count
+            } catch (e: IOException) {
+                release()
+                throw e
+            }
+        }
+
+        private fun release() {
+            val previous = stream
+            stream = null
+            previous?.close()
+        }
+
+        @Synchronized override fun close() {
+            closed = true
+            release()
         }
     }
 
@@ -189,16 +316,35 @@ class GoogleDrive(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append)
         val temp = File.createTempFile("cloud", ".tmp", cache)
-        return object : FileOutputStream(temp) {
+        return object : FileOutputStream(temp), DeferredUpload {
             private var done = false
             override fun close() {
                 if (done) return
                 done = true
                 try {
                     super.close()
-                    val target = lookup(file.path, true)?.id ?: create(resolve(file.parentPath), file.path.substringAfterLast('/'), false)
-                    request("https://www.googleapis.com/upload/drive/v3/files/$target?uploadType=media")
-                        .patch(temp.asRequestBody("application/octet-stream".toMediaType())).build().checked(http).close()
+                    val existing = lookup(file.path, true)?.id
+                    val upload = "https://www.googleapis.com/upload/drive/v3/files"
+                    if (temp.length() == 0L) {
+                        val target = existing ?: create(resolve(file.parentPath), file.name, false)
+                        request("$upload/$target?uploadType=media")
+                            .patch(temp.asRequestBody("application/octet-stream".toMediaType())).build().checked(http).close()
+                    } else {
+                        val metadata = JSONObject()
+                        if (existing == null) {
+                            require(file.name.isNotEmpty() && file.name !in listOf(".", ".."))
+                            metadata.put("name", file.name).put("parents", org.json.JSONArray().put(id(resolve(file.parentPath))))
+                        }
+                        val url = if (existing == null) upload else "$upload/$existing"
+                        val method = if (existing == null) "POST" else "PATCH"
+                        val body = metadata.toString().toRequestBody("application/json".toMediaType())
+                        DriveUpload(http, ::request).send(temp) {
+                            request("$url?uploadType=resumable").method(method, body)
+                                .header("X-Upload-Content-Type", "application/octet-stream")
+                                .header("X-Upload-Content-Length", temp.length().toString()).build()
+                        }
+                    }
+                    invalidate(file.path)
                 } finally {
                     temp.delete()
                 }

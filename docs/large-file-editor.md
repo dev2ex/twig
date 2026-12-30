@@ -270,8 +270,10 @@ There is no text decoding or BOM interpretation in binary mode. All known-size s
 local or remote, open without preloading content, including remote files at or below 1 MiB. Text alone opts into small-file preloading and decoding.
 Unknown-length remote sources use a single sequential fallback stream to determine the
 complete byte count; larger fallback data is spooled to disk. Visible pages use a bounded
-512 KiB RAM cache;
-validated local original bytes that were actually read are retained in the disk history,
+512 KiB RAM cache. Remote Hex panes display cached bytes during drags and flings.
+After 120 ms at rest, each pane loads one missing visible chunk at a time and
+rechecks the viewport before fetching another. An active read can finish after a jump.
+Validated local original bytes that were actually read are retained in the disk history,
 so old viewed pages remain recoverable after external writes. Opening does not snapshot
 an entire large file. Retention grows with visited original ranges and is deleted with
 the session. Source-range inspection is limited to the requested window using rope splits.

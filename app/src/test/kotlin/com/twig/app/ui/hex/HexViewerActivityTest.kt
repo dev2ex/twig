@@ -61,6 +61,30 @@ class HexViewerActivityTest {
     }
 
     @Test
+    fun `remote fast scroll reads only the settled viewport`() {
+        val rv = launch(ByteArray(4096))
+        val pane = ReflectionHelpers.getField<HexPane>(controller.get(), "pane")
+        val reads = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val source = ChunkedHexSource(16L * HexByteSource.CHUNK) { start, length ->
+            reads.add(start)
+            ByteArray(length)
+        }
+        pane.setFastScrolling(true)
+        pane.open(source)
+        pane.applyLayout(16, 8, true)
+        for (page in 1..5) {
+            pane.scrollToOffset(page.toLong() * HexByteSource.CHUNK)
+            layout(rv)
+            shadowOf(Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        assertTrue(reads.isEmpty())
+        pane.setFastScrolling(false)
+        shadowOf(Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        idle()
+        assertEquals(listOf(5L * HexByteSource.CHUNK), reads.toList())
+    }
+
+    @Test
     fun `visible rows are refreshed after RecyclerView leaves layout`() {
         val rv = launch(ByteArray(4096))
         layout(rv)
@@ -284,7 +308,7 @@ class HexViewerActivityTest {
     /** The file-reading stage runs on Dispatchers.IO, so a single idle round on the main thread might not catch up to it yet — give it several chances. */
     private fun idle() {
         repeat(20) {
-            shadowOf(Looper.getMainLooper()).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(10, java.util.concurrent.TimeUnit.MILLISECONDS)
             Thread.sleep(10)
         }
         shadowOf(Looper.getMainLooper()).idle()

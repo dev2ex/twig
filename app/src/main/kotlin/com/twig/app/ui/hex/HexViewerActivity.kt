@@ -143,6 +143,7 @@ class HexViewerActivity : TwigActivity() {
         }
 
         file = XFile(scheme = scheme, path = path, isDir = false, displayName = name)
+        pane.deferRemoteReads = scheme != "file"
         if (!session.sourceReady) {
             session.viewport = intent.getLongExtra("offset", 0)
         }
@@ -353,6 +354,7 @@ class HexViewerActivity : TwigActivity() {
     private fun refreshDocument(at: Long = pane.topOffset()) {
         selection.clear()
         file = session.currentFile()
+        pane.deferRemoteReads = file.scheme != "file"
         intent.putExtra(EXTRA_SCHEME, file.scheme).putExtra(EXTRA_PATH, file.path).putExtra(EXTRA_NAME, file.name)
         matches = emptyList(); cur = -1; b.searchCount.text = ""
         pane.readsPaused = session.sourceConflict
@@ -542,6 +544,7 @@ class HexViewerActivity : TwigActivity() {
 
     private fun wireFastScroll() {
         b.fastscroll.onDrag = { f, ended ->
+            pane.setFastScrolling(!ended)
             if (pane.rowCount > 1) {
                 val row = (maxFirstRow() * f).roundToInt().coerceIn(0, pane.rowCount - 1)
                 pane.scrollToRow(row)

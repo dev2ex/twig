@@ -195,12 +195,22 @@ with redirect URI `http://127.0.0.1:53682/` (use the manifest for HTTP loopback)
 delegated Files.ReadWrite and offline_access. Enter the custom application ID in the OneDrive dialog.
 Twig uses the default drive ID as host and uploads large files in 10 MiB chunks. Google Drive keeps up to
 8192 path-to-ID mappings per mount for one minute. Downloads reuse listed IDs and
-resolve the path once on HTTP 404. Metadata checks and mutations use fresh listings.
+resolve the path once on HTTP 404. Random reads request bounded HTTP ranges.
+Seeks reset the window to 64 KiB. Consecutive windows double up to 4 MiB.
+Validate both ends of the returned range before reading.
+An open random source retains its file ID across seeks. On a cached path, stat
+checks live metadata and parent links by ID. Missing mappings and mutations use
+fresh listings. Throttled Drive GET requests back off up to three times.
 Enable Drive API and enter a Desktop OAuth client ID and secret in the Google Drive dialog.
 Browser authorization uses PKCE and a temporary HTTP listener on 127.0.0.1.
 The saved connection stores the account email or drive ID as host, client ID as user,
 client secret as password and refresh token as apiKey. Both secrets use
-ConnectionStore encryption. Uploads stage in app cache until close. Duplicate sibling names and names with
+ConnectionStore encryption. Google Drive uploads stage in app cache until close.
+Nonempty files use resumable sessions with 8 MiB chunks. On throttling, transient
+network failures or 5xx responses, back off and probe the session for the confirmed
+offset before continuing. A missing session permits one restart. Session URLs stay
+in memory and retries end when the stream closes or its retry budget runs out.
+Duplicate sibling names and names with
 slashes fail listing because Twig identifies entries by path. Native Google
 Docs export and shared drives are unsupported.
 

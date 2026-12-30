@@ -5,21 +5,53 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.io.IOException
 import java.io.File
 
 class DriveReadTest {
     private var lists = 0
+    private val metadata = mutableListOf<String>()
+    private val ranges = mutableListOf<String>()
+    private var ignoreRange = false
     private var current = "original"
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
         val url = request.url
         var status = 200
+        var contentRange: String? = null
+        val range = request.header("Range")
         val body = when {
             url.host == "oauth2.googleapis.com" -> """{"access_token":"test","expires_in":3600}"""
+            range != null -> {
+                ranges += range
+                val start = range.removePrefix("bytes=").substringBefore('-').toInt()
+                val end = minOf(range.substringAfter('-').toLong(), current.lastIndex.toLong()).toInt()
+                when {
+                    ignoreRange -> current
+                    start >= current.length -> {
+                        status = 416
+                        ""
+                    }
+                    else -> {
+                        status = 206
+                        contentRange = "bytes $start-$end/${current.length}"
+                        current.substring(start, end + 1)
+                    }
+                }
+            }
             url.queryParameter("alt") == "media" -> {
                 if (url.pathSegments.last() != current) status = 404
                 url.pathSegments.last()
+            }
+            url.pathSegments.last() != "files" -> {
+                val id = url.pathSegments.last()
+                metadata += id
+                val parent = if (id == "dir") "root" else "dir"
+                val name = if (id == "dir") "A" else "B"
+                if (id != "dir" && id != "root" && id != current) status = 404
+                """{"id":"$id","name":"$name","parents":["$parent"],"mimeType":"text/plain","size":8,"modifiedTime":"2026-01-01T00:00:00Z"}"""
             }
             else -> {
                 lists++
@@ -31,9 +63,69 @@ class DriveReadTest {
             }
         }
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("OK")
+            .apply { contentRange?.let { header("Content-Range", it) } }
             .body(body.toResponseBody()).build()
     }.build()
     private val drive = GoogleDrive(DriveClient("id", "secret", http), "cloud", "refresh", File("."))
+
+    @Test fun editorMetadataAndSeeksDoNotRelistBrowsedDirectories() {
+        val file = drive.list(drive.list(drive.root()).single()).single()
+        val original = drive.stat(file.path)!!
+        assertEquals(8L, original.size)
+        assertEquals(listOf("root", "dir", "original"), metadata)
+        drive.openRandom(original).use {
+            assertEquals(1, it.readAt(5, ByteArray(1), 0, 1))
+            drive.list(drive.root())
+            assertEquals(1, it.readAt(1, ByteArray(1), 0, 1))
+        }
+        assertEquals(3, lists)
+    }
+
+    @Test fun jumpsBoundTrafficAndOnlySequentialWindowsGrow() {
+        current = "a".repeat(1024 * 1024)
+        val file = drive.list(drive.list(drive.root()).single()).single()
+        val page = ByteArray(65536)
+        drive.openRandom(file.copy(size = current.length.toLong())).use { source ->
+            for (position in listOf(0L, 65536L, 524288L, 262144L)) {
+                var read = 0
+                while (read < page.size) {
+                    val count = source.readAt(position + read, page, read, page.size - read)
+                    check(count > 0)
+                    read += count
+                }
+            }
+        }
+        assertEquals(listOf("bytes=0-65535", "bytes=65536-196607",
+            "bytes=524288-589823", "bytes=262144-327679"), ranges)
+    }
+
+    @Test fun seekUsesRangeAndSequentialReadsShareOneRequest() {
+        val file = drive.list(drive.list(drive.root()).single()).single()
+        val buffer = ByteArray(4)
+        val source = drive.openRandom(file.copy(size = 8))
+        source.use {
+            assertEquals(2, it.readAt(4, buffer, 1, 2))
+            assertEquals("in", String(buffer, 1, 2))
+            assertEquals(2, it.readAt(6, buffer, 0, 2))
+            assertEquals("al", String(buffer, 0, 2))
+            assertEquals(-1, it.readAt(8, buffer, 0, 1))
+            assertEquals(0, it.readAt(0, buffer, 0, 0))
+            assertEquals(3, it.readAt(0, buffer, 0, 3))
+            assertEquals("ori", String(buffer, 0, 3))
+        }
+        assertEquals(listOf("bytes=4-7", "bytes=0-7"), ranges)
+        assertEquals(2, lists)
+        assertThrows(IOException::class.java) { source.readAt(0, buffer, 0, 1) }
+    }
+
+    @Test fun unknownSizeHandles416AndRejectsIgnoredSeek() {
+        val file = drive.list(drive.list(drive.root()).single()).single()
+        drive.openRandom(file).use {
+            assertEquals(-1, it.readAt(12, ByteArray(1), 0, 1))
+            ignoreRange = true
+            assertThrows(IOException::class.java) { it.readAt(2, ByteArray(1), 0, 1) }
+        }
+    }
 
     @Test fun missingIdResolvesReplacementOnce() {
         val file = drive.list(drive.list(drive.root()).single()).single()

@@ -154,6 +154,8 @@ class HexCompareActivity : TwigActivity() {
     // ---- load ----
 
     private fun open(a: XFile, c: XFile) {
+        paneA.deferRemoteReads = a.scheme != "file"
+        paneB.deferRemoteReads = c.scheme != "file"
         b.loading.visibility = View.VISIBLE
         b.diffStatus.setText(R.string.hex_cmp_opening)
         lifecycleScope.launch {
@@ -327,6 +329,7 @@ class HexCompareActivity : TwigActivity() {
     private fun wireSync(list: RecyclerView, self: HexPane, other: HexPane) {
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
+                other.setFastScrolling(state != RecyclerView.SCROLL_STATE_IDLE)
                 if (state == RecyclerView.SCROLL_STATE_IDLE) {
                     if (syncSource === rv) syncSource = null
                 } else {
@@ -350,6 +353,8 @@ class HexCompareActivity : TwigActivity() {
 
     private fun wireFastScroll() {
         b.fastscroll.onDrag = { f, ended ->
+            paneA.setFastScrolling(!ended)
+            paneB.setFastScrolling(!ended)
             val rows = rowCount()
             if (rows > 1) {
                 val row = (maxFirstRow() * f).roundToInt().coerceIn(0, rows - 1)

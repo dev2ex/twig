@@ -59,6 +59,42 @@ class HexPane(
     private val measurePaint = Paint()
     private val loadingChunks = HashSet<Pair<HexByteSource, Int>>()
     private var visibleRefreshPosted = false
+    var deferRemoteReads = false
+    private var draggingBar = false
+    private val loadViewport = Runnable {
+        if (!readsPaused && !draggingBar && list.scrollState == RecyclerView.SCROLL_STATE_IDLE) {
+            loadVisibleChunk()
+        }
+    }
+
+    fun setFastScrolling(dragging: Boolean) {
+        draggingBar = dragging
+        scheduleViewport()
+    }
+
+    private fun scheduleViewport() {
+        if (!deferRemoteReads) return
+        list.removeCallbacks(loadViewport)
+        if (!draggingBar && list.scrollState == RecyclerView.SCROLL_STATE_IDLE && src != null) {
+            list.postDelayed(loadViewport, 120)
+        }
+    }
+
+    // Recompute demand after each blocking read instead of queueing pages passed during a fling.
+    private fun loadVisibleChunk() {
+        val source = src ?: return
+        if (loadingChunks.isNotEmpty() || size <= 0) return
+        val first = firstVisibleRow()
+        val last = minOf(lastVisibleRow(), naturalRows - 1)
+        if (first !in 0..last) return
+        val start = first.toLong() * bpr
+        val end = minOf(size, (last + 1L) * bpr)
+        val page = HexByteSource.CHUNK
+        val missing = (start / page..(end - 1) / page).firstOrNull {
+            source.peek(it * page, 1) == null
+        } ?: return
+        loadChunk(source, missing.toInt())
+    }
 
     var src: HexByteSource? = null
         private set
@@ -102,6 +138,10 @@ class HexPane(
     init {
         list.layoutManager = lm
         list.adapter = adapter
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(rv: RecyclerView, newState: Int) = scheduleViewport()
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = scheduleViewport()
+        })
         list.setHasFixedSize(true)
         list.itemAnimator = null // rows are pure text and equal-height; animations only flash on jumps
         ruler?.let { prepareColumns(it) }
@@ -123,6 +163,7 @@ class HexPane(
     fun close(closeSource: Boolean = true) {
         val s = src ?: return
         src = null
+        list.removeCallbacks(loadViewport)
         // Closing touches IO (SMB/SFTP both send packets); the owner's scope is usually cancelled by now, so borrow a thread
         if (closeSource) Thread { runCatching { s.close() } }.start()
     }
@@ -406,23 +447,32 @@ class HexPane(
     /** When binding we find a missing chunk, schedule a read once, then refresh visible rows when it returns — that is the entirety of "async display". */
     private fun requestChunks(off: Long, len: Int) {
         if (readsPaused) return
+        if (deferRemoteReads) {
+            scheduleViewport()
+            return
+        }
         val s = src ?: return
         if (len <= 0) return
         val first = (off / HexByteSource.CHUNK).toInt()
         val last = ((off + len - 1) / HexByteSource.CHUNK).toInt()
-        for (ci in first..last) {
-            val key = s to ci
-            if (!loadingChunks.add(key)) continue
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) { s.load(ci) }
-                    if (src === s) refreshVisible()
-                } catch (e: CancellationException) {
-                    if (isActive && src === s) onReadError?.invoke(e)
-                    throw e
-                } catch (e: Exception) {
-                    if (src === s) onReadError?.invoke(e)
-                } finally { loadingChunks.remove(key) }
+        for (ci in first..last) loadChunk(s, ci)
+    }
+
+    private fun loadChunk(source: HexByteSource, index: Int) {
+        val key = source to index
+        if (!loadingChunks.add(key)) return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { source.load(index) }
+                if (src === source) refreshVisible()
+            } catch (e: CancellationException) {
+                if (isActive && src === source) onReadError?.invoke(e)
+                throw e
+            } catch (e: Exception) {
+                if (src === source) onReadError?.invoke(e)
+            } finally {
+                loadingChunks.remove(key)
+                if (src !== source) scheduleViewport()
             }
         }
     }
