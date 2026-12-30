@@ -1,7 +1,6 @@
 package com.twig.app.ui.player
 
 import android.app.Activity
-import android.widget.Toast
 import com.twig.app.ui.JpegExif
 import java.io.File
 import android.content.Context
@@ -65,7 +64,7 @@ object MusicDialogs {
                             remove.visibility = android.view.View.VISIBLE
                             remove.setOnClickListener {
                                 dialog.dismiss()
-                                confirmRemoval(activity, source)
+                                JpegExif.confirmRemoval(activity, source)
                             }
                         }
                     }
@@ -74,21 +73,6 @@ object MusicDialogs {
             val details = file?.let { runCatching { FileInfo.load(activity, it) }.getOrNull() }
             update(details?.let(::render) ?: file?.name ?: activity.getString(R.string.music_export_source_missing, name))
         }.apply { isDaemon = true }.start()
-    }
-
-    private fun confirmRemoval(activity: Activity, source: File) {
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.remove_exif)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                Thread {
-                    val result = runCatching { JpegExif.remove(source) }
-                    activity.runOnUiThread {
-                        val message = if (result.isSuccess) R.string.msg_done else R.string.err_operation_failed
-                        Toast.makeText(activity.applicationContext, message, Toast.LENGTH_SHORT).show()
-                    }
-                }.start()
-            }.show()
     }
 
     /**

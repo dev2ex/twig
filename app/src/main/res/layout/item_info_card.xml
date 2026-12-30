@@ -75,6 +75,21 @@
                 android:visibility="gone" />
         </FrameLayout>
 
+        <TextView
+            android:id="@+id/remove_exif"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:drawablePadding="8dp"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/remove_exif"
+            android:textColor="@color/text_primary"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/default_app"
             android:layout_width="match_parent"

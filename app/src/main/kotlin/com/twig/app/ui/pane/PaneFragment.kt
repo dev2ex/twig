@@ -323,6 +323,14 @@ class PaneFragment : Fragment() {
                 }
             },
             propertiesScope = viewLifecycleOwner.lifecycleScope,
+            onRemoveExif = { file ->
+                val owner = viewModel
+                val rows = adapter
+                com.twig.app.ui.JpegExif.confirmRemoval(requireActivity(), java.io.File(file.path)) {
+                    rows.keepExifPreview(file)
+                    owner.exifRemoved(file)
+                }
+            },
             onDefaultApp = { node -> showDefaultApps(node) },
             onInfo = { node -> viewModel.toggleInfo(node) },
             onInfoLongClick = { node -> if (node.indexBrowse) viewModel.toggleInfo(node) else viewModel.showInfo(node.file, 1) },

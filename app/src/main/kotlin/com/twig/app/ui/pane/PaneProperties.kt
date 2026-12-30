@@ -41,7 +41,7 @@ internal class PaneProperties(
     private val infoTab = HashMap<String, Int>()
     private val requestedInfoTab = HashMap<String, Int>()
     private val hashCache = HashMap<String, List<Pair<String, String>>>()
-    private val hashing = HashSet<String>()
+    private val hashing = HashMap<String, Job>()
     /** Recursive stats for a directory properties card: directory fileKey -> live state (the card closing/folding cancels — see [rebuild]). */
     private val dirScan = HashMap<String, DirScanState>()
 
@@ -149,37 +149,41 @@ internal class PaneProperties(
             infoOpen.add(key)
             if (file.isDir && initialTab == 0) startDirScan(key, file)
             if (!infoCache.containsKey(key)) {
-                val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                    try {
-                        val initial = withContext(io) {
-                            runCatching { com.twig.app.FileInfo.initial(app, file) }
-                                .getOrElse { com.twig.app.FileInfo.Details(emptyList(), it.message ?: str(R.string.info_failed)) }
-                        }
-                        publishInfo(key, file, initial)
-                        if (initial.sections.isEmpty()) return@launch
-                        val d = try {
-                            kotlinx.coroutines.runInterruptible(io) { com.twig.app.FileInfo.load(app, file) }
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            // Preserve basic fields and finish any loading placeholder on failure.
-                            initial.copy(sections = initial.sections.map { it.copy(loading = false) })
-                        }
-                        publishInfo(key, file, d)
-                    } finally {
-                        if (infoLoads[key] === coroutineContext[Job]) {
-                            infoLoads.remove(key)
-                            if (key in infoOpen) applyRequestedInfoTab(key, file)
-                        }
-                    }
-                }
-                infoLoads[key] = job
-                job.start()
+                loadInfo(key, file)
             }
         } else {
             stopDirScan(key)
         }
         rebuild()
+    }
+
+    private fun loadInfo(key: String, file: XFile) {
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                val initial = withContext(io) {
+                    runCatching { com.twig.app.FileInfo.initial(app, file) }
+                        .getOrElse { com.twig.app.FileInfo.Details(emptyList(), it.message ?: str(R.string.info_failed)) }
+                }
+                if (key !in infoCache) publishInfo(key, file, initial)
+                if (initial.sections.isEmpty()) return@launch
+                val d = try {
+                    kotlinx.coroutines.runInterruptible(io) { com.twig.app.FileInfo.load(app, file) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Preserve basic fields and finish any loading placeholder on failure.
+                    initial.copy(sections = initial.sections.map { it.copy(loading = false) })
+                }
+                publishInfo(key, file, d)
+            } finally {
+                if (infoLoads[key] === coroutineContext[Job]) {
+                    infoLoads.remove(key)
+                    if (key in infoOpen) applyRequestedInfoTab(key, file)
+                }
+            }
+        }
+        infoLoads[key] = job
+        job.start()
     }
 
     private fun publishInfo(key: String, file: XFile, details: com.twig.app.FileInfo.Details) {
@@ -194,6 +198,17 @@ internal class PaneProperties(
         }
         infoCache[key] = details
         rebuild()
+    }
+
+    fun exifRemoved(file: XFile) {
+        val key = fileKey(file)
+        hashing.remove(key)?.cancel()
+        hashCache.remove(key)
+        refreshParent(file)
+        if (key !in infoOpen) return
+        infoLoads.remove(key)?.cancel()
+        // The initial sections omit Image, so keep the selected title until the full probe finishes.
+        loadInfo(key, file)
     }
 
     internal suspend fun saveUnixField(file: XFile, field: com.twig.app.FileInfo.UnixField, value: Long): Boolean {
@@ -333,7 +348,7 @@ internal class PaneProperties(
         }
         val page = com.twig.app.FileInfo.tabs(app, n.file, n.details, n.selection).getOrNull(idx)
         val isHash = page != null && page.section == null
-        if (isHash && n.file.scheme == "file" && !hashCache.containsKey(key) && !hashing.contains(key)) {
+        if (isHash && n.file.scheme == "file" && !hashCache.containsKey(key) && !hashing.containsKey(key)) {
             startHash(key, n.file)
         }
         rebuild()
@@ -343,22 +358,23 @@ internal class PaneProperties(
     fun computeHash(n: InfoNode) {
         if (n.selection || n.file.scheme == "index") return
         val key = fileKey(n.file)
-        if (!hashCache.containsKey(key) && !hashing.contains(key)) startHash(key, n.file)
+        if (!hashCache.containsKey(key) && !hashing.containsKey(key)) startHash(key, n.file)
         rebuild()
     }
 
     private fun startHash(key: String, file: XFile) {
-        hashing.add(key)
-        viewModelScope.launch {
+        hashing[key] = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val r = runCatching {
                 withContext(io) { com.twig.app.FileInfo.hashes(file) }
             }
+            if (hashing[key] !== coroutineContext[Job]) return@launch
             hashing.remove(key)
             if (infoOpen.contains(key)) {
                 hashCache[key] = r.getOrElse { listOf(str(R.string.err_hash_failed) to (it.message ?: str(R.string.err_hash_read_error))) }
                 rebuild()
             }
         }
+        hashing.getValue(key).start()
     }
 
     fun finishRows(rows: MutableList<Node>) {
@@ -390,7 +406,7 @@ internal class PaneProperties(
                 file, depth + 1, infoCache[key],
                 tab = infoTab[key] ?: 0,
                 hashRows = hashCache[key],
-                hashing = hashing.contains(key),
+                hashing = hashing.containsKey(key),
                 dirStat = dirScan[key]?.stat,
                 scanning = dirScan[key]?.scanning == true,
                 expandableFile = expandableFile,

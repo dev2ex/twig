@@ -1,5 +1,9 @@
 package com.twig.app.ui
 
+import android.app.Activity
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import com.twig.app.R
 import java.io.DataInputStream
 import java.io.File
 import java.io.OutputStream
@@ -10,6 +14,22 @@ internal object JpegExif {
     private val signature = "Exif\u0000\u0000".toByteArray()
 
     fun available(file: File) = file.isFile && file.canWrite() && strip(file, null)
+
+    fun confirmRemoval(activity: Activity, source: File, onRemoved: () -> Unit = {}) {
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.remove_exif)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                Thread {
+                    val result = runCatching { JpegExif.remove(source) }
+                    activity.runOnUiThread {
+                        if (result.isSuccess) onRemoved()
+                        val message = if (result.isSuccess) R.string.msg_done else R.string.err_operation_failed
+                        Toast.makeText(activity.applicationContext, message, Toast.LENGTH_SHORT).show()
+                    }
+                }.start()
+            }.show()
+    }
 
     fun remove(file: File) {
         val original = android.system.Os.lstat(file.path)
