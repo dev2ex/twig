@@ -10,6 +10,14 @@ import java.io.File
 import java.io.IOException
 
 class MegaTest {
+    @Test fun serverCopyRejectsForeignAndResumedTargetsBeforeLoadingTree() {
+        val fs = Mega("mega", "sid.AAAAAAAAAAAAAAAAAAAAAA", File(".")) { error("unexpected tree request") }
+        val src = fs.resolve("/source")
+        val partial = fs.resolve("/partial")
+        assertFalse(fs.copyToPartial(src, partial.copy(scheme = "other"), 0, {}, {}, {}))
+        assertFalse(fs.copyToPartial(src, partial, 1, {}, {}, {}))
+    }
+
     @Test fun metadataSharesTreeAndExplicitChecksRefreshIt() {
         var requests = 0
         val fs = Mega("mega", "sid.AAAAAAAAAAAAAAAAAAAAAA", File(".")) {

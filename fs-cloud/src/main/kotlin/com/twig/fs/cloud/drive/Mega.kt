@@ -100,7 +100,7 @@ class Mega(
     session: String,
     private val cache: File,
     private val fetchTree: () -> JSONArray = { api("f", session.substringBefore('.'), "c" to 1).getJSONArray("f") }
-) : FileSystem, FixedLengthUpload, StorageSpaceSource {
+) : FileSystem, FixedLengthUpload, StorageSpaceSource, com.twig.core.ServerSideCopy {
     @Volatile private var space: StorageSpace? = null
 
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
@@ -216,9 +216,10 @@ class Mega(
         }
     }
 
-    private fun put(parent: String, name: String, key: ByteArray, handle: String, previous: String? = null) {
+    private fun put(parent: String, name: String, key: ByteArray, handle: String, previous: String? = null,
+        metadata: JSONObject = JSONObject()) {
         val node = JSONObject().put("h", handle).put("t", if (key.size == 16) 1 else 0)
-            .put("a", attributes(key, JSONObject().put("n", name))).put("k", wrap(key))
+            .put("a", attributes(key, metadata.put("n", name))).put("k", wrap(key))
         if (previous != null) node.put("ov", previous)
         val created = mutate("p", "t" to parent, "n" to JSONArray().put(node)).getJSONArray("f")
         if (created.length() != 1 || created.getJSONObject(0).optString("h").isBlank()) {
@@ -248,6 +249,22 @@ class Mega(
         val updated = attributes(node.key, JSONObject(node.attributes.toString()).put("n", newName))
         mutate("a", "n" to node.handle, "attr" to updated, "k" to wrap(node.key))
         return node.file.copy(path = path)
+    }
+
+    override fun copyToPartial(source: XFile, partial: XFile, offset: Long,
+        checkCancelled: () -> Unit, onIndeterminate: () -> Unit, onBytes: (Long) -> Unit): Boolean {
+        if (offset != 0L || source.isDir || source.scheme != scheme || partial.scheme != scheme) return false
+        val tree = nodes(fresh = true)
+        val original = tree.node(source.path)
+        if (original.file.isDir) return false
+        tree.destination(partial.parentPath, partial.name)
+        val parent = tree.node(partial.parentPath)
+        checkCancelled()
+        onIndeterminate()
+        // A node handle can replace an upload handle in putnodes for an in-account copy.
+        put(parent.handle, partial.name, original.key, original.handle,
+            metadata = JSONObject(original.attributes.toString()))
+        return true
     }
 
     override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
