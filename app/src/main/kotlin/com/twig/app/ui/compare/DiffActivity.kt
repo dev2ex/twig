@@ -1,6 +1,5 @@
 package com.twig.app.ui.compare
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -178,7 +177,7 @@ class DiffActivity : TwigActivity() {
         fileTitle = title
         b.toolbar.title = title
         b.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(title))
+        setTaskTitle(title)
         stacked = Prefs.diffStacked(this)
         itemStack = b.toolbar.menu.add(getString(R.string.diff_layout_stack)).apply {
             setIcon(R.drawable.ic_layout_rows)

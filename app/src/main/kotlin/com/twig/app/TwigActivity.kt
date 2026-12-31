@@ -1,5 +1,6 @@
 package com.twig.app
 
+import android.app.ActivityManager
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
@@ -24,10 +25,32 @@ open class TwigActivity : AppCompatActivity() {
             field = value
             if (value != null) navigation?.color = value
         }
+    private var taskTitle: CharSequence? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppTheme.apply(this)
         super.onCreate(savedInstanceState)
+    }
+
+    /**
+     * Set this activity's title in Recents. The label is reapplied in [onResume] so that
+     * returning from a child activity, which shared the same task and changed its label,
+     * does not leave that child's title on this screen.
+     */
+    protected fun setTaskTitle(title: CharSequence) {
+        taskTitle = title
+        applyTaskTitle()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyTaskTitle() {
+        val title = taskTitle ?: return
+        setTaskDescription(ActivityManager.TaskDescription(title.toString()))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyTaskTitle()
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {

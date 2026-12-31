@@ -1,6 +1,5 @@
 package com.twig.app.ui.hex
 
-import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -108,7 +107,7 @@ class HexViewerActivity : TwigActivity() {
                 setTint(android.graphics.Color.WHITE)
             }
         b.toolbar.setNavigationOnClickListener { handleBack() }
-        @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(name))
+        setTaskTitle(name)
         saveAs // Register the destination picker before STARTED.
         buildMenu()
 

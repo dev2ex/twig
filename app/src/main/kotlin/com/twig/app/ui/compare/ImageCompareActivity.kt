@@ -1,6 +1,5 @@
 package com.twig.app.ui.compare
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -62,8 +61,7 @@ class ImageCompareActivity : TwigActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         b.toolbar.title = title
         b.toolbar.setNavigationOnClickListener { finish() }
-        @Suppress("DEPRECATION")
-        setTaskDescription(ActivityManager.TaskDescription(title))
+        setTaskTitle(title)
         buildMenu()
         applyOrientation()
 

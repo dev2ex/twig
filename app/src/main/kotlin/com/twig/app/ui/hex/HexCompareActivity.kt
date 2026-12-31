@@ -1,6 +1,5 @@
 package com.twig.app.ui.hex
 
-import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -79,7 +78,7 @@ class HexCompareActivity : TwigActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         b.toolbar.title = title
         b.toolbar.setNavigationOnClickListener { finish() }
-        @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(title))
+        setTaskTitle(title)
         buildMenu()
         applyOrientation()
 
