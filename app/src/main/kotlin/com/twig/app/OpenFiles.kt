@@ -303,6 +303,7 @@ object OpenFiles {
     /** VIEW keeps readers visible; writable documents also offer edit-only components. */
     fun openWith(context: Context, file: XFile, forceChooser: Boolean = false, mime: String? = null): Boolean {
         val intent = externalIntent(context, file, mime ?: openMimeOf(file.name))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val target = if (forceChooser) {
             val editors = editOnlyViewers(context, intent)
             if (mime != null && editors.isEmpty() && viewers(context, intent).isEmpty()) return false
@@ -375,6 +376,7 @@ object OpenFiles {
 
     private fun launchComponent(context: Context, intent: Intent, component: ComponentName, requireMatch: Boolean): Boolean {
         val target = Intent(intent).setComponent(component)
+        if (component.packageName != context.packageName) target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if ((requireMatch || canOfferEditors(intent)) && viewers(context, intent).none { componentOf(it) == component }) {
             if (editors(context, intent).any { componentOf(it) == component }) {
                 target.action = Intent.ACTION_EDIT
