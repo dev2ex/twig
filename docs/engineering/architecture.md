@@ -129,7 +129,7 @@ its listing size must still describe the followed stream for copy/resume checks.
 | `:fs-archive` | `ArchiveFileSystem` base + Zip (read/write, auto-detects GBK) / 7z (read-only) / tar (read-only, entries read by offset slicing) / gz·xz·bz2·zst (`SingleFileSystem`, one entry, stacks into tar.gz; zstd's decoder is injected by `:app` because this module is plain JVM); `ArchiveWriter` packing (zip/7z/tar.gz) across backends; encrypted archives (`ZipAes`/`ZipCrypto`/`ZipWriter`) |
 | `:fs-archive-rar` | Read-only RAR4 + RAR5 through junrar, full only |
 | `:fs-archive-unrar5j` | Read-only, single-volume RAR4 + RAR5 through unrar5j, libre only. Supports seekable remote sources, solid entries and encryption. Supports RAR4 PPMd and legacy filters. |
-| `:fs-cloud` | Google Drive, OneDrive, Dropbox and MEGA over HTTPS, no vendor SDKs |
+| `:fs-cloud` | Google Drive, OneDrive, Dropbox, MEGA and MediaFire over HTTPS, no vendor SDKs |
 | `:fs-network` | `FtpFileSystem` / `SftpFileSystem` (SSHJ) / `WebDavFileSystem` (hand-written PROPFIND) / `S3FileSystem` (hand-written SigV4 + REST) / `JellyfinFileSystem` (Jellyfin + Emby, read-only virtual tree) |
 | `:fs-smb` | `SmbFileSystem` — libsmb2 via NDK/JNI, read/write |
 | `:fs-restic` | Read-only decrypting reader for restic repositories (pure Kotlin) |
@@ -243,8 +243,7 @@ client secret as password and refresh token as apiKey. Both secrets use
 ConnectionStore encryption. Google Drive uploads stage in app cache until close.
 Nonempty files use resumable sessions with 8 MiB chunks. On throttling, transient
 network failures or 5xx responses, back off and probe the session for the confirmed
-offset before continuing. A missing session permits one restart. Session URLs stay
-in memory and retries end when the stream closes or its retry budget runs out.
+offset before continuing. A missing session permits one restart. Session URLs stay in memory.
 Duplicate sibling names and names with
 slashes fail listing because Twig identifies entries by path. Native Google
 Docs export and shared drives are unsupported.
@@ -263,3 +262,22 @@ continuous response until a seek, while editors use bounded `openRandom` windows
 when supported by the server. MEGA aligns playback seeks to cipher blocks and
 verifies uninterrupted reads from the beginning. A backend with `CopyReadSource`
 controls its own sequential copy requests.
+
+### Cloud retry and same-connection transfers
+
+A checkpointed copy to Google Drive, Dropbox (over 8 MiB) or OneDrive
+(over 10 MiB) retains a session only in the failed task. Do not log or persist
+upload URLs. Re-stage the input and compare its SHA-256 and destination before
+reusing a session. Drive and OneDrive probe the server. Dropbox starts from the
+last accepted append and corrects the cursor on an offset conflict. Clear the
+Dropbox session before finish because its publication result may be ambiguous.
+Skipping or completing a file drops its session. MediaFire rediscovers missing
+units by hash when the server retains them.
+
+Same-connection file copies stage under a unique sibling and pass through
+CopyEngine validation before publication. Google Drive and Dropbox copy by API,
+OneDrive polls a copy job without forwarding the Graph bearer token to the
+monitor, MEGA references an existing node, and MediaFire uses instant upload
+when a hash is available. Folder copies retain per-entry conflict handling.
+Use native moves for free targets within a connection. MEGA and MediaFire
+require unchanged names when changing directories.

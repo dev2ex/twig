@@ -1,5 +1,23 @@
 # Other backends and odds and ends
 
+- **Choose HTTP ranges by access pattern, even at offset zero.** A fresh
+  checkpointed WebDAV copy used the editor's random reader. Nextcloud logged
+  repeated 206 responses for one video, each carrying at most 4 MiB. A fast
+  single GET on the host hid the cost of waiting for each response. Check
+  request counts and time to first byte on the actual client path. Test that
+  adjacent playback reads reuse a response, a seek opens at the requested
+  offset, and a fresh copy issues one GET. Validate the start of a resumed
+  response before appending. Keep sparse editor requests bounded since an
+  open-ended response can transfer extra data after the reader jumps.
+
+- **Measure uploads at the transport boundary.** A deferred output can finish
+  writing its local temporary file before the first upload request starts.
+  Show preparation separately and meter request body writes, including those
+  during close. Track absolute file offsets so replaying a chunk cannot inflate
+  progress. A byte handed to the HTTP sink is useful for speed estimates but
+  cannot establish a safe resume point. Use the server-confirmed prefix when
+  writes can complete out of order. Test a retried chunk and a failed close.
+
 - **NFS directory connections must be discarded after failure** (2026-10-27).
   Switching networks left a cached libnfs context returning
   `opendir call failed with "nfs_service failed"` indefinitely. Native reconnect
