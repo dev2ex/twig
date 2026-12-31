@@ -415,6 +415,10 @@ notification; transfer failures also retain a notification in the foreground, in
 successful-completion notification preference. Cancellation still suppresses result alerts.
 Completion also requests a toast regardless of app visibility.
 Running transfers always keep their progress notification.
+The transfer progress dialog keeps the screen on while visible.
+It dims to 5% after the system timeout (minimum 5 seconds).
+Touch restores the original brightness. Dismissing it
+restores normal screen timeout even if the transfer continues in the background.
 `Transfers.finish` handles feedback and service shutdown on the main thread before
 notifying UI observers, which only refresh their views. Never decide whether to
 post a result from `Transfers.ui`: completion itself clears that observer, making
