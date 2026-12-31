@@ -76,6 +76,7 @@ class TermSession(
     val isLocal: Boolean get() = scheme == LOCAL_SCHEME
 
     lateinit var session: TerminalSession
+    internal val links = TerminalLinks()
     lateinit var emulator: TerminalEmulator
 
     /**
@@ -1171,7 +1172,7 @@ class TerminalActivity : TwigActivity() {
                     if (n < 0) break
                     val chunk = buf.copyOf(n)
                     main.post {
-                        emulator.append(chunk, chunk.size)
+                        t.links.append(emulator, chunk)
                         t.onOutput?.invoke()
                     }
                 }
@@ -1261,7 +1262,7 @@ class TerminalActivity : TwigActivity() {
                     if (n < 0) break
                     val chunk = buf.copyOf(n)
                     main.post {
-                        emulator.append(chunk, chunk.size)
+                        t.links.append(emulator, chunk)
                         t.onOutput?.invoke()
                     }
                 }
@@ -1646,6 +1647,23 @@ class TerminalActivity : TwigActivity() {
     /** The state [syncKeyboardIcon] last set, to avoid rebuilding the drawable on every layout. */
     private var keyboardIconShown = false
 
+    private fun tappedUrl(emulator: TerminalEmulator, column: Int, row: Int): String? {
+        val screen = emulator.screen
+
+
+        // Termux resolves the touched word across wrapped screen rows.
+        val word = screen.getWordAtLocation(column, row)
+        val match = WEB_URL.find(word) ?: run {
+            // Terminal columns and UTF-16 offsets differ after wide characters.
+            val line = screen.getSelectedText(0, row, emulator.mColumns - 1, row)
+            val index = screen.getSelectedText(0, row, column, row).lastIndex
+            WEB_URL.findAll(line).firstOrNull { index in it.range } ?: return null
+        }
+        var url = match.value.trimEnd('.', ',', ';', '!', '。', '，', '）')
+        if (url.endsWith(')') && url.count { it == ')' } > url.count { it == '(' }) url = url.dropLast(1)
+        return url
+    }
+
     /**
      * Pop the keyboard on demand when tapping the terminal / switching sessions: full-screen programs (htop/less/vim etc.)
      * usually hide the cursor (DECTCEM), so the program is most likely not waiting for input — not popping matches Termux's feel;
@@ -1741,7 +1759,23 @@ class TerminalActivity : TwigActivity() {
             if (next != textSizePx) applyTextSize(next)
             return 1.0f // baseline has switched to the new font size, accumulated factor reset to zero
         }
-        override fun onSingleTapUp(e: MotionEvent) = maybeShowIme()
+        override fun onSingleTapUp(e: MotionEvent) {
+            val (column, row) = b.terminal.getColumnAndRow(e, true)
+            val emulator = b.terminal.mEmulator ?: return
+            if (column !in 0 until emulator.mColumns ||
+                row !in -emulator.screen.activeTranscriptRows until emulator.mRows
+            ) return maybeShowIme()
+            val url = displayed?.links?.at(emulator, column, row)
+                ?: tappedUrl(emulator, column, row)
+                ?: return maybeShowIme()
+            try {
+                val intent = com.twig.app.ui.website.WebsiteLinks.browserIntent(this@TerminalActivity, url)
+                    ?: throw android.content.ActivityNotFoundException()
+                startActivity(intent)
+            } catch (_: android.content.ActivityNotFoundException) {
+                Toast.makeText(this@TerminalActivity, R.string.about_no_browser, Toast.LENGTH_LONG).show()
+            }
+        }
         override fun shouldBackButtonBeMappedToEscape() = false
         // Match Termux's default TYPE_NULL input; forced character mode is
         // incompatible with direct typing in Yandex Keyboard (issue #52).
@@ -2017,6 +2051,7 @@ class TerminalActivity : TwigActivity() {
         private const val MENU_KEYBOARD = 2
         private const val MENU_END_CURRENT = 3
         private const val MENU_END_ALL = 4
+        private val WEB_URL = Regex("""https?://[^\s<>"'`]+""", RegexOption.IGNORE_CASE)
         private const val MENU_KEEP_AWAKE = 5
         private const val MENU_FONT = 6
         private const val MENU_COLORS = 7
