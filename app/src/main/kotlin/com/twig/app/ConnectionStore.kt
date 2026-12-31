@@ -116,6 +116,20 @@ data class SavedConnection(
     }
 
     /** `/sub/dir` when the connection is rooted below the top, otherwise nothing. */
+    internal val displayScheme: String
+        get() = if (type == "cloud") domain.ifEmpty { "google-drive" } else type
+
+    internal fun sourceName(): String = when (displayScheme) {
+        "google-drive" -> "Google Drive"
+        "onedrive" -> "OneDrive"
+        "dropbox" -> "Dropbox"
+        "mega" -> "MEGA"
+        "mediafire" -> "MediaFire"
+        "nextcloud" -> "Nextcloud"
+        "owncloud" -> "ownCloud"
+        else -> type
+    }
+
     internal val isDavCloud: Boolean
         get() = type == "cloud" && (domain == DavCloud.DOMAIN || domain == "owncloud")
 

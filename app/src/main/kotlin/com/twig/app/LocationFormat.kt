@@ -10,7 +10,7 @@ package com.twig.app
  */
 fun formatLocationPath(connLabel: String, path: String, conn: SavedConnection?): String {
     if (connLabel.isEmpty()) return path
-    val type = conn?.type ?: connLabel.substringBefore("://")
+    val type = conn?.displayScheme ?: connLabel.substringBefore("://")
     val name = conn?.shortLabel() ?: connLabel.substringAfter("://")
     return "$type://$name" + if (path.startsWith("/")) path else "/$path"
 }
@@ -23,7 +23,7 @@ fun formatLocationPath(connLabel: String, path: String, conn: SavedConnection?):
  */
 fun formatRawLocationPath(connLabel: String, path: String, conn: SavedConnection?): String {
     if (connLabel.isEmpty()) return path
-    val type = conn?.type ?: connLabel.substringBefore("://")
+    val type = conn?.displayScheme ?: connLabel.substringBefore("://")
     val addr = conn?.rawShortLabel() ?: connLabel.substringAfter("://")
     return "$type://$addr" + if (path.startsWith("/")) path else "/$path"
 }

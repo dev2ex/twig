@@ -80,7 +80,7 @@ object FileInfo {
         val rows = buildList {
             add(s(ctx, R.string.common_name) to name)
             add(s(ctx, R.string.info_path) to file.path)
-            if (file.scheme != "index") add(s(ctx, R.string.info_source) to Format.schemeLabel(file.scheme))
+            if (file.scheme != "index") add(s(ctx, R.string.info_source) to (Connections.ofScheme(file.scheme)?.sourceName() ?: Format.schemeLabel(file.scheme)))
             add(s(ctx, R.string.info_type) to (if (file.isSymbolicLink) s(ctx, R.string.info_symbolic_link) else if (file.isDir) s(ctx, R.string.info_folder) else OpenFiles.mimeOf(file.name)))
             file.linkTarget?.let { add(s(ctx, R.string.info_link_target) to it) }
             val modified = s(ctx, R.string.info_modified) to if (file.lastModified > 0)
@@ -172,7 +172,7 @@ object FileInfo {
         if (trash == null) {
             // Media servers may provide a real path instead of their opaque id.
             rows += s(ctx, R.string.info_path) to remote?.realPath?.ifEmpty { null }.orEmpty().ifEmpty { file.path }
-            if (file.scheme != "file") rows += s(ctx, R.string.info_source) to Format.schemeLabel(file.scheme)
+            if (file.scheme != "file") rows += s(ctx, R.string.info_source) to (Connections.ofScheme(file.scheme)?.sourceName() ?: Format.schemeLabel(file.scheme))
         }
         val symbolicLink = file.isSymbolicLink || (trash != null && android.system.OsConstants.S_ISLNK(trash.st_mode))
         val linkTarget = file.linkTarget ?: if (symbolicLink && trash != null && includeContents)
