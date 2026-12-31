@@ -82,7 +82,7 @@ class SafFavoriteTest {
         val fav = vm.favoriteFrom(safDir())!!
         assertEquals("Photos", favoriteDisplayName(fav, null))
         val path = favoriteFullPath(fav, null)
-        assertEquals("saf:primary:DCIM/Photos", path)
+        assertEquals("saf://primary:DCIM/Photos", path)
         assertFalse("no percent-encoding on the row: $path", '%' in path)
     }
 
@@ -92,7 +92,7 @@ class SafFavoriteTest {
         val cn = "content://com.android.externalstorage.documents/tree/primary%3A" +
             "/document/primary%3A%E7%85%A7%E7%89%87"
         val fav = vm.favoriteFrom(XFile(SafFileSystem.SCHEME, cn, isDir = true, displayName = "照片"))!!
-        assertEquals("saf:primary:照片", favoriteFullPath(fav, null))
+        assertEquals("saf://primary:照片", favoriteFullPath(fav, null))
     }
 
     /** The stored name has to survive the JSON round trip, or the row decays on restart. */

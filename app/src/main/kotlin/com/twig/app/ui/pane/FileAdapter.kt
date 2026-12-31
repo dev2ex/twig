@@ -1427,15 +1427,14 @@ class FileAdapter(
                     "conn" -> node.conn?.type?.let { FileIcons.sourceIconOfType(it) }
                         ?: R.drawable.ic_star // connection was deleted, type unknown
                     "local" -> if (fav.path == com.twig.app.PrivateSpace.directory(ctx).path)
-                        R.drawable.ic_private_space else FileIcons.storageRootIconRes(localDir!!)
+                        R.drawable.ic_private_space else R.drawable.ic_folder
                     else -> R.drawable.ic_folder
                 },
             )
             localDir?.let { dir ->
                 FileIcons.directoryIconRes(dir)?.let { b.icon.setImageResource(it) }
                 val appPackage = com.twig.app.AppPackageFolders.packageOf(dir)
-                    ?: if (com.twig.app.SafFileSystem.isTreeRoot(dir))
-                        com.twig.app.SafFileSystem.providerApp(ctx, dir)?.pkg else null
+                    ?: com.twig.app.SafFileSystem.providerApp(ctx, dir)?.pkg
                 if (appPackage != null) FileIcons.bindApp(b.icon, appPackage)
             }
             setIndicator(node.expanded)
