@@ -39,7 +39,7 @@ object AppExit {
     fun running(ctx: Context): List<String> {
         val out = ArrayList<String>()
         val track = MusicEngine.currentTrack()
-        if (track != null) {
+        if (track != null && MusicEngine.isPlaying()) {
             out += ctx.getString(R.string.exit_running_music, track.title.ifEmpty { track.name })
         }
         val terms = TermManager.list().size

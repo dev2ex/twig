@@ -77,6 +77,8 @@ class MusicNotificationTimeTest {
             assertTimer(notification(), position)
             playing = false
             listener.onPlayStateChanged(false)
+            assertTrue(notification().flags and Notification.FLAG_ONGOING_EVENT != 0)
+            assertTrue(com.twig.app.ui.AppExit.running(service).isEmpty())
             assertFalse(notification().extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
             assertFalse(notification().extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
             assertEquals(0L, notification().`when`)

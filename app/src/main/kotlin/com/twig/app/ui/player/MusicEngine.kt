@@ -186,7 +186,7 @@ object MusicEngine {
                 resumeWhenLoaded = false
                 p.playWhenReady = shouldPlay
                 listeners.forEach { it.onQueueChanged(); it.onTrackChanged(startPos, tracks.getOrNull(startPos)) }
-                if (shouldPlay) MusicService.start(appCtx)
+                MusicService.start(appCtx)
                 prefetchMeta(startPos)
                 schedulePrefetchNext()
             }
