@@ -60,6 +60,7 @@ class TransferCheckpoint {
     fun skip(failed: Failure, skipFuture: Boolean = false) {
         if (skipFuture) skipFutureFailures = true
         if (skipped.getOrPut(failed.source.toUri()) { mutableSetOf() }.add(failed.directory.toUri())) skippedCount++
+        uploads.remove(key(failed.source, failed.directory))
         partials.remove(key(failed.source, failed.directory))?.let { partial ->
             runCatching { FsRegistry.of(partial.file).delete(partial.file) }
         }
@@ -73,6 +74,7 @@ class TransferCheckpoint {
     val metadataFailures = linkedSetOf<String>()
     val completed = linkedSetOf<String>()
     val outputs = linkedMapOf<String, XFile>()
+    internal val uploads = mutableMapOf<String, UploadSession>()
     val partials = linkedMapOf<String, Partial>()
 
     fun complete(key: String, target: XFile? = null) {

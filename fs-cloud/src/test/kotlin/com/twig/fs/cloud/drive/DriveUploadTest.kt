@@ -15,7 +15,7 @@ class DriveUploadTest {
     private val progress = mutableListOf<Long>()
     private val waits = mutableListOf<Long>()
 
-    private fun upload(reply: (Request, Response.Builder) -> Unit) {
+    private fun upload(state: com.twig.core.UploadSession = com.twig.core.UploadSession(), reply: (Request, Response.Builder) -> Unit) {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val req = chain.request()
             sent += req.header("Content-Range") ?: "start"
@@ -27,12 +27,29 @@ class DriveUploadTest {
         val temp = File.createTempFile("drive", ".tmp")
         try {
             temp.writeBytes(ByteArray(8 * 1024 * 1024 + 3) { it.toByte() })
-            DriveUpload(http, { Request.Builder().url(it) }, { waits.add(it) }).send(temp, { progress += it }) {
+            DriveUpload(http, { Request.Builder().url(it) }, { waits.add(it) }).send(temp, { progress += it }, state) {
                 Request.Builder().url(url).post("{}".toRequestBody()).build()
             }
         } finally {
             temp.delete()
         }
+    }
+
+    @Test fun manualRetryProbesPreviousSessionBeforeSendingTheTail() {
+        val state = com.twig.core.UploadSession()
+        assertThrows(IOException::class.java) {
+            upload(state) { req, res ->
+                if (req.method == "POST") res.header("Location", "$url?session=1")
+                else res.code(503)
+            }
+        }
+        sent.clear()
+        upload(state) { req, res ->
+            assertEquals("1", req.url.queryParameter("session"))
+            if (req.header("Content-Range")!!.startsWith("bytes *"))
+                res.code(308).header("Range", "bytes=0-8388607")
+        }
+        assertEquals(listOf("bytes */8388611", "bytes 8388608-8388610/8388611"), sent)
     }
 
     @Test fun progressAdvancesWithinTheActualNetworkBodyAcrossChunks() {

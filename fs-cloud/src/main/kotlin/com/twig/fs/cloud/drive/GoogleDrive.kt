@@ -288,7 +288,7 @@ class GoogleDrive(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append)
         val temp = File.createTempFile("cloud", ".tmp", cache)
-        return StagedUpload(temp) { staged, progress ->
+        return StagedUpload(temp, file.toUri()) { staged, progress, state ->
             val existing = lookup(file.path, true)?.id
             val upload = "https://www.googleapis.com/upload/drive/v3/files"
             if (staged.length() == 0L) {
@@ -304,7 +304,7 @@ class GoogleDrive(
                 val url = if (existing == null) upload else "$upload/$existing"
                 val method = if (existing == null) "POST" else "PATCH"
                 val body = metadata.toString().toRequestBody("application/json".toMediaType())
-                DriveUpload(http, ::request).send(staged, progress) {
+                DriveUpload(http, ::request).send(staged, progress, state) {
                     request("$url?uploadType=resumable").method(method, body)
                         .header("X-Upload-Content-Type", "application/octet-stream")
                         .header("X-Upload-Content-Length", staged.length().toString()).build()

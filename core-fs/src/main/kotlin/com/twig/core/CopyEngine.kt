@@ -532,6 +532,9 @@ object CopyEngine {
                     ?: openCopyInput(srcFs, src).use { input ->
                         if (serverCopy != null) task.listener?.onFileBytes(0, src.size)
                         SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
+                            if (output is StagedUpload && checkpoint != null && key != null) {
+                                output.session = checkpoint.uploads.getOrPut(key) { UploadSession() }
+                            }
                             copyToOutput(input, output, task, src)
                         }
                     }

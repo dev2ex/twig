@@ -41,14 +41,14 @@ internal class DriveUpload(
         }
     }
 
-    fun send(file: File, progress: ((Long) -> Unit)? = null, initiate: () -> Request) {
+    fun send(file: File, progress: ((Long) -> Unit)? = null, state: com.twig.core.UploadSession = com.twig.core.UploadSession(), initiate: () -> Request) {
         val total = file.length()
         require(total > 0)
         val buffer = ByteArray(minOf(total, 8L * 1024 * 1024).toInt())
         val media = "application/octet-stream".toMediaType()
-        var session: String? = null
+        var session = state.token
         var offset = 0L
-        var probe = false
+        var probe = session != null
         var failures = 0
         var restarts = 0
         RandomAccessFile(file, "r").use { input ->
@@ -61,7 +61,7 @@ internal class DriveUpload(
                             location.host != "www.googleapis.com" || location.port != 443) {
                             throw IOException("Google Drive HTTP ${it.code}: invalid upload session")
                         }
-                        location.toString().also { value -> session = value }
+                        location.toString().also { value -> session = value; state.token = value }
                     }
                     val count = if (probe) 0 else minOf(total - offset, buffer.size.toLong()).toInt()
                     if (count > 0) {
@@ -78,6 +78,7 @@ internal class DriveUpload(
                         }
                         if (response.code == 404) {
                             if (++restarts > 1) throw IOException("Google Drive HTTP 404 (upload)")
+                            state.reset()
                             session = null
                             offset = 0
                         } else {
@@ -92,6 +93,7 @@ internal class DriveUpload(
                             if (!probe && next > offset + count) throw IOException("Unexpected Drive upload offset")
                             if (!probe && next <= offset) throw Retry(0, "Drive upload stalled")
                             if (next > offset) failures = 0
+                            if (probe) progress?.invoke(next)
                             offset = next
                         }
                         probe = false
