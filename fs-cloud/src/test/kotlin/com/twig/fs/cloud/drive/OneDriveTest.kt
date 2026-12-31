@@ -68,6 +68,21 @@ class OneDriveTest {
         assertEquals(listOf("bytes=0-", "bytes=8-"), ranges)
     }
 
+    @Test fun manualRetryCanSkipMultipleConfirmedChunks() {
+        val file = File.createTempFile("retry", ".tmp")
+        try {
+            java.io.RandomAccessFile(file, "rw").use { it.setLength(20971521L) }
+            val sent = mutableListOf<String>()
+            val http = fakeCloud { req, res ->
+                sent += req.header("Content-Range") ?: req.method
+                if (req.method == "GET") res.body("""{"nextExpectedRanges":["20971520-"]}""".toResponseBody())
+                else res.code(201)
+            }
+            uploadOneDriveSession(file, "https://upload.test/session", http, resume = true)
+            assertEquals(listOf("GET", "bytes 20971520-20971520/20971521"), sent)
+        } finally { file.delete() }
+    }
+
     @Test fun lostChunkReplyChecksServerBeforeContinuing() {
         val file = File.createTempFile("one", ".tmp")
         try {

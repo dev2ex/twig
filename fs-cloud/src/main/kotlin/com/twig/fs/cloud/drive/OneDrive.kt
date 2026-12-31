@@ -181,31 +181,42 @@ class OneDrive(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append && file.path != "/")
         val temp = File.createTempFile("onedrive", ".tmp", cache)
-        return StagedUpload(temp) { staged, progress ->
-            upload(staged, file.path, progress)
+        return StagedUpload(temp, file.toUri()) { staged, progress, state ->
+            upload(staged, file.path, progress, state)
         }
     }
 
-    private fun upload(temp: File, path: String, progress: (Long) -> Unit) {
+    private fun upload(temp: File, path: String, progress: (Long) -> Unit, state: com.twig.core.UploadSession) {
         val chunk = 10 * 1024 * 1024
         if (temp.length() <= chunk) {
             execute(Request.Builder().url(item(path, "/content")).header("Authorization", "Bearer " + token())
                 .put(temp.asRequestBody(binary).metered(0, progress)).build()).close()
             return
         }
+        state.token?.let { previous ->
+            try {
+                uploadOneDriveSession(temp, previous, client.transport, progress = progress, resume = true)
+                return
+            } catch (_: ExpiredOneDriveSession) {
+                state.reset()
+            }
+        }
         val data = JSONObject().put("item", JSONObject().put("@microsoft.graph.conflictBehavior", "replace"))
         val url = request(item(path, "/createUploadSession"), "POST", data).json().getString("uploadUrl")
         require(url.startsWith("https://"))
+        state.token = url
         uploadOneDriveSession(temp, url, client.transport, progress = progress)
     }
 }
 
+private class ExpiredOneDriveSession : IOException("OneDrive upload session expired")
+
 internal fun uploadOneDriveSession(file: File, url: String, transport: OkHttpClient, progress: ((Long) -> Unit)? = null,
-    wait: (Int, String?) -> Unit = ::backoff) {
+    resume: Boolean = false, wait: (Int, String?) -> Unit = ::backoff) {
     val size = file.length()
     val bytes = ByteArray(10 * 1024 * 1024)
     var offset = 0L
-    var probe = false
+    var probe = resume
     var retries = 0
     RandomAccessFile(file, "r").use { input ->
         while (offset < size) {
@@ -227,6 +238,7 @@ internal fun uploadOneDriveSession(file: File, url: String, transport: OkHttpCli
             }
             response.use {
                 when {
+                    it.code == 404 || it.code == 410 -> throw ExpiredOneDriveSession()
                     it.code == 429 || it.code in 500..599 || (!probe && it.code == 416) -> {
                         if (retries >= 4) throw IOException("OneDrive upload HTTP ${it.code}")
                         wait(retries++, it.header("Retry-After"))
@@ -239,12 +251,13 @@ internal fun uploadOneDriveSession(file: File, url: String, transport: OkHttpCli
                     it.code == 202 || probe && it.code == 200 -> {
                         val ranges = JSONObject(it.body!!.string()).getJSONArray("nextExpectedRanges")
                         val next = ranges.getString(0).substringBefore('-').toLong()
-                        if (next !in offset until size || next > offset + count) throw IOException("Invalid OneDrive upload offset")
+                        if (next !in offset until size || (!probe && next > offset + count)) throw IOException("Invalid OneDrive upload offset")
                         if (next > offset) retries = 0
                         else if (!probe) {
                             if (retries >= 4) throw IOException("OneDrive upload stalled")
                             wait(retries++, null)
                         }
+                        if (probe) progress?.invoke(next)
                         offset = next
                         probe = false
                     }
