@@ -8,6 +8,26 @@ import java.io.File
 import java.io.IOException
 
 class DropboxTest {
+    @Test fun serverCopyAndMoveUseExactPathsWithoutAutoRename() {
+        val calls = mutableListOf<String>()
+        val http = fakeCloud { req, res ->
+            if (req.url.encodedPath.endsWith("/token")) {
+                res.body("""{"access_token":"mock","expires_in":3600}""".toResponseBody())
+            } else {
+                val body = okio.Buffer()
+                req.body!!.writeTo(body)
+                val args = org.json.JSONObject(body.readUtf8())
+                assertFalse(args.getBoolean("autorename"))
+                calls += req.url.pathSegments.last() + ":" + args.getString("from_path") + ":" + args.getString("to_path")
+                res.body("{}".toResponseBody())
+            }
+        }
+        val fs = Dropbox(DropboxClient("key", http), "dropbox", "token", File("."))
+        assertTrue(fs.copyToPartial(fs.resolve("/a"), fs.resolve("/b/tmp"), 0, {}, {}, {}))
+        assertTrue(fs.moveWithin(fs.resolve("/b/tmp"), fs.resolve("/b"), "a"))
+        assertEquals(listOf("copy_v2:/a:/b/tmp", "move_v2:/b/tmp:/b/a"), calls)
+    }
+
     @Test fun downloadStartsAtRequestedByte() {
         val http = fakeCloud { request, response ->
             if (request.url.host == "api.dropboxapi.com") {

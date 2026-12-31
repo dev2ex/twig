@@ -30,11 +30,11 @@ private fun execute(request: Request, metadata: Boolean = false, transport: OkHt
     }
 }
 
-private fun rpc(token: String, method: String, args: JSONObject? = null): JSONObject {
+private fun rpc(token: String, method: String, args: JSONObject? = null, transport: OkHttpClient = http): JSONObject {
     val request = Request.Builder().url("https://api.dropboxapi.com/2/$method")
         .header("Authorization", "Bearer $token")
         .post((args?.toString() ?: "null").toRequestBody("application/json".toMediaType())).build()
-    return execute(request, method == "files/get_metadata").use { JSONObject(it.body!!.string()) }
+    return execute(request, method == "files/get_metadata", transport).use { JSONObject(it.body!!.string()) }
 }
 
 class DropboxClient(private val key: String, internal val transport: OkHttpClient = http) {
@@ -60,7 +60,7 @@ class Dropbox(
     override val scheme: String,
     private val refresh: String,
     private val cache: File
-) : FileSystem, StorageSpaceSource {
+) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy {
     @Volatile private var space: StorageSpace? = null
 
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
@@ -165,10 +165,30 @@ class Dropbox(
         return parent.trimEnd('/') + "/" + name
     }
 
+    private fun relocate(method: String, source: String, target: String) {
+        val data = JSONObject().put("from_path", source).put("to_path", target).put("autorename", false)
+        rpc(token(), "files/$method", data, client.transport)
+    }
+
+    override fun copyToPartial(source: XFile, partial: XFile, offset: Long,
+        checkCancelled: () -> Unit, onIndeterminate: () -> Unit, onBytes: (Long) -> Unit): Boolean {
+        if (offset != 0L || source.isDir || source.scheme != scheme || partial.scheme != scheme) return false
+        checkCancelled()
+        onIndeterminate()
+        relocate("copy_v2", source.path, partial.path)
+        return true
+    }
+
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+        if (src.scheme != scheme || destDir.scheme != scheme || src.path == "/") return false
+        relocate("move_v2", src.path, child(destDir.path, newName))
+        return true
+    }
+
     override fun rename(file: XFile, newName: String): XFile {
         require(file.path != "/")
         val path = child(file.parentPath, newName)
-        rpc(token(), "files/move_v2", JSONObject().put("from_path", file.path).put("to_path", path))
+        relocate("move_v2", file.path, path)
         return file.copy(path = path)
     }
 
