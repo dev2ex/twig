@@ -128,7 +128,7 @@ internal class PaneTreemap(
 
     private fun showMapLoading(file: XFile) {
         setPathText(file)
-        b.ivPathIcon.setImageResource(pane.pathIcon(file))
+        b.ivPathIcon.setImageResource(pane.pathBarIcon(file))
         b.mapScanPath.visibility = View.GONE
         b.mapStatus.setText(R.string.info_loading)
         b.mapStatus.visibility = View.VISIBLE

@@ -789,7 +789,7 @@ class PaneFragment : Fragment() {
         val file = sqlite?.file ?: state.currentDir
         setPathText(file)
         b.ivPathIcon.setImageResource(
-            if (sqlite != null) R.drawable.ic_sqlite_database else file?.let(::pathIcon) ?: R.drawable.ic_folder,
+            if (sqlite != null) R.drawable.ic_sqlite_database else file?.let(::pathBarIcon) ?: R.drawable.ic_folder,
         )
     }
 
@@ -868,6 +868,11 @@ class PaneFragment : Fragment() {
     fun displayPath(f: XFile): String = pathLabel(f)
 
     /** Path-bar source-type icon (same set as Recent / copy / compress target rows; see [FileIcons.sourceIconRes]). */
+    internal fun pathBarIcon(file: XFile): Int = when (val icon = pathIcon(file)) {
+        R.drawable.ic_mega -> R.drawable.ic_mega_mono
+        else -> icon
+    }
+
     internal fun pathIcon(f: XFile): Int = FileIcons.sourceIconRes(f.scheme)
 
     // ---- Open file ----
