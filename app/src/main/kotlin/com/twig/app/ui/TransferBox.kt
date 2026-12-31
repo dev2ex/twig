@@ -2,7 +2,10 @@ package com.twig.app.ui
 
 import android.content.Context
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.Window
+import android.view.WindowManager
 import androidx.appcompat.app.AlertDialog
 import com.twig.app.Format
 import com.twig.app.R
@@ -76,8 +79,41 @@ class TransferBox(
             detach()
             onBackground()
         }
+        dialog.window?.let { window ->
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            dimWhenIdle(window)
+        }
         dialog.show()
         Transfers.attach(this) // On attach, re-fill progress once (including any conflict dialog already waiting).
+    }
+
+    private fun dimWhenIdle(window: Window) {
+        val decor = window.decorView
+        val original = window.attributes.screenBrightness
+        val timeout = android.provider.Settings.System.getLong(
+            ctx.contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, 30_000L,
+        ).coerceAtLeast(5_000L)
+        val dim = Runnable { window.attributes = window.attributes.apply { screenBrightness = 0.05f } }
+        fun reset(active: Boolean) {
+            decor.removeCallbacks(dim)
+            if (window.attributes.screenBrightness != original) {
+                window.attributes = window.attributes.apply { screenBrightness = original }
+            }
+            if (active) decor.postDelayed(dim, timeout)
+        }
+        val callback = window.callback
+        window.callback = object : Window.Callback by callback {
+            override fun onWindowFocusChanged(hasFocus: Boolean) {
+                callback.onWindowFocusChanged(hasFocus)
+                reset(hasFocus)
+            }
+
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                reset(decor.hasWindowFocus())
+                return callback.dispatchTouchEvent(event)
+            }
+        }
+        dialog.setOnDismissListener { decor.removeCallbacks(dim) }
     }
 
     /** Detach the observer and dismiss the dialog (the task itself is unaffected). */

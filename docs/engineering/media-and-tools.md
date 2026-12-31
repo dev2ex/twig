@@ -272,6 +272,11 @@ required file exceeds its 4 MiB read limit or its content is unavailable.
 
 ## Terminal to pane navigation
 
+Tap a visible HTTP or HTTPS URL in local or SSH output to open it through Android.
+Tap OSC 8 titles in SSH and Shizuku output to open their HTTP or HTTPS targets directly.
+Soft wraps and scrollback are supported. Other taps retain keyboard handling, and
+applications using mouse tracking keep their input.
+
 Swipe the two-row quick bar horizontally for symbols. The first page keeps slash,
 pipe and hyphen. The symbol page uses backtick, dollar and tilde in those positions.
 Hold a key for its corner symbol. Shift swaps the two actions and stays active across inputs and pages until tapped again.
