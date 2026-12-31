@@ -77,8 +77,10 @@ object ShareDialogs {
             val urls = running.urls()
             val saf = running.safLabel(ctx)
             b.tvAddress.text = if (running.cfg.lan) urls.firstOrNull() ?: running.primaryUrl() else saf
-            running.server?.inviteUrl(b.tvAddress.text.toString())?.let { link ->
-                val code = QRCodeWriter().encode(link, BarcodeFormat.QR_CODE, 0, 0)
+            running.server?.let { server ->
+                val address = b.tvAddress.text.toString()
+                val invite = server.inviteUrl(address)
+                val code = QRCodeWriter().encode(invite ?: address, BarcodeFormat.QR_CODE, 0, 0)
                 val pixels = IntArray(code.width * code.height) { i ->
                     if (code[i % code.width, i / code.width]) 0xff000000.toInt() else -1
                 }
@@ -86,8 +88,10 @@ object ShareDialogs {
                 b.inviteQr.setImageBitmap(bitmap)
                 b.inviteQr.drawable.isFilterBitmap = false
                 b.inviteQr.visibility = View.VISIBLE
-                b.btnInvite.visibility = View.VISIBLE
-                b.btnInvite.setOnClickListener { copyToClipboard(ctx, link, sensitive = true) }
+                if (invite != null) {
+                    b.btnInvite.visibility = View.VISIBLE
+                    b.btnInvite.setOnClickListener { copyToClipboard(ctx, invite, sensitive = true) }
+                }
             }
             if (urls.size > 1) {
                 b.tvAddressMore.visibility = View.VISIBLE

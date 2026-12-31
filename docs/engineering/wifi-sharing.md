@@ -20,6 +20,7 @@ bars), and the shared scope defaults to the green-highlighted
 entry point sits next to the file tree and the location was already chosen before the
 dialog opened. The configuration dialog has a close icon. While sharing is active,
 the status dialog uses a down chevron to dismiss it while sharing continues.
+For LAN sessions without authentication, the QR code contains just the primary URL.
 Password-protected LAN sessions offer a browser invitation on the primary address.
 The status dialog can copy the invitation or display the same URL as a QR code.
 Anyone with the link gets the current share permissions. After Host validation, a
