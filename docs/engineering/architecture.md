@@ -130,12 +130,21 @@ its listing size must still describe the followed stream for copy/resume checks.
 | `:fs-archive-rar` | Read-only RAR4 + RAR5 through junrar, full only |
 | `:fs-archive-unrar5j` | Read-only, single-volume RAR4 + RAR5 through unrar5j, libre only. Supports seekable remote sources, solid entries and encryption. Supports RAR4 PPMd and legacy filters. |
 | `:fs-cloud` | Google Drive, OneDrive, Dropbox, MEGA and MediaFire over HTTPS, no vendor SDKs |
+| `:fs-nfs` | NFSv3/v4 via libnfs |
 | `:fs-network` | `FtpFileSystem` / `SftpFileSystem` (SSHJ) / `WebDavFileSystem` (hand-written PROPFIND) / `S3FileSystem` (hand-written SigV4 + REST) / `JellyfinFileSystem` (Jellyfin + Emby, read-only virtual tree) |
 | `:fs-smb` | `SmbFileSystem` — libsmb2 via NDK/JNI, read/write |
 | `:fs-restic` | Read-only decrypting reader for restic repositories (pure Kotlin) |
 | `:fs-zstd` | zstd JNI: `NativeZstd` (whole-block, restic) + `ZstdInputStream` (streaming, `.zst` archives) |
 | `:git-lite` | Mini git in pure Kotlin (`GitRepo`/`ObjectStore`/`IndexFile`/patience `Diff`) for browsing worktree status and history; worktrees/submodules via `GitLayout` + `WorktreeGitFs` |
 | `:app` | Dual-pane UI, permissions, mutations, viewers, terminal, SAF fallback, WiFi sharing service, website bookmarks and customization |
+
+## Adding a new source
+
+Implement `com.twig.core.FileSystem` in a backend module. Register each instance
+with `FsRegistry.register(fs)` and expose its root in the browser. Give each
+connection a distinct scheme. Reuse the tree and transfer engine, and implement
+optional capabilities for random writes, resumable transfers or server-side
+copies when the backend supports them.
 
 ## SMB authentication
 

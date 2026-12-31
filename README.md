@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/img/logo.png" width="120" alt="">
+  <img src="docs/img/logo-square-256.png" width="96" alt="">
 </p>
 
 <h1 align="center">Twig</h1>
@@ -14,9 +14,17 @@ in one pane and a folder on your phone in the other, then copy just the files yo
 
 If you enjoy Twig or find it useful, consider giving it a ⭐ or sharing it.
 
-**Source version 1.20.1** · Android 7.0+ · [GPL-3.0-only](LICENSE)
+**Source version 1.20.1** · [Release history](docs/release-history.md) · Android 7.0+ · [GPL-3.0-only](LICENSE)
 
-[Download](#download) · [Storage sources](#storage-sources) · [Features](#features) · [Buttons and gestures](docs/buttons-and-gestures.md) · [Building](#building) · [Support](#support)
+**[Download on GitHub](https://github.com/dev2ex/twig/releases/latest)** · **[F-Droid](https://f-droid.org/packages/com.twig.app/)** · [Choose an APK](#download) · [Storage sources](#storage-sources) · [Features](#features) · [Buttons and gestures](docs/buttons-and-gestures.md) · [Building](#building) · [Support](#support)
+
+## Why Twig
+
+- **One tree for all your files.** Expand network shares, cloud drives, archives, restic snapshots and Jellyfin or Emby libraries just like local folders.
+- **Two panes for working across sources.** Browse your NAS alongside your phone. Copy, move, compress or extract files from one pane to the other, or compare folders and sync changes incrementally.
+- **Play media directly from remote storage.** Watch with subtitles, skip intros and credits, resume where you left off or play the next episode automatically. Follow along with synchronised lyrics in the dedicated music player.
+- **Edit and inspect files in place.** Edit large files as text or hex, browse SQLite databases, review Git changes or open a local or SSH terminal in the current directory.
+- **Small and open source.** The arm64-v8a APK for Twig 1.20.0 was just [8.64 MiB](#size). No ads or tracking.
 
 <p align="center">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02-dual-pane.png" width="88%" alt="Dual pane in landscape">
@@ -106,18 +114,9 @@ release tags; updates appear after its build and repository publication steps.
 
 ---
 
-## Why Twig
-
-- **Work across sources.** Compress an SMB folder onto your phone, copy files from a remote archive to FTP, or compare two directories before a one-way sync. Incremental sync keeps extra files at the destination. Mirroring deletes them.
-- **Read on demand.** Restore one file from a restic snapshot with on-device decryption. Resume a video in Jellyfin or Emby and sync playback progress back to the server.
-- **Work where the files are.** Edit large files as text or hex, inspect Git changes locally or over SFTP, and open a terminal in the current directory. Wi-Fi sharing lets a computer browse your connected sources too.
-- **Small download.** The [8.64 MiB](#size) arm64-v8a APK from release 1.20.0 includes the terminal, network storage and media player.
-
----
-
 ## Features
 
-[Storage](#storage-sources) · [Browsing](#browsing) · [Compare](#compare) · [Viewers and player](#viewers-and-player) · [Terminal](#terminal) · [Git](#git) · [Websites](#websites-and-page-customization) · [Wi-Fi sharing](#wi-fi-sharing) · [Security](#security)
+[Storage](#storage-sources) · [Browsing](#browsing) · [Compare](#compare) · [Viewers and player](#viewers-and-player) · [Media servers](#media-servers) · [Terminal](#terminal) · [Git](#git) · [Websites](#websites-and-page-customization) · [Wi-Fi sharing](#wi-fi-sharing) · [Security](#security)
 
 ### Storage sources
 
@@ -227,6 +226,7 @@ The compression dialog remembers the last ZIP, 7z or tar.gz format and Fast / St
   directory to repeat that action across the whole range in display order, including
   both endpoints, in lists or grids. Items outside the range retain their selection.
   Use **Pattern** to select or deselect files and folders by keyword or wildcard.
+- The transfer progress dialog keeps the screen on and dims it when idle. Touch the screen to restore brightness. Dismiss the dialog to restore normal screen timeout while the transfer continues.
 - Choose copy/move destinations directly in the opposite pane. Optionally tap rows to
   toggle selection once items are checked; external multi-file pickers select by tapping.
   Enable the hidden **Duplicate** action to confirm editable copy names; hold it to make
@@ -357,35 +357,42 @@ be selected because they cannot be reopened after a process restart.
 
 ### Viewers and player
 
-[Text and Hex editor guide](docs/large-file-editor.md) · [Music player](#dedicated-music-player) · [Media servers](#media-servers)
+[Large-file text and hex editors](#large-file-text-and-hex-editors) · [Video and audio player](#video-and-audio-player) · [Dedicated music player](#dedicated-music-player) · [Media servers](#media-servers)
 
 Every viewer reads through `FsRegistry`, so local, in-archive and remote files
 all work the same way.
 
 - **EPUB:** read progressively, jump to chapters and see cover thumbnails in the file list.
 - **Animated images:** GIF and animated WebP play in the image viewer on Android 9+.
+- **PDF reader** on the platform renderer: continuous or single-page scrolling,
+  double-tap to crop the page margins away, text selection, and full-text search
+  where the system provides it (Android 15+). Encrypted PDFs can be opened on
+  Android 15+, with the option to remember passwords.
+- Static SVG viewing with sharp zoom. Image viewer with downsampling, horizontal or vertical swipes to switch images,
+  plus a slideshow that starts on the first image found while still scanning. Selection
+  stays in sync with the file pane, shows its count in the viewer, and returning locates
+  the current image in the tree.
+
+#### Large-file text and hex editors
+
 - Text viewer with hand-written syntax highlighting, multiple themes, pinch-to-zoom and
   a Markdown preview mode. Text and Markdown support right-to-left text. Place
   text line numbers on either side or hide them. Markdown preview supports additional HTML tags
   and configurable soft line breaks.
 - **Text encoding** follows the BOM, then strict UTF-8, then your ordered fallback list (GB18030 by default). Reopen a file with a specific encoding to remember that choice, or select Auto to restore detection. Twig saves in the original encoding and asks before switching to UTF-8 if it cannot represent your edits.
-
+- **Large-file editing** includes regex replacement, undo and redo, line jumps, encoding selection and keyboard shortcuts. Text and Hex editors can save changed regions on sources with random writes.
+- **Hex editor** supports virtual scrolling, a draggable scrollbar, offset jumps, byte-range edits and search and replace in text or hex.
 - Writable local and SAF documents and text files open in external editors with save-back
   access. Apps without an edit handler use viewing; Twig’s own network and archive sources
   continue to provide read-only handles.
-- **Large-file editing** includes regex replacement, undo and redo, line jumps, encoding selection and keyboard shortcuts. Text and Hex editors can save changed regions on sources with random writes.
-- **Hex editor** supports virtual scrolling, a draggable scrollbar, offset jumps, byte-range edits and search and replace in text or hex.
-- **PDF reader** on the platform renderer: continuous or single-page scrolling,
-  double-tap to crop the page margins away, text selection, and full-text search
-  where the system provides it (Android 15+). Encrypted PDFs can be opened on
-  Android 15+, with optional password memory
-- Static SVG viewing with sharp zoom. Image viewer with downsampling, horizontal or vertical swipes to switch images,
-  plus a slideshow that starts on the first image found while still scanning. Selection
-  stays in sync with the file pane, shows its count in the viewer, and returning locates
-  the current image in the tree
-- **Video/audio player** (media3 + FFmpeg software decoding) supporting AVI,
+
+[Editor guide](docs/large-file-editor.md)
+
+#### Video and audio player
+
+- **Format support.** Twig uses Media3 and FFmpeg software decoding for AVI,
   M2TS, HDMV audio tracks and PGS subtitles, with two-stage
-  automatic fallback when a system decoder crashes. Seeking in M2TS can be slow
+  automatic fallback when a system decoder crashes. Seeking in M2TS can be slow.
 - **Episode auto-play**: the queue comes from the server on Jellyfin/Emby, and
   from filename numbering (`SxxExx`, `E01`, bare digits) everywhere else. Previous
   and next buttons appear only when a queue could actually be worked out
@@ -461,6 +468,7 @@ here, and `org.json` ships with Android.
   in the selected directory, with multiple sessions and a switcher at the top.
   Root and Shizuku shells have a separate, clearly labelled entry. Local shells
   use a real PTY, supporting interactive terminal programs.
+- Tap HTTP or HTTPS links in local or SSH output. SSH and Shizuku also support tapping OSC 8 link titles to open web pages.
 - **From files to commands and back.** “Open terminal here” starts at the directory
   you are browsing. “Locate current directory” brings the shell's working directory
   back into the file tree, including remote SSH paths when the shell reports its
@@ -635,30 +643,6 @@ Where it goes (compressed entries inside the full `arm64-v8a` APK):
 
 ---
 
-## Modules
-
-[Architecture](docs/engineering/architecture.md) · [Build and release](docs/engineering/build-and-release.md)
-
-Twig uses Kotlin and XML views. Each storage backend implements the same `FileSystem` and `XFile` contract. `CopyEngine` streams files between sources and uses server-side operations within a connection when available.
-
-| Module | Contents |
-|---|---|
-| `:core-fs` | Pure JVM: `XFile` / `FileSystem` / `FsRegistry` / `CopyEngine` |
-| `:fs-local` | `LocalFileSystem` plus `priv/` — the root/Shizuku privileged shell fallback |
-| `:fs-archive` | `ArchiveFileSystem` + zip (read/write, encryption) / 7z / tar / gz·xz·bz2·zst single-stream compression, and `ArchiveWriter` |
-| `:fs-archive-rar` | Read-only RAR via junrar in `full` |
-| `:fs-archive-unrar5j` | Read-only single-volume RAR via unrar5j in `libre` |
-| `:fs-cloud` | Google Drive / Dropbox / OneDrive / MEGA / MediaFire |
-| `:fs-nfs` | NFSv3/v4 · libnfs |
-| `:fs-network` | `FtpFileSystem` / `SftpFileSystem` / `WebDavFileSystem` / `S3FileSystem` / `JellyfinFileSystem` |
-| `:fs-smb` | `SmbFileSystem` — libsmb2 via NDK/JNI; `Smb1FileSystem` — opt-in legacy jcifs-ng backend |
-| `:fs-restic` | restic repository reader (pure Kotlin) |
-| `:fs-zstd` | `NativeZstd` + `ZstdInputStream` — block and streaming zstd decoding via JNI |
-| `:git-lite` | Miniature git in pure Kotlin |
-| `:app` | Dual-pane UI, viewers, terminal, git views, treemap, Wi-Fi sharing, websites and page customization |
-
----
-
 ## Building
 
 versionCode 343 · minSdk 24 · targetSdk 36 · compileSdk 36
@@ -674,67 +658,13 @@ Use JDK 21 and the Android SDK/NDK versions pinned in `app/build.gradle.kts`.
 ./gradlew :app:assembleFullRelease -Planguages=zh   # Chinese translations + default English
 ```
 
-NFS is enabled by default. Use `-PwithNfs=false` to omit the backend and its connection editor.
+NFS is enabled by default. Use `-PwithNfs=false` to omit it. For local testing,
+use the debug APK. Release APKs are unsigned by default without `keystore.properties`.
 
-The package name, version and signing configuration stay the same. Saved NFS
-connections remain in configuration backups when using a build without NFS,
-but their root and connection editor are hidden until NFS is enabled again.
+Run `tools/test-all.sh` for all module tests and the app’s full-release suite.
+Logs are in `build/test-logs/`.
 
-`-Planguages` filters packaged translations for either flavor and build type. Use a
-comma-separated list of Android resource qualifiers, such as `en`, `zh`, `ja`,
-`pt-rBR` or `b+zh+Hant`. Omit it to keep all languages. Default English resources
-always remain as a fallback; this option does not force the app's display language.
-
-By default, release builds are signed only if a `keystore.properties` file exists at the repo
-root (`storeFile` / `storePassword` / `keyAlias` / `keyPassword`). Without it the
-release tasks emit an **unsigned** APK — `app-<flavor>-release-unsigned.apk` —
-rather than falling back to the public Android debug key. Sign it yourself, or use
-a debug build for local testing. To explicitly sign a release build with the debug
-key, set `debugSign=true` in `local.properties` or pass `-PdebugSign=true` (the
-command-line option takes precedence). Published builds should use your own release key.
-
-Tests:
-
-```bash
-tools/test-all.sh
-```
-
-The script runs all module unit tests and the app's full-release suite with JDK 21,
-writing logs to `build/test-logs/` and printing a concise summary. To run individual
-tasks, use `./gradlew :fs-network:test` or `./gradlew :app:testFullReleaseUnitTest`.
-
-To verify that a clean libre rebuild matches the F-Droid recipe, run
-`tools/check-reproducibility.sh` (logs in `build/repro-logs/`).
-
-Notes: build-tools are pinned to 36.1.0; only `arm64-v8a` and `x86_64` ABIs are
-built by default. The opt-in ABI split also builds `armeabi-v7a` APKs.
-R8 is enabled, and JNI entry points for libsmb2 and zstd are kept by name.
-
-For a release rehearsal, run `tools/release.sh` from a clean, committed tree with
-release signing configured. It builds and verifies five APKs (combined full and libre, plus three per-ABI full builds) and generates
-bilingual release notes under `build/release/<version>/`, without tagging or pushing.
-`tools/release.sh --publish` also tags, pushes and creates the GitHub release.
-Both modes build from a fresh detached git checkout, with Gradle build and
-configuration caches and Kotlin incremental compilation disabled. Downloaded
-dependencies remain available; add `--offline` to require cached dependencies.
-
-To rebuild an existing release, run `tools/release.sh --tag v1.16.0` (optionally
-with `--offline`). This uses the tag even if the current checkout has newer or
-uncommitted work. It keeps the original release files and writes the verified
-APKs, notes and source commit to `build/release/1.16.0/rebuild.<suffix>/`.
-Tags that shipped a separate NFS APK still produce it when rebuilt.
-The build checkout stays under `build/release-checkouts/` for inspection, including
-R8 mappings. Builds use this machine's `local.properties` and `keystore.properties`;
-use an absolute `storeFile` path in the latter. Tag rebuilds cannot publish or
-replace remote release assets.
-
-### Adding a new source
-
-1. Create a module `:fs-xxx` implementing `com.twig.core.FileSystem`
-2. Register it at startup: `FsRegistry.register(XxxFileSystem())`
-3. Give the user a way to navigate to `XxxFileSystem.root()`
-
-Reuse the existing browser and transfer engine. Opt in to random writes, resumable transfers and server-side copies where supported.
+[Build options, signing and releases](docs/engineering/build-and-release.md) · [Modules](docs/engineering/architecture.md#modules) · [Adding a source](docs/engineering/architecture.md#adding-a-new-source)
 
 ---
 
@@ -799,143 +729,3 @@ Cryptocurrency donations are welcome at the addresses below:
 | EVM-compatible networks | ETH, USDC, USDT, DOGE | `0x23Ccd95046dda8eE07a485e3A6449cbc42ee8De5` |
 
 Supported EVM networks: Ethereum, Base, Arbitrum and BNB Chain.
-
----
-
-<details>
-<summary><strong>Release history</strong></summary>
-
-- **Phase 1** — `FileSystem`/`XFile` abstraction and `CopyEngine`; local
-  filesystem; dual-pane UI; multi-select, copy, move, mkdir, rename, delete;
-  R8 + resource shrinking + AAB splits.
-- **Phase 1.5 / 1.6** — Text, hex and image viewers through `FsRegistry`; opening
-  files in other apps; copy progress and cancellation; SAF fallback.
-- **Phase 2 / 2.5** — Archive mounting: ZIP read then read/write with GBK
-  detection; 7z and RAR read-only; extraction reuses `CopyEngine`.
-- **Phase 3 / 3.5 / 3.6** — FTP, then SMB via libsmb2, then SFTP via SSHJ and
-  hand-written WebDAV; persistent multi-server connections.
-- **Phase 3.7** — restic repositories, read-only and decrypted, formats v1 and v2.
-- **0.8 / 0.9** — The tree model settled: in-place expansion, expand-to-connect,
-  single pane in portrait and dual pane in landscape, dark theme.
-- **0.12** — Favourites across all sources, connecting on demand.
-- **0.45** — Grid view decoupled from the thumbnail toggle (orthogonal switches).
-- **0.62** — Slideshow: play while still scanning, true index under shuffle,
-  auto-hiding controls.
-- **0.65** — Position restore fixes and recent-locations history; "jump to
-  containing folder" scrolls to the exact row.
-- **0.70** — **Compression**: pack to the opposite pane, zip or 7z, optional
-  move mode, cross-source by construction.
-- **0.73** — Landscape layout rework: toolbar hidden, action column doubled up,
-  path bar shows `type:/server/path`.
-- **0.74** — Group sorting extended to the tree list; fixes for a remembered
-  expansion state and a full-list flicker on selection.
-- **0.77** — Terminal appearance: font import (the criterion is a 0.5em advance),
-  colour schemes, and a pinch-zoom fix. Twig became usable as a file picker.
-- **0.78** — SFTP command shortcuts, runnable in a terminal or silently, pinnable
-  to the home screen.
-- **0.79** — **Local shell terminal** on Termux's native PTY — no bridge threads,
-  no reconnect logic, no resize probing needed.
-- **0.80** — Made the local shell usable: `CmdShims` works around PATH
-  directories being unreadable to the app uid, `SshHome` gives OpenSSH a config
-  with absolute paths, and `.mkshrc` binds prefix history search to the arrow keys.
-- **0.96** — **Wi-Fi sharing**: a hand-written HTTP/1.1 server that also speaks
-  WebDAV, exposing the whole `FsRegistry` — a browser can download a file that
-  lives on SMB or inside an archive.
-- **0.97 / 0.98 / 0.99** — Sharing rework: "all sources" mode filtered by whether
-  a root is actually browsable, name-based path resolution, correct link encoding
-  for non-ASCII paths; a rebuilt web UI with inline preview, sorting and batch
-  operations; entry point moved to the action column.
-- **1.00** — **Archive passwords**: read encrypted zip, 7z and rar, and create
-  AES-256 archives. The zip side is hand-written, because neither
-  commons-compress nor `java.util.zip` can even read encrypted zips.
-- **1.01+** — Appending to an existing zip became a true append (1875 ms → 1 ms on
-  a 100 MB archive); expanding an archive now selects its root as the paste
-  target; **S3-compatible object storage** with hand-written SigV4; privileged
-  access via root and Shizuku, including a privileged terminal built on
-  `bindUserService` with a PTY allocated on the privileged side.
-
-- **1.1** — **Jellyfin and Emby** as a first-class source: the tree mirrors the
-  server's own libraries, playback position syncs back, posters/tags/lyrics/
-  subtitles come from the API instead of from the media file, search uses the
-  server's index, and episodes auto-play. No new dependencies. Episode auto-play
-  also works on ordinary sources by reading the numbering out of filenames, and
-  write actions now disappear on read-only sources instead of failing when tapped.
-- **1.2** — **Directory-compare sync**: incremental or mirror, with the direction pinned
-  to "left" and "right" rather than the active side, and files that are newer on the
-  target confirmed separately. **RAR5** support (junrar 8.1.0 — which also fixed a wrong
-  password being reported as correct), and the `libre` / `full` flavour split that moves
-  junrar into its own module so the F-Droid build is 100% FLOSS. The navigation bar now
-  takes the colour of whatever page sits above it, instead of being a black strip.
-- **1.3** — **Security**: saved credentials encrypted behind a two-layer Keystore key,
-  the master password promoted to an app-wide lock guarding all six entry points,
-  fingerprint unlock, and `.twigbak` config backup written through Twig's own picker
-  (so it can land on SMB or WebDAV). **SD cards and USB drives** as root entries. Row
-  height and text size split into independent preferences and the one-off settings pulled
-  out of the menu into the settings page; adaptive and themed launcher icon; a Terminal
-  entry on the app icon's long-press menu.
-- **1.4** — A document tree granted by another app is named after that app and wears its
-  icon instead of showing a raw document id, and a grant can be handed back from the
-  sidebar.
-- **1.5** — **Go to path** from any root row; favourites and saved comparisons can point
-  inside a document tree; terminal accessory bar polish (hold an arrow to repeat, one
-  shared text size) and the emulator size surviving a screen off/on cycle.
-- **1.6** — **tar, and gz/xz/bz2/zst as single-file compression.** Entries in a tar are read
-  in place by slicing, so an archive nested inside one opens without being unpacked first and
-  video inside it can seek; the single-stream formats mount as a one-entry archive, so
-  `foo.tar.gz` opens to `foo.tar` and expands again — `.tgz`/`.txz`/`.tbz2`/`.tzst` included.
-  Where a container does not record the original size, the size is left blank rather than
-  reading `0 B`.
-- **1.7** — A built-in **PDF reader**: continuous or single-page scrolling, double-tap to
-  crop the page margins away, text selection, and full-text search where the system provides
-  it (Android 15+). **Hex comparison** for pairs that turn out to be binary or too large for
-  the text view. **Split-APK bundles** (`.xapk`, `.apks`, `.apkm`) install through
-  `PackageInstaller`. SMB lists every share when the share name is left blank, and FTP, SFTP
-  and S3 connections can open at a start path. GB18030 replaces GBK in the encoding
-  candidates. Fixes worth naming: AVI audio reframing and B-frame order, 4K network playback
-  exhausting the heap, and git worktrees over SSH.
-- **1.8** — Files can pin their own **home-screen shortcut**, not just directories: pick how
-  it opens — automatic dispatch, as text, as hex, or with one specific app chosen at pin time,
-  since a shortcut can't re-show a resolver on every tap — and the icon reuses an
-  already-cached thumbnail when one exists. The master-password gate only fires when the
-  target actually needs a decrypted secret (server files reconnect through the saved,
-  encrypted credentials; local and SAF files never do). Shortcuts run in their own task, so
-  opening one no longer routes through — or back-navigates into — the main screen.
-- **1.14** — **Website bookmarks** with per-site display controls, scripts, styles,
-  authentication, downloads, page tools and optional background sessions. Website tasks
-  respect the app lock. **Android/data** access through system-supported SAF grants,
-  readable system-directory entries, configurable launcher shortcuts, batch rename with
-  replacement and numbering, multi-file sharing and selection properties. The path bar
-  supports editing by long press or double tap; pane switching and fullscreen cutouts
-  are improved.
-- **1.15** — Local trash, expanded batch-rename operations and templates, and clearer
-  read failures in file comparison. Shared website defaults, temporary web pages, file
-  uploads and per-site screenshot settings. Continue Watching in History, saved progress
-  in video thumbnails and a treemap zoom-reset button.
-- **1.16** — Private space, per-pane root visibility, folder-specific sorting and views
-  with optional inheritance, shared-text saving and a dual-pane destination picker.
-  Background deletion, batch trash recovery, optional bottom toolbar and completion
-  alerts. Series opening/ending skips, music volume swipes and notification exit/timer,
-  per-site capture/location permissions, and idle terminal dimming.
-- **1.16.1** — Transfer retries, resumable writes and skip-failed-item actions; remote
-  sharing with background preparation and reusable files. Selection counts, folder
-  icons and long-press actions for browsing, music and terminals. Fix image zoom
-  opening menus, Back exit confirmation and thumbnail refresh.
-- **1.17** — OLED theme and single/dual panes in either orientation; reorder roots,
-  favorites, websites and actions. Choose copy/move/compression targets in the opposite
-  pane, tune compression levels and 7z name encryption, or save beside sources. Unix
-  properties, permission notation and link targets; M3U/folder playlist imports, static
-  SVG and encrypted PDFs on Android 15+. Configurable Back behavior and subtitles,
-  image selection sync and return positioning, numbered copies/quick renames, and
-  terminal-only command shortcuts. Improve folder counts, trash, pickers, removable
-  storage SAF access and localization; protect compression sources from temporary-output
-  collisions.
-- **1.18** — Pinned branches, ancestor path buttons and automatic tree indentation.
-  In-tree SQLite browsing and queries, GIF and animated WebP playback on Android 9+,
-  on-demand remote RAR reads and initial NFS support.
-- **1.19** — File indexes for offline browsing, instant search and space analysis;
-  SQLite row editing, configurable file actions and Unix metadata editing. Wi-Fi sharing
-  gained folder uploads, and the libre RAR reader switched to unrar5j.
-- **1.20** — Large-file text editing, Hex range edits and selective saves. Active shares became accessible through the Android file picker. Android 16 support, preview search and SFTP login improvements.
-- **1.20.1** — EPUB reading, Wi-Fi share invitations by link or QR code, timestamp editing, hash copying and JPEG EXIF removal with orientation preserved. Improved PDF scrolling, playlists and transfer retries.
-
-</details>

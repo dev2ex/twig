@@ -88,7 +88,7 @@ for an existing release and `--offline` for cached dependencies.
 ## Build environment
 
 - API 36 releases use Gradle 8.13, Android Gradle Plugin 8.13.2 with its bundled
-  R8 8.13.19, and Kotlin 2.3.21. Use JDK 17 for release builds.
+  R8 8.13.19, and Kotlin 2.3.21. The release script looks for JDK 21 by default. Set `TWIG_JAVA_HOME` to override it.
 
 - Install JDK 21 for `:app` JVM tests. Gradle selects it for the test worker so
   Robolectric can run Android 16 (API 36). App compilation still targets Java 17.
@@ -122,3 +122,40 @@ for an existing release and `--offline` for cached dependencies.
   restricts the architectures to build. The stable release script includes the
   separate full-flavor APKs. For a store listing, use the appropriate flavor's
   bundle task to produce an AAB for device-specific delivery.
+
+## Build options
+
+NFS is enabled by default. Use `-PwithNfs=false` to omit the backend and its connection editor.
+
+The package name, version and signing configuration stay the same. Saved NFS
+connections remain in configuration backups when using a build without NFS,
+but their root and connection editor are hidden until NFS is enabled again.
+
+`-Planguages` filters packaged translations for either flavor and build type. Use a
+comma-separated list of Android resource qualifiers, such as `en`, `zh`, `ja`,
+`pt-rBR` or `b+zh+Hant`. Omit it to keep all languages. Default English resources
+always remain as a fallback; this option does not force the app's display language.
+
+The keys in `keystore.properties` are `storeFile`, `storePassword`, `keyAlias`
+and `keyPassword`. Without signing, the release output is
+`app-<flavor>-release-unsigned.apk`.
+
+## Stable releases and rebuilds
+
+For a release rehearsal, run `tools/release.sh` from a clean, committed tree with
+release signing configured. It builds and verifies five APKs (combined full and libre, plus three per-ABI full builds) and generates
+bilingual release notes under `build/release/<version>/`, without tagging or pushing.
+`tools/release.sh --publish` also tags, pushes and creates the GitHub release.
+Both modes build from a fresh detached git checkout, with Gradle build and
+configuration caches and Kotlin incremental compilation disabled. Downloaded
+dependencies remain available; add `--offline` to require cached dependencies.
+
+To rebuild an existing release, run `tools/release.sh --tag v1.16.0` (optionally
+with `--offline`). This uses the tag even if the current checkout has newer or
+uncommitted work. It keeps the original release files and writes the verified
+APKs, notes and source commit to `build/release/1.16.0/rebuild.<suffix>/`.
+Tags that shipped a separate NFS APK still produce it when rebuilt.
+The build checkout stays under `build/release-checkouts/` for inspection, including
+R8 mappings. Builds use this machine's `local.properties` and `keystore.properties`;
+use an absolute `storeFile` path in the latter. Tag rebuilds cannot publish or
+replace remote release assets.

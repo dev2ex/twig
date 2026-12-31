@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/img/logo.png" width="120" alt="">
+  <img src="docs/img/logo-square-256.png" width="96" alt="">
 </p>
 
 <h1 align="center">Twig</h1>
@@ -12,15 +12,23 @@ Twig 是一款轻量的 Android 双面板文件管理器。本地目录、云盘
 
 如果你喜欢 Twig，或它对你有所帮助，欢迎点个 ⭐ 或分享出去。
 
-**源码版本 1.20.1** · Android 7.0 及以上 · [GPL-3.0-only](LICENSE)
+**源码版本 1.20.1** · [版本历史](docs/release-history.zh-CN.md) · Android 7.0 及以上 · [GPL-3.0-only](LICENSE)
 
-[下载](#下载) · [存储来源](#存储来源) · [功能](#功能) · [按钮与手势](docs/buttons-and-gestures.zh-CN.md) · [构建](#构建) · [支持](#支持)
+**[GitHub 下载](https://github.com/dev2ex/twig/releases/latest)** · **[F-Droid](https://f-droid.org/packages/com.twig.app/)** · [安装包选择](#下载) · [存储来源](#存储来源) · [功能](#功能) · [按钮与手势](docs/buttons-and-gestures.zh-CN.md) · [构建](#构建) · [支持](#支持)
+
+## 为什么选择 Twig
+
+- **一棵树，所有文件。** 网络共享、云盘、压缩包、restic 备份快照，甚至 Jellyfin 和 Emby 媒体库，都能像本地目录一样逐层展开。
+- **双面板，跨来源操作。** 一边浏览 NAS，一边整理手机文件。可以从一侧直接复制、移动、压缩或解压到另一侧，也能对比目录并增量同步。
+- **直接播放远程影音。** 看视频时可以切换字幕、跳过片头片尾、断点续播或自动连播下一集。听歌时，独立音乐播放器还能同步显示歌词。
+- **就地编辑与查看。** 用文本或 Hex 编辑器修改大文件，浏览 SQLite 数据库，查看 Git 变更，或在当前目录打开本地或 SSH 终端。
+- **小巧开源。** Twig 1.20.0 的 arm64-v8a 安装包仅 [8.64 MiB](#体积)，无广告、无追踪。
 
 <p align="center">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02-dual-pane.png" width="88%" alt="横屏双面板">
 </p>
 
-| 一棵树,所有来源 | restic 备份,设备上解密 | Jellyfin 媒体库当文件系统 | 占用图 |
+| 一棵树浏览所有来源 | 在设备上解密 restic 备份 | 像浏览文件一样浏览 Jellyfin 媒体库 | 空间占用图 |
 |---|---|---|---|
 | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/01-one-tree.png) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/03-restic-repository.png) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/04-media-server.png) | ![](fastlane/metadata/android/en-US/images/phoneScreenshots/06-space-map.png) |
 
@@ -44,7 +52,7 @@ Twig 是一款轻量的 Android 双面板文件管理器。本地目录、云盘
 
 **来源、外观与快捷方式**
 
-| 文档树按授权的那个应用命名 | 特权访问:root 或 Shizuku | 浅色主题,横屏 | 桌面上的快捷方式 |
+| 文档树按授权的那个应用命名 | 特权访问：root 或 Shizuku | 浅色主题，横屏 | 桌面上的快捷方式 |
 |---|---|---|---|
 | ![](docs/img/screenshots/browse-document-tree.webp) | ![](docs/img/screenshots/settings-elevated-access.webp) | ![](docs/img/screenshots/browse-light-theme.webp) | ![](docs/img/screenshots/shortcuts-home-screen.webp) |
 
@@ -56,7 +64,7 @@ Twig 是一款轻量的 Android 双面板文件管理器。本地目录、云盘
 
 **查看器与对比**
 
-| 文本查看器,手写着色 | Hex 查看器 | 文本对比,逐块合并箭头 | 保存的对比,从那行直接同步 |
+| 文本查看器，手写着色 | Hex 查看器 | 文本对比，逐块合并箭头 | 保存的对比，从那行直接同步 |
 |---|---|---|---|
 | ![](docs/img/screenshots/viewer-text.webp) | ![](docs/img/screenshots/viewer-hex.webp) | ![](docs/img/screenshots/compare-text.webp) | ![](docs/img/screenshots/compare-saved.webp) |
 
@@ -88,13 +96,13 @@ Twig 是一款轻量的 Android 双面板文件管理器。本地目录、云盘
 | `Twig-<版本>-full-arm64-v8a.apk` / `-x86_64.apk` | 只要单一架构、下载更小 |
 | `Twig-<版本>-full-armeabi-v7a.apk` | 32 位 ARM 设备 |
 
-全部用同一把密钥签名,可以互相覆盖安装。证书 SHA-256 为
+全部用同一把密钥签名，可以互相覆盖安装。证书 SHA-256 为
 `196f633e942bf4f32f875b98c8ff181138256ba329a63364e3a39f154c1a5e62`。
 
 **通过 Obtainium 自动更新**：把 `https://github.com/dev2ex/twig` 加进
-[Obtainium](https://github.com/ImranR98/Obtainium)。一个 Release 里有多个 APK,需要在
-*Filter APKs by Regular Expression* 里指定一个,否则 Obtainium 每次都会让你手选、也没法后台更新——
-默认版填 `-full\.apk$`,自由软件版填 `-libre\.apk$`。
+[Obtainium](https://github.com/ImranR98/Obtainium)。一个 Release 里有多个 APK，需要在
+*Filter APKs by Regular Expression* 里指定一个，否则 Obtainium 每次都会让你手选、也没法后台更新——
+默认版填 `-full\.apk$`，自由软件版填 `-libre\.apk$`。
 
 **[从 F-Droid 安装 Twig](https://f-droid.org/packages/com.twig.app/)**：提供 `libre` 版，
 使用 unrar5j 只读访问 RAR，通过可复现构建验证，使用与 GitHub APK 相同的签名密钥。
@@ -102,18 +110,9 @@ F-Droid 自动跟踪正式版标签，完成构建与仓库发布流程后提供
 
 ---
 
-## 为什么是 Twig
-
-- **双面板跨来源操作。** 把 SMB 上的目录打包到手机，或把远程压缩包中的文件直接传到 FTP。对比两个目录后，可选择增量同步或镜像同步（会删除目标端多出的文件）。
-- **按需读取。** 从 restic 快照中恢复单个文件，解密在设备上完成。也可以在 Jellyfin 或 Emby 中继续播放，进度同步回服务器。
-- **就地处理文件。** 用文本或 Hex 编辑器修改大文件，在本地或 SFTP 仓库查看 Git 变更，从当前目录打开终端。通过 Wi-Fi 共享，电脑也能访问已连接的来源。
-- **体积小。** 1.20.0 正式版的 arm64-v8a 单架构 APK 为 [8.64 MiB](#体积)，包含终端、网络存储和媒体播放器。
-
----
-
 ## 功能
 
-[存储来源](#存储来源) · [浏览](#浏览) · [对比](#对比) · [查看器与播放器](#查看器与播放器) · [终端](#终端) · [Git](#git) · [网站](#网站与页面定制) · [WiFi 共享](#wifi-共享) · [安全](#安全)
+[存储来源](#存储来源) · [浏览](#浏览) · [对比](#对比) · [查看器与播放器](#查看器与播放器) · [媒体服务器](#媒体服务器) · [终端](#终端) · [Git](#git) · [网站](#网站与页面定制) · [WiFi 共享](#wifi-共享) · [安全](#安全)
 
 ### 存储来源
 
@@ -189,7 +188,7 @@ F-Droid 自动跟踪正式版标签，完成构建与仓库发布流程后提供
 - **面板入口。** 在显示设置中可分别选择左右面板显示哪些根项目。默认显示私有空间。
 - **保留展开分支：** 点击目录图标可固定该分支，展开其他目录时仍保留；再次点击会收起并取消固定。显示设置也可允许多个分支同时展开，无需逐个固定。
 - **路径按钮：** 点击地址栏展开祖先路径按钮，点击父目录可显示其直接子项。祖先滚出屏幕后，自动树缩进回收横向空间。显示设置可隐藏工具栏或单面板地址栏，也可将地址栏放在文件列表底部。
-- **跳转到路径**:任何根行(服务器、内部存储、可移动卷、文档树、收藏)都能输入一条路径，
+- **跳转到路径**：任何根行(服务器、内部存储、可移动卷、文档树、收藏)都能输入一条路径，
   树逐级展开到那个目录或那个文件所在的行；路上遇到没连的服务器会先连上。
   长按或双击路径栏可编辑当前目录的路径。
 - **长按上级目录按钮**可将屏幕外绿色高亮的当前目录滚回可见位置；如果该行已在屏幕内，
@@ -210,6 +209,7 @@ F-Droid 自动跟踪正式版标签，完成构建与仓库发布流程后提供
   操作栏压缩统一用唯一的最高目录作为包名，保持目录结构时省去包内这一层；从文件长按菜单压缩时，包名取长按的项目。
   勾选或取消勾选起点后，长按同一目录中另一项的勾选框，即可按显示顺序对整段范围重复该动作，
   包含两端，范围外的选择保留；列表与网格均支持。可用「按模式」按关键词或通配符勾选或取消勾选文件和文件夹。
+- 传输进度窗口显示时保持亮屏，闲置后自动调暗，触摸即可恢复亮度。收起窗口后，传输在后台继续，屏幕恢复正常休眠。
 - 复制/移动可直接在对侧面板选择目标。可选在已有勾选时点按行切换选中状态；
   外部多文件选择器支持点按多选。启用默认隐藏的「副本」操作可编辑并确认副本名，长按直接创建编号副本；
   长按「重命名」则按相同规则为原文件编号改名。
@@ -260,8 +260,8 @@ F-Droid 自动跟踪正式版标签，完成构建与仓库发布流程后提供
 - **目录/文件计数**可显示在本地与 SMB 目录下方，默认关闭；日期格式可跟随系统地区，
   或选择固定格式。
 - **属性卡片**内嵌在文件行下方：EXIF、媒体轨道、应用信息、哈希。点击行左侧区域可显示或
-  隐藏属性，左右滑动切换 tab;基本信息先显示，媒体详情在后台加载。多选时可查看汇总大小与数量。
-- **应用检查**位于「属性 → App」:签名证书、Activities、声明的快捷方式、Services、
+  隐藏属性，左右滑动切换 tab；基本信息先显示，媒体详情在后台加载。多选时可查看汇总大小与数量。
+- **应用检查**位于「属性 → App」：签名证书、Activities、声明的快捷方式、Services、
   Receivers 与 Providers。可直接启动允许访问的 Activity 与快捷方式，长按可启动的 Activity
   可添加桌面快捷方式。
 
@@ -269,11 +269,11 @@ F-Droid 自动跟踪正式版标签，完成构建与仓库发布流程后提供
 
 - **分包 APK 直接安装**:`.xapk`、`.apks`、`.apkm` 从包里读出来写进 `PackageInstaller`
   会话，不用再装一个辅助 App。
-- **Twig 可以当文件选择器**,对外接 `GET_CONTENT`,对内替掉 SAF——所以能选到
+- **Twig 可以当文件选择器**，对外接 `GET_CONTENT`，对内替掉 SAF——所以能选到
   SMB 共享里、压缩包里的文件，而系统选择器看不见这些来源。
-- **添加到桌面**:目录和单个文件都能钉一个快捷方式——目录版展开到树里那一行；文件版
+- **添加到桌面**：目录和单个文件都能钉一个快捷方式——目录版展开到树里那一行；文件版
   还能选*怎么打开*(自动识别、文本查看、十六进制查看，或提前选定一个应用，因为快捷方式
-  没法每次点都弹一次应用选择器),图标在已有缓存缩略图时直接用缩略图。跑在独立任务栈里，
+  没法每次点都弹一次应用选择器)，图标在已有缓存缩略图时直接用缩略图。跑在独立任务栈里，
   点开不会经过主界面。
 
 Nova 等启动器的快捷方式／动作选择列表中，还提供 **Twig shortcut** 和
@@ -287,11 +287,11 @@ Nova 等启动器的快捷方式／动作选择列表中，还提供 **Twig shor
 
 ### 对比
 
-- **目录对比**(Beyond Compare 式):两侧逐行对齐，中间一列状态符号；横屏并排，竖屏一次
+- **目录对比**(Beyond Compare 式)：两侧逐行对齐，中间一列状态符号；横屏并排，竖屏一次
   显示一侧但状态列始终在。两侧可以是任意来源，小文件按**内容**比，而不是只看大小与时间。
   大文件也可主动发起完整内容比较；读取失败单独显示为错误，并从同步中排除。
-- **单向同步**方向写死「同步到左侧 / 同步到右侧」,不跟着活动侧走(同步是不可逆的)。
-  默认**增量**:只推源侧独有与两侧不同的，目标侧多余的保留；关掉即**镜像**,多余的一并
+- **单向同步**方向写死「同步到左侧 / 同步到右侧」，不跟着活动侧走(同步是不可逆的)。
+  默认**增量**：只推源侧独有与两侧不同的，目标侧多余的保留；关掉即**镜像**，多余的一并
   删除。目标侧更新的那些单独列出，不勾就不覆盖。
 - **保存的对比**与收藏并排放在树根上，常看的一对点一下就打开，也能直接从那行发起同步。
 - **文本对比**双栏、长行横向同步滚动、逐差异块合并；**图片对比**并排，缩放平移联动。
@@ -302,27 +302,33 @@ Nova 等启动器的快捷方式／动作选择列表中，还提供 **Twig shor
 
 ### 查看器与播放器
 
-[文本与 Hex 编辑器说明](docs/large-file-editor.md) · [独立音乐播放器](#独立音乐播放器) · [媒体服务器](#媒体服务器)
+[大文件文本与 Hex 编辑器](#大文件文本与-hex-编辑器) · [视频与音频播放器](#视频与音频播放器) · [独立音乐播放器](#独立音乐播放器) · [媒体服务器](#媒体服务器)
 
 本地、压缩包内和远程文件共用同一套查看器。
 
 - **EPUB** 支持流式阅读、跳转章节和显示封面缩略图。
 - **动态图片**可在 Android 9 及以上播放 GIF 和动态 WebP。
+- **PDF 阅读器**基于系统渲染器：连续或单页滚动、双击裁掉页边空白、文本选择，
+  系统支持时还有全文搜索(Android 15+)；Android 15+ 可打开加密 PDF，并选择记住密码。
+- 支持静态 SVG 查看与清晰缩放。图片查看器通过降采样降低内存占用，支持左右或上下滑动切换图片；幻灯片边扫边播，找到第一张就先显示。
+  勾选状态与文件面板同步，查看器显示已选数量，返回时定位当前图片。
+
+#### 大文件文本与 Hex 编辑器
 
 - 文本查看器，手写词法着色，多主题，捏合缩放字号，带 Markdown 预览模式。文本和 Markdown 支持从右到左的文字，文本行号可放在任一侧或隐藏；Markdown 预览支持更多 HTML 标签及软换行设置。
 - **文本编码**按 BOM、严格 UTF-8、用户设置的候选编码（默认 GB18030）依次检测。可在菜单里指定编码重新打开，Twig 会记住每个文件的选择。保存时沿用原编码；若有字符无法表示，会先询问是否转为 UTF-8。
-
-- 可写的本地及 SAF 文档、文本文件通过外部编辑器打开时可保存回原文件。应用不支持编辑时回退到查看，
-  Twig 自带网络源及压缩包中的文件对外仍为只读。
 - **大文件编辑**支持正则替换、撤销与重做、跳转行号、切换编码和快捷键。文本与 Hex 编辑器在支持随机写的来源上可只保存改动范围。
 - **Hex 编辑器**支持虚拟滚动、拖动滚动条、跳转偏移、按字节范围编辑，以及文本和十六进制查找替换。
-- **PDF 阅读器**,基于系统渲染器：连续或单页滚动、双击裁掉页边空白、文本选择，
-  系统支持时还有全文搜索(Android 15+)；Android 15+ 可打开加密 PDF，并选择记住密码
-- 支持静态 SVG 查看与清晰缩放。图片查看器(降采样防 OOM),支持左右或上下滑动切换图片；幻灯片边扫边播，找到第一张就先显示。
-  勾选状态与文件面板同步，查看器显示已选数量，返回时定位当前图片
-- **视频/音频播放器**(media3 + FFmpeg 软解),支持 AVI、M2TS、HDMV 音轨与
-  PGS 字幕；系统解码器崩溃时两级自动降级。M2TS 的跳转定位可能较慢
-- **剧集自动连播**:Jellyfin/Emby 的队列由服务端给出，其余来源按文件名里的编号
+- 可写的本地及 SAF 文档、文本文件通过外部编辑器打开时可保存回原文件。应用不支持编辑时回退到查看，
+  Twig 自带网络源及压缩包中的文件对外仍为只读。
+
+[编辑器使用说明](docs/large-file-editor.md)
+
+#### 视频与音频播放器
+
+- **格式支持。** 播放器使用 Media3 和 FFmpeg 软解，支持 AVI、M2TS、HDMV 音轨与
+  PGS 字幕；系统解码器崩溃时两级自动降级。M2TS 的跳转定位可能较慢。
+- **剧集自动连播。** Jellyfin/Emby 的队列由服务端给出，其余来源按文件名里的编号
   (`SxxExx`、`E01`、纯数字)分组。上/下一集按钮只在真的算得出队列时才出现
 - **片头片尾跳过**用于识别为同一系列且至少包含两集的视频，不要求集数编号连续。
   在片头结束处点击片头按钮，或在片尾开始处点击片尾按钮，即可记忆同一系列共用的跳过边界；
@@ -332,7 +338,7 @@ Nova 等启动器的快捷方式／动作选择列表中，还提供 **Twig shor
   可继续播放、从头播放或定位所在目录；移除条目只隐藏记录，保留续播位置。
   打开或跳转后需连续播放十秒才更新进度。
   一集播放完毕后会保留下一集入口，关闭自动播放时也有效。
-- **播放偏好记忆**:手动选择的音轨、字幕与画面缩放方式，可在下一集及重新打开文件时恢复
+- **播放偏好记忆。** 手动选择的音轨、字幕与画面缩放方式，可在下一集及重新打开文件时恢复
 - 设置 → 播放器 → **打开视频时关闭音轨**，可让每次打开的视频或剧集默认不播放音轨，
   不影响纯音频播放。可通过音轨按钮恢复声音；关闭音轨期间不打断其他音乐。
 - **播放操作**支持滑动定位、亮度/音量手势、长按临时加速，可切换音轨及内嵌/外挂字幕。
@@ -355,17 +361,17 @@ Nova 等启动器的快捷方式／动作选择列表中，还提供 **Twig shor
 ### 媒体服务器
 
 一份实现通吃两家——Emby 正是 Jellyfin 当年 fork 的上游，那批端点同源同名——而且
-**零新增依赖**:OkHttp 本来就在,`org.json` 是 Android 运行期自带的。
+**零新增依赖**：OkHttp 本来就在，`org.json` 是 Android 运行期自带的。
 
 - 树按**服务器上实际存在的媒体库**组织，用你自己起的库名，而不是写死的几个类型。
-  电影库点进去直接是所有电影，剧集库是所有剧(只有多季时才分季),音乐库是
+  电影库点进去直接是所有电影，剧集库是所有剧(只有多季时才分季)，音乐库是
   专辑 / 专辑艺术家 / 艺术家 / 文件夹四个分类。
 - **播放进度双向同步。**「继续观看」就是服务器上那份，不是本机另存的一份；而且保持
   服务端给的顺序，不套用你在文件浏览里选的排序。
 - **海报、标签、歌词、外挂字幕全部走 API。** 这些信息若去读媒体文件本身，在网络上
   每首歌要花几秒。「继续观看」用横版剧照，媒体库用竖版海报并按原始比例显示。
-- **搜索走服务端的索引**,所以刮削成中文名的片子，用原名照样搜得到。
-- **设计上只读**:服务端没有上传 API,而 `DELETE /Items/{id}` 删的是媒体库里的真实文件。
+- **搜索走服务端的索引**，所以刮削成中文名的片子，用原名照样搜得到。
+- **设计上只读**：服务端没有上传 API，而 `DELETE /Items/{id}` 删的是媒体库里的真实文件。
 
 ### 终端
 
@@ -375,20 +381,21 @@ Nova 等启动器的快捷方式／动作选择列表中，还提供 **Twig shor
   普通本地 shell 始终使用应用 UID，不会因为 Twig 获得过 root 授权而自动提升权限。
   「新建特权会话」使用设置中当前启用的 Root 或 Shizuku；Shizuku 的实际身份取决于其启动方式，
   root 启动为 UID 0，ADB 启动通常为 UID 2000。
+- 点击本地或 SSH 终端中的 HTTP 或 HTTPS 网址即可打开网页。SSH 和 Shizuku 终端还支持点击 OSC 8 链接标题打开网页。
 - **文件与命令双向跳转。**「在此打开终端」从正在浏览的目录开始；「定位当前目录」将 shell
   的工作目录定位回文件树。SSH shell 提供当前路径时，远程目录也能定位。
 - **适合触屏的附加键。** 两排按键提供 `CTRL`、`ALT`、`SHIFT`、`ESC`、`TAB`、方向键、
-  Home/End、Page Up/Down 及常用 shell 符号。先点 `SHIFT`,再点方向键或 `TAB` 即可发送
+  Home/End、Page Up/Down 及常用 shell 符号。先点 `SHIFT`，再点方向键或 `TAB` 即可发送
   组合键；方向键支持长按连发。
 - **Shift 组合键操作交互式工具。** 例如用 `Shift+←` 打开
   [Codex](https://github.com/openai/codex/blob/main/codex-rs/tui/src/chatwidget/tests/questions_tests.rs)
-  的待回答问题,或用 `Shift+Tab` 切换
+  的待回答问题，或用 `Shift+Tab` 切换
   [Claude Code](https://code.claude.com/docs/en/interactive-mode#general-controls) 的权限模式。
-- **独立管道键 `|`。** 将一条命令的输出交给下一条命令,例如 `ls -l | grep .apk`,
+- **独立管道键 `|`。** 将一条命令的输出交给下一条命令，例如 `ls -l | grep .apk`，
   无需反复切换手机键盘的符号页。过滤日志、搜索输出、组合命令行工具时都经常用到。
 - **软键盘显隐。** 工具栏按钮可随时显示或隐藏 Android 软键盘；点击命令提示符时弹出，
   隐藏光标的程序不会自动唤起。键盘显隐或屏幕旋转时调整终端行列，SSH 远端 PTY 也同步调整。
-- **终端自定义。** 可导入字体及兼容 Termux 的 `colors.properties` 配色,也可使用默认配置;
+- **终端自定义。** 可导入字体及兼容 Termux 的 `colors.properties` 配色，也可使用默认配置；
   双指缩放字号。终端配色独立于应用主题，附加键条也跟随终端配色。
 - **保持亮屏**可让会话持续显示，达到系统闲置超时后降低亮度，操作时恢复原来的亮度。
 - **命令快捷方式**：命令留空可直接在指定位置打开终端；支持 SFTP 目录、服务器和本地目录，在终端里运行或后台执行，
@@ -399,9 +406,9 @@ Nova 等启动器的快捷方式／动作选择列表中，还提供 **Twig shor
 
 - `:git-lite` 从零实现 `GitRepo`、`ObjectStore`、`IndexFile` 与 patience `Diff`
 - 状态与历史视图，双栏 diff 与文本查看器共用着色器；Git 列表显示增删行数
-- 本地仓库直读,SFTP 仓库经远程 `exec git`
-- **worktree 与子模块**处理到位,包括 `gitdir:` 里记的绝对路径在本机不存在的情况
-- 虚拟的**「工作区」节点**列出同一仓库的其他 worktree,点进去就是那条工作区完整的
+- 本地仓库直读，SFTP 仓库经远程 `exec git`
+- **worktree 与子模块**处理到位，包括 `gitdir:` 里记的绝对路径在本机不存在的情况
+- 虚拟的**「工作区」节点**列出同一仓库的其他 worktree，点进去就是那条工作区完整的
   状态/分支/历史视图
 
 ### 网站与页面定制
@@ -466,17 +473,17 @@ Cookie 和原页面保留，已开启的后台运行继续。锁定期间网站�
 
 ### 安全
 
-- 密码、API key、token、私钥口令**加密落盘**:一把随机 256 位 DEK 加密这些字段，DEK 外面
+- 密码、API key、token、私钥口令**加密落盘**：一把随机 256 位 DEK 加密这些字段，DEK 外面
   套硬件 Keystore 密钥(默认，无感)或 scrypt(用户设的主密码)。开关主密码只换「谁包住
-  DEK」,字段密文一个字节都不重写。零新增依赖：scrypt 用的是包里早就有的 Bouncy Castle。
+  DEK」，字段密文一个字节都不重写。零新增依赖：scrypt 用的是包里早就有的 Bouncy Castle。
 - 主密码是**程序锁，各入口都验证**——主界面、「用 Twig 打开」、「复制到此」、文件选择器、
   终端快捷方式、远程命令快捷方式、通过启动器配置的动作和网站任务。菜单里的「锁定」只丢掉
   内存中的密钥，音乐照放、终端还在、共享继续。直接固定的文件桌面快捷方式是例外：本地和
   SAF 文件打开不需要解密任何东西，直接跳过；只有指向服务器的文件才会先解锁，因为重连要
   用到保存的(加密)凭据。
-- **指纹解锁**走平台 `BiometricPrompt`(不引 androidx.biometric,APK 增量为 0),与主密码
+- **指纹解锁**走平台 `BiometricPrompt`(不引 androidx.biometric,APK 增量为 0)，与主密码
   并存；主密码始终是根钥匙。
-- **配置备份**(`.twigbak`):连接、设置与网站书签(含脚本、样式和规则)导出成 JSON,
+- **配置备份**(`.twigbak`)：连接、设置与网站书签(含脚本、样式和规则)导出成 JSON,
   可选用单独的导出密码加密；保存位置走
   Twig 自己的目录选择器——所以能直接存到 SMB / WebDAV / S3。导入是合并不是替换，
   token、host key 与 DEK 一律不导出。网站书签列表按整份恢复，Basic 凭据与 Header 在目标
@@ -516,30 +523,6 @@ Cookie 和原页面保留，已开启的后台运行继续。锁定期间网站�
 
 ---
 
-## 模块
-
-[架构说明](docs/engineering/architecture.md) · [构建与发布](docs/engineering/build-and-release.md)
-
-Twig 使用 Kotlin 和 XML View。各存储来源通过 `FileSystem` 和 `XFile` 提供统一的文件操作接口。`CopyEngine` 在不同来源之间流式传输文件，同一连接内优先使用后端支持的服务端复制或移动。
-
-| 模块 | 内容 |
-|---|---|
-| `:core-fs` | 纯 JVM:`XFile` / `FileSystem` / `FsRegistry` / `CopyEngine` |
-| `:fs-local` | `LocalFileSystem` + `priv/`:root/Shizuku 共用的特权 shell 回落 |
-| `:fs-archive` | `ArchiveFileSystem` + zip(读写、加密)/ 7z / tar / gz·xz·bz2·zst 单文件压缩,以及 `ArchiveWriter` |
-| `:fs-archive-rar` | `full` 版通过 junrar 读取 RAR |
-| `:fs-archive-unrar5j` | `libre` 版通过 unrar5j 读取单卷 RAR |
-| `:fs-cloud` | Google Drive / Dropbox / OneDrive / MEGA / MediaFire |
-| `:fs-nfs` | NFSv3/v4 · libnfs |
-| `:fs-network` | `FtpFileSystem` / `SftpFileSystem` / `WebDavFileSystem` / `S3FileSystem` / `JellyfinFileSystem` |
-| `:fs-smb` | `SmbFileSystem`——libsmb2,经 NDK/JNI;`Smb1FileSystem`——按连接开启的 jcifs-ng 旧协议后端 |
-| `:fs-restic` | restic 仓库读取器(纯 Kotlin) |
-| `:fs-zstd` | `NativeZstd` + `ZstdInputStream`——块解码与流式 zstd 解码,经 JNI |
-| `:git-lite` | 纯 Kotlin 迷你 git |
-| `:app` | 双面板 UI、查看器、终端、Git 视图、占用图、WiFi 共享、网站与页面定制 |
-
----
-
 ## 构建
 
 versionCode 343 · minSdk 24 · targetSdk 36 · compileSdk 36
@@ -547,72 +530,38 @@ versionCode 343 · minSdk 24 · targetSdk 36 · compileSdk 36
 使用 JDK 21 和 `app/build.gradle.kts` 中指定版本的 Android SDK/NDK。
 
 ```bash
-./gradlew :app:assembleFullDebug       # 可安装的 debug APK(带 RAR)
-./gradlew :app:assembleFullRelease     # R8 优化的 release(带 RAR)
-./gradlew :app:assembleLibreRelease    # F-Droid 版(100% 自由软件)
+./gradlew :app:assembleFullDebug       # 可安装的 debug APK（含 RAR）
+./gradlew :app:assembleFullRelease     # R8 优化的 release（含 RAR）
+./gradlew :app:assembleLibreRelease    # F-Droid 版（100% 自由软件）
 ./gradlew :app:bundleLibreRelease     # libre 版上架用 AAB
 ./gradlew :app:assembleFullRelease -PabiSplit=true  # 三个单 ABI APK
 ./gradlew :app:assembleFullRelease -Planguages=zh   # 中文翻译 + 默认英文
 ```
 
-默认启用 NFS。可用 `-PwithNfs=false` 关闭 NFS 后端与连接编辑器。
+默认启用 NFS，可用 `-PwithNfs=false` 关闭。本地测试建议使用 debug 包。未配置 `keystore.properties` 时，release 包默认不签名。
 
-包名、版本和签名配置保持一致。不支持 NFS 的构建仍保留已保存的 NFS 连接及其配置备份，
-但隐藏 NFS 根节点和连接编辑器，换回支持 NFS 的构建即可使用。
+运行 `tools/test-all.sh` 执行所有模块的单元测试及应用的 fullRelease 测试，日志保存在 `build/test-logs/`。
 
-`-Planguages` 限制打包的翻译资源，适用于 full/libre 和 debug/release。
-多个语言用逗号分隔，例如 `-Planguages=zh,en`；使用 Android 资源限定符，
-如 `en`、`zh`、`ja`、`pt-rBR`、`b+zh+Hant`。不传则保留全部语言。
-默认英文资源始终保留，用于缺失翻译时回退；此参数不强制切换界面语言。
-
-默认情况下，release 只有在仓库根存在 `keystore.properties` 时才签名(内含 `storeFile` /
-`storePassword` / `keyAlias` / `keyPassword`)。没有它时产出的是**无签名包**
-`app-<flavor>-release-unsigned.apk`,**不会**回落到公开的 Android debug key。
-自己签,或者本地测试直接用 debug 包。也可在 `local.properties` 设置 `debugSign=true`，
-或传入 `-PdebugSign=true`，显式用 debug key 签名 release；命令行参数优先。
-正式发布应使用项目自己的签名密钥。
-
-测试：
-
-```bash
-./gradlew :core-fs:test :fs-archive:test :fs-network:test :fs-restic:test :git-lite:test
-./gradlew :app:testFullReleaseUnitTest
-```
-
-说明:build-tools 固定 36.1.0;默认构建 `arm64-v8a` 与 `x86_64`。启用 ABI 拆分时还会
-构建 `armeabi-v7a` APK。R8 开启,libsmb2 与 zstd 的 JNI 入口按名 keep。
-
-准备发布时，在已提交且干净的工作区配置正式签名后，运行 `tools/release.sh`。脚本会
-构建并校验五种 APK（full 和 libre 通用包，以及三种按架构拆分的 full 包），在 `build/release/<版本>/` 生成安装包和双语发布说明，不打标签也不推送。
-`tools/release.sh --publish` 还会打标签、推送并创建 GitHub Release。
-重建曾单独提供 NFS 安装包的标签时，仍会生成该安装包。
-
-### 添加存储来源
-
-1. 新建模块 `:fs-xxx`,实现 `com.twig.core.FileSystem`
-2. 启动时注册:`FsRegistry.register(XxxFileSystem())`
-3. 给用户一条导航到 `XxxFileSystem.root()` 的入口
-
-浏览和传输可以复用现有逻辑。根据后端能力接入随机读写、断点续传或服务端复制。
+[构建选项、签名与发布](docs/engineering/build-and-release.md) · [模块说明](docs/engineering/architecture.md#modules) · [添加存储来源](docs/engineering/architecture.md#adding-a-new-source)
 
 ---
 
 ## 许可
 
-Twig 采用 **GPL-3.0-only**,见 [LICENSE](LICENSE)。
+Twig 采用 **GPL-3.0-only**，见 [LICENSE](LICENSE)。
 
-这是继承来的而不是选的:Termux 终端模拟器与 Jellyfin FFmpeg 解码器都是 GPLv3,
+这是继承来的而不是选的：Termux 终端模拟器与 Jellyfin FFmpeg 解码器都是 GPLv3,
 链接它们导致整个应用必须是 GPLv3。
 
 - [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md) —— 与 UnRAR 许可下的 `junrar`
-  链接的附加许可、该许可要求的声明、LGPL 重新链接说明,以及商标保留
+  链接的附加许可、该许可要求的声明、LGPL 重新链接说明，以及商标保留
 - [THIRD_PARTY.md](THIRD_PARTY.md) —— 全部第三方组件及其版本与许可
 
-**商标。** "Twig" 名称与应用图标不在 GPL 授权范围内。代码可以自由 fork 和修改;
-再分发修改版时请更换名称与图标,以免用户误认它来自本项目。
+**商标。** "Twig" 名称与应用图标不在 GPL 授权范围内。代码可以自由 fork 和修改；
+再分发修改版时请更换名称与图标，以免用户误认它来自本项目。
 
-**RAR 声明。** 按 UnRAR 许可的要求:本程序中处理 RAR 的代码不得用于开发与 RAR
-(WinRAR)兼容的压缩器。Twig 只解压 RAR,不实现 RAR 压缩。
+**RAR 声明。** 按 UnRAR 许可的要求：本程序中处理 RAR 的代码不得用于开发与 RAR
+(WinRAR)兼容的压缩器。Twig 只解压 RAR，不实现 RAR 压缩。
 
 ---
 
@@ -621,10 +570,10 @@ Twig 采用 **GPL-3.0-only**,见 [LICENSE](LICENSE)。
 报告问题或提出功能建议时，请参考 [Issue 模板](.github/ISSUE_TEMPLATE/)。
 不同问题或功能请求请分别提交；发布修复后，请验证结果，并在确认解决后自行关闭 Issue。
 
-欢迎贡献代码。请先读 [CLA.md](CLA.md)——很短,不拿走你的版权,并解释了为什么这个项目
+欢迎贡献代码。请先读 [CLA.md](CLA.md)——很短，不拿走你的版权，并解释了为什么这个项目
 需要保留对自研代码另行授权的权利。
 
-签署方式是在 PR 描述里加一行:
+签署方式是在 PR 描述里加一行：
 
 ```
 I have read the CLA (CLA.md) and I agree to its terms.
@@ -632,8 +581,8 @@ I have read the CLA (CLA.md) and I agree to its terms.
 
 通用协作规则和任务索引见 [AGENTS.md](AGENTS.md)，当前实现参考按领域放在
 [docs/engineering/](docs/engineering/)，代价高昂的排错记录拆在
-[docs/lessons/](docs/lessons/) 下,一个领域一个文件。改终端、缩略图、TS 解复用这类
-子系统之前,先读对应那份。
+[docs/lessons/](docs/lessons/) 下，一个领域一个文件。改终端、缩略图、TS 解复用这类
+子系统之前，先读对应那份。
 
 ---
 
@@ -651,103 +600,3 @@ I have read the CLA (CLA.md) and I agree to its terms.
 | EVM 兼容网络 | ETH、USDC、USDT、DOGE | `0x23Ccd95046dda8eE07a485e3A6449cbc42ee8De5` |
 
 EVM 支持 Ethereum、Base、Arbitrum、BNB Chain。
-
----
-
-<details>
-<summary><strong>演进史</strong></summary>
-
-- **Phase 1** —— `FileSystem`/`XFile` 抽象与 `CopyEngine`;本地文件系统;双面板 UI;
-  多选/复制/移动/新建/改名/删除;R8 + 资源裁剪 + AAB 拆分。
-- **Phase 1.5 / 1.6** —— 文本/Hex/图片查看器经 `FsRegistry` 通用;用其他应用打开;
-  复制进度与取消;SAF 回退。
-- **Phase 2 / 2.5** —— 压缩包挂载:ZIP 从只读到读写(GBK 自识别);7z / RAR 只读;
-  解压复用 `CopyEngine`。
-- **Phase 3 / 3.5 / 3.6** —— FTP,然后是 libsmb2 的 SMB,然后是 SSHJ 的 SFTP 与
-  手写 WebDAV;连接持久化与多服务器管理。
-- **Phase 3.7** —— restic 仓库只读解密浏览,支持格式 v1 与 v2。
-- **0.8 / 0.9** —— 树式模型定型:就地展开、展开即连接、竖屏单面板 +
-  横屏双面板、深色主题。
-- **0.12** —— 收藏,覆盖全部来源,按需连接直达。
-- **0.45** —— 网格视图与缩略图开关解耦(正交)。
-- **0.62** —— 幻灯片:边扫边播、随机播放显示真实下标、悬浮栏自动隐藏。
-- **0.65** —— 位置记忆修复 + 最近位置历史;「跳转到所在目录」精确定位到文件行。
-- **0.70** —— **压缩打包**:打包到对侧当前目录,可选 zip/7z 与移动模式,天然跨来源。
-- **0.73** —— 横屏布局重整:隐藏 Toolbar、操作列改双列、路径栏改 `类型:/服务器/路径`。
-- **0.74** —— 分组排序扩展到树式列表;修「展开位置没被记住」与「勾选时整列表闪一下」。
-- **0.77** —— 终端外观三件套:字体导入(判据是 advance 0.5em)、配色、双指缩放修复。
-  Twig 可作文件选择器。
-- **0.78** —— SFTP 命令快捷方式,终端或后台静默执行,可固定到桌面。
-- **0.79** —— **本地 shell 终端**,走 termux 原生 PTY——不需要桥接线程、断线重连、
-  resize 探测那套远程逻辑。
-- **0.80** —— 本地 shell 好用起来:`CmdShims` 绕开「PATH 目录对应用 uid 不可读」,
-  `SshHome` 给 OpenSSH 备好全绝对路径的 config,`.mkshrc` 把前缀搜索历史绑到上下键。
-- **0.96** —— **WiFi 共享**:手写 HTTP/1.1 服务,同一端口兼说 WebDAV,暴露的是整个
-  `FsRegistry`——浏览器能直接下载 SMB 上、甚至压缩包内的文件。
-- **0.97 / 0.98 / 0.99** —— 共享返工:「所有来源」按能否真的浏览来筛、按名字逐级解析
-  路径、修正非 ASCII 路径的链接编码;网页端重做(就地预览、排序、批量操作);
-  入口挪到操作列。
-- **1.00** —— **压缩包密码**:读加密的 zip/7z/rar,创建 AES-256 加密包。zip 那套是
-  手写的——commons-compress 与 `java.util.zip` 对加密 zip 连读都不支持。
-- **1.01+** —— 往已有 zip 里加文件改成真追加(100MB 包实测 1875ms → 1ms);展开压缩包
-  等于选中包根;**S3 兼容对象存储**(手写 SigV4);root / Shizuku 特权访问,含基于
-  `bindUserService`、在特权侧分配 PTY 的特权终端。
-
-- **1.1** —— **Jellyfin 与 Emby** 成为一等来源:树按服务器自己的媒体库组织,播放进度
-  双向同步,海报/标签/歌词/字幕改从 API 拿而不是读媒体文件,搜索走服务端索引,剧集
-  自动连播。零新增依赖。连播对普通来源也可用(按文件名里的编号分组);另外只读来源上
-  的写操作入口现在直接不出现,而不是点下去才报错。
-- **1.2** —— **目录对比同步**:增量或镜像,方向写死左右两项而不跟着活动侧,目标侧更新的
-  那些单独确认。**RAR5** 支持(junrar 升到 8.1.0,顺带修掉「密码错了却说对」);拆出
-  `libre` / `full` 两个 flavor,junrar 单独成模块移出 libre,F-Droid 版 100% 自由软件。
-  导航栏底色跟着当前页面走,底部不再是一道黑边。
-- **1.3** —— **安全**:保存的密码经两层 Keystore 密钥加密落盘;主密码升级为程序锁,六个
-  入口全守;指纹解锁;`.twigbak` 配置备份走 Twig 自己的目录选择器(所以能直接存到
-  SMB / WebDAV)。**SD 卡与 U 盘**在树根上直接给入口。行高与文字大小拆成两档独立偏好,
-  一次调好的项目从菜单收进设置页;自适应图标 + Android 13 主题图标;应用图标长按菜单
-  新增「终端」。
-- **1.4** —— 别的应用授权的文档树按**那个应用**命名并用它的图标,不再显示一长串 document
-  id;授权也能从侧栏交还。
-- **1.5** —— 任意根行都能**跳转到路径**;收藏与保存的对比可以指到文档树里面;终端附加键条
-  打磨(方向键长按连发、整条键条共用一个字号),息屏再亮不再丢掉模拟器尺寸。
-- **1.6** —— **tar,以及 gz/xz/bz2/zst 单文件压缩。** tar 里的条目按偏移切片就地读取,
-  所以里面套着的压缩包不必先解出来就能打开、里面的视频还能 seek;单流格式挂成只有一个
-  条目的包,于是 `foo.tar.gz` 打开是 `foo.tar`,再展开就是 tar,`.tgz`/`.txz`/`.tbz2`/
-  `.tzst` 同理。容器里没记原始大小的,大小显示留空,不再写成 `0 B`。
-- **1.7** —— 内置 **PDF 阅读器**:连续或单页滚动、双击裁掉页边空白、文本选择,系统支持时
-  还有全文搜索(Android 15+)。判定为二进制、或大到文本视图扛不住的那一对,转交 **hex 对比**。
-  **分包 APK**(`.xapk`、`.apks`、`.apkm`)经 `PackageInstaller` 直接安装。SMB 不填共享名即
-  列出全部共享,FTP / SFTP / S3 连接可指定起始路径。文本编码候选里 GB18030 取代 GBK。
-  值得一提的修复:AVI 声音重组帧与 B 帧顺序、4K 网络播放撑爆堆、SSH 上的 git 工作区。
-- **1.8** —— 单个文件也能钉**桌面快捷方式**了,不再只有目录能:可以选怎么打开——自动识别、
-  文本查看、十六进制查看,或者提前选定某个应用(快捷方式没法每次点都弹一次应用选择器);
-  图标在已有缓存缩略图时直接用缩略图。主密码只在目标真的需要解密时才弹——服务器文件要靠
-  保存的加密凭据重连,本地和 SAF 文件从来不需要。快捷方式跑在独立任务栈里,打开不会经过
-  主界面,返回也不会绕回主界面。
-- **1.14** —— **网站书签**支持按网站配置显示、脚本、样式、认证、下载、页面工具及可选后台运行，
-  网站任务遵循应用锁。新增系统允许的 **Android/data SAF 授权**、可读系统目录入口、可配置的
-  启动器快捷方式、支持替换与编号的批量重命名、多文件分享及选中项属性。长按或双击路径栏
-  可编辑路径；改进面板切换与全屏刘海适配。
-- **1.15** —— 本地回收站、更多批量重命名操作与模板、区分文件对比中的读取失败。
-  网站共用默认设置、临时页面、文件上传与独立截图设置；历史记录新增继续观看，
-  视频缩略图显示记忆进度，占用图增加重置缩放按钮。
-- **1.16** —— 私有空间、左右面板独立的根项目显隐、可递归继承的目录排序与视图设置、
-  分享文本保存与双面板目标选择器。后台删除、回收站批量恢复、可选底部工具栏和完成提醒。
-  剧集片头片尾跳过、音乐音量手势与通知退出/计时、网站摄像头/麦克风/位置权限，以及终端闲置调暗。
-- **1.16.1** —— 传输失败重试、断点续传与跳过失败项；远程分享支持后台准备和缓存复用。
-  新增勾选数量、文件夹图标和浏览、音乐、终端长按快捷操作；修复图片缩放误触菜单、
-  返回退出确认和缩略图刷新。
-- **1.17** —— OLED 纯黑主题、横竖屏单／双面板；根项目、收藏、网站和操作按钮排序。
-  复制、移动与压缩可在对侧面板选择目标，新增压缩级别、保存到源目录及可选的 7z 文件名加密。
-  Unix 属性、权限表示方式与符号链接目标；M3U/目录导入播放列表、静态 SVG 和 Android 15+ 加密 PDF。
-  可配置返回键行为和字幕外观；图片勾选同步与返回定位、编号副本/快速改名、空命令终端快捷方式。
-  改进目录计数、回收站、文件选择器、移动存储 SAF 访问与本地化；修复压缩临时输出可能覆盖源文件的问题。
-- **1.18** —— 文件夹分支可固定展开，地址栏新增祖先路径按钮和自动树缩进。
-  SQLite 可在树内浏览和查询，Android 9+ 支持 GIF 与动态 WebP。
-  远程 RAR 可按需读取，并首次支持 NFS。
-- **1.19** —— 文件索引用于离线浏览、即时搜索和空间分析；新增 SQLite 记录编辑、
-  文件操作自定义及 Unix 元数据编辑。Wi-Fi 共享支持上传文件夹，libre RAR 读取器改用 unrar5j。
-- **1.20** —— 新增大文件文本编辑器、Hex 范围编辑和按改动范围保存。Android 文件选择器可访问共享文件。适配 Android 16，改进预览搜索及 SFTP 登录。
-- **1.20.1** —— 新增 EPUB 阅读、WiFi 共享邀请链接与二维码、时间修改、哈希复制，以及保留方向的 JPEG EXIF 清理。改进 PDF 滚动、音乐播放列表和传输重试。
-
-</details>
