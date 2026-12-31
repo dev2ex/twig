@@ -33,6 +33,11 @@
             <TextView style="@style/StripLabel" android:text="@string/action_sort" />
         </LinearLayout>
 
+        <LinearLayout android:id="@+id/as_hidden" style="@style/StripItem" android:visibility="gone">
+            <ImageView android:id="@+id/as_hidden_icon" style="@style/StripIcon"
+                android:src="@drawable/ic_hidden" android:contentDescription="@null" />
+            <TextView style="@style/StripLabel" android:text="@string/settings_show_hidden" />
+        </LinearLayout>
         <LinearLayout android:id="@+id/as_refresh" style="@style/StripItem">
             <ImageView style="@style/StripIcon" android:src="@drawable/ic_refresh"
                 android:contentDescription="@null" />

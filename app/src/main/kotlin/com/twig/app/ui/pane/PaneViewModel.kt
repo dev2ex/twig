@@ -771,6 +771,10 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         resortAll()
     }
 
+    fun refreshHiddenFiles() {
+        if (showHidden != Prefs.showHidden(getApplication())) rebuild()
+    }
+
     fun refreshSortAndView() {
         if (views.refresh()) resortCached()
     }

@@ -20,6 +20,7 @@ object StripItems {
         Item("up", R.id.as_up, R.string.strip_up, R.drawable.ic_parent_directory),
         Item("sort", R.id.as_sort, R.string.action_sort, R.drawable.ic_sort),
         Item("refresh", R.id.as_refresh, R.string.action_refresh, R.drawable.ic_refresh),
+        Item("hidden", R.id.as_hidden, R.string.settings_show_hidden, R.drawable.ic_hidden, visibleByDefault = false),
         Item("new_folder", R.id.as_new_folder, R.string.strip_new_folder, R.drawable.ic_new_folder),
         Item("new_text", R.id.as_new_text, R.string.action_new_text, R.drawable.ic_new_text, visibleByDefault = false),
         Item("copy", R.id.as_copy, R.string.strip_copy, R.drawable.ic_copy),

@@ -1,0 +1,6 @@
+- Remove EXIF metadata from the Image tab in file properties.
+- Scan a QR code to open Wi-Fi shares that require no login.
+- Tap links in the terminal, including OSC 8 links.
+- Add a Show hidden files toggle to the action panel.
+- Dim the screen during idle transfers and remember the last trash checkbox choice for the session.
+- Fix favorites icons and paths, task titles, external app launching and paused music notifications.
