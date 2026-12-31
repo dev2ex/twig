@@ -662,10 +662,10 @@ object Thumbs {
 
     private fun generateAndCache(ctx: Context, file: XFile, key: String): Bitmap? {
         val raw = generate(ctx, file) ?: return null
-        // Image itself is already ≤320: no need to save a separate thumbnail file
-        // (saves disk + avoids a second lossy JPEG pass), hand the decode result
-        // straight to the memory cache.
-        if (OpenFiles.isImage(typed(file)) && maxOf(raw.width, raw.height) <= MAX_EDGE) return raw
+        // Small local images are cheap to reopen. Cache remote ones to avoid another download.
+        if (isLocalImageSource(file) && OpenFiles.isImage(typed(file)) &&
+            maxOf(raw.width, raw.height) <= MAX_EDGE
+        ) return raw
         return scaleTo(raw).also { writeDisk(ctx, key, it) }
     }
 
@@ -755,9 +755,10 @@ object Thumbs {
         decodeSampled { ByteArrayInputStream(bytes) }
     }.getOrNull()
 
+    private fun isLocalImageSource(file: XFile) = file.scheme == "file" || file.scheme == "saf"
+
     private fun genImage(ctx: Context, file: XFile): Bitmap? {
-        val localish = file.scheme == "file" || file.scheme == "saf"
-        if (!localish) {
+        if (!isLocalImageSource(file)) {
             // Network sources: the embedded thumbnail only reads tens of KB of the
             // head, near-zero cost — always try it first. Not constrained by the
             // "prefer embedded thumbnail" toggle (that toggle is the

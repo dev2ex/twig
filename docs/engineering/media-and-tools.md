@@ -298,6 +298,8 @@ Where the directory itself comes from is its own problem, see
 Thumbnails: `Thumbs` (the engine). Two cache layers: an in-memory LruCache and a
 100 MB disk LRU under `cacheDir/thumbs`. Most file thumbnails use the path-independent
 key md5(name:size:mtime), so moving or remounting can reuse them.
+Network images use the disk cache even when the decoded bitmap already fits the
+thumbnail size limit. Only file and SAF images skip the disk write in that case.
 EPUB thumbnails read only the container, package and declared cover image (up to
 8 MiB). EPUB 3 cover-image takes precedence over EPUB 2 cover metadata. Network
 books follow the network thumbnail preference. Missing or unreadable covers
