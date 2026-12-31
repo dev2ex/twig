@@ -21,6 +21,8 @@ import kotlinx.coroutines.withContext
 
 /** One confirmation and execution path for manual deletion from every file viewer. */
 object DeleteUi {
+    private var lastUseTrash = true
+
     internal fun confirmation(context: Context, names: List<String>): AlertDialog.Builder {
         val icon = ContextCompat.getDrawable(context, R.drawable.ic_delete)?.mutate()?.apply {
             setTint(ContextCompat.getColor(context, R.color.menu_icon_danger))
@@ -62,7 +64,7 @@ object DeleteUi {
             val useTrash = if (enabled && plan.any { it.volume != null }) CheckBox(context).apply {
                 id = android.R.id.checkbox
                 text = context.getString(R.string.trash_use)
-                isChecked = true
+                isChecked = lastUseTrash
             } else null
             val content = useTrash?.let { checkbox ->
                 LinearLayout(context).apply {
@@ -79,6 +81,7 @@ object DeleteUi {
                 .setOnDismissListener { onDismiss?.invoke() }
                 .setPositiveButton(R.string.action_delete) { _, _ ->
                     val recycle = useTrash?.isChecked == true
+                    if (useTrash != null) lastUseTrash = recycle
                     runConfirmed(context, scope, Transfers.Work.Delete(plan, recycle), onDeleted, onFinished)
                 }.show()
         }

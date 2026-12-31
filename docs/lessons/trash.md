@@ -53,7 +53,7 @@ ancestors before creating missing parents, too. Disabling trash hides its tree r
 and clears its expansion/current selection, without deleting any recovery data.
 Re-enabling shows the root again and permits recovery. Include trashEnabled in
 Prefs.uiSignature so returning from settings updates both panes. DeleteUi shows
-a checked-by-default Use trash checkbox when enabled and eligible. Deletion dialogs
+a Use trash checkbox when enabled and eligible. It starts checked and remembers the last confirmed choice for the process lifetime. Deletion dialogs
 use a red delete icon/title and only a filename or selected count; toggling the checkbox
 does not expand the copy. The same compact dialog applies to purge/empty actions. Settings explain that recycling
 is limited to directly writable local shared storage, excluding network and
