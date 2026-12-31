@@ -18,6 +18,9 @@ import java.io.OutputStream
  *  - Failures throw [FsException]; don't return null and swallow the error.
  */
 interface FileSystem {
+    /** Long sequential reads with occasional seeks. Editors use openRandom instead. */
+    fun openStreaming(file: XFile): RandomSource = openRandom(file)
+
 
     /** This file system's scheme; must correspond to [XFile.scheme] and be globally unique. */
     val scheme: String

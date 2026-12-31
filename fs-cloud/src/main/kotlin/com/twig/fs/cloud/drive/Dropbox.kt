@@ -148,7 +148,11 @@ class Dropbox(
 
     override fun randomAccessEfficient() = true
 
-    override fun openRandom(file: XFile): com.twig.core.RandomSource = CloudRangeSource(file.size, displayName) { download(file, it) }
+    override fun openRandom(file: XFile): com.twig.core.RandomSource = rangeSource(file, false)
+
+    override fun openStreaming(file: XFile): com.twig.core.RandomSource = rangeSource(file, true)
+
+    private fun rangeSource(file: XFile, playback: Boolean): com.twig.core.RandomSource = CloudRangeSource(file.size, displayName, playback = playback) { download(file, it) }
 
     override fun mkdir(parent: XFile, name: String): XFile {
         val path = child(parent.path, name)

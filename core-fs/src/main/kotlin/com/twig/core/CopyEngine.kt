@@ -697,7 +697,7 @@ object CopyEngine {
     private fun openCopyInput(fs: FileSystem, file: XFile, offset: Long? = null): java.io.InputStream {
         if (fs is CopyReadSource) return fs.openCopyInput(file, offset ?: 0L)
         if (offset == null) return fs.openInput(file)
-        val random = fs.openRandom(file)
+        val random = fs.openStreaming(file)
         return object : java.io.InputStream() {
             private var position: Long = offset
 

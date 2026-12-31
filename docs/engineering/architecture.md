@@ -254,3 +254,12 @@ files.metadata.read, files.metadata.write, files.content.read and files.content.
 Leave the optional app key blank to use the built-in key or enter a custom key. PKCE with offline access supplies the refresh token. The cloud
 connection uses domain `dropbox` and includes the app key in its label to distinguish
 app folders. Uploads above 8 MiB use sequential upload sessions.
+
+### Sequential and sparse reads
+
+Players and checkpointed copies use `openStreaming` for long reads with occasional seeks.
+It defaults to `openRandom`. WebDAV, S3, Jellyfin/Emby and cloud drives reuse a
+continuous response until a seek, while editors use bounded `openRandom` windows
+when supported by the server. MEGA aligns playback seeks to cipher blocks and
+verifies uninterrupted reads from the beginning. A backend with `CopyReadSource`
+controls its own sequential copy requests.

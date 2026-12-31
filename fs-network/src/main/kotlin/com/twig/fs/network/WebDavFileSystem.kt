@@ -1,5 +1,6 @@
 package com.twig.fs.network
 
+import com.twig.core.CopyReadSource
 import com.twig.core.StagedUpload
 import com.twig.core.UploadProgress
 import com.twig.core.FileSystem
@@ -57,7 +58,7 @@ data class DavConfig(
 class WebDavFileSystem(
     private val config: DavConfig,
     override val scheme: String = SCHEME,
-) : FileSystem, StorageSpaceSource, SourcePresentationSource, ServerSideCopy, WriteEntryLookup, FixedLengthUpload, SizedCopySource {
+) : FileSystem, CopyReadSource, StorageSpaceSource, SourcePresentationSource, ServerSideCopy, WriteEntryLookup, FixedLengthUpload, SizedCopySource {
 
     @Volatile private var allSources = false
     override val hasSharedSources: Boolean get() = allSources
@@ -176,12 +177,20 @@ class WebDavFileSystem(
         }
     }
 
-    override fun openInput(file: XFile): InputStream {
+    override fun openInput(file: XFile): InputStream = openCopyInput(file, 0L)
+
+    override fun openCopyInput(file: XFile, offset: Long): InputStream {
+        val get = request(urlOf(file.path)).header("Accept-Encoding", "identity")
+        if (offset > 0) get.header("Range", "bytes=$offset-")
         val started = System.nanoTime()
-        val resp = http.newCall(request(urlOf(file.path)).get().build()).execute()
+        val resp = http.newCall(get.get().build()).execute()
         if (!resp.isSuccessful) {
             resp.close()
             throw FsException("GET failed: HTTP ${resp.code}")
+        }
+        if (offset > 0 && (resp.code != 206 || resp.header("Content-Range")?.startsWith("bytes $offset-") != true)) {
+            resp.close()
+            throw FsException("WebDAV did not resume at byte $offset")
         }
         val body = resp.body ?: run { resp.close(); throw FsException("GET returned no body") }
         return object : FilterInputStream(body.byteStream()) {
@@ -209,7 +218,11 @@ class WebDavFileSystem(
 
     override fun randomAccessEfficient(): Boolean = true // HTTP Range positioned reads
 
-    /** HTTP Range positioned read; the stream-pool logic is identical to S3, see [HttpRangeSource]. */
+    override fun openStreaming(file: XFile): RandomSource = HttpRangeSource(file.size) { position ->
+        http.newCall(request(urlOf(file.path)).header("Range", "bytes=$position-")
+            .header("Accept-Encoding", "identity").get().build()).execute()
+    }
+
     override fun openRandom(file: XFile): RandomSource = HttpRangeSource(file.size) { position, end ->
         http.newCall(
             request(urlOf(file.path)).header("Range", "bytes=$position-$end").header("Accept-Encoding", "identity").get().build(),

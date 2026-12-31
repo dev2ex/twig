@@ -197,6 +197,8 @@ class Mega(
 
     override fun openRandom(file: XFile): RandomSource = download(downloadNode(file)).random()
 
+    override fun openStreaming(file: XFile): RandomSource = download(downloadNode(file)).playback()
+
     private fun wrap(key: ByteArray) = aes(master, "ECB", Cipher.ENCRYPT_MODE).doFinal(key).encode()
 
     private fun attributes(key: ByteArray, metadata: JSONObject): String {
@@ -374,6 +376,53 @@ internal class MegaDownload(
         if (size == 0L) return ByteArrayInputStream(byteArrayOf())
         val cipher = decryptAt(0)
         return MegaInput(CipherInputStream(encrypted(0, size - 1), cipher), key, size)
+    }
+
+    fun playback(): RandomSource = object : RandomSource {
+        private var stream: InputStream? = null
+        private var cursor = 0L
+        private var closed = false
+
+        override fun length() = size
+
+        @Synchronized override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+            if (closed) throw IOException("Source is closed")
+            require(position >= 0 && offset >= 0 && length >= 0 && offset <= buffer.size - length)
+            if (length == 0) return 0
+            if (position >= size) return -1
+            if (stream == null || cursor != position) {
+                release()
+                val start = position - position % 16
+                val input = if (position == 0L) input()
+                    else CipherInputStream(encrypted(start, size - 1), decryptAt(start))
+                stream = input
+                cursor = start
+            }
+            try {
+                while (cursor < position) {
+                    if (stream!!.read() < 0) throw IOException("MEGA: truncated seek")
+                    cursor++
+                }
+                val count = stream!!.read(buffer, offset, length)
+                if (count < 0 && cursor < size) throw IOException("MEGA: truncated stream")
+                if (count > 0) cursor += count
+                return count
+            } catch (e: IOException) {
+                release()
+                throw e
+            }
+        }
+
+        private fun release() {
+            val previous = stream
+            stream = null
+            previous?.close()
+        }
+
+        @Synchronized override fun close() {
+            closed = true
+            release()
+        }
     }
 
     fun random(): RandomSource = object : RandomSource {

@@ -289,9 +289,13 @@ class MediaFire(
     @Volatile private var rangesConfirmed = false
     override fun randomAccessEfficient() = rangesConfirmed
 
-    override fun openRandom(file: XFile): com.twig.core.RandomSource {
+    override fun openRandom(file: XFile): com.twig.core.RandomSource = rangeSource(file, false)
+
+    override fun openStreaming(file: XFile): com.twig.core.RandomSource = rangeSource(file, true)
+
+    private fun rangeSource(file: XFile, playback: Boolean): com.twig.core.RandomSource {
         var link: okhttp3.HttpUrl? = null
-        return CloudRangeSource(file.size, displayName, allowSequentialFallback = true) { range ->
+        return CloudRangeSource(file.size, displayName, allowSequentialFallback = true, playback = playback) { range ->
             var response = download(link ?: directLink(file).also { link = it }, range)
             if (response.code in listOf(401, 403, 404) || response.body!!.contentType()?.subtype == "html") {
                 response.close()

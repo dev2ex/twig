@@ -255,9 +255,13 @@ class GoogleDrive(
 
     override fun randomAccessEfficient() = true
 
-    override fun openRandom(file: XFile): RandomSource {
+    override fun openRandom(file: XFile): RandomSource = rangeSource(file, false)
+
+    override fun openStreaming(file: XFile): RandomSource = rangeSource(file, true)
+
+    private fun rangeSource(file: XFile, playback: Boolean): RandomSource {
         var targetId: String? = null
-        return CloudRangeSource(file.size, displayName) { range ->
+        return CloudRangeSource(file.size, displayName, playback = playback) { range ->
             download(file, range, targetId).also {
                 if (it.code == 206) targetId = it.request.url.pathSegments.last()
             }

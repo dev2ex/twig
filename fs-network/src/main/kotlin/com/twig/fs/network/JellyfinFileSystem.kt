@@ -777,21 +777,21 @@ class JellyfinFileSystem(
         /** Shared across multiple threads (player main read + prefetch thread); overwritten when we fall back. */
         @Volatile private var url: HttpUrl = if (downloadBlocked) streamUrl(id) else downloadUrl(id)
 
-        fun open(position: Long): Response {
-            var resp = exec(request(position))
+        fun open(position: Long, end: Long? = null): Response {
+            var resp = exec(request(position, end))
             // Server forbids download: switch to the playback endpoint. The whole connection only reaches here once (downloadBlocked remembers it)
             if ((resp.code == 403 || resp.code == 404) && !downloadBlocked) {
                 resp.close()
                 downloadBlocked = true
                 url = streamUrl(id)
-                resp = exec(request(position))
+                resp = exec(request(position, end))
             }
             // Token expires mid-playback (server restart) must not look like "this file is broken": re-authenticate and try again
             if (resp.code == 401 && config.apiKey.isEmpty()) {
                 resp.close()
                 synchronized(authLock) { token = ""; uid = "" }
                 ensureAuth()
-                resp = exec(request(position))
+                resp = exec(request(position, end))
             }
             // 416 means "start is out of range"; HttpRangeSource itself recognises this code (normal termination at end of file)
             if (!resp.isSuccessful && resp.code != 416) {
@@ -801,9 +801,11 @@ class JellyfinFileSystem(
             return resp
         }
 
-        private fun request(position: Long) = Request.Builder()
+        private fun request(position: Long, end: Long?) = Request.Builder()
             .url(url)
-            .apply { if (position > 0) header("Range", "bytes=$position-") }
+            .apply {
+                if (end != null || position > 0) header("Range", "bytes=$position-${end ?: ""}")
+            }
             .get()
     }
 
@@ -820,13 +822,18 @@ class JellyfinFileSystem(
         }
     }
 
-    override fun openRandom(file: XFile): RandomSource {
+    override fun openRandom(file: XFile): RandomSource = mediaSource(file, false)
+
+    override fun openStreaming(file: XFile): RandomSource = mediaSource(file, true)
+
+    private fun mediaSource(file: XFile, playback: Boolean): RandomSource {
         // If we already know the size, don't ask again (player/copy pass XFile with size attached); only look it up once otherwise
         val len = if (file.size > 0) file.size else runCatching {
             itemOf(idOf(file)).optJSONArray("MediaSources")?.optJSONObject(0)?.optLong("Size", 0L) ?: 0L
         }.getOrDefault(0L)
         val media = Media(file)
-        return HttpRangeSource(len) { position -> media.open(position) }
+        return if (playback) HttpRangeSource(len) { position -> media.open(position) }
+        else HttpRangeSource(len) { start, end -> media.open(start, end) }
     }
 
     /** HTTP Range — positioned reads are O(1) regardless of position; network video thumbnails and player seek benefit equally. */

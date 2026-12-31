@@ -110,6 +110,33 @@ class WebDavFileSystemTest {
         assertEquals(2, server.requestCount)
     }
 
+    @Test fun copyStreamsFromStartOrResumesAtVerifiedOffset() {
+        val file = fs.resolve("/sample").copy(size = 6)
+        server.enqueue(MockResponse().setBody("abcdef"))
+        assertEquals("abcdef", fs.openCopyInput(file, 0).use { it.reader().readText() })
+        assertEquals(null, server.takeRequest().getHeader("Range"))
+        server.enqueue(MockResponse().setResponseCode(206).addHeader("Content-Range", "bytes 3-5/6").setBody("def"))
+        assertEquals("def", fs.openCopyInput(file, 3).use { it.reader().readText() })
+        assertEquals("bytes=3-", server.takeRequest().getHeader("Range"))
+        server.enqueue(MockResponse().setBody("abcdef"))
+        assertThrows(FsException::class.java) { fs.openCopyInput(file, 3) }
+    }
+
+    @Test fun playbackReusesAnOpenEndedRangeUntilSeek() {
+        server.enqueue(MockResponse().setResponseCode(206).addHeader("Content-Range", "bytes 0-9/10").setBody("0123456789"))
+        server.enqueue(MockResponse().setResponseCode(206).addHeader("Content-Range", "bytes 8-9/10").setBody("89"))
+        fs.openStreaming(fs.resolve("/sample").copy(size = 10)).use { source ->
+            val buffer = ByteArray(1)
+            for (position in listOf(0L, 1L, 8L)) {
+                assertEquals(1, source.readAt(position, buffer, 0, 1))
+                assertEquals(position, buffer[0].toLong() - 48)
+            }
+        }
+        assertEquals(2, server.requestCount)
+        assertEquals("bytes=0-", server.takeRequest().getHeader("Range"))
+        assertEquals("bytes=8-", server.takeRequest().getHeader("Range"))
+    }
+
     @Test fun seeksUseBoundedRangesAndRejectWrongOffsets() {
         server.enqueue(MockResponse().setResponseCode(206).addHeader("Content-Range", "bytes 999999-999999/1000000").setBody("x"))
         server.enqueue(MockResponse().setResponseCode(206).addHeader("Content-Range", "bytes 0-0/1000000").setBody("y"))

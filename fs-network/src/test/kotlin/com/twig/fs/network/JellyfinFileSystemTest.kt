@@ -656,7 +656,7 @@ class JellyfinFileSystemTest {
         val src = f.openRandom(file)
         src.readAt(4, ByteArray(4), 0, 4)
         val ranged = seen.last { it.requestUrl?.encodedPath.orEmpty().endsWith("/Download") }
-        assertEquals("bytes=4-", ranged.getHeader("Range"))
+        assertEquals("bytes=4-10", ranged.getHeader("Range"))
         src.close()
     }
 
@@ -682,7 +682,7 @@ class JellyfinFileSystemTest {
         val f = fs()
         val file = XFile("jellyfin", "/folders/lib1/m1", isDir = false, size = data.size.toLong())
         val buf = ByteArray(16)
-        f.openRandom(file).use { src ->
+        f.openStreaming(file).use { src ->
             // jump around a lot, simulating a user dragging the progress bar
             for (pos in longArrayOf(0, 3000, 100, 2048, 512, 4000)) {
                 assertTrue("readAt($pos) returned no bytes", src.readAt(pos, buf, 0, buf.size) > 0)

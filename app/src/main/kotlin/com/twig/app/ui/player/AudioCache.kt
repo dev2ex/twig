@@ -250,7 +250,7 @@ object AudioCache {
                 }
                 upstream?.let { return it }
             }
-            val up = FsRegistry.of(file).openRandom(file) // connection outside the lock
+            val up = FsRegistry.of(file).openStreaming(file) // connection outside the lock
             val selected = synchronized(state) {
                 if (disposed) null else upstream ?: up.also { upstream = it }
             }
@@ -268,7 +268,7 @@ object AudioCache {
                 if (disposed) throw IllegalStateException("disposed")
                 passthrough?.let { return it }
             }
-            val source = FsRegistry.of(file).openRandom(file)
+            val source = FsRegistry.of(file).openStreaming(file)
             val opened = try { BufferedRandomSource(source) } catch (e: Throwable) {
                 closeLater(source)
                 throw e

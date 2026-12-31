@@ -136,9 +136,13 @@ class OneDrive(
 
     override fun randomAccessEfficient() = true
 
-    override fun openRandom(file: XFile): com.twig.core.RandomSource {
+    override fun openRandom(file: XFile): com.twig.core.RandomSource = rangeSource(file, false)
+
+    override fun openStreaming(file: XFile): com.twig.core.RandomSource = rangeSource(file, true)
+
+    private fun rangeSource(file: XFile, playback: Boolean): com.twig.core.RandomSource {
         var link: String? = null
-        return CloudRangeSource(file.size, displayName) { range ->
+        return CloudRangeSource(file.size, displayName, playback = playback) { range ->
             fun fetch(url: String): Response = client.transport.readWithBackoff(Request.Builder().url(url)
                 .header("Range", range).header("Accept-Encoding", "identity").build())
             // Preauthenticated links are short lived and must never receive the Graph bearer token.

@@ -34,6 +34,24 @@ class MegaRangeTest {
         return MegaDownload(data.size.toLong(), key, http) { links++; "https://download.test/file" }
     }
 
+    @Test fun playbackReusesTheStreamAndSeeksToAnAlignedBlock() {
+        download().playback().use { reader ->
+            val buffer = ByteArray(8192)
+            var pos = 0
+            while (pos < 1500000) {
+                val n = reader.readAt(pos.toLong(), buffer, 0, buffer.size)
+                assertTrue(n > 0)
+                assertArrayEquals(plain.copyOfRange(pos, pos + n), buffer.copyOf(n))
+                pos += n
+            }
+            assertEquals(1, ranges.size)
+            val n = reader.readAt(3333333L, buffer, 0, buffer.size)
+            assertTrue(n > 0)
+            assertArrayEquals(plain.copyOfRange(3333333, 3333333 + n), buffer.copyOf(n))
+            assertEquals(3333328L..plain.lastIndex.toLong(), ranges.last())
+        }
+    }
+
     @Test fun zipTailAndUnalignedSeeksAvoidThePrefix() {
         val buf = ByteArray(36)
         download().random().use { reader ->

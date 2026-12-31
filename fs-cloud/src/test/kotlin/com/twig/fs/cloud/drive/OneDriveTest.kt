@@ -42,6 +42,32 @@ class OneDriveTest {
         assertEquals(listOf("bytes=500000-565535", "bytes=10-65545", "bytes=10-65545"), ranges)
     }
 
+    @Test fun playbackKeepsOneResponseUntilSeek() {
+        val ranges = mutableListOf<String>()
+        val http = fakeCloud { req, res ->
+            when (req.url.host) {
+                "login.microsoftonline.com" -> res.body("""{"access_token":"test","expires_in":3600}""".toResponseBody())
+                "graph.microsoft.com" -> res.body("""{"@microsoft.graph.downloadUrl":"https://download.test/file"}""".toResponseBody())
+                else -> {
+                    val range = req.header("Range")!!
+                    ranges += range
+                    val start = range.substringAfter('=').substringBefore('-').toInt()
+                    res.code(206).header("Content-Range", "bytes $start-9/10")
+                        .body("0123456789".substring(start).toResponseBody())
+                }
+            }
+        }
+        val fs = OneDrive(OneDriveClient("id", http), "one", "refresh", File("."))
+        fs.openStreaming(fs.resolve("/a").copy(size = 10)).use { reader ->
+            val buffer = ByteArray(1)
+            for (pos in listOf(0L, 1L, 8L)) {
+                assertEquals(1, reader.readAt(pos, buffer, 0, 1))
+                assertEquals(pos, buffer[0].toLong() - 48)
+            }
+        }
+        assertEquals(listOf("bytes=0-", "bytes=8-"), ranges)
+    }
+
     @Test fun lostChunkReplyChecksServerBeforeContinuing() {
         val file = File.createTempFile("one", ".tmp")
         try {

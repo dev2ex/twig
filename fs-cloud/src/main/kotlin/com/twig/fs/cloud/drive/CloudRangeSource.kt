@@ -10,6 +10,7 @@ internal class CloudRangeSource(
     private val size: Long,
     private val provider: String,
     private val allowSequentialFallback: Boolean = false,
+    private val playback: Boolean = false,
     private val fetch: (String) -> Response,
 ) : RandomSource {
     private var stream: InputStream? = null
@@ -31,13 +32,13 @@ internal class CloudRangeSource(
             window = if (position == cursor && cursor == endExclusive && cursor > 0)
                 minOf(window * 2, 4 * 1024 * 1024) else 64 * 1024
             val limit = if (size > 0) size else Long.MAX_VALUE
-            val end = position + minOf(limit - position, window.toLong()) - 1
-            val response = fetch("bytes=$position-$end")
+            val end = if (playback) limit - 1 else position + minOf(limit - position, window.toLong()) - 1
+            val response = fetch(if (playback) "bytes=$position-" else "bytes=$position-$end")
             if (response.code == 416) {
                 response.close()
                 return -1
             }
-            if (response.code == 200 && allowSequentialFallback) {
+            if (response.code == 200 && (allowSequentialFallback || playback && position == 0L)) {
                 val input = response.body!!.byteStream()
                 try {
                     var left = position

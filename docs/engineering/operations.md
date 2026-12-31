@@ -364,6 +364,7 @@ and filesystem. Progress advances after the command succeeds and its output is v
 Other cases and existing incomplete files use the regular stream path. Directory transfers
 retain the normal per-entry conflict and metadata handling.
 
+WebDAV downloads use one sequential GET, with an open-ended Range and verified response offset on resume.
 Same-connection WebDAV copies use per-file `COPY` to a unique staging sibling, then
 validate the staged and final paths with depth-zero `PROPFIND` and rename with `MOVE`.
 Progress advances when each file is

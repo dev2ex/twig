@@ -74,7 +74,7 @@ object MediaSources {
     }
 
     private fun playbackRandom(file: XFile, onConnected: (() -> Unit)?): RandomSource {
-        val raw = FsRegistry.of(file).openRandom(file)
+        val raw = FsRegistry.of(file).openStreaming(file)
         val connected = java.util.concurrent.atomic.AtomicBoolean()
         val notifying = object : RandomSource by raw {
             override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {

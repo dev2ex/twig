@@ -199,6 +199,13 @@ class S3FileSystem(
 
     override fun openRandom(file: XFile): RandomSource {
         val l = loc(file)
+        return HttpRangeSource(file.size) { start, end ->
+            rawCall("GET", l.bucket, l.key, headers = mapOf("Range" to "bytes=$start-$end"))
+        }
+    }
+
+    override fun openStreaming(file: XFile): RandomSource {
+        val l = loc(file)
         return HttpRangeSource(file.size) { position ->
             // S3 responds with 416 when the position is out of range; HttpRangeSource recognises this code, so we skip the checked call() here
             rawCall("GET", l.bucket, l.key, headers = mapOf("Range" to "bytes=$position-"))

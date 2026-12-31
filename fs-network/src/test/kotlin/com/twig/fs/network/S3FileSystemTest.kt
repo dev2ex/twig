@@ -251,6 +251,12 @@ class S3FileSystemTest {
         assertEquals(5, src.readAt(5, buf, 0, 5))
         assertEquals("56789", String(buf))
         src.close()
+        assertEquals("bytes=5-9", server.takeRequest().getHeader("Range"))
+
+        server.enqueue(MockResponse().setResponseCode(206).setBody("56789"))
+        fs().openStreaming(XFile("s3", "/a.bin", isDir = false, size = 10)).use {
+            assertEquals(5, it.readAt(5, buf, 0, 5))
+        }
         assertEquals("bytes=5-", server.takeRequest().getHeader("Range"))
     }
 
