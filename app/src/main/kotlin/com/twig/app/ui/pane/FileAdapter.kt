@@ -108,6 +108,7 @@ class FileAdapter(
     private val textSize: Int = density,
     private val onInfo: (PaneViewModel.FileNode) -> Unit = {},
     private val onInfoLongClick: (PaneViewModel.FileNode) -> Unit = {},
+    private val onRemoveExif: (XFile) -> Unit = {},
     private val onDefaultApp: (PaneViewModel.InfoNode) -> Unit = {},
     private val propertiesScope: CoroutineScope? = null,
     /** External multi-file picking always selects rows, regardless of the normal selection preference. */
@@ -186,6 +187,16 @@ class FileAdapter(
     private val thumbDp = intArrayOf(40, 48, 56)[density]
 
     private val nameSp = floatArrayOf(12.5f, 14f, 15.5f)[textSize]
+    private fun bindMetadataIcon(view: android.widget.TextView, res: Int, tint: Int, atEnd: Boolean = false) {
+        val drawable = ContextCompat.getDrawable(view.context, res)!!.mutate()
+        drawable.setTint(tint)
+        val edge = (view.textSize * 1.2f).toInt().coerceAtLeast(1)
+        drawable.setBounds(0, 0, edge, edge)
+        if (atEnd) view.setCompoundDrawablesRelative(null, null, drawable, null)
+        else view.setCompoundDrawablesRelative(drawable, null, null, null)
+        view.compoundDrawablePadding = (view.textSize * 0.25f).toInt()
+    }
+
     private val metaSp = floatArrayOf(10f, 11f, 12f)[textSize]
 
     /** Image edge length (px) for grid cells, back-filled by PaneFragment based on pane width / column count. */
@@ -533,6 +544,10 @@ class FileAdapter(
     private val attachedCountRows = HashSet<VH>()
     private var directoryCountsActive = true
 
+    fun keepExifPreview(file: XFile) {
+        attachedCountRows.forEach { it.keepExifPreview(file) }
+    }
+
     fun setDirectoryCountsActive(active: Boolean) {
         if (directoryCountsActive == active) return
         directoryCountsActive = active
@@ -836,6 +851,7 @@ class FileAdapter(
             b.btnHash.visibility = View.GONE
             b.indexStatus.visibility = View.GONE
             b.defaultApp.visibility = View.GONE
+            b.removeExif.visibility = View.GONE
             b.appGroups.visibility = View.GONE
             b.appGroups.removeAllViews()
             // Persistent spinner for directory stats or the currently selected section's metadata.
@@ -895,6 +911,14 @@ class FileAdapter(
                 }
                 if (sectionIndex == 0 && !node.selection && DefaultApps.supports(node.file)) {
                     bindDefaultApp(node)
+                }
+                if (section.canRemoveExif && !node.selection) {
+                    if (rows.isEmpty()) b.infoBody.visibility = View.GONE
+                    b.removeExif.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp + 1.5f)
+                    bindMetadataIcon(b.removeExif, R.drawable.ic_delete,
+                        ContextCompat.getColor(b.root.context, R.color.menu_icon_danger), atEnd = true)
+                    b.removeExif.visibility = View.VISIBLE
+                    b.removeExif.setOnClickListener { onRemoveExif(node.file) }
                 }
                 if (section.appGroups.isNotEmpty()) renderAppGroups(node, section.appGroups)
             }
@@ -1177,6 +1201,12 @@ class FileAdapter(
     inner class VH(private val b: ItemFileBinding) : RecyclerView.ViewHolder(b.root) {
         private var gitStatsJob: Job? = null
         private var countNode: PaneViewModel.FileNode? = null
+        private var exifPreview: XFile? = null
+
+        fun keepExifPreview(file: XFile) {
+            if (countNode?.file == file && b.icon.thumbnailReady) exifPreview = file
+        }
+
         private var countPosition = RecyclerView.NO_POSITION
         private var resticSubtitle: com.twig.app.ResticLocation? = null
 
@@ -1227,6 +1257,13 @@ class FileAdapter(
             val previousFile = countNode?.file
             countNode = (node as? PaneViewModel.FileNode)?.takeUnless { it.reordering }
             val file = countNode?.file
+            // The card can rebind before the parent listing supplies the new size and mtime.
+            // Keep the visible pixels and height across both binds, never across different paths.
+            val preview = exifPreview
+            val keepPreview = preview != null && file?.scheme == preview.scheme &&
+                file.path == preview.path && !file.isDir && thumbs && b.icon.thumbnailReady &&
+                Thumbs.canThumb(file)
+            if (!keepPreview || file != preview) exifPreview = null
             if (file == null || gitStatsSource(file) == null) {
                 b.gitLineStats.visibility = View.GONE
             } else if (file.scheme != previousFile?.scheme || file.path != previousFile.path ||
@@ -1242,7 +1279,7 @@ class FileAdapter(
             val dpi = ctx.resources.displayMetrics.density
 
             b.root.minimumHeight = (rowH * dpi).toInt()
-            size(b.icon, iconDp, dpi)
+            if (!keepPreview) size(b.icon, iconDp, dpi)
             b.name.clearMatches()
             b.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, nameSp)
             b.meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, metaSp)
@@ -1274,7 +1311,7 @@ class FileAdapter(
             // Reset reusable state
             b.check.setOnLongClickListener(null)
             b.check.isLongClickable = false
-            b.icon.resetThumbnail()
+            if (!keepPreview) b.icon.resetThumbnail()
             b.icon.keptOpen = (node as? PaneViewModel.FileNode)?.keptOpen == true
             b.icon.symbolicLink = (node as? PaneViewModel.FileNode)?.file?.isSymbolicLink == true
             b.icon.tag = null // Cancel any pending thumbnail or website icon.
@@ -1283,7 +1320,7 @@ class FileAdapter(
             b.icon.isClickable = false
             b.icon.setOnLongClickListener(null)
             b.icon.isLongClickable = false
-            b.icon.scaleType = ImageView.ScaleType.FIT_CENTER // thumbnail rows switch to centerCrop when filled in
+            if (!keepPreview) b.icon.scaleType = ImageView.ScaleType.FIT_CENTER
             b.icon.setPadding(0, 0, 0, 0)
             b.icon.clearColorFilter() // some tree icons are tinted temporarily; clear before reuse or it leaks to other rows
             iconVMargin(b.icon, 0)
@@ -1323,7 +1360,7 @@ class FileAdapter(
                 is SqliteSearchNode -> bindSqliteSearch(node)
                 is SqliteTableNode -> bindSqliteTable(node)
                 is SqliteNode -> Unit
-                is PaneViewModel.FileNode -> bindFile(node)
+                is PaneViewModel.FileNode -> bindFile(node, keepPreview)
                 is PaneViewModel.GroupNode -> bindGroup(node)
                 is PaneViewModel.ServerNode -> bindServer(node)
                 is PaneViewModel.ActionNode -> bindAction(node)
@@ -1390,15 +1427,14 @@ class FileAdapter(
                     "conn" -> node.conn?.let(FileIcons::connectionIcon)
                         ?: R.drawable.ic_star // connection was deleted, type unknown
                     "local" -> if (fav.path == com.twig.app.PrivateSpace.directory(ctx).path)
-                        R.drawable.ic_private_space else FileIcons.storageRootIconRes(localDir!!)
+                        R.drawable.ic_private_space else R.drawable.ic_folder
                     else -> R.drawable.ic_folder
                 },
             )
             localDir?.let { dir ->
                 FileIcons.directoryIconRes(dir)?.let { b.icon.setImageResource(it) }
                 val appPackage = com.twig.app.AppPackageFolders.packageOf(dir)
-                    ?: if (com.twig.app.SafFileSystem.isTreeRoot(dir))
-                        com.twig.app.SafFileSystem.providerApp(ctx, dir)?.pkg else null
+                    ?: com.twig.app.SafFileSystem.providerApp(ctx, dir)?.pkg
                 if (appPackage != null) FileIcons.bindApp(b.icon, appPackage)
             }
             setIndicator(node.expanded)
@@ -1484,8 +1520,8 @@ class FileAdapter(
                 count.layoutParams = count.layoutParams.apply { width = ViewGroup.LayoutParams.WRAP_CONTENT }
             }
             b.fileCount.setPaddingRelative((8 * ctx.resources.displayMetrics.density).toInt(), 0, 0, 0)
-            bindMetadataIcon(b.directoryCount, R.drawable.ic_sqlite_rows)
-            bindMetadataIcon(b.fileCount, R.drawable.ic_sqlite_columns)
+            bindMetadataIcon(b.directoryCount, R.drawable.ic_sqlite_rows, b.meta.currentTextColor)
+            bindMetadataIcon(b.fileCount, R.drawable.ic_sqlite_columns, b.meta.currentTextColor)
             b.folderCounts.contentDescription = ctx.getString(R.string.sqlite_grid_description,
                 b.directoryCount.text, state.table.visibleColumns.size)
             b.infoToggle.visibility = View.VISIBLE
@@ -1632,7 +1668,7 @@ class FileAdapter(
             }
         }
 
-        private fun bindFile(node: PaneViewModel.FileNode) {
+        private fun bindFile(node: PaneViewModel.FileNode, keepPreview: Boolean) {
             val compact = (if (node.gridMode >= 0) node.gridMode else gridMode) == 3
             val ctx = b.root.context
             val file = node.file
@@ -1646,7 +1682,7 @@ class FileAdapter(
             file.unixMode?.takeIf { node.depth > 0 && Prefs.unixPermissions(ctx) }?.let { mode ->
                 val octal = Prefs.unixPermissionsOctal(ctx)
                 b.permissions.text = if (octal) UnixPermissions.octal(mode) else UnixPermissions.symbolic(mode)
-                if (octal) bindMetadataIcon(b.permissions, R.drawable.ic_count_permissions)
+                if (octal) bindMetadataIcon(b.permissions, R.drawable.ic_count_permissions, b.meta.currentTextColor)
                 b.permissions.visibility = View.VISIBLE
                 // Count slots already include spacing; the next metadata icon needs no extra gap.
                 b.folderCounts.layoutParams = (b.folderCounts.layoutParams as ViewGroup.MarginLayoutParams).apply {
@@ -1689,6 +1725,10 @@ class FileAdapter(
             val dpi = ctx.resources.displayMetrics.density
             val sharedSourceIcon = if (node.indexBrowse) null else FileIcons.sharedSourceIconRes(file)
             when {
+                keepPreview -> {
+                    if (!compact) iconVMargin(b.icon, dpi.toInt())
+                    Thumbs.bind(b.icon, file, fixedSize = compact, indexed = node.indexBrowse)
+                }
                 // Labeled roots distinguish internal storage, / and removable media.
                 // A picker locked to a server still uses that server's source icon.
                 node.sourceIcon != null -> b.icon.setImageResource(node.sourceIcon)
@@ -1948,18 +1988,11 @@ class FileAdapter(
             }
         }
 
-        private fun bindMetadataIcon(view: android.widget.TextView, res: Int) {
-            val drawable = ContextCompat.getDrawable(b.root.context, res)!!.mutate()
-            drawable.setTint(b.meta.currentTextColor)
-            val edge = (view.textSize * 1.2f).toInt().coerceAtLeast(1)
-            drawable.setBounds(0, 0, edge, edge)
-            view.setCompoundDrawablesRelative(drawable, null, null, null)
-            view.compoundDrawablePadding = (view.textSize * 0.25f).toInt()
-        }
+
 
         private fun setCounts(count: DirectoryCounts.Count) {
             fun bindCount(view: android.widget.TextView, res: Int, number: Int) {
-                bindMetadataIcon(view, res)
+                bindMetadataIcon(view, res, b.meta.currentTextColor)
                 view.text = if (number > 999) "999+" else number.toString()
                 view.visibility = if (number == 0) View.INVISIBLE else View.VISIBLE
             }

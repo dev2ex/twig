@@ -1,6 +1,5 @@
 package com.twig.app.ui
 
-import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -78,7 +77,7 @@ class PdfViewerActivity : TwigActivity() {
 
         b.toolbar.title = name
         b.toolbar.setNavigationOnClickListener { finish() }
-        @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(name))
+        setTaskTitle(name)
 
         commentItem = b.toolbar.menu.add(R.string.action_view_mode).apply {
             setIcon(R.drawable.ic_comment)

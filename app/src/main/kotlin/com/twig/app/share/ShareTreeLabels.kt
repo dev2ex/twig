@@ -6,7 +6,7 @@ import android.provider.DocumentsContract
 import com.twig.app.HistoryEntry
 import com.twig.app.R
 import com.twig.app.SafFileSystem
-import com.twig.app.safReadablePath
+import com.twig.app.safDisplayPath
 import com.twig.core.FsRegistry
 import com.twig.fs.local.LocalFileSystem
 import org.json.JSONObject
@@ -39,7 +39,7 @@ internal object ShareTreeLabels {
                 val connLabel = ShareStore.connLabelOf(ctx, file.scheme)
                 val path = when {
                     connLabel.isNotEmpty() || file.scheme == "file" -> file.path
-                    file.scheme == SafFileSystem.SCHEME -> "saf:" + safReadablePath(file.path)
+                    file.scheme == SafFileSystem.SCHEME -> safDisplayPath(file.path)
                     else -> "${FsRegistry.of(file).displayName} · ${file.path}"
                 }
                 docs.checkActive()

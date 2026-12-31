@@ -37,6 +37,7 @@ object FileInfo {
         val appGroups: List<AppDetails.Group> = emptyList(),
         val loading: Boolean = false,
         val unixEdits: Map<UnixField, Long> = emptyMap(),
+        val canRemoveExif: Boolean = false,
     )
     enum class UnixField(val label: Int) {
         MODIFIED(R.string.info_modified), PERMISSIONS(R.string.info_permissions), UID(R.string.info_uid), GID(R.string.info_gid),
@@ -347,7 +348,11 @@ object FileInfo {
             val ll = FloatArray(2)
             if (ex.getLatLong(ll)) rows += "GPS" to "%.6f, %.6f".format(ll[0], ll[1])
         }
-        return if (rows.isEmpty()) null else Section(s(ctx, R.string.info_section_image), rows)
+        val canRemove = file.scheme == "file" && runCatching {
+            com.twig.app.ui.JpegExif.available(java.io.File(file.path))
+        }.getOrDefault(false)
+        return if (rows.isEmpty() && !canRemove) null else
+            Section(s(ctx, R.string.info_section_image), rows, canRemoveExif = canRemove)
     }
 
     // ---- Audio & Video ----

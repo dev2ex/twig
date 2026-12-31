@@ -1,6 +1,5 @@
 package com.twig.app.ui.player
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -308,7 +307,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         }
         b.toolbar.title = name
         b.toolbar.setNavigationOnClickListener { finish() }
-        @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(name))
+        setTaskTitle(name)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -2113,7 +2112,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         file = next
         resumeFrom = 0
         b.toolbar.title = file.name
-        @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(file.name))
+        setTaskTitle(file.name)
         syncQueueButtons()
         // The previous episode's subtitles must not survive into this one: stale `cues` keep
         // being rendered until the new file is parsed, and they also make `onTracksChanged`

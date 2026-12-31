@@ -1,6 +1,5 @@
 package com.twig.app.ui.compare
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -127,8 +126,7 @@ class CompareActivity : TwigActivity() {
 
         b.toolbar.title = getString(R.string.compare_title)
         b.toolbar.setNavigationOnClickListener { finish() }
-        @Suppress("DEPRECATION")
-        setTaskDescription(ActivityManager.TaskDescription(getString(R.string.compare_title)))
+        setTaskTitle(getString(R.string.compare_title))
 
         b.listLeft.layoutManager = LinearLayoutManager(this)
         b.listRight.layoutManager = LinearLayoutManager(this)

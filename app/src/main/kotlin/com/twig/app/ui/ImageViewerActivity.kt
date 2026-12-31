@@ -1,6 +1,5 @@
 package com.twig.app.ui
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -681,7 +680,7 @@ class ImageViewerActivity : TwigActivity() {
         val f = images.getOrNull(current) ?: return
         updateSelection()
         b.toolbar.title = "${current + 1}/${images.size}  ${f.name}"
-        @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(f.name))
+        setTaskTitle(f.name)
     }
 
     // ---- action menu (long-press image / title bar "more") ----

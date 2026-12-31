@@ -204,6 +204,9 @@ end leaves playback paused until Play.
 PlaylistStore reuses one parsed snapshot while the serialized preference matches.
 Keep favorite checks read-only and defer hidden drawer updates until opening.
 
+Loading a music queue starts an ongoing media notification even when restored paused.
+Quit lists music only during playback and closes the player even when paused.
+
 Network music uses `AudioCache` to share disk blocks between playback, waveform
 reads and prefetch. Entry locks protect state only: remote open/close runs outside
 those locks. Eviction, retention changes and cache clearing invalidate entries and

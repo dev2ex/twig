@@ -1,6 +1,5 @@
 package com.twig.app.ui
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -48,7 +47,7 @@ class GitActivity : TwigActivity() {
         val name = File(path).name
         b.toolbar.title = name
         b.toolbar.setNavigationOnClickListener { finish() }
-        @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription("Git · $name"))
+        setTaskTitle("Git · $name")
 
         b.list.layoutManager = LinearLayoutManager(this)
         b.list.adapter = adapter

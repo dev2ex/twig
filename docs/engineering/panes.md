@@ -351,6 +351,10 @@ and mode, including any special bits the filesystem clears during the change.
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.
 
+The Image tab offers the viewer’s Remove EXIF action below the metadata for
+writable local JPEGs with removable EXIF. After removal, reload the card and
+invalidate cached or in-flight hashes.
+
 The Basic tab's Default app row shows the effective Twig or Android opener and
 opens a two-tab picker. Matching type lists the built-in opener first, when available,
 then external handlers for the file's open MIME. All types queries external handlers

@@ -2479,6 +2479,7 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleInfo(file: XFile) = properties.toggleInfo(file)
+    internal fun exifRemoved(file: XFile) = properties.exifRemoved(file)
     internal suspend fun saveUnixField(file: XFile, field: com.twig.app.FileInfo.UnixField, value: Long) =
         properties.saveUnixField(file, field, value)
     fun updateInfoStats(node: InfoNode, forceLive: Boolean = false, selected: com.twig.app.index.IndexSelection? = null) =

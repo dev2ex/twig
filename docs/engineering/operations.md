@@ -102,6 +102,8 @@ Outgoing opens use `ACTION_VIEW` so readers remain visible even when editors are
 installed. Writable local/SAF documents and text retain write permission to the
 original; SAF uses its original document URI. The forced chooser and shortcut app
 list also include edit-only components once, dispatched with `ACTION_EDIT`.
+Outgoing file opens request `FLAG_ACTIVITY_NEW_TASK` on the chooser's payload
+and explicit external targets so users can switch back to Twig while editing.
 Network/archive and other read-only handoffs do not offer edit-only targets.
 Plain shared text uses the same destination picker with an editable filename and
 UTF-8 bytes carried by `ShareSourceFileSystem` as an internal data URI. Incoming

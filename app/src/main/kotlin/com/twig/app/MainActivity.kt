@@ -288,6 +288,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) AppTheme.shuffleOnLaunch(this)
         super.onCreate(savedInstanceState)
+        setTaskTitle(getString(R.string.app_name))
         registerBackHandler { handleBack() }
         safFromVolume = savedInstanceState?.getBoolean("safFromVolume") ?: false
         if (Prefs.rememberLocation(this)) activeIndex = Prefs.activePane(this)

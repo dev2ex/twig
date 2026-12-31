@@ -53,13 +53,13 @@ fun favoriteDisplayName(fav: Favorite, conn: SavedConnection?): String =
 /** Favourite subtitle: full address for ordinary sources, repository/snapshot context for restic. */
 fun favoriteFullPath(fav: Favorite, conn: SavedConnection?): String = when (fav.kind) {
     "restic" -> resticLocation(fav, conn).compact()
-    "saf" -> "saf:" + safReadablePath(fav.path)
+    "saf" -> safDisplayPath(fav.path)
     else -> formatRawLocationPath(fav.connLabel, fav.path, conn)
 }
 
 /**
  * The human-readable half of a document URI: the document id after `/document/`, decoded
- * to something like `primary:DCIM/Photos`. Laying out the entire URI under a favourite
+ * to something like `saf://primary:DCIM/Photos`. Laying out the entire URI under a favourite
  * row is long and information-free, while the document id precisely names "which card,
  * which directory". Falls back to the URI as-is when the shape isn't recognised
  * (third-party providers' custom ids).
@@ -68,8 +68,10 @@ fun favoriteFullPath(fav: Favorite, conn: SavedConnection?): String = when (fav.
  * the S3 lesson), but in document ids `+` is a literal plus sign, so directories whose
  * name contains '+' would get corrupted.
  */
-internal fun safReadablePath(uri: String): String =
-    percentDecode(uri.substringAfterLast("/document/", "").ifEmpty { uri })
+internal fun safDisplayPath(uri: String): String {
+    val id = uri.substringAfterLast("/document/", "").ifEmpty { uri }
+    return "saf://" + percentDecode(id).trimStart('/')
+}
 
 /** Decode only `%XX` (UTF-8 byte grouping), leave `+` alone. */
 private fun percentDecode(s: String): String {

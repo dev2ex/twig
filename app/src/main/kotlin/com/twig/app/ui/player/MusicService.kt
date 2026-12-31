@@ -214,7 +214,7 @@ class MusicService : Service() {
             .setContentText(track?.artist ?: "")
             .setContentIntent(contentIntent)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setOngoing(playing)
+            .setOngoing(true)
             .setOnlyAlertOnce(true)
             // Native header timer; SystemUI owns ticking and decides whether to display it.
             .setWhen(if (playing) System.currentTimeMillis() - MusicEngine.positionMs().coerceAtLeast(0L) else 0L)
