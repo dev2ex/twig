@@ -28,7 +28,7 @@ class MediaFire(
     private val cache: File,
     private val client: OkHttpClient = mediaHttp,
     private val waitForRetry: (Int, String?) -> Unit = ::backoff
-) : FileSystem, StorageSpaceSource {
+) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy {
     companion object {
         private const val SITE = "https://www.mediafire.com"
 
@@ -327,6 +327,39 @@ class MediaFire(
 
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 
+    override fun copyToPartial(source: XFile, partial: XFile, offset: Long,
+        checkCancelled: () -> Unit, onIndeterminate: () -> Unit, onBytes: (Long) -> Unit): Boolean {
+        if (offset != 0L || source.isDir || source.scheme != scheme || partial.scheme != scheme) return false
+        val entry = required(source.path)
+        if (entry.file.isDir || entry.hash.length != 64) return false
+        val parent = directory(partial.parentPath)
+        destination(parent.file, partial.name, children(parent))
+        checkCancelled()
+        onIndeterminate()
+        instantCopy(parent, partial, entry.hash, entry.file.size, uploadToken())
+        return true
+    }
+
+    private fun uploadToken() = api("user/get_action_token", "type" to "upload", "lifespan" to "1440")
+        .getString("action_token")
+
+    private fun instantCopy(parent: Entry, file: XFile, hash: String, size: Long, action: String) {
+        val instant = checked("upload/instant", request("upload/instant", action, arrayOf(
+            "folder_key" to parent.id, "filename" to file.name, "hash" to hash,
+            "size" to size.toString(), "action_on_duplicate" to "skip"
+        )))
+        verifyUpload(parent, file, hash, size, instant.getString("quickkey"))
+    }
+
+    private fun verifyUpload(parent: Entry, file: XFile, hash: String, size: Long, id: String) {
+        changed()
+        val stored = children(parent).find { it.file.path == file.path }
+            ?: throw java.io.FileNotFoundException(file.path)
+        if (id.isBlank() || stored.id != id || stored.file.isDir || stored.file.size != size ||
+            (stored.hash.isNotBlank() && !stored.hash.equals(hash, true)))
+            throw IOException("MediaFire upload mismatch")
+    }
+
     private fun upload(temp: File, file: XFile, progress: (Long) -> Unit) {
         val parent = directory(requireNotNull(parentOf(file)).path)
         destination(parent.file, file.name, children(parent))
@@ -341,22 +374,12 @@ class MediaFire(
         }
         val hash = digest.digest().hex()
         val size = temp.length()
-        val action = api("user/get_action_token", "type" to "upload", "lifespan" to "1440")
-            .getString("action_token")
+        val action = uploadToken()
         fun checkUpload() = checked("upload/check", request("upload/check", action, arrayOf(
             "filename" to file.name, "size" to size.toString(), "hash" to hash,
             "folder_key" to parent.id, "resumable" to "yes"
         )))
         val check = checkUpload()
-        fun verifyUpload(id: String) {
-            changed()
-            val stored = children(parent).find { it.file.path == file.path }
-                ?: throw java.io.FileNotFoundException(file.path)
-            if (id.isBlank() || stored.id != id || stored.file.isDir || stored.file.size != size ||
-                (stored.hash.isNotBlank() && !stored.hash.equals(hash, true)))
-                throw IOException("MediaFire upload mismatch")
-        }
-
         if (check.optString("hash_exists") == "yes" && check.optString("in_account") == "yes") {
             val existing = children(parent).find { it.file.path == file.path }
             if (existing != null) {
@@ -366,11 +389,7 @@ class MediaFire(
                 return
             }
             // A matching hash elsewhere still needs a separate entry in this folder.
-            val instant = checked("upload/instant", request("upload/instant", action, arrayOf(
-                "folder_key" to parent.id, "filename" to file.name, "hash" to hash,
-                "size" to size.toString(), "action_on_duplicate" to "skip"
-            )))
-            verifyUpload(instant.getString("quickkey"))
+            instantCopy(parent, file, hash, size, action)
             return
         }
         // A new upload can have only the unit layout. The server issues its key on POST.
@@ -428,7 +447,7 @@ class MediaFire(
             if (state.optString("hash_exists") == "yes" && state.optString("in_account") == "yes") {
                 val stored = children(parent).find { it.file.path == file.path }
                 if (stored != null && stored.hash.equals(hash, true)) {
-                    verifyUpload(stored.id)
+                    verifyUpload(parent, file, hash, size, stored.id)
                     return
                 }
             }
@@ -447,7 +466,7 @@ class MediaFire(
             if (poll.optInt("error") != 0) throw IOException("MediaFire upload: ${poll.optString("error")}")
             val id = poll.optString("quickkey")
             if (id.isNotBlank()) {
-                verifyUpload(id)
+                verifyUpload(parent, file, hash, size, id)
                 return
             }
             if (it < 59) Thread.sleep(if (it == 0) 250L else 1000L)

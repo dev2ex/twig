@@ -82,6 +82,38 @@ class MediaFireTest {
         assertEquals(1, links)
     }
 
+    @Test fun serverCopyUsesTheSourceHashWithoutDownloading() {
+        val hash = "ab".repeat(32)
+        var copied = false
+        val client = fakeCloud { req, res ->
+            val result = when (req.url.encodedPath.substringAfter("/1.5/")) {
+                "folder/get_content.php" -> {
+                    val form = req.body as FormBody
+                    val type = (0 until form.size).associate { form.name(it) to form.value(it) }.getValue("content_type")
+                    val files = if (copied) listOf("source", "tmp") else listOf("source")
+                    val items = if (type == "folders") "" else files.joinToString(",") {
+                        """{"filename":"$it","quickkey":"$it","size":"18","hash":"$hash"}"""
+                    }
+                    """"folder_content":{"$type":[$items],"more_chunks":"no"}"""
+                }
+                "user/get_action_token.php" -> """"action_token":"test""""
+                "upload/instant.php" -> {
+                    val form = req.body as FormBody
+                    val fields = (0 until form.size).associate { form.name(it) to form.value(it) }
+                    assertEquals(hash, fields["hash"])
+                    assertEquals("tmp", fields["filename"])
+                    copied = true
+                    """"quickkey":"tmp""""
+                }
+                else -> error("Unexpected request")
+            }
+            res.body("""{"response":{"result":"Success",$result}}""".toResponseBody())
+        }
+        val fs = MediaFire("test", """{"cookies":"test","session":"test","agent":"test"}""", cache.root, client)
+        assertTrue(fs.copyToPartial(fs.resolve("/source"), fs.resolve("/tmp"), 0, {}, {}, {}))
+        assertTrue(copied)
+    }
+
     @Test fun lostReplyChecksBitmapBeforeSendingAnotherUnit() = upload("key", true)
 
     @Test fun uploadSkipsCompletedUnitsAndChecksDestination() = upload("key")
