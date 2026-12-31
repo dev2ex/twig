@@ -5,7 +5,8 @@ import java.io.FileOutputStream
 
 /** In-memory capability scoped to one task. Bind it to the exact staged bytes and destination. */
 class UploadSession {
-    private var identity: String? = null
+    private var destination: String? = null
+    private var fingerprint: ByteArray? = null
     var token: String? = null
     var offset = 0L
 
@@ -15,11 +16,10 @@ class UploadSession {
     }
 
     internal fun bind(target: String, digest: ByteArray) {
-        val next = target + ":" + digest.contentToString()
-        if (identity != next) reset()
-        identity = next
+        if (destination != target || !digest.contentEquals(fingerprint)) reset()
+        destination = target
+        fingerprint = digest
     }
-
 }
 
 /** Keep cache writes separate from the network phase. A failed producer must not publish its prefix. */
@@ -33,8 +33,21 @@ class StagedUpload(
 
     override var onUpload: ((Long, Long) -> Unit)? = null
     internal var session: UploadSession? = null
+    private val digest = if (target.isEmpty()) null else java.security.MessageDigest.getInstance("SHA-256")
     private var closed = false
     private var aborted = false
+
+    override fun write(data: ByteArray) = write(data, 0, data.size)
+
+    override fun write(data: ByteArray, off: Int, len: Int) {
+        super.write(data, off, len)
+        if (session != null) digest?.update(data, off, len)
+    }
+
+    override fun write(value: Int) {
+        super.write(value)
+        if (session != null) digest?.update(value.toByte())
+    }
 
     fun abort() { aborted = true }
 
@@ -47,18 +60,7 @@ class StagedUpload(
             val size = temp.length()
             onUpload?.invoke(0, size)
             val state = session ?: UploadSession()
-            if (target.isNotEmpty() && session != null) {
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                temp.inputStream().use { input ->
-                    val buffer = ByteArray(128 * 1024)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        digest.update(buffer, 0, n)
-                    }
-                }
-                state.bind(target, digest.digest())
-            }
+            if (digest != null && session != null) state.bind(target, digest.digest())
             send(temp, { sent -> onUpload?.invoke(sent, size) }, state)
             state.reset()
             onUpload?.invoke(size, size)

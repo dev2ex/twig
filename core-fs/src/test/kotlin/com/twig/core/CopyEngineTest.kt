@@ -637,6 +637,34 @@ class CopyEngineTest {
         assertArrayEquals(bytes, target.toByteArray())
     }
 
+    @Test fun manualRetryKeepsSessionOnlyForIdenticalStagedContent() {
+        val source = MemFs("session-source")
+        val storage = MemFs("session-destination")
+        val seen = mutableListOf<String?>()
+        val target = object : FileSystem by storage {
+            override fun openOutput(file: XFile, append: Boolean): OutputStream =
+                StagedUpload(java.io.File.createTempFile("session", ".tmp"), file.toUri()) { tmp, _, state ->
+                    seen += state.token
+                    if (seen.size < 3) {
+                        state.token = "resume"
+                        throw FsException("offline")
+                    }
+                    storage.put(file.path, tmp.readText())
+                }
+        }
+        FsRegistry.register(source)
+        FsRegistry.register(target)
+        source.put("/item", "first", 123)
+        val checkpoint = TransferCheckpoint()
+        fun transfer() = CopyEngine.transfer(listOf(source.resolve("/item")), target.root(), false, checkpoint = checkpoint)
+        repeat(2) { assertThrows(FsException::class.java) { transfer() } }
+        source.put("/item", "other", 123)
+        transfer()
+        assertEquals(listOf(null, "resume", null), seen)
+        assertEquals("other", storage.text("/item"))
+        assertTrue(checkpoint.uploads.isEmpty())
+    }
+
     @Test fun deferredUploadCountsOnlyNetworkOffsetsAndIgnoresReplays() {
         val events = mutableListOf<String>()
         val totals = mutableListOf<Long>()

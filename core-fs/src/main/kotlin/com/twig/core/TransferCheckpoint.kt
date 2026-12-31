@@ -79,6 +79,7 @@ class TransferCheckpoint {
 
     fun complete(key: String, target: XFile? = null) {
         if (target != null) outputs[key] = target
+        uploads.remove(key)
         completed.add(key)
     }
 
