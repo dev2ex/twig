@@ -52,7 +52,7 @@ class OneDrive(
     override val scheme: String,
     private var refresh: String,
     private val cache: File
-) : FileSystem, StorageSpaceSource {
+) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy {
     @Volatile private var space: StorageSpace? = null
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
 
@@ -164,6 +164,52 @@ class OneDrive(
     private fun child(parent: String, name: String): String {
         require(name.isNotEmpty() && '/' !in name && name != "." && name != "..")
         return parent.trimEnd('/') + "/" + name
+    }
+
+    private fun destination(parent: String, name: String): JSONObject {
+        child(parent, name)
+        val parentId = request(item(parent) + "?\$select=id").json().getString("id")
+        return JSONObject().put("name", name).put("parentReference", JSONObject().put("id", parentId))
+    }
+
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+        if (src.scheme != scheme || destDir.scheme != scheme || src.path == "/") return false
+        val data = if (src.parentPath == destDir.path) {
+            child(destDir.path, newName)
+            JSONObject().put("name", newName)
+        } else destination(destDir.path, newName)
+        request(item(src.path), "PATCH", data).close()
+        return true
+    }
+
+    override fun copyToPartial(source: XFile, partial: XFile, offset: Long,
+        checkCancelled: () -> Unit, onIndeterminate: () -> Unit, onBytes: (Long) -> Unit): Boolean {
+        if (offset != 0L || source.isDir || source.scheme != scheme || partial.scheme != scheme) return false
+        val data = destination(partial.parentPath, partial.name)
+        checkCancelled()
+        onIndeterminate()
+        val location = request(item(source.path, "/copy"), "POST", data).use {
+            if (it.code != 202) throw IOException("OneDrive: unexpected copy response")
+            it.header("Location") ?: throw IOException("OneDrive: missing copy monitor")
+        }
+        // The monitor is a preauthenticated URL. Never forward the Graph bearer token.
+        val monitor = Request.Builder().url(location).build()
+        require(monitor.url.isHttps)
+        repeat(600) {
+            checkCancelled()
+            val delay = client.transport.readWithBackoff(monitor).use { response ->
+                if (response.code == 303) return true
+                if (!response.isSuccessful) throw IOException("OneDrive copy HTTP ${response.code}")
+                when (JSONObject(response.body!!.string()).getString("status")) {
+                    "completed" -> return true
+                    "notStarted", "inProgress", "waiting", "updating", "running" -> Unit
+                    else -> throw IOException("OneDrive copy failed")
+                }
+                response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 30) ?: 1L
+            }
+            Thread.sleep(delay * 1000)
+        }
+        throw IOException("OneDrive copy timed out")
     }
 
     override fun rename(file: XFile, newName: String): XFile {

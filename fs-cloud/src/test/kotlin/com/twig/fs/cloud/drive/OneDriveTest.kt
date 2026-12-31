@@ -16,6 +16,35 @@ internal fun fakeCloud(reply: (Request, Response.Builder) -> Unit) = OkHttpClien
     }.build()
 
 class OneDriveTest {
+    @Test fun copyWaitsForCompletionAndMoveUsesTheActualRootId() {
+        val methods = mutableListOf<String>()
+        val http = fakeCloud { req, res ->
+            when (req.url.host) {
+                "login.microsoftonline.com" -> res.body("""{"access_token":"test","expires_in":3600}""".toResponseBody())
+                "graph.microsoft.com" -> if (req.method == "GET") {
+                    res.body("""{"id":"root-id"}""".toResponseBody())
+                } else {
+                    val body = okio.Buffer()
+                    req.body!!.writeTo(body)
+                    val data = org.json.JSONObject(body.readUtf8())
+                    assertEquals("root-id", data.getJSONObject("parentReference").getString("id"))
+                    methods += req.method
+                    if (req.method == "POST") res.code(202).header("Location", "https://monitor.test/job")
+                }
+                else -> {
+                    assertNull(req.header("Authorization"))
+                    methods += "poll"
+                    res.body("""{"status":"completed"}""".toResponseBody())
+                }
+            }
+        }
+        val fs = OneDrive(OneDriveClient("id", http), "one", "refresh", File("."))
+        val src = fs.resolve("/folder/a")
+        assertTrue(fs.copyToPartial(src, fs.resolve("/tmp"), 0, {}, {}, {}))
+        assertTrue(fs.moveWithin(src, fs.resolve("/"), "b"))
+        assertEquals(listOf("POST", "poll", "PATCH"), methods)
+    }
+
     @Test fun seeksReuseLinkAndRefreshExpiredLinkWithoutCredentials() {
         var links = 0
         val ranges = mutableListOf<String>()
