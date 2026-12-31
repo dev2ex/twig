@@ -83,6 +83,8 @@ included in configuration backups. Pickers use the shared order and visibility a
 filter to their supported actions. `StripGrid` resets GridLayout specs when moving
 existing views and assigns cells from visible order during measurement, since
 automatic placement counts GONE children.
+Show hidden files defaults to hidden. The open eye indicates that dotfiles are visible.
+Toggling updates the global preference and rebuilds both trees from cached listings.
 Share defaults to hidden. It uses the active pane's checked entries or current
 entry and is enabled only when the targets are all readable files. It opens the
 Android share sheet.

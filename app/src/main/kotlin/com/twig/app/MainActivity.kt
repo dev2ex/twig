@@ -671,6 +671,12 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         s.asMusic.setOnLongClickListener { openMusicPlaying(); true }
         s.asMenu.setOnLongClickListener { confirmExit(); true }
         s.asSort.setOnClickListener { showSortDialog() }
+        s.asHidden.setOnClickListener {
+            Prefs.setShowHidden(this, !Prefs.showHidden(this))
+            uiSig = Prefs.uiSignature(this)
+            for (index in 0..1) paneAt(index)?.viewModel?.refreshHiddenFiles()
+            syncHiddenIcon()
+        }
         s.asRefresh.setOnClickListener { activePane()?.actionRefresh() }
         s.asNewFolder.setOnClickListener { activePane()?.actionNewFolder() }
         s.asNewText.setOnClickListener { activePane()?.actionNewTextFile() }
@@ -729,6 +735,14 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         popup.show()
     }
 
+    private fun syncHiddenIcon() {
+        val icon = if (Prefs.showHidden(this)) R.drawable.ic_visible else R.drawable.ic_hidden
+        for (strip in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) {
+            strip.asHiddenIcon.setImageResource(icon)
+        }
+        toolbarButtons["hidden"]?.setImageResource(icon)
+    }
+
     private fun syncShareIcon() {
         val res = if (WebShare.isRunning) R.drawable.ic_share_wifi_on else R.drawable.ic_share_wifi
         for (s in listOf(b.browser.stripMid, b.browser.stripLeft, b.browser.stripRight)) s.asShareIcon.setImageResource(res)
@@ -773,6 +787,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         val direction = if (activeIndex == 0) 1f else -1f
         for (id in listOf("copy", "move", "compare")) toolbarButtons[id]?.scaleX = direction
         toolbarButtons["swap"]?.setImageResource(swapIcon())
+        syncHiddenIcon()
         syncShareIcon()
         syncToolbarEnabled()
     }
