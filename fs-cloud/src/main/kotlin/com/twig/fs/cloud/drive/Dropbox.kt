@@ -180,12 +180,12 @@ class Dropbox(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append && file.path != "/")
         val temp = File.createTempFile("dropbox", ".tmp", cache)
-        return StagedUpload(temp) { staged, progress ->
-            upload(staged, file.path, progress)
+        return StagedUpload(temp, file.toUri()) { staged, progress, state ->
+            upload(staged, file.path, progress, state)
         }
     }
 
-    private fun upload(temp: File, path: String, progress: (Long) -> Unit) {
+    private fun upload(temp: File, path: String, progress: (Long) -> Unit, state: com.twig.core.UploadSession) {
         val commit = args(path).put("mode", "overwrite")
         val chunk = 8 * 1024 * 1024
         if (temp.length() <= chunk) {
@@ -194,26 +194,39 @@ class Dropbox(
         }
         val empty = ByteArray(0).toRequestBody(binary)
         val start = contentRequest("upload_session/start", JSONObject(), empty)
-        val session = execute(start, transport = client.transport).use {
-            JSONObject(it.body!!.string()).getString("session_id")
+        fun append(): JSONObject {
+            val session = state.token ?: execute(start, transport = client.transport).use {
+                JSONObject(it.body!!.string()).getString("session_id").also { id -> state.token = id }
+            }
+            val cursor = JSONObject().put("session_id", session)
+            appendDropboxChunks(temp, client.transport, progress = progress, state = state) { offset, body ->
+                val data = JSONObject().put("cursor", cursor.put("offset", offset))
+                contentRequest("upload_session/append_v2", data, body)
+            }
+            return cursor
         }
-        val cursor = JSONObject().put("session_id", session)
-        appendDropboxChunks(temp, client.transport, progress = progress) { offset, body ->
-            val data = JSONObject().put("cursor", cursor.put("offset", offset))
-            contentRequest("upload_session/append_v2", data, body)
+        val cursor = try {
+            append()
+        } catch (_: ExpiredDropboxSession) {
+            state.reset()
+            append()
         }
         // Only finish publishes a file. Never replay it after an ambiguous response.
         val finish = JSONObject().put("cursor", cursor.put("offset", temp.length())).put("commit", commit)
+        state.reset()
         execute(contentRequest("upload_session/finish", finish, empty), transport = client.transport).close()
     }
 }
 
+private class ExpiredDropboxSession : IOException("Dropbox session expired")
+
 internal fun appendDropboxChunks(file: File, transport: OkHttpClient, wait: (Int, String?) -> Unit = ::backoff,
-    progress: ((Long) -> Unit)? = null,
+    progress: ((Long) -> Unit)? = null, state: com.twig.core.UploadSession = com.twig.core.UploadSession(),
     build: (Long, RequestBody) -> Request) {
     val bytes = ByteArray(8 * 1024 * 1024)
     val size = file.length()
-    var offset = 0L
+    var offset = state.offset
+    if (offset > 0) progress?.invoke(offset)
     var retries = 0
     RandomAccessFile(file, "r").use { input ->
         while (offset < size) {
@@ -233,6 +246,7 @@ internal fun appendDropboxChunks(file: File, transport: OkHttpClient, wait: (Int
                     it.isSuccessful -> offset += count
                     it.code == 409 -> {
                         val error = JSONObject(it.body!!.string()).getJSONObject("error")
+                        if (error.optString(".tag") in listOf("not_found", "closed")) throw ExpiredDropboxSession()
                         if (error.optString(".tag") != "incorrect_offset") throw IOException("Dropbox upload conflict")
                         val next = error.optJSONObject("incorrect_offset")?.optLong("correct_offset", -1)
                             ?: error.optLong("correct_offset", -1)
@@ -245,6 +259,7 @@ internal fun appendDropboxChunks(file: File, transport: OkHttpClient, wait: (Int
                     }
                     else -> throw IOException("Dropbox upload HTTP ${it.code}")
                 }
+                state.offset = offset
                 retries = 0
             }
         }

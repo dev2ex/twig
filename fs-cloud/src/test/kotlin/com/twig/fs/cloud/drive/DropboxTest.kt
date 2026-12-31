@@ -24,6 +24,23 @@ class DropboxTest {
         assertEquals(88, data[0].toInt())
     }
 
+    @Test fun retryStartsAtLastSuccessfulAppend() {
+        val file = java.io.File.createTempFile("dropbox", ".tmp")
+        try {
+            java.io.RandomAccessFile(file, "rw").use { it.setLength(8388609) }
+            val state = com.twig.core.UploadSession()
+            val sent = mutableListOf<Long>()
+            val http = fakeCloud { _, response -> if (sent.size == 2) response.code(400) }
+            fun send() = appendDropboxChunks(file, http, state = state) { offset, body ->
+                sent += offset
+                okhttp3.Request.Builder().url("https://upload.test/append").post(body).build()
+            }
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { send() }
+            send()
+            assertEquals(listOf(0L, 8388608L, 8388608L), sent)
+        } finally { file.delete() }
+    }
+
     @Test fun interruptedAppendUsesConfirmedCursor() {
         val file = File.createTempFile("dropbox", ".tmp")
         try {
