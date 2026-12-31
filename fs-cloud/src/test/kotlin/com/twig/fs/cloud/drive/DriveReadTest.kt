@@ -7,10 +7,12 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import org.junit.Assert.assertTrue
 import java.io.IOException
 import java.io.File
 
 class DriveReadTest {
+    private val mutations = mutableListOf<okhttp3.Request>()
     private var lists = 0
     private var quota = """{"limit":"1000","usage":"400","usageInDrive":"123"}"""
     private val metadata = mutableListOf<String>()
@@ -25,6 +27,10 @@ class DriveReadTest {
         val range = request.header("Range")
         val body = when {
             url.host == "oauth2.googleapis.com" -> """{"access_token":"test","expires_in":3600,"refresh_token":"refresh"}"""
+            request.method in listOf("POST", "PATCH") -> {
+                mutations += request
+                """{"id":"new"}"""
+            }
             url.pathSegments.last() == "about" -> {
                 """{"user":{"emailAddress":"test@example.org","displayName":"Tester"},"storageQuota":$quota}"""
             }
@@ -71,6 +77,21 @@ class DriveReadTest {
             .body(body.toResponseBody()).build()
     }.build()
     private val drive = GoogleDrive(DriveClient("id", "secret", http), "cloud", "refresh", File("."))
+
+    @Test fun serverCopyAndMoveUseTheDestinationParent() {
+        val src = drive.resolve("/A/B")
+        assertTrue(drive.copyToPartial(src, drive.resolve("/tmp"), 0, {}, {}, {}))
+        assertTrue(drive.moveWithin(src, drive.resolve("/"), "moved"))
+        assertEquals(listOf("POST", "PATCH"), mutations.map { it.method })
+        assertTrue(mutations.first().url.encodedPath.endsWith("/original/copy"))
+        val body = okio.Buffer()
+        mutations.first().body!!.writeTo(body)
+        val data = org.json.JSONObject(body.readUtf8())
+        assertEquals("tmp", data.getString("name"))
+        assertEquals("root", data.getJSONArray("parents").getString(0))
+        assertEquals("dir", mutations.last().url.queryParameter("removeParents"))
+        assertEquals("root", mutations.last().url.queryParameter("addParents"))
+    }
 
     @Test fun accountNameAndSharedQuota() {
         val account = DriveClient("id", "secret", http).authorize("code", "redirect", "verifier")

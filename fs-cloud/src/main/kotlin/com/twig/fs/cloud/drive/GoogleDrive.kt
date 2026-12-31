@@ -96,7 +96,7 @@ class GoogleDrive(
     override val scheme: String,
     private val refresh: String,
     private val cache: File
-) : FileSystem, StorageSpaceSource {
+) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy {
     @Volatile private var space: StorageSpace? = null
 
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
@@ -318,6 +318,43 @@ class GoogleDrive(
         require(file.path != "/")
         update("$api/files/${id(file)}", JSONObject().put("trashed", true), "PATCH")
         invalidate(file.path)
+    }
+
+    override fun copyToPartial(source: XFile, partial: XFile, offset: Long,
+        checkCancelled: () -> Unit, onIndeterminate: () -> Unit, onBytes: (Long) -> Unit): Boolean {
+        if (offset != 0L || source.isDir || source.scheme != scheme || partial.scheme != scheme) return false
+        val sourceId = id(source)
+        val data = JSONObject().put("name", partial.name)
+            .put("parents", org.json.JSONArray().put(id(resolve(partial.parentPath))))
+        checkCancelled()
+        onIndeterminate()
+        try {
+            update("$api/files/$sourceId/copy", data, "POST").getString("id")
+        } finally {
+            invalidate(partial.path)
+        }
+        return true
+    }
+
+    override fun moveWithin(src: XFile, destDir: XFile, newName: String): Boolean {
+        if (src.scheme != scheme || destDir.scheme != scheme || src.path == "/") return false
+        require(newName.isNotEmpty() && '/' !in newName && newName !in listOf(".", ".."))
+        val target = destDir.path.trimEnd('/') + "/" + newName
+        if (lookup(target, true) != null) throw IOException("Google Drive: destination exists")
+        val sourceId = id(src)
+        val url = "$api/files/$sourceId".toHttpUrl().newBuilder()
+        if (src.parentPath != destDir.path) {
+            val from = request("$api/files/$sourceId?fields=parents").build().json(http)
+                .getJSONArray("parents").getString(0)
+            url.addQueryParameter("removeParents", from).addQueryParameter("addParents", id(destDir))
+        }
+        try {
+            update(url.build().toString(), JSONObject().put("name", newName), "PATCH")
+        } finally {
+            invalidate(src.path)
+            invalidate(target)
+        }
+        return true
     }
 
     override fun rename(file: XFile, newName: String): XFile {
