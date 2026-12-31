@@ -233,6 +233,8 @@
     <string name="move_to">Flytta till</string>
     <string name="copy_to">Kopiera till</string>
     <string name="copy_total_size">Total storlek: %1$s</string>
+    <string name="transfer_prepare_upload">Förbereder uppladdning · %1$s</string>
+    <string name="transfer_uploading">Laddar upp · %1$s</string>
     <string name="copy_speed">Hastighet: %1$s/s</string>
     <string name="compress_title">Komprimera</string>
     <string name="compress_save_to">Spara till</string>

@@ -506,6 +506,8 @@
     <string name="copy_move_mode">移动模式(删除源文件)</string>
     <string name="copy_items">%1$d 项</string>
     <string name="copy_total_size">总大小: %1$s</string>
+    <string name="transfer_prepare_upload">准备上传 · %1$s</string>
+    <string name="transfer_uploading">正在上传 · %1$s</string>
     <string name="copy_speed">速度: %1$s/s</string>
     <string name="compress_title">压缩</string>
     <string name="compress_save_to">保存到</string>

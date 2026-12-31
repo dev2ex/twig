@@ -503,6 +503,8 @@
     <string name="copy_move_mode">移動モード（元のファイルを削除）</string>
     <string name="copy_items">%1$d 件</string>
     <string name="copy_total_size">合計サイズ：%1$s</string>
+    <string name="transfer_prepare_upload">アップロードの準備中 · %1$s</string>
+    <string name="transfer_uploading">アップロード中 · %1$s</string>
     <string name="copy_speed">速度：%1$s/s</string>
     <string name="compress_title">圧縮</string>
     <string name="compress_save_to">保存先</string>

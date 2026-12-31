@@ -546,6 +546,8 @@
     <string name="copy_move_mode">Move mode (deletes source files)</string>
     <string name="copy_items">%1$d item(s)</string>
     <string name="copy_total_size">Total size: %1$s</string>
+    <string name="transfer_prepare_upload">Preparing upload · %1$s</string>
+    <string name="transfer_uploading">Uploading · %1$s</string>
     <string name="copy_speed">Speed: %1$s/s</string>
     <string name="compress_title">Compress</string>
     <string name="compress_save_to">Save to</string>

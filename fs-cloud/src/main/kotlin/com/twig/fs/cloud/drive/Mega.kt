@@ -1,9 +1,10 @@
 package com.twig.fs.cloud.drive
 
 import com.twig.core.FileSystem
+import com.twig.core.StagedUpload
+import com.twig.core.UploadProgress
 import com.twig.core.RandomSource
 import com.twig.core.FixedLengthUpload
-import com.twig.core.DeferredUpload
 import com.twig.core.XFile
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
@@ -266,22 +267,15 @@ class Mega(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append && file.path != "/")
         val temp = File.createTempFile("mega", ".tmp", cache)
-        return object : FileOutputStream(temp), DeferredUpload {
-            private var done = false
-            override fun close() {
-                if (done) return
-                done = true
-                try {
-                    super.close()
-                    upload(file, temp.length()) { output -> temp.inputStream().use { it.copyTo(output) } }
-                } finally {
-                    temp.delete()
-                }
-            }
+        return StagedUpload(temp) { staged, progress ->
+            uploadFile(file, staged.length(), progress) { out -> staged.inputStream().use { it.copyTo(out) } }
         }
     }
 
-    override fun upload(file: XFile, size: Long, write: (OutputStream) -> Unit) {
+    override fun upload(file: XFile, size: Long, write: (OutputStream) -> Unit) =
+        uploadFile(file, size, null, write)
+
+    private fun uploadFile(file: XFile, size: Long, progress: ((Long) -> Unit)?, write: (OutputStream) -> Unit) {
         require(size >= 0 && file.path != "/")
         val tree = nodes(fresh = true)
         val parent = tree.node(file.parentPath)
@@ -290,8 +284,12 @@ class Mega(
         else if (previous.file.isDir) throw IOException("MEGA: directory")
         val url = api("u", sid, "s" to size, "ssl" to 2).getString("p")
         if (!url.startsWith("https://")) throw IOException("MEGA: HTTPS required")
-        val output = MegaOutput(size) { offset, bytes, length ->
-            val request = Request.Builder().url("$url/$offset").post(bytes.toRequestBody(null, 0, length)).build()
+        lateinit var output: MegaOutput
+        output = MegaOutput(size) { offset, bytes, length ->
+            val request = Request.Builder().url("$url/$offset").post(
+                bytes.toRequestBody(null, 0, length).metered(offset, progress ?: output.onUpload?.let { report ->
+                    { position -> report(position, size) }
+                })).build()
             sendMegaChunk(request, megaHttp)
         }
         write(output)
@@ -509,7 +507,8 @@ private const val MAX_UPLOAD_BATCH = 8 * 1024 * 1024
 internal class MegaOutput(
     private val size: Long,
     private val send: (Long, ByteArray, Int) -> ByteArray
-) : OutputStream() {
+) : OutputStream(), UploadProgress {
+    override var onUpload: ((Long, Long) -> Unit)? = null
     private val secret = randomBytes(16)
     private val nonce = randomBytes(8)
     private val mac = MegaMac(secret, nonce)

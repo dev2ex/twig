@@ -1,6 +1,7 @@
 package com.twig.fs.cloud.drive
 
 import com.twig.core.FileSystem
+import com.twig.core.StagedUpload
 import com.twig.core.XFile
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
@@ -176,36 +177,27 @@ class OneDrive(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append && file.path != "/")
         val temp = File.createTempFile("onedrive", ".tmp", cache)
-        return object : FileOutputStream(temp) {
-            private var done = false
-            override fun close() {
-                if (done) return
-                done = true
-                try {
-                    super.close()
-                    upload(temp, file.path)
-                } finally {
-                    temp.delete()
-                }
-            }
+        return StagedUpload(temp) { staged, progress ->
+            upload(staged, file.path, progress)
         }
     }
 
-    private fun upload(temp: File, path: String) {
+    private fun upload(temp: File, path: String, progress: (Long) -> Unit) {
         val chunk = 10 * 1024 * 1024
         if (temp.length() <= chunk) {
             execute(Request.Builder().url(item(path, "/content")).header("Authorization", "Bearer " + token())
-                .put(temp.asRequestBody(binary)).build()).close()
+                .put(temp.asRequestBody(binary).metered(0, progress)).build()).close()
             return
         }
         val data = JSONObject().put("item", JSONObject().put("@microsoft.graph.conflictBehavior", "replace"))
         val url = request(item(path, "/createUploadSession"), "POST", data).json().getString("uploadUrl")
         require(url.startsWith("https://"))
-        uploadOneDriveSession(temp, url, client.transport)
+        uploadOneDriveSession(temp, url, client.transport, progress = progress)
     }
 }
 
-internal fun uploadOneDriveSession(file: File, url: String, transport: OkHttpClient, wait: (Int, String?) -> Unit = ::backoff) {
+internal fun uploadOneDriveSession(file: File, url: String, transport: OkHttpClient, progress: ((Long) -> Unit)? = null,
+    wait: (Int, String?) -> Unit = ::backoff) {
     val size = file.length()
     val bytes = ByteArray(10 * 1024 * 1024)
     var offset = 0L
@@ -219,7 +211,7 @@ internal fun uploadOneDriveSession(file: File, url: String, transport: OkHttpCli
                 input.seek(offset)
                 input.readFully(bytes, 0, count)
                 builder.header("Content-Range", "bytes $offset-${offset + count - 1}/$size")
-                    .put(bytes.toRequestBody(binary, 0, count))
+                    .put(bytes.toRequestBody(binary, 0, count).metered(offset, progress))
             }
             val response = try {
                 transport.newCall(builder.build()).execute()

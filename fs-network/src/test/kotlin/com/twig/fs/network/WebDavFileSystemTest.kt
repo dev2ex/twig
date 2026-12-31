@@ -38,6 +38,20 @@ class WebDavFileSystemTest {
     private fun cloudDav() = WebDavFileSystem(DavConfig(
         server.url("/sub/remote.php/dav/files/u").toString(), "u", "p", chunkedDav = true))
 
+    @Test fun directPutReportsBytesDuringOneLargeWrite() {
+        server.enqueue(MockResponse().setResponseCode(201))
+        val counts = mutableListOf<Long>()
+        fs.upload(fs.resolve("/file"), 65539) { out ->
+            (out as com.twig.core.UploadProgress).onUpload = { sent, size ->
+                assertEquals(65539L, size)
+                counts += sent
+            }
+            out.write(ByteArray(65539))
+        }
+        assertEquals(listOf(32768L, 65536L, 65539L), counts)
+        assertEquals(65539L, server.takeRequest().bodySize)
+    }
+
     @Test fun cloudChunksRetryOnlyTheRejectedPartBeforeAssembly() {
         val mount = cloudDav()
         val size = 8 * 1024 * 1024 + 2
@@ -267,7 +281,7 @@ class WebDavFileSystemTest {
                 override fun onFileBytes(copied: Long, size: Long) { progress.add("$copied/$size") }
             },
         )
-        assertEquals(listOf("unknown", "0/5", "5/5", "unknown"), progress)
+        assertEquals(listOf("unknown", "0/5", "0/5", "5/5"), progress)
         assertEquals(listOf("PROPFIND", "COPY", "GET"), List(3) { server.takeRequest().method })
         val put = server.takeRequest()
         assertEquals("PUT", put.method)

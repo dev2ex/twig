@@ -152,6 +152,16 @@ object Transfers {
         internal var skipOnStart: com.twig.core.TransferCheckpoint.Failure? = null
         @Volatile var plan: CopyEngine.Plan? = plan0
         @Volatile var fileName = ""
+        @Volatile var preparingUpload = false
+        @Volatile var fileBytes = 0L
+        @Volatile var fileSize = 0L
+        @Volatile var uploading = false
+        fun currentLabel(ctx: Context) = when {
+            preparingUpload -> ctx.getString(R.string.transfer_prepare_upload, fileName)
+            uploading -> ctx.getString(R.string.transfer_uploading, fileName)
+            else -> fileName
+        }
+        val unknownTotal get() = plan == null || (!isDelete && (plan?.bytes ?: 0L) <= 0L)
         @Volatile var fileProgressUnknown = true
         @Volatile var copiedBytes = 0L
         @Volatile internal var preparedShare: SharePreparation.Prepared? = null
@@ -159,6 +169,8 @@ object Transfers {
         @Volatile var totalProgress = 0 // 0..1000
         @Volatile var dirsLeft = 0
         @Volatile var filesLeft = 0
+        @Volatile internal var lastDataAt = 0L
+        val stalled get() = lastDataAt > 0 && android.os.SystemClock.elapsedRealtime() - lastDataAt >= 3000
         @Volatile var speed = 0.0 // B/s, exponential moving average
         @Volatile var etaSeconds = -1.0 // <0 = not yet computable
         @Volatile var pendingConflict: Conflict? = null
@@ -274,9 +286,20 @@ object Transfers {
     // NativeSmbClient.exec, see CLAUDE.md)
     internal fun execute(ctx: Context, s: Session, onComplete: () -> Unit = {}, onTick: () -> Unit) {
         s.tick = onTick
+        // A stalled server cannot generate a progress callback to retire a stale speed.
+        if (active === s && !s.isDelete) main.postDelayed(object : Runnable {
+            override fun run() {
+                if (active !== s || s.finished != null) return
+                if (s.speed > 0 && s.stalled) {
+                    s.speed = 0.0
+                    s.etaSeconds = -1.0
+                    post(s)
+                }
+                main.postDelayed(this, 1000)
+            }
+        }, 1000)
         val listener = object : CopyEngine.ProgressListener {
             private var lastProgressPost = -200L
-            private var lastUi = 0L
             private var lastBytes = 0L
             private var lastT = android.os.SystemClock.elapsedRealtime()
 
@@ -290,6 +313,11 @@ object Transfers {
             override fun onFile(file: XFile) {
                 if (s.work is Work.Download) s.plan = CopyEngine.Plan(file.size, 1, 0)
                 s.fileName = file.name
+                s.uploading = false
+                if (s.preparingUpload) resetSpeed(s.copiedBytes)
+                s.preparingUpload = false
+                s.fileBytes = 0
+                s.fileSize = file.size
                 val unknown = file.size <= 0
                 val changed = unknown != s.fileProgressUnknown
                 s.fileProgressUnknown = unknown
@@ -298,33 +326,66 @@ object Transfers {
             }
 
             override fun onFileProgressUnknown() {
+                resetSpeed(s.copiedBytes)
                 if (!s.fileProgressUnknown) {
                     s.fileProgressUnknown = true
                     publishProgress(force = true)
                 }
             }
 
+            private fun resetSpeed(bytes: Long) {
+                lastBytes = bytes
+                lastT = android.os.SystemClock.elapsedRealtime()
+                s.lastDataAt = 0L
+                s.speed = 0.0
+                s.etaSeconds = -1.0
+            }
+
+            private fun updateSpeed(bytes: Long, total: Long) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (bytes < lastBytes) resetSpeed(bytes)
+                if (bytes > lastBytes) s.lastDataAt = now
+                val elapsed = now - lastT
+                if (elapsed < 200) return
+                val instant = (bytes - lastBytes) * 1000.0 / elapsed
+                s.speed = if (s.speed == 0.0) instant else s.speed * 0.7 + instant * 0.3
+                lastT = now
+                lastBytes = bytes
+                s.etaSeconds = if (s.speed > 1 && total > bytes) (total - bytes) / s.speed else -1.0
+            }
+
+            private fun fileBytes(copied: Long, size: Long) {
+                s.fileBytes = copied
+                s.fileSize = size
+                s.fileProgress = if (size > 0) (copied * 1000.0 / size).toInt().coerceIn(0, 1000) else 0
+                s.fileProgressUnknown = size <= 0
+            }
+
+            override fun onStaging(copied: Long, size: Long) {
+                val start = !s.preparingUpload
+                if (start) resetSpeed(0)
+                s.preparingUpload = true
+                fileBytes(copied, size)
+                updateSpeed(copied, size)
+                publishProgress(force = start)
+            }
+
             override fun onFileBytes(copied: Long, size: Long) {
-                val unknown = size <= 0
-                val changed = unknown != s.fileProgressUnknown
-                s.fileProgress = if (!unknown) ((copied * 1000) / size).toInt() else 0
-                s.fileProgressUnknown = unknown
+                val changed = (size <= 0) != s.fileProgressUnknown || s.preparingUpload
+                if (s.preparingUpload) {
+                    s.preparingUpload = false
+                    s.uploading = true
+                    resetSpeed(s.copiedBytes)
+                }
+                fileBytes(copied, size)
                 if (changed) publishProgress(force = true)
             }
 
             override fun onBytes(copiedTotal: Long, totalBytes: Long) {
                 s.copiedBytes = copiedTotal
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastUi < 200) return // Throttle to ~5 Hz: enough for speed averaging and UI refresh
-                val dt = (now - lastT) / 1000.0
-                if (dt > 0) {
-                    val inst = (copiedTotal - lastBytes) / dt
-                    s.speed = if (s.speed == 0.0) inst else s.speed * 0.7 + inst * 0.3
-                }
-                lastUi = now; lastT = now; lastBytes = copiedTotal
-                s.totalProgress = if (totalBytes > 0) ((copiedTotal * 1000) / totalBytes).toInt() else 0
-                s.etaSeconds = if (s.speed > 1) (totalBytes - copiedTotal) / s.speed else -1.0
-                publishProgress()
+                s.totalProgress = if (totalBytes > 0) (copiedTotal * 1000.0 / totalBytes).toInt().coerceIn(0, 1000) else 0
+                updateSpeed(copiedTotal, totalBytes)
+                publishProgress(force = totalBytes > 0 && copiedTotal == totalBytes)
             }
 
             override fun onRefused(file: XFile) {
@@ -657,10 +718,10 @@ class TransferService : Service() {
         val waiting = s.pendingConflict != null
         val text = when {
             waiting -> getString(R.string.transfer_waiting)
-            s.fileName.isNotEmpty() -> s.fileName
+            s.fileName.isNotEmpty() -> s.currentLabel(this)
             else -> ""
         }
-        val speed = if (waiting || s.speed <= 1) "" else getString(
+        val speed = if (waiting || s.speed <= 1 && !s.stalled) "" else getString(
             R.string.copy_speed, Format.size(s.speed.toLong()),
         )
         return baseBuilder()
@@ -670,7 +731,8 @@ class TransferService : Service() {
             .setSmallIcon(when { s.isShare -> R.drawable.ic_share; s.isDelete -> R.drawable.ic_delete; s.isCompress -> R.drawable.ic_compress; else -> R.drawable.ic_copy })
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setProgress(1000, s.totalProgress, s.plan == null || ((s.isShare || s.work is Transfers.Work.Download) && s.plan?.bytes == 0L))
+            .setProgress(1000, if (s.preparingUpload) s.fileProgress else s.totalProgress,
+                if (s.preparingUpload) s.fileProgressUnknown else s.unknownTotal)
             .setContentIntent(contentIntent())
             .addAction(
                 Notification.Action.Builder(

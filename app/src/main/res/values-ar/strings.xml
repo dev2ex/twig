@@ -503,6 +503,8 @@
     <string name="copy_move_mode">نمط النقل (يحذف ملفات المصدر)</string>
     <string name="copy_items">%1$d عنصر</string>
     <string name="copy_total_size">الحجم الكلي: %1$s</string>
+    <string name="transfer_prepare_upload">جارٍ تحضير الرفع · %1$s</string>
+    <string name="transfer_uploading">جارٍ الرفع · %1$s</string>
     <string name="copy_speed">السرعة: %1$s/s</string>
     <string name="compress_title">ضغط</string>
     <string name="compress_save_to">حفظ إلى</string>

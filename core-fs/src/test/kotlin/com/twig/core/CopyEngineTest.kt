@@ -622,6 +622,64 @@ class CopyEngineTest {
         assertFalse(CopyEngine.pipe(ByteArrayInputStream(data), out2, { true }))
     }
 
+    @Test fun slowDownloadPublishesBeforeFillingTheBuffer() {
+        val bytes = ByteArray(8192) { it.toByte() }
+        val input = object : ByteArrayInputStream(bytes) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (pos == 0) Thread.sleep(180)
+                return super.read(buffer, offset, minOf(length, 2048))
+            }
+        }
+        val target = ByteArrayOutputStream()
+        val chunks = mutableListOf<Int>()
+        assertTrue(CopyEngine.pipe(input, target, { false }) { chunks += it })
+        assertEquals(2048, chunks.first())
+        assertArrayEquals(bytes, target.toByteArray())
+    }
+
+    @Test fun deferredUploadCountsOnlyNetworkOffsetsAndIgnoresReplays() {
+        val events = mutableListOf<String>()
+        val totals = mutableListOf<Long>()
+        val target = object : FileSystem by dst {
+            override fun openOutput(file: XFile, append: Boolean): OutputStream =
+                StagedUpload(java.io.File.createTempFile("twig-test", ".tmp")) { tmp, report ->
+                    assertEquals("hello", tmp.readText())
+                    events += "sending"
+                    report(3)
+                    report(1)
+                    report(3)
+                    report(5)
+                    dst.put(file.path, tmp.readText())
+                }
+        }
+        FsRegistry.register(target)
+        src.put("/one", "hello")
+        CopyEngine.transfer(listOf(srcFile("/one")), dstRoot(), move = false,
+            listener = object : CopyEngine.ProgressListener {
+                override fun onStaging(copied: Long, size: Long) { events += "cache $copied" }
+                override fun onFileBytes(copied: Long, size: Long) { events += "upload $copied/$size" }
+                override fun onBytes(copiedTotal: Long, totalBytes: Long) { totals += copiedTotal }
+            })
+        assertEquals(listOf("cache 0", "cache 5", "upload 0/5", "sending", "upload 3/5", "upload 5/5"), events)
+        assertEquals(listOf(0L, 3L, 5L), totals)
+        assertEquals("hello", dst.text("/one"))
+    }
+
+    @Test fun shortMoveDoesNotUploadStagedPrefix() {
+        var published = false
+        val tmp = java.io.File.createTempFile("twig-test", ".tmp")
+        FsRegistry.register(object : FileSystem by dst {
+            override fun openOutput(file: XFile, append: Boolean) = StagedUpload(tmp) { _, _ -> published = true }
+        })
+        src.put("/short", "abc")
+        assertThrows(FsException::class.java) {
+            CopyEngine.transfer(listOf(srcFile("/short").copy(size = 9)), dstRoot(), move = true)
+        }
+        assertFalse(published)
+        assertFalse(tmp.exists())
+        assertEquals("abc", src.text("/short"))
+    }
+
     @Test
     fun pipeCoalescesShortReadsBeforeWriting() {
         val blockSize = 1 shl 20

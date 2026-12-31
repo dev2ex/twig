@@ -506,6 +506,8 @@
     <string name="copy_move_mode">移動模式(刪除原始檔)</string>
     <string name="copy_items">%1$d 項</string>
     <string name="copy_total_size">總大小: %1$s</string>
+    <string name="transfer_prepare_upload">準備上傳 · %1$s</string>
+    <string name="transfer_uploading">正在上傳 · %1$s</string>
     <string name="copy_speed">速度: %1$s/s</string>
     <string name="compress_title">壓縮</string>
     <string name="compress_save_to">儲存到</string>

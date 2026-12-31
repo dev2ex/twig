@@ -498,6 +498,8 @@
     <string name="copy_move_mode">Taşıma modu (kaynak dosyaları siler)</string>
     <string name="copy_items">%1$d öğe</string>
     <string name="copy_total_size">Toplam boyut: %1$s</string>
+    <string name="transfer_prepare_upload">Yükleme hazırlanıyor · %1$s</string>
+    <string name="transfer_uploading">Yükleniyor · %1$s</string>
     <string name="copy_speed">Hız: %1$s/s</string>
     <string name="compress_title">Sıkıştır</string>
     <string name="compress_save_to">Kaydetme hedefi</string>

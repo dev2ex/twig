@@ -1,7 +1,7 @@
 package com.twig.fs.cloud.drive
 
-import com.twig.core.DeferredUpload
 import com.twig.core.FileSystem
+import com.twig.core.StagedUpload
 import com.twig.core.RandomSource
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
@@ -284,39 +284,29 @@ class GoogleDrive(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append)
         val temp = File.createTempFile("cloud", ".tmp", cache)
-        return object : FileOutputStream(temp), DeferredUpload {
-            private var done = false
-            override fun close() {
-                if (done) return
-                done = true
-                try {
-                    super.close()
-                    val existing = lookup(file.path, true)?.id
-                    val upload = "https://www.googleapis.com/upload/drive/v3/files"
-                    if (temp.length() == 0L) {
-                        val target = existing ?: create(resolve(file.parentPath), file.name, false)
-                        request("$upload/$target?uploadType=media")
-                            .patch(temp.asRequestBody("application/octet-stream".toMediaType())).build().checked(http).close()
-                    } else {
-                        val metadata = JSONObject()
-                        if (existing == null) {
-                            require(file.name.isNotEmpty() && file.name !in listOf(".", ".."))
-                            metadata.put("name", file.name).put("parents", org.json.JSONArray().put(id(resolve(file.parentPath))))
-                        }
-                        val url = if (existing == null) upload else "$upload/$existing"
-                        val method = if (existing == null) "POST" else "PATCH"
-                        val body = metadata.toString().toRequestBody("application/json".toMediaType())
-                        DriveUpload(http, ::request).send(temp) {
-                            request("$url?uploadType=resumable").method(method, body)
-                                .header("X-Upload-Content-Type", "application/octet-stream")
-                                .header("X-Upload-Content-Length", temp.length().toString()).build()
-                        }
-                    }
-                    invalidate(file.path)
-                } finally {
-                    temp.delete()
+        return StagedUpload(temp) { staged, progress ->
+            val existing = lookup(file.path, true)?.id
+            val upload = "https://www.googleapis.com/upload/drive/v3/files"
+            if (staged.length() == 0L) {
+                val target = existing ?: create(resolve(file.parentPath), file.name, false)
+                request("$upload/$target?uploadType=media")
+                    .patch(staged.asRequestBody("application/octet-stream".toMediaType())).build().checked(http).close()
+            } else {
+                val metadata = JSONObject()
+                if (existing == null) {
+                    require(file.name.isNotEmpty() && file.name !in listOf(".", ".."))
+                    metadata.put("name", file.name).put("parents", org.json.JSONArray().put(id(resolve(file.parentPath))))
+                }
+                val url = if (existing == null) upload else "$upload/$existing"
+                val method = if (existing == null) "POST" else "PATCH"
+                val body = metadata.toString().toRequestBody("application/json".toMediaType())
+                DriveUpload(http, ::request).send(staged, progress) {
+                    request("$url?uploadType=resumable").method(method, body)
+                        .header("X-Upload-Content-Type", "application/octet-stream")
+                        .header("X-Upload-Content-Length", staged.length().toString()).build()
                 }
             }
+            invalidate(file.path)
         }
     }
 

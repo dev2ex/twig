@@ -492,6 +492,8 @@
     <string name="copy_move_mode">Déplacer (supprimer les fichiers source)</string>
     <string name="copy_items">%1$d éléments</string>
     <string name="copy_total_size">Taille totale : %1$s</string>
+    <string name="transfer_prepare_upload">Préparation de l’envoi · %1$s</string>
+    <string name="transfer_uploading">Envoi · %1$s</string>
     <string name="copy_speed">Vitesse : %1$s/s</string>
     <string name="compress_title">Compresser</string>
     <string name="compress_save_to">Enregistrer dans</string>

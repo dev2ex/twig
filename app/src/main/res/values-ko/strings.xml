@@ -503,6 +503,8 @@
     <string name="copy_move_mode">이동 모드 (원본 파일 삭제)</string>
     <string name="copy_items">%1$d개 항목</string>
     <string name="copy_total_size">총 크기: %1$s</string>
+    <string name="transfer_prepare_upload">업로드 준비 중 · %1$s</string>
+    <string name="transfer_uploading">업로드 중 · %1$s</string>
     <string name="copy_speed">속도: %1$s/s</string>
     <string name="compress_title">압축</string>
     <string name="compress_save_to">저장 위치</string>

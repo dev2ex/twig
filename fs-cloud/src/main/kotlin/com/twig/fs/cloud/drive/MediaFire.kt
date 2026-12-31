@@ -1,11 +1,11 @@
 package com.twig.fs.cloud.drive
 
 import com.twig.core.FileSystem
+import com.twig.core.StagedUpload
 import com.twig.core.XFile
 import com.twig.core.NameConflictException
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
-import com.twig.core.DeferredUpload
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -310,18 +310,8 @@ class MediaFire(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append && file.path != "/" && !file.isDir)
         val temp = File.createTempFile("mediafire", ".tmp", cache)
-        return object : FileOutputStream(temp), DeferredUpload {
-            private var closed = false
-            override fun close() {
-                if (closed) return
-                closed = true
-                try {
-                    super.close()
-                    upload(temp, file)
-                } finally {
-                    temp.delete()
-                }
-            }
+        return StagedUpload(temp) { staged, progress ->
+            upload(staged, file, progress)
         }
     }
 
@@ -333,7 +323,7 @@ class MediaFire(
 
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 
-    private fun upload(temp: File, file: XFile) {
+    private fun upload(temp: File, file: XFile, progress: (Long) -> Unit) {
         val parent = directory(requireNotNull(parentOf(file)).path)
         destination(parent.file, file.name, children(parent))
         val digest = MessageDigest.getInstance("SHA-256")
@@ -411,7 +401,7 @@ class MediaFire(
                             .header("x-unit-id", index.toString()).header("x-unit-size", length.toString())
                             .header("x-unit-hash", bytes.sha256(length))
                             .header("x-filename", java.net.URLEncoder.encode(file.name, "UTF-8").replace("+", "%20"))
-                            .post(bytes.toRequestBody("application/octet-stream".toMediaType(), 0, length)).build()
+                            .post(bytes.toRequestBody("application/octet-stream".toMediaType(), 0, length).metered(offset, progress)).build()
                         val reply = try {
                             execute(request, "upload/resumable")
                         } catch (e: IOException) {

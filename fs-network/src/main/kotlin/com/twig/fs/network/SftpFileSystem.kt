@@ -1,6 +1,7 @@
 package com.twig.fs.network
 
 import com.twig.core.FileSystem
+import com.twig.core.UploadProgress
 import com.twig.core.SizedCopySource
 import com.twig.core.DirectoryCountSource
 import com.twig.core.ChildCounts
@@ -881,13 +882,18 @@ class SftpFileSystem(
         val rf = retry { c -> c.open(serverPath(file.path), modes).also { chunk = writeChunk(c, it) } }
         val limit = chunk
         val maxUnconfirmedWrites = if (append) 0 else UPLOAD_WRITE_WINDOW
-        return object : FilterOutputStream(rf.RemoteFileOutputStream(offset, maxUnconfirmedWrites)) {
+        return object : FilterOutputStream(rf.RemoteFileOutputStream(offset, maxUnconfirmedWrites)), UploadProgress {
+            override var onUpload: ((Long, Long) -> Unit)? = null
+            private var sent = offset
+
             override fun write(b: ByteArray, off: Int, len: Int) {
                 var pos = off
                 var left = len
                 while (left > 0) {
                     val n = minOf(left, limit)
                     out.write(b, pos, n)
+                    sent += n
+                    onUpload?.invoke(sent, 0)
                     pos += n
                     left -= n
                 }

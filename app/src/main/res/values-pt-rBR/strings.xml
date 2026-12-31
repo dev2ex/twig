@@ -493,6 +493,8 @@
     <string name="copy_move_mode">Mover (excluir arquivos de origem)</string>
     <string name="copy_items">%1$d itens</string>
     <string name="copy_total_size">Tamanho total: %1$s</string>
+    <string name="transfer_prepare_upload">Preparando envio · %1$s</string>
+    <string name="transfer_uploading">Enviando · %1$s</string>
     <string name="copy_speed">Velocidade: %1$s/s</string>
     <string name="compress_title">Compactar</string>
     <string name="compress_save_to">Salvar em</string>

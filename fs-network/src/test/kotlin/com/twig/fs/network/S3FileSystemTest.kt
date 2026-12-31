@@ -281,7 +281,14 @@ class S3FileSystemTest {
         server.enqueue(okXml("<CompleteMultipartUploadResult><ETag>\"final\"</ETag></CompleteMultipartUploadResult>"))
 
         val data = ByteArray(9 * 1024 * 1024) { (it % 251).toByte() }
-        fs().openOutput(XFile("s3", "/big.bin", isDir = false)).use { it.write(data) }
+        val sent = mutableListOf<Long>()
+        fs().openOutput(XFile("s3", "/big.bin", isDir = false)).use { stream ->
+            (stream as com.twig.core.UploadProgress).onUpload = { offset, _ -> sent.add(offset) }
+            stream.write(data)
+            assertEquals(8L * 1024 * 1024, sent.last())
+        }
+        assertEquals(data.size.toLong(), sent.last())
+        assertTrue(sent.zipWithNext().all { (a, b) -> b > a && b - a <= 32768 })
 
         assertEquals(4, server.requestCount)
 

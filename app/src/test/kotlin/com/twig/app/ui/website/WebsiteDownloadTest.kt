@@ -213,6 +213,40 @@ class WebsiteDownloadTest {
         Transfers.consumeFinished()
     }
 
+    @Test fun `website download to cloud shows network speed and counts the destination once`() {
+        server.createContext("/staged") { reply(it, "remote destination") }
+        val destination = directory.copy(scheme = "download-test")
+        val session = Transfers.Session(Transfers.Work.Download(task("/staged"), destination),
+            R.string.share_web_download, destination.path, R.drawable.ic_copy, null)
+        var observed = false
+        FsRegistry.register(object : DestinationFs() {
+            override fun openOutput(file: XFile, append: Boolean): java.io.OutputStream {
+                val temp = File.createTempFile("twig", ".cache", folder)
+                return com.twig.core.StagedUpload(temp) { staged, progress ->
+                    assertTrue(session.uploading)
+                    assertEquals(0L, session.copiedBytes)
+                    assertEquals(0.0, session.speed, 0.0)
+                    shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+                    progress(9)
+                    assertEquals(9L, session.copiedBytes)
+                    assertEquals(500, session.fileProgress)
+                    assertEquals(500, session.totalProgress)
+                    assertTrue(session.speed > 0)
+                    observed = true
+                    staged.copyTo(File(file.path), overwrite = true)
+                }
+            }
+        })
+        Transfers.execute(app, session) {}
+        assertTrue(session.finished!!.exceptionOrNull()?.stackTraceToString(), session.finished!!.isSuccess)
+        assertTrue(observed)
+        assertEquals(18L, session.copiedBytes)
+        assertEquals(1000, session.fileProgress)
+        assertEquals(1000, session.totalProgress)
+        shadowOf(Looper.getMainLooper()).idle()
+        Transfers.consumeFinished()
+    }
+
     @Test fun `failed responses and short bodies leave existing files and remove partial downloads`() {
         server.createContext("/error") { e -> e.sendResponseHeaders(401, -1); e.close() }
         server.createContext("/short") { e ->

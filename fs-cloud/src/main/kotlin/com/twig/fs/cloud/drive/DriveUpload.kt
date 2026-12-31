@@ -41,7 +41,7 @@ internal class DriveUpload(
         }
     }
 
-    fun send(file: File, initiate: () -> Request) {
+    fun send(file: File, progress: ((Long) -> Unit)? = null, initiate: () -> Request) {
         val total = file.length()
         require(total > 0)
         val buffer = ByteArray(minOf(total, 8L * 1024 * 1024).toInt())
@@ -70,7 +70,7 @@ internal class DriveUpload(
                     }
                     val range = if (probe) "bytes */$total" else "bytes $offset-${offset + count - 1}/$total"
                     val put = request(url).header("Content-Range", range)
-                        .put(buffer.toRequestBody(media, 0, count)).build()
+                        .put(buffer.toRequestBody(media, 0, count).metered(offset, progress)).build()
                     execute(put).use { response ->
                         if (response.isSuccessful) {
                             if (!probe && offset + count != total) throw IOException("Premature Drive upload completion")

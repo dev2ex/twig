@@ -501,6 +501,8 @@
     <string name="copy_move_mode">Chế độ di chuyển (xóa tệp nguồn)</string>
     <string name="copy_items">%1$d mục</string>
     <string name="copy_total_size">Tổng kích thước: %1$s</string>
+    <string name="transfer_prepare_upload">Đang chuẩn bị tải lên · %1$s</string>
+    <string name="transfer_uploading">Đang tải lên · %1$s</string>
     <string name="copy_speed">Tốc độ: %1$s/s</string>
     <string name="compress_title">Nén</string>
     <string name="compress_save_to">Lưu đến</string>

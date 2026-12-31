@@ -90,20 +90,23 @@ class TransferBox(
     override fun onProgress(s: Transfers.Session) {
         if (!alive()) return
         pb.tvFile.text =
-            if (s.pendingConflict != null) ctx.getString(R.string.transfer_waiting) else s.fileName
+            if (s.pendingConflict != null) ctx.getString(R.string.transfer_waiting) else s.currentLabel(ctx)
         pb.barFile.isIndeterminate = s.isDelete || s.fileProgressUnknown
         val plan = s.plan
-        pb.barTotal.isIndeterminate = plan == null || (s.isShare && plan.bytes == 0L)
+        pb.barTotal.isIndeterminate = s.unknownTotal
         pb.barFile.progress = s.fileProgress
         pb.barTotal.progress = s.totalProgress
         pb.tvDirs.text = if (plan == null) "…" else s.dirsLeft.toString()
         pb.tvFiles.text = if (plan == null) "…" else s.filesLeft.toString()
-        pb.tvTotalSize.text =
-            if (plan == null || (s.isShare && plan.bytes == 0L)) {
-                if (s.copiedBytes > 0L) Format.size(s.copiedBytes) else "…"
-            } else ctx.getString(R.string.copy_total_size, Format.size(plan.bytes))
+        val copied = if (s.preparingUpload) s.fileBytes else s.copiedBytes
+        val total = if (s.preparingUpload) s.fileSize else plan?.bytes ?: 0L
+        pb.tvTotalSize.text = when {
+            total > 0 -> "${Format.size(copied)} / ${Format.size(total)}"
+            copied > 0 -> Format.size(copied)
+            else -> "…"
+        }
         pb.tvSpeed.text =
-            if (s.speed > 1) ctx.getString(R.string.copy_speed, Format.size(s.speed.toLong())) else ""
+            if (s.speed > 1 || s.stalled) ctx.getString(R.string.copy_speed, Format.size(s.speed.toLong())) else ""
         pb.tvEta.text = if (s.etaSeconds >= 0) formatEta(s.etaSeconds) else ""
     }
 

@@ -244,6 +244,11 @@ interface RandomSource : java.io.Closeable {
     fun length(): Long
 }
 
+/** Reports absolute file offsets as upload bodies are sent, including retried ranges. */
+interface UploadProgress {
+    var onUpload: ((sent: Long, size: Long) -> Unit)?
+}
+
 /** Marks an output stream that uploads its buffered contents during close. */
 interface DeferredUpload
 

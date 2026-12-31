@@ -487,6 +487,8 @@
     <string name="copy_move_mode">Verschieben (Quelldateien löschen)</string>
     <string name="copy_items">%1$d Einträge</string>
     <string name="copy_total_size">Gesamtgröße: %1$s</string>
+    <string name="transfer_prepare_upload">Upload vorbereiten · %1$s</string>
+    <string name="transfer_uploading">Hochladen · %1$s</string>
     <string name="copy_speed">Übertragungsrate: %1$s/s</string>
     <string name="compress_title">Komprimieren</string>
     <string name="compress_save_to">Speichern unter</string>

@@ -377,7 +377,13 @@ mean unknown length. A server that lacks staging MOVE for new files falls back t
 the regular PUT path. General output streams still use a local temporary file to
 determine the request length.
 The current-file bar is indeterminate for unknown file sizes, while waiting for
-WebDAV `COPY` or SSH `cp`, and during WebDAV PUT from its upload buffer.
+WebDAV `COPY` or SSH `cp`, and for any unmetered deferred stream. A cache-backed cloud upload shows
+preparation and upload separately. Only HTTP payload bytes advance the task total.
+Upload session retries report absolute file offsets and count each position once.
+The speed sampler restarts on the transition from cache to network. The dialog and
+notification refresh at most five times per second and once per second respectively,
+except for phase changes. Slow short reads may leave the copy pipeline after 150 ms
+without waiting for a complete 1 MiB buffer.
 Measurable phases and subsequent files switch back to byte progress.
 
 WebDAV, SMB1, SMB2/3 and SFTP share the fallback for case-only rename. An explicit

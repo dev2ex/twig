@@ -12,6 +12,7 @@ import java.io.IOException
 class DriveUploadTest {
     private val url = "https://www.googleapis.com/upload/drive/v3/files"
     private val sent = mutableListOf<String>()
+    private val progress = mutableListOf<Long>()
     private val waits = mutableListOf<Long>()
 
     private fun upload(reply: (Request, Response.Builder) -> Unit) {
@@ -26,12 +27,33 @@ class DriveUploadTest {
         val temp = File.createTempFile("drive", ".tmp")
         try {
             temp.writeBytes(ByteArray(8 * 1024 * 1024 + 3) { it.toByte() })
-            DriveUpload(http, { Request.Builder().url(it) }, { waits.add(it) }).send(temp) {
+            DriveUpload(http, { Request.Builder().url(it) }, { waits.add(it) }).send(temp, { progress += it }) {
                 Request.Builder().url(url).post("{}".toRequestBody()).build()
             }
         } finally {
             temp.delete()
         }
+    }
+
+    @Test fun progressAdvancesWithinTheActualNetworkBodyAcrossChunks() {
+        upload { req, response ->
+            when (sent.size) {
+                1 -> {
+                    assertTrue(progress.isEmpty())
+                    response.header("Location", "$url?upload_id=test")
+                }
+                2 -> {
+                    req.body!!.writeTo(Buffer())
+                    assertTrue(progress.size > 1)
+                    assertEquals(8388608L, progress.last())
+                    response.code(308).header("Range", "bytes=0-8388607")
+                }
+                3 -> req.body!!.writeTo(Buffer())
+                else -> fail()
+            }
+        }
+        assertEquals(8388611L, progress.last())
+        assertTrue(progress.zipWithNext().all { (a, b) -> b > a && b - a <= 32768 })
     }
 
     @Test fun rateLimitThenLostReplyResumesFromConfirmedOffset() {

@@ -1,6 +1,7 @@
 package com.twig.fs.network
 
-import com.twig.core.DeferredUpload
+import com.twig.core.StagedUpload
+import com.twig.core.UploadProgress
 import com.twig.core.FileSystem
 import com.twig.core.SizedCopySource
 import com.twig.core.FixedLengthUpload
@@ -20,12 +21,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import org.w3c.dom.Element
 import java.io.File
-import java.io.FileOutputStream
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -220,25 +219,10 @@ class WebDavFileSystem(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         if (append) throw FsException("WebDAV does not support append")
         val tmp = File.createTempFile("twigdav", null)
-        val url = urlOf(file.path)
-        return object : FileOutputStream(tmp), DeferredUpload {
-            private var closed = false
-
-            @Synchronized
-            override fun close() {
-                if (closed) return
-                closed = true
-                try {
-                    super.close()
-                    if (chunkUpload(url, tmp.length()) { out -> tmp.inputStream().use { it.copyTo(out) } }) return
-                    val started = System.nanoTime()
-                    http.newCall(request(url).put(tmp.asRequestBody(null)).build()).execute().use {
-                        logRequest("PUT", it.code, started)
-                        if (!it.isSuccessful) throw FsException("PUT failed: HTTP ${it.code}")
-                    }
-                } finally {
-                    tmp.delete()
-                }
+        return StagedUpload(tmp) { staged, report ->
+            upload(file, staged.length()) { out ->
+                if (out is UploadProgress) out.onUpload = { sent, _ -> report(sent) }
+                staged.inputStream().use { it.copyTo(out, 32 * 1024) }
             }
         }
     }
@@ -249,7 +233,29 @@ class WebDavFileSystem(
             override fun contentType(): okhttp3.MediaType? = null
             override fun contentLength() = size
             override fun isOneShot() = true
-            override fun writeTo(sink: BufferedSink) = write(sink.outputStream())
+            override fun writeTo(sink: BufferedSink) {
+                val stream = object : OutputStream(), UploadProgress {
+                    override var onUpload: ((Long, Long) -> Unit)? = null
+                    private var sent = 0L
+                    override fun write(b: Int) {
+                        sink.writeByte(b)
+                        sent++
+                        onUpload?.invoke(sent, size)
+                    }
+                    override fun write(bytes: ByteArray, off: Int, len: Int) {
+                        require(off >= 0 && len >= 0 && off <= bytes.size - len)
+                        var at = off
+                        while (at < off + len) {
+                            val n = minOf(off + len - at, 32 * 1024)
+                            sink.write(bytes, at, n)
+                            at += n
+                            sent += n
+                            onUpload?.invoke(sent, size)
+                        }
+                    }
+                }
+                write(stream)
+            }
         }
         val started = System.nanoTime()
         mutationHttp.newCall(request(urlOf(file.path)).put(body).build()).execute().use {
@@ -273,9 +279,11 @@ class WebDavFileSystem(
             if (it.code != 201) throw FsException("Upload MKCOL failed: HTTP ${it.code}")
         }
         try {
-            val stream = DavChunks(size) { number, bytes, count ->
+            lateinit var stream: DavChunks
+            stream = DavChunks(size) { number, bytes, count ->
                 val name = number.toString().padStart(5, '0')
-                val put = part(name).put(bytes.toRequestBody(null, 0, count)).build()
+                val body = uploadBody(bytes, count, (number - 1L) * DAV_CHUNK, size, stream.onUpload)
+                val put = part(name).put(body).build()
                 putChunk(put)
             }
             write(stream)
@@ -574,7 +582,8 @@ private const val DAV_CHUNK = 8 * 1024 * 1024
 private class DavChunks(
     private val size: Long,
     private val send: (Int, ByteArray, Int) -> Unit,
-) : OutputStream() {
+) : OutputStream(), UploadProgress {
+    override var onUpload: ((Long, Long) -> Unit)? = null
     private val buffer = ByteArray(DAV_CHUNK)
     private var used = 0
     private var received = 0L

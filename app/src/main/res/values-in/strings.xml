@@ -487,6 +487,8 @@
     <string name="copy_move_mode">Pindahkan (hapus file sumber)</string>
     <string name="copy_items">%1$d item</string>
     <string name="copy_total_size">Ukuran total: %1$s</string>
+    <string name="transfer_prepare_upload">Menyiapkan unggahan · %1$s</string>
+    <string name="transfer_uploading">Mengunggah · %1$s</string>
     <string name="copy_speed">Kecepatan: %1$s/s</string>
     <string name="compress_title">Kompres</string>
     <string name="compress_save_to">Simpan ke</string>

@@ -3,6 +3,7 @@ package com.twig.fs.network
 import com.twig.core.AtomicServerSideCopy
 import com.twig.core.CancellableMove
 import com.twig.core.FileSystem
+import com.twig.core.UploadProgress
 import com.twig.core.SizedCopySource
 import com.twig.core.FsException
 import com.twig.core.RandomSource
@@ -451,11 +452,11 @@ class S3FileSystem(
      * round trips), so the vast majority of files still finish in one request.
      *
      * One part = 8 MiB × 10000 parts = max 80 GB per object; concurrent upload
-     * memory usage stays pinned at one part. Note that the progress granularity
-     * is **buffer writes**, not bytes actually on the wire — the progress bar
-     * advances in part-sized steps.
+     * memory usage stays pinned at one part. Progress follows HTTP payload writes.
      */
-    private inner class S3Out(private val bucket: String, private val key: String) : OutputStream() {
+    private inner class S3Out(private val bucket: String, private val key: String) : OutputStream(), UploadProgress {
+        override var onUpload: ((Long, Long) -> Unit)? = null
+        private var uploaded = 0L
         private val buf = ByteArray(PART_SIZE)
         private var pos = 0
         private var uploadId: String? = null
@@ -485,7 +486,7 @@ class S3FileSystem(
                 val id = uploadId
                 if (id == null) {
                     // The whole object is less than one part
-                    call("PUT", bucket, key, body = buf.toRequestBody(null, 0, pos)).close()
+                    call("PUT", bucket, key, body = uploadBody(buf, pos, uploaded, 0, onUpload)).close()
                 } else {
                     if (pos > 0) flushPart() // The last part is allowed to be smaller than 5 MiB
                     completeMultipart(Loc(bucket, key), id, etags)
@@ -502,12 +503,13 @@ class S3FileSystem(
             val resp = call(
                 "PUT", bucket, key,
                 query = listOf("partNumber" to part.toString(), "uploadId" to id),
-                body = buf.toRequestBody(null, 0, pos),
+                body = uploadBody(buf, pos, uploaded, 0, onUpload),
                 payloadSha = Sigv4.UNSIGNED,
             )
             val etag = resp.use { it.header("ETag") }
                 ?: throw FsException("Upload part $part: server returned no ETag")
             etags += etag
+            uploaded += pos
             pos = 0
         }
 

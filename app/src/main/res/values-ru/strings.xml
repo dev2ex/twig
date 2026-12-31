@@ -504,6 +504,8 @@
     <string name="copy_move_mode">Режим перемещения (удаляет исходные файлы)</string>
     <string name="copy_items">%1$d элемент(ов)</string>
     <string name="copy_total_size">Общий размер: %1$s</string>
+    <string name="transfer_prepare_upload">Подготовка к отправке · %1$s</string>
+    <string name="transfer_uploading">Отправка · %1$s</string>
     <string name="copy_speed">Скорость: %1$s/с</string>
     <string name="compress_title">Сжать</string>
     <string name="compress_save_to">Сохранить в</string>

@@ -1,6 +1,7 @@
 package com.twig.fs.cloud.drive
 
 import com.twig.core.FileSystem
+import com.twig.core.StagedUpload
 import com.twig.core.XFile
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
@@ -175,26 +176,16 @@ class Dropbox(
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append && file.path != "/")
         val temp = File.createTempFile("dropbox", ".tmp", cache)
-        return object : FileOutputStream(temp), com.twig.core.DeferredUpload {
-            private var done = false
-            override fun close() {
-                if (done) return
-                done = true
-                try {
-                    super.close()
-                    upload(temp, file.path)
-                } finally {
-                    temp.delete()
-                }
-            }
+        return StagedUpload(temp) { staged, progress ->
+            upload(staged, file.path, progress)
         }
     }
 
-    private fun upload(temp: File, path: String) {
+    private fun upload(temp: File, path: String, progress: (Long) -> Unit) {
         val commit = args(path).put("mode", "overwrite")
         val chunk = 8 * 1024 * 1024
         if (temp.length() <= chunk) {
-            execute(contentRequest("upload", commit, temp.asRequestBody(binary)), transport = client.transport).close()
+            execute(contentRequest("upload", commit, temp.asRequestBody(binary).metered(0, progress)), transport = client.transport).close()
             return
         }
         val empty = ByteArray(0).toRequestBody(binary)
@@ -203,7 +194,7 @@ class Dropbox(
             JSONObject(it.body!!.string()).getString("session_id")
         }
         val cursor = JSONObject().put("session_id", session)
-        appendDropboxChunks(temp, client.transport) { offset, body ->
+        appendDropboxChunks(temp, client.transport, progress = progress) { offset, body ->
             val data = JSONObject().put("cursor", cursor.put("offset", offset))
             contentRequest("upload_session/append_v2", data, body)
         }
@@ -214,6 +205,7 @@ class Dropbox(
 }
 
 internal fun appendDropboxChunks(file: File, transport: OkHttpClient, wait: (Int, String?) -> Unit = ::backoff,
+    progress: ((Long) -> Unit)? = null,
     build: (Long, RequestBody) -> Request) {
     val bytes = ByteArray(8 * 1024 * 1024)
     val size = file.length()
@@ -224,7 +216,7 @@ internal fun appendDropboxChunks(file: File, transport: OkHttpClient, wait: (Int
             val count = minOf(bytes.size.toLong(), size - offset).toInt()
             input.seek(offset)
             input.readFully(bytes, 0, count)
-            val request = build(offset, bytes.toRequestBody(binary, 0, count))
+            val request = build(offset, bytes.toRequestBody(binary, 0, count).metered(offset, progress))
             val response = try {
                 transport.newCall(request).execute()
             } catch (e: IOException) {

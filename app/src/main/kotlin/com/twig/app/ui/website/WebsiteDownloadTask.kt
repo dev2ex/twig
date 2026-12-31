@@ -104,14 +104,12 @@ internal class WebsiteDownloadTask(
                         listener.onFile(source)
                         body.byteStream().use { input ->
                             SafeWrite.replace(fs, dir, free, null) { output ->
-                                var copied = 0L
-                                val done = CopyEngine.pipe(input, output, { stopped() }) { n ->
-                                    copied += n
-                                    listener.onFileBytes(copied, total)
-                                    listener.onBytes(copied, total)
+                                try {
+                                    CopyEngine.download(input, output, source, listener) { stopped() }
+                                } catch (e: java.io.EOFException) {
+                                    throw IOException(ctx.getString(R.string.website_download_incomplete), e)
                                 }
                                 checkCancelled()
-                                if (!done || (total > 0 && copied != total)) throw IOException(ctx.getString(R.string.website_download_incomplete))
                             }
                         }
                         listener.onItemDone(false)

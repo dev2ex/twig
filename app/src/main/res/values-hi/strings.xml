@@ -503,6 +503,8 @@
     <string name="copy_move_mode">स्थानांतरण मोड (स्रोत फ़ाइलें हटाता है)</string>
     <string name="copy_items">%1$d आइटम</string>
     <string name="copy_total_size">कुल आकार: %1$s</string>
+    <string name="transfer_prepare_upload">अपलोड की तैयारी · %1$s</string>
+    <string name="transfer_uploading">अपलोड हो रहा है · %1$s</string>
     <string name="copy_speed">गति: %1$s/s</string>
     <string name="compress_title">संपीड़ित करें</string>
     <string name="compress_save_to">सहेजें</string>

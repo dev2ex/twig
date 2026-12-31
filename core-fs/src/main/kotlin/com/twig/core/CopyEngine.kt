@@ -38,6 +38,8 @@ object CopyEngine {
         fun onFile(file: XFile) {}
         /** The current file is being transferred without measurable byte progress. */
         fun onFileProgressUnknown() {}
+        /** Preparing a deferred body. These bytes have not reached the destination yet. */
+        fun onStaging(copied: Long, size: Long) {}
         /** Bytes already transferred for the current file. */
         fun onFileBytes(copied: Long, size: Long) {}
         /** Cumulative bytes transferred (across the whole task). */
@@ -530,20 +532,7 @@ object CopyEngine {
                     ?: openCopyInput(srcFs, src).use { input ->
                         if (serverCopy != null) task.listener?.onFileBytes(0, src.size)
                         SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
-                            val copied = pump(input, output, task, src.size)
-                            if (copied < 0) throw CopyCancelled()
-                            // ★ A move deletes the source next, so "the stream ended" is not good
-                            // enough proof that the copy is whole: a backend that reports a failed
-                            // read as EOF (the privileged `cat` did, see PrivilegedShell.openInput)
-                            // would hand us a short file and we would delete the only complete
-                            // copy. Checked inside the write so a short copy never replaces an
-                            // existing file either. Plain copies are not held to this — some
-                            // sources (third-party content providers) report sizes that are simply
-                            // wrong, and there the source survives anyway.
-                            if (task.move && src.size > 0 && copied < src.size) {
-                                throw FsException("Short copy of ${src.name}: $copied of ${src.size} bytes")
-                            }
-                            if (output is DeferredUpload) task.listener?.onFileProgressUnknown()
+                            copyToOutput(input, output, task, src)
                         }
                     }
             }
@@ -724,6 +713,42 @@ object CopyEngine {
         }
     }
 
+    /** One incoming download, including a destination that stages and uploads on close. */
+    fun download(input: java.io.InputStream, output: java.io.OutputStream, source: XFile,
+        listener: ProgressListener, cancelled: Cancelled) {
+        val task = Task(listener, cancelled, ConflictResolver { _, _ -> Decision.OVERWRITE },
+            source.size, move = false, checkpoint = null, preservePermissions = false)
+        try {
+            copyToOutput(input, output, task, source, strictLength = true)
+        } catch (_: CopyCancelled) {
+            throw java.io.InterruptedIOException("Download cancelled")
+        }
+    }
+
+    private fun copyToOutput(input: java.io.InputStream, output: java.io.OutputStream, task: Task,
+        source: XFile, strictLength: Boolean = false) {
+        try {
+            val copied = pump(input, output, task, source.size)
+            if (copied < 0) throw CopyCancelled()
+            // ★ A move deletes the source next, so "the stream ended" is not good
+            // enough proof that the copy is whole: a backend that reports a failed
+            // read as EOF (the privileged `cat` did, see PrivilegedShell.openInput)
+            // would hand us a short file and we would delete the only complete
+            // copy. Checked inside the write so a short copy never replaces an
+            // existing file either. Plain copies are not held to this — some
+            // sources (third-party content providers) report sizes that are simply
+            // wrong, and there the source survives anyway.
+            if (strictLength && source.size > 0 && copied != source.size) throw java.io.EOFException()
+            if (task.move && source.size > 0 && copied < source.size) {
+                throw FsException("Short copy of ${source.name}: $copied of ${source.size} bytes")
+            }
+            if (output is DeferredUpload && output !is UploadProgress) task.listener?.onFileProgressUnknown()
+        } catch (failure: Throwable) {
+            (output as? StagedUpload)?.abort()
+            throw failure
+        }
+    }
+
     private fun pump(
         input: java.io.InputStream,
         output: java.io.OutputStream,
@@ -733,12 +758,33 @@ object CopyEngine {
         onWritten: (Long) -> Unit = {},
     ): Long {
         var fileCopied = initial
+        val metered = output as? UploadProgress
+        val staged = output as? StagedUpload
+        if (metered != null) {
+            var reported = initial
+            metered.onUpload = { sent, total ->
+                if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
+                // Replaying a part must never count it twice.
+                if (sent > reported || sent == 0L && reported == 0L) {
+                    task.bytes += sent - reported
+                    reported = sent
+                    task.listener?.onFileBytes(sent, total.takeIf { it > 0 } ?: srcSize)
+                    task.listener?.onBytes(task.bytes, task.total)
+                }
+            }
+            if (staged != null) task.listener?.onStaging(0, srcSize)
+        }
         val onChunk: (Int) -> Unit = { n ->
             fileCopied += n
             onWritten(fileCopied)
-            task.bytes += n
-            task.listener?.onFileBytes(fileCopied, srcSize)
-            task.listener?.onBytes(task.bytes, task.total)
+            when {
+                staged != null -> task.listener?.onStaging(fileCopied, srcSize)
+                metered == null -> {
+                    task.bytes += n
+                    task.listener?.onFileBytes(fileCopied, srcSize)
+                    task.listener?.onBytes(task.bytes, task.total)
+                }
+            }
         }
         // Starting a thread and allocating 3 MiB per tiny entry costs more than its IO.
         val cancelled = Cancelled { task.cancelled.isCancelled() || task.aborted }
@@ -792,6 +838,7 @@ object CopyEngine {
         onReadError: (Throwable) -> Unit,
     ): Int {
         var filled = 0
+        val started = System.nanoTime()
         while (filled < buffer.size && !cancelled.isCancelled()) {
             val count = try {
                 input.read(buffer, filled, buffer.size - filled)
@@ -802,6 +849,8 @@ object CopyEngine {
             }
             if (count < 0) return if (filled == 0) -1 else filled
             filled += count
+            // Keep fast short reads coalesced, but do not hide a slow download for a full MiB.
+            if (filled > 0 && System.nanoTime() - started >= 150_000_000L) break
         }
         return filled
     }
