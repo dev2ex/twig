@@ -6,6 +6,7 @@ import android.util.Base64
 import com.twig.fs.cloud.drive.DriveClient
 import com.twig.fs.cloud.drive.DropboxClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import java.net.InetSocketAddress
@@ -18,6 +19,15 @@ import java.security.SecureRandom
 
 // Accessed on the main thread across activity recreation.
 internal var pendingLoopbackLogin: Job? = null
+
+private val internalCallbacks = mutableMapOf<String, CompletableDeferred<Uri>>()
+
+// Only consume a main-frame redirect belonging to a live login.
+internal fun completeDriveLogin(url: Uri): Boolean {
+    if (url.scheme != "http" || url.host != "127.0.0.1" || url.encodedPath != "/") return false
+    val state = url.getQueryParameter("state") ?: return false
+    return internalCallbacks["http://127.0.0.1:${url.port}/$state"]?.complete(url) == true
+}
 
 internal suspend fun authorizeDrive(
     activity: MainActivity,
@@ -50,34 +60,43 @@ internal suspend fun authorizeDrive(
             .appendQueryParameter("state", state)
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("code_challenge_method", "S256").build()
-        withContext(Dispatchers.Main) {
-            // Dropbox can open a second browser window for Google sign-in.
-            activity.startActivity(Intent(Intent.ACTION_VIEW, url))
-        }
-        // A blocking accept cannot observe lifecycle cancellation until it returns.
-        server.soTimeout = 250
-        val deadline = android.os.SystemClock.elapsedRealtime() + 180_000
-        fun awaitCallback(): java.net.Socket {
-            val context = this@withContext.coroutineContext
-            while (true) {
-                context.ensureActive()
-                try {
-                    return server.accept()
-                } catch (timeout: SocketTimeoutException) {
-                    if (android.os.SystemClock.elapsedRealtime() >= deadline) throw timeout
+        val internal = CompletableDeferred<Uri>()
+        val key = redirect + state
+        val code = try {
+            withContext(Dispatchers.Main) {
+                internalCallbacks[key] = internal
+                // Dropbox can open a second browser window for Google sign-in.
+                activity.startActivity(Intent(Intent.ACTION_VIEW, url))
+            }
+            // A blocking accept cannot observe lifecycle cancellation until it returns.
+            server.soTimeout = 250
+            val deadline = android.os.SystemClock.elapsedRealtime() + 180_000
+            fun awaitCallback(): java.net.Socket? {
+                val context = this@withContext.coroutineContext
+                while (true) {
+                    context.ensureActive()
+                    if (internal.isCompleted) return null
+                    try {
+                        return server.accept()
+                    } catch (timeout: SocketTimeoutException) {
+                        if (android.os.SystemClock.elapsedRealtime() >= deadline) throw timeout
+                    }
                 }
             }
-        }
-        val code = awaitCallback().use { socket ->
-            socket.soTimeout = 5000
-            val path = socket.getInputStream().bufferedReader().readLine().split(' ')[1]
-            val callback = Uri.parse(redirect + path.removePrefix("/"))
-            require(callback.getQueryParameter("state") == state)
-            val result = callback.getQueryParameter("code")?.takeIf { it.isNotBlank() }
-            val page = callbackPage(activity, dropbox, oneDrive, result != null)
-            socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
-                "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n$page").toByteArray())
-            requireNotNull(result) { activity.getString(R.string.cloud_canceled) }
+            val result = awaitCallback()?.use { socket ->
+                socket.soTimeout = 5000
+                val path = socket.getInputStream().bufferedReader().readLine().split(' ')[1]
+                val callback = Uri.parse(redirect + path.removePrefix("/"))
+                require(callback.getQueryParameter("state") == state)
+                val result = callback.getQueryParameter("code")?.takeIf { it.isNotBlank() }
+                val page = callbackPage(activity, dropbox, oneDrive, result != null)
+                socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
+                    "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n$page").toByteArray())
+                result
+            } ?: if (internal.isCompleted) internal.await().getQueryParameter("code") else null
+            requireNotNull(result?.takeIf { it.isNotBlank() }) { activity.getString(R.string.cloud_canceled) }
+        } finally {
+            withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) { internalCallbacks.remove(key) }
         }
         val (email, refresh, accountName) = if (oneDrive) com.twig.fs.cloud.drive.OneDriveClient(clientId).authorize(code, redirect, verifier)
             else if (dropbox) DropboxClient(clientId).authorize(code, redirect, verifier)

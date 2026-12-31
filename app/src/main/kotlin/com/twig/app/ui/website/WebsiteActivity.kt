@@ -386,6 +386,10 @@ class WebsiteActivity : TwigActivity() {
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.isForMainFrame && com.twig.app.completeDriveLogin(request.url)) {
+                    finishAndRemoveTask()
+                    return true
+                }
                 if (request.isForMainFrame) pendingMainUrl = request.url.toString()
                 val scheme = request.url.scheme?.lowercase()
                 if (scheme == "https" || scheme == "http") {
