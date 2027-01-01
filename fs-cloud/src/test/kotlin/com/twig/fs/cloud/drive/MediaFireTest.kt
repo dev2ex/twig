@@ -25,6 +25,18 @@ class MediaFireTest {
         return MediaFire("test", """{"cookies":"test","session":"test","agent":"test"}""", cache.root, http)
     }
 
+    @Test fun moveRejectsReplacedSourceBeforeReadingAndBeforeDeleting() {
+        var key = "original"
+        val fs = changingFile { key to "hash" }
+        val listed = fs.stat("/doc")!!
+        key = "replacement"
+        assertThrows(java.io.IOException::class.java) { fs.prepareMove(listed) }
+        val source = fs.prepareMove(fs.resolve("/doc"))
+        assertEquals("replacement:hash", source.revision)
+        key = "third"
+        assertThrows(java.io.IOException::class.java) { fs.delete(source) }
+    }
+
     @Test fun editorDetectsSameSizeChangesAndReplacements() {
         var metadata = "key" to "first"
         val fs = changingFile { metadata }

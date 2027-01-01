@@ -28,7 +28,7 @@ class MediaFire(
     private val cache: File,
     private val client: OkHttpClient = mediaHttp,
     private val waitForRetry: (Int, String?) -> Unit = ::backoff
-) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy {
+) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy, com.twig.core.RevisionCheckedMove {
     companion object {
         private const val SITE = "https://www.mediafire.com"
 
@@ -171,13 +171,7 @@ class MediaFire(
         return entries
     }
 
-    // Retain only recently listed keys. Opening a child should not re-list every ancestor.
-    private val recent = object : LinkedHashMap<String, Entry>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaFire.Entry>) = size > 2048
-    }
-
-    private fun lookup(path: String, cached: Boolean = true, directory: Boolean = false): Entry? {
-        if (cached) synchronized(recent) { recent[path]?.let { return it } }
+    private fun lookup(path: String, directory: Boolean = false): Entry? {
         var entry = Entry(root(), "myfiles")
         val parts = path.split('/').filter { it.isNotEmpty() }
         for ((index, part) in parts.withIndex()) {
@@ -187,21 +181,28 @@ class MediaFire(
         return entry
     }
 
-    override fun list(dir: XFile) = children(lookup(dir.path) ?: throw java.io.FileNotFoundException())
-        .also { entries ->
-            if (dir.path == "/") runCatching { storageSpace(dir) }
-            synchronized(recent) {
-                recent.keys.removeAll { it.substringBeforeLast('/').ifEmpty { "/" } == dir.path }
-                for (entry in entries) recent[entry.file.path] = entry
-            }
-        }.map { it.file }
-    override fun stat(path: String) = lookup(path, cached = false)?.file
+    override fun list(dir: XFile): List<XFile> {
+        val parent = dir.revision?.let { Entry(dir, it.substringBefore(':')) } ?: directory(dir.path)
+        val files = children(parent).map { it.file }
+        if (dir.path == "/") runCatching { storageSpace(dir) }
+        return files
+    }
+
+    private fun Entry.checkedAgainst(file: XFile): Entry {
+        if (file.revision != null && file.revision != this.file.revision)
+            throw IOException("MediaFire source changed: ${file.path}")
+        return this
+    }
+
+    override fun prepareMove(file: XFile) = required(file.path).checkedAgainst(file).file
+
+    override fun stat(path: String) = lookup(path)?.file
     override fun exists(file: XFile) = stat(file.path) != null
 
-    private fun required(path: String): Entry = lookup(path, cached = false)
+    private fun required(path: String): Entry = lookup(path)
         ?: throw java.io.FileNotFoundException(path)
 
-    private fun directory(path: String) = lookup(path, cached = false, directory = true)
+    private fun directory(path: String) = lookup(path, directory = true)
         ?: throw java.io.FileNotFoundException(path)
 
     private fun destination(parent: XFile, name: String, siblings: List<Entry>): String {
@@ -212,7 +213,6 @@ class MediaFire(
     }
 
     private fun changed() {
-        synchronized(recent) { recent.clear() }
         space = null
     }
 
@@ -229,6 +229,7 @@ class MediaFire(
         val parent = directory(requireNotNull(parentOf(file)).path)
         val siblings = children(parent)
         val source = siblings.find { it.file.path == file.path } ?: throw java.io.FileNotFoundException(file.path)
+        source.checkedAgainst(file)
         if (file.name == newName) return source.file
         val path = destination(parent.file, newName, siblings)
         if (source.file.isDir) api("folder/update", "folder_key" to source.id, "foldername" to newName)
@@ -247,7 +248,7 @@ class MediaFire(
         require(destDir.path != src.path && !destDir.path.startsWith(src.path + "/"))
         val target = directory(destDir.path)
         destination(destDir, newName, children(target))
-        val source = required(src.path)
+        val source = required(src.path).checkedAgainst(src)
         if (source.file.isDir) api("folder/move", "folder_key_src" to source.id, "folder_key_dst" to target.id)
         else api("file/move", "quick_key" to source.id, "folder_key" to target.id)
         changed()
@@ -256,15 +257,15 @@ class MediaFire(
 
     override fun delete(file: XFile) {
         require(file.path != "/")
-        val source = required(file.path)
+        val source = required(file.path).checkedAgainst(file)
         if (source.file.isDir) api("folder/delete", "folder_key" to source.id)
         else api("file/delete", "quick_key" to source.id)
         changed()
     }
 
     private fun directLink(file: XFile): okhttp3.HttpUrl {
-        val entry = lookup(file.path) ?: throw java.io.FileNotFoundException()
-        val link = api("file/get_links", "quick_key" to entry.id,
+        val key = file.revision?.substringBefore(':') ?: required(file.path).id
+        val link = api("file/get_links", "quick_key" to key,
             "link_type" to "direct_download").getJSONArray("links").getJSONObject(0)
             .getString("direct_download").toHttpUrl()
         if (!link.isHttps || !link.host.endsWith(".mediafire.com")) throw IOException("Invalid MediaFire link")
@@ -331,7 +332,7 @@ class MediaFire(
     override fun copyToPartial(source: XFile, partial: XFile, offset: Long,
         checkCancelled: () -> Unit, onIndeterminate: () -> Unit, onBytes: (Long) -> Unit): Boolean {
         if (offset != 0L || source.isDir || source.scheme != scheme || partial.scheme != scheme) return false
-        val entry = required(source.path)
+        val entry = required(source.path).checkedAgainst(source)
         if (entry.file.isDir || entry.hash.length != 64) return false
         val parent = directory(partial.parentPath)
         destination(parent.file, partial.name, children(parent))

@@ -107,6 +107,7 @@ object CopyEngine {
         val listed = HashMap<String, MutableMap<String, XFile>>()
         val readers = HashMap<String, ReadBatch>()
         val directoryAttributes = LinkedHashMap<String, Pair<XFile, TransferAttributes>>()
+        val moveListings = mutableListOf<Pair<XFile, List<XFile>>>()
         val metadataWarnings = HashSet<String>()
 
         fun restore(fs: FileSystem, file: XFile, attributes: TransferAttributes): MetadataResult {
@@ -294,11 +295,24 @@ object CopyEngine {
                     val priorKey = checkpoint?.key(item, directory)
                     val needsRefresh = checkpoint != null &&
                         (priorKey in checkpoint.partials || priorKey in checkpoint.outputs)
-                    val source = if (needsRefresh && !item.isDir) {
-                        FsRegistry.of(item).stat(item.path) ?: throw FsException("Source unavailable: ${item.name}")
-                    } else item
+                    val sourceFs = FsRegistry.of(item)
+                    task.moveListings.clear()
+                    val source = when {
+                        move && sourceFs is RevisionCheckedMove -> sourceFs.prepareMove(item)
+                        needsRefresh && !item.isDir -> sourceFs.stat(item.path) ?: throw FsException("Source unavailable: ${item.name}")
+                        else -> item
+                    }
                     val complete = copyRecursive(source, directory, task, targetName)
-                    if (move && complete) FsRegistry.of(item).delete(item)
+                    if (move && complete) {
+                        // A recursive delete would also remove children added or replaced during the copy.
+                        for ((folder, original) in task.moveListings.asReversed()) {
+                            val current = sourceFs.list(folder)
+                            if (original.associateBy { it.path } != current.associateBy { it.path })
+                                throw FsException("Source directory changed: ${folder.path}")
+                        }
+                        if (task.moveListings.isNotEmpty() && task.cancelled.isCancelled()) return
+                        sourceFs.delete(source)
+                    }
                     if (complete) checkpoint?.let { it.complete("root:" + it.key(item, destDir)) }
                 } catch (_: CopyCancelled) {
                     break
@@ -377,6 +391,7 @@ object CopyEngine {
             attempt.targetName = newDir.name
             var complete = true
             val sourceChildren = (srcFs as? CopyListingSource)?.listForCopy(src) ?: srcFs.list(src)
+            if (task.move && srcFs is RevisionCheckedMove) task.moveListings.add(src to sourceChildren)
             for (child in task.order(sourceChildren, newDir)) {
                 if (!copyRecursive(child, newDir, task)) complete = false
                 if (task.cancelled.isCancelled() || task.aborted) return false

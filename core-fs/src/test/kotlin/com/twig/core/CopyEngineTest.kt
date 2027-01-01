@@ -292,6 +292,21 @@ class CopyEngineTest {
     }
 
     @Test
+    fun recursiveMoveRetainsSourceWhenAChildRevisionChanges() {
+        src.put("/dir/file", "old")
+        var revision = 0
+        FsRegistry.register(object : FileSystem by src, RevisionCheckedMove {
+            override fun prepareMove(file: XFile) = file
+            override fun list(dir: XFile) = src.list(dir).map { it.copy(revision = (++revision).toString()) }
+        })
+        org.junit.Assert.assertThrows(FsException::class.java) {
+            CopyEngine.transfer(listOf(srcFile("/dir")), dstRoot(), move = true)
+        }
+        assertEquals("old", dst.text("/dir/file"))
+        assertEquals("old", src.text("/dir/file"))
+    }
+
+    @Test
     fun moveDeletesSourceAfterFullCopy() {
         src.put("/a.txt", "hello")
         CopyEngine.transfer(listOf(srcFile("/a.txt")), dstRoot(), move = true)

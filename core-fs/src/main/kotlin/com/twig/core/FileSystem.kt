@@ -268,3 +268,8 @@ interface CancellableMove {
     /** [checkCancelled] throws when the transfer has been cancelled. */
     fun moveWithin(src: XFile, destDir: XFile, newName: String, checkCancelled: () -> Unit): Boolean
 }
+
+/** Bind move reads to a fresh revision. Delete must check the same revision before removing by ID. */
+interface RevisionCheckedMove {
+    fun prepareMove(file: XFile): XFile
+}
