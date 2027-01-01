@@ -78,6 +78,15 @@ class DriveReadTest {
     }.build()
     private val drive = GoogleDrive(DriveClient("id", "secret", http), "cloud", "refresh", File("."))
 
+    @Test fun newUploadRejectsOccupiedPathsWithoutPatchingOrTrashing() {
+        for (size in 0..1) {
+            assertThrows(com.twig.core.NameConflictException::class.java) {
+                com.twig.core.SafeWrite.replace(drive, drive.resolve("/A"), "B", null) { it.write(ByteArray(size)) }
+            }
+        }
+        assertTrue(mutations.isEmpty())
+    }
+
     @Test fun conflictingMutationsRefreshSiblingsBeforeWriting() {
         val root = drive.root()
         drive.list(root)

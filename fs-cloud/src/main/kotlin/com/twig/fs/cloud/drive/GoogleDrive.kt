@@ -97,7 +97,7 @@ class GoogleDrive(
     override val scheme: String,
     private val refresh: String,
     private val cache: File
-) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy, com.twig.core.RevisionCheckedMove {
+) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy, com.twig.core.RevisionCheckedMove, com.twig.core.ExclusiveCreate {
     @Volatile private var space: StorageSpace? = null
 
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
@@ -300,11 +300,19 @@ class GoogleDrive(
         return XFile(scheme, parent.path.trimEnd('/') + "/" + name, true)
     }
 
+    override fun openNewOutput(file: XFile) = stagedOutput(file, replace = false)
+
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append)
+        return stagedOutput(file, replace = true)
+    }
+
+    private fun stagedOutput(file: XFile, replace: Boolean): OutputStream {
+        require(file.path != "/")
         val temp = File.createTempFile("cloud", ".tmp", cache)
-        return StagedUpload(temp, file.toUri()) { staged, progress, state ->
+        return StagedUpload(temp, "$replace:${file.toUri()}") { staged, progress, state ->
             val existing = lookup(file.path, true)?.id
+            if (!replace && existing != null) throw NameConflictException(file.name)
             val upload = "https://www.googleapis.com/upload/drive/v3/files"
             if (staged.length() == 0L) {
                 val target = existing ?: create(resolve(file.parentPath), file.name, false)
