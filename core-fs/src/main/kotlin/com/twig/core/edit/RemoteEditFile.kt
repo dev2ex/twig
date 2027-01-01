@@ -1,6 +1,7 @@
 package com.twig.core.edit
 
 import com.twig.core.FileSystem
+import com.twig.core.StagedUpload
 import com.twig.core.FsException
 import com.twig.core.XFile
 import com.twig.core.RandomSource
@@ -165,7 +166,15 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
         val backupName = "twig-$id.twigbackup"
         // Upload failures only affect the unique temporary sibling. Keep it named in the error.
         try {
-            fs.openOutput(temp, false).use { out -> snapshot.copyTo(out, active = active) }
+            fs.openOutput(temp, false).use { out ->
+                try {
+                    snapshot.copyTo(out, active = active)
+                    if (!active()) throw java.io.InterruptedIOException("Save cancelled before upload")
+                } catch (failure: Throwable) {
+                    (out as? StagedUpload)?.abort()
+                    throw failure
+                }
+            }
             val uploaded = fs.stat(temp.path) ?: throw FsException("Cannot verify uploaded file")
             check(uploaded.size == snapshot.size) { "Uploaded size mismatch" }
             check(stamp() == expectedStamp) { "File changed outside the editor" }

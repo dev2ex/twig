@@ -70,6 +70,27 @@ class RemoteEditFileTest {
     }
     private fun ByteReader.bytes() = ByteArray(size.toInt()).also { readFully(0, it) }
 
+    @Test fun cancelledSnapshotNeverPublishesItsStagedPrefix() {
+        val backend = Backend()
+        val staged = temp.newFile()
+        var sent = false
+        val fs = object : FileSystem by backend {
+            override fun openOutput(file: XFile, append: Boolean) = StagedUpload(staged) { _, _ -> sent = true }
+        }
+        RemoteEditFile(fs, fs.resolve("/source"), temp.root).use { remote ->
+            EditSpool(temp.root).use { additions ->
+                val snapshot = ByteDocument(remote, additions).snapshot()
+                var checks = 0
+                assertThrows(FsException::class.java) {
+                    remote.replace(snapshot, remote.stamp(), retainBase = false) { ++checks == 1 }
+                }
+                assertEquals(2, checks)
+                assertFalse(sent)
+                assertFalse(staged.exists())
+            }
+        }
+    }
+
     @Test fun `open is lazy and repeated page reads hit disk instead of network`() = scenario { fs, remote, _, initial ->
         assertEquals(0L, fs.reads)
         val bytes = ByteArray(10); remote.readFully(120000, bytes)
