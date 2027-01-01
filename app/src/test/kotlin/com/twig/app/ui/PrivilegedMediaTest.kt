@@ -44,6 +44,8 @@ class PrivilegedMediaTest {
             // Exercise the provider's materialize fallback without a device-only proxy fd.
             override fun randomAccessEfficient() = false
             override fun openInput(file: XFile) = ByteArrayInputStream(bytes)
+            // Otherwise Kotlin delegates openStreaming to LocalFileSystem, bypassing this fake.
+            override fun openStreaming(file: XFile) = openRandom(file)
             override fun openRandom(file: XFile): RandomSource {
                 opens++
                 return object : RandomSource {
