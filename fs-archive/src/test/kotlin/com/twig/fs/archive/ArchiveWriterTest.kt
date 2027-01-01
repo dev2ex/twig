@@ -109,6 +109,32 @@ class ArchiveWriterTest {
     }
 
     /** Cancellation: throws Cancelled, no half-finished archive is left behind. */
+    @Test fun cancelledRemoteSevenZipUploadDoesNotPublishOrReplace() {
+        var cancelled = false
+        var sent = false
+        val target = XFile("pack-test", "/report.7z", false)
+        val fs = object : com.twig.core.FileSystem by LocalFileSystem() {
+            override val scheme = target.scheme
+            override fun createFile(parent: XFile, name: String) = target.copy(path = "/$name")
+            override fun openOutput(file: XFile, append: Boolean): java.io.OutputStream {
+                cancelled = true
+                return com.twig.core.StagedUpload(File(tmp, "stage")) { _, _ -> sent = true }
+            }
+            override fun delete(file: XFile) { assertTrue(file.name.endsWith(".twigpart")) }
+            override fun exists(file: XFile): Boolean = error("Must not enter publication")
+            override fun rename(file: XFile, newName: String): XFile = error("Must not rename")
+        }
+        FsRegistry.register(fs)
+        try {
+            org.junit.Assert.assertThrows(ArchiveWriter.Cancelled::class.java) {
+                ArchiveWriter.compress(listOf(local(File(src, "hello.txt"))), target.copy(path = "/", isDir = true),
+                    target, ArchiveWriter.Format.SEVEN_Z, cancelled = { cancelled }, tmpDir = tmp)
+            }
+            assertFalse(sent)
+            assertFalse(File(tmp, "stage").exists())
+        } finally { FsRegistry.unregister(fs.scheme) }
+    }
+
     @Test
     fun cancelDeletesPartialArchive() {
         val big = File(src, "big.bin")

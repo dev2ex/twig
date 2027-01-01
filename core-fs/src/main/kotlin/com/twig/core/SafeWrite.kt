@@ -19,7 +19,7 @@ object SafeWrite {
 
     /** Suffix of the temp sibling. Visible if a replace is interrupted — the user can rename it back. */
     const val PART_SUFFIX = ".twigpart"
-    internal fun uniquePartialName() = "twig-${java.util.UUID.randomUUID()}$PART_SUFFIX"
+    fun uniquePartialName() = "twig-${java.util.UUID.randomUUID()}$PART_SUFFIX"
 
     /**
      * The new content is complete in [tmpName], the old entry is already gone, and the

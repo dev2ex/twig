@@ -1,6 +1,10 @@
 package com.twig.fs.archive
 
 import com.twig.core.CopyEngine
+import com.twig.core.ExclusiveCreate
+import com.twig.core.SafeWrite
+import com.twig.core.StagedUpload
+import com.twig.core.useProducer
 import com.twig.core.FsException
 import com.twig.core.FsRegistry
 import com.twig.core.SourceLayout
@@ -120,7 +124,7 @@ object ArchiveWriter {
             throw FsException("Choose a different archive name: the temporary output is a selected source file")
         }
         val total = if (plannedBytes >= 0) plannedBytes else plan(items, format, cancelled).bytes
-        val part = destFs.createFile(destDir, "$name$PART_SUFFIX")
+        val part = destFs.createFile(destDir, if (destFs is ExclusiveCreate) SafeWrite.uniquePartialName() else "$name$PART_SUFFIX")
         val st = State(
             listener, cancelled,
             total,
@@ -129,7 +133,7 @@ object ArchiveWriter {
         )
         try {
             when (format) {
-                Format.ZIP -> destFs.openOutput(part, append = false).use { out ->
+                Format.ZIP -> writePart(part, st) { out ->
                     // Without encryption still goes through java.util.zip: it is battle-tested, and there is no reason
                     // to replace the old path just for the sake of consistency.
                     if (pw == null && level != Level.STORE) {
@@ -145,7 +149,7 @@ object ArchiveWriter {
                         }).use { zw -> writeAll(items, EncryptedZipSink(zw), st) }
                     }
                 }
-                Format.TAR_GZ -> destFs.openOutput(part, append = false).use { out ->
+                Format.TAR_GZ -> writePart(part, st) { out ->
                     if (level == Level.STORE) {
                         writeTar(items, out, st)
                     } else {
@@ -158,17 +162,37 @@ object ArchiveWriter {
                 Format.SEVEN_Z -> writeSevenZ(items, part, st, tmpDir, pw, level, hideNames)
             }
         } catch (t: Throwable) {
-            // Only clean up our own partial file; the existing same-name archive is user data and not our business
-            runCatching { destFs.delete(part) }
+            // An exclusive create can fail because another writer owns this path.
+            if (destFs !is ExclusiveCreate) runCatching { destFs.delete(part) }
             throw t
         }
         // Content is fully on disk; only now touch the target: delete the old one (overwrite was already confirmed by the UI),
         // then rename the new one into place.
         // ★ This section does **no** cleanup on failure — the data is in `.twigpart`; leave it for the user to rename by hand.
         //   That is still better than "old deleted, new deleted, nothing left" (ZipFileSystem.rewrite hit the same trap).
-        if (runCatching { destFs.exists(target) }.getOrDefault(false)) destFs.delete(target)
+        val exists = !cancelled.isCancelled() && destFs.exists(target)
+        if (cancelled.isCancelled()) {
+            runCatching { destFs.delete(part) }
+            throw Cancelled()
+        }
+        if (exists) destFs.delete(target)
         destFs.rename(part, name)
         listener?.onDone()
+    }
+
+    private fun writePart(part: XFile, st: State, produce: (OutputStream) -> Unit) {
+        val fs = FsRegistry.of(part)
+        val output = (fs as? ExclusiveCreate)?.openNewOutput(part) ?: fs.openOutput(part, false)
+        output.useProducer { out ->
+            if (out is StagedUpload) out.onUpload = { _, _ -> if (st.cancelled.isCancelled()) throw Cancelled() }
+            // A format writer may close its delegate while unwinding a failed producer.
+            val stream = if (out !is StagedUpload) out else object : java.io.FilterOutputStream(out) {
+                override fun write(bytes: ByteArray, off: Int, len: Int) = this.out.write(bytes, off, len)
+                override fun close() = flush()
+            }
+            produce(stream)
+            if (st.cancelled.isCancelled()) throw Cancelled()
+        }
     }
 
     private fun writeTar(items: List<XFile>, out: OutputStream, st: State) {
@@ -212,10 +236,9 @@ object ArchiveWriter {
             }
             if (password != null && hideNames) SevenZHeaders.encrypt(file, password, st.cancelled)
             if (!local) {
-                val destFs = FsRegistry.of(target)
                 file.inputStream().use { input ->
-                    destFs.openOutput(target, append = false).use { out ->
-                        CopyEngine.pipe(input, out, st.cancelled)
+                    writePart(target, st) { out ->
+                        if (!CopyEngine.pipe(input, out, st.cancelled)) throw Cancelled()
                     }
                 }
             }

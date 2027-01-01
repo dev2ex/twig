@@ -523,7 +523,10 @@ object Transfers {
                     )
                     // Only touch the source files on a successful pack; on cancel/failure
                     // the partial output is already gone, so the sources must stay.
-                    if (w.move) w.items.forEach { FsRegistry.of(it).delete(it) }
+                    if (w.move) for (item in w.items) {
+                        if (s.cancelled.get()) break
+                        FsRegistry.of(item).delete(item)
+                    }
                 }
             }
         }.map { }

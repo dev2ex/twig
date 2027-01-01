@@ -72,7 +72,8 @@ class StagedUpload(
     }
 }
 
-internal fun java.io.OutputStream.useProducer(write: (java.io.OutputStream) -> Unit) = use { out ->
+/** A failed producer must abort the stage before close can publish it. */
+inline fun java.io.OutputStream.useProducer(write: (java.io.OutputStream) -> Unit) = use { out ->
     try {
         write(out)
     } catch (failure: Throwable) {
