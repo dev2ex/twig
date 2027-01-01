@@ -403,7 +403,8 @@ Other directories retain ordinary metadata, including when pinned. Unlimited, un
 and unknown quotas retain ordinary metadata.
 SMB connections with a configured share show its available/total space after
 connection. A whole-server connection shows capacity for each share, rather than an
-aggregate. Reads run asynchronously with a ten-second success/failure cooldown.
+aggregate. SampledStorageSpaceSource identifies these rows. They share the local
+asynchronous sampler and its ten-second success/failure cooldown.
 Remote labels update on listing/refresh. See [WiFi sharing](wifi-sharing.md#storage-capacity-over-webdav)
 for quota semantics and protocol behavior.
 

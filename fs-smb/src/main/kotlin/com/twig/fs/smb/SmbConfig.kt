@@ -22,3 +22,10 @@ data class SmbConfig(
     /** Optional authentication domain; an ordinary workgroup does not need one. */
     val domain: String = "",
 )
+
+/** Server mounts expose one capacity per share. Configured shares expose only their root. */
+internal fun isSmbCapacityEntry(file: com.twig.core.XFile, serverMode: Boolean): Boolean {
+    if (!file.isDir) return false
+    val path = file.path.trim('/')
+    return if (serverMode) path.isNotEmpty() && '/' !in path else path.isEmpty()
+}

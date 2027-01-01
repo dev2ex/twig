@@ -15,3 +15,9 @@ interface StorageSpaceSource {
     /** Listing-populated snapshot for rendering; must never perform IO. */
     fun knownStorageSpace(dir: XFile): StorageSpace? = null
 }
+
+/** Capacity rows that need an asynchronous query instead of a listing snapshot. */
+interface SampledStorageSpaceSource : StorageSpaceSource {
+    /** Pure path check used while rendering. */
+    fun isCapacityEntry(file: XFile): Boolean
+}

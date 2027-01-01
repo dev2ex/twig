@@ -26,6 +26,7 @@ class SmbCapacityEntryTest {
         val fs = SmbFileSystem(SmbConfig(host = "server"))
         assertFalse(fs.isCapacityEntry(fs.root()))
         assertTrue(fs.isCapacityEntry(XFile(fs.scheme, "/share", isDir = true)))
+        assertFalse(fs.isCapacityEntry(XFile(fs.scheme, "/share", isDir = false)))
         assertFalse(fs.isCapacityEntry(XFile(fs.scheme, "/share/folder", isDir = true)))
     }
 }

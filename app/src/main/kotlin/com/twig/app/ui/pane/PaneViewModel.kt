@@ -3941,39 +3941,15 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         // Use backend paths so expanding or pinning a deeper folder cannot promote its label.
         if (!file.isDir || '/' in file.path.trim('/')) return null
         val fs = runCatching { FsRegistry.of(file) }.getOrNull() ?: return null
-        val smb = when (fs) {
-            is com.twig.fs.smb.SmbFileSystem -> fs.isCapacityEntry(file)
-            is com.twig.fs.smb.Smb1FileSystem -> fs.isCapacityEntry(file)
-            else -> null
-        }
-        if (smb == false) return null
-        if (file.path.trim('/').isNotEmpty() && smb == null &&
-            (fs as? com.twig.core.SourcePresentationSource)?.hasSharedSources != true) return null
         val source = fs as? StorageSpaceSource ?: return null
-        val space = if (smb == true) smbCapacity(file, source) else source.knownStorageSpace(file)
-        space ?: return null
-        return str(R.string.capacity_format, Format.size(space.available), Format.size(space.total))
-    }
-
-    private val smbCapacities = HashMap<String, CapacitySample>()
-    private val smbCapacityPending = HashSet<String>()
-
-    private fun smbCapacity(file: XFile, source: StorageSpaceSource): com.twig.core.StorageSpace? {
-        val key = fileKey(file)
-        val cached = smbCapacities[key]
-        if ((cached == null || SystemClock.elapsedRealtime() - cached.checkedAt >= 10_000L) &&
-            smbCapacityPending.add(key)) {
-            viewModelScope.launch {
-                try {
-                    val space = withContext(io) { runCatching { source.storageSpace(file) }.getOrNull() }
-                    smbCapacities[key] = CapacitySample(space?.let { it.available to it.total }, SystemClock.elapsedRealtime())
-                    if (space?.let { it.available to it.total } != cached?.bytes) rebuild()
-                } finally {
-                    smbCapacityPending.remove(key)
-                }
-            }
+        if (source is com.twig.core.SampledStorageSpaceSource) {
+            if (!source.isCapacityEntry(file)) return null
+            return capacity(fileKey(file)) { source.storageSpace(file)?.let { it.available to it.total } }
         }
-        return cached?.bytes?.let { (available, total) -> com.twig.core.StorageSpace(available, total - available) }
+        if (file.path.trim('/').isNotEmpty() &&
+            (fs as? com.twig.core.SourcePresentationSource)?.hasSharedSources != true) return null
+        val space = source.knownStorageSpace(file) ?: return null
+        return str(R.string.capacity_format, Format.size(space.available), Format.size(space.total))
     }
 
     private data class CapacitySample(val bytes: Pair<Long, Long>?, val checkedAt: Long)
@@ -3987,13 +3963,13 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A disconnected or unhealthy mount can block statvfs indefinitely. Never read it while rendering. */
-    private fun capacity(path: String): String? {
+    private fun capacity(path: String, read: () -> Pair<Long, Long>? = { capacityReader(path) }): String? {
         val cached = capacities[path]
         if ((cached == null || SystemClock.elapsedRealtime() - cached.checkedAt >= 10_000L) &&
             capacityPending.add(path)) {
             viewModelScope.launch {
                 try {
-                    val bytes = withContext(io) { runCatching { capacityReader(path) }.getOrNull() }
+                    val bytes = withContext(io) { runCatching(read).getOrNull() }
                     capacities[path] = CapacitySample(bytes, SystemClock.elapsedRealtime())
                     // Store failures too: rebuilding must not immediately retry an unreadable mount.
                     if (bytes != cached?.bytes) rebuild()

@@ -24,7 +24,7 @@ import java.net.URI
 import java.util.Properties
 
 /** Explicit legacy-only backend. Never selected as an automatic fallback from SMB2/3. */
-class Smb1FileSystem(private val config: SmbConfig, override val scheme: String = "smb") : FileSystem, com.twig.core.ResumableWrite, SizedCopySource, com.twig.core.StorageSpaceSource {
+class Smb1FileSystem(private val config: SmbConfig, override val scheme: String = "smb") : FileSystem, com.twig.core.ResumableWrite, SizedCopySource, com.twig.core.SampledStorageSpaceSource {
     override val displayName = "SMB1"
     private val base = segments(config.share)
     private val serverMode = base.isEmpty()
@@ -67,10 +67,7 @@ class Smb1FileSystem(private val config: SmbConfig, override val scheme: String 
     override fun root() = XFile(scheme, "/", isDir = true)
     override fun resolve(path: String) = XFile(scheme, path, isDir = true)
 
-    fun isCapacityEntry(file: XFile): Boolean {
-        val path = file.path.trim('/')
-        return if (serverMode) path.isNotEmpty() && '/' !in path else path.isEmpty()
-    }
+    override fun isCapacityEntry(file: XFile) = isSmbCapacityEntry(file, serverMode)
 
     override fun storageSpace(dir: XFile): com.twig.core.StorageSpace? {
         val share = if (serverMode) segments(dir.path).firstOrNull() else base.firstOrNull()
