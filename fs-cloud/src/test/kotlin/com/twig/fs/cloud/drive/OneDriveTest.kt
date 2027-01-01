@@ -16,6 +16,24 @@ internal fun fakeCloud(reply: (Request, Response.Builder) -> Unit) = OkHttpClien
     }.build()
 
 class OneDriveTest {
+    @Test fun rejectedCreateDoesNotOverwriteOrDeleteRacingFile() {
+        val calls = mutableListOf<String>()
+        val http = fakeCloud { req, res ->
+            if (req.url.encodedPath.endsWith("/token")) {
+                res.body("""{"access_token":"mock","expires_in":3600}""".toResponseBody())
+            } else {
+                calls += req.method
+                assertEquals("fail", req.url.queryParameter("@microsoft.graph.conflictBehavior"))
+                res.code(409)
+            }
+        }
+        val fs = OneDrive(OneDriveClient("id", http), "one", "refresh", File("."))
+        assertThrows(IOException::class.java) {
+            com.twig.core.SafeWrite.replace(fs, fs.root(), "report", null) { it.write(1) }
+        }
+        assertEquals(listOf("PUT"), calls)
+    }
+
     @Test fun copyWaitsForCompletionAndMoveUsesTheActualRootId() {
         val methods = mutableListOf<String>()
         val http = fakeCloud { req, res ->

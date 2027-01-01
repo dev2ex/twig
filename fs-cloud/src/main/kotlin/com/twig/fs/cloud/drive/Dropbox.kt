@@ -1,5 +1,7 @@
 package com.twig.fs.cloud.drive
 
+import com.twig.core.CaseInsensitiveNames
+import com.twig.core.ExclusiveCreate
 import com.twig.core.FileSystem
 import com.twig.core.StagedUpload
 import com.twig.core.XFile
@@ -60,7 +62,7 @@ class Dropbox(
     override val scheme: String,
     private val refresh: String,
     private val cache: File
-) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy {
+) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy, CaseInsensitiveNames, ExclusiveCreate {
     @Volatile private var space: StorageSpace? = null
 
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
@@ -197,16 +199,24 @@ class Dropbox(
         rpc(token(), "files/delete_v2", args(file.path))
     }
 
+    override fun openNewOutput(file: XFile) = stagedOutput(file, replace = false)
+
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
-        require(!append && file.path != "/")
+        require(!append)
+        return stagedOutput(file, replace = true)
+    }
+
+    private fun stagedOutput(file: XFile, replace: Boolean): OutputStream {
+        require(file.path != "/")
         val temp = File.createTempFile("dropbox", ".tmp", cache)
-        return StagedUpload(temp, file.toUri()) { staged, progress, state ->
-            upload(staged, file.path, progress, state)
+        return StagedUpload(temp, "$replace:${file.toUri()}") { staged, progress, state ->
+            upload(staged, file.path, replace, progress, state)
         }
     }
 
-    private fun upload(temp: File, path: String, progress: (Long) -> Unit, state: com.twig.core.UploadSession) {
-        val commit = args(path).put("mode", "overwrite")
+    private fun upload(temp: File, path: String, replace: Boolean, progress: (Long) -> Unit, state: com.twig.core.UploadSession) {
+        val commit = args(path).put("mode", if (replace) "overwrite" else "add")
+            .put("autorename", false).put("strict_conflict", !replace)
         val chunk = 8 * 1024 * 1024
         if (temp.length() <= chunk) {
             execute(contentRequest("upload", commit, temp.asRequestBody(binary).metered(0, progress)), transport = client.transport).close()

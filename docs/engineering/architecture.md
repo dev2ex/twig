@@ -226,6 +226,9 @@ expiry. A jump fetches a 64 KiB window from the preceding AES block boundary.
 Consecutive windows grow up to 1 MiB. Sequential reads starting at zero follow
 the native chunk boundaries and check the whole-file MAC at EOF, including
 through RandomSource. Disjoint reads cannot verify the whole-file MAC.
+Dropbox and OneDrive use case-insensitive sibling maps. New uploads request
+provider-side conflict rejection, including session commits. Never delete a
+rejected upload by path because it can belong to another writer.
 Dropbox reads bounded ranges from files/download. Large uploads append 8 MiB
 chunks to a live session before one empty finish call. An incorrect offset can
 confirm a lost append response. Never replay an ambiguous final commit.

@@ -273,3 +273,11 @@ interface CancellableMove {
 interface RevisionCheckedMove {
     fun prepareMove(file: XFile): XFile
 }
+
+/** Sibling names differing only in case refer to the same destination. */
+interface CaseInsensitiveNames
+
+/** Commit a new file only if absent. The provider owns cleanup, even on an ambiguous failure. */
+interface ExclusiveCreate {
+    fun openNewOutput(file: XFile): OutputStream
+}

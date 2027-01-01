@@ -69,3 +69,12 @@ class StagedUpload(
         }
     }
 }
+
+internal fun java.io.OutputStream.useProducer(write: (java.io.OutputStream) -> Unit) = use { out ->
+    try {
+        write(out)
+    } catch (failure: Throwable) {
+        (out as? StagedUpload)?.abort()
+        throw failure
+    }
+}

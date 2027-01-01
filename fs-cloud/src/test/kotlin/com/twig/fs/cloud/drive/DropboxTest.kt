@@ -8,6 +8,27 @@ import java.io.File
 import java.io.IOException
 
 class DropboxTest {
+    @Test fun rejectedCreateDoesNotOverwriteOrDeleteRacingFile() {
+        val calls = mutableListOf<String>()
+        val http = fakeCloud { req, res ->
+            if (req.url.encodedPath.endsWith("/token")) {
+                res.body("""{"access_token":"mock","expires_in":3600}""".toResponseBody())
+            } else {
+                calls += req.method
+                val args = org.json.JSONObject(req.header("Dropbox-API-Arg")!!)
+                assertEquals("add", args.getString("mode"))
+                assertTrue(args.getBoolean("strict_conflict"))
+                assertFalse(args.getBoolean("autorename"))
+                res.code(409)
+            }
+        }
+        val fs = Dropbox(DropboxClient("key", http), "dropbox", "token", File("."))
+        assertThrows(IOException::class.java) {
+            com.twig.core.SafeWrite.replace(fs, fs.root(), "report", null) { it.write(1) }
+        }
+        assertEquals(listOf("POST"), calls)
+    }
+
     @Test fun serverCopyAndMoveUseExactPathsWithoutAutoRename() {
         val calls = mutableListOf<String>()
         val http = fakeCloud { req, res ->

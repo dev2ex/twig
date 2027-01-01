@@ -240,6 +240,20 @@ class CopyEngineTest {
     // ---- Basics ----
 
     @Test
+    fun caseInsensitiveDestinationPromptsAndSkipsOccupiedRenames() {
+        FsRegistry.register(object : FileSystem by dst, CaseInsensitiveNames {})
+        src.put("/report.txt", "new")
+        dst.put("/Report.txt", "old")
+        dst.put("/REPORT (1).txt", "taken")
+        CopyEngine.transfer(listOf(srcFile("/report.txt")), dstRoot(), false, resolver = { _, existing ->
+            assertEquals("Report.txt", existing.name)
+            CopyEngine.Decision.RENAME
+        })
+        assertEquals("new", dst.text("/report (2).txt"))
+        assertEquals("old", dst.text("/Report.txt"))
+    }
+
+    @Test
     fun copySingleFile() {
         src.put("/a.txt", "hello")
         CopyEngine.transfer(listOf(srcFile("/a.txt")), dstRoot(), move = false)

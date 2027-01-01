@@ -68,6 +68,13 @@ object SafeWrite {
         // truncate it on open, and SAF simply creates "name (1)" next to it.
         val attributes = if (preserveMetadata && !existing.isSymbolicLink) TransferMetadata.read(fs, existing, refresh = true).copy(modified = null) else null
         val tmpName = name + PART_SUFFIX
+        if (fs is ExclusiveCreate) {
+            val tmp = fs.createFile(parent, tmpName)
+            writeOrDelete(fs, tmp, write)
+            return commitStaged(fs, tmp, name, existing).also { target ->
+                attributes?.let { TransferMetadata.apply(fs, target, it) }
+            }
+        }
         val opened = runCatching {
             val tmp = fs.createFile(parent, tmpName)
             tmp to fs.openOutput(tmp, append = false)
@@ -104,6 +111,11 @@ object SafeWrite {
 
     /** Stream into [target]; on any failure remove what was written, then rethrow. */
     fun writeOrDelete(fs: FileSystem, target: XFile, write: (OutputStream) -> Unit) {
+        if (fs is ExclusiveCreate) {
+            // A rejected create may mean another writer owns this path. Never delete it.
+            fs.openNewOutput(target).useProducer(write)
+            return
+        }
         try {
             fs.openOutput(target, append = false).use(write)
         } catch (t: Throwable) {

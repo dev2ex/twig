@@ -203,7 +203,9 @@ object CopyEngine {
     /** Existing entries of a destination directory (cached; newly created entries are added for later conflict / same-name checks). */
     private fun childrenOf(task: Task, destFs: FileSystem, destDir: XFile): MutableMap<String, XFile> =
         task.listed.getOrPut(destDir.toUri()) {
-            destFs.list(destDir).associateBy { it.name }.toMutableMap()
+            val entries = if (destFs is CaseInsensitiveNames) java.util.TreeMap<String, XFile>(String.CASE_INSENSITIVE_ORDER)
+                else linkedMapOf<String, XFile>()
+            destFs.list(destDir).associateByTo(entries) { it.name }
         }
 
     /**
@@ -258,13 +260,14 @@ object CopyEngine {
                         directory = existing ?: destFs.mkdir(directory, segment).also { entries[segment] = it }
                     }
                     if (item.isDir && item.scheme == directory.scheme && item.path.startsWith("/") &&
-                        (directory.path.trimEnd('/') == item.path.trimEnd('/') ||
-                            directory.path.startsWith(item.path.trimEnd('/') + "/")))
+                        (directory.path.trimEnd('/').equals(item.path.trimEnd('/'), ignoreCase = destFs is CaseInsensitiveNames) ||
+                            directory.path.startsWith(item.path.trimEnd('/') + "/", ignoreCase = destFs is CaseInsensitiveNames)))
                         throw FsException("Cannot copy a directory into itself: ${item.name}")
                     val targetName = parts.last()
                     val entries = childrenOf(task, destFs, directory)
                     val existing = entries[targetName]
-                    if (existing?.toUri() == item.toUri()) throw FsException("Source and destination are the same: ${item.name}")
+                    if (existing?.toUri() == item.toUri() || (destFs is CaseInsensitiveNames &&
+                        item.scheme == directory.scheme && existing?.path.equals(item.path, ignoreCase = true))) throw FsException("Source and destination are the same: ${item.name}")
                     if (move && item.scheme == directory.scheme && existing == null) {
                         val moved = (destFs as? CancellableMove)?.moveWithin(item, directory, targetName) {
                             if (task.cancelled.isCancelled()) throw CopyCancelled()
