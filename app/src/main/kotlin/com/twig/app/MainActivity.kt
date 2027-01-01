@@ -1551,6 +1551,7 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
         edit?.let {
             if (it.accountName.isNotBlank()) d.etName.hint = it.accountName
             d.etName.setText(it.name)
+            if (it.apiKey.isNotBlank()) d.reauthorize.visibility = android.view.View.VISIBLE
             if (it.user != defaultId) d.etClientId.setText(it.user)
             d.etClientSecret.setText(it.password)
         }
@@ -1562,7 +1563,8 @@ class MainActivity : TwigActivity(), PaneFragment.Host {
                 val name = d.etName.text.toString().trim()
                 val id = d.etClientId.text.toString().trim().ifEmpty { defaultId }
                 val secret = d.etClientSecret.text.toString().trim()
-                if (edit != null && edit.user == id && edit.password == secret && edit.apiKey.isNotBlank()) {
+                if (!d.reauthorize.isChecked && edit != null && edit.user == id &&
+                    edit.password == secret && edit.apiKey.isNotBlank()) {
                     saveServer(edit, edit.copy(name = name), "cloud")
                 } else {
                     connectDrive(edit, id, secret, name, dropbox, oneDrive)

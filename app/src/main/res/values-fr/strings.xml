@@ -271,6 +271,7 @@
     <string name="cloud_received">Autorisation reçue</string>
     <string name="cloud_canceled">Autorisation annulée</string>
     <string name="cloud_return">Revenir à Twig</string>
+    <string name="drive_reauthorize">Se reconnecter</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (facultatif)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (facultatif)</string>
     <string name="mega_code">Code 2FA (facultatif)</string>

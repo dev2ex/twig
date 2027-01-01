@@ -279,6 +279,7 @@
     <string name="cloud_received">تم استلام التفويض</string>
     <string name="cloud_canceled">تم إلغاء التفويض</string>
     <string name="cloud_return">العودة إلى Twig</string>
+    <string name="drive_reauthorize">تسجيل الدخول مجددًا</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (اختياري)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (اختياري)</string>
     <string name="mega_code">رمز التحقق بخطوتين (اختياري)</string>

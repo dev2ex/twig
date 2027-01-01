@@ -279,6 +279,7 @@
     <string name="cloud_received">अनुमति मिली</string>
     <string name="cloud_canceled">अनुमति रद्द की गई</string>
     <string name="cloud_return">Twig पर लौटें</string>
+    <string name="drive_reauthorize">फिर से साइन इन करें</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (वैकल्पिक)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (वैकल्पिक)</string>
     <string name="mega_code">2FA कोड (वैकल्पिक)</string>

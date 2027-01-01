@@ -280,6 +280,7 @@
     <string name="cloud_received">Авторизация получена</string>
     <string name="cloud_canceled">Авторизация отменена</string>
     <string name="cloud_return">Вернуться в Twig</string>
+    <string name="drive_reauthorize">Войти снова</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (опционально)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (опционально)</string>
     <string name="mega_code">Код 2FA (необязательно)</string>

@@ -164,6 +164,7 @@
     <string name="cloud_received">Behörighet mottagen</string>
     <string name="cloud_canceled">Auktorisering avbruten</string>
     <string name="cloud_return">Tillbaka till Twig</string>
+    <string name="drive_reauthorize">Logga in igen</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (valfritt)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (valfritt)</string>
     <string name="mega_code">2FA-kod (valfritt)</string>

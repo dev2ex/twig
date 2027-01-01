@@ -269,6 +269,7 @@
     <string name="cloud_received">Otorisasi diterima</string>
     <string name="cloud_canceled">Otorisasi dibatalkan</string>
     <string name="cloud_return">Kembali ke Twig</string>
+    <string name="drive_reauthorize">Masuk lagi</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (opsional)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (opsional)</string>
     <string name="mega_code">Kode 2FA (opsional)</string>

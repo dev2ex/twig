@@ -253,6 +253,8 @@ Google Drive authorization saves the display name with email as fallback.
 The root reports available and total storage using account-wide usage across
 Google services. Unlimited accounts omit the capacity indicator.
 Enable Drive API and enter a Desktop OAuth client ID and secret in the Google Drive dialog.
+When editing Google Drive, OneDrive or Dropbox, select Sign in again to
+restart OAuth with unchanged client settings. Name-only edits reuse credentials.
 Browser authorization uses PKCE and a temporary HTTP listener on 127.0.0.1.
 The saved connection stores the account email or drive ID as host, client ID as user,
 client secret as password and refresh token as apiKey. Both secrets use

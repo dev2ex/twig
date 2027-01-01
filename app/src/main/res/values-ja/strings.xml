@@ -278,6 +278,7 @@
     <string name="cloud_received">認証情報を受け取りました</string>
     <string name="cloud_canceled">認証をキャンセルしました</string>
     <string name="cloud_return">Twig に戻る</string>
+    <string name="drive_reauthorize">再ログイン</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/)（任意）</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/)（任意）</string>
     <string name="mega_code">2段階認証コード（任意）</string>

@@ -299,6 +299,7 @@
     <string name="google_drive" translatable="false">Google Drive</string>
     <string name="onedrive" translatable="false">OneDrive</string>
     <string name="dropbox" translatable="false">Dropbox</string>
+    <string name="drive_reauthorize">Sign in again</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (optional)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (optional)</string>
     <string name="drive_client_id" translatable="false">Client ID</string>

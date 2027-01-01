@@ -279,6 +279,7 @@
     <string name="cloud_received">인증 응답을 받았습니다</string>
     <string name="cloud_canceled">인증이 취소되었습니다</string>
     <string name="cloud_return">Twig로 돌아가기</string>
+    <string name="drive_reauthorize">다시 로그인</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (선택)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (선택)</string>
     <string name="mega_code">2단계 인증 코드(선택 사항)</string>

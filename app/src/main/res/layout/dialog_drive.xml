@@ -36,5 +36,11 @@
             android:importantForAutofill="no"
             style="@style/ConnectionField"
             android:hint="@string/drive_client_secret" />
+        <CheckBox
+            android:id="@+id/reauthorize"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/drive_reauthorize"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>
