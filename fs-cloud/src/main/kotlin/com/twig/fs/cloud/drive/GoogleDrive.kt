@@ -1,6 +1,7 @@
 package com.twig.fs.cloud.drive
 
 import com.twig.core.FileSystem
+import com.twig.core.NameConflictException
 import com.twig.core.StagedUpload
 import com.twig.core.RandomSource
 import com.twig.core.StorageSpace
@@ -271,8 +272,13 @@ class GoogleDrive(
     private fun update(url: String, data: JSONObject, method: String) =
         request(url).method(method, data.toString().toRequestBody("application/json".toMediaType())).build().json(http)
 
+    private fun requireFree(parent: String, name: String) {
+        if (children(parent, fresh = true).any { it.file.name == name }) throw NameConflictException(name)
+    }
+
     private fun create(parent: XFile, name: String, directory: Boolean): String {
         require(name.isNotEmpty() && '/' !in name && name != "." && name != "..")
+        requireFree(parent.path, name)
         val data = JSONObject().put("name", name).put("parents", org.json.JSONArray().put(id(parent)))
         if (directory) data.put("mimeType", folder)
         val created = update("$api/files", data, "POST").getString("id")
@@ -340,7 +346,7 @@ class GoogleDrive(
         if (src.scheme != scheme || destDir.scheme != scheme || src.path == "/") return false
         require(newName.isNotEmpty() && '/' !in newName && newName !in listOf(".", ".."))
         val target = destDir.path.trimEnd('/') + "/" + newName
-        if (lookup(target, true) != null) throw IOException("Google Drive: destination exists")
+        requireFree(destDir.path, newName)
         val sourceId = id(src)
         val url = "$api/files/$sourceId".toHttpUrl().newBuilder()
         if (src.parentPath != destDir.path) {
@@ -359,6 +365,7 @@ class GoogleDrive(
 
     override fun rename(file: XFile, newName: String): XFile {
         require(file.path != "/" && newName.isNotEmpty() && '/' !in newName && newName !in listOf(".", ".."))
+        requireFree(file.parentPath, newName)
         update("$api/files/${id(file)}", JSONObject().put("name", newName), "PATCH")
         val renamed = file.copy(path = file.parentPath.trimEnd('/') + "/" + newName)
         invalidate(file.path)

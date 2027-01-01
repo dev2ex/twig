@@ -78,6 +78,16 @@ class DriveReadTest {
     }.build()
     private val drive = GoogleDrive(DriveClient("id", "secret", http), "cloud", "refresh", File("."))
 
+    @Test fun conflictingMutationsRefreshSiblingsBeforeWriting() {
+        val root = drive.root()
+        drive.list(root)
+        val before = lists
+        assertThrows(com.twig.core.NameConflictException::class.java) { drive.mkdir(root, "A") }
+        assertThrows(com.twig.core.NameConflictException::class.java) { drive.rename(drive.resolve("/other"), "A") }
+        assertEquals(before + 2, lists)
+        assertTrue(mutations.isEmpty())
+    }
+
     @Test fun serverCopyAndMoveUseTheDestinationParent() {
         val src = drive.resolve("/A/B")
         assertTrue(drive.copyToPartial(src, drive.resolve("/tmp"), 0, {}, {}, {}))
