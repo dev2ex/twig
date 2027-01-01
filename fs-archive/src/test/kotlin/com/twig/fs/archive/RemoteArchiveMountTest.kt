@@ -123,6 +123,20 @@ class RemoteArchiveMountTest {
         assertFalse("No data read should seek to the end record", offsets.any { it >= archive.length() - 22 })
     }
 
+    @Test fun sameSizeReplacementUsesNewProviderRevisionForNamesAndOffsets() {
+        val host = remoteArchive().copy(lastModified = 0, revision = "first")
+        assertEquals("a.txt", zfs.list(zfs.rootOf(host)).single().name)
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("b.txt"))
+            zip.write("remote content".toByteArray())
+            zip.closeEntry()
+        }
+        assertEquals(host.size, archive.length())
+        val entry = zfs.list(zfs.rootOf(host.copy(revision = "second"))).single()
+        assertEquals("b.txt", entry.name)
+        assertEquals("remote content", zfs.openInput(entry).bufferedReader().use { it.readText() })
+    }
+
     @Test fun remountWithNewStampReplacesDirectoryAndOffsets() {
         val root = zfs.rootOf(remoteArchive())
         assertEquals("a.txt", zfs.list(root).single().name)

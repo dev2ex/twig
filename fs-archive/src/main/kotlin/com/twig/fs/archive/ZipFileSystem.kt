@@ -45,10 +45,7 @@ class ZipFileSystem(
     }
 
     override fun entryCacheKey(archivePath: String): String =
-        hostOf(archivePath).let { host ->
-            val identity = if (host.scheme == HOST_SCHEME) archivePath else "${host.scheme}:${stampOf(archivePath)}"
-            identity + ":" + preferredCharsets().joinToString(",") { it.name() }
-        }
+        super.entryCacheKey(archivePath) + ":" + preferredCharsets().joinToString(",") { it.name() }
 
     // Retain only parsed metadata. Each image owns its channel and decompressor.
     private class Index(val entries: List<ArchiveEntry>, val files: Map<String, ZipArchiveEntry>, val encrypted: String?)

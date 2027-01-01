@@ -87,6 +87,9 @@ data class XFile(
             return if (dot <= 0) "" else n.substring(dot + 1).lowercase()
         }
 
+    /** Snapshot identity for byte caches. A path alone can outlive the provider object. */
+    fun contentStamp(): String = "${toUri()}:$size:$lastModified:${revision.orEmpty()}"
+
     /** Full URI form, e.g. "file:///sdcard/a.txt"; used for logs and navigation history. */
     fun toUri(): String = "$scheme://$path"
 }

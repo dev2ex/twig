@@ -626,6 +626,7 @@ object Thumbs {
         // directory prefixes so they're already distinct; "same file from another
         // source still hits" doesn't apply to GUID-path virtual trees anyway.
         val seed = when {
+            f.revision != null -> f.contentStamp()
             // An HTML file can reference a different icon after moving to another directory.
             isHtml(f) -> "html\u0000${f.scheme}\u0000${f.path}\u0000${f.size}\u0000${f.lastModified}"
             f.isDir || hasCover(f) -> "${f.scheme}:${f.path}:${f.lastModified}"

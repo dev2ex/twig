@@ -131,7 +131,7 @@ abstract class ArchiveFileSystem : FileSystem, com.twig.core.ReadBatchSource {
      */
     protected fun stampOf(archivePath: String): String {
         val host = hostOf(archivePath)
-        if (host.scheme != HOST_SCHEME) return "$archivePath:${host.size}:${host.lastModified}"
+        if (host.scheme != HOST_SCHEME) return host.contentStamp()
         val f = File(archivePath)
         return "$archivePath:${f.length()}:${f.lastModified()}"
     }
@@ -152,7 +152,10 @@ abstract class ArchiveFileSystem : FileSystem, com.twig.core.ReadBatchSource {
     }
 
     /** Subclasses can include configuration that changes how the same archive is listed. */
-    protected open fun entryCacheKey(archivePath: String): String = archivePath
+    protected open fun entryCacheKey(archivePath: String): String {
+        val host = hostOf(archivePath)
+        return if (host.scheme == HOST_SCHEME) archivePath else host.contentStamp()
+    }
 
     /** Remote archives are cached; local reads are fresh each time. */
     protected fun entries(archivePath: String): List<ArchiveEntry> {

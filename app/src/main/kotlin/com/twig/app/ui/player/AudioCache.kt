@@ -127,7 +127,7 @@ object AudioCache {
     }
 
     private fun keyOf(f: XFile): String =
-        MessageDigest.getInstance("MD5").digest("${f.scheme}:${f.path}:${f.size}".toByteArray())
+        MessageDigest.getInstance("MD5").digest(f.contentStamp().toByteArray())
             .joinToString("") { "%02x".format(it) }
 
     // ---- Single-track entry ----
