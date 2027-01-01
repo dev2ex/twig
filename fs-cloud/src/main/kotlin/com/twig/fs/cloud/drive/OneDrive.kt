@@ -4,7 +4,6 @@ import com.twig.core.TransferWait
 import com.twig.core.CaseInsensitiveNames
 import com.twig.core.ExclusiveCreate
 import com.twig.core.FileSystem
-import com.twig.core.StagedUpload
 import com.twig.core.XFile
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
@@ -241,13 +240,10 @@ class OneDrive(
         return stagedOutput(file, replace = true)
     }
 
-    private fun stagedOutput(file: XFile, replace: Boolean): OutputStream {
-        require(file.path != "/")
-        val temp = File.createTempFile("onedrive", ".tmp", cache)
-        return StagedUpload(temp, "$replace:${file.toUri()}") { staged, progress, state ->
+    private fun stagedOutput(file: XFile, replace: Boolean) =
+        stageUpload(cache, file, replace) { staged, progress, state ->
             upload(staged, file.path, replace, progress, state)
         }
-    }
 
     private fun upload(temp: File, path: String, replace: Boolean, progress: (Long) -> Unit, state: com.twig.core.UploadSession) {
         val chunk = 10 * 1024 * 1024

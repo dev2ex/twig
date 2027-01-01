@@ -258,14 +258,9 @@ class WebDavFileSystem(
                     }
                     override fun write(bytes: ByteArray, off: Int, len: Int) {
                         require(off >= 0 && len >= 0 && off <= bytes.size - len)
-                        var at = off
-                        while (at < off + len) {
-                            val n = minOf(off + len - at, 32 * 1024)
-                            sink.write(bytes, at, n)
-                            at += n
-                            sent += n
-                            onUpload?.invoke(sent, size)
-                        }
+                        sent = com.twig.core.meterUpload(sent, len.toLong(), { offset, count ->
+                            sink.write(bytes, off + offset.toInt(), count)
+                        }) { onUpload?.invoke(it, size) }
                     }
                 }
                 write(stream)

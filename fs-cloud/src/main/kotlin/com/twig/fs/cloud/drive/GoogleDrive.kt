@@ -3,7 +3,6 @@ package com.twig.fs.cloud.drive
 import com.twig.core.TransferWait
 import com.twig.core.FileSystem
 import com.twig.core.NameConflictException
-import com.twig.core.StagedUpload
 import com.twig.core.RandomSource
 import com.twig.core.StorageSpace
 import com.twig.core.StorageSpaceSource
@@ -302,10 +301,8 @@ class GoogleDrive(
         return stagedOutput(file, replace = true)
     }
 
-    private fun stagedOutput(file: XFile, replace: Boolean): OutputStream {
-        require(file.path != "/")
-        val temp = File.createTempFile("cloud", ".tmp", cache)
-        return StagedUpload(temp, "$replace:${file.toUri()}") { staged, progress, state ->
+    private fun stagedOutput(file: XFile, replace: Boolean) =
+        stageUpload(cache, file, replace) { staged, progress, state ->
             val existing = lookup(file.path, true)?.id
             if (!replace && existing != null) throw NameConflictException(file.name)
             val upload = "https://www.googleapis.com/upload/drive/v3/files"
@@ -330,7 +327,6 @@ class GoogleDrive(
             }
             invalidate(file.path)
         }
-    }
 
     override fun delete(file: XFile) {
         require(file.path != "/")

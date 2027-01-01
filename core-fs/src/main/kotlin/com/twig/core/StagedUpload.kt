@@ -81,3 +81,16 @@ inline fun java.io.OutputStream.useProducer(write: (java.io.OutputStream) -> Uni
         throw failure
     }
 }
+
+/** Report absolute progress after each successful sink write, including replayed parts. */
+inline fun meterUpload(start: Long, length: Long, write: (offset: Long, count: Int) -> Unit,
+    progress: (Long) -> Unit): Long {
+    var offset = 0L
+    while (offset < length) {
+        val count = minOf(32L * 1024, length - offset).toInt()
+        write(offset, count)
+        offset += count
+        progress(start + offset)
+    }
+    return start + offset
+}

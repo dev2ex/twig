@@ -1,5 +1,6 @@
 package com.twig.fs.network
 
+import com.twig.core.meterUpload
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
@@ -12,13 +13,9 @@ internal fun uploadBody(bytes: ByteArray, length: Int, start: Long, size: Long,
         override fun contentType() = null
         override fun contentLength() = length.toLong()
         override fun writeTo(sink: BufferedSink) {
-            var cursor = 0
-            while (cursor < length) {
-                val count = minOf(32 * 1024, length - cursor)
-                sink.write(bytes, cursor, count)
-                cursor += count
-                report(start + cursor, size)
-            }
+            meterUpload(start, length.toLong(), { offset, count ->
+                sink.write(bytes, offset.toInt(), count)
+            }) { report(it, size) }
         }
     }
 }
