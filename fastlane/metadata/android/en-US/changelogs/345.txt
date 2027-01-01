@@ -1,0 +1,4 @@
+- Browse and manage files on Google Drive, Dropbox, OneDrive, MEGA, MediaFire, Nextcloud and ownCloud.
+- Copy files within a connected cloud account on the server where supported.
+- Resume interrupted large uploads on Google Drive, Dropbox and OneDrive with Retry.
+- See free and total space on SMB shares.

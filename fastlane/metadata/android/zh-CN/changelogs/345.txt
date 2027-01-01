@@ -1,0 +1,4 @@
+- 支持浏览和管理 Google Drive、Dropbox、OneDrive、MEGA、MediaFire、Nextcloud 和 ownCloud 上的文件。
+- 在支持的网盘中，同一连接内复制文件可由服务器直接完成。
+- 向 Google Drive、Dropbox 和 OneDrive 上传大文件中断后，点“重试”可续传。
+- 可查看 SMB 共享的可用空间和总容量。
