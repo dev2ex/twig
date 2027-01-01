@@ -172,12 +172,12 @@ open class LargeEditorSession(application: Application) : AndroidViewModel(appli
         var openingMetadata: XFile? = null
         if (entry.scheme != "file") {
             val fs = FsRegistry.of(entry)
-            fun version(file: XFile?) = file?.let { "${it.path}:${it.size}:${it.lastModified}" }
+            fun version(file: XFile?) = file?.let { RemoteEditFile.version(it) }
             val before = fs.stat(entry.path)
             openingMetadata = before
             val size = before?.size ?: entry.size
             if (size <= 0 || (preloadSmall && size <= EditorLimits.SMALL_FILE_BYTES)) {
-                fs.openInput(entry).use { input ->
+                fs.openInput(before ?: entry).use { input ->
                     val bytes = input.readNBytesCompat((EditorLimits.SMALL_FILE_BYTES + 1).toInt())
                     if (bytes.size < size) {
                         throw java.io.EOFException(getApplication<Application>().getString(R.string.err_read_failed, entry.name))

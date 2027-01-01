@@ -15,6 +15,27 @@ import org.junit.rules.TemporaryFolder
 class MediaFireTest {
     @get:Rule val cache = TemporaryFolder()
 
+    private fun changingFile(metadata: () -> Pair<String, String>): MediaFire {
+        val http = fakeCloud { req, res ->
+            check(req.url.encodedPath.endsWith("folder/get_content.php"))
+            val (key, hash) = metadata()
+            val file = """{"filename":"doc","quickkey":"$key","size":"6","hash":"$hash"}"""
+            res.body("""{"response":{"result":"Success","folder_content":{"folders":[],"files":[$file]}}}""".toResponseBody())
+        }
+        return MediaFire("test", """{"cookies":"test","session":"test","agent":"test"}""", cache.root, http)
+    }
+
+    @Test fun editorDetectsSameSizeChangesAndReplacements() {
+        var metadata = "key" to "first"
+        val fs = changingFile { metadata }
+        com.twig.core.edit.RemoteEditFile(fs, fs.resolve("/doc"), cache.root).use { remote ->
+            metadata = "key" to "second"
+            assertNotEquals(remote.openingStamp, remote.stamp())
+            metadata = "other" to "first"
+            assertNotEquals(remote.openingStamp, remote.stamp())
+        }
+    }
+
     @Test fun rootRefreshesQuotaAndKeepsListingWhenQuotaFails() {
         var queries = 0
         val client = OkHttpClient.Builder().addInterceptor { chain ->

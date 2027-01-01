@@ -71,7 +71,9 @@ class RemoteEditFile(private val fs: FileSystem, file: XFile, scratch: File,
         if (cachedOnly && ownsInitial()) return readOriginal(position, buffer, offset, length)
         return cache.read(position, buffer, offset, length)
     }
-    private fun version(entry: XFile) = "${entry.path}:${entry.size}:${entry.lastModified}"
+    companion object {
+        fun version(entry: XFile) = "${entry.path}:${entry.size}:${entry.lastModified}:${entry.revision.orEmpty()}"
+    }
 
     override fun stamp(): String {
         check(!uncertain) { "Remote save outcome is uncertain; reopen the file before saving again" }

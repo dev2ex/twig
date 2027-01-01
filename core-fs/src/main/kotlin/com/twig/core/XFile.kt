@@ -40,6 +40,8 @@ data class XFile(
     val unixUid: Long? = null,
     val unixGid: Long? = null,
     private val accessProbe: AccessProbe? = null,
+    /** Opaque provider revision for detecting replacements even when size and timestamps match. */
+    val revision: String? = null,
 ) {
     data class Access(val read: Boolean, val write: Boolean)
 

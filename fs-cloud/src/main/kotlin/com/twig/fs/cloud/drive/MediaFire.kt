@@ -161,8 +161,9 @@ class MediaFire(
                         throw IOException("Invalid or duplicate MediaFire name")
                     val path = parent.file.path.trimEnd('/') + "/" + name
                     val size = if (folder) 0L else item.getLong("size")
-                    entries.add(Entry(XFile(scheme, path, folder, size),
-                        item.getString(if (folder) "folderkey" else "quickkey"), item.optString("hash")))
+                    val id = item.getString(if (folder) "folderkey" else "quickkey")
+                    val hash = item.optString("hash")
+                    entries.add(Entry(XFile(scheme, path, folder, size, revision = "$id:$hash"), id, hash))
                 }
                 chunk++
             } while (page.optString("more_chunks") == "yes")
