@@ -308,7 +308,9 @@ object CopyEngine {
                     val complete = copyRecursive(source, directory, task, targetName)
                     if (move && complete) {
                         // A recursive delete would also remove children added or replaced during the copy.
+                        if (sourceFs is RevisionCheckedMove && source.isDir) sourceFs.prepareMove(source)
                         for ((folder, original) in task.moveListings.asReversed()) {
+                            if (task.cancelled.isCancelled()) return
                             val current = sourceFs.list(folder)
                             if (original.associateBy { it.path } != current.associateBy { it.path })
                                 throw FsException("Source directory changed: ${folder.path}")

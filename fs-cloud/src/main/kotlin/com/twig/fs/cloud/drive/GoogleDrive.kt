@@ -97,7 +97,7 @@ class GoogleDrive(
     override val scheme: String,
     private val refresh: String,
     private val cache: File
-) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy {
+) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy, com.twig.core.RevisionCheckedMove {
     @Volatile private var space: StorageSpace? = null
 
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
@@ -157,7 +157,7 @@ class GoogleDrive(
     private fun entry(path: String, item: JSONObject): Entry {
         val time = java.time.Instant.parse(item.getString("modifiedTime"))
         return Entry(item.getString("id"), XFile(scheme, path, item.getString("mimeType") == folder,
-            item.optLong("size"), time.toEpochMilli()))
+            item.optLong("size"), time.toEpochMilli(), revision = item.getString("id")))
     }
 
     private fun children(path: String, fresh: Boolean = false): List<Entry> = synchronized(indexLock) {
@@ -193,7 +193,15 @@ class GoogleDrive(
         return children(parent, fresh).find { it.file.path == path }
     }
 
-    private fun id(file: XFile) = lookup(file.path, true)?.id ?: throw FileNotFoundException(file.path)
+    private fun verified(file: XFile): Entry {
+        val entry = lookup(file.path, true) ?: throw FileNotFoundException(file.path)
+        if (file.revision != null && file.revision != entry.id) throw IOException("Drive source changed: ${file.path}")
+        return entry
+    }
+
+    override fun prepareMove(file: XFile) = verified(file).file
+
+    private fun id(file: XFile) = verified(file).id
     override fun list(dir: XFile): List<XFile> {
         val files = children(dir.path).map { it.file }
         if (dir.path == "/") runCatching { storageSpace(dir) }
@@ -241,6 +249,7 @@ class GoogleDrive(
         }
 
         if (pinned != null) return fetch(pinned)
+        file.revision?.let { return fetch(it) }
         val target = readId(file.path)
         return try {
             fetch(target)

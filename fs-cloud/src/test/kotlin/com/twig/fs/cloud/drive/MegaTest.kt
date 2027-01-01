@@ -28,6 +28,8 @@ class MegaTest {
         assertEquals(1, requests)
         assertTrue(fs.exists(fs.root()))
         assertEquals(2, requests)
+        assertThrows(IOException::class.java) { fs.prepareMove(fs.root().copy(revision = "old")) }
+        assertEquals(3, requests)
     }
 
     @Test fun transientChunkFailureReusesIdenticalCiphertext() {

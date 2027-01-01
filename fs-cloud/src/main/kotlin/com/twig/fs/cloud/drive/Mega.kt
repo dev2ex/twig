@@ -100,7 +100,7 @@ class Mega(
     session: String,
     private val cache: File,
     private val fetchTree: () -> JSONArray = { api("f", session.substringBefore('.'), "c" to 1).getJSONArray("f") }
-) : FileSystem, FixedLengthUpload, StorageSpaceSource, com.twig.core.ServerSideCopy {
+) : FileSystem, FixedLengthUpload, StorageSpaceSource, com.twig.core.ServerSideCopy, com.twig.core.RevisionCheckedMove {
     @Volatile private var space: StorageSpace? = null
 
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
@@ -121,6 +121,12 @@ class Mega(
 
     private class Tree(val trash: String, val paths: Map<String, MegaNode>) : Map<String, MegaNode> by paths {
         fun node(path: String) = get(path) ?: throw FileNotFoundException(path)
+
+        fun verified(file: XFile): MegaNode {
+            val node = node(file.path)
+            if (file.revision != null && file.revision != node.handle) throw IOException("MEGA source changed: ${file.path}")
+            return node
+        }
 
         fun destination(parent: String, name: String): String {
             require(name !in listOf("", ".", "..") && '/' !in name && '\u0000' !in name)
@@ -158,7 +164,7 @@ class Mega(
                 val name = metadata.getString("n")
                 if (name in listOf("", ".", "..") || '/' in name) throw IOException("MEGA: invalid name")
                 val path = parent.file.path.trimEnd('/') + "/" + name
-                val file = XFile(scheme, path, dir, item.optLong("s"), item.optLong("ts") * 1000)
+                val file = XFile(scheme, path, dir, item.optLong("s"), item.optLong("ts") * 1000, revision = item.getString("h"))
                 val node = MegaNode(file, item.getString("h"), key, metadata)
                 if (result.put(path, node) != null) throw IOException("MEGA: duplicate path $path")
                 if (dir) queue.add(node)
@@ -178,11 +184,13 @@ class Mega(
         return tree.values.map { it.file }.filter { it.path != "/" && it.parentPath == dir.path }
     }
 
+    override fun prepareMove(file: XFile) = nodes(fresh = true).verified(file).file
+
     override fun stat(path: String) = nodes()[path]?.file
     override fun exists(file: XFile) = nodes(fresh = true)[file.path] != null
 
     private fun downloadNode(file: XFile): MegaNode {
-        val node = nodes()[file.path] ?: nodes(fresh = true)[file.path] ?: throw FileNotFoundException(file.path)
+        val node = (nodes().takeIf { file.path in it } ?: nodes(fresh = true)).verified(file)
         if (node.file.isDir) throw IOException("MEGA: directory")
         return node
     }
@@ -237,13 +245,13 @@ class Mega(
     override fun delete(file: XFile) {
         require(file.path != "/")
         val tree = nodes(fresh = true)
-        mutate("m", "n" to tree.node(file.path).handle, "t" to tree.trash)
+        mutate("m", "n" to tree.verified(file).handle, "t" to tree.trash)
     }
 
     override fun rename(file: XFile, newName: String): XFile {
         require(file.path != "/")
         val tree = nodes(fresh = true)
-        val node = tree.node(file.path)
+        val node = tree.verified(file)
         if (newName == node.file.name) return node.file
         val path = tree.destination(file.parentPath, newName)
         val updated = attributes(node.key, JSONObject(node.attributes.toString()).put("n", newName))
@@ -255,7 +263,7 @@ class Mega(
         checkCancelled: () -> Unit, onIndeterminate: () -> Unit, onBytes: (Long) -> Unit): Boolean {
         if (offset != 0L || source.isDir || source.scheme != scheme || partial.scheme != scheme) return false
         val tree = nodes(fresh = true)
-        val original = tree.node(source.path)
+        val original = tree.verified(source)
         if (original.file.isDir) return false
         tree.destination(partial.parentPath, partial.name)
         val parent = tree.node(partial.parentPath)
@@ -279,7 +287,7 @@ class Mega(
         }
         val tree = nodes(fresh = true)
         tree.destination(destDir.path, newName)
-        mutate("m", "n" to tree.node(src.path).handle, "t" to tree.node(destDir.path).handle)
+        mutate("m", "n" to tree.verified(src).handle, "t" to tree.node(destDir.path).handle)
         return true
     }
 

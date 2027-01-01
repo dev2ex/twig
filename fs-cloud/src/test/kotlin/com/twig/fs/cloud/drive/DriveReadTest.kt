@@ -175,16 +175,25 @@ class DriveReadTest {
         }
     }
 
+    @Test fun moveCannotReadOrDeleteAReplacementAfterPreparation() {
+        val source = drive.prepareMove(drive.resolve("/A/B"))
+        current = "replacement"
+        assertThrows(IOException::class.java) { drive.openInput(source).close() }
+        assertThrows(IOException::class.java) { drive.delete(source) }
+        assertThrows(IOException::class.java) { drive.prepareMove(source) }
+        assertTrue(mutations.isEmpty())
+    }
+
     @Test fun missingIdResolvesReplacementOnce() {
         val file = drive.list(drive.list(drive.root()).single()).single()
         current = "replacement"
-        assertEquals("replacement", drive.openInput(file).bufferedReader().use { it.readText() })
+        assertEquals("replacement", drive.openInput(drive.resolve(file.path)).bufferedReader().use { it.readText() })
         assertEquals(4, lists)
     }
 
     @Test fun browsingThenReadingReusesIdsAndRefreshReplacesThem() {
         val dir = drive.list(drive.root()).single()
-        val file = drive.list(dir).single()
+        val file = drive.resolve(drive.list(dir).single().path)
         repeat(3) {
             assertEquals("original", drive.openInput(file).bufferedReader().use { it.readText() })
         }

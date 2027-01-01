@@ -88,6 +88,6 @@ class TransferCheckpoint {
     }
 
     fun key(source: XFile, destination: XFile): String =
-        listOf(source.toUri(), source.size.toString(), source.lastModified.toString(), destination.toUri())
+        listOf(source.toUri(), source.size.toString(), source.lastModified.toString(), source.revision.orEmpty(), destination.toUri())
             .joinToString("\u0000")
 }

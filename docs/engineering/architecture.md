@@ -242,8 +242,9 @@ chunks and query the live session for the next expected offset after transient f
 Session URLs remain in memory. An expired session fails the transfer.
 
 Google Drive keeps up to
-8192 path-to-ID mappings per mount for one minute. Downloads reuse listed IDs and
-resolve the path once on HTTP 404. Random reads request bounded HTTP ranges.
+8192 path-to-ID mappings per mount for one minute. Revision-bound reads pin listed IDs. Path-only reads retry lookup once on HTTP 404.
+Google Drive and MEGA verify the selected ID or handle before moving and deleting.
+Move retries include the revision in the checkpoint key. Random reads request bounded HTTP ranges.
 Seeks reset the window to 64 KiB. Consecutive windows double up to 4 MiB.
 Validate both ends of the returned range before reading.
 An open random source retains its file ID across seeks. On a cached path, stat
