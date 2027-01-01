@@ -16,6 +16,24 @@ internal fun fakeCloud(reply: (Request, Response.Builder) -> Unit) = OkHttpClien
     }.build()
 
 class OneDriveTest {
+    @Test(timeout = 3000) fun cancellationStopsMonitorBackoffWithoutRetrying() {
+        var polls = 0
+        val http = fakeCloud { req, res ->
+            when (req.url.host) {
+                "login.microsoftonline.com" -> res.body("""{"access_token":"test","expires_in":3600}""".toResponseBody())
+                "graph.microsoft.com" -> if (req.method == "GET") res.body("""{"id":"root"}""".toResponseBody())
+                    else res.code(202).header("Location", "https://monitor.test/job")
+                else -> { polls++; res.code(429).header("Retry-After", "120") }
+            }
+        }
+        val fs = OneDrive(OneDriveClient("id", http), "one", "token", File("."))
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            fs.copyToPartial(fs.resolve("/a"), fs.resolve("/b"), 0,
+                { if (polls > 0) throw java.util.concurrent.CancellationException() }, {}, {})
+        }
+        assertEquals(1, polls)
+    }
+
     @Test fun refreshRotationReportsOnlyNewTokensAndUsesThemOnSubsequentRequests() {
         val rotations = mutableListOf<Pair<String, String>>()
         val used = mutableListOf<String>()

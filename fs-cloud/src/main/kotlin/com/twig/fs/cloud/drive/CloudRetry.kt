@@ -1,21 +1,13 @@
 package com.twig.fs.cloud.drive
 
+import com.twig.core.TransferWait
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
-import java.io.InterruptedIOException
-import kotlin.random.Random
 
-internal fun backoff(attempt: Int, retryAfter: String?) {
-    val seconds = retryAfter?.toLongOrNull()?.coerceIn(0, 120) ?: 0
-    try {
-        Thread.sleep(maxOf(seconds * 1000, (1000L shl attempt) + Random.nextLong(1000)))
-    } catch (_: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw InterruptedIOException()
-    }
-}
+internal fun backoff(attempt: Int, retryAfter: String?) =
+    TransferWait.pause(TransferWait.delayMillis(attempt, retryAfter))
 
 // Only use for reads or explicitly rejected requests. Lost mutation replies need reconciliation.
 internal fun OkHttpClient.readWithBackoff(request: Request): Response {

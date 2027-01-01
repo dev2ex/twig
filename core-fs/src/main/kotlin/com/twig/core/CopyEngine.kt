@@ -350,7 +350,9 @@ object CopyEngine {
         val name = checkpoint?.partials?.get(key)?.name ?: checkpoint?.outputs?.get(key)?.name ?: targetName
         val attempt = TransferCheckpoint.Failure(src, destDir, name)
         return try {
-            copyEntry(src, destDir, task, attempt)
+            TransferWait.withCancellation({
+                if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
+            }) { copyEntry(src, destDir, task, attempt) }
         } catch (t: Throwable) {
             if (skipFailedEntry(task, attempt, t)) return false
             task.checkpoint?.let { if (it.failure == null) it.failure = attempt }

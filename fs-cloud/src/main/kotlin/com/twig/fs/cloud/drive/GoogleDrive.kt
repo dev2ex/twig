@@ -1,5 +1,6 @@
 package com.twig.fs.cloud.drive
 
+import com.twig.core.TransferWait
 import com.twig.core.FileSystem
 import com.twig.core.NameConflictException
 import com.twig.core.StagedUpload
@@ -27,15 +28,9 @@ private fun Request.checked(http: OkHttpClient = driveHttp): Response {
     while (method == "GET" && url.host == "www.googleapis.com" && retries < 3 &&
         (response.code == 429 || response.code == 403 &&
             driveReason(response.peekBody(16384).string()) in setOf("rateLimitExceeded", "userRateLimitExceeded"))) {
-        val retryAfter = response.header("Retry-After")?.toLongOrNull()?.coerceIn(0, 120) ?: 0L
+        val retryAfter = response.header("Retry-After")
         response.close()
-        val delay = (1000L shl retries++) + kotlin.random.Random.nextLong(1000)
-        try {
-            Thread.sleep(maxOf(delay, retryAfter * 1000))
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            throw InterruptedIOException()
-        }
+        backoff(retries++, retryAfter)
         response = http.newCall(this).execute()
     }
     if (response.code == 416 && header("Range") != null) return response

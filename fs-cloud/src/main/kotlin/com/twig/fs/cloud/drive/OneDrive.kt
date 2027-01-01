@@ -1,5 +1,6 @@
 package com.twig.fs.cloud.drive
 
+import com.twig.core.TransferWait
 import com.twig.core.CaseInsensitiveNames
 import com.twig.core.ExclusiveCreate
 import com.twig.core.FileSystem
@@ -205,7 +206,8 @@ class OneDrive(
         require(monitor.url.isHttps)
         repeat(600) {
             checkCancelled()
-            val delay = client.transport.readWithBackoff(monitor).use { response ->
+            val response = TransferWait.withCancellation(checkCancelled) { client.transport.readWithBackoff(monitor) }
+            val delay = response.use { response ->
                 if (response.code == 303) return true
                 if (!response.isSuccessful) throw IOException("OneDrive copy HTTP ${response.code}")
                 when (JSONObject(response.body!!.string()).getString("status")) {
@@ -215,7 +217,7 @@ class OneDrive(
                 }
                 response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 30) ?: 1L
             }
-            Thread.sleep(delay * 1000)
+            TransferWait.withCancellation(checkCancelled) { TransferWait.pause(delay * 1000) }
         }
         throw IOException("OneDrive copy timed out")
     }

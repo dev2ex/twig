@@ -284,7 +284,12 @@ object Transfers {
     // ★ Don't name this method `run`: in an anonymous inner class, `run { }` resolves to
     // the stdlib scope function and silently bypasses this one (same trap as renaming
     // NativeSmbClient.exec, see CLAUDE.md)
-    internal fun execute(ctx: Context, s: Session, onComplete: () -> Unit = {}, onTick: () -> Unit) {
+    internal fun execute(ctx: Context, s: Session, onComplete: () -> Unit = {}, onTick: () -> Unit) =
+        com.twig.core.TransferWait.withCancellation({
+            if (s.cancelled.get()) throw java.io.InterruptedIOException("Transfer cancelled")
+        }) { executeOnWorker(ctx, s, onComplete, onTick) }
+
+    private fun executeOnWorker(ctx: Context, s: Session, onComplete: () -> Unit, onTick: () -> Unit) {
         s.tick = onTick
         // A stalled server cannot generate a progress callback to retire a stale speed.
         if (active === s && !s.isDelete) main.postDelayed(object : Runnable {

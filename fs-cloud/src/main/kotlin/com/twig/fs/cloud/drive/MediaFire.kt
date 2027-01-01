@@ -1,5 +1,6 @@
 package com.twig.fs.cloud.drive
 
+import com.twig.core.TransferWait
 import com.twig.core.FileSystem
 import com.twig.core.StagedUpload
 import com.twig.core.XFile
@@ -473,7 +474,7 @@ class MediaFire(
                 verifyUpload(parent, file, hash, size, id)
                 return
             }
-            if (it < 59) Thread.sleep(if (it == 0) 250L else 1000L)
+            if (it < 59) TransferWait.pause(if (it == 0) 250L else 1000L)
         }
         throw IOException("MediaFire upload timeout")
     }

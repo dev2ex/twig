@@ -1,5 +1,6 @@
 package com.twig.fs.cloud.drive
 
+import com.twig.core.TransferWait
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -9,13 +10,12 @@ import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.io.RandomAccessFile
-import kotlin.random.Random
 
 /** Retry within one staged upload. Only Drive's acknowledged range advances the cursor. */
 internal class DriveUpload(
     private val http: OkHttpClient,
     private val request: (String) -> Request.Builder,
-    private val sleep: (Long) -> Unit = { Thread.sleep(it) }
+    private val sleep: (Long) -> Unit = TransferWait::pause
 ) {
     private class Retry(val delay: Long, message: String) : IOException(message)
 
@@ -100,7 +100,7 @@ internal class DriveUpload(
                     }
                 } catch (e: Retry) {
                     if (failures >= 5) throw e
-                    val delay = (1000L shl failures++) + Random.nextLong(1000)
+                    val delay = TransferWait.delayMillis(failures++, null)
                     try {
                         sleep(maxOf(delay, e.delay))
                     } catch (_: InterruptedException) {

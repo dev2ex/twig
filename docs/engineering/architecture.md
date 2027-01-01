@@ -291,7 +291,9 @@ upload URLs. Re-stage the input and compare its SHA-256 and destination before
 reusing a session. Drive and OneDrive probe the server. Dropbox starts from the
 last accepted append and corrects the cursor on an offset conflict. Clear the
 Dropbox session before finish because its publication result may be ambiguous.
-Skipping or completing a file drops its session. MediaFire rediscovers missing
+Blocking transfer workers install a scoped cancellation check. Retry delays and
+poll intervals check it at most every 100 ms. In-flight network I/O can still
+wait for a response or timeout. Skipping or completing a file drops its session. MediaFire rediscovers missing
 units by hash when the server retains them.
 
 Same-connection file copies stage under a unique sibling and pass through

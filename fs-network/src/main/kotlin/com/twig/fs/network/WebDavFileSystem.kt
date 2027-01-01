@@ -1,5 +1,6 @@
 package com.twig.fs.network
 
+import com.twig.core.TransferWait
 import com.twig.core.CopyReadSource
 import com.twig.core.StagedUpload
 import com.twig.core.UploadProgress
@@ -325,14 +326,9 @@ class WebDavFileSystem(
                 if (it.code == 201 || it.code == 204) return
                 if (retries >= 3 || it.code != 429 && it.code !in 500..599)
                     throw FsException("Upload chunk PUT failed: HTTP ${it.code}")
-                it.header("Retry-After")?.toLongOrNull()?.coerceIn(0, 120)
-            } ?: 0L
-            try {
-                Thread.sleep(maxOf(delay * 1000, (1000L shl retries++) + kotlin.random.Random.nextLong(1000)))
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw java.io.InterruptedIOException()
+                it.header("Retry-After")
             }
+            TransferWait.pause(TransferWait.delayMillis(retries++, delay))
         }
     }
 
