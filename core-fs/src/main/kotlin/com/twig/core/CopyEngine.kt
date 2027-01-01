@@ -198,16 +198,9 @@ object CopyEngine {
         }
     }
 
-    private fun FileSystem.sameName(left: String, right: String) =
-        left.equals(right, ignoreCase = this is CaseInsensitiveNames)
-
     /** Existing entries of a destination directory (cached; newly created entries are added for later conflict / same-name checks). */
     private fun childrenOf(task: Task, destFs: FileSystem, destDir: XFile): MutableMap<String, XFile> =
-        task.listed.getOrPut(destDir.toUri()) {
-            val entries = if (destFs is CaseInsensitiveNames) java.util.TreeMap<String, XFile>(String.CASE_INSENSITIVE_ORDER)
-                else linkedMapOf<String, XFile>()
-            destFs.list(destDir).associateByTo(entries) { it.name }
-        }
+        task.listed.getOrPut(destDir.toUri()) { destFs.listByName(destDir) }
 
     /**
      * Copy a batch of entries into a destination directory.

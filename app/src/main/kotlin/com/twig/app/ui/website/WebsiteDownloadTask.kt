@@ -13,6 +13,7 @@ import com.twig.core.FsRegistry
 import com.twig.core.SafeWrite
 import com.twig.core.XFile
 import com.twig.core.isWritableDir
+import com.twig.core.listByName
 import com.twig.fs.network.ServerTls
 import java.io.File
 import java.io.IOException
@@ -98,8 +99,8 @@ internal class WebsiteDownloadTask(
                         val fs = FsRegistry.of(dir)
                         require(dir.isWritableDir()) { ctx.getString(R.string.msg_pick_dir_first) }
                         // A failed listing is unknown, never permission to overwrite an existing file.
-                        val taken = fs.list(dir).map { it.name }.toSet()
-                        val free = freeName(name, taken)
+                        val taken = fs.listByName(dir).keys
+                        val free = if (name in taken) CopyEngine.freeName(taken, name) else name
                         val source = XFile("website-download", "/$free", false, total)
                         listener.onFile(source)
                         body.byteStream().use { input ->
@@ -148,16 +149,6 @@ internal class WebsiteDownloadTask(
                 ?: URLUtil.guessFileName(url, disposition, mime)
             val clean = raw.substringAfterLast('/').substringAfterLast('\\').filter { it.code >= 32 && it.code != 127 }.trim()
             return clean.takeIf { validName(it) } ?: "download"
-        }
-
-        fun freeName(name: String, taken: Set<String>): String {
-            if (name !in taken) return name
-            val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
-            val base = name.substring(0, dot)
-            val ext = name.substring(dot)
-            var index = 1
-            while ("$base ($index)$ext" in taken) index++
-            return "$base ($index)$ext"
         }
     }
 }

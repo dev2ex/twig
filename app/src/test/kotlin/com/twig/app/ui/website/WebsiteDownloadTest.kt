@@ -198,6 +198,17 @@ class WebsiteDownloadTest {
         assertEquals(11L, total)
     }
 
+    @Test fun `numbered downloads respect case insensitive destinations`() {
+        server.createContext("/file") { reply(it, "new") }
+        FsRegistry.register(object : DestinationFs(), com.twig.core.CaseInsensitiveNames {})
+        File(folder, "FILE.txt").writeText("original")
+        File(folder, "File (1).TXT").writeText("older")
+        execute(task("/file"), directory.copy(scheme = "download-test"))
+        assertEquals("new", File(folder, "file (2).txt").readText())
+        assertEquals("original", File(folder, "FILE.txt").readText())
+        assertEquals("older", File(folder, "File (1).TXT").readText())
+    }
+
     @Test fun `transfer sessions stream to the selected filesystem and report completion`() {
         server.createContext("/file") { reply(it, "remote destination") }
         FsRegistry.register(DestinationFs())

@@ -277,6 +277,16 @@ interface RevisionCheckedMove {
 /** Sibling names differing only in case refer to the same destination. */
 interface CaseInsensitiveNames
 
+fun FileSystem.sameName(left: String, right: String) =
+    left.equals(right, ignoreCase = this is CaseInsensitiveNames)
+
+/** Mutable snapshot for checking and reserving sibling names during a transfer. */
+fun FileSystem.listByName(dir: XFile): MutableMap<String, XFile> {
+    val entries = if (this is CaseInsensitiveNames) java.util.TreeMap<String, XFile>(String.CASE_INSENSITIVE_ORDER)
+        else linkedMapOf<String, XFile>()
+    return list(dir).associateByTo(entries) { it.name }
+}
+
 /** Commit a new file only if absent. The provider owns cleanup, even on an ambiguous failure. */
 interface ExclusiveCreate {
     fun openNewOutput(file: XFile): OutputStream

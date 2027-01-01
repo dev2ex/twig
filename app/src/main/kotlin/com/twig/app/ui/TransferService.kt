@@ -20,6 +20,7 @@ import com.twig.app.TrashFileSystem
 import com.twig.core.CopyEngine
 import com.twig.core.FsRegistry
 import com.twig.core.XFile
+import com.twig.core.sameName
 import com.twig.fs.archive.ArchiveWriter
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.ArrayBlockingQueue
@@ -414,7 +415,7 @@ object Transfers {
                 if (name == null || s.cancelled.get()) work.dest else {
                     require(com.twig.core.SourceLayout.isSafeSegment(name)) { ctx.getString(R.string.batch_invalid_name, name) }
                     val fs = FsRegistry.of(work.dest)
-                    val existing = fs.list(work.dest).firstOrNull { it.name == name }
+                    val existing = fs.list(work.dest).firstOrNull { fs.sameName(it.name, name) }
                     if (existing != null && !existing.isDir)
                         throw com.twig.core.FsException(ctx.getString(R.string.err_goto_not_dir, name))
                     existing ?: fs.mkdir(work.dest, name)
