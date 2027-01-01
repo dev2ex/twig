@@ -10,9 +10,13 @@ import org.junit.Test
 import org.junit.Assert.assertTrue
 import java.io.IOException
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class DriveReadTest {
     private val mutations = mutableListOf<okhttp3.Request>()
+    private var beforeList: () -> Unit = {}
     private var lists = 0
     private var quota = """{"limit":"1000","usage":"400","usageInDrive":"123"}"""
     private val metadata = mutableListOf<String>()
@@ -64,6 +68,7 @@ class DriveReadTest {
                 """{"id":"$id","name":"$name","parents":["$parent"],"mimeType":"text/plain","size":8,"modifiedTime":"2026-01-01T00:00:00Z"}"""
             }
             else -> {
+                beforeList()
                 lists++
                 val root = url.queryParameter("q")!!.startsWith("'root'")
                 val id = if (root) "dir" else current
@@ -95,6 +100,34 @@ class DriveReadTest {
         assertThrows(com.twig.core.NameConflictException::class.java) { drive.rename(drive.resolve("/other"), "A") }
         assertEquals(before + 2, lists)
         assertTrue(mutations.isEmpty())
+    }
+
+    @Test fun blockedListingDoesNotDelayCachedReads() {
+        drive.list(drive.resolve("/A"))
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        beforeList = { started.countDown(); release.await(10, TimeUnit.SECONDS) }
+        val workers = Executors.newFixedThreadPool(2)
+        try {
+            val listing = workers.submit { drive.list(drive.root()) }
+            assertTrue(started.await(3, TimeUnit.SECONDS))
+            val read = workers.submit<String> { drive.openInput(drive.resolve("/A/B")).use { it.readBytes().decodeToString() } }
+            assertEquals("original", read.get(3, TimeUnit.SECONDS))
+            release.countDown()
+            listing.get(3, TimeUnit.SECONDS)
+        } finally {
+            release.countDown()
+            workers.shutdownNow()
+        }
+    }
+
+    @Test fun mutationsReadEachParentOnce() {
+        drive.mkdir(drive.resolve("/A"), "C")
+        assertEquals(2, lists)
+        drive.rename(drive.resolve("/A/B"), "C")
+        assertEquals(4, lists)
+        drive.openNewOutput(drive.resolve("/A/C")).close()
+        assertEquals(6, lists)
     }
 
     @Test fun serverCopyAndMoveUseTheDestinationParent() {

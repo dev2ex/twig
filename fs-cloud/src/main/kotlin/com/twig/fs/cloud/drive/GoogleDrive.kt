@@ -111,7 +111,7 @@ class GoogleDrive(
     private val http = client.http
     override val displayName = "Google Drive"
     override fun root() = XFile(scheme, "/", true)
-    private var rootId: String? = null
+    @Volatile private var rootId: String? = null
     private var token = ""
     private var expires = 0L
 
@@ -127,12 +127,14 @@ class GoogleDrive(
     private data class Entry(val id: String, val file: XFile)
     // Keep only IDs for reads. Metadata checks and mutations resolve against fresh listings.
     private val indexLock = Any()
+    private var generation = 0L
     private class ReadId(val id: String, val listedAt: Long)
     private val readIds = object : LinkedHashMap<String, ReadId>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ReadId>) = size > 8192
     }
 
     private fun invalidate(path: String, includeSelf: Boolean = true) = synchronized(indexLock) {
+        if (includeSelf) generation++
         val prefix = path.trimEnd('/') + "/"
         val iterator = readIds.keys.iterator()
         while (iterator.hasNext()) {
@@ -141,9 +143,9 @@ class GoogleDrive(
         }
     }
 
-    private fun readId(path: String): String = synchronized(indexLock) {
+    private fun readId(path: String): String {
         if (path == "/") return "root"
-        val cached = readIds[path]
+        val cached = synchronized(indexLock) { readIds[path] }
         if (cached != null && System.nanoTime() - cached.listedAt < 60_000_000_000L) return cached.id
         return lookup(path)?.id ?: throw FileNotFoundException(path)
     }
@@ -154,8 +156,16 @@ class GoogleDrive(
             item.optLong("size"), time.toEpochMilli(), revision = item.getString("id")))
     }
 
-    private fun children(path: String, fresh: Boolean = false): List<Entry> = synchronized(indexLock) {
-        val parent = if (fresh) lookup(path, true)?.id ?: throw FileNotFoundException(path) else readId(path)
+    private data class Directory(val id: String, val entries: List<Entry>) {
+        fun requireFree(name: String) {
+            if (entries.any { it.file.name == name }) throw NameConflictException(name)
+        }
+    }
+
+    private fun directory(dir: XFile, fresh: Boolean = true): Directory {
+        val path = dir.path
+        val version = synchronized(indexLock) { generation }
+        val parent = if (fresh) id(dir) else readId(path)
         val entries = mutableListOf<Entry>()
         var page = ""
         do {
@@ -175,20 +185,26 @@ class GoogleDrive(
             page = result.optString("nextPageToken")
         } while (page.isNotEmpty())
         if (entries.distinctBy { it.file.path }.size != entries.size) throw IOException("Google Drive: $path")
-        invalidate(path, includeSelf = false)
-        val now = System.nanoTime()
-        for (entry in entries) readIds[entry.file.path] = ReadId(entry.id, now)
-        return entries
+        // Never hold the cache lock during HTTP or repopulate it across a mutation.
+        synchronized(indexLock) {
+            if (version == generation) {
+                invalidate(path, includeSelf = false)
+                val now = System.nanoTime()
+                for (entry in entries) readIds[entry.file.path] = ReadId(entry.id, now)
+            }
+        }
+        return Directory(parent, entries)
     }
 
     private fun lookup(path: String, fresh: Boolean = false): Entry? {
         if (path == "/") return Entry("root", root())
         val parent = path.substringBeforeLast('/').ifEmpty { "/" }
-        return children(parent, fresh).find { it.file.path == path }
+        return directory(resolve(parent), fresh).entries.find { it.file.path == path }
     }
 
-    private fun verified(file: XFile): Entry {
-        val entry = lookup(file.path, true) ?: throw FileNotFoundException(file.path)
+    private fun verified(file: XFile, siblings: Directory? = null): Entry {
+        val found = if (siblings == null) lookup(file.path, true) else siblings.entries.find { it.file.path == file.path }
+        val entry = found ?: throw FileNotFoundException(file.path)
         if (file.revision != null && file.revision != entry.id) throw IOException("Drive source changed: ${file.path}")
         return entry
     }
@@ -197,18 +213,18 @@ class GoogleDrive(
 
     private fun id(file: XFile) = verified(file).id
     override fun list(dir: XFile): List<XFile> {
-        val files = children(dir.path).map { it.file }
+        val files = directory(dir, fresh = false).entries.map { it.file }
         if (dir.path == "/") runCatching { storageSpace(dir) }
         return files
     }
     // Editor conflict checks need fresh metadata. Verify each cached path component
     // by ID so a remote move or rename cannot make an old path look valid.
-    override fun stat(path: String): XFile? = synchronized(indexLock) {
+    override fun stat(path: String): XFile? {
         if (path == "/") return root()
         val chain = mutableListOf<Pair<String, String>>()
         var key = path
         while (key.isNotEmpty() && key != "/") {
-            val cached = readIds[key] ?: return lookup(path, true)?.file
+            val cached = synchronized(indexLock) { readIds[key] } ?: return lookup(path, true)?.file
             chain += key to cached.id
             key = key.substringBeforeLast('/', "")
         }
@@ -228,10 +244,12 @@ class GoogleDrive(
                 return lookup(path, true)?.file
             }
             result = entry(part, item).file
-            readIds[part] = ReadId(target, System.nanoTime())
+            synchronized(indexLock) {
+                if (readIds[part]?.id == target) readIds[part] = ReadId(target, System.nanoTime())
+            }
             parent = target
         }
-        result
+        return result
     }
     override fun resolve(path: String) = XFile(scheme, path, path == "/")
     override fun exists(file: XFile) = stat(file.path) != null
@@ -275,14 +293,10 @@ class GoogleDrive(
     private fun update(url: String, data: JSONObject, method: String) =
         request(url).method(method, data.toString().toRequestBody("application/json".toMediaType())).build().json(http)
 
-    private fun requireFree(parent: String, name: String) {
-        if (children(parent, fresh = true).any { it.file.name == name }) throw NameConflictException(name)
-    }
-
-    private fun create(parent: XFile, name: String, directory: Boolean): String {
+    private fun create(parent: XFile, name: String, directory: Boolean, siblings: Directory): String {
         require(name.isNotEmpty() && '/' !in name && name != "." && name != "..")
-        requireFree(parent.path, name)
-        val data = JSONObject().put("name", name).put("parents", org.json.JSONArray().put(id(parent)))
+        siblings.requireFree(name)
+        val data = JSONObject().put("name", name).put("parents", org.json.JSONArray().put(siblings.id))
         if (directory) data.put("mimeType", folder)
         val created = update("$api/files", data, "POST").getString("id")
         invalidate(parent.path.trimEnd('/') + "/" + name)
@@ -290,7 +304,7 @@ class GoogleDrive(
     }
 
     override fun mkdir(parent: XFile, name: String): XFile {
-        create(parent, name, true)
+        create(parent, name, true, directory(parent))
         return XFile(scheme, parent.path.trimEnd('/') + "/" + name, true)
     }
 
@@ -303,18 +317,20 @@ class GoogleDrive(
 
     private fun stagedOutput(file: XFile, replace: Boolean) =
         stageUpload(cache, file, replace) { staged, progress, state ->
-            val existing = lookup(file.path, true)?.id
+            val parent = resolve(file.parentPath)
+            val siblings = directory(parent)
+            val existing = siblings.entries.find { it.file.path == file.path }?.id
             if (!replace && existing != null) throw NameConflictException(file.name)
             val upload = "https://www.googleapis.com/upload/drive/v3/files"
             if (staged.length() == 0L) {
-                val target = existing ?: create(resolve(file.parentPath), file.name, false)
+                val target = existing ?: create(parent, file.name, false, siblings)
                 request("$upload/$target?uploadType=media")
                     .patch(staged.asRequestBody("application/octet-stream".toMediaType())).build().checked(http).close()
             } else {
                 val metadata = JSONObject()
                 if (existing == null) {
                     require(file.name.isNotEmpty() && file.name !in listOf(".", ".."))
-                    metadata.put("name", file.name).put("parents", org.json.JSONArray().put(id(resolve(file.parentPath))))
+                    metadata.put("name", file.name).put("parents", org.json.JSONArray().put(siblings.id))
                 }
                 val url = if (existing == null) upload else "$upload/$existing"
                 val method = if (existing == null) "POST" else "PATCH"
@@ -354,13 +370,14 @@ class GoogleDrive(
         if (src.scheme != scheme || destDir.scheme != scheme || src.path == "/") return false
         require(newName.isNotEmpty() && '/' !in newName && newName !in listOf(".", ".."))
         val target = destDir.path.trimEnd('/') + "/" + newName
-        requireFree(destDir.path, newName)
-        val sourceId = id(src)
+        val destination = directory(destDir)
+        destination.requireFree(newName)
+        val sourceId = verified(src, destination.takeIf { src.parentPath == destDir.path }).id
         val url = "$api/files/$sourceId".toHttpUrl().newBuilder()
         if (src.parentPath != destDir.path) {
             val from = request("$api/files/$sourceId?fields=parents").build().json(http)
                 .getJSONArray("parents").getString(0)
-            url.addQueryParameter("removeParents", from).addQueryParameter("addParents", id(destDir))
+            url.addQueryParameter("removeParents", from).addQueryParameter("addParents", destination.id)
         }
         try {
             update(url.build().toString(), JSONObject().put("name", newName), "PATCH")
@@ -373,8 +390,9 @@ class GoogleDrive(
 
     override fun rename(file: XFile, newName: String): XFile {
         require(file.path != "/" && newName.isNotEmpty() && '/' !in newName && newName !in listOf(".", ".."))
-        requireFree(file.parentPath, newName)
-        update("$api/files/${id(file)}", JSONObject().put("name", newName), "PATCH")
+        val siblings = directory(resolve(file.parentPath))
+        siblings.requireFree(newName)
+        update("$api/files/${verified(file, siblings).id}", JSONObject().put("name", newName), "PATCH")
         val renamed = file.copy(path = file.parentPath.trimEnd('/') + "/" + newName)
         invalidate(file.path)
         invalidate(renamed.path)
