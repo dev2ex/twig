@@ -36,7 +36,7 @@ class AudioCacheTest {
             arrayOf(FileSystem::class.java)) { _, method, args ->
             when (method.name) {
                 "getScheme" -> scheme
-                "openRandom" -> open(args!![0] as XFile)
+                "openStreaming" -> open(args!![0] as XFile)
                 else -> error("Unexpected call: ${method.name}")
             }
         } as FileSystem

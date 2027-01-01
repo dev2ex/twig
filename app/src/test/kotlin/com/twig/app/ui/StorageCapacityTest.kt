@@ -83,7 +83,9 @@ class StorageCapacityTest {
         val unknown = com.twig.core.XFile(scheme, "/unknown", isDir = true)
         val nested = com.twig.core.XFile(scheme, "/SDCARD/photos", isDir = true)
         val fs = object : com.twig.core.FileSystem by com.twig.fs.local.LocalFileSystem(),
-            com.twig.core.StorageSpaceSource {
+            com.twig.core.StorageSpaceSource, com.twig.core.SourcePresentationSource {
+            override val hasSharedSources = true
+            override fun sourcePresentation(file: com.twig.core.XFile) = null
             override val scheme = remoteRoot.scheme
             override fun root() = remoteRoot
             override fun list(dir: com.twig.core.XFile) = when (dir.path) {

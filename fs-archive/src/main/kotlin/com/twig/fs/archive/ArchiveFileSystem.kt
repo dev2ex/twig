@@ -41,6 +41,7 @@ abstract class ArchiveFileSystem : FileSystem, com.twig.core.ReadBatchSource {
         override fun order(files: List<XFile>): List<XFile> =
             if (files.isNotEmpty() && files.map { archiveOf(it.path) }.distinct().size == 1)
                 reader(files.first().path).order(files) else files
+        override fun openStreaming(file: XFile) = openRandom(file)
         override fun openRandom(file: XFile) = super<com.twig.core.ReadBatch>.openRandom(file)
         override fun close() {
             try {

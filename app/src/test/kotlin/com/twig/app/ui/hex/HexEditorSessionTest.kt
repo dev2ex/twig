@@ -368,7 +368,7 @@ class HexEditorSessionTest {
             override val scheme = "hex-network"
             override fun stat(path: String): XFile? {
                 // Between the reader capturing its size and the session accepting its stamp.
-                if (++stats == 3) file.writeBytes(byteArrayOf(1, 2, 3, 4, 5))
+                if (++stats == 2) file.writeBytes(byteArrayOf(1, 2, 3, 4, 5))
                 return local.stat(path)
             }
             override fun openInput(entry: XFile): java.io.InputStream = error("Known source must stay lazy")
