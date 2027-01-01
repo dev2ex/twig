@@ -198,7 +198,8 @@ MediaFire opens the official login page in the shared WebView profile. Connect e
 the current website cookies for a session and checks account identity and root listing.
 The encrypted connection token contains the cookie snapshot, user agent and session.
 On error 105, concurrent reads share a single session refresh from the saved cookies and retry once.
-Edit the connection to sign in again if the cookies expire. Downloads require direct link access.
+Backups omit this session. Edit the connection to sign in again after restoring
+a backup or when cookies expire. Downloads require direct link access.
 File revisions combine the quickkey and content hash for editor conflict checks.
 Moves bind reads to a fresh revision and recheck it before deleting by key.
 Recursive moves also compare child listings before deleting the source tree.

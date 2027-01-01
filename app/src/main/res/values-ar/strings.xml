@@ -282,6 +282,7 @@
     <string name="drive_reauthorize">تسجيل الدخول مجددًا</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (اختياري)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (اختياري)</string>
+    <string name="mediafire_login_required">عدّل اتصال MediaFire لتسجيل الدخول مجددًا.</string>
     <string name="mega_code">رمز التحقق بخطوتين (اختياري)</string>
     <string name="cloud_provider">اختيار مزوّد الخدمة</string>
     <string name="group_cloud">محركات الأقراص السحابية</string>

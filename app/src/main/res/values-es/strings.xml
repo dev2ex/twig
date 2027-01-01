@@ -279,6 +279,7 @@
     <string name="drive_reauthorize">Volver a iniciar sesión</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (opcional)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (opcional)</string>
+    <string name="mediafire_login_required">Edita la conexión de MediaFire para volver a iniciar sesión.</string>
     <string name="mega_code">Código 2FA (opcional)</string>
     <string name="cloud_provider">Elegir proveedor</string>
     <string name="group_cloud">Unidades en la nube</string>

@@ -272,6 +272,7 @@
     <string name="drive_reauthorize">Masuk lagi</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (opsional)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (opsional)</string>
+    <string name="mediafire_login_required">Edit koneksi MediaFire untuk masuk lagi.</string>
     <string name="mega_code">Kode 2FA (opsional)</string>
     <string name="cloud_provider">Pilih penyedia</string>
     <string name="group_cloud">Drive cloud</string>

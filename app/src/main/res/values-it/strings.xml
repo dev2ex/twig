@@ -276,6 +276,7 @@
     <string name="drive_reauthorize">Accedi di nuovo</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (facoltativo)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (facoltativo)</string>
+    <string name="mediafire_login_required">Modifica la connessione MediaFire per accedere di nuovo.</string>
     <string name="mega_code">Codice 2FA (facoltativo)</string>
     <string name="cloud_provider">Scegli fornitore</string>
     <string name="group_cloud">Unità cloud</string>

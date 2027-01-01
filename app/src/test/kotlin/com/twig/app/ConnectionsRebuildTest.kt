@@ -37,6 +37,21 @@ class ConnectionsRebuildTest {
 
     private val ctx: Application get() = ApplicationProvider.getApplicationContext()
 
+    @Test fun restoredMediaFireRequiresLoginAndChangedSessionsRebuild() {
+        val account = SavedConnection(type = "cloud", host = "account", domain = "mediafire")
+        val error = org.junit.Assert.assertThrows(com.twig.core.FsException::class.java) {
+            Connections.ensure(ctx, account)
+        }
+        assertEquals(ctx.getString(R.string.mediafire_login_required), error.message)
+        fun mount(session: String) = Connections.ensure(ctx, account.copy(
+            token = """{"session":"$session","agent":"test","cookies":"test"}"""))
+        val scheme = mount("one")
+        try {
+            val original = FsRegistry.of(scheme)
+            assertNotSame(original, FsRegistry.of(mount("two")))
+        } finally { Connections.drop(scheme) }
+    }
+
     private fun dav(host: String, password: String, token: String = "") = SavedConnection(
         type = "webdav", host = host, user = "vale", password = password, token = token,
     )

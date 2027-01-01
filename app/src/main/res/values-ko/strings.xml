@@ -282,6 +282,7 @@
     <string name="drive_reauthorize">다시 로그인</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (선택)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (선택)</string>
+    <string name="mediafire_login_required">MediaFire 연결을 수정하여 다시 로그인하세요.</string>
     <string name="mega_code">2단계 인증 코드(선택 사항)</string>
     <string name="cloud_provider">서비스 제공업체 선택</string>
     <string name="group_cloud">클라우드 드라이브</string>

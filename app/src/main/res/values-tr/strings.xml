@@ -279,6 +279,7 @@
     <string name="drive_reauthorize">Yeniden oturum aç</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (isteğe bağlı)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (isteğe bağlı)</string>
+    <string name="mediafire_login_required">Yeniden oturum açmak için MediaFire bağlantısını düzenleyin.</string>
     <string name="mega_code">2FA kodu (isteğe bağlı)</string>
     <string name="cloud_provider">Sağlayıcı seç</string>
     <string name="group_cloud">Bulut sürücüleri</string>

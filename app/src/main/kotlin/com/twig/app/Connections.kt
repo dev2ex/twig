@@ -57,7 +57,11 @@ object Connections {
      * disconnect and reconnect, then write back again — a loop.
      * Backup export excludes the same set of fields for the same reason.
      */
-    private fun connKey(c: SavedConnection) = c.copy(token = "", userId = "", hostKey = "")
+    private fun connKey(c: SavedConnection) = c.copy(
+        // MediaFire's session is the login credential, not a learned playback token.
+        token = if (c.type == "cloud" && c.domain == "mediafire") c.token else "",
+        userId = "", hostKey = "",
+    )
 
     /**
      * Unregister and disconnect the connection for a scheme. If the socket is not closed
@@ -89,6 +93,11 @@ object Connections {
      */
     fun ensure(ctx: Context, conn: SavedConnection, onInfo: (String) -> Unit = {}): String {
         val s = schemeOf(conn)
+        if (conn.type == "cloud" && conn.domain == "mediafire" && conn.token.isBlank()) {
+            drop(s)
+            byScheme.remove(s)
+            throw com.twig.core.FsException(ctx.getString(R.string.mediafire_login_required))
+        }
         val prev = byScheme.put(s, conn) // reverse-lookup table: register before the "reuse if registered" check
         if (FsRegistry.all().any { it.scheme == s }) {
             // ★ Only reuse when the config has **not** changed. The scheme is derived

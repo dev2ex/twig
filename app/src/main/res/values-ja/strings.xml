@@ -281,6 +281,7 @@
     <string name="drive_reauthorize">再ログイン</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/)（任意）</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/)（任意）</string>
+    <string name="mediafire_login_required">MediaFire の接続を編集して再ログインしてください。</string>
     <string name="mega_code">2段階認証コード（任意）</string>
     <string name="cloud_provider">サービスを選択</string>
     <string name="group_cloud">クラウドドライブ</string>

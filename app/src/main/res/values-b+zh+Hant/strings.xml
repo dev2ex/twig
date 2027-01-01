@@ -284,6 +284,7 @@
     <string name="drive_reauthorize">重新授權</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/)(可選)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/)(可選)</string>
+    <string name="mediafire_login_required">請編輯 MediaFire 連線並重新登入。</string>
     <string name="mega_code">兩步驗證碼（選填）</string>
     <string name="cloud_provider">選擇服務商</string>
     <string name="group_cloud">雲端硬碟</string>

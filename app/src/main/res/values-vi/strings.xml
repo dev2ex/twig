@@ -280,6 +280,7 @@
     <string name="drive_reauthorize">Đăng nhập lại</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (tùy chọn)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (tùy chọn)</string>
+    <string name="mediafire_login_required">Chỉnh sửa kết nối MediaFire để đăng nhập lại.</string>
     <string name="mega_code">Mã 2FA (tùy chọn)</string>
     <string name="cloud_provider">Chọn nhà cung cấp</string>
     <string name="group_cloud">Ổ đĩa đám mây</string>

@@ -282,6 +282,7 @@
     <string name="drive_reauthorize">फिर से साइन इन करें</string>
     <string name="dropbox_key">App key (http://127.0.0.1:53682/) (वैकल्पिक)</string>
     <string name="onedrive_client_id">Client ID (http://127.0.0.1:53682/) (वैकल्पिक)</string>
+    <string name="mediafire_login_required">फिर से साइन इन करने के लिए MediaFire कनेक्शन में बदलाव करें।</string>
     <string name="mega_code">2FA कोड (वैकल्पिक)</string>
     <string name="cloud_provider">प्रदाता चुनें</string>
     <string name="group_cloud">क्लाउड ड्राइव</string>

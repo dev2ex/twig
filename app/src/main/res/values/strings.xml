@@ -311,6 +311,7 @@
     <string name="nextcloud_owncloud" translatable="false">Nextcloud / ownCloud</string>
     <string name="mediafire" translatable="false">MediaFire</string>
     <string name="mega" translatable="false">MEGA</string>
+    <string name="mediafire_login_required">Edit the MediaFire connection to sign in again.</string>
     <string name="mega_code">2FA code (optional)</string>
     <string name="cloud_provider">Choose a provider</string>
     <string name="group_cloud">Cloud drives</string>
