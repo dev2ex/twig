@@ -16,6 +16,22 @@ internal fun fakeCloud(reply: (Request, Response.Builder) -> Unit) = OkHttpClien
     }.build()
 
 class OneDriveTest {
+    @Test fun refreshRotationReportsOnlyNewTokensAndUsesThemOnSubsequentRequests() {
+        val rotations = mutableListOf<Pair<String, String>>()
+        val used = mutableListOf<String>()
+        val http = fakeCloud { req, res ->
+            if (req.url.host == "login.microsoftonline.com") {
+                val body = req.body as FormBody
+                used += body.value((0 until body.size).first { body.name(it) == "refresh_token" })
+                res.body("""{"access_token":"access","refresh_token":"new","expires_in":30}""".toResponseBody())
+            } else res.body("{}".toResponseBody())
+        }
+        val fs = OneDrive(OneDriveClient("id", http), "one", "old", File(".")) { old, new -> rotations += old to new }
+        repeat(2) { fs.storageSpace(fs.root()) }
+        assertEquals(listOf("old", "new"), used)
+        assertEquals(listOf("old" to "new"), rotations)
+    }
+
     @Test fun rejectedCreateDoesNotOverwriteOrDeleteRacingFile() {
         val calls = mutableListOf<String>()
         val http = fakeCloud { req, res ->

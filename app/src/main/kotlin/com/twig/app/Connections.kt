@@ -159,7 +159,15 @@ object Connections {
                 else if (conn.domain == "mediafire") com.twig.fs.cloud.drive.MediaFire(
                     s, conn.token, ctx.cacheDir)
                 else if (conn.domain == "mega") com.twig.fs.cloud.drive.Mega(s, conn.apiKey, ctx.cacheDir)
-                else if (conn.domain == "onedrive") com.twig.fs.cloud.drive.OneDrive(com.twig.fs.cloud.drive.OneDriveClient(conn.user), s, conn.apiKey, ctx.cacheDir)
+                else if (conn.domain == "onedrive") {
+                    val app = ctx.applicationContext
+                    val label = conn.label()
+                    // A pane can still hold the snapshot from before a token rotation.
+                    val token = find(app, label)?.apiKey ?: conn.apiKey
+                    com.twig.fs.cloud.drive.OneDrive(com.twig.fs.cloud.drive.OneDriveClient(conn.user), s, token, app.cacheDir) { previous, next ->
+                        ConnectionStore.rotateOneDriveToken(app, label, previous, next)
+                    }
+                }
                 else if (conn.domain == "dropbox") Dropbox(DropboxClient(conn.user), s, conn.apiKey, ctx.cacheDir)
                 else GoogleDrive(DriveClient(conn.user, conn.password), s, conn.apiKey, ctx.cacheDir)
             )

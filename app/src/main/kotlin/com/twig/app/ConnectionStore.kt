@@ -298,6 +298,14 @@ object ConnectionStore {
         }.getOrDefault(emptyList())
     }
 
+    /** A late refresh must never recreate a removed account or replace a newer authorization. */
+    @Synchronized
+    internal fun rotateOneDriveToken(ctx: Context, label: String, previous: String, next: String) {
+        val current = all(ctx).firstOrNull { it.label() == label } ?: return
+        if (current.type != "cloud" || current.domain != "onedrive" || current.apiKey != previous) return
+        save(ctx, current.copy(apiKey = next))
+    }
+
     /**
      * Save (dedup by [SavedConnection.label]; the latter overwrites).
      *
@@ -332,9 +340,12 @@ object ConnectionStore {
             save(ctx, conn)
             return
         }
-        list[at] = conn
+        // A token can rotate while the connection name dialog is open.
+        val replacement = if (old.type == "cloud" && old.domain == "onedrive" && conn == old.copy(name = conn.name))
+            list[at].copy(name = conn.name) else conn
+        list[at] = replacement
         // A collision can only be with a *different* slot: the edited one now holds conn itself.
-        list.removeAll { it !== conn && it.label() == conn.label() }
+        list.removeAll { it !== replacement && it.label() == replacement.label() }
         persist(ctx, list)
     }
 

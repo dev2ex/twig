@@ -260,6 +260,21 @@ class SecretsTest {
 
     // ---- No plaintext while the key is out of reach (2026-09-17 review) ----
 
+    @Test fun oneDriveRotationIsEncryptedAndCannotUndoReauthorization() {
+        val conn = SavedConnection(type = "cloud", domain = "onedrive", host = "drive", user = "client", apiKey = "original")
+        ConnectionStore.save(ctx, conn)
+        ConnectionStore.rotateOneDriveToken(ctx, conn.label(), "original", "rotated-secret")
+        assertFalse(storedRaw().contains("rotated-secret"))
+        ConnectionStore.replace(ctx, conn, conn.copy(name = "renamed"))
+        assertEquals(conn.copy(name = "renamed", apiKey = "rotated-secret"), ConnectionStore.all(ctx).single())
+        ConnectionStore.save(ctx, conn.copy(apiKey = "authorized"))
+        ConnectionStore.rotateOneDriveToken(ctx, conn.label(), "rotated-secret", "stale")
+        assertEquals("authorized", ConnectionStore.all(ctx).single().apiKey)
+        ConnectionStore.remove(ctx, conn)
+        ConnectionStore.rotateOneDriveToken(ctx, conn.label(), "authorized", "stale")
+        assertTrue(ConnectionStore.all(ctx).isEmpty())
+    }
+
     private fun storedRaw(): String =
         ctx.getSharedPreferences(ConnectionStore.FILE, android.content.Context.MODE_PRIVATE).getString("list", "")!!
 

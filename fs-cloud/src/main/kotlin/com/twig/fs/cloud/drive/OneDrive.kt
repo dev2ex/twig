@@ -53,7 +53,8 @@ class OneDrive(
     private val client: OneDriveClient,
     override val scheme: String,
     private var refresh: String,
-    private val cache: File
+    private val cache: File,
+    private val onRefreshToken: (previous: String, next: String) -> Unit = { _, _ -> },
 ) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy, CaseInsensitiveNames, ExclusiveCreate {
     @Volatile private var space: StorageSpace? = null
     override fun knownStorageSpace(dir: XFile) = space.takeIf { dir.path == "/" }
@@ -74,7 +75,12 @@ class OneDrive(
     @Synchronized private fun token(): String {
         if (System.currentTimeMillis() >= expires) {
             val auth = client.refresh(refresh)
-            refresh = auth.optString("refresh_token").ifBlank { refresh }
+            val next = auth.optString("refresh_token")
+            if (next.isNotBlank() && next != refresh) {
+                val previous = refresh
+                refresh = next
+                onRefreshToken(previous, next)
+            }
             access = auth.getString("access_token")
             expires = System.currentTimeMillis() + (auth.getLong("expires_in") - 60) * 1000
         }
