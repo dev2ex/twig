@@ -84,6 +84,31 @@ class SaveAsDialogTest {
         assertFalse(invoked)
     }
 
+    @Test fun cancelledCloudExportNeverCommitsOrDeletesARacingEntry() = runTest {
+        var sent = false
+        var deleted = false
+        val stage = File(directory, "stage")
+        val fs = object : com.twig.core.FileSystem by LocalFileSystem(), com.twig.core.ExclusiveCreate {
+            override val scheme = "blob-export-test"
+            override fun list(dir: XFile) = emptyList<XFile>()
+            override fun createFile(parent: XFile, name: String) = XFile(scheme, "/$name", false)
+            override fun openNewOutput(file: XFile) = com.twig.core.StagedUpload(stage) { _, _ -> sent = true }
+            override fun openOutput(file: XFile, append: Boolean) = error("Creation must be exclusive")
+            override fun delete(file: XFile) { deleted = true }
+        }
+        FsRegistry.register(fs)
+        val result = runCatching {
+            SaveAsDialog.writeStream(context, destination().copy(scheme = fs.scheme), "export.bin") {
+                it.write(1)
+                throw CancellationException()
+            }
+        }
+        assertTrue(result.toString(), result.exceptionOrNull() is CancellationException)
+        assertFalse(sent)
+        assertFalse(deleted)
+        assertFalse(stage.exists())
+    }
+
     @Test fun `existing files and failed listings never permit an overwrite`() = runTest {
         val existing = File(directory, "keep.bin").apply { writeText("keep") }
         var read = false

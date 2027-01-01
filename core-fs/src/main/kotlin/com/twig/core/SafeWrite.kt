@@ -112,14 +112,14 @@ object SafeWrite {
     }
 
     /** Stream into [target]; on any failure remove what was written, then rethrow. */
-    fun writeOrDelete(fs: FileSystem, target: XFile, write: (OutputStream) -> Unit) {
+    inline fun writeOrDelete(fs: FileSystem, target: XFile, write: (OutputStream) -> Unit) {
         if (fs is ExclusiveCreate) {
             // A rejected create may mean another writer owns this path. Never delete it.
             fs.openNewOutput(target).useProducer(write)
             return
         }
         try {
-            fs.openOutput(target, append = false).use(write)
+            fs.openOutput(target, append = false).useProducer(write)
         } catch (t: Throwable) {
             runCatching { fs.delete(target) }
             throw t

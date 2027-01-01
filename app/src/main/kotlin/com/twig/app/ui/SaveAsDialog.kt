@@ -14,13 +14,13 @@ import androidx.lifecycle.lifecycleScope
 import com.twig.app.Format
 import com.twig.app.R
 import com.twig.core.FsRegistry
+import com.twig.core.SafeWrite
 import com.twig.core.XFile
 import com.twig.core.isWritableDir
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -201,16 +201,11 @@ internal class SaveAsDialog private constructor(caller: ActivityResultCaller,
             }
             currentCoroutineContext().ensureActive()
             val target = fs.createFile(directory, name)
-            try {
-                fs.openOutput(target).use { output ->
-                    write(output)
-                    currentCoroutineContext().ensureActive()
-                }
-                target
-            } catch (error: Throwable) {
-                withContext(NonCancellable) { runCatching { fs.delete(target) } }
-                throw error
+            SafeWrite.writeOrDelete(fs, target) { output ->
+                write(output)
+                currentCoroutineContext().ensureActive()
             }
+            target
         }
     }
 }
