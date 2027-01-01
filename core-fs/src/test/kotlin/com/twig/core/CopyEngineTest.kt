@@ -239,6 +239,27 @@ class CopyEngineTest {
 
     // ---- Basics ----
 
+    @Test fun serverCopyPublishesConfirmedCaseInsensitiveOverwrite() {
+        dst.put("/source/report.txt", "new")
+        dst.put("/Report.txt", "old")
+        FsRegistry.register(object : FileSystem by dst, CaseInsensitiveNames, ServerSideCopy {
+            override fun copyToPartial(source: XFile, partial: XFile, offset: Long,
+                checkCancelled: () -> Unit, onIndeterminate: () -> Unit, onBytes: (Long) -> Unit): Boolean {
+                dst.put(partial.path, dst.text(source.path)!!)
+                return true
+            }
+        })
+        var prompts = 0
+        CopyEngine.transfer(listOf(dst.resolve("/source/report.txt")), dstRoot(), false, resolver = { _, existing ->
+            prompts++
+            assertEquals("Report.txt", existing.name)
+            CopyEngine.Decision.OVERWRITE
+        })
+        assertEquals(1, prompts)
+        assertEquals("new", dst.text("/report.txt"))
+        assertNull(dst.text("/Report.txt"))
+    }
+
     @Test
     fun caseInsensitiveDestinationPromptsAndSkipsOccupiedRenames() {
         FsRegistry.register(object : FileSystem by dst, CaseInsensitiveNames {})

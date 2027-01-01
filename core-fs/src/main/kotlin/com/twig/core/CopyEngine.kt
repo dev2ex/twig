@@ -198,6 +198,9 @@ object CopyEngine {
         }
     }
 
+    private fun FileSystem.sameName(left: String, right: String) =
+        left.equals(right, ignoreCase = this is CaseInsensitiveNames)
+
     /** Existing entries of a destination directory (cached; newly created entries are added for later conflict / same-name checks). */
     private fun childrenOf(task: Task, destFs: FileSystem, destDir: XFile): MutableMap<String, XFile> =
         task.listed.getOrPut(destDir.toUri()) {
@@ -264,8 +267,8 @@ object CopyEngine {
                     val targetName = parts.last()
                     val entries = childrenOf(task, destFs, directory)
                     val existing = entries[targetName]
-                    if (existing?.toUri() == item.toUri() || (destFs is CaseInsensitiveNames &&
-                        item.scheme == directory.scheme && existing?.path.equals(item.path, ignoreCase = true))) throw FsException("Source and destination are the same: ${item.name}")
+                    if (existing != null && item.scheme == existing.scheme && destFs.sameName(existing.path, item.path))
+                        throw FsException("Source and destination are the same: ${item.name}")
                     if (move && item.scheme == directory.scheme && existing == null) {
                         val moved = (destFs as? CancellableMove)?.moveWithin(item, directory, targetName) {
                             if (task.cancelled.isCancelled()) throw CopyCancelled()
@@ -278,7 +281,7 @@ object CopyEngine {
                             else entries[targetName] = landed
                             val sourceParent = item.copy(path = item.parentPath).toUri()
                             task.listed[sourceParent]?.let { siblings ->
-                                if (siblings[item.name]?.path == item.path) siblings.remove(item.name)
+                                if (siblings[item.name]?.let { destFs.sameName(it.path, item.path) } == true) siblings.remove(item.name)
                             }
                             if (item.isDir) {
                                 val source = item.toUri().trimEnd('/')
@@ -413,7 +416,7 @@ object CopyEngine {
         val checkpoint = task.checkpoint
         val key = checkpoint?.key(src, destDir)
         val savedOutput = checkpoint?.outputs?.get(key)
-        val savedEntry = savedOutput?.let { saved -> siblings[saved.name]?.takeIf { it.path == saved.path } }
+        val savedEntry = savedOutput?.let { saved -> siblings[saved.name]?.takeIf { destFs.sameName(it.path, saved.path) } }
         if (key != null && src.size > 0 && src.lastModified > 0 &&
             key in checkpoint.completed && savedOutput != null && savedEntry != null &&
             !savedEntry.isDir && (src.size <= 0 || savedEntry.size == src.size) &&
@@ -431,9 +434,9 @@ object CopyEngine {
         attempt.targetName = name
         val collision = siblings[name]
         val approved = rememberedPartial?.replacing
-        val unchangedConflict = approved != null && collision != null && approved.path == collision.path &&
+        val unchangedConflict = approved != null && collision != null && destFs.sameName(approved.path, collision.path) &&
             approved.size == collision.size && approved.lastModified == collision.lastModified &&
-            approved.isDir == collision.isDir
+            approved.isDir == collision.isDir && approved.revision == collision.revision
         if (collision != null && !unchangedConflict) {
             when (task.resolver.resolve(src, collision)) {
                 Decision.OVERWRITE -> Unit
@@ -479,7 +482,7 @@ object CopyEngine {
                 } else previous.copy(name = name, replacing = replacing)
                 checkpoint.partial(key, partial)
                 // This lookup propagates failures; the general stat default hides them.
-                val current = destFs.findWriteEntries(destDir, setOf(partial.file.name)).firstOrNull { it.path == partial.file.path }
+                val current = destFs.findWriteEntries(destDir, setOf(partial.file.name)).firstOrNull { destFs.sameName(it.path, partial.file.path) }
                 val stagedSize = current?.size ?: 0L
                 if (stagedSize < 0 || stagedSize > src.size) throw FsException("Invalid partial size for ${src.name}")
                 val offset = minOf(stagedSize, partial.confirmedSize ?: stagedSize)
@@ -525,11 +528,11 @@ object CopyEngine {
                     }
                 }
                 val after = destFs.findWriteEntries(destDir, setOf(partial.file.name, name))
-                val staged = after.firstOrNull { it.path == partial.file.path }
+                val staged = after.firstOrNull { destFs.sameName(it.path, partial.file.path) }
                 if (staged == null || staged.isDir || staged.size != src.size) {
                     throw FsException("Incomplete destination for ${src.name}")
                 }
-                val old = after.firstOrNull { it.name == name }
+                val old = after.firstOrNull { destFs.sameName(it.name, name) }
                 if (old?.isDir == true && !old.isSymbolicLink) throw FsException("A folder named $name is in the way")
                 if (old != null) destFs.delete(old)
                 destFs.rename(partial.file, name).also {
@@ -654,11 +657,11 @@ object CopyEngine {
             checkCancelled()
             val entries = (fs as? WriteEntryLookup)?.findWriteEntries(directory, setOf(partial.name, name))
                 ?: fs.list(directory)
-            val output = entries.firstOrNull { it.path == partial.path }
+            val output = entries.firstOrNull { fs.sameName(it.path, partial.path) }
             if (output == null || output.isDir || output.isSymbolicLink ||
                 expectedSize != null && output.size != expectedSize
             ) throw FsException("Incomplete destination for ${source.name}")
-            val current = entries.firstOrNull { it.name == name }
+            val current = entries.firstOrNull { fs.sameName(it.name, name) }
             if (current != replacing) throw FsException("Destination changed while copying: $name")
             checkCancelled()
             output
