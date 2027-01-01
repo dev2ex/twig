@@ -19,6 +19,7 @@ object SafeWrite {
 
     /** Suffix of the temp sibling. Visible if a replace is interrupted — the user can rename it back. */
     const val PART_SUFFIX = ".twigpart"
+    internal fun uniquePartialName() = "twig-${java.util.UUID.randomUUID()}$PART_SUFFIX"
 
     /**
      * The new content is complete in [tmpName], the old entry is already gone, and the
@@ -52,6 +53,7 @@ object SafeWrite {
         existing: XFile?,
         fallbackToDirect: Boolean = true,
         preserveMetadata: Boolean = true,
+        upload: UploadSession? = null,
         write: (OutputStream) -> Unit,
     ): XFile {
         if (existing == null) {
@@ -67,14 +69,14 @@ object SafeWrite {
         // A leftover from an interrupted attempt needs no cleanup: path-based backends
         // truncate it on open, and SAF simply creates "name (1)" next to it.
         val attributes = if (preserveMetadata && !existing.isSymbolicLink) TransferMetadata.read(fs, existing, refresh = true).copy(modified = null) else null
-        val tmpName = name + PART_SUFFIX
         if (fs is ExclusiveCreate) {
-            val tmp = fs.createFile(parent, tmpName)
+            val tmp = fs.createFile(parent, upload?.partialName ?: uniquePartialName())
             writeOrDelete(fs, tmp, write)
             return commitStaged(fs, tmp, name, existing).also { target ->
                 attributes?.let { TransferMetadata.apply(fs, target, it) }
             }
         }
+        val tmpName = name + PART_SUFFIX
         val opened = runCatching {
             val tmp = fs.createFile(parent, tmpName)
             tmp to fs.openOutput(tmp, append = false)

@@ -25,6 +25,21 @@ class MediaFireTest {
         return MediaFire("test", """{"cookies":"test","session":"test","agent":"test"}""", cache.root, http)
     }
 
+    @Test fun conflictingCreateNeverDeletesAnotherWritersEntry() {
+        var deletes = 0
+        val http = fakeCloud { req, res ->
+            if (req.url.encodedPath.endsWith("delete.php")) deletes++
+            val listing = """{"folders":[{"name":"report.twigpart","folderkey":"existing"}],"files":[]}"""
+            res.body("""{"response":{"result":"Success","folder_content":$listing}}""".toResponseBody())
+        }
+        val fs = MediaFire("test", """{"cookies":"test","session":"test","agent":"test"}""", cache.root, http)
+        assertThrows(NameConflictException::class.java) {
+            com.twig.core.SafeWrite.replace(fs, fs.root(), "report.twigpart", null) { it.write(1) }
+        }
+        assertEquals(0, deletes)
+        assertTrue(cache.root.listFiles()!!.isEmpty())
+    }
+
     @Test fun moveRejectsReplacedSourceBeforeReadingAndBeforeDeleting() {
         var key = "original"
         val fs = changingFile { key to "hash" }

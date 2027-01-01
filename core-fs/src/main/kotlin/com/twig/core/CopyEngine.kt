@@ -198,8 +198,6 @@ object CopyEngine {
         }
     }
 
-    private fun partialName(): String = "twig-${java.util.UUID.randomUUID()}${SafeWrite.PART_SUFFIX}"
-
     /** Existing entries of a destination directory (cached; newly created entries are added for later conflict / same-name checks). */
     private fun childrenOf(task: Task, destFs: FileSystem, destDir: XFile): MutableMap<String, XFile> =
         task.listed.getOrPut(destDir.toUri()) {
@@ -476,7 +474,7 @@ object CopyEngine {
             direct ?: if (checkpoint != null && key != null && destFs is ResumableWrite && destFs.canResumeWrites(destDir) && src.size > 0 && src.lastModified > 0) {
                 val previous = checkpoint.partials[key]
                 val partial = if (previous == null) {
-                    val tmp = destFs.createFile(destDir, partialName())
+                    val tmp = destFs.createFile(destDir, SafeWrite.uniquePartialName())
                     TransferCheckpoint.Partial(tmp, name, replacing)
                 } else previous.copy(name = name, replacing = replacing)
                 checkpoint.partial(key, partial)
@@ -551,10 +549,11 @@ object CopyEngine {
                     }?.let { uploadStagedFile(it, src, srcFs, destFs, destDir, name, replacing, task) }
                     ?: openCopyInput(srcFs, src).use { input ->
                         if (serverCopy != null) task.listener?.onFileBytes(0, src.size)
-                        SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false) { output ->
-                            if (output is StagedUpload && checkpoint != null && key != null) {
-                                output.session = checkpoint.uploads.getOrPut(key) { UploadSession() }
-                            }
+                        val upload = if (destFs is ExclusiveCreate && checkpoint != null && key != null)
+                            checkpoint.uploads.getOrPut(key) { UploadSession() } else null
+                        SafeWrite.replace(destFs, destDir, name, replacing, preserveMetadata = false, upload = upload) { output ->
+                            if (output is StagedUpload && checkpoint != null && key != null)
+                                output.session = upload ?: checkpoint.uploads.getOrPut(key) { UploadSession() }
                             copyToOutput(input, output, task, src)
                         }
                     }
@@ -599,7 +598,7 @@ object CopyEngine {
         replacing: XFile?,
         task: Task,
     ): XFile? {
-        val partial = fs.createFile(directory, partialName())
+        val partial = fs.createFile(directory, SafeWrite.uniquePartialName())
         fun checkCancelled() {
             if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
         }
@@ -621,7 +620,7 @@ object CopyEngine {
         backend: FixedLengthUpload, source: XFile, srcFs: FileSystem, fs: FileSystem,
         directory: XFile, name: String, replacing: XFile?, task: Task,
     ): XFile? {
-        val partial = fs.createFile(directory, partialName())
+        val partial = fs.createFile(directory, SafeWrite.uniquePartialName())
         fun checkCancelled() {
             if (task.cancelled.isCancelled() || task.aborted) throw CopyCancelled()
         }
@@ -696,7 +695,7 @@ object CopyEngine {
         }
         attempt.targetName = name
         task.listener?.onFile(src)
-        val temporary = writer.createSymbolicLink(destDir, partialName(), target)
+        val temporary = writer.createSymbolicLink(destDir, SafeWrite.uniquePartialName(), target)
         val output = try {
             if (task.cancelled.isCancelled()) { destFs.delete(temporary); return false }
             siblings[name]?.let { destFs.delete(it) }

@@ -5,6 +5,8 @@ import java.io.FileOutputStream
 
 /** In-memory capability scoped to one task. Bind it to the exact staged bytes and destination. */
 class UploadSession {
+    // Keep the unique sibling stable across retries of this operation only.
+    internal val partialName by lazy { SafeWrite.uniquePartialName() }
     private var destination: String? = null
     private var fingerprint: ByteArray? = null
     var token: String? = null

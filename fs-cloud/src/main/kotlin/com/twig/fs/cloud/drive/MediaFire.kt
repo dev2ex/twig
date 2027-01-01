@@ -28,7 +28,7 @@ class MediaFire(
     private val cache: File,
     private val client: OkHttpClient = mediaHttp,
     private val waitForRetry: (Int, String?) -> Unit = ::backoff
-) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy, com.twig.core.RevisionCheckedMove {
+) : FileSystem, StorageSpaceSource, com.twig.core.ServerSideCopy, com.twig.core.RevisionCheckedMove, com.twig.core.ExclusiveCreate {
     companion object {
         private const val SITE = "https://www.mediafire.com"
 
@@ -312,6 +312,8 @@ class MediaFire(
             response
         }
     }
+
+    override fun openNewOutput(file: XFile) = openOutput(file, false)
 
     override fun openOutput(file: XFile, append: Boolean): OutputStream {
         require(!append && file.path != "/" && !file.isDir)
